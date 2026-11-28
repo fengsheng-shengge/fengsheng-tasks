@@ -4605,7 +4605,7 @@ export default {
             if (String(e.authority_note || '').includes('法源待复核')) pendingReview++;
             if (nonEmpty(e.legalRef)) legalRefCov++;
             if (nonEmpty(e.source)) sourceCov++;
-            if (e.authority === 'court' && nonEmpty(e.caseRef)) courtWithCase++;
+            if (e.authority === 'court' && CASE_PAT.test(String(e.caseRef || ''))) courtWithCase++;
             if (CASE_PAT.test(String(e.caseRef || ''))) realCase++;
             const dk = e.domain || 'unknown';
             byDomain[dk] = (byDomain[dk] || 0) + 1;
