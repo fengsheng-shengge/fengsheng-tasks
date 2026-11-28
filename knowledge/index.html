@@ -611,7 +611,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   <h1>居住服务知识底座<br><span class="accent">服务者查依据 · 消费者避坑</span></h1>
   <p class="hero-sub">
     <span class="hero-sub-lead">不是工具，是权威源头。</span><br>
-    6269 条词条 · 35 业务域 · 9 服务行业 · 每条带国标/法规/研究依据<br>
+    <span id="heroEntryCount">6269</span> 条词条 · 35 业务域 · 9 服务行业 · 每条带国标/法规/研究依据<br>
     <span style="opacity:.75">覆盖买卖 / 租赁 / 家装 / 资产 / 后市场全链条——一线服务者与消费者，共用同一份可验证的依据</span>
   </p>
 
@@ -1365,7 +1365,7 @@ const entryDatabase = {
 let totalEntries = 6269;  // 先渲染静态基线防首屏闪 0，再异步从 /api/knowledge-stats 校正（蓝图 3.2 加载兜底分层）
 let allEntries = [];      // entries.json全量数据(#181 fix)
 let allEntriesMap = {};   // id→entry 快速查找map
-let totalDomains = 34;    // 静态基线，校正后覆盖
+let totalDomains = 35;    // 静态基线，校正后覆盖（35 = manifest.domains 有效域数，与全站口径一致）
 
 // 域→图标映射(entries.json无icon字段,从DOMAIN_CONFIG查)
 function getDomainIcon(domain){
@@ -1419,6 +1419,9 @@ async function loadEntriesData(){
     // 使用指南弹层的词条数同步校正（静态基线 6,269 → 线上真实值）
     const guideCount = document.getElementById('guideEntryCount');
     if (guideCount && totalEntries) guideCount.textContent = totalEntries.toLocaleString();
+    // hero 副标题词条数同步校正
+    const heroCount = document.getElementById('heroEntryCount');
+    if (heroCount && totalEntries) heroCount.textContent = totalEntries.toLocaleString();
 
     updateDomainStats();
     renderDomains();
@@ -1509,6 +1512,7 @@ function toggleBlock(head){
 
 function renderRoles(){
   const el=document.getElementById('rolesList');
+  if(!el) return;  // 容器已随旧版区块移除，跳过防止 TypeError 中断 init 链（loadCityArch 依赖其后执行）
   el.innerHTML=talentRoles.map(r=>`
     <div class="di-role" data-entry="ROLE-${r.code}">
       <div class="di-role-emoji">${r.icon}</div>
@@ -1525,14 +1529,16 @@ function renderQualityCards(){
   const consumerQualities=['QLT-001','QLT-002','QLT-003','QLT-004','QLT-005','QLT-006'];
   const layers=['物质层','物质层','物质层','情感层','情感层','精神层'];
   const layerColors=['var(--layer-matter)','var(--layer-matter)','var(--layer-matter)','var(--layer-emotion)','var(--layer-emotion)','var(--layer-spirit)'];
-  document.getElementById('qualityCards').innerHTML=consumerQualities.map((id,i)=>{
+  const qc=document.getElementById('qualityCards');
+  if(qc) qc.innerHTML=consumerQualities.map((id,i)=>{
     const d=entryDatabase[id];
     if(!d) return '';
     return '<div class="pp-card" data-entry="'+id+'"><div class="pp-card-icon">'+d.icon+'</div><div class="pp-card-title">'+d.title+'</div><div class="pp-card-desc">'+d.def.substring(0,60)+'…</div><div class="pp-card-tag" style="color:'+layerColors[i]+';background:'+layerColors[i]+'12">'+layers[i]+'</div></div>';
   }).join('');
 
   const serverQualities=['QLT-007','QLT-008','QLT-009','QLT-010'];
-  document.getElementById('serverQualityCards').innerHTML=serverQualities.map(id=>{
+  const sc=document.getElementById('serverQualityCards');
+  if(sc) sc.innerHTML=serverQualities.map(id=>{
     const d=entryDatabase[id];
     if(!d) return '';
     return '<div class="pp-card" data-entry="'+id+'"><div class="pp-card-icon">'+d.icon+'</div><div class="pp-card-title">'+d.title+'</div><div class="pp-card-desc">'+d.def.substring(0,60)+'…</div></div>';
