@@ -610,7 +610,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   <div class="hero-tag"><span class="pulse"></span> 居住服务知识底座 · 服务者与消费者共用</div>
   <h1>居住服务知识底座<br><span class="accent">服务者查依据 · 消费者避坑</span></h1>
   <p class="hero-sub">
-    <span class="hero-sub-lead">不是工具，是权威源头。</span><br>
+    <span class="hero-sub-lead">权威源头，逐条可核验。</span><br>
     <span id="heroEntryCount">6269</span> 条词条 · 35 业务域 · 9 服务行业 · 每条带国标/法规/研究依据<br>
     <span style="opacity:.75">覆盖买卖 / 租赁 / 家装 / 资产 / 后市场全链条——一线服务者与消费者，共用同一份可验证的依据</span>
   </p>
@@ -723,12 +723,12 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
     </div>
     <div class="kb-auth-card">
       <div class="kb-trust-subtag">🏛 权威分级分布 · 全库 6,269 条实测</div>
-      <div class="auth-row"><span class="an">🏛 official · 官方法规/国标</span><div class="bar"><i style="width:65.6%;background:var(--p)"></i></div><span class="av">1,756</span></div>
-      <div class="auth-row"><span class="an">⚖ court · 司法判例</span><div class="bar"><i style="width:32.9%;background:#8a5a2a"></i></div><span class="av">879</span></div>
-      <div class="auth-row"><span class="an">📏 industry · 行业标准</span><div class="bar"><i style="width:34%;background:#c9a962"></i></div><span class="av">908</span></div>
-      <div class="auth-row"><span class="an">📊 data · 数据引用</span><div class="bar"><i style="width:1.1%;background:#4a7ba6"></i></div><span class="av">28</span></div>
-      <div class="auth-row"><span class="an">🔎 derived · 经验沉淀</span><div class="bar"><i style="width:100%;background:#9aa8a0"></i></div><span class="av">2,676</span></div>
-      <div class="auth-foot">authority 覆盖率 <b>99.65%</b>（22 条字段补齐中）· official + court 合计 <b>2,635 条 / 42%</b> · 五值枚举口径见数据字典 v1.3.7 · derived 级 AI 引用自动降级</div>
+      <div class="auth-row"><span class="an">🏛 official · 官方法规/国标</span><div class="bar"><i id="authBarOfficial" style="width:65.6%;background:var(--p)"></i></div><span class="av" id="authOfficial">1,756</span></div>
+      <div class="auth-row"><span class="an">⚖ court · 判例要点</span><div class="bar"><i id="authBarCourt" style="width:32.9%;background:#8a5a2a"></i></div><span class="av" id="authCourt">879</span></div>
+      <div class="auth-row"><span class="an">📏 industry · 行业标准</span><div class="bar"><i id="authBarIndustry" style="width:34%;background:#c9a962"></i></div><span class="av" id="authIndustry">908</span></div>
+      <div class="auth-row"><span class="an">📊 data · 数据引用</span><div class="bar"><i id="authBarData" style="width:1.1%;background:#4a7ba6"></i></div><span class="av" id="authData">28</span></div>
+      <div class="auth-row"><span class="an">🔎 derived · 经验沉淀</span><div class="bar"><i id="authBarDerived" style="width:100%;background:#9aa8a0"></i></div><span class="av" id="authDerived">2,676</span></div>
+      <div class="auth-foot">authority 覆盖率 <b id="authFootCoverage">99.65%</b>（<span id="authFootPending">22</span> 条字段补齐中）· official + court 合计 <b>2,635 条 / 42%</b> · court 池已补真实案号 <b id="courtWithCase">15</b> 例（全库 23 · 逐批补录中）· 五值枚举口径见数据字典 v1.3.7 · derived 级 AI 引用自动降级</div>
     </div>
   </div>
 
@@ -776,29 +776,17 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   .api-tab.active{background:var(--p);border-color:var(--p);color:white}
   .api-pane{display:none}
   .api-pane.active{display:block}
-  /* ===== 五维卡折叠 ===== */
-  .qa-card summary{list-style:none;cursor:pointer}
-  .qa-card summary::-webkit-details-marker{display:none}
-  .qa-card summary::after{content:'▾';float:right;font-size:12px;color:var(--ink-soft);opacity:.6;transition:transform .15s}
-  .qa-card[open] summary::after{transform:rotate(180deg)}
-  .qa-card summary .qa-dim{margin-bottom:10px;padding-right:20px}
-  .qa-card summary .qa-bar{margin:10px 0 2px}
-  .qa-card[open] summary{padding-bottom:12px;border-bottom:1px dashed var(--line);margin-bottom:12px}
-  @media(max-width:1024px){.kb-sample-grid{grid-template-columns:1fr}}
+  @media(max-width:1024px){.kb-sample-grid{grid-template-columns:1fr}.qa-split{grid-template-columns:1fr}}
   @media(max-width:640px){.auth-row{grid-template-columns:1fr 52px;grid-template-areas:'n v' 'b b'}.auth-row .an{grid-area:n}.auth-row .bar{grid-area:b}.auth-row .av{grid-area:v}}
 
   /* ===== 🔓 开放数据 · API 区块 ===== */
-  .qa-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:22px}
-  .qa-card{background:white;border:1px solid var(--line);border-radius:14px;padding:18px 16px;transition:box-shadow .2s}
-  .qa-card:hover{box-shadow:var(--shadow-md,0 6px 18px rgba(26,61,36,.08))}
-  .qa-dim{font-size:13px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:6px;margin-bottom:6px}
-  .qa-score{font-size:34px;font-weight:800;color:var(--p);line-height:1.1}
-  .qa-score small{font-size:14px;font-weight:600;color:var(--ink-soft)}
-  .qa-bar{height:6px;border-radius:3px;background:var(--cream);margin:10px 0 12px;overflow:hidden}
-  .qa-bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--p),#c9a962)}
-  .qa-m{font-size:12px;color:var(--ink-soft);line-height:1.75}
-  .qa-m b{color:var(--ink);font-weight:700}
-  .qa-rule{font-size:10.5px;color:var(--ink-soft);opacity:.75;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+  .qa-split{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:22px}
+  .qa-big{background:white;border:1px solid var(--line);border-radius:14px;padding:16px 18px;transition:box-shadow .2s}
+  .qa-big:hover{box-shadow:var(--shadow-md,0 6px 18px rgba(26,61,36,.08))}
+  .qa-big-h{font-size:14px;font-weight:800;color:var(--ink);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+  .qa-big-tag{font-size:10.5px;font-weight:700;color:#8a6d1f;background:rgba(201,169,98,.12);padding:3px 9px;border-radius:100px;white-space:nowrap}
+  .qa-big .api-doc{padding:0;margin:0}
+  .qa-big-foot{border-top:1px dashed var(--line);margin-top:10px;padding-top:9px;font-size:11.5px;color:var(--ink-soft);line-height:1.7}
   .api-grid{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;align-items:stretch}
   .api-panel{background:white;border:1px solid var(--line);border-radius:14px;overflow:hidden}
   .api-panel-h{padding:12px 16px;font-size:13px;font-weight:800;color:var(--ink);background:var(--cream);border-bottom:1px solid var(--line)}
@@ -817,8 +805,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   .qa-transparency{margin-top:14px;background:linear-gradient(135deg,rgba(26,61,36,.03),rgba(201,169,98,.05));border:1px solid var(--line);border-left:4px solid var(--fire,#c9a962);border-radius:12px;padding:14px 18px;font-size:12.5px;color:var(--ink-soft);line-height:1.8}
   .qa-transparency b{color:var(--ink)}
   .qa-coming{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:100px;background:rgba(201,169,98,.12);color:#8a6d1f;font-size:12px;font-weight:700;margin-top:10px}
-  @media(max-width:1024px){.qa-grid{grid-template-columns:repeat(2,1fr)}.api-grid{grid-template-columns:1fr}}
-  @media(max-width:640px){.qa-grid{grid-template-columns:1fr}.api-table code{white-space:normal}}
+  @media(max-width:640px){.api-table code{white-space:normal}}
 </style>
 
 <!-- ===== 🔓 开放数据 · API 区块 ===== -->
@@ -827,57 +814,31 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
     <div>
       <div class="section-tag">🔓 开放数据 · API</div>
       <h2 class="section-title">全量评估 · 开放可调</h2>
-      <p class="section-sub">五维质量实测披露，端点与频次透明——知识底座即将对外开放 API，任何系统可随时调取经过核验的居住服务知识</p>
+      <p class="section-sub">治理成熟度与内容质量分开披露——A 卡元数据全库可复算，B 卡内容抽检可复核，端点与频次透明</p>
       <span class="qa-coming">🛠 API 开放公测筹备中 · 接入规范即将发布</span>
     </div>
   </div>
 
-  <div class="qa-grid">
-    <details class="qa-card" open>
-      <summary>
-        <div class="qa-dim">📐 广度</div>
-        <div class="qa-score">88<small> /100</small></div>
-        <div class="qa-bar"><i style="width:88%"></i></div>
-      </summary>
-      <div class="qa-m"><b>35</b> 业务域 · <b>241</b> 服务场景<br><b>20</b> 类内容类型 · <b>9</b> 服务行业<br><b>6,269</b> 条词条全量收录</div>
-      <div class="qa-rule">计分口径：40 个规划业务域满配线性计分</div>
-    </details>
-    <details class="qa-card">
-      <summary>
-        <div class="qa-dim">📏 深度</div>
-        <div class="qa-score">97<small> /100</small></div>
-        <div class="qa-bar"><i style="width:97%"></i></div>
-      </summary>
-      <div class="qa-m">一句话答案覆盖 <b>93.1%</b><br>词条平均 <b>208</b> 字<br>「道·法·术·器」四层组织</div>
-      <div class="qa-rule">计分口径：答案覆盖率与内容均长加权</div>
-    </details>
-    <details class="qa-card">
-      <summary>
-        <div class="qa-dim">✅ 准确性</div>
-        <div class="qa-score">99.6<small> /100</small></div>
-        <div class="qa-bar"><i style="width:99.6%"></i></div>
-      </summary>
-      <div class="qa-m">权威分级覆盖 <b>99.6%</b><br>核验日期覆盖 <b>100%</b><br>2026 年内核验 <b>98.7%</b></div>
-      <div class="qa-rule">计分口径：authority 五值枚举全库覆盖率</div>
-    </details>
-    <details class="qa-card">
-      <summary>
-        <div class="qa-dim">🏛 权威性</div>
-        <div class="qa-score">97<small> /100</small></div>
-        <div class="qa-bar"><i style="width:97%"></i></div>
-      </summary>
-      <div class="qa-m">法源引证位覆盖 <b>94.2%</b><br>官方法规 <b>1,756</b> · 司法判例 <b>879</b><br>国标/行业标准 <b>908</b></div>
-      <div class="qa-rule">计分口径：引证覆盖率与 official+court 占比加权</div>
-    </details>
-    <details class="qa-card">
-      <summary>
-        <div class="qa-dim">🔎 真实性</div>
-        <div class="qa-score">98<small> /100</small></div>
-        <div class="qa-bar"><i style="width:98%"></i></div>
-      </summary>
-      <div class="qa-m">来源字段覆盖 <b>98.1%</b><br>真实司法案号 <b>23</b> 例<br>全源可追溯 · 逐条可核验</div>
-      <div class="qa-rule">计分口径：source 字段覆盖率，原文链接分批接入中</div>
-    </details>
+  <div class="qa-split">
+    <div class="qa-big">
+      <div class="qa-big-h">🧱 A 卡 · 数据治理成熟度 <span class="qa-big-tag">元数据 · 全库可复算</span></div>
+      <div class="api-doc">
+        <div class="row"><b>结构广度</b>：<b>6,269</b> 条词条 · <b>35</b> 业务域 · <b>242</b> 服务场景 · <b>20</b> 类内容类型</div>
+        <div class="row"><b>authority 五值覆盖</b> <b id="qaGovCoverage">99.65%</b>（<span id="qaGovPending">22</span> 条补齐中）· 核验日期覆盖 <b>100%</b>（2026 年内 98.7%）</div>
+        <div class="row"><b>source 覆盖</b> <b id="qaGovSource">98.0%</b> · 法源引证位覆盖 <b id="qaGovLegalRef">94.3%</b> · 语义别名 <b>34,278</b></div>
+        <div class="row"><b>自洽性</b>：域计数与 /api/knowledge-stats 实时对账一致 · 全部指标可由 /api/stats/evidence 复算</div>
+      </div>
+    </div>
+    <div class="qa-big">
+      <div class="qa-big-h">🔬 B 卡 · 内容质量抽检 <span class="qa-big-tag">抽样 · 可复核</span></div>
+      <div class="api-doc">
+        <div class="row"><b>一句话答案覆盖</b> <b>93.1%</b> · 条均正文 <b>208</b> 字符（汉字口径 177）</div>
+        <div class="row"><b>条款号准确率</b> <b>85%</b>（第三方抽检 50 条 · 2026-11-28 复核）</div>
+        <div class="row"><b>司法判例</b>：court 级要点 <b>879</b> 条 · 已补真实案号 <b id="qaCourtCase">15</b> 例（全库 23 例 · 逐批补录中）</div>
+        <div class="row"><b>权威分布</b>：official 1,756 / court 879 / industry 908 / data 28 / derived 2,676（Trust 区分布图可核）</div>
+      </div>
+      <div class="qa-big-foot">元数据完整 ≠ 内容正确——治理成熟度与内容质量分开披露，几个数就分开说几个数。</div>
+    </div>
   </div>
 
   <div class="api-tabs" role="tablist" aria-label="开放数据 API 明细">
@@ -897,7 +858,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
         <tr><td><code>GET /api/search/v2?q=</code></td><td class="use">全文检索</td><td class="ret">命中词条 + 高亮</td></tr>
         <tr><td><code>GET /api/dictionary</code></td><td class="use">业务字典</td><td class="ret">词条 + 筛选维度</td></tr>
         <tr><td><code>GET /api/scene</code></td><td class="use">场景词条包</td><td class="ret">场景 × 生命周期</td></tr>
-        <tr><td><code>GET /api/stats/evidence</code></td><td class="use">循证统计</td><td class="ret">凭证层分布</td></tr>
+        <tr><td><code>GET /api/stats/evidence</code></td><td class="use">循证统计</td><td class="ret">authority 五值 + 治理指标（可复算）</td></tr>
       </table>
     </div>
   </div>
@@ -950,7 +911,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
   </script>
 
   <div class="qa-transparency">
-    <b>🪞 质量治理透明度（客观呈现，含改进中项）</b>：931 条带升级通道标记（法源复核中，AI 引用自动降级）；官方原文链接（source_url）首批 50 部法规分批接入；全部评分口径与字段定义收录于数据字典 v1.3.7（单一事实源，可审计）。我们只展示可验证的数字——包括还没做完的。
+    <b>🪞 质量治理透明度（客观呈现，含改进中项）</b>：830 条带升级通道标记（authority_note=法源待复核 · 全库实测口径，AI 引用自动降级）；官方原文链接（source_url）首批 50 部法规分批接入；全部评分口径与字段定义收录于数据字典 v1.3.7（单一事实源，可审计）。我们只展示可验证的数字——包括还没做完的。
   </div>
 </section>
 
@@ -1192,9 +1153,9 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
 <section class="section" id="dictIndex">
   <div class="section-head">
     <div>
-      <div class="section-tag" id="dictSectionTag">📖 业务字典 · 8域词条</div>
+      <div class="section-tag" id="dictSectionTag">📖 业务字典 · 35域词条</div>
       <h2 class="section-title">全量词条索引</h2>
-      <p class="section-sub" id="dictSectionSub">—大业务域 · — 词条逐步补全中 · 每条词条含定义+正反话术+消费者问题+服务者回答</p>
+      <p class="section-sub" id="dictSectionSub">35 大业务域 · 6,269 词条逐步补全中 · 每条词条含定义+正反话术+消费者问题+服务者回答</p>
     </div>
     <a href="/knowledge/" class="section-more-btn">查看全部 →</a>
     <div id="dictVerifyBadge" style="font-size:11px;padding:4px 10px;border-radius:4px;background:var(--fire);color:white;font-weight:600"></div>
@@ -1228,7 +1189,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <a href="/knowledge/" class="guide-card" style="border-top:3px solid var(--wood)">
         <div class="guide-icon">📚</div>
         <div class="guide-name">全量词典 · FABE卡片</div>
-        <div class="guide-desc">核心资产 · 七维筛选 · —词条 · FABE知识卡片格式。所有产品从这里长出来。</div>
+        <div class="guide-desc">核心资产 · 七维筛选 · 6,269 词条 · FABE知识卡片格式。所有产品从这里长出来。</div>
       </a>
     </div>
   </div>
@@ -2002,12 +1963,39 @@ async function loadCityArch(){
   }
 }
 
+/* ===== 证据统计接口驱动（防静态漂移：authority 分布/覆盖率/案号补录由 /api/stats/evidence 校正，静态值兜底） ===== */
+async function loadEvidenceStats(){
+  try{
+    const resp=await fetch('/api/stats/evidence');
+    if(!resp.ok) throw new Error('HTTP '+resp.status);
+    const d=await resp.json();
+    if(!d||!d.total) return;
+    const a=d.authority||{};
+    const set=(id,txt)=>{const el=document.getElementById(id); if(el&&txt!=null&&txt!=='') el.textContent=txt;};
+    set('authOfficial',(a.official||0).toLocaleString());
+    set('authCourt',(a.court||0).toLocaleString());
+    set('authIndustry',(a.industry||0).toLocaleString());
+    set('authData',(a.data||0).toLocaleString());
+    set('authDerived',(a.derived||0).toLocaleString());
+    if(d.authority_coverage!=null){ set('authFootCoverage',d.authority_coverage+'%'); set('qaGovCoverage',d.authority_coverage+'%'); }
+    if(d.pending_review!=null){ set('authFootPending',d.pending_review); set('qaGovPending',d.pending_review); }
+    if(d.source_coverage!=null) set('qaGovSource',d.source_coverage+'%');
+    if(d.legal_ref_coverage!=null) set('qaGovLegalRef',d.legal_ref_coverage+'%');
+    if(d.court_with_case!=null){ set('courtWithCase',d.court_with_case); set('qaCourtCase',d.court_with_case); }
+    const mx=Math.max(a.derived||1,a.official||1);
+    const bar=(id,k)=>{const el=document.getElementById(id); if(el&&a[k]!=null) el.style.width=Math.max(1.1,+((a[k]||0)/mx*100).toFixed(1))+'%';};
+    bar('authBarOfficial','official');bar('authBarCourt','court');bar('authBarIndustry','industry');bar('authBarData','data');bar('authBarDerived','derived');
+    console.log('✅ evidence stats 校正完成:',d.total,'条 · authority',JSON.stringify(a));
+  }catch(e){ console.warn('⚠️ evidence stats 校正失败（静态兜底生效）', e&&e.message); }
+}
+
 /* ===== Init ===== */
 renderDomains();
 loadEntriesData();  // 动态从 /api/knowledge-stats 加载 (按需加载模式)
 renderRoles();
 renderQualityCards();
 loadCityArch();     // 北京样板城市知识架构
+loadEvidenceStats(); // 证据统计接口驱动（authority 分布/治理指标）
 
 // 🆕 URL 参数 ?q= 触发自动搜索（支持从 ai-advisor / scene 等跨页跳转查证）
 (function(){
@@ -2061,7 +2049,7 @@ loadCityArch();     // 北京样板城市知识架构
   </div>
   <div class="fs-guide-body">
     <h4>这是什么</h4>
-    <p>风声知识底座，收录 <span id="guideEntryCount">6,269</span> 条居住服务专业词条，覆盖 35 个业务域、78+ 个服务场景，按「道·法·术·器」分层组织，是全站内容的地基。</p>
+    <p>风声知识底座，收录 <span id="guideEntryCount">6,269</span> 条居住服务专业词条，覆盖 35 个业务域、242 个服务场景，按「道·法·术·器」分层组织，是全站内容的地基。</p>
     <h4>能帮你解决什么</h4>
     <p>遇到拿不准的概念、术语或场景表达时，快速查到标准说法，把“凭感觉说”变成“有据可依”。</p>
     <h4>怎么用（4 步）</h4>

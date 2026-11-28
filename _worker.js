@@ -4586,17 +4586,48 @@ export default {
         return jsonResponse({ error: 'packs not found' }, 404);
       } catch (e) { return jsonResponse({ error: e.message }, 500); }
     }
-    // GET /api/stats/evidence — 证据统计（verifiable 计数 + entry 总数）
+    // GET /api/stats/evidence — 证据统计（主库 6,269 口径：verifiable + authority 五值 + 治理指标，可复算）
     if (path === '/api/stats/evidence') {
       try {
-        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/data/v3/entries.json'));
+        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/data/entries.json'));
         if (assetResp.ok) {
           const entries = JSON.parse(await assetResp.text());
           const total = entries.length;
-          const verifiable = entries.filter(e => e && (Array.isArray(e.legalRef) && e.legalRef.length || Array.isArray(e.caseRef) && e.caseRef.length || Array.isArray(e.dataRef) && e.dataRef.length)).length;
+          const nonEmpty = v => Array.isArray(v) ? v.length > 0 : (v != null && String(v).trim() !== '' && !/待补充|未采/.test(String(v)));
+          const authority = { official: 0, court: 0, industry: 0, data: 0, derived: 0 };
+          let verifiable = 0, pendingReview = 0, courtWithCase = 0, realCase = 0, legalRefCov = 0, sourceCov = 0;
+          const CASE_PAT = /\(20\d{2}\)[^\s]*第?\d+|（20\d{2}）[^\s]*第?\d+/;
           const byDomain = {};
-          for (const e of entries) { const d = (e.domain || e.DOMAIN || 'unknown').toUpperCase(); byDomain[d] = (byDomain[d] || 0) + 1; }
-          return jsonResponse({ total, verifiable, verifiable_rate: total ? +(verifiable/total*100).toFixed(1) : 0, by_domain: byDomain });
+          for (const e of entries) {
+            if (!e) continue;
+            if (nonEmpty(e.legalRef) || nonEmpty(e.caseRef) || nonEmpty(e.dataRef)) verifiable++;
+            if (e.authority && authority[e.authority] != null) authority[e.authority]++;
+            if (String(e.authority_note || '').includes('法源待复核')) pendingReview++;
+            if (nonEmpty(e.legalRef)) legalRefCov++;
+            if (nonEmpty(e.source)) sourceCov++;
+            if (e.authority === 'court' && nonEmpty(e.caseRef)) courtWithCase++;
+            if (CASE_PAT.test(String(e.caseRef || ''))) realCase++;
+            const dk = e.domain || 'unknown';
+            byDomain[dk] = (byDomain[dk] || 0) + 1;
+          }
+          const authSum = authority.official + authority.court + authority.industry + authority.data + authority.derived;
+          return new Response(JSON.stringify({
+            total,
+            verifiable,
+            verifiable_rate: total ? +(verifiable / total * 100).toFixed(1) : 0,
+            authority,
+            authority_coverage: total ? +(authSum / total * 100).toFixed(2) : 0,
+            pending_review: pendingReview,
+            court_entries: authority.court,
+            court_with_case: courtWithCase,
+            real_case_total: realCase,
+            legal_ref_coverage: total ? +(legalRefCov / total * 100).toFixed(1) : 0,
+            source_coverage: total ? +(sourceCov / total * 100).toFixed(1) : 0,
+            by_domain: byDomain
+          }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Access-Control-Allow-Origin': 'https://fengsheng.tech', 'Cache-Control': 'public, max-age=300' }
+          });
         }
         return jsonResponse({ error: 'entries not found' }, 404);
       } catch (e) { return jsonResponse({ error: e.message }, 500); }
