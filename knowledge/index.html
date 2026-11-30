@@ -280,8 +280,9 @@ a{color:inherit;text-decoration:none}
 .kb-block-sub{font-size:12px;color:var(--ink-soft);flex:1}
 .kb-block-meta{display:flex;align-items:center;gap:10px;flex-shrink:0}
 .kb-total{font-size:14px;color:var(--p);font-weight:600;background:rgba(26,61,36,0.08);padding:4px 12px;border-radius:100px}
-.kb-arrow{font-size:11px;color:var(--ink-soft);transition:transform .2s}
+.kb-arrow{font-size:11px;color:var(--ink-soft);transition:transform .25s}
 .kb-block-body{padding:14px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+@keyframes blockSlide{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
 .kb-kind-cap{display:inline-block;font-size:10px;color:white;background:#c9a962;padding:1px 6px;border-radius:4px;margin-left:6px;font-weight:600;vertical-align:middle}
 
 .di-domains{display:flex;flex-direction:column;gap:12px}
@@ -1262,7 +1263,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
 
 /* ===== 数据层 ===== */
 // 域配置：从 entries.json 动态生成，此处仅定义图标和展示名
-const BLOCK_TOOL = { key:'tool', title:'🧰 工具模板', desc:`服务者能力外挂——从带看到谈判到成交的全套工具+模板+SOP`, domains:{
+const BLOCK_TOOL = { key:'trade', title:'🤝 交易服务', desc:`带看·谈判·签约·客户解码——服务者的核心交易能力模块（含工具模板 + 职业成长 + 岗位体系 + 场景剧本）`, domains:{
   '工具模板':{icon:'🧰',kind:'cap'},'职业成长':{icon:'📈',kind:'main'},'岗位体系':{icon:'👥',kind:'main'},'素养域':{icon:'🎯',kind:'main'},
   '场景剧本':{icon:'🎬',kind:'main'},'跨域通用':{icon:'🔗',kind:'main'},'能力画像':{icon:'📊',kind:'main'},'能力测评':{icon:'📝',kind:'main'},
   '谈判斡旋':{icon:'🤝',kind:'main'},'带看服务':{icon:'🚪',kind:'main'},'客户解码':{icon:'🔑',kind:'main'}
@@ -1443,9 +1444,9 @@ function renderDomains(){
     html += '  <div class="kb-block-head" onclick="toggleBlock(this)">';
     html += '    <div class="kb-block-title">'+block.title+'</div>';
     html += '    <div class="kb-block-sub">'+block.desc+'</div>';
-    html += '    <div class="kb-block-meta"><span class="kb-total">'+(block.total||0)+' 条</span><span class="kb-arrow">▼</span></div>';
+    html += '    <div class="kb-block-meta"><span class="kb-total">'+(block.total||0)+' 条</span><span class="kb-arrow">▶</span></div>';
     html += '  </div>';
-    html += '  <div class="kb-block-body" style="display:block">';
+    html += '  <div class="kb-block-body" style="display:none">';
 
     // 二级域卡
     blockDomains.forEach(d => {
@@ -1479,11 +1480,14 @@ function toggleBlock(head){
   const body = head.nextElementSibling;
   const arrow = head.querySelector('.kb-arrow');
   if (body.style.display === 'none') {
-    body.style.display = 'block';
+    body.style.display = 'grid';
+    body.style.animation = 'blockSlide .25s ease-out';
     arrow.textContent = '▼';
+    arrow.style.transform = 'rotate(0deg)';
   } else {
     body.style.display = 'none';
     arrow.textContent = '▶';
+    arrow.style.transform = 'rotate(-90deg)';
   }
 }
 
