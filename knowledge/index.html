@@ -294,7 +294,13 @@ a{color:inherit;text-decoration:none}
 .di-domain-count{font-size:12px;color:var(--p);font-weight:600;padding:2px 10px;background:rgba(26,61,36,0.10);border-radius:100px}
 .di-words{display:flex;flex-wrap:wrap;gap:6px}
 .di-word{font-size:12px;padding:5px 12px;border-radius:6px;background:white;border:1px solid var(--line);color:var(--ink-soft);cursor:pointer;transition:all .15s}
-.city-arch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+/* ★ subScene 分组标签 */
+.di-subscenes{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.di-ss-tag{font-size:11px;padding:3px 9px;border-radius:100px;background:rgba(26,61,36,0.06);border:1px solid rgba(26,61,36,0.10);color:var(--ink);display:inline-flex;align-items:center;gap:4px;font-weight:500}
+.di-ss-tag b{font-weight:600;color:var(--ink-dark)}
+.di-ss-tag i{font-style:normal;color:var(--p);font-weight:700;font-size:10px}
+.di-ss-more{background:transparent;border:1px dashed var(--line);color:var(--ink-soft)}
+.di-word:hover{background:var(--p);color:white;border-color:var(--p)}
 .city-arch-grid .di-domain{background:white;border:1.5px solid var(--line);box-shadow:var(--shadow-sm);cursor:default}
 .city-arch-note{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:100px;background:rgba(201,169,98,0.12);color:#8a6d2f;font-size:13px;font-weight:500;margin-top:14px}
 .di-word:hover{background:var(--p);color:white;border-color:var(--p)}
@@ -1267,7 +1273,7 @@ const BLOCK_TRADE = { key:'trade', title:'🤝 交易服务', desc:`带看→谈
   '带看服务':{icon:'🚪'},'谈判斡旋':{icon:'🤝'},'客户解码':{icon:'🔑'},'场景剧本':{icon:'🎬'},
   '签约前':{icon:'🔍'},'签约中':{icon:'📝'},'签约后':{icon:'✅'},
   '房东出租':{icon:'🔑'},'租住':{icon:'🛏'},'租房':{icon:'🔐'},'退租出售':{icon:'🚪'},
-  '购房':{icon:'🏡'},'业主出售':{icon:'🏷'},'OWN':{icon:'⚖️'},'业主侧':{icon:'👥'},
+  '购房':{icon:'🏡'},'业主出售':{icon:'🏷'},'OWN':{icon:'🏘'},
   '交房售后':{icon:'🔑'},
   '房屋常识':{icon:'📜'},
   '法规政策':{icon:'⚖️'},'城市数据':{icon:'🏙'},
@@ -1279,7 +1285,7 @@ const BLOCK_GROWTH = { key:'growth', title:'🧑 能力成长', desc:`服务者�
   '匠星认证':{icon:'⭐'}
 }};
 const BLOCK_ASSET = { key:'asset', title:'🏘 资产运营', desc:`持有后·居住中·邻里物业·市场数据——不是交易是持有`, domains:{
-  '居住中':{icon:'🏠'},'资产持有与运营':{icon:'📊'},'资产持有与运营·业主侧':{icon:'🏘'},
+  '居住中':{icon:'🏠'},'资产持有与运营':{icon:'📊'},
   '市场数据-二手房':{icon:'📉'},'市场数据-租赁':{icon:'📈'},
   '市场数据-房贷':{icon:'🏦'},'市场数据-宏观':{icon:'🌐'},
   '市场数据-头部企业':{icon:'🏢'},'市场数据-新兴赛道':{icon:'✨'},
@@ -1397,6 +1403,7 @@ async function loadEntriesData(){
         sample_words: d.samples || [],
         sample_ids: d.sample_ids || [],
         more_count: Math.max(0, d.count - (d.samples||[]).length),
+        sub_scenes: d.sub_scenes || [],
       };
     });
 
@@ -1472,7 +1479,19 @@ function renderDomains(){
       html += '    <span class="di-domain-name">'+d.title+kindTag+'</span>';
       html += '    <span class="di-domain-count">'+d.count+'</span>';
       html += '  </div>';
-      if(d.desc) html += '  <div class="di-domain-desc" style="font-size:12px;color:var(--ink-soft);margin-bottom:10px">'+d.desc+'</div>';
+      if(d.desc) html += '  <div class="di-domain-desc" style="font-size:12px;color:var(--ink-soft);margin-bottom:8px">'+d.desc+'</div>';
+
+      // ★ subScene 分组标签（最多显示前 6 个）
+      const ssc = d.sub_scenes || [];
+      if (ssc.length > 0) {
+        html += '  <div class="di-subscenes">';
+        ssc.slice(0, 6).forEach(ss => {
+          html += '<span class="di-ss-tag"><b>'+ss.name+'</b><i>'+ss.count+'</i></span>';
+        });
+        if (ssc.length > 6) html += '<span class="di-ss-tag di-ss-more">+'+(ssc.length-6)+' 更多</span>';
+        html += '  </div>';
+      }
+
       if(chips) html += '  <div class="di-words">'+chips+'</div>';
       html += '</div>';
     });

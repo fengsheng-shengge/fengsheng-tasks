@@ -2821,6 +2821,7 @@ async function handleKnowledgeStats(request, env, ctx) {
     count: manifest.counts[d] || 0,
     samples: (sampleMap[d] || []).map(e => e.name),
     sample_ids: (sampleMap[d] || []).map(e => e.id),
+    sub_scenes: (manifest.subscenes && manifest.subscenes[d]) ? manifest.subscenes[d].slice(0, 8) : [],
   }));
 
   const resp = jsonResponse({
