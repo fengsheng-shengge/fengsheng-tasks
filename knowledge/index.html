@@ -174,23 +174,39 @@ a{color:inherit;text-decoration:none}
 .section-more-btn{display:inline-flex;align-items:center;padding:10px 20px;border-radius:10px;background:var(--p);color:white;font-size:13px;font-weight:600;text-decoration:none;transition:all .2s;white-space:nowrap}
 .section-more-btn:hover{background:var(--p-light);transform:translateY(-1px);box-shadow:var(--shadow-sm)}
 
-/* 四柱 Tab */
-.pillar-tabs{display:flex;gap:0;margin-bottom:0;background:white;border:1px solid var(--line);border-radius:14px 14px 0 0;padding:6px;overflow:hidden}
-.pillar-tab{flex:1;padding:14px 12px;border-radius:10px;font-size:15px;font-weight:600;text-align:center;cursor:pointer;transition:all .25s;color:var(--ink-soft);position:relative}
+/* 四柱 Tab（sticky + 键盘可聚焦） */
+.pillar-tabs{display:flex;gap:0;margin-bottom:0;background:white;border:1px solid var(--line);border-radius:14px 14px 0 0;padding:6px;overflow:hidden;position:sticky;top:52px;z-index:20}
+.pillar-tab{flex:1;padding:14px 12px;border-radius:10px;font-size:15px;font-weight:600;text-align:center;cursor:pointer;transition:all .25s;color:var(--ink-soft);position:relative;border:none;background:transparent;outline:none;font-family:inherit}
 .pillar-tab:hover{background:var(--cream)}
-.pillar-tab.active{color:white}
-.pillar-tab[data-pillar="culture"].active{background:var(--pillar-culture)}
-.pillar-tab[data-pillar="mission"].active{background:var(--pillar-mission)}
-.pillar-tab[data-pillar="vision"].active{background:var(--pillar-vision)}
-.pillar-tab[data-pillar="value"].active{background:var(--pillar-value)}
+.pillar-tab:focus-visible{box-shadow:0 0 0 2px var(--pillar-culture);background:var(--cream)}
+.pillar-tab[aria-selected="true"]{color:white}
+.pillar-tab[data-pillar="culture"][aria-selected="true"]{background:var(--pillar-culture)}
+.pillar-tab[data-pillar="mission"][aria-selected="true"]{background:var(--pillar-mission)}
+.pillar-tab[data-pillar="vision"][aria-selected="true"]{background:var(--pillar-vision)}
+.pillar-tab[data-pillar="value"][aria-selected="true"]{background:var(--pillar-value)}
 .pillar-tab .tab-emoji{margin-right:6px}
 .pillar-tab .tab-en{font-size:10px;font-weight:400;opacity:0.6;display:block;margin-top:2px}
 
-/* 四柱内容区 */
-.pillar-body{background:white;border:1px solid var(--line);border-top:none;border-radius:0 0 14px 14px;padding:40px 36px;min-height:400px}
-.pillar-panel{display:none}
-.pillar-panel.active{display:block;animation:fadeIn .3s}
+/* 四柱内容区：opacity+visibility 切换替代 display:none，动画真实生效 */
+.pillar-body{background:white;border:1px solid var(--line);border-top:none;border-radius:0 0 14px 14px;padding:0;min-height:400px;overflow:hidden;transition:height .35s cubic-bezier(.2,.8,.2,1);position:relative}
+.pillar-panel{opacity:0;visibility:hidden;position:absolute;inset:0;padding:40px 36px;transition:opacity .25s}
+.pillar-panel.active{opacity:1;visibility:visible;position:relative;padding:40px 36px;animation:pillarSlide .35s cubic-bezier(.2,.8,.2,1)}
+@keyframes pillarSlide{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* Pillar 顶部色带（按 pillar 颜色） */
+.pillar-panel[data-pillar]::before{content:"";display:block;height:4px;border-radius:2px;margin-bottom:14px}
+.pillar-panel[data-pillar="culture"]::before{background:var(--pillar-culture)}
+.pillar-panel[data-pillar="mission"]::before{background:var(--pillar-mission)}
+.pillar-panel[data-pillar="vision"]::before{background:var(--pillar-vision)}
+.pillar-panel[data-pillar="value"]::before{background:var(--pillar-value)}
+
+/* 面板底部「下一个支柱」快捷跳转 + 进度点 */
+.pillar-next{display:flex;align-items:center;justify-content:space-between;margin-top:28px;padding:14px 18px;border-radius:12px;border:1px solid var(--line);background:var(--cream);cursor:pointer;font-weight:600;font-size:14px;text-decoration:none;color:var(--p);transition:all .2s}
+.pillar-next:hover{transform:translateY(-1px);box-shadow:var(--shadow-md);border-color:var(--p)}
+.pillar-next .pn-dots{display:flex;gap:6px}
+.pillar-next .pn-dots span{width:8px;height:8px;border-radius:50%;background:var(--line);transition:all .2s}
+.pillar-next .pn-dots span.active{background:var(--p);width:18px;border-radius:4px}
 
 /* 柱内标题 */
 .pp-head{margin-bottom:28px}
@@ -397,20 +413,21 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   .hero h1{font-size:36pxcolor:white}
   .nav-links{display:none}
   .three-layers{grid-template-columns:1fr}
-  .pillar-tabs{flex-wrap:wrap}
+  .pillar-tabs{flex-wrap:wrap;position:static;top:auto}
   .pillar-tab{font-size:13px;padding:10px 8px}
   .di-roles{grid-template-columns:1fr}
   .guide-grid{grid-template-columns:1fr}
   .pp-cards{grid-template-columns:1fr}
   .product-cards{grid-template-columns:1fr}
   .life-stages{grid-template-columns:repeat(2,1fr)}
-  .pillar-body{padding:24px 20px}
+  .pillar-panel{padding:24px 20px}
   .proscons{grid-template-columns:1fr}
 }
 @media(max-width:600px){
   .stats{grid-template-columns:repeat(2,1fr)}
   .life-stages{grid-template-columns:1fr}
   .hero h1{font-size:28pxcolor:white}
+  .pillar-panel{padding:20px 16px}
 }
 </style>
 <style>
@@ -906,25 +923,25 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
     </div>
   </div>
 
-  <div class="pillar-tabs">
-    <div class="pillar-tab active" data-pillar="culture" onclick="switchPillar('culture')">
+  <div class="pillar-tabs" role="tablist" aria-label="服务能力四柱">
+    <button class="pillar-tab" role="tab" data-pillar="culture" tabindex="0" aria-selected="true" onclick="switchPillar('culture')" aria-controls="panel-culture">
       <span class="tab-emoji">📋</span>带看 SOP<span class="tab-en">Viewing SOP</span>
-    </div>
-    <div class="pillar-tab" data-pillar="mission" onclick="switchPillar('mission')">
+    </button>
+    <button class="pillar-tab" role="tab" data-pillar="mission" tabindex="-1" aria-selected="false" onclick="switchPillar('mission')" aria-controls="panel-mission">
       <span class="tab-emoji">🤝</span>谈判斡旋<span class="tab-en">Negotiation</span>
-    </div>
-    <div class="pillar-tab" data-pillar="vision" onclick="switchPillar('vision')">
+    </button>
+    <button class="pillar-tab" role="tab" data-pillar="vision" tabindex="-1" aria-selected="false" onclick="switchPillar('vision')" aria-controls="panel-vision">
       <span class="tab-emoji">✍️</span>签约协办<span class="tab-en">Transaction</span>
-    </div>
-    <div class="pillar-tab" data-pillar="value" onclick="switchPillar('value')">
+    </button>
+    <button class="pillar-tab" role="tab" data-pillar="value" tabindex="-1" aria-selected="false" onclick="switchPillar('value')" aria-controls="panel-value">
       <span class="tab-emoji">🧑</span>服务跟进<span class="tab-en">Follow-up</span>
-    </div>
+    </button>
   </div>
 
-  <div class="pillar-body">
+  <div class="pillar-body" id="pillarBody">
 
     <!-- ========== 📋 带看 SOP ========== -->
-    <div class="pillar-panel active" id="panel-culture">
+    <div class="pillar-panel active" id="panel-culture" role="tabpanel" aria-labelledby="tab-culture" data-pillar="culture">
       <h3 style="margin:0 0 20px;font-size:22px;color:var(--pillar-culture)">📋 带看 SOP · 专业方案呈现 + 带看技巧</h3>
       <div class="kb-pillar-data">🏷 底座支撑 · 签约前域 <b>858</b> 条 · 带看服务专域 <b>42</b> 条 · 核验至 <b>2026-10</b></div>
 
@@ -970,10 +987,18 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
         <a class="kb-cta-btn kb-cta-academy" href="/academy/exam/?dim=DIM-4" target="_blank">🎓 测带看谈判能力</a>
         <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=带看+SOP" target="_blank">📚 查带看词条</a>
       </div>
+
+      <button class="pillar-next" type="button" onclick="switchPillar('mission')">
+        <span>下一支柱：🤝 谈判斡旋 · 议价 / 报价 / 砍价</span>
+        <span style="display:flex;align-items:center;gap:10px">
+          <span class="pn-dots"><span class="active"></span><span></span><span></span><span></span></span>
+          →
+        </span>
+      </button>
     </div>
 
     <!-- ========== 🤝 谈判斡旋 ========== -->
-    <div class="pillar-panel" id="panel-mission">
+    <div class="pillar-panel" id="panel-mission" role="tabpanel" data-pillar="mission">
       <h3 style="margin:0 0 20px;font-size:22px;color:var(--pillar-mission)">🤝 谈判斡旋 · 议价 / 报价 / 砍价 / 客户嫌贵</h3>
       <div class="kb-pillar-data">🏷 底座支撑 · 签约中域 <b>668</b> 条 · 谈判斡旋专域 <b>150</b> 条 · 核验至 <b>2026-08</b></div>
 
@@ -1017,10 +1042,18 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
         <a class="kb-cta-btn kb-cta-academy" href="/academy/exam/?dim=DIM-4" target="_blank">🎓 测谈判能力</a>
         <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=谈判+议价" target="_blank">📚 查谈判词条</a>
       </div>
+
+      <button class="pillar-next" type="button" onclick="switchPillar('vision')">
+        <span>下一支柱：✍️ 签约协办 · 网签 / 监管 / 过户</span>
+        <span style="display:flex;align-items:center;gap:10px">
+          <span class="pn-dots"><span></span><span class="active"></span><span></span><span></span></span>
+          →
+        </span>
+      </button>
     </div>
 
     <!-- ========== ✍️ 签约协办 ========== -->
-    <div class="pillar-panel" id="panel-vision">
+    <div class="pillar-panel" id="panel-vision" role="tabpanel" data-pillar="vision">
       <h3 style="margin:0 0 20px;font-size:22px;color:var(--pillar-vision)">✍️ 签约协办 · 网签 / 资金监管 / 过户 / 税费</h3>
       <div class="kb-pillar-data">🏷 底座支撑 · 签约中域 <b>668</b> 条 · 签约后域 <b>713</b> 条 · 核验至 <b>2026-08</b></div>
 
@@ -1072,10 +1105,18 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
         <a class="kb-cta-btn kb-cta-academy" href="/academy/exam/?dim=DIM-5" target="_blank">🎓 测签约履约能力</a>
         <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=签约流程" target="_blank">📚 查签约词条</a>
       </div>
+
+      <button class="pillar-next" type="button" onclick="switchPillar('value')">
+        <span>下一支柱：🧑 服务跟进 · 入住 / 维修 / 复购</span>
+        <span style="display:flex;align-items:center;gap:10px">
+          <span class="pn-dots"><span></span><span></span><span class="active"></span><span></span></span>
+          →
+        </span>
+      </button>
     </div>
 
     <!-- ========== 🧑 服务跟进 ========== -->
-    <div class="pillar-panel" id="panel-value">
+    <div class="pillar-panel" id="panel-value" role="tabpanel" data-pillar="value">
       <h3 style="margin:0 0 20px;font-size:22px;color:var(--pillar-value)">🧑 服务跟进 · 入住 / 维修 / 续租 / 老客复购</h3>
       <div class="kb-pillar-data">🏷 底座支撑 · 居住中域 <b>493</b> 条 · 资产持有与运营域 <b>631</b> 条 · 核验至 <b>2026-10</b></div>
 
@@ -1112,6 +1153,14 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
         <a class="kb-cta-btn kb-cta-academy" href="/academy/practice/?scene=售后" target="_blank">🎓 学售后跟进</a>
         <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=客户维护" target="_blank">📚 查服务词条</a>
       </div>
+
+      <button class="pillar-next" type="button" onclick="switchPillar('culture')">
+        <span>🔁 回到首支柱：📋 带看 SOP · 循环复盘</span>
+        <span style="display:flex;align-items:center;gap:10px">
+          <span class="pn-dots"><span></span><span></span><span></span><span class="active"></span></span>
+          →
+        </span>
+      </button>
     </div>
 
   </div>
@@ -1473,11 +1522,129 @@ function renderQualityCards(){
   }).join('');
 }
 
-/* ===== 四柱切换 ===== */
-function switchPillar(pillar){
-  document.querySelectorAll('.pillar-tab').forEach(t=>t.classList.toggle('active',t.dataset.pillar===pillar));
-  document.querySelectorAll('.pillar-panel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+pillar));
-}
+/* ===== 四柱切换 v2：aria + 键盘 + URL hash + smooth scroll + 高度过渡 ===== */
+(function(){
+  const PILLAR_ORDER=['culture','mission','vision','value'];
+  const PILLAR_TITLES={culture:'带看 SOP',mission:'谈判斡旋',vision:'签约协办',value:'服务跟进'};
+
+  function switchPillar(pillar,{scroll=true,focus=false}={}){
+    const tabs=document.querySelectorAll('.pillar-tab');
+    const panels=document.querySelectorAll('.pillar-panel');
+    const body=document.getElementById('pillarBody');
+    if(!tabs.length||!panels.length||!body) return;
+
+    tabs.forEach(t=>{
+      const selected=t.dataset.pillar===pillar;
+      t.setAttribute('aria-selected',selected?'true':'false');
+      t.setAttribute('tabindex',selected?'0':'-1');
+    });
+    panels.forEach(p=>{
+      p.classList.toggle('active',p.dataset.pillar===pillar);
+      p.setAttribute('aria-hidden',p.dataset.pillar===pillar?'false':'true');
+    });
+
+    // 统一高度过渡：让旧 panel 高度 → 新 panel 高度 平滑过渡
+    requestAnimationFrame(()=>{
+      const active=document.querySelector('.pillar-panel.active');
+      if(active){
+        body.style.height=active.scrollHeight+'px';
+      }
+    });
+
+    // URL hash 同步（可分享/刷新保持状态）
+    try{
+      const u=new URL(location.href);
+      u.hash='#pillars';
+      u.searchParams.set('tab',pillar);
+      history.replaceState(null,'',u.toString());
+    }catch(e){}
+
+    // 切换后平滑滚到 pillar-body 顶部（sticky tab 不会被挡）
+    if(scroll){
+      const rect=body.getBoundingClientRect();
+      const stickyTop=52; // 与 CSS top:52px 对齐
+      const targetY=window.scrollY+rect.top-stickyTop-8;
+      window.scrollTo({top:targetY,behavior:'smooth'});
+    }
+
+    // focus 到新 tab（键盘可达）
+    if(focus){
+      const t=document.querySelector('.pillar-tab[data-pillar="'+pillar+'"]');
+      if(t) t.focus();
+    }
+  }
+
+  // 键盘 ← → ↑ ↓ 导航（标准 Tabs 模式：单 tab 可聚焦，← → 切换）
+  function handleKey(e){
+    const tab=e.target.closest('.pillar-tab');
+    if(!tab) return;
+    const cur=tab.dataset.pillar;
+    const idx=PILLAR_ORDER.indexOf(cur);
+    let next=null;
+    if(e.key==='ArrowRight'||e.key==='ArrowDown') next=PILLAR_ORDER[(idx+1)%PILLAR_ORDER.length];
+    else if(e.key==='ArrowLeft'||e.key==='ArrowUp') next=PILLAR_ORDER[(idx-1+PILLAR_ORDER.length)%PILLAR_ORDER.length];
+    else if(e.key==='Home') next=PILLAR_ORDER[0];
+    else if(e.key==='End') next=PILLAR_ORDER[PILLAR_ORDER.length-1];
+    if(next){
+      e.preventDefault();
+      switchPillar(next,{scroll:false,focus:true});
+    }
+  }
+
+  // 初始化：从 URL hash 恢复 tab 状态；首次加载高度；监听键盘
+  function initPillars(){
+    const tabs=document.querySelectorAll('.pillar-tab');
+    if(!tabs.length) return;
+    let target=null;
+    try{
+      const u=new URL(location.href);
+      const htab=u.searchParams.get('tab');
+      if(PILLAR_ORDER.includes(htab)) target=htab;
+      // 也支持 #pillars?tab=xxx 的 hash 形式
+      const hash=location.hash||'';
+      if(hash.includes('tab=')){
+        const m=hash.match(/tab=(\w+)/);
+        if(m&&PILLAR_ORDER.includes(m[1])) target=m[1];
+      }
+    }catch(e){}
+
+    if(target){
+      tabs.forEach(t=>{
+        const selected=t.dataset.pillar===target;
+        t.setAttribute('aria-selected',selected?'true':'false');
+        t.setAttribute('tabindex',selected?'0':'-1');
+      });
+      const panels=document.querySelectorAll('.pillar-panel');
+      panels.forEach(p=>{
+        const active=p.dataset.pillar===target;
+        p.classList.toggle('active',active);
+        p.setAttribute('aria-hidden',active?'false':'true');
+      });
+    }
+    // 首次设置高度
+    const body=document.getElementById('pillarBody');
+    if(body){
+      const active=document.querySelector('.pillar-panel.active');
+      if(active) body.style.height=active.scrollHeight+'px';
+    }
+    document.addEventListener('keydown',handleKey,false);
+
+    // 响应式：window resize 时重算高度
+    let ro=null;
+    window.addEventListener('resize',()=>{
+      const body2=document.getElementById('pillarBody');
+      const act=document.querySelector('.pillar-panel.active');
+      if(body2&&act) body2.style.height=act.scrollHeight+'px';
+    });
+  }
+
+  // 挂到全局
+  window.switchPillar=switchPillar;
+
+  // DOM ready 后 init
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',initPillars);
+  else initPillars();
+})();
 
 /* ===== 搜索（新版在下方，支持结果列表） ===== */
 
