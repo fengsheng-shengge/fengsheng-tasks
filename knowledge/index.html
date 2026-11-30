@@ -1263,25 +1263,31 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
 
 /* ===== 数据层 ===== */
 // 域配置：从 entries.json 动态生成，此处仅定义图标和展示名
-const BLOCK_TOOL = { key:'trade', title:'🤝 交易服务', desc:`带看·谈判·签约·客户解码——服务者的核心交易能力模块（含工具模板 + 职业成长 + 岗位体系 + 场景剧本）`, domains:{
-  '工具模板':{icon:'🧰',kind:'cap'},'职业成长':{icon:'📈',kind:'main'},'岗位体系':{icon:'👥',kind:'main'},'素养域':{icon:'🎯',kind:'main'},
-  '场景剧本':{icon:'🎬',kind:'main'},'跨域通用':{icon:'🔗',kind:'main'},'能力画像':{icon:'📊',kind:'main'},'能力测评':{icon:'📝',kind:'main'},
-  '谈判斡旋':{icon:'🤝',kind:'main'},'带看服务':{icon:'🚪',kind:'main'},'客户解码':{icon:'🔑',kind:'main'}
+const BLOCK_TRADE = { key:'trade', title:'🤝 交易服务', desc:`带看→谈判→签约→租赁→买房→卖房→退租——贯穿交易全链`, domains:{
+  '带看服务':{icon:'🚪'},'谈判斡旋':{icon:'🤝'},'客户解码':{icon:'🔑'},'场景剧本':{icon:'🎬'},
+  '签约前':{icon:'🔍'},'签约中':{icon:'📝'},'签约后':{icon:'✅'},
+  '房东出租':{icon:'🔑'},'租住':{icon:'🛏'},'租房':{icon:'🔐'},'退租出售':{icon:'🚪'},
+  '购房':{icon:'🏡'},'业主出售':{icon:'🏷'},'OWN':{icon:'⚖️'},'业主侧':{icon:'👥'},
+  '交房售后':{icon:'🔑'}
 }};
-const BLOCK_ASSET = { key:'asset', title:'🏘 资产运营', desc:`从签约到持有到出售——交易全流程 + 居住品质 + 市场数据`, domains:{
-  '资产运营':{icon:'🏘',kind:'cap'},'签约前':{icon:'🔍',kind:'main'},'签约中':{icon:'📝',kind:'main'},'签约后':{icon:'✅',kind:'main'},
-  '资产持有与运营':{icon:'📊',kind:'main'},'居住中':{icon:'🏠',kind:'main'},'业主':{icon:'👤',kind:'main'},'业主侧':{icon:'👥',kind:'main'},
-  '业主出售':{icon:'🏷',kind:'main'},'房东出租':{icon:'🔑',kind:'main'},'退租出售':{icon:'🚪',kind:'main'},'购房':{icon:'🏡',kind:'main'},
-  '租住':{icon:'🛏',kind:'main'},'租房':{icon:'🔐',kind:'main'},'法规政策':{icon:'⚖️',kind:'main'},'学区教育':{icon:'🎓',kind:'main'},
-  '城市数据':{icon:'🏙',kind:'main'},'市场数据-二手房':{icon:'📉',kind:'main'},'市场数据-租赁':{icon:'📈',kind:'main'},
-  '市场数据-头部企业':{icon:'🏢',kind:'main'},'市场数据-房贷':{icon:'🏦',kind:'main'},'市场数据-宏观':{icon:'🌐',kind:'main'},
-  '市场数据-新兴赛道':{icon:'✨',kind:'main'},'市场数据-物业':{icon:'🏛',kind:'main'},'匠星认证':{icon:'⭐',kind:'main'}
+const BLOCK_GROWTH = { key:'growth', title:'🧑 能力成长', desc:`服务者职业能力底座——职业成长+岗位体系+素养+能力画像+测评`, domains:{
+  '职业成长':{icon:'📈'},'岗位体系':{icon:'👥'},'素养域':{icon:'🎯'},
+  '能力画像':{icon:'📊'},'能力测评':{icon:'📝'},'跨域通用':{icon:'🔗'}
 }};
-const BLOCK_DECOR = { key:'decor', title:'🛠 家装服务', desc:`室内设计·家装施工·项目经理·四大工种——从毛坯到精装`, domains:{'家装服务':{icon:'🛠',kind:'cap'}} };
-const BLOCK_AFTER = { key:'after', title:'🔧 后市场', desc:`房屋维修·家政保洁·家电维修——住进去之后的事`, domains:{'后市场':{icon:'🔧',kind:'cap'}} };
-const BLOCK_SPEC  = { key:'spec',  title:'🌿 特殊居住', desc:`适老·育儿·残障·长照——特殊人群的居住需求`, domains:{'特殊居住':{icon:'🌿',kind:'cap'}} };
+const BLOCK_ASSET = { key:'asset', title:'🏘 资产运营', desc:`持有后/居住中/法规政策/市场数据——不是交易是持有`, domains:{
+  '居住中':{icon:'🏠'},'资产持有与运营':{icon:'📊'},'资产持有与运营·业主侧':{icon:'🏘'},
+  'CRO':{icon:'📜'},'法规政策':{icon:'⚖️'},'学区教育':{icon:'🎓'},'匠星认证':{icon:'⭐'},
+  '城市数据':{icon:'🏙'},
+  '市场数据-二手房':{icon:'📉'},'市场数据-租赁':{icon:'📈'},
+  '市场数据-房贷':{icon:'🏦'},'市场数据-宏观':{icon:'🌐'},
+  '市场数据-头部企业':{icon:'🏢'},'市场数据-新兴赛道':{icon:'✨'},
+  '市场数据-物业':{icon:'🏛'}
+}};
+const BLOCK_DECOR = { key:'decor', title:'🛠 家装服务', desc:`室内设计·家装施工·项目经理·四大工种——从毛坯到精装`, domains:{'家装服务':{icon:'🛠'}} };
+const BLOCK_AFTER = { key:'after', title:'🔧 后市场', desc:`房屋维修·家政保洁·家电维修——住进去之后的事`, domains:{'后市场':{icon:'🔧'}} };
+const BLOCK_SPEC  = { key:'spec',  title:'🌿 特殊居住', desc:`适老·育儿·残障·长照——特殊人群的居住需求`, domains:{'特殊居住':{icon:'🌿'}} };
 
-const ALL_BLOCKS = [BLOCK_TOOL, BLOCK_ASSET, BLOCK_DECOR, BLOCK_AFTER, BLOCK_SPEC];
+const ALL_BLOCKS = [BLOCK_TRADE, BLOCK_GROWTH, BLOCK_ASSET, BLOCK_DECOR, BLOCK_AFTER, BLOCK_SPEC];
 const DOMAIN_TO_BLOCK = {};
 ALL_BLOCKS.forEach(b => Object.keys(b.domains).forEach(d => DOMAIN_TO_BLOCK[d] = b.key));
 
