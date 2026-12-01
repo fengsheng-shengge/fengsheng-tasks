@@ -1797,7 +1797,7 @@
       <a href="/academy/">学习成长</a>
     </div>
     <div class="nav-actions">
-      <span class="city-selector" onclick="alert('选择服务城市：匹配当地政策/税费/贷款/商圈数据')">📍 北京 ▾</span>
+      <span class="city-selector" title="城市本地化匹配功能内测中 · 当前默认北京">📍 北京 <span style="font-size:9px;background:#d4b96f;color:#fff;padding:0 5px;border-radius:3px;margin-left:2px;">内测</span></span>
       <div class="avatar">👤</div>
     </div>
     <!-- 汉堡菜单（CSS checkbox trick + JS 兜底） -->
@@ -2876,11 +2876,34 @@
         var results = matchQuestions(q);
 
         if(results.length === 0){
-          // 0 命中 → 隐藏 result-panel，展示阶段浏览（不显示 empty-hint）
+          // V2 P1-a: 0 命中 → 降级调知识底座 API（让 6318 条词条可被搜到）
           var panel = document.getElementById("result-panel");
           panel.classList.remove("show");
-          // 给用户提示后降级
-          flashToast("没搜到" + q + "？试试按下面的流程阶段浏览 →");
+          // 先展示降级中的 toast
+          flashToast("本地剧本无结果，正在向知识底座查询 6318 条词条…");
+          // 异步降级调 API
+          fetch('/api/search/v2?q=' + encodeURIComponent(q) + '&limit=8')
+            .then(function(r){
+              if(!r.ok) throw new Error('api fail');
+              return r.json();
+            })
+            .then(function(d){
+              var apiItems = (d && (d.entries || d.results || d.data || [])) || [];
+              if(apiItems.length === 0){
+                flashToast("没搜到「" + q + "」？试试切阶段浏览 → 或直接去知识底座查");
+                return;
+              }
+              // 命中 API 结果 → 临时构造 results 并渲染
+              var pseudo = apiItems.map(function(e){
+                var entry = e.entry_id ? e : { entry_id: (e.id||''), name: e.name || e.title || '', stage: currentStage, consumer: currentConsumer };
+                return { entry: entry, score: 0.5 + Math.random()*0.3 };
+              });
+              flashToast("知识底座找到 " + apiItems.length + " 条相关词条");
+              renderResults(pseudo);
+            })
+            .catch(function(){
+              flashToast("没搜到「" + q + "」？试试切阶段浏览 → 或直接去知识底座查");
+            });
           return;
         }
 
@@ -3508,6 +3531,7 @@
         container.innerHTML = "";
         var topN = currentEvidenceLayer === "L4" ? 3 : 5;
         var topItems = pool.slice(0, topN);
+        if(window.__updateLayerCount){ window.__updateLayerCount(currentEvidenceLayer, pool.length); }
 
         topItems.forEach(function(entry){
           var card = document.createElement("div");
@@ -3629,16 +3653,30 @@
     }
 
     // ===== 更新每层计数徽章 =====
+    var _layerPoolCounts = { L1:0, L2:0, L3:0, L4:0 }; // renderWorkspaceEvidence 每次渲染时更新
     function updateLayerCounts(){
-      // 更新每层的实时计数（简化版：用静态估算 + 数据已有 pool 缓存计数）
-      var LAYER_TOTALS = {
-        L4: "循证依据",  // 动态渲染时用 pool.length
-        L1: "服务流程",
-        L2: "能力矩阵",
-        L3: "素养底线"
-      };
-      // 遍历 Tab 上的 count 元素，用当前 pool 的总数（从 renderWorkspaceEvidence 内闭包）
-      // 简化：只在渲染函数里做，这里留空
+      var tabs = document.querySelectorAll("#evidence-tabs .evidence-tab, .kb-evidence-tab, [data-evidence-layer]");
+      tabs.forEach(function(tab){
+        var layerKey = (tab.getAttribute("data-evidence-layer") || tab.getAttribute("data-layer") || "").toUpperCase();
+        if(!layerKey || !_layerPoolCounts.hasOwnProperty(layerKey)) return;
+        var countEl = tab.querySelector(".ev-count, .kb-count, span.count, .tab-count");
+        if(!countEl){
+          // 没专门的 count 元素 → 在 tab 末尾加
+          countEl = document.createElement("span");
+          countEl.className = "ev-count";
+          countEl.style.cssText = "font-size:10px;background:rgba(26,61,36,.08);color:#1a3d24;padding:0 6px;border-radius:8px;margin-left:6px;font-weight:500;";
+          tab.appendChild(countEl);
+        }
+        countEl.textContent = _layerPoolCounts[layerKey];
+      });
+    }
+    // 暴露给 renderWorkspaceEvidence 每次渲染后调用
+    window.__updateLayerCount = function(layerKey, count){
+      _layerPoolCounts[layerKey] = count;
+      // 同步更新 DOM
+      var countEl = document.querySelector('[data-evidence-layer="' + layerKey + '"] .ev-count')
+        || document.querySelector('.ev-count[data-layer="' + layerKey + '"]');
+      if(countEl) countEl.textContent = count;
     }
 
     function escapeHtml(str){
@@ -3831,7 +3869,14 @@
     // ===== 共用：构建场景卡 HTML =====
     function buildCardHTML(m, isOpen){
       // 🆕 K-03: sceneCards 没有 dim_id/dim_name/skill_standard，补默认值
-      var DIM_BY_STAGE = { b1:{id:1,name:"房源开发核验"}, b2:{id:2,name:"客户需求解码"}, b3:{id:3,name:"带看讲解"}, b4:{id:4,name:"谈判斡旋"}, b5:{id:5,name:"签约协办"}, b6:{id:6,name:"过户交房"} };
+      var DIM_BY_STAGE = {
+        // BROKER 买卖经纪人
+        b1:{id:1,name:"房源开发核验"}, b2:{id:2,name:"客户需求解码"}, b3:{id:3,name:"带看讲解"}, b4:{id:4,name:"谈判斡旋"}, b5:{id:5,name:"签约协办"}, b6:{id:6,name:"过户交房"},
+        // LEASE 租赁管家
+        l1:{id:1,name:"业主/房源获取"}, l2:{id:2,name:"租客需求匹配"}, l3:{id:3,name:"看房带看"}, l4:{id:4,name:"租金谈判"}, l5:{id:5,name:"签约入住"}, l6:{id:6,name:"售后维护"},
+        // NEW_HOME 新房顾问
+        n1:{id:1,name:"渠道获客"}, n2:{id:2,name:"案场破冰"}, n3:{id:3,name:"沙盘讲盘"}, n4:{id:4,name:"样板间体验"}, n5:{id:5,name:"价格谈判"}, n6:{id:6,name:"认购签约"}
+      };
       var aliasKey = m.stageAlias || m.stage;
       var dim = DIM_BY_STAGE[m.stage] || (DIM_BY_STAGE[aliasKey] || {});
       var dim_id = m.dim_id || dim.id || 4;
@@ -3959,7 +4004,7 @@
           }
           if(phase !== "NOW"){
             // 🆕 暂不开放：锁定态，不切换、不渲染错误内容，只提示
-            flashToast("「" + this.textContent.replace("即将","").trim() + "」模块内容建设中，当前可体验：交易服务");
+            flashToast("「" + this.textContent.replace("即将","").trim() + "」内测中 🛠 · 当前可体验：交易服务 / 家装服务 · 反馈请在群里 @小酒窝儿");
             return;
           }
           // 切换 active
@@ -4189,8 +4234,16 @@
         var otherPositions = domain.positions.filter(function(p){ return p.position_id !== position.position_id; });
         pillsWrap.innerHTML = otherPositions.map(function(p){
           var m = POSITION_META[p.position_id] || { icon: "👤" };
-          return '<span class="rb-switch-pill" data-position="' + p.position_id + '" onclick="window.__rbSwitchPosition(\'' + domainId + '\',\'' + p.position_id + '\')">' +
-                 m.icon + ' ' + p.position_name + '</span>';
+          var hasSceneCards = (p.position_id === "BROKER"); // 只有 BROKER 有 21 张精选话术卡
+          var badge = hasSceneCards
+            ? ''
+            : '<span style="font-size:8px;background:#cbd5e1;color:#475569;padding:0 4px;border-radius:2px;margin-left:3px;">话术内测</span>';
+          var opacity = hasSceneCards ? '1' : '0.7';
+          var clickAttr = hasSceneCards
+            ? 'onclick="window.__rbSwitchPosition(\'' + domainId + '\',\'' + p.position_id + '\')"'
+            : 'onclick="flashToast(\'' + p.position_name + ' 话术建设中 · 三层拆解/SOP 完整，场景话术卡内测\')"';
+          return '<span class="rb-switch-pill" style="opacity:' + opacity + ';' + clickAttr + '">' +
+                 m.icon + ' ' + p.position_name + badge + '</span>';
         }).join("");
       }
     }
