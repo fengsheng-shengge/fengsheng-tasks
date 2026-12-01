@@ -2334,9 +2334,18 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeEntry()});
 /* ===== V2 双视角 × 5 层权威链 核心逻辑 ===== */
 
 // authority → 层级映射
+// 两套体系兼容：旧体 official/court/industry/data/derived + 新体 T0/T1/T2/TBD
 function kbGetLayer(authority, raw){
   const a = (authority||'').toLowerCase();
   const r = (raw||'').toLowerCase();
+
+  // === 新体 T 系列 ===
+  if(a==='t0') return 1;   // T0 法律强制 → L1
+  if(a==='t1') return 4;   // T1 司法判例 → L4
+  if(a==='t2') return 3;   // T2 行业规范 → L3
+  if(a==='tbd') return 5;  // TBD 待补 → L5 (兜底)
+
+  // === 旧体 official/court/industry/data/derived ===
   if(a==='official'){
     // official 内部再分：法律/法规/国标 = L1/L2/L3
     if(r.includes('法律')||r.includes('民法典')||r.includes('刑法')||r.includes('消费者权益')) return 1;
@@ -2347,7 +2356,7 @@ function kbGetLayer(authority, raw){
   if(a==='court') return 4;  // 判例要点 → L4
   if(a==='industry') return 3;   // 行业规范 → L3
   if(a==='data') return 5;       // 数据 → L5
-  return 5; // derived 默认 L5
+  return 5; // derived 默认 L5 / 未识别 → L5
 }
 
 // 视角切换
