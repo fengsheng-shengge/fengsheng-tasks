@@ -1615,15 +1615,16 @@ async function loadEntriesData(){
     // 🔧 V2: 预加载完整 entries 到 allEntriesMap（给 kbApplyFilter 和 openEntry 用）
     try {
       let fullEntries = [];
-      const entryResp = await fetch('/api/entries?limit=10000');
-      if (entryResp.ok) {
-        const r = await entryResp.json();
-        fullEntries = (r && r.entries) || [];
-      }
+      // Worker /api/entries 暂不返回全量，直接降级拉 /data/entries.json
+      const jResp = await fetch('/data/entries.json');
+      if (jResp.ok) fullEntries = await jResp.json();
       if (!fullEntries.length) {
-        // 降级：直接拉 entries.json
-        const jResp = await fetch('/data/entries.json');
-        if (jResp.ok) fullEntries = await jResp.json();
+        // 再试 /api/entries（带 domain 参数按域加载的逻辑）
+        const entryResp = await fetch('/api/entries?limit=10000');
+        if (entryResp.ok) {
+          const r = await entryResp.json();
+          fullEntries = (r && r.entries) || [];
+        }
       }
       if (fullEntries.length) {
         fullEntries.forEach(e => { allEntriesMap[e.id] = e; });
