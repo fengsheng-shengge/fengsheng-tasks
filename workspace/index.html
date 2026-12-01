@@ -4062,10 +4062,8 @@
 
       if(!domain) return;
 
-      // 渲染岗位 pills（DOM 已废弃，pills 改为只在 role-banner 切换按钮中渲染）
-      // 这里清空即可，避免 position-bar 被显示
-      if(pills) pills.innerHTML = "";
-      if(positionBar) positionBar.classList.remove("visible");
+      // V1.6 废弃清理：pills / positionBar DOM 已删除，
+      // V2.2 role-banner 切换按钮接管。直接删掉旧引用避免 ReferenceError 崩溃。
 
       // 默认选第一个岗位（或恢复）
       var savedPos = localStorage.getItem(POS_KEY);
