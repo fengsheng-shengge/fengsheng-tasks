@@ -1616,7 +1616,10 @@ async function loadEntriesData(){
     try {
       let fullEntries = [];
       const entryResp = await fetch('/api/entries?limit=10000');
-      if (entryResp.ok) fullEntries = await entryResp.json();
+      if (entryResp.ok) {
+        const r = await entryResp.json();
+        fullEntries = (r && r.entries) || [];
+      }
       if (!fullEntries.length) {
         // 降级：直接拉 entries.json
         const jResp = await fetch('/data/entries.json');
