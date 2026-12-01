@@ -3944,7 +3944,7 @@
           '<div class="kb-relations" data-kb-keyword="' + (m.kb_query ? m.kb_query.keyword || '' : '') + '">' +
             '<div class="kb-relations-header">' +
               '<span>📚 来自知识底座</span>' +
-              '<span class="kb-relations-hint">关联词条 · 异步加载中...</span>' +
+              '<span class="kb-relations-hint" style="color:#c9a962;">点击展开加载关联词条</span>' +
             '</div>' +
           '</div>' +
           '<div class="hook-soft">' +
@@ -4536,13 +4536,16 @@
         const consumer = card.getAttribute('data-consumer') || '';
         const cardId = card.getAttribute('data-card-id') || '';
         const keyword = kbEl.dataset.kbKeyword || '';
+        // 🔧 P2-fix: 去掉 rawEntriesCache 守卫 —— 一律走 loadKBRelationsV2，
+        // 它内部会判断 cache 是否就绪：空 → matches=[] → "暂无本阶段相关依据"
+        // 有 cache → 本地精确匹配 stage_tags + consumer_tags + module_tags
         if (rawEntriesCache && rawEntriesCache.length) {
           loadKBRelationsV2(kbEl, { stage: stage, consumer: consumer, cardId: cardId, keyword: keyword });
         } else if (keyword) {
           loadKBRelations(kbEl, keyword);
         } else {
-          // entries 还没加载完 + 没关键词 → 显示等待
-          kbEl.innerHTML = '<div class="kb-relations-header"><span>📚 来自知识底座</span><span class="kb-relations-hint kb-loading">知识底座加载中...</span></div>';
+          // 兜底：直接调 V2，让它自己处理 cache 为空的情况
+          loadKBRelationsV2(kbEl, { stage: stage, consumer: consumer, cardId: cardId, keyword: keyword });
         }
         _loadedKbCards.add(kbEl);
       }
