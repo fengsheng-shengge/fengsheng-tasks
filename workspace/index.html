@@ -3655,28 +3655,27 @@
     // ===== 更新每层计数徽章 =====
     var _layerPoolCounts = { L1:0, L2:0, L3:0, L4:0 }; // renderWorkspaceEvidence 每次渲染时更新
     function updateLayerCounts(){
-      var tabs = document.querySelectorAll("#evidence-tabs .evidence-tab, .kb-evidence-tab, [data-evidence-layer]");
+      // 证据区 tab 是 .evidence-layer-tab data-layer="Lx"，计数 span 是 .elt-count id="elt-count-Lx"
+      var tabs = document.querySelectorAll(".evidence-layer-tab[data-layer]");
       tabs.forEach(function(tab){
-        var layerKey = (tab.getAttribute("data-evidence-layer") || tab.getAttribute("data-layer") || "").toUpperCase();
+        var layerKey = (tab.getAttribute("data-layer") || "").toUpperCase();
         if(!layerKey || !_layerPoolCounts.hasOwnProperty(layerKey)) return;
-        var countEl = tab.querySelector(".ev-count, .kb-count, span.count, .tab-count");
-        if(!countEl){
-          // 没专门的 count 元素 → 在 tab 末尾加
-          countEl = document.createElement("span");
-          countEl.className = "ev-count";
-          countEl.style.cssText = "font-size:10px;background:rgba(26,61,36,.08);color:#1a3d24;padding:0 6px;border-radius:8px;margin-left:6px;font-weight:500;";
-          tab.appendChild(countEl);
+        // 优先用已有 elt-count span
+        var countEl = tab.querySelector(".elt-count") || document.getElementById("elt-count-" + layerKey);
+        if(countEl){
+          countEl.textContent = _layerPoolCounts[layerKey] || 0;
+          countEl.style.display = (_layerPoolCounts[layerKey] || 0) > 0 ? "inline-block" : "none";
         }
-        countEl.textContent = _layerPoolCounts[layerKey];
       });
     }
     // 暴露给 renderWorkspaceEvidence 每次渲染后调用
     window.__updateLayerCount = function(layerKey, count){
       _layerPoolCounts[layerKey] = count;
-      // 同步更新 DOM
-      var countEl = document.querySelector('[data-evidence-layer="' + layerKey + '"] .ev-count')
-        || document.querySelector('.ev-count[data-layer="' + layerKey + '"]');
-      if(countEl) countEl.textContent = count;
+      var el = document.getElementById("elt-count-" + layerKey);
+      if(el){
+        el.textContent = count || 0;
+        el.style.display = count > 0 ? "inline-block" : "none";
+      }
     }
 
     function escapeHtml(str){
