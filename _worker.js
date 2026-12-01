@@ -2751,7 +2751,7 @@ async function handleEntries(request, env, ctx) {
     if (!domainParam) delete respData.subScene;
     const resp = jsonResponse(respData);
     const cachedResp = new Response(resp.body, resp);
-    cachedResp.headers.set('Cache-Control', 'public, max-age=300, s-maxage=600');
+    cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
     addETag(cachedResp, await computeEntriesETag(env));
     if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
     return cachedResp;
@@ -2783,7 +2783,7 @@ async function handleEntries(request, env, ctx) {
 
   const resp = jsonResponse(respData);
   const cachedResp = new Response(resp.body, resp);
-  cachedResp.headers.set('Cache-Control', 'public, max-age=300, s-maxage=600');
+  cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
   addETag(cachedResp, await computeEntriesETag(env));
   if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
   return cachedResp;
@@ -3718,7 +3718,7 @@ async function handleDictionary(request, env, ctx) {
 
   const resp = jsonResponse(respData);
   const cachedResp = new Response(resp.body, resp);
-  cachedResp.headers.set('Cache-Control', 'public, max-age=300, s-maxage=600');
+  cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
   if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
   return cachedResp;
 }
@@ -4078,7 +4078,7 @@ async function handleMiniSceneEntries(request, env, ctx) {
 
   const resp = jsonResponse(respData);
   const cachedResp = new Response(resp.body, resp);
-  cachedResp.headers.set('Cache-Control', 'public, max-age=300, s-maxage=600');
+  cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
   if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
   return cachedResp;
 }
