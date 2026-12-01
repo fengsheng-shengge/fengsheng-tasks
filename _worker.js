@@ -2654,7 +2654,7 @@ async function handleEntries(request, env, ctx) {
   }
 
   // Cache key includes all filter params
-  const cacheKeyStr = `https://cache.local/v9/api/entries?domain=${domainParam || ''}&limit=${limit}&offset=${offset}&subScene=${subSceneParam || ''}&ct=${clientTypeParam || ''}&st=${stageParam || ''}&ly=${layerParam || ''}&gb=${groupByParam || ''}`;
+  const cacheKeyStr = `https://cache.local/v10/api/entries?domain=${domainParam || ''}&limit=${limit}&offset=${offset}&subScene=${subSceneParam || ''}&ct=${clientTypeParam || ''}&st=${stageParam || ''}&ly=${layerParam || ''}&gb=${groupByParam || ''}`;
   const cacheKey = new Request(cacheKeyStr);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
@@ -2665,12 +2665,8 @@ async function handleEntries(request, env, ctx) {
   if (domainParam) {
     entries = await loadDomainEntries(env, domainParam);
   } else {
-    // If any tag filter is specified without domain, load all entries
-    if (clientTypeParam || stageParam || layerParam) {
-      entries = await loadAllEntries(env);
-    } else {
-      entries = [];
-    }
+    // No domain filter → load full entries (supports tag filtering on top)
+    entries = await loadAllEntries(env);
   }
 
   // Sub-scene metadata from manifest (fast, no extra loading)

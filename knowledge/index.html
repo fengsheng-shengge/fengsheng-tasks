@@ -1632,6 +1632,12 @@ async function loadEntriesData(){
       }
     } catch(err) { console.warn('⚠️ 预加载 entries 失败, 搜索时再按需加载', err?.message); }
 
+    // 🆕 V2: entries 预加载完成后立刻初始化权威链计数和 consumer panels
+    if(Object.keys(allEntriesMap).length){
+      try { kbInitChainCounts(); } catch(e) { console.warn('kbInitChainCounts err', e); }
+      try { kbInitConsumerPanels(); } catch(e) { console.warn('kbInitConsumerPanels err', e); }
+    }
+
     updateDomainStats();
     renderDomains();
     console.log('✅ 词条清单加载完成:', totalEntries, '条,', totalDomains, '个域 (按需加载模式)');
@@ -2404,17 +2410,21 @@ function kbApplyFilter(layer){
 
 // 初始化 5 层权威链卡片计数
 function kbInitChainCounts(){
-  if(typeof allEntries !== 'undefined' && allEntries.length){
-    const counts = {1:0,2:0,3:0,4:0,5:0};
-    allEntries.forEach(e=>{
-      const lvl = kbGetLayer(e.authority, e.source_raw||'');
-      counts[lvl]++;
-    });
-    for(let i=1;i<=5;i++){
-      const el = document.getElementById('kbV2L'+i+'Count');
-      if(el) el.textContent = counts[i];
-    }
+  const entries = Object.values(allEntriesMap);
+  if(!entries.length){
+    setTimeout(kbInitChainCounts, 500);
+    return;
   }
+  const counts = {1:0,2:0,3:0,4:0,5:0};
+  entries.forEach(e=>{
+    const lvl = kbGetLayer(e.authority, e.source_raw||'');
+    counts[lvl]++;
+  });
+  for(let i=1;i<=5;i++){
+    const el = document.getElementById('kbV2L'+i+'Count');
+    if(el) el.textContent = counts[i] || 0;
+  }
+  console.log('✅ layerChain 计数更新:', counts);
 }
 
 // openEntry 增强：自动注入 V2 Meta
