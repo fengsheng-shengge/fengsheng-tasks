@@ -2797,27 +2797,57 @@ async function handleKnowledgeStats(request, env, ctx) {
     return jsonResponse({ total_entries: 0, total_domains: 0, domains: [], updated: new Date().toISOString() });
   }
 
-  // Sort by count desc, pick top 3 domains for samples
-  const sortedByCount = [...manifest.domains].sort((a, b) => (manifest.counts[b] || 0) - (manifest.counts[a] || 0));
-  const topDomains = sortedByCount.slice(0, 3);
+  // 🆕 V2 修复：一次性 loadAllEntries（已走 _domainCache 内存缓存），
+  //  然后在内存里按 domain 分组 → 每个域取 top-3 sample + subScene 分组统计。
+  //  之前只给 top-3 大域发 samples，34 个域全是空的！
+  const all = await loadAllEntries(env);
+  // 按 domain 分组
+  const byDomain = {};
+  for (const e of all) {
+    const d = e.domain || e.sceneDomain || '未分类';
+    if (!byDomain[d]) byDomain[d] = [];
+    byDomain[d].push(e);
+  }
 
-  // Load samples from top 3 domains in parallel
-  const sampleMap = {};
-  const sampleResults = await Promise.all(topDomains.map(d => loadDomainEntries(env, d)));
-  topDomains.forEach((d, i) => {
-    const entries = sampleResults[i] || [];
-    sampleMap[d] = entries.slice(0, 3).map(e => ({
+  // 构建 sampleMap + subSceneMap
+  const sampleMap = {};   // domain → [{id, name}]
+  const subSceneMap = {}; // domain → [{name, count}]
+  for (const [d, entries] of Object.entries(byDomain)) {
+    // sample: 取 severity=hard 优先，其次 authority 高的，再兜底前 3 条
+    const sortedEntries = [...entries].sort((a, b) => {
+      const aHard = (a.severity === 'hard') ? 0 : 1;
+      const bHard = (b.severity === 'hard') ? 0 : 1;
+      if (aHard !== bHard) return aHard - bHard;
+      const aLvl = {official: 0, court: 1, industry: 2, data: 3, derived: 4}[a.authority] ?? 5;
+      const bLvl = {official: 0, court: 1, industry: 2, data: 3, derived: 4}[b.authority] ?? 5;
+      return aLvl - bLvl;
+    });
+    sampleMap[d] = sortedEntries.slice(0, 3).map(e => ({
       id: e.id,
       name: e.name || e.title || e.id,
     }));
-  });
+
+    // sub_scenes: 按 subScene 字段分组计数（前 8 个）
+    const scCount = {};
+    for (const e of entries) {
+      const sc = e.subScene || '未分类';
+      scCount[sc] = (scCount[sc] || 0) + 1;
+    }
+    subSceneMap[d] = Object.entries(scCount)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([name, count]) => ({ name, count }));
+  }
+
+  // 按 count desc 排序（保持原排序）
+  const sortedByCount = [...manifest.domains].sort((a, b) => (manifest.counts[b] || 0) - (manifest.counts[a] || 0));
 
   const domains = sortedByCount.map(d => ({
     domain: d,
     count: manifest.counts[d] || 0,
     samples: (sampleMap[d] || []).map(e => e.name),
     sample_ids: (sampleMap[d] || []).map(e => e.id),
-    sub_scenes: (manifest.subscenes && manifest.subscenes[d]) ? manifest.subscenes[d].slice(0, 8) : [],
+    sub_scenes: subSceneMap[d] || [],
   }));
 
   const resp = jsonResponse({
