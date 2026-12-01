@@ -1341,6 +1341,37 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
     <button class="kb-v2-filter-chip" data-layer="hard" style="background:#fff1f0;border-color:#ffa39e;color:#cf1322" onclick="kbApplyFilter('hard')">⚠️ 只看红线</button>
   </div>
   <div class="di-domains" id="domainsList"></div>
+
+    <!-- ========== 🏠 买房避坑 (consumer) ========== -->
+    <div class="pillar-panel" id="panel-buy" role="tabpanel" data-pillar="buy" style="display:none">
+      <h3 style="margin:0 0 20px;font-size:22px;color:#c0392b">🏠 买房避坑 · 交易红线清单</h3>
+      <div style="padding:16px;background:#fff1f0;border-radius:10px;margin-bottom:16px;border-left:4px solid #ff4d4f">
+        <b>⚠️ 买房常见坑：</b>定金陷阱 / 学区房承诺不实 / 二手房税费算不清 / 贷款审批条件变化 / 网签备案不及时 / 阴阳合同风险
+      </div>
+      <div id="consumer-buy-list">⏳ 正在加载买房避坑词条…</div>
+    </div>
+    <div class="pillar-panel" id="panel-rent" role="tabpanel" data-pillar="rent" style="display:none">
+      <h3 style="margin:0 0 20px;font-size:22px;color:#d46b08">🔑 租房避坑 · 租赁红线清单</h3>
+      <div style="padding:16px;background:#fff7e6;border-radius:10px;margin-bottom:16px;border-left:4px solid #fa8c16">
+        <b>⚠️ 租房常见坑：</b>黑中介收费 / 房东不退押金 / 隔断房违规出租 / 转租权限不明 / 维修责任扯皮 / 提前解约违约金
+      </div>
+      <div id="consumer-rent-list">⏳ 正在加载租房避坑词条…</div>
+    </div>
+    <div class="pillar-panel" id="panel-decor" role="tabpanel" data-pillar="decor" style="display:none">
+      <h3 style="margin:0 0 20px;font-size:22px;color:#389e0d">🎨 装修避坑 · 家装红线清单</h3>
+      <div style="padding:16px;background:#f6ffed;border-radius:10px;margin-bottom:16px;border-left:4px solid #52c41a">
+        <b>⚠️ 装修常见坑：</b>增项加价 / 偷工减料 / 甲醛超标 / 工期延误 / 水电隐患 / 合同陷阱
+      </div>
+      <div id="consumer-decor-list">⏳ 正在加载装修避坑词条…</div>
+    </div>
+    <div class="pillar-panel" id="panel-elder" role="tabpanel" data-pillar="elder" style="display:none">
+      <h3 style="margin:0 0 20px;font-size:22px;color:#597ef7">🌿 适老入住 · 银发族红线清单</h3>
+      <div style="padding:16px;background:#f0f5ff;border-radius:10px;margin-bottom:16px;border-left:4px solid #2f54eb">
+        <b>⚠️ 适老常见坑：</b>养老院资质不全 / 护理配比不达标 / 适老化改造偷工 / 预付费跑路风险 / 监护权争议 / 遗赠扶养纠纷
+      </div>
+      <div id="consumer-elder-list">⏳ 正在加载适老入住词条…</div>
+    </div>
+
 </section>
 
 <!-- 引导到其他页面 -->
@@ -1581,6 +1612,22 @@ async function loadEntriesData(){
     const heroCount = document.getElementById('heroEntryCount');
     if (heroCount && totalEntries) heroCount.textContent = totalEntries.toLocaleString();
 
+    // 🔧 V2: 预加载完整 entries 到 allEntriesMap（给 kbApplyFilter 和 openEntry 用）
+    try {
+      let fullEntries = [];
+      const entryResp = await fetch('/api/entries?limit=10000');
+      if (entryResp.ok) fullEntries = await entryResp.json();
+      if (!fullEntries.length) {
+        // 降级：直接拉 entries.json
+        const jResp = await fetch('/data/entries.json');
+        if (jResp.ok) fullEntries = await jResp.json();
+      }
+      if (fullEntries.length) {
+        fullEntries.forEach(e => { allEntriesMap[e.id] = e; });
+        console.log('✅ allEntriesMap 已预加载:', Object.keys(allEntriesMap).length, '条');
+      }
+    } catch(err) { console.warn('⚠️ 预加载 entries 失败, 搜索时再按需加载', err?.message); }
+
     updateDomainStats();
     renderDomains();
     console.log('✅ 词条清单加载完成:', totalEntries, '条,', totalDomains, '个域 (按需加载模式)');
@@ -1631,8 +1678,17 @@ function renderDomains(){
     // 二级域卡
     blockDomains.forEach(d => {
       const blockIcon = block.domains[d.code]?.icon || '📄';
-      const chips = [
-        ...(d.sample_words||[]).map((w,i)=>'<span class="di-word" data-entry="'+(d.sample_ids?.[i]||'')+'">'+w+'</span>'),
+      // 🔧 V2: 给 di-word chip 加 data-layer（从 allEntriesMap 取，拿不到则为 auto）
+        const chips = [
+        ...(d.sample_words||[]).map((w,i)=>{
+          const sid = d.sample_ids?.[i] || '';
+          const se = allEntriesMap[sid];
+          if(se){
+            const lvl = kbGetLayer(se.authority, se.source_raw||'');
+            return '<span class="di-word" data-entry="'+sid+'" data-layer="l'+lvl+'">'+w+'</span>';
+          }
+          return '<span class="di-word" data-entry="'+sid+'">'+w+'</span>';
+        })),
         ((d.more_count||0)>0 ? '<span class="di-word">+ '+d.more_count+'</span>' : '')
       ].join('');
       const kindTag = block.domains[d.code]?.kind === 'cap'
@@ -2396,6 +2452,60 @@ window.kbApplyFilter = kbApplyFilter;
 window.kbInitChainCounts = kbInitChainCounts;
 window.kbPatchOpenEntry = kbPatchOpenEntry;
 
+
+// V2: consumer 视角 panel 词条自动填充（从 allEntriesMap 取 severity=hard 的 entries）
+function kbInitConsumerPanels(){
+  if(!Object.keys(allEntriesMap).length){
+    setTimeout(kbInitConsumerPanels, 500);
+    return;
+  }
+  // 筛选红线词条（severity=hard 或 priority=P0）
+  const hardEntries = Object.values(allEntriesMap).filter(e => {
+    const sev = (e.severity || '').toLowerCase();
+    const pri = (e.priority || '').toUpperCase();
+    return sev === 'hard' || pri === 'P0';
+  });
+  // 按 sceneDomain 分组
+  const groups = { buy: [], rent: [], decor: [], elder: [] };
+  for(const e of hardEntries){
+    const sd = e.sceneDomain || e.domain || '';
+    const dom = e.domain || '';
+    if(sd.includes('购房') || sd.includes('买房') || dom.includes('购房') || dom.includes('业主出售') || dom.includes('退租出售')){
+      if(groups.buy.length < 8) groups.buy.push(e);
+    } else if(sd.includes('租住') || sd.includes('租房') || sd.includes('房东') || dom.includes('租住') || dom.includes('租房')){
+      if(groups.rent.length < 8) groups.rent.push(e);
+    } else if(sd.includes('家装') || sd.includes('装修') || sd.includes('居住中') || dom.includes('家装服务') || dom.includes('居住中') || dom.includes('后市场')){
+      if(groups.decor.length < 8) groups.decor.push(e);
+    } else if(sd.includes('特殊居住') || sd.includes('养老') || sd.includes('适老') || dom.includes('特殊居住')){
+      if(groups.elder.length < 8) groups.elder.push(e);
+    }
+  }
+  // 渲染
+  const render = (entries, containerId) => {
+    const box = document.getElementById(containerId);
+    if(!box) return;
+    if(!entries.length){
+      box.innerHTML = '<div style="color:var(--ink-soft);font-style:italic;padding:12px">该分类暂无红线词条，敬请期待</div>';
+      return;
+    }
+    box.innerHTML = entries.map(e => {
+      const lvl = kbGetLayer(e.authority, e.source_raw||'');
+      const title = e.name || e.title || e.id;
+      const desc = (e.detail || e.ola || '').slice(0, 60);
+      return `<div class="consumer-entry-row" onclick="openEntry('${e.id}')" style="cursor:pointer;padding:10px 14px;border-radius:8px;background:white;border:1px solid var(--line);margin-bottom:8px;transition:all .15s;border-left:3px solid ${['#d4380d','#8c6d3f','#d4a017','#389e0d','#8c8c8c'][lvl-1]}">
+        <div style="font-weight:600;font-size:14px">${title} <span style="font-size:11px;color:var(--ink-soft);margin-left:6px">${e.id}</span></div>
+        <div style="font-size:12px;color:var(--ink-soft);margin-top:4px">${desc}…</div>
+      </div>`;
+    }).join('');
+  };
+  render(groups.buy, 'consumer-buy-list');
+  render(groups.rent, 'consumer-rent-list');
+  render(groups.decor, 'consumer-decor-list');
+  render(groups.elder, 'consumer-elder-list');
+  console.log('✅ Consumer panels 填充:', Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,v.length])));
+}
+
+
 function loadCityArch(){
   const grid=document.getElementById('cityArchGrid');
   if(!grid) return;
@@ -2459,6 +2569,7 @@ loadCityArch();     // 北京样板城市知识架构
   // V2 初始化
   document.documentElement.classList.add("perspective-service");
   kbInitChainCounts();
+  kbInitConsumerPanels();
 loadEvidenceStats(); // 证据统计接口驱动（authority 分布/治理指标）
 
 // 🆕 URL 参数 ?q= 触发自动搜索（支持从 ai-advisor / scene 等跨页跳转查证）
