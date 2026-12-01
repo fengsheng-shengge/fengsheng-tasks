@@ -1037,21 +1037,19 @@
           <div class="bp-why-text" id="lc-why">家装服务的每一步都有行业最佳实践——选岗位后我告诉你背后的道理。</div>
         </div>
 
-        <!-- 📖 学一学 + 🤖 练一练（并排 · 顺序：学→练） -->
+        <!-- 📖 学一学 + 🤖 练一练（并排 · 统一学练闭环口径） -->
         <div class="bp-row">
           <div class="bp-card bp-learn">
-            <div class="bp-head"><span class="bp-icon">📖</span><span class="bp-title">学一学</span><span class="bp-sub">点进知识底座</span></div>
+            <div class="bp-head"><span class="bp-icon">📖</span><span class="bp-title">学一学</span><span class="bp-sub">学习成长中心 · 家装相关课程推荐</span></div>
             <div class="bp-learn-list" id="lc-learn">
-              <a class="bp-learn-item" href="/knowledge/?q=家装合同闭口价">家装合同闭口价怎么签</a>
-              <a class="bp-learn-item" href="/knowledge/?q=水电改造">水电改造规范与报价</a>
-              <a class="bp-learn-item" href="/knowledge/?q=竣工验收">竣工验收标准与流程</a>
+              <div style="font-size:11px;color:#999;padding:8px">选岗位→选阶段，自动推荐对应课程</div>
             </div>
-            <a class="bp-cta bp-cta-alt" href="/knowledge/">进入知识底座 →</a>
+            <a class="bp-cta bp-cta-alt" id="lc-learn-cta" href="/academy/core-courses/" target="_blank">🎓 进入学习成长 →</a>
           </div>
           <div class="bp-card bp-practice">
-            <div class="bp-head"><span class="bp-icon">🤖</span><span class="bp-title">练一练</span><span class="bp-sub">模拟客户</span></div>
-            <div class="bp-practice-scene" id="lc-practice-scene">选岗位后，我给你一段真实客户对话，模拟练一把。</div>
-            <a class="bp-cta" href="/care-test/?domain=DECOR">开始 5 题小测 →</a>
+            <div class="bp-head"><span class="bp-icon">🤖</span><span class="bp-title">练一练</span><span class="bp-sub">3 步闭环 · 练→考→评</span></div>
+            <div class="bp-practice-scene" id="lc-practice-scene" style="font-size:12px;color:#264653;background:#fff;padding:10px;border-radius:8px;border-left:3px solid #264653;margin-bottom:8px">选岗位后，我给你一段真实客户对话，模拟练一把。</div>
+            <div class="bp-practice-tasks" id="lc-practice-tasks"></div>
           </div>
         </div>
 
@@ -1665,42 +1663,85 @@ function renderLayeredView(stageKey){
   // 为什么这么做
   document.getElementById("lc-why").textContent = s.why || "选岗位后我告诉你背后的道理。";
 
-  // 练一练场景
-  document.getElementById("lc-practice-scene").textContent = s.practiceScene || "选岗位后给你一段真实对话，模拟练一把。";
-
-  // 学一学：按当前 stage 给对应的家装知识词条（从 LAYER 的 refs 字段推导）
-  var layer = POSITION_TIMELINE[currentPosition] && POSITION_TIMELINE[currentPosition].layer;
-  var stageLayer = layer && layer[currentStage];
-  var learnSet = new Set();
-  // 收集所有 stage 的 practiceScene 关键词，推导出搜索词条
-  var stageLearnMap = {
-    'd1': ['量房注意事项', '住户画像模板', '家装收纳需求'],
-    'd2': ['硬装软装预算分配', '北欧风设计要点', '小空间怎么显大'],
-    'd3': ['家装合同闭口价', '报价清单怎么看', '装修增项上限'],
-    'd4': ['三方交底注意事项', '水电改造规范', '瓷砖铺贴标准'],
-    'd5': ['软装怎么选', '窗帘灯具搭配', '家具进场顺序'],
-    'd6': ['竣工验收标准', '装修质保期限', '软装到位清单'],
-    'p1': ['现场勘测 SOP', '硬装流程', '水电走线规范'],
-    'p2': ['全案设计交底', '工长图纸确认', '材料封样流程'],
-    'p3': ['现场管理', '工期节点把控', '安全施工红线'],
-    'p4': ['中期验收', '隐蔽工程验收', '瓷砖空鼓原因'],
-    'p5': ['硬装验收标准', '木地板安装验收', '油漆乳胶漆验收'],
-    'p6': ['整体验收交付', '尾款结算', '质保移交'],
-    'm1': ['项目启动会', '家装项目经理职责', '团队分工'],
-    'm2': ['工期计划管理', '多人多阶段协同', '客户沟通频率'],
-    'm3': ['现场巡检流程', '隐蔽工程监管', '质量追溯机制'],
-    'm4': ['竣工结算', '软装安装协调', '质保期管理'],
-    't0': ['弹线定位方法', '家装放线标高基准', '插座点位标准尺寸'],
-    't1': ['开槽规范', '水电开槽注意事项', '承重墙不能动'],
-    't2': ['瓷砖铺贴空鼓原因', '家装防水涂刷标准', '墙面找平抹灰'],
-    't3': ['轻钢龙骨吊顶规范', '木工柜体安装工艺', '木门安装调平'],
-    't4': ['乳胶漆施工工艺', '腻子打磨标准', '墙面找平验收']
+  // 🆕 统一映射表：家装 4 岗位 + 阶段 → academy dim + 课程名
+  var _decorDimMap = {
+    // DSGN 全案设计师 6 阶段
+    d1:{dim:'DIM-3',course:'量房勘测与需求洞察'},
+    d2:{dim:'DIM-3',course:'方案设计与风格呈现'},
+    d3:{dim:'DIM-4',course:'报价预算与合同签订'},
+    d4:{dim:'DIM-5',course:'材料选择与三方交底'},
+    d5:{dim:'DIM-5',course:'硬装跟踪与软装衔接'},
+    d6:{dim:'DIM-6',course:'竣工验收与交付移交'},
+    // PROJ 项目经理 6 阶段
+    p1:{dim:'DIM-5',course:'项目启动与现场勘测'},
+    p2:{dim:'DIM-5',course:'图纸确认与材料封样'},
+    p3:{dim:'DIM-5',course:'工期管理与现场施工'},
+    p4:{dim:'DIM-5',course:'中期验收与隐蔽工程'},
+    p5:{dim:'DIM-6',course:'硬装验收与质量标准'},
+    p6:{dim:'DIM-6',course:'整体交付与质保移交'},
+    // MGR 工程总监 4 阶段
+    m1:{dim:'DIM-6',course:'项目启动与团队分工'},
+    m2:{dim:'DIM-5',course:'工期计划与多班组协同'},
+    m3:{dim:'DIM-5',course:'质量巡检与标准执行'},
+    m4:{dim:'DIM-6',course:'竣工结算与质保管理'},
+    // TRADES 工长/工种 5 阶段
+    t0:{dim:'DIM-5',course:'弹线定位与放线标准'},
+    t1:{dim:'DIM-5',course:'开槽布管与水电施工'},
+    t2:{dim:'DIM-5',course:'泥工铺贴与防水标准'},
+    t3:{dim:'DIM-5',course:'木工吊顶与柜体安装'},
+    t4:{dim:'DIM-5',course:'油漆施工与墙面验收'}
   };
-  var queries = (stageLearnMap[currentStage] || stageLearnMap['d1']).slice(0, 3);
-  var learnItems = queries.map(function(q){
-    return '<a class="bp-learn-item" href="/knowledge/?q=' + encodeURIComponent(q) + '">' + q + '</a>';
+  var _decorInfo = _decorDimMap[currentStage] || _decorDimMap['d1'];
+  var _decorDim = _decorInfo.dim;
+
+  // 📖 学一学：直接跳学习成长中心对应课程（不再跳知识底座搜索！）
+  var learnHtml = '';
+  learnHtml += '<a class="bp-learn-item" href="/academy/core-courses/learn/?dim=' + _decorDim + '" target="_blank">📘 ' + _decorInfo.course + '（完整章节 · ' + currentStage.toUpperCase() + ' 阶段）</a>';
+  // 附加 2 条家装知识底座词条
+  var stageLearnMap = {
+    'd1': ['量房注意事项', '住户画像模板'],
+    'd2': ['硬装软装预算分配', '小空间怎么显大'],
+    'd3': ['家装合同闭口价', '装修增项上限'],
+    'd4': ['三方交底注意事项', '水电改造规范'],
+    'd5': ['软装怎么选', '家具进场顺序'],
+    'd6': ['竣工验收标准', '装修质保期限'],
+    'p1': ['现场勘测 SOP', '硬装流程'],
+    'p2': ['全案设计交底', '工长图纸确认'],
+    'p3': ['现场管理', '工期节点把控'],
+    'p4': ['隐蔽工程验收', '瓷砖空鼓原因'],
+    'p5': ['硬装验收标准', '木地板安装验收'],
+    'p6': ['整体验收交付', '尾款结算'],
+    'm1': ['项目启动会', '家装项目经理职责'],
+    'm2': ['工期计划管理', '多人多阶段协同'],
+    'm3': ['现场巡检流程', '隐蔽工程监管'],
+    'm4': ['竣工结算', '质保期管理'],
+    't0': ['弹线定位方法', '插座点位标准尺寸'],
+    't1': ['开槽规范', '承重墙不能动'],
+    't2': ['瓷砖铺贴空鼓原因', '防水涂刷标准'],
+    't3': ['轻钢龙骨吊顶规范', '木门安装调平'],
+    't4': ['乳胶漆施工工艺', '墙面找平验收']
+  };
+  var extras = (stageLearnMap[currentStage] || stageLearnMap['d1']).slice(0, 2);
+  extras.forEach(function(q){
+    learnHtml += '<a class="bp-learn-item" href="/knowledge/?q=' + encodeURIComponent(q) + '" target="_blank">' + q + '</a>';
   });
-  document.getElementById("lc-learn").innerHTML = learnItems.join("");
+  document.getElementById("lc-learn").innerHTML = learnHtml;
+  // CTA 按钮：跳学习成长中心
+  var learnCta = document.getElementById("lc-learn-cta");
+  if(learnCta) learnCta.href = "/academy/core-courses/learn/?dim=" + _decorDim;
+
+  // 🤖 练一练：3 步闭环（场景 → 考核 → 反馈）
+  var sceneText = s.practiceScene || "选岗位后，我给你一段真实客户对话，模拟练一把。";
+  document.getElementById("lc-practice-scene").innerHTML = '<b>🎬 训练场景：</b>' + sceneText;
+
+  var tasksHtml = '';
+  // 任务 1：AI 模拟练对话（家装场景）
+  tasksHtml += '<a class="bp-practice-task" href="/ai-advisor/?stage=' + currentStage + '&dim=' + _decorDim + '&domain=DECOR" target="_blank" style="display:block;background:#264653;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none;transition:background .15s" onmouseover="this.style.background=\'#1a343f\'" onmouseout="this.style.background=\'#264653\'">🤖 任务 1 · AI 模拟客户对话（家装场景）→</a>';
+  // 任务 2：维度小测验收
+  tasksHtml += '<a class="bp-practice-task" href="/academy/exam/?dim=' + _decorDim + '&domain=DECOR" target="_blank" style="display:block;background:#c5a034;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none;transition:background .15s" onmouseover="this.style.background=\'#a88728\'" onmouseout="this.style.background=\'#c5a034\'">📝 任务 2 · ' + _decorInfo.course + ' 小测（10 题）→</a>';
+  // 任务 3：错题 + 能力画像反馈
+  tasksHtml += '<a class="bp-practice-task" href="/care-test/?dim=' + _decorDim + '&domain=DECOR" target="_blank" style="display:block;background:#1a3d24;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;text-decoration:none;transition:background .15s" onmouseover="this.style.background=\'#14301c\'" onmouseout="this.style.background=\'#1a3d24\'">📊 任务 3 · 家装能力画像诊断（含错题）→</a>';
+  document.getElementById("lc-practice-tasks").innerHTML = tasksHtml;
 
   // 红线
   document.getElementById("lc-red").innerHTML = s.red || "🚨 选岗位后告诉你这个阶段的红线。";

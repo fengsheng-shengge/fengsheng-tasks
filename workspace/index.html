@@ -2026,17 +2026,17 @@
           <div class="bp-confusion-text" id="lc-confusion"></div>
         </div>
 
-        <!-- 📖 学一学 + 🤖 练一练（默认显示，并排） -->
+        <!-- 📖 学一学 + 🤖 练一练（默认显示，并排 · 统一学练闭环口径） -->
         <div class="bp-row">
           <div class="bp-card bp-learn">
-            <div class="bp-head"><span class="bp-icon">📖</span><span class="bp-title">学一学</span><span class="bp-sub">点进知识底座</span></div>
+            <div class="bp-head"><span class="bp-icon">📖</span><span class="bp-title">学一学</span><span class="bp-sub">学习成长中心 · 相关课程推荐</span></div>
             <div class="bp-learn-list" id="lc-learn"></div>
-            <a class="bp-cta bp-cta-alt" href="/knowledge/" target="_blank">进入知识底座 →</a>
+            <a class="bp-cta bp-cta-alt" id="lc-learn-cta" href="/academy/core-courses/" target="_blank">🎓 进入学习成长 →</a>
           </div>
           <div class="bp-card bp-practice">
-            <div class="bp-head"><span class="bp-icon">🤖</span><span class="bp-title">练一练</span><span class="bp-sub">模拟客户</span></div>
-            <div class="bp-practice-scene" id="lc-practice-scene"></div>
-            <a class="bp-cta" href="/ai-advisor/" target="_blank" id="lc-practice-link">开始练习 →</a>
+            <div class="bp-head"><span class="bp-icon">🤖</span><span class="bp-title">练一练</span><span class="bp-sub">3 步闭环 · 练→考→评</span></div>
+            <div class="bp-practice-scene" id="lc-practice-scene" style="font-size:12px;color:#264653;background:#fff;padding:10px;border-radius:8px;border-left:3px solid #264653;margin-bottom:8px"></div>
+            <div class="bp-practice-tasks" id="lc-practice-tasks"></div>
           </div>
         </div>
 
@@ -3749,30 +3749,65 @@
       // 💡 为什么这么做
       document.getElementById("lc-why").textContent = s.why;
 
-      // 🤖 练一练场景 + 动态加 ?stage 参数
-      document.getElementById("lc-practice-scene").textContent = s.practiceScene;
-      var pl = document.getElementById("lc-practice-link");
-      if(pl) pl.href = "/ai-advisor/?stage=" + stageKey;
+      // 🆕 统一映射表：阶段 → academy dim（学/练/考 共用）
+      var _dimMap = {
+        // BROKER 买卖经纪人 6 阶段
+        b1:{dim:'DIM-1',domain:'TRANSACTION',course:'客户需求洞察与房源开发'},
+        b2:{dim:'DIM-2',domain:'TRANSACTION',course:'客户解码与需求画像'},
+        b3:{dim:'DIM-3',domain:'TRANSACTION',course:'带看方案呈现与客户沟通'},
+        b4:{dim:'DIM-4',domain:'TRANSACTION',course:'谈判斡旋与价格策略'},
+        b5:{dim:'DIM-5',domain:'TRANSACTION',course:'签约合规与风险控制'},
+        b6:{dim:'DIM-6',domain:'TRANSACTION',course:'交易履约与过户交付'},
+        // LEASE 租赁管家
+        l1:{dim:'DIM-1',domain:'LEASE',course:'租赁房源获取与业主维护'},
+        l2:{dim:'DIM-2',domain:'LEASE',course:'租客需求匹配'},
+        l3:{dim:'DIM-3',domain:'LEASE',course:'看房带看与沟通'},
+        l4:{dim:'DIM-4',domain:'LEASE',course:'租金谈判与条件交换'},
+        l5:{dim:'DIM-5',domain:'LEASE',course:'签约入住与合同备案'},
+        l6:{dim:'DIM-6',domain:'LEASE',course:'售后维护与续租复购'},
+        // NEW_HOME 新房顾问
+        n1:{dim:'DIM-1',domain:'NEW_HOME',course:'渠道获客与客户来源开发'},
+        n2:{dim:'DIM-2',domain:'NEW_HOME',course:'案场破冰与客户关系建立'},
+        n3:{dim:'DIM-3',domain:'NEW_HOME',course:'沙盘讲盘与价值呈现'},
+        n4:{dim:'DIM-4',domain:'NEW_HOME',course:'样板间体验与异议处理'},
+        n5:{dim:'DIM-5',domain:'NEW_HOME',course:'价格谈判与逼单技巧'},
+        n6:{dim:'DIM-6',domain:'NEW_HOME',course:'认购签约与客户服务'}
+      };
+      var _dimInfo = _dimMap[stageKey] || _dimMap['b' + stageKey.replace(/[a-z]/g,'')] || {dim:'DIM-4',domain:'TRANSACTION',course:'核心能力训练'};
+      var _dim = _dimInfo.dim;
+      var _domain = _dimInfo.domain;
 
-      // 📖 学一学：从 question_map 动态筛 3 条（支持新旧 stage key 别名匹配）
-      var learnHtml = "";
-      var pid = localStorage.getItem(POS_KEY) || "";
-      var stageAliases = resolveStageAliases(stageKey);  // 🆕 支持新旧两套 stage key
+      // 📖 学一学：直接跳学习成长中心的对应课程（不再跳知识底座！）
+      var learnHtml = '';
+      learnHtml += '<a class="bp-learn-item" href="/academy/core-courses/learn/?dim=' + _dim + '" target="_blank" onclick="markLearned(\'' + stageKey + '\',\'' + encodeURIComponent(_dimInfo.course) + '\')">📘 ' + _dimInfo.course + '（完整章节）</a>';
+      // 附加 2 条知识底座作为补充
+      var stageAliases = resolveStageAliases(stageKey);
+      var extras = [];
       if(questionMap){
-        var stageSkills = questionMap.mapping.filter(function(m){
+        extras = questionMap.mapping.filter(function(m){
           return stageAliases.indexOf(m.stage) >= 0 && (currentConsumer === "all" || m.consumer === currentConsumer);
-        }).slice(0, 3);
-        if(stageSkills.length > 0){
-          learnHtml = stageSkills.map(function(m){
-            return '<a class="bp-learn-item" href="/knowledge/?stage=' + m.stage + '" onclick="markLearned(\'' + stageKey + '\',\'' + encodeURIComponent(m.title) + '\')">' +
-                   m.title + '</a>';
-          }).join("");
-        }
+        }).slice(0, 2);
       }
-      if(!learnHtml){
-        learnHtml = '<div style="font-size:11px;color:#999">📚 更多本阶段知识条目正在补充中<br>试试上方「循证依据」Tab 查看法条判例</div>';
-      }
+      extras.forEach(function(m){
+        learnHtml += '<a class="bp-learn-item" href="/knowledge/?stage=' + m.stage + '" target="_blank">' + m.title + '</a>';
+      });
       document.getElementById("lc-learn").innerHTML = learnHtml;
+      // CTA 按钮：跳学习成长中心对应维度
+      var learnCta = document.getElementById("lc-learn-cta");
+      if(learnCta) learnCta.href = "/academy/core-courses/learn/?dim=" + _dim;
+
+      // 🤖 练一练：3 步闭环（场景 → 考核 → 反馈）
+      var sceneText = s.practiceScene || "选岗位后，我给你一段真实客户对话，模拟练一把。";
+      document.getElementById("lc-practice-scene").innerHTML = '<b>🎬 训练场景：</b>' + sceneText;
+
+      var tasksHtml = '';
+      // 任务 1：AI 模拟练对话
+      tasksHtml += '<a class="bp-practice-task" href="/ai-advisor/?stage=' + stageKey + '&dim=' + _dim + '" target="_blank" style="display:block;background:#264653;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none;transition:background .15s" onmouseover="this.style.background=\'#1a343f\'" onmouseout="this.style.background=\'#264653\'">🤖 任务 1 · AI 模拟对话练习 →</a>';
+      // 任务 2：维度小测验收
+      tasksHtml += '<a class="bp-practice-task" href="/academy/exam/?dim=' + _dim + '" target="_blank" style="display:block;background:#c5a034;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none;transition:background .15s" onmouseover="this.style.background=\'#a88728\'" onmouseout="this.style.background=\'#c5a034\'">📝 任务 2 · ' + _dimInfo.course + ' 小测（10 题）→</a>';
+      // 任务 3：错题 + 能力画像反馈
+      tasksHtml += '<a class="bp-practice-task" href="/care-test/?dim=' + _dim + '" target="_blank" style="display:block;background:#1a3d24;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;text-decoration:none;transition:background .15s" onmouseover="this.style.background=\'#14301c\'" onmouseout="this.style.background=\'#1a3d24\'">📊 任务 3 · 能力画像诊断（含错题）→</a>';
+      document.getElementById("lc-practice-tasks").innerHTML = tasksHtml;
 
       // 🚫 红线 —— 使用 innerHTML 以解析数据中的 <strong class=vtag> 标签
       var redEl = document.getElementById("lc-red");
