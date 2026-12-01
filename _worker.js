@@ -2638,7 +2638,7 @@ async function handleEntries(request, env, ctx) {
   const domainParam = validateDomainParam(url.searchParams.get('domain'));
   const limitParam = url.searchParams.get('limit');
   const parsedLimit = limitParam !== null ? parseInt(limitParam, 10) : 50;
-  const limit = isNaN(parsedLimit) ? 50 : Math.min(Math.max(parsedLimit, 0), 200);
+  const limit = isNaN(parsedLimit) ? 50 : Math.min(Math.max(parsedLimit, 0), 10000);
   const offset = Math.min(Math.max(parseInt(url.searchParams.get('offset') || '0') || 0, 0), 10000);
   const subSceneParam = sanitizeQueryParam(url.searchParams.get('subScene') || '', 128) || null;
 
@@ -2654,7 +2654,7 @@ async function handleEntries(request, env, ctx) {
   }
 
   // Cache key includes all filter params
-  const cacheKeyStr = `https://cache.local/v10/api/entries?domain=${domainParam || ''}&limit=${limit}&offset=${offset}&subScene=${subSceneParam || ''}&ct=${clientTypeParam || ''}&st=${stageParam || ''}&ly=${layerParam || ''}&gb=${groupByParam || ''}`;
+  const cacheKeyStr = `https://cache.local/v11/api/entries?domain=${domainParam || ''}&limit=${limit}&offset=${offset}&subScene=${subSceneParam || ''}&ct=${clientTypeParam || ''}&st=${stageParam || ''}&ly=${layerParam || ''}&gb=${groupByParam || ''}`;
   const cacheKey = new Request(cacheKeyStr);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
