@@ -2700,11 +2700,12 @@
     fetch("/data/v3/dimensions_multi.json")
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(data){
-        if(!data) return;
+        if(!data){ console.warn("[链 1] dimensions_multi.json 返回 null，跳过 init()"); return; }
         modelData = data;
+        console.log("[链 1] dimensions_multi.json 加载成功，modelData.domains:", Object.keys(modelData.domains||{}).join(','));
         init();
       })
-      .catch(function(){});
+      .catch(function(err){ console.error("[链 1] dimensions_multi.json fetch FAIL:", err); });
 
     // 2. 加载问题拆解引擎
     fetch("/data/v3/question_map.json")
@@ -3274,6 +3275,24 @@
       // 3. TRANSACTION → 正确初始化所有区块
       if(typeof switchPositionTimeline === "function"){
         switchPositionTimeline(role);
+      }
+
+      // 3.5. 🔧 P2-fix: 补全 renderDomain/renderRoleBanner 链
+      // 链 1 的 fetch dimensions_multi.json 可能因 Worker/cache 问题 fail（catch 空吞），
+      // 导致 renderDomain → renderPosition → renderRoleBanner 全不调 → banner 永远没 visible
+      if(!modelData){
+        fetch("/data/v3/dimensions_multi.json")
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            if(data && data.domains){
+              modelData = data;
+              renderDomain(mod);
+            }
+          })
+          .catch(() => console.warn("[P2-fix] modelData 补全 fetch 也失败了"));
+      } else {
+        // modelData 已就绪 → 直接补完整链（链 1 可能没跑到 init()）
+        renderDomain(mod);
       }
 
       // 4. 四段选择带 — 模块 pills active
