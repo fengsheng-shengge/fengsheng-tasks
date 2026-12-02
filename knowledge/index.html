@@ -2079,8 +2079,13 @@ function renderQualityCards(){
       box.innerHTML = '<div class="ta-loading">🔍 搜索中...</div>';
       box.classList.add('show');
       fetch('/api/search/v2?q='+encodeURIComponent(q)+'&pageSize=5')
-        .then(r=>r.json())
-        .then(d=>{
+        .then(function(r){
+          if(r.status === 429){ box.innerHTML = '<div class="ta-empty">搜索服务繁忙，请稍后再试</div>'; return null; }
+          if(!r.ok){ box.innerHTML = '<div class="ta-empty">搜索服务暂不可用（'+r.status+'）</div>'; return null; }
+          return r.json();
+        })
+        .then(function(d){
+          if(!d){ return; }  // 429/非2xx 已在上层处理
           // Worker /api/search/v2 返回 {results, total, ...} 顶层字段
           var entries = d.results || [];
           if(!entries.length){ box.innerHTML = '<div class="ta-empty">未找到相关词条，试试别的说法</div>'; return; }

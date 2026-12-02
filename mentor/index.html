@@ -334,6 +334,22 @@ async function sendMessage() {
 
     removeTypingIndicator();
 
+    // === 兜底回复处理：先查 Content-Type 是否是 JSON（非 SSE stream）===
+    const ct = resp.headers.get('content-type') || '';
+    if (ct.includes('application/json')) {
+      const j = await resp.json();
+      const botMsg = addMessage('bot', (j.reply || '').replace(/\n/g, '\n'));
+      if (j.mode === 'fallback') {
+        const hint = document.createElement('div');
+        hint.style.cssText = 'font-size:11px;color:#999;margin-top:4px;font-style:italic;';
+        hint.textContent = '（AI 推理暂不可用，以下是知识底座关键词匹配结果）';
+        botMsg.appendChild(hint);
+      }
+      scrollToBottom();
+      isStreaming = false; sendBtn.disabled = false; chatInput.focus();
+      return;
+    }
+
     // Create bot message for streaming
     const botMsg = addMessage('bot', '');
     const bubble = botMsg.querySelector('.msg-bubble');

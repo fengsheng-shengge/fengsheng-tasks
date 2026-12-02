@@ -1285,6 +1285,30 @@ async function handleMpStats(request, env) {
   });
 }
 
+async function handleMentorFallback(env, message) {
+  // 本地关键词兜底：Coze 不可用时，拉前 5 条匹配条目，拼成可读回复
+  const qLower = (message || '').toLowerCase().trim();
+  if (!qLower) return '我还没听清您想说什么，能再描述一下吗？';
+  let all = [];
+  try { all = await loadAllEntries(env); } catch(e) { /* entries 拉不动 → 返回通用提示 */ }
+  const hits = [];
+  for (const e of all) {
+    const hay = [e.name, e.detail, e.ola, e.oneLineAnswer, e.consumerQ, JSON.stringify(e.alias||[])]
+      .filter(Boolean).join(' ').toLowerCase();
+    if (hay.includes(qLower)) hits.push(e);
+    if (hits.length >= 5) break;
+  }
+  if (!hits.length) {
+    return `我目前的 AI 推理暂不可用，但我在知识底座里没找到和"${message}"直接匹配的条目。您可以试试具体说"违约金怎么算"、"首付贷合法吗"这类问题，或者去 /knowledge/ 搜一下。`;
+  }
+  const intro = `我目前的 AI 推理暂不可用，但在知识底座里找到了 ${hits.length} 条和您的问题相关的依据：\n\n`;
+  const body = hits.map((h, i) => {
+    const snippet = (h.ola || h.oneLineAnswer || h.detail || '').slice(0, 80);
+    return `${i+1}. ${h.name || h.id}\n   ${snippet}${snippet.length >= 78 ? '...' : ''}\n   → https://fengsheng.tech/evidence/${h.id}`;
+  }).join('\n\n');
+  return intro + body;
+}
+
 async function handleChat(request, env, authenticatedOpenid, resolvedBotId, ctx) {
   try {
     const body = await request.json();
@@ -1294,8 +1318,9 @@ async function handleChat(request, env, authenticatedOpenid, resolvedBotId, ctx)
     }
     const PAT_TOKEN = env.COZE_PAT_TOKEN;
     if (!PAT_TOKEN) {
-      console.error('COZE_PAT_TOKEN not configured');
-      return jsonResponse({ error: 'server config error: COZE_PAT_TOKEN is empty', detail: 'COZE_PAT_TOKEN' }, 500);
+      console.warn('[mentor] COZE_PAT_TOKEN missing — returning local fallback');
+      const fallback = await handleMentorFallback(env, message);
+      return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
     }
     const reqBody = {
       bot_id: resolvedBotId,
@@ -4472,11 +4497,6 @@ export default {
 
     // Mentor chat (authenticated + anonymous)
     if (path === '/mentor-api/chat' && request.method === 'POST') {
-      const resolvedBotId = env.FS_BOT_ID;
-      if (!resolvedBotId) {
-        console.error('FS_BOT_ID not configured');
-        return jsonResponse({ error: 'server config error: FS_BOT_ID is empty', detail: 'FS_BOT_ID' }, 500);
-      }
       const authHeader = request.headers.get('Authorization');
       const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
       let openid = null;
@@ -4488,6 +4508,17 @@ export default {
         const ip = request.headers.get('CF-Connecting-IP') || 'anonymous';
         const uaStr = request.headers.get('User-Agent') || '';
         openid = 'web_' + await simpleHash(ip + uaStr);
+      }
+      const resolvedBotId = env.FS_BOT_ID;
+      if (!resolvedBotId) {
+        console.warn('[mentor] FS_BOT_ID missing — returning local fallback');
+        try {
+          const body = await request.json();
+          const fallback = await handleMentorFallback(env, body.message || '');
+          return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
+        } catch(_) {
+          return jsonResponse({ reply: '开单导师暂不可用，请稍后再试', mode: 'error' }, 503);
+        }
       }
       return handleChat(request, env, openid, resolvedBotId, ctx);
     }

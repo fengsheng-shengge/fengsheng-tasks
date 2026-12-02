@@ -89,6 +89,22 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
+  /* ===== 目录视图（无 id 时降级） ===== */
+  .dir-header { margin-bottom: 20px; }
+  .dir-header h1 { font-size: 20px; font-weight: 700; margin: 0 0 6px; }
+  .dir-sub { font-size: 13px; color: #666; margin: 0 0 14px; }
+  .dir-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  .dir-chip { padding: 4px 12px; font-size: 12px; border-radius: 16px; border: 1px solid #e5e7eb; background: #fff; color: #555; cursor: pointer; transition: .15s; }
+  .dir-chip:hover { border-color: #1a3d24; color: #1a3d24; }
+  .dir-chip.active { background: #1a3d24; color: #fff; border-color: #1a3d24; }
+  .dir-list { display: grid; gap: 10px; }
+  .dir-card { display: block; padding: 14px 16px; border: 1px solid #e5e7eb; border-radius: 10px; text-decoration: none; color: inherit; transition: .15s; }
+  .dir-card:hover { border-color: #1a3d24; box-shadow: 0 2px 8px -2px rgba(26,61,36,.1); }
+  .dir-card-type { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 4px; background: #f0f0f0; color: #666; margin-bottom: 6px; }
+  .dir-card-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  .dir-card-ola { font-size: 12px; color: #888; line-height: 1.5; }
+  .dir-loading, .dir-empty { text-align: center; padding: 40px; color: #999; font-size: 13px; }
+
   /* Error */
   .error-box {
     background: #fff5f5;
@@ -404,15 +420,57 @@
   const main = document.getElementById('main');
   const loading = document.getElementById('loading');
 
-  // 没有 id → 友好提示
+  // 没有 id → 依据目录视图（降级，不是死路）
   if(!id){
     loading.remove();
     main.innerHTML = `
-      <div class="error-box">
-        <h3>🔍 缺少依据 ID</h3>
-        <p>请通过工作台 Evidence 区点击具体依据条目进入此页面。</p>
-        <p style="margin-top:12px;"><a href="/workspace/">← 回到工作台</a></p>
-      </div>`;
+      <div class="dir-header">
+        <h1>📚 循证依据目录</h1>
+        <p class="dir-sub">共 <span id="dir-total">...</span> 条 · 每条都带来源、时效、可点击查看完整依据链</p>
+        <div class="dir-filters" id="dir-filters"></div>
+      </div>
+      <div class="dir-list" id="dir-list"><div class="dir-loading">加载中...</div></div>`;
+    // 拉数据
+    fetch('/api/knowledge-stats')
+      .then(r => r.json())
+      .then(stats => {
+        var total = stats.total_entries || 0;
+        document.getElementById('dir-total').textContent = total.toLocaleString();
+        // 渲染域筛选 chips
+        var filters = (stats.domains || []).slice(0, 12);
+        var chips = '<button class="dir-chip active" data-domain="">全部</button>' +
+          filters.map(d => `<button class="dir-chip" data-domain="${d.code}">${d.domain}</button>`).join('');
+        document.getElementById('dir-filters').innerHTML = chips;
+        document.querySelectorAll('.dir-chip').forEach(function(c){
+          c.addEventListener('click', function(){
+            document.querySelectorAll('.dir-chip').forEach(x=>x.classList.remove('active'));
+            c.classList.add('active');
+            loadDomainEvidence(c.getAttribute('data-domain') || '');
+          });
+        });
+        loadDomainEvidence('');
+      })
+      .catch(() => { main.innerHTML = '<div class="error-box"><h3>⚠️ 加载失败</h3><p>请稍后重试。</p><p style="margin-top:12px;"><a href="/workspace/">← 回到工作台</a></p></div>'; });
+
+    function loadDomainEvidence(domain){
+      var list = document.getElementById('dir-list');
+      list.innerHTML = '<div class="dir-loading">加载中...</div>';
+      var url = domain ? '/api/entries?domain='+encodeURIComponent(domain)+'&limit=30' : '/api/entries?limit=30';
+      fetch(url)
+        .then(r => r.json())
+        .then(data => {
+          var entries = data.entries || data.results || [];
+          if(!entries.length){ list.innerHTML = '<div class="dir-empty">暂无依据</div>'; return; }
+          list.innerHTML = entries.map(function(e){
+            return `<a class="dir-card" href="/evidence/${e.id}">
+              <div class="dir-card-type">${(e.entryType||'')+''}</div>
+              <div class="dir-card-name">${e.name || e.id}</div>
+              ${e.ola ? '<div class="dir-card-ola">'+(e.ola||'').slice(0,80)+'</div>' : ''}
+            </a>`;
+          }).join('');
+        })
+        .catch(() => { list.innerHTML = '<div class="dir-empty">加载失败</div>'; });
+    }
     return;
   }
 
