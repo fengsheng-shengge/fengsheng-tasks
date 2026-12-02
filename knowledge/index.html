@@ -2081,15 +2081,25 @@ function renderQualityCards(){
       fetch('/api/search/v2?q='+encodeURIComponent(q)+'&pageSize=5')
         .then(r=>r.json())
         .then(d=>{
-          var entries = (d.data && d.data.entries) || [];
-          if(!entries.length){ box.innerHTML = '<div class="ta-loading">未找到相关词条</div>'; return; }
-          box.innerHTML = entries.map(function(e){
-            return '<div class="ta-item"><span class="ta-type">'+(e.type||'')+'</span><span class="ta-title">'+(e.title||e.name||'')+'</span></div>';
+          // Worker /api/search/v2 返回 {results, total, ...} 顶层字段
+          var entries = d.results || [];
+          if(!entries.length){ box.innerHTML = '<div class="ta-empty">未找到相关词条，试试别的说法</div>'; return; }
+          box.innerHTML = entries.slice(0,8).map(function(e){
+            var et = e.entryType || '';
+            var name = e.name || '';
+            var meta = [e.severity, e.priority].filter(Boolean).join(' · ');
+            return '<div class="ta-item" data-entry="'+e.id+'">' +
+                   '<span class="ta-type" title="'+et+'">'+(et.charAt?et.charAt(0):et)+'</span>' +
+                   '<span class="ta-title">'+escapeHtml(name)+'</span>' +
+                   '<span class="ta-meta">'+escapeHtml(meta)+'</span>' +
+                   '</div>';
           }).join('');
+          // 点击建议直达词条（而不是只触发 Enter）
           box.querySelectorAll('.ta-item').forEach(function(item){
             item.addEventListener('click', function(){
-              input.value = q; box.classList.remove('show');
-              input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));
+              var entryId = item.getAttribute('data-entry');
+              box.classList.remove('show');
+              if(entryId) openEntry(entryId);
             });
           });
         })
@@ -2108,7 +2118,7 @@ document.getElementById('searchInput').addEventListener('keydown',e=>{
 });
 
 /* ===== 词条详情 ===== */
-function openEntry(entryId){
+async function openEntry(entryId){
   // DOMAIN卡片：显示域级列表
   if(entryId.startsWith('DOMAIN-')){
     const domainCode=entryId.replace('DOMAIN-','');
@@ -2121,19 +2131,45 @@ function openEntry(entryId){
     const role=talentRoles.find(r=>r.code===roleCode);
     if(role){showRoleModal(role);return;}
   }
-  // #181 fix: 优先从allEntriesMap查,再兜底entryDatabase
+  // 硬编码 QLT/DDJ/STAGE：禁用 viewFullEntry（404）
+  const isFakeCard = /^(QLT|DDJ|STAGE)-/.test(entryId);
+
+  // 优先从 allEntriesMap 查（域浏览器/搜索已缓存），再 entryDatabase，最后回源 /api/entry
   let data = allEntriesMap[entryId] || entryDatabase[entryId];
   if(!data){
-    showEntry({icon:'📄',title:'词条详情',id:entryId,def:'词条详情待补全·数据源:风声业务字典',consumer:'消费者就"'+entryId+'"这个话题,通常会问:这是什么?为什么重要?',servicer:'服务者的标准回答路径:①一句话说清"这是什么"②一个例子让客户秒懂③给一个明确建议'});
+    try{
+      const resp = await fetch('/api/entry?id='+encodeURIComponent(entryId));
+      if(resp.ok){
+        const apiData = await resp.json();
+        if(apiData && !apiData.error){
+          data = apiData;
+          allEntriesMap[entryId] = apiData;
+        }
+      }
+    }catch(e){ /* 静默失败，走下面模板 */ }
+  }
+  if(!data){
+    showEntryDetail({icon:'📄',title:'词条详情',id:entryId,
+      def:'词条暂未收录 · 数据源：风声业务字典',
+      consumer:'',servicer:'',evidenceCta:false,shareCta:false});
     return;
   }
-  // entries.json字段映射: name→title, 无icon→用getDomainIcon
+
+  // entries.json 字段映射：ola（一句话答案）优先于 detail
   const entryIcon = data.icon || getDomainIcon(data.domain) || '📄';
   const entryTitle = data.title || data.name || data.id;
-  const entryDef = data.def || data.detail || data.oneLineAnswer || '';
+  const entryDef = data.ola || data.oneLineAnswer || data.detail || data.def || '';
   const entryConsumer = data.consumer || data.consumerQ || '';
   const entryServicer = data.servicer || data.posSpeech || data.brokerUsage || '';
-  showEntry({icon:entryIcon, title:entryTitle, id:data.id||entryId, def:entryDef, consumer:entryConsumer, servicer:entryServicer, _raw:data});
+
+  // 硬编码卡片禁用 "看完整词条/分享"（这些 ID 在库里不存在）
+  const disableFullCta = isFakeCard;
+
+  showEntryDetail({
+    icon:entryIcon, title:entryTitle, id:data.id||entryId,
+    def:entryDef, consumer:entryConsumer, servicer:entryServicer,
+    _raw:data, disableFullCta
+  });
 }
 
 /* ===== 域浏览器状态 ===== */
@@ -2341,7 +2377,8 @@ function showEntryDetail(data){
   const evBox = document.getElementById('modalEvidence');
   const evSection = evBox.closest('.modal-section');
   const raw = data._raw;
-  if(raw && window.EvidenceLink && window.EvidenceAdapter){
+  const hasEvidenceCta = data.evidenceCta !== false && !data.disableFullCta;
+  if(raw && hasEvidenceCta && window.EvidenceLink && window.EvidenceAdapter){
     try{
       const html = window.EvidenceLink.render(raw, { compact: true, max: 5, showCaveat: true });
       if(html){
@@ -2355,13 +2392,31 @@ function showEntryDetail(data){
       console.warn('[EvidenceLink] 渲染失败', err);
       evBox.innerHTML = '<div style="font-size:12px;color:var(--ink-soft)">证据链加载异常</div>';
     }
+  }else if(!hasEvidenceCta){
+    evBox.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);font-style:italic">此词条为内置模板条目，证据链暂未关联</div>';
+    evSection.style.display = 'block';
   }else{
     evBox.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);font-style:italic">此词条暂无标注证据链</div>';
     evSection.style.display = 'block';
   }
-  // 显示 CTA
+  // 显示/隐藏 CTA（硬编码卡片禁用 看完整词条/分享，只留 唤起助手）
   const ctaSection = document.querySelector('#entryModal .modal-cta');
   if(ctaSection) ctaSection.style.display = 'flex';
+  if(data.disableFullCta){
+    // 硬编码卡片：把"看完整词条"和"分享"隐藏，只留"唤起助手"
+    const btns = ctaSection ? ctaSection.querySelectorAll('.modal-cta-btn') : [];
+    btns.forEach(function(btn, idx){
+      const text = btn.textContent || '';
+      if(text.includes('看完整词条') || text.includes('分享')){
+        btn.style.display = 'none';
+      }else{
+        btn.style.display = '';
+      }
+    });
+  }else{
+    const btns = ctaSection ? ctaSection.querySelectorAll('.modal-cta-btn') : [];
+    btns.forEach(function(btn){ btn.style.display = ''; });
+  }
   document.getElementById('entryModal').classList.add('active');
 }
 
@@ -2378,34 +2433,50 @@ async function doSearch(query){
   const q=query.trim();
   if(!q) return;
 
-  // v2 加权搜索：10字段加权 + score + highlights
   try{
     const resp=await fetch('/api/search/v2?q='+encodeURIComponent(q)+'&pageSize=50');
+    if(!resp.ok){ toast('搜索服务暂时不可用，请稍后再试'); return; }
     const data=await resp.json();
     const results=data.results||[];
+    const total = data.total || results.length;
 
     // Accumulate into global map for openEntry lookup
     results.forEach(e=>{ allEntriesMap[e.id]=e; });
 
     if(results.length===0){
-      showSearchResults(query, []);
+      showSearchResults(query, [], 0);
       return;
     }
     if(results.length===1){
       const e=results[0];
+      // 单结果也先回源 /api/entry 拿完整字段（ola/detail 都要）
+      let fullData = allEntriesMap[e.id];
+      if(!fullData){
+        try{
+          const apiResp = await fetch('/api/entry?id='+encodeURIComponent(e.id));
+          if(apiResp.ok){
+            const apiData = await apiResp.json();
+            if(apiData && !apiData.error){ fullData = apiData; allEntriesMap[e.id] = apiData; }
+          }
+        }catch(_){}
+      }
+      const full = fullData || e;
+      const def = full.ola || full.oneLineAnswer || full.detail || full.def || '';
       showEntryDetail({
         icon: getEntryTypeIcon(e.entryType) || '📄',
         title: e.name || e.id,
         id: e.id,
-        def: e.oneLineAnswer||'',
-        consumer: e.consumerQ||'',
-        servicer: '',
+        def: def,
+        consumer: e.consumerQ || full.consumer || '',
+        servicer: full.posSpeech || full.brokerUsage || '',
+        _raw: full
       });
       return;
     }
-    showSearchResults(query, results);
+    showSearchResults(query, results, total);
   }catch(e){
     console.warn('搜索失败', e);
+    toast('网络异常，搜索未能完成，请检查网络后重试');
   }
 }
 
@@ -2414,7 +2485,44 @@ function getEntryTypeIcon(entryType) {
   return icons[entryType] || '📄';
 }
 
-function showSearchResults(query, results){
+function toast(msg){
+  var el = document.createElement('div');
+  el.textContent = msg;
+  el.style.cssText = 'position:fixed;top:24px;left:50%;transform:translateX(-50%);background:#1a3d24;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.2);opacity:0;transition:opacity .2s';
+  document.body.appendChild(el);
+  requestAnimationFrame(()=> el.style.opacity='1');
+  setTimeout(()=>{ el.style.opacity='0'; setTimeout(()=> el.remove(), 200); }, 2500);
+}
+
+function showSearchResults(query, results, total){
+  total = total ?? results.length;
+  const RECOMMEND = ['合同','定金','中介','定金','押金','过户','违约金','二手房','买房流程','租房合同','装修合同'];
+  const totalShown = total > results.length
+    ? total + ' 条匹配 · 展示前 ' + results.length + ' 条'
+    : (results.length + ' 条匹配');
+
+  if(results.length === 0){
+    // 0 结果空态：推荐词
+    const recHtml = RECOMMEND.map(function(w){
+      return '<span class="ta-item" onclick="closeEntry();document.getElementById(\'searchInput\').value=\''+w+'\';doSearch(\''+w+'\')" style="cursor:pointer;padding:6px 14px;margin:4px;background:#f5f0e0;border-radius:16px;font-size:12px;color:#8a7040">'+w+'</span>';
+    }).join('');
+    document.getElementById('modalIcon').textContent = '🔍';
+    document.getElementById('modalTitle').textContent = '搜索结果';
+    document.getElementById('modalId').textContent = '关键词: "' + query + '" · 0 条匹配';
+    document.getElementById('modalDef').innerHTML =
+      '<div style="text-align:center;padding:30px 20px">' +
+      '<div style="font-size:36px;margin-bottom:12px">🤔</div>' +
+      '<div style="color:#555;font-size:13px;margin-bottom:16px">没找到"' + query + '"相关的词条，试试这些？</div>' +
+      '<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px">' + recHtml + '</div>' +
+      '</div>';
+    document.getElementById('modalDef').style.display = 'block';
+    document.querySelector('#entryModal .proscons').closest('.modal-section').style.display = 'none';
+    document.getElementById('modalEvidence').closest('.modal-section').style.display = 'none';
+    document.querySelector('#entryModal .modal-cta').style.display = 'none';
+    document.getElementById('entryModal').classList.add('active');
+    return;
+  }
+
   const listHtml = '<div class="domain-entry-list">' + results.map(e=>{
     const icon = getEntryTypeIcon(e.entryType) || '📄';
     const title = e.name || e.id;
@@ -2429,15 +2537,12 @@ function showSearchResults(query, results){
 
   document.getElementById('modalIcon').textContent = '🔍';
   document.getElementById('modalTitle').textContent = '搜索结果';
-  document.getElementById('modalId').textContent = '关键词: "' + query + '" · ' + results.length + ' 条匹配';
+  document.getElementById('modalId').textContent = '关键词: "' + query + '" · ' + totalShown;
   document.getElementById('modalDef').innerHTML = listHtml;
   document.getElementById('modalDef').style.display = 'block';
-  const prosconsSection = document.querySelector('#entryModal .proscons').closest('.modal-section');
-  if(prosconsSection) prosconsSection.style.display = 'none';
-  const evSection = document.getElementById('modalEvidence')?.closest('.modal-section');
-  if(evSection) evSection.style.display = 'none';
-  const ctaSection = document.querySelector('#entryModal .modal-cta');
-  if(ctaSection) ctaSection.style.display = 'none';
+  document.querySelector('#entryModal .proscons').closest('.modal-section').style.display = 'none';
+  document.getElementById('modalEvidence').closest('.modal-section').style.display = 'none';
+  document.querySelector('#entryModal .modal-cta').style.display = 'none';
   document.getElementById('entryModal').classList.add('active');
 }
 
