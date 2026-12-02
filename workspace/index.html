@@ -1819,7 +1819,7 @@
     <div class="domain-tab" data-domain="DECOR" data-phase="NOW">🛠 家装服务</div>
     <div class="domain-tab" data-domain="ASSET" data-phase="P2">🔑 资产运营 <span class="domain-tag">即将</span></div>
     <div class="domain-tab" data-domain="AFTER" data-phase="P2">🔧 后市场服务 <span class="domain-tag">即将</span></div>
-    <div class="domain-tab" data-domain="SPECIAL" data-phase="P3">🌿 特殊居住 <span class="domain-tag">即将</span></div>
+    <div class="domain-tab" data-domain="SPECIAL" data-phase="NOW">🌿 特殊居住</div>
   </div>
 
   <!-- V2.2: 四段选择带 — 模块 › 消费者 › 旅程段（角色切换放横幅右侧 rb-switch-pills） -->
@@ -2585,13 +2585,146 @@
             practiceScene:"客户说：首付 200 万我得卖一套房子凑，贷款能先申请着吗？",
             refs: ["ABIL-XF-004"],
             red:"🚨 别替客户做贷款决策——只给利率对比，让他自己选。<strong class=vtag>【消费者中心】</strong>信息给全，决策给客户" }
+
+    // ===== SPECIAL · 适老顾问 ELDER =====
+    var ELDER_STAGES = [
+      { key: "e1", icon: "📣", name: "客户触达",   desc: "社区养老机构合作、子女端获客、老年活动植入", kb:"pre" },
+      { key: "e2", icon: "👁️", name: "需求评估",   desc: "老人身体评估、心理需求、家庭照护能力摸底", kb:"pre" },
+      { key: "e3", icon: "📐", name: "方案设计",   desc: "适老化改造方案、养老社区选择、预算规划",   kb:"mid" },
+      { key: "e4", icon: "💬", name: "家属协调",   desc: "方案沟通、家属意见协调、价格谈判",         kb:"mid" },
+      { key: "e5", icon: "📝", name: "签约验收",   desc: "合同签署、施工监管、竣工验收交付",         kb:"mid" },
+      { key: "e6", icon: "🤝", name: "售后关怀",   desc: "定期回访、维护跟进、复购转介绍",           kb:"post" }
+    ];
+    var ELDER_DIMS = {
+      e1: { primary: ["ACQUISITION","INSIGHT"], secondary: ["SOLUTION","AFTERSALE"] },
+      e2: { primary: ["INSIGHT","SOLUTION"], secondary: ["ACQUISITION","DIGITAL"] },
+      e3: { primary: ["SOLUTION","FULFILLMENT"], secondary: ["INSIGHT","NEGOTIATION"] },
+      e4: { primary: ["NEGOTIATION","INSIGHT"], secondary: ["SOLUTION","FULFILLMENT"] },
+      e5: { primary: ["FULFILLMENT","SOLUTION"], secondary: ["NEGOTIATION","DIGITAL"] },
+      e6: { primary: ["AFTERSALE","FULFILLMENT"], secondary: ["ACQUISITION","DIGITAL"] }
+    };
+    var ELDER_LAYER = {
+      e1: { actions: ["① 社区养老合作：对接街道养老服务中心、日间照料中心——建立官方推荐渠道",
+                       "② 子女端获客：「父母房」话题在亲子群、业主群植入——子女是适老消费的决策者",
+                       "③ 老年活动：免费适老化义诊、跌倒预防讲座——用公益内容建立信任"],
+            confusion:"客户问「我们家老人暂时还能自理，要不要现在改？」——怎么回答？",
+            why:"适老化改造不是等老人跌倒了才做——提前 1-2 年规划，能在老人状态好的时候做无压力改造",
+            practiceScene:"子女说：我爸 80 多了身体还行，等他真不能动了再说吧",
+            refs: ["LIV-DEC-095","LIV-SAF-012"],
+            red:"🚨 别卖恐惧——「您爸妈这情况迟早要改」会让家属反感。用数据说话：适老化改造降低 80% 跌倒风险",
+            checklist: ["☐ 社区合作渠道确认 3 家以上", "☐ 子女端获客内容准备", "☐ 公益讲座模板"],
+            pitfall: ["陷阱：上来就报价——先评估再谈钱，家属觉得你专业才愿意听"] },
+      e2: { actions: ["① 身体状态评估：ADL 日常生活能力量表 + 跌倒风险评估表",
+                       "② 心理需求访谈：独居/空巢/失能程度——决定方案走向",
+                       "③ 家庭照护能力摸底：有没有子女同住？请护工了吗？——影响改造优先级"],
+            confusion:"客户说「我爸脑子清楚着呢，不用评估」——怎么说服？",
+            why:"老人报喜不报忧是常态——评估不是不信任，是帮家属看见老人看不见的需求",
+            practiceScene:"家属说：我妈自己说不用改，你们到底改不改",
+            refs: ["LIV-DEC-101","TS-INFO-LTC-001"],
+            red:"🚨 别站在家属这边「您妈不懂」——要站在老人这边「阿姨您放心，改完您住着更方便」",
+            checklist: ["☐ ADL 量表完成", "☐ 跌倒风险评估", "☐ 家庭照护能力表"],
+            pitfall: ["陷阱：问老人「你摔过吗」太直接——换个方式「您上次洗澡是自己洗的吗？」"] },
+      e3: { actions: ["① 空间勘测：入户/玄关/卫生间/卧室/厨房——五大适老化重点区域",
+                       "② 方案分级：基础型（扶手+防滑）/提升型（智能+护理床）/定制型（全改）",
+                       "③ 预算规划：政府补贴 + 商业保险 + 自付——三部分算清楚"],
+            confusion:"客户说「你给我报个价」——怎么回应？",
+            why:"适老化改造报价差 5 倍（1 万 → 50 万）——必须先勘测再给区间，不能上来报数字",
+            practiceScene:"家属说：别勘测了，你就按你们最火的方案给我报个价就行",
+            refs: ["LIV-DEC-096","LIV-DEC-100"],
+            red:"🚨 别替客户做选择——「基础型还是提升型看您家预算和老人情况，我帮您分析」",
+            checklist: ["☐ 五大空间勘测照片", "☐ 三档方案清单", "☐ 政府补贴查询"],
+            pitfall: ["陷阱：漏了门槛处理——门槛是跌倒 TOP 1 原因，改造必改"] },
+      e4: { actions: ["① 方案展示：样板间 + 3D 效果图 + 材料样品——让家属摸得着",
+                       "② 家属协调：如果有兄弟姐妹意见不一致，用数据（跌倒率/补贴额）说话",
+                       "③ 价格谈判：施工周期 + 质保年限 + 付款节点——三要素确认"],
+            confusion:"客户说「隔壁老王比你们便宜 20%」——怎么回应？",
+            why:"便宜的可能用的是普通扶手不是医用防滑——要讲清楚差异点，而不是降价比价",
+            practiceScene:"家属说：我朋友认识装修队，比你们便宜一半，你看要不要考虑",
+            refs: ["LIV-DEC-104","LIV-DEC-105"],
+            red:"🚨 别贬低同行——「装修队能装但不知道适老化标准，住建部有专门指南」",
+            checklist: ["☐ 样板间预约", "☐ 报价单含材料明细", "☐ 付款节点合同化"],
+            pitfall: ["陷阱：只谈价格不谈质保——适老化改造要有 2 年以上质保"] },
+      e5: { actions: ["① 合同签署：施工范围 + 工期 + 质保 + 售后——白纸黑字",
+                       "② 施工监管：每周上门 1 次——确保材料标准和安装工艺",
+                       "③ 竣工验收：逐项 checklist（扶手牢固度/防滑系数/高差）——签字确认"],
+            confusion:"客户说「师傅随便装装就行，我懒得验收」——怎么回应？",
+            why:"竣工验收是给自己省麻烦——半年后扶手掉了谁负责？",
+            practiceScene:"家属说：我忙没时间验收，你帮我看看就行",
+            refs: ["LIV-DEC-103","LIV-SAF-274"],
+            red:"🚨 别替客户省事——「验收 20 分钟，以后出问题省 2 万医疗费」",
+            checklist: ["☐ 合同四要素齐", "☐ 施工日志每周 1 次", "☐ 验收 checklist 签字"],
+            pitfall: ["陷阱：合同漏写售后——适老化改造质保至少 2 年，很多装修队只保半年"] },
+      e6: { actions: ["① 7 天回访：入住第一天打电话——有没有不方便的地方",
+                       "② 每月巡检：前 3 个月每月上门 1 次——检查扶手/防滑垫状态",
+                       "③ 节日关怀：春节/中秋/老人节——送小礼品保持联系",
+                       "④ 复购引导：护理床/智能马桶/助行器——配套升级产品"],
+            confusion:"客户说「改完了就完了，还打什么电话」——怎么回应？",
+            why:"适老化改造是服务不是卖货——回访是建立长期信任，后续有需求第一个想到你",
+            practiceScene:"家属说：钱都付了，有问题再找你吧",
+            refs: ["LIV-SAF-281","TS-INFO-CHLD-001"],
+            red:"🚨 别等客户来找你——主动回访是适老顾问的差异化服务",
+            checklist: ["☐ 7 天回访表", "☐ 巡检日历提醒", "☐ 复购产品清单"],
+            pitfall: ["陷阱：只回访家属不回访老人——要问老人「阿姨您住着舒服吗？」"] }
+    };
+    // ===== SPECIAL · 旅居顾问 TRAVEL =====
+    var TRAVEL_STAGES = [
+      { key: "t1", icon: "📣", name: "需求触达",   desc: "养老社区对接、旅居平台合作、银发渠道", kb:"pre" },
+      { key: "t2", icon: "👁️", name: "画像需求",   desc: "老人身体条件、家属偏好、预算范围",     kb:"pre" },
+      { key: "t3", icon: "🗺️", name: "项目推荐",   desc: "旅居地筛选、社区资质、配套医疗核查",   kb:"pre" },
+      { key: "t4", icon: "💬", name: "方案沟通",   desc: "价格谈判、合同条款、保险建议",         kb:"mid" },
+      { key: "t5", icon: "📝", name: "签约交付",   desc: "合同签署、入住流程、应急联系人备案",   kb:"mid" },
+      { key: "t6", icon: "🤝", name: "跟进化身",   desc: "定期回访、问题协调、转介绍",           kb:"post" }
+    ];
+    var TRAVEL_DIMS = {
+      t1: { primary: ["ACQUISITION","INSIGHT"], secondary: ["SOLUTION","AFTERSALE"] },
+      t2: { primary: ["INSIGHT","SOLUTION"], secondary: ["ACQUISITION","DIGITAL"] },
+      t3: { primary: ["SOLUTION","FULFILLMENT"], secondary: ["INSIGHT","NEGOTIATION"] },
+      t4: { primary: ["NEGOTIATION","INSIGHT"], secondary: ["SOLUTION","FULFILLMENT"] },
+      t5: { primary: ["FULFILLMENT","SOLUTION"], secondary: ["NEGOTIATION","AFTERSALE"] },
+      t6: { primary: ["AFTERSALE","FULFILLMENT"], secondary: ["ACQUISITION","DIGITAL"] }
+    };
+    var TRAVEL_LAYER = {
+      t1: { actions: ["① 养老社区对接：筛选 5 家以上资质齐全的社区建立合作",
+                       "② 旅居平台合作：嵌入携程/美团银发频道——扩大曝光",
+                       "③ 银发渠道：与老年大学、书画协会、广场舞队合作"],
+            confusion:"", why:"", practiceScene:"", refs: [], red:"",
+            checklist: ["☐ 合作社区清单", "☐ 渠道对接记录"], pitfall: [""] },
+      t2: { actions: ["① 身体条件摸底：高血压/糖尿病/心脏问题——影响旅居地选择",
+                       "② 家属偏好：是找天气好的（海南/云南）还是医疗好的（北京/上海）",
+                       "③ 预算范围：能接受的月费区间——排除不合适的选项"],
+            confusion:"", why:"", practiceScene:"", refs: [], red:"",
+            checklist: ["☐ 身体条件表", "☐ 预算确认"], pitfall: [""] },
+      t3: { actions: ["① 旅居地筛选：根据身体条件 + 预算圈定 3 个候选地",
+                       "② 社区资质核查：养老机构许可证、消防验收、医疗配套等级",
+                       "③ 实地考察：带家属去看样板间、食堂、医务室、活动室"],
+            confusion:"", why:"", practiceScene:"", refs: [], red:"",
+            checklist: ["☐ 社区资质复印件", "☐ 考察照片"], pitfall: [""] },
+      t4: { actions: ["① 价格谈判：长住折扣 + 淡季优惠 + 会员价——三重压价",
+                       "② 合同条款：退住政策、医疗应急、费用明细——白纸黑字",
+                       "③ 保险建议：老人意外险 + 旅居医疗保险——双保险"],
+            confusion:"", why:"", practiceScene:"", refs: [], red:"",
+            checklist: ["☐ 谈判记录", "☐ 保险方案"], pitfall: [""] },
+      t5: { actions: ["① 合同签署：家属确认 + 老人知情同意书——双签字",
+                       "② 入住流程：体检报告、老人证、医保、应急联系人备案",
+                       "③ 生活适应：前 3 天陪同熟悉环境、认识邻居、食堂试吃"],
+            confusion:"", why:"", practiceScene:"", refs: [], red:"",
+            checklist: ["☐ 双签字合同", "☐ 应急联系人表"], pitfall: [""] },
+      t6: { actions: ["① 每周跟进：前 1 个月每周 1 次电话——确认适应情况",
+                       "② 月度回访：之后每月 1 次——有没有不方便的地方",
+                       "③ 转介绍：满意了请家属帮忙介绍朋友——返现/礼品激励"],
+            confusion:"", why:"", practiceScene:"", refs: [], red:"",
+            checklist: ["☐ 回访日历", "☐ 转介绍机制"], pitfall: [""] }
+    };
+
     };
 
     // ===== 岗位 → Timeline 映射表（一套岗位一套 Timeline）=====
     var POSITION_TIMELINE = {
       BROKER:   { stages: BROKER_STAGES,   dims: BROKER_DIMS,   layer: BROKER_LAYER   },
       LEASE:    { stages: LEASE_STAGES,    dims: LEASE_DIMS,    layer: LEASE_LAYER    },
-      NEW_HOME: { stages: NEW_HOME_STAGES, dims: NEW_HOME_DIMS, layer: NEW_HOME_LAYER }
+      NEW_HOME: { stages: NEW_HOME_STAGES, dims: NEW_HOME_DIMS, layer: NEW_HOME_LAYER },
+      ELDER:    { stages: ELDER_STAGES,    dims: ELDER_DIMS,    layer: ELDER_LAYER    },
+      TRAVEL:   { stages: TRAVEL_STAGES,   dims: TRAVEL_DIMS,   layer: TRAVEL_LAYER   }
     };
 
     // V1.6 Evidence 三维过滤用：岗位阶段 key → 底层 domain stage_tags 映射
@@ -2601,7 +2734,9 @@
     var STAGE_SEARCH_KEYS = {
       BROKER:   { b1:['b1'],          b2:['b2'],          b3:['b3'],          b4:['b4'],          b5:['b5'],          b6:['b6'] },
       LEASE:    { l1:['l1'],          l2:['l2'],          l3:['l3'],          l4:['l4'],          l5:['l5'],          l6:['l6'] },
-      NEW_HOME: { n1:['b1'],          n2:['b2'],          n3:['b3'],          n4:['b3'],          n5:['b4'],          n6:['b5','b6'] }
+      NEW_HOME: { n1:['b1'],          n2:['b2'],          n3:['b3'],          n4:['b3'],          n5:['b4'],          n6:['b5','b6'] },
+      ELDER:    { e1:['d1'],          e2:['d1','d2'],     e3:['d2','d3'],     e4:['d3','d4'],     e5:['d4','d5'],     e6:['d6'] },
+      TRAVEL:   { t1:['d1'],          t2:['d1','d2'],     t3:['d2','d3'],     t4:['d3','d4'],     t5:['d4','d5'],     t6:['d6'] }
     };
 
     // 🆕 新旧 stage key 双向映射（question_map 用旧体系，BROKER_LAYER 用新体系）
@@ -2616,7 +2751,11 @@
       // LEASE 租赁 —— 复用旧 key（question_map 暂未覆盖租赁专属场景）
       l1: "prepare", l2: "market", l3: "invite", l4: "negotiate", l5: "transaction", l6: "closing",
       // NEW_HOME 新房
-      n1: "prepare", n2: "market", n3: "invite", n4: "invite", n5: "negotiate", n6: "transaction"
+      n1: "prepare", n2: "market", n3: "invite", n4: "invite", n5: "negotiate", n6: "transaction",
+      // ELDER 适老
+      e1: "prepare", e2: "market", e3: "invite", e4: "negotiate", e5: "transaction", e6: "closing",
+      // TRAVEL 旅居
+      t1: "prepare", t2: "market", t3: "invite", t4: "negotiate", t5: "transaction", t6: "closing"
     };
     // 🆕 给定一个 stage key，返回它在 question_map / entries 里可能出现的所有别名
     function resolveStageAliases(stageKey){
@@ -2629,7 +2768,7 @@
 
     var STAGE_TO_DIMS = JSON.parse(JSON.stringify(BROKER_DIMS));  // 默认 BROKER，后续 switchPositionTimeline 会覆盖
     var STAGES = BROKER_STAGES.slice();  // ⚠️ 必须声明！switchPositionTimeline 会重新赋值
-    var POSITION_STAGES = { BROKER: true, LEASE: true, NEW_HOME: true };  // 三个岗位都走专属 Timeline
+    var POSITION_STAGES = { BROKER: true, LEASE: true, NEW_HOME: true, ELDER: true, TRAVEL: true };  // 三个岗位都走专属 Timeline
 
     // 🆕 ABIL 内部代码 → 可读名称映射（来源：data/v3/split/shards/ABIL.json）
     var ABIL_NAME_MAP = {
@@ -3348,7 +3487,7 @@
 
       // 🆕 V2.2: 切 role 时如果 consumer 不在有效范围内，重置为 all
       // BROKER 有 buyer/seller，LEASE 有 renter/landlord，NEW_HOME 主要 buyer
-      var roleConsumers = { BROKER:["all","buyer","seller"], LEASE:["all","renter","landlord"], NEW_HOME:["all","buyer","renter"] };
+      var roleConsumers = { BROKER:["all","buyer","seller"], LEASE:["all","renter","landlord"], NEW_HOME:["all","buyer","renter"], ELDER:["all","buyer"], TRAVEL:["all","buyer"] };
       var validC = roleConsumers[pid] || ["all","buyer","seller","renter","landlord"];
       if(validC.indexOf(currentConsumer) < 0){
         currentConsumer = "all";
@@ -3395,7 +3534,7 @@
     // ===== 🆕 Evidence 循证区渲染（V1.6 四层闭环升级）=====
     var currentEvidenceLayer = "L4";
     // 全局：岗位 → 所属业务域（跨 renderWorkspaceEvidence / renderEthicsLayer 共享）
-    var CONSUMER_MODULE_MAP = { BROKER:"TRANSACTION", LEASE:"TRANSACTION", NEW_HOME:"TRANSACTION" };
+    var CONSUMER_MODULE_MAP = { BROKER:"TRANSACTION", LEASE:"TRANSACTION", NEW_HOME:"TRANSACTION", ELDER:"SPECIAL", TRAVEL:"SPECIAL" };
 
     function switchEvidenceLayer(layer){
       currentEvidenceLayer = layer;
@@ -4247,7 +4386,9 @@
       LEASE:    { icon: "🔑", name: "租赁管家",   desc: "住房租赁撮合与租后协办——租客匹配、带看、签约规范、押金维修责任、续租退租全链条。" },
       NEW_HOME: { icon: "🏗️", name: "新房置业",   desc: "新房售楼处全流程服务——客户来访、沙盘样板间讲解、认筹选房、认购签约、交房验收。" },
       PM:       { icon: "🏢", name: "资管经理",   desc: "商业物业资产管理——租金收缴、租户维护、设施运维、资产增值。" },
-      DESIGNER: { icon: "🎨", name: "家装设计师", desc: "家居装修设计——需求沟通、方案设计、选材报价、施工协调、软装搭配。" }
+      DESIGNER: { icon: "🎨", name: "家装设计师", desc: "家居装修设计——需求沟通、方案设计、选材报价、施工协调、软装搭配。" },
+      ELDER:    { icon: "🌿", name: "适老顾问",   desc: "适老化改造与养老服务——老人身体评估、改造方案、政府补贴、施工监理、售后关怀全流程。" },
+      TRAVEL:   { icon: "✈️", name: "旅居顾问",   desc: "银发旅居与养老社区对接——旅居地筛选、社区资质核查、签约交付、跟进化身。" }
     };
 
     // 🆕 渲染岗位身份 Banner
