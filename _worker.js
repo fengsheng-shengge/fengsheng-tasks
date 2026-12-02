@@ -4842,22 +4842,33 @@ export default {
         }
         const { out_trade_no, trade_status, trade_no, buyer_logon_id, buyer_pay_amount } = params;
         if (!out_trade_no) return new Response('fail', { status: 400 });
-        if (trade_status === 'TRADE_SUCCESS' || trade_status === 'TRADE_FINISHED') {
-          if (env.PAYMENT_ORDERS) {
-            const orderStr = await env.PAYMENT_ORDERS.get(out_trade_no);
-            if (orderStr) {
-              const order = JSON.parse(orderStr);
-              if (order.status !== 'paid') {
-                order.status = 'paid';
-                order.trade_no = trade_no;
-                order.paid_at = Date.now();
-                if (buyer_pay_amount) order.paid_amount = parseFloat(buyer_pay_amount);
-                if (buyer_logon_id) order.buyer = buyer_logon_id.slice(0, 8) + '***';
-                await env.PAYMENT_ORDERS.put(out_trade_no, JSON.stringify(order));
-                console.log(`Payment success: ${out_trade_no}, paid: ${buyer_pay_amount || 'unknown'}`);
-              }
-            }
-          }
+        if (trade_status !== 'TRADE_SUCCESS' && trade_status !== 'TRADE_FINISHED') {
+          // 非终态（WAIT_BUYER_PAY / PENDING / CLOSED 等）：支付宝会发，不用处理但必须 ack
+          return new Response('success', { headers: { 'Content-Type': 'text/plain' } });
+        }
+
+        // 终态：TRADE_SUCCESS 或 TRADE_FINISHED
+        if (!env.PAYMENT_ORDERS) {
+          console.error('[mentor] PAYMENT_ORDERS KV not configured, cannot persist payment');
+          return new Response('fail', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+        }
+
+        const orderStr = await env.PAYMENT_ORDERS.get(out_trade_no);
+        if (!orderStr) {
+          // KV 里找不到这个订单号 → init 还没写入，返回 fail 让支付宝重试（最多 8 次）
+          console.warn(`[mentor] payment notify: out_trade_no ${out_trade_no} not in KV, asking Alipay to retry`);
+          return new Response('fail', { headers: { 'Content-Type': 'text/plain' } });
+        }
+
+        const order = JSON.parse(orderStr);
+        if (order.status !== 'paid') {
+          order.status = 'paid';
+          order.trade_no = trade_no;
+          order.paid_at = Date.now();
+          if (buyer_pay_amount) order.paid_amount = parseFloat(buyer_pay_amount);
+          if (buyer_logon_id) order.buyer = buyer_logon_id.slice(0, 8) + '***';
+          await env.PAYMENT_ORDERS.put(out_trade_no, JSON.stringify(order));
+          console.log(`Payment success: ${out_trade_no}, paid: ${buyer_pay_amount || 'unknown'}`);
         }
         return new Response('success', { headers: { 'Content-Type': 'text/plain' } });
       } catch (err) {
