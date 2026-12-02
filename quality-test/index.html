@@ -590,7 +590,13 @@ function showBrokerSetup(){
 function generateShareLink(){
   const name=document.getElementById('setup-name').value.trim();
   const phone=document.getElementById('setup-phone').value.trim();
-  if(!name||!phone){ showToast('请至少填写名字和手机号'); return; }
+  if(!name){ showToast('请填写你的名字'); return; }
+  if(!phone){ showToast('请填写手机号'); return; }
+  if(!/^1[3-9]\d{9}$/.test(phone)){ showToast('手机号格式不正确（11 位手机号）'); return; }
+
+  // 清除残留的错误提示
+  var errBox = document.getElementById('error-msg') || document.getElementById('setup-error');
+  if (errBox) { errBox.textContent = ''; errBox.style.display = 'none'; }
 
   const wechat=document.getElementById('setup-wechat').value.trim();
   const bio=document.getElementById('setup-bio').value.trim();
@@ -600,11 +606,11 @@ function generateShareLink(){
   let baseUrl=window.location.href.split('?')[0];
   // 如果是file://协议，保持原样；如果是http，使用当前域名
   const params=new URLSearchParams();
-  params.set('agent',encodeURIComponent(name));
-  params.set('phone',encodeURIComponent(phone));
-  if(wechat) params.set('wechat',encodeURIComponent(wechat));
-  if(bio) params.set('bio',encodeURIComponent(bio));
-  if(company) params.set('company',encodeURIComponent(company));
+  params.set('agent',name);
+  params.set('phone',phone);
+  if(wechat) params.set('wechat',wechat);
+  if(bio) params.set('bio',bio);
+  if(company) params.set('company',company);
 
   const shareUrl=baseUrl+'?'+params.toString();
 
@@ -643,6 +649,8 @@ function previewAsClient(){
 // ============ 客户模式 ============
 function showClientEntry(){
   const a=window.agentInfo;
+  // 客户视角：隐藏经纪人设置表单
+  document.getElementById('page-setup').classList.add('hidden');
   document.getElementById('page-entry').classList.remove('hidden');
   document.getElementById('entry-avatar').textContent=a.name.charAt(0);
   document.getElementById('entry-from-text').textContent=

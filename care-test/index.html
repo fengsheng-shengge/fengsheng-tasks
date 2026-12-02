@@ -996,18 +996,20 @@ function startQuiz() {
 // ============================================================
 function renderQuestion() {
   var q = quizSet[currentQ] || QUESTIONS[currentQ];
-  document.getElementById('q-title').textContent = q.title;
+  var totalQ = QUESTIONS.length;
+  document.getElementById('q-title').textContent = '第 ' + (currentQ + 1) + ' 题';
   document.getElementById('q-subtitle').textContent = q.subtitle;
-  document.getElementById('q-counter').textContent = '第 ' + (currentQ + 1) + ' 题 / 共 ' + QUESTIONS.length + ' 题';
+  document.getElementById('q-counter').textContent = '第 ' + (currentQ + 1) + ' 题 / 共 ' + totalQ + ' 题';
 
-  var pct = ((currentQ) / QUESTIONS.length) * 100;
+  var pct = ((currentQ) / totalQ) * 100;
   document.getElementById('progress-fill').style.width = pct + '%';
 
   var optsHtml = '';
   for (var i = 0; i < q.options.length; i++) {
     var opt = q.options[i];
     var selectedClass = answers[q.id] === i ? 'selected' : '';
-    optsHtml += '<div class="option-btn ' + selectedClass + '" onclick="selectOption(' + i + ')">' + opt.text + '</div>';
+    var renderedText = (opt.text || '').replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
+    optsHtml += '<div class="option-btn ' + selectedClass + '" onclick="selectOption(' + i + ')">' + renderedText + '</div>';
   }
   document.getElementById('q-options').innerHTML = optsHtml;
 
