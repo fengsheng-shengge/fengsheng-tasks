@@ -2585,6 +2585,7 @@
             practiceScene:"客户说：首付 200 万我得卖一套房子凑，贷款能先申请着吗？",
             refs: ["ABIL-XF-004"],
             red:"🚨 别替客户做贷款决策——只给利率对比，让他自己选。<strong class=vtag>【消费者中心】</strong>信息给全，决策给客户" }
+    };
 
     // ===== SPECIAL · 适老顾问 ELDER =====
     var ELDER_STAGES = [
@@ -2714,8 +2715,6 @@
                        "③ 转介绍：满意了请家属帮忙介绍朋友——返现/礼品激励"],
             confusion:"", why:"", practiceScene:"", refs: [], red:"",
             checklist: ["☐ 回访日历", "☐ 转介绍机制"], pitfall: [""] }
-    };
-
     };
 
     // ===== 岗位 → Timeline 映射表（一套岗位一套 Timeline）=====
@@ -4418,16 +4417,9 @@
         var otherPositions = domain.positions.filter(function(p){ return p.position_id !== position.position_id; });
         pillsWrap.innerHTML = otherPositions.map(function(p){
           var m = POSITION_META[p.position_id] || { icon: "👤" };
-          var hasSceneCards = (p.position_id === "BROKER"); // 只有 BROKER 有 21 张精选话术卡
-          var badge = hasSceneCards
-            ? ''
-            : '<span style="font-size:8px;background:#cbd5e1;color:#475569;padding:0 4px;border-radius:2px;margin-left:3px;">话术内测</span>';
-          var opacity = hasSceneCards ? '1' : '0.7';
-          var clickAttr = hasSceneCards
-            ? 'onclick="window.__rbSwitchPosition(\'' + domainId + '\',\'' + p.position_id + '\')"'
-            : 'onclick="flashToast(\'' + p.position_name + ' 话术建设中 · 三层拆解/SOP 完整，场景话术卡内测\')"';
-          return '<span class="rb-switch-pill" style="opacity:' + opacity + '" ' + clickAttr + '>' +
-                 m.icon + ' ' + p.position_name + badge + '</span>';
+          var clickAttr = 'onclick="window.__rbSwitchPosition(\'' + domainId + '\',\'' + p.position_id + '\')"';
+          return '<span class="rb-switch-pill" ' + clickAttr + '>' +
+                 m.icon + ' ' + p.position_name + '</span>';
         }).join("");
       }
     }
@@ -4439,8 +4431,11 @@
       var target = domain.positions.find(function(p){ return p.position_id === positionId; });
       if(!target) return;
       localStorage.setItem(POS_KEY, positionId);
-      // position-pills DOM 已废弃，不再同步
-      renderPosition(domainId, target);
+      // ✅ 完整链路：岗位 Banner → 阶段 Timeline → 三段选择带 → 能力卡 → 循证依据
+      if(typeof switchPositionTimeline === 'function'){
+        switchPositionTimeline(positionId);
+      }
+      // renderPosition 由 switchPositionTimeline 内部自动触发，不用重复调
     };
 
     // 🆕 渲染客户服务阶段 Timeline
