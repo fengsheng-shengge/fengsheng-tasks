@@ -1368,10 +1368,33 @@ async function handleChat(request, env, authenticatedOpenid, resolvedBotId, ctx)
     }, 30_000);
     if (!cozeResp.ok) {
       const errText = await cozeResp.text();
-      console.error('Coze API error:', cozeResp.status, errText);
-      return jsonResponse({ error: 'Coze API error', status: cozeResp.status }, 502);
+      console.warn('[mentor] Coze non-ok:', cozeResp.status, errText.slice(0,200));
+      const fallback = await handleMentorFallback(env, message);
+      return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
     }
-    return new Response(cozeResp.body, {
+    // 预读 body：Coze 可能返回 HTTP 200 但 body 是错误 JSON（token 过期等），不是 SSE
+    const rawText = await cozeResp.text();
+    const trimmed = rawText.trim();
+    if (trimmed.startsWith('{')) {
+      try {
+        const errObj = JSON.parse(trimmed);
+        if (errObj.code && errObj.msg) {
+          // Coze 业务错误：token 过期 / bot 不存在等
+          console.warn('[mentor] Coze business error:', errObj.code, errObj.msg);
+          const fallback = await handleMentorFallback(env, message);
+          return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
+        }
+      } catch(_) {} // 不是 JSON，当作 SSE 继续
+    }
+    // 是合法 SSE → 用 ReadableStream 包装返回
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(rawText));
+        controller.close();
+      }
+    });
+    return new Response(stream, {
       headers: {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache',
