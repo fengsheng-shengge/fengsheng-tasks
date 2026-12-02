@@ -841,11 +841,20 @@ function processUrlParams(){
       }).catch(function(){});
   }
 
-  // 专项模式：只加载某个维度的 5 题（dim=1~7 按 dim_id 筛选；dim=DSGN 等字符串按 DIM_ID_TO_NAME fallback）
+  // 专项模式：只加载某个维度的 5 题
+  // 兼容 3 种 dim 格式：
+  //   dim=3      纯数字 dim_id
+  //   dim=DIM-3  带前缀（workspace/home-design 传的就是这个！parseInt('DIM-3')=NaN，必须正则提取）
+  //   dim=DSGN   字符串别名
   if(dimParam){
     var dimId = parseInt(dimParam);
+    if(isNaN(dimId)){
+      // 带前缀格式：DIM-3 / SOFT-2 / DSGN-1 → 正则提取数字部分
+      var _m = dimParam.match(/(\d+)/);
+      if(_m) dimId = parseInt(_m[1]);
+    }
     var fallbackDim = cfg.dims ? cfg.dims[0] : '品牌获客';
-    var dimName = DIM_ID_TO_NAME[dimId] || cfg.dim_id_to_name[dimParam] || fallbackDim;
+    var dimName = DIM_ID_TO_NAME[dimId] || cfg.dim_id_to_name[dimId] || cfg.dim_id_to_name[dimParam] || fallbackDim;
     var filtered = QUESTIONS.filter(function(q){ return q.dim === dimName; });
     QUESTIONS = filtered.slice(0, 5);
     if(introTitle){
