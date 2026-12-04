@@ -1743,7 +1743,8 @@ async function loadEntriesData(){
       if (jResp.ok) fullEntries = await jResp.json();
       if (!fullEntries.length) {
         // 再试 /api/entries（带 domain 参数按域加载的逻辑）
-        const entryResp = await fetch('/api/entries?limit=10000');
+        // 加 cache bust 避免 Worker Cache API 返回旧缓存（manifest.domains 对象 bug 版本）
+        const entryResp = await fetch('/api/entries?limit=10000&_ts=' + Date.now(), { headers: { 'Cache-Control': 'no-cache' } });
         if (entryResp.ok) {
           const r = await entryResp.json();
           fullEntries = (r && r.entries) || [];
