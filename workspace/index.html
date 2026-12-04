@@ -4202,6 +4202,10 @@
       var savedDomain = _up.m || _ROLE_DOMAIN[_up.role] || localStorage.getItem(DOM_KEY) || "TRANSACTION";
       var savedPosition = _up.role || localStorage.getItem(POS_KEY);
 
+      // 🆕 URL 参数覆盖后同步写入 localStorage — renderDomain/renderPosition 内部硬编码读 localStorage
+      if(_up.m) localStorage.setItem(DOM_KEY, _up.m);
+      if(_up.role) localStorage.setItem(POS_KEY, _up.role);
+
       // 🆕 未开放模块锁定：只允许恢复到已开放（NOW）板块，防止串台显示错误内容
       var savedTab = Array.prototype.find.call(tabs, function(t){
         return t.getAttribute("data-domain") === savedDomain;
