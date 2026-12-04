@@ -29,7 +29,7 @@
       <view class="menu-item" @tap="go('clients')"><view class="menu-icon">👥</view><view class="menu-text">客户档案</view><view class="menu-arrow">›</view></view>
       <view class="menu-item" @tap="go('cases')"><view class="menu-icon">🌟</view><view class="menu-text">案例灵感库</view><view class="menu-arrow">›</view></view>
       <view class="menu-item" @tap="go('curate')"><view class="menu-icon">💡</view><view class="menu-text">我的策展库</view><view class="menu-arrow">›</view></view>
-      <view class="menu-item" @tap="toast('职业档案 · 后续版本开放')"><view class="menu-icon">🎖️</view><view class="menu-text">职业档案</view><view class="menu-arrow">›</view></view>
+      <view class="menu-item" @tap="goDossier"><view class="menu-icon">🎖️</view><view class="menu-text">职业档案</view><view class="menu-arrow">›</view></view>
     </view>
     <view class="menu-group">
       <view class="menu-item" @tap="openPrivacy"><view class="menu-icon">🔒</view><view class="menu-text">隐私政策</view><view class="menu-arrow">›</view></view>
@@ -67,6 +67,7 @@ export default {
       else uni.switchTab({ url: '/pages/' + tab + '/index' })
     },
     toast(m) { uni.showToast({ title: m, icon: 'none' }) },
+    goDossier() { uni.navigateTo({ url: '/pages/dossier/index' }) },
     openPrivacy() { uni.navigateTo({ url: '/pages/privacy/index' }) },
     copyMiniLink() {
       copyLink('/pages/home/index', '小程序链接已复制 · 打开微信即可跳转')

@@ -16,7 +16,7 @@
     <view v-if="mod === 'dict'">
       <view class="section-header"><text class="section-title">业务词典</text><text class="section-more">7 域 104 条</text></view>
       <view class="dict-grid">
-        <view class="dict-card" v-for="(d, i) in domains" :key="i" @tap="toast(d.name + ' ' + d.count + '（模拟）')">
+        <view class="dict-card" v-for="(d, i) in domains" :key="i" @tap="goDetail(d.name)">
           <view class="dict-icon">{{ d.icon }}</view>
           <view class="dict-name">{{ d.name }}</view>
           <view class="dict-count">{{ d.count }}</view>
@@ -83,6 +83,8 @@ export default {
   methods: {
     setMod(m) { this.mod = m },
     toast(m) { uni.showToast({ title: m, icon: 'none' }) },
+    // 叠加式升级：词条卡从 toast 改为进详情页（四件套 + authority + 过期过滤）
+    goDetail(name) { uni.navigateTo({ url: '/pages/knowledge/detail?name=' + encodeURIComponent(name) }) },
     goAssess() { uni.navigateTo({ url: '/pages/assess/index' }) },
     goCases() { uni.navigateTo({ url: '/pages/cases/index' }) },
     toggleCase(c) { c._open = !c._open }

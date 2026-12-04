@@ -24,9 +24,18 @@
       </view>
     </view>
 
-    <!-- 搜索 -->
-    <view class="search-bar" @tap="toast('搜索功能（模拟）')">
+    <!-- 搜索（叠加式升级：去模拟，跳知识页检索） -->
+    <view class="search-bar" @tap="goSearch">
       <text class="icon">🔍</text><text class="text">搜索知识 / 工具 / 客户</text><text class="btn">搜索</text>
+    </view>
+
+    <!-- 今日该做什么（叠加式升级：读现有客户阶段 → 下一步动作 → 四层循证，不新增 tab） -->
+    <view class="today-box" v-if="todayAction">
+      <view class="tb-h">🎯 今日该做什么 <text class="tb-tag">跟你手上客户走</text></view>
+      <view class="tb-stage">你手上 {{ activeClientCount }} 个客户在跟进，下一步建议：</view>
+      <view class="tb-action">{{ todayAction.title }}</view>
+      <view class="tb-desc">{{ todayAction.desc }}</view>
+      <view class="tb-go" @tap="goEvidenceLayer">看四层循证依据 →</view>
     </view>
 
     <!-- 核心功能 -->
@@ -133,6 +142,18 @@ export default {
         })
       })
       return out.slice(0, 8)
+    },
+    // 叠加式升级：读现有客户阶段 → 下一步动作（复用客户数据，不新增数据源）
+    activeClientCount() {
+      return (this.userStore.clients || []).filter(c => c.status === '跟进中').length
+    },
+    todayAction() {
+      const ing = (this.userStore.clients || []).filter(c => c.status === '跟进中')
+      if (!ing.length) return null
+      const hasSigning = ing.some(c => (c.stage || '').includes('签约') || (c.stage || '').includes('④'))
+      if (hasSigning) return { title: '产权核验 + 关键节点书面同步', desc: '核对权属材料，关键节点 2 小时内书面同步客户。' }
+      if (ing.some(c => (c.stage || '').includes('租'))) return { title: '定价报告 + 带看清单准备', desc: '先出书面定价报告，备好带看清单给客户掌控感。' }
+      return { title: '需求三问 + 书面化先行', desc: '预算弹性 / 诉求排序 / 决策人确认，接委托先出定价报告。' }
     }
   },
   methods: {
@@ -154,6 +175,10 @@ export default {
       this.userStore.focusClientId = clientId
       uni.switchTab({ url: '/pages/clients/index' })
     },
+    // 叠加式升级：搜索去模拟 → 知识页（tabBar 页用 switchTab）；关键词经 store 传递
+    goSearch() { uni.switchTab({ url: '/pages/knowledge/index' }) },
+    // 叠加式升级：进入循证档案看 L4 依据（默认 L4 置顶）
+    goEvidenceLayer() { uni.navigateTo({ url: '/pages/dossier/evidence' }) },
     toast(m) { uni.showToast({ title: m, icon: 'none' }) }
   }
 }
@@ -168,6 +193,14 @@ export default {
 .fc-text { font-size: 12.5px; color: #555; margin-top: 4px; line-height: 1.5; }
 .fc-lt { font-size: 11px; color: #C8956D; margin-top: 3px; }
 .follow-empty { font-size: 12.5px; color: #999; background: #fff; border: 1px dashed #e7e0d4; border-radius: 12px; padding: 14px; text-align: center; margin-bottom: 10px; }
+/* 叠加式升级：今日该做什么 */
+.today-box { background:linear-gradient(135deg,#456845,#345238); color:#fff; border-radius:14px; padding:15px; margin:0 0 13px; box-shadow:0 6px 16px rgba(44,70,48,.18); }
+.tb-h { font-size:15px; font-weight:800; }
+.tb-tag { font-size:10px; font-weight:500; color:#cfe0cd; background:rgba(255,255,255,.12); border-radius:6px; padding:2px 7px; margin-left:6px; }
+.tb-stage { font-size:11.5px; color:#d3e2d0; margin:9px 0 6px; }
+.tb-action { font-size:14px; font-weight:700; margin-bottom:4px; }
+.tb-desc { font-size:11px; color:#d3e2d0; line-height:1.6; }
+.tb-go { display:inline-block; font-size:11.5px; font-weight:700; color:#fff; border:1px solid rgba(255,255,255,.45); border-radius:999px; padding:5px 12px; margin-top:11px; }
 /* b·P1-3：6 方法论滑动进度圆点 */
 .step-dots { display: flex; justify-content: center; gap: 5px; margin: -2px 0 12px; }
 .sd { width: 5px; height: 5px; border-radius: 50%; background: #d8d2c6; transition: all .2s; }
