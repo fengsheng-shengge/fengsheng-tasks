@@ -2977,7 +2977,7 @@ async function handleSearch(request, env, ctx) {
   const qLower = q.toLowerCase();
   const results = [];
   const maxResults = 100;
-  const domains = domainParam ? [domainParam] : (manifest.domains || []);
+  const domains = domainParam ? [domainParam] : (manifest.domains || []).map(d => typeof d === 'string' ? d : (d.domain || d));
 
   for (const domain of domains) {
     const entries = await loadDomainEntries(env, domain);
@@ -3151,7 +3151,7 @@ async function handleSearchSuggest(request, env, ctx) {
   const suggestions = [];
   const maxSuggestions = 10;
   const seen = new Set();
-  const domains = manifest.domains || [];
+  const domains = (manifest.domains || []).map(d => typeof d === 'string' ? d : (d.domain || d));
 
   for (const domain of domains) {
     if (suggestions.length >= maxSuggestions) break;
@@ -4884,9 +4884,9 @@ export default {
       return jsonResponse({ error: 'Not found', path }, 404);
     }
 
-    // Block direct access to data files — use API endpoints instead
-    // EXCEPTION: /data/v3/ 是 v3 测学练考评数据层，允许 care-test / scene / question-map 前端直接加载
-    if (path.startsWith('/data/') && !path.startsWith('/data/v3/')) {
+    // Block direct access to large data files — use API endpoints instead
+    // 原始意图只 block entries.json（17MB），workspace/knowledge 前端需要直接读其他 data 文件
+    if (path === '/data/entries.json') {
       return jsonResponse({
         error: 'Direct file access forbidden',
         hint: 'Use /api/entries?domain=xxx&limit=50 for paginated results (supports clientType/stage/layer filters & groupBy)',
@@ -5267,7 +5267,7 @@ async function handleAiAdvisor(request, env) {
   const knowledge = [];
   if (manifest && bestMatch) {
     const targetCapSkill = bestMatch.q.skill_standard;
-    const domains = manifest.domains || [];
+    const domains = (manifest.domains || []).map(d => typeof d === 'string' ? d : (d.domain || d));
 
     // 遍历所有 domain 文件，找 cap_skills 包含该 CAP-SKILL 的条目
     for (const domName of domains) {
