@@ -4196,9 +4196,11 @@
       var tipText = document.getElementById("ability-tip-text");
       var goBtn = document.getElementById("ability-go-btn");
 
-      // 恢复上次选择
-      var savedDomain = localStorage.getItem(DOM_KEY) || "TRANSACTION";
-      var savedPosition = localStorage.getItem(POS_KEY);
+      // 恢复上次选择（URL 参数优先覆盖 localStorage — 解决 init() vs initV16Workspace 竞态）
+      var _up = (typeof getWorkspaceURLParams === "function") ? getWorkspaceURLParams() : { m:null, role:null };
+      var _ROLE_DOMAIN = { BROKER:"TRANSACTION", LEASE:"TRANSACTION", NEW_HOME:"TRANSACTION", ELDER:"SPECIAL", TRAVEL:"SPECIAL" };
+      var savedDomain = _up.m || _ROLE_DOMAIN[_up.role] || localStorage.getItem(DOM_KEY) || "TRANSACTION";
+      var savedPosition = _up.role || localStorage.getItem(POS_KEY);
 
       // 🆕 未开放模块锁定：只允许恢复到已开放（NOW）板块，防止串台显示错误内容
       var savedTab = Array.prototype.find.call(tabs, function(t){
