@@ -2798,6 +2798,8 @@
     var STAGE_TO_DIMS = JSON.parse(JSON.stringify(BROKER_DIMS));  // 默认 BROKER，后续 switchPositionTimeline 会覆盖
     var STAGES = BROKER_STAGES.slice();  // ⚠️ 必须声明！switchPositionTimeline 会重新赋值
     var POSITION_STAGES = { BROKER: true, LEASE: true, NEW_HOME: true, ELDER: true, TRAVEL: true };  // 三个岗位都走专属 Timeline
+    // 🆕 role → domain 映射（init() 和 initV16Workspace() 共用）
+    var ROLE_DOMAIN_MAP = { BROKER:"TRANSACTION", LEASE:"TRANSACTION", NEW_HOME:"TRANSACTION", ELDER:"SPECIAL", TRAVEL:"SPECIAL" };
 
     // 🆕 ABIL 内部代码 → 可读名称映射（来源：data/v3/split/shards/ABIL.json）
     var ABIL_NAME_MAP = {
@@ -3424,7 +3426,7 @@
     function initV16Workspace(){
       // 1. 🆕 K-02 统一 URL 解析（getWorkspaceURLParams 已兼容所有别名）
       var up = getWorkspaceURLParams();
-      var mod = up.m || "TRANSACTION";
+      var mod = up.m || (ROLE_DOMAIN_MAP[up.role]) || "TRANSACTION";
       var role = up.role || "BROKER";
       var consumer = up.c || "all";
       var stage = up.s;                    // 🆕 s 正式名（已兼容旧 stage 参数）
@@ -4198,8 +4200,7 @@
 
       // 恢复上次选择（URL 参数优先覆盖 localStorage — 解决 init() vs initV16Workspace 竞态）
       var _up = (typeof getWorkspaceURLParams === "function") ? getWorkspaceURLParams() : { m:null, role:null };
-      var _ROLE_DOMAIN = { BROKER:"TRANSACTION", LEASE:"TRANSACTION", NEW_HOME:"TRANSACTION", ELDER:"SPECIAL", TRAVEL:"SPECIAL" };
-      var savedDomain = _up.m || _ROLE_DOMAIN[_up.role] || localStorage.getItem(DOM_KEY) || "TRANSACTION";
+      var savedDomain = _up.m || (typeof ROLE_DOMAIN_MAP !== 'undefined' && ROLE_DOMAIN_MAP[_up.role]) || localStorage.getItem(DOM_KEY) || "TRANSACTION";
       var savedPosition = _up.role || localStorage.getItem(POS_KEY);
 
       // 🆕 URL 参数覆盖后同步写入 localStorage — renderDomain/renderPosition 内部硬编码读 localStorage
