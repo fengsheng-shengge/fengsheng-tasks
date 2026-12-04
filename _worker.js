@@ -3451,6 +3451,8 @@ async function handleSearchV2(request, env, ctx) {
         id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
         entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
         consumerQ: e.consumerQ || '', subScene: e.subScene || '',
+        // 🆕 V2.2: 补 domain 字段 — 前端域筛选/UI 展示需要
+        domain: e.domain || e.sceneDomain || '',
         // 🆕 证据链原始字段（EvidenceAdapter.migrateOldEntry 需要）
         legalRef: e.legalRef || '', caseRef: e.caseRef || '', dataRef: e.dataRef || '',
         source: e.source || '', source_url: e.source_url || '', lastVerified: e.lastVerified || '',

@@ -3053,9 +3053,25 @@
           var panel = document.getElementById("result-panel");
           panel.classList.remove("show");
           // 先展示降级中的 toast
-          flashToast("本地剧本无结果，正在向知识底座查询 6318 条词条…");
-          // 异步降级调 API
-          fetch('/api/search/v2?q=' + encodeURIComponent(q) + '&limit=8')
+          flashToast("本地剧本无结果，正在向知识底座查询 6368 条词条…");
+          // 🆕 V2.2: 带 domain/stage 参数 — ELDER/TRAVEL 搜特殊居住域，BROKER 搜交易服务域
+          var searchDomain = null;
+          var pid = currentPosition || "BROKER";
+          // ROLE_DOMAIN_MAP: BROKER/TRANSACTION→"交易服务", ELDER/TRAVEL/SPECIAL→"特殊居住"
+          var ROLE_DOMAIN_MAP_LOCAL = {
+            BROKER:"交易服务", LEASE:"交易服务", NEW_HOME:"交易服务",
+            ELDER:"特殊居住", TRAVEL:"特殊居住"
+          };
+          searchDomain = ROLE_DOMAIN_MAP_LOCAL[pid] || "交易服务";
+          var searchStage = currentStage || "";
+          var url = '/api/search/v2?q=' + encodeURIComponent(q)
+                  + '&limit=8&domain=' + encodeURIComponent(searchDomain);
+          if(searchStage && searchStage.length >= 2) {
+            // stage 过滤用 stage_tags 的 key (b4/e3/t3)，Worker search/v2 暂不直接支持 stage 参数，
+            // 但 domain 过滤已经能大幅缩小范围。stage 在前端 post-filter 兜底
+            url += '&entryType=PROC,STD,LAW,RISK,POL';
+          }
+          fetch(url)
             .then(function(r){
               if(!r.ok) throw new Error('api fail');
               return r.json();
@@ -4840,7 +4856,14 @@
   async function loadKBRelations(kbEl, keyword) {
     try {
       kbEl.innerHTML = '<div class="kb-relations-header"><span>📚 来自知识底座</span><span class="kb-relations-hint kb-loading">关联词条 · 匹配中...</span></div>';
-      const resp = await fetch('/api/search/v2?q=' + encodeURIComponent(keyword) + '&limit=3');
+      // 🆕 V2.2: 带 domain 过滤，避免 ELDER/TRAVEL 角色搜到跨域结果
+      var pid = currentPosition || "BROKER";
+      var ROLE_DOMAIN_MAP_LOCAL = {
+        BROKER:"交易服务", LEASE:"交易服务", NEW_HOME:"交易服务",
+        ELDER:"特殊居住", TRAVEL:"特殊居住"
+      };
+      var searchDomain = ROLE_DOMAIN_MAP_LOCAL[pid] || "交易服务";
+      const resp = await fetch('/api/search/v2?q=' + encodeURIComponent(keyword) + '&limit=3&domain=' + encodeURIComponent(searchDomain));
       if (!resp.ok) throw new Error('fetch failed');
       const data = await resp.json();
       const results = data.results || [];
