@@ -2973,7 +2973,11 @@
         var allTypes = ["PROC","SCRIPT","JOB","ABIL","KNOWLEDGE","LAW","RISK","CASE","STD","POL","DATA"];
         return ensureEvidenceShards(allTypes);
       })
-      .then(function(){ renderWorkspaceEvidence(typeof currentPosition !== 'undefined' && currentPosition ? currentPosition : "BROKER"); })
+      .then(function(){
+        var _up2 = (typeof getWorkspaceURLParams === 'function') ? getWorkspaceURLParams() : {};
+        var _pid = _up2.role || (typeof currentPosition !== 'undefined' && currentPosition) || 'BROKER';
+        renderWorkspaceEvidence(_pid);
+      })
       .catch(function(err){
         console.warn("[Evidence] 分片加载失败:", err);
         var el = document.getElementById("evidence-cards");
