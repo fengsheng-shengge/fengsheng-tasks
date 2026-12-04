@@ -2890,15 +2890,23 @@ async function handleKnowledgeStats(request, env, ctx) {
   }
 
   // 按 count desc 排序（保持原排序）
-  const sortedByCount = [...manifest.domains].sort((a, b) => (manifest.counts[b] || 0) - (manifest.counts[a] || 0));
+  // manifest.domains 是 [{domain:'OWN',count:174,...}] 对象数组 — 用 .domain 字符串做 keys
+  const sortedByCount = [...manifest.domains].sort((a, b) => {
+    const ak = typeof a === 'string' ? a : a.domain;
+    const bk = typeof b === 'string' ? b : b.domain;
+    return (manifest.counts[bk] || 0) - (manifest.counts[ak] || 0);
+  });
 
-  const domains = sortedByCount.map(d => ({
-    domain: d,
-    count: manifest.counts[d] || 0,
-    samples: (sampleMap[d] || []).map(e => e.name),
-    sample_ids: (sampleMap[d] || []).map(e => e.id),
-    sub_scenes: subSceneMap[d] || [],
-  }));
+  const domains = sortedByCount.map(d => {
+    const domainStr = typeof d === 'string' ? d : d.domain;
+    return {
+      domain: domainStr,
+      count: manifest.counts[domainStr] || 0,
+      samples: (sampleMap[domainStr] || []).map(e => e.name),
+      sample_ids: (sampleMap[domainStr] || []).map(e => e.id),
+      sub_scenes: subSceneMap[domainStr] || [],
+    };
+  });
 
   const resp = jsonResponse({
     total_entries: manifest.total,
