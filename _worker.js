@@ -2653,9 +2653,11 @@ async function loadAllEntries(env) {
     if (!manifest) return [];
     const all = [];
     const domains = manifest.domains || [];
+    // domains 是 [{domain:'OWN',count:174,...}] 对象数组 — 提取 .domain 字符串
+    const domainNames = domains.map(d => typeof d === 'string' ? d : (d.domain || d));
     // Load in parallel, 4 at a time
-    for (let i = 0; i < domains.length; i += 4) {
-      const batch = domains.slice(i, i + 4).map(d => loadDomainEntries(env, d));
+    for (let i = 0; i < domainNames.length; i += 4) {
+      const batch = domainNames.slice(i, i + 4).map(name => loadDomainEntries(env, name));
       const results = await Promise.all(batch);
       results.forEach(r => r.forEach(e => all.push(e)));
     }
