@@ -2204,7 +2204,7 @@
         <a href="/knowledge/" class="tool-card">
           <div class="tool-icon">📖</div>
           <div class="tool-name">知识底座</div>
-          <div class="tool-sub">6344条专业词条</div>
+          <div class="tool-sub" id="kbEntryCountLabel">6368条专业词条</div>
         </a>
         <a href="/care-test/" class="tool-card">
           <div class="tool-icon">📊</div>
@@ -3464,6 +3464,16 @@
       if(typeof switchPositionTimeline === "function"){
         switchPositionTimeline(role);
       }
+
+      // 3.1. 🆕 V2.1: 拉 knowledge-stats 实时更新知识底座词条数
+      fetch("/api/knowledge-stats", { headers: { "Cache-Control": "no-cache" } })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if(!d || !d.total_entries) return;
+          var lbl = document.getElementById("kbEntryCountLabel");
+          if(lbl) lbl.textContent = d.total_entries.toLocaleString() + "条专业词条";
+        })
+        .catch(()=>{});
 
       // 3.5. 🔧 P2-fix: 补全 renderDomain/renderRoleBanner 链
       // 链 1 的 fetch dimensions_multi.json 可能因 Worker/cache 问题 fail（catch 空吞），
