@@ -3590,6 +3590,31 @@
       highlightAbilityForStage();
       renderLayeredView(currentStage);
       renderWorkspaceEvidence(pid); // 🆕 Evidence 区跟岗位同步刷新
+
+      // V1.7: 同步所有知识底座链接的 domain 参数（角色切换后自动带正确域）
+      try {
+        var _kbDomain = (pid === 'ELDER' || pid === 'TRAVEL') ? '特殊居住' : '交易服务';
+        document.querySelectorAll('a[href*="/knowledge/"]').forEach(function(a){
+          var h = a.getAttribute('href') || '';
+          if(h.indexOf('academy') >= 0) return;
+          // 只给站内链接加 domain（Evidence 卡片里已有 ?q= 的保留 q，追加 &domain=）
+          if(h.indexOf('domain=') < 0){
+            if(h.indexOf('?') >= 0){
+              a.setAttribute('href', h + '&domain=' + encodeURIComponent(_kbDomain));
+            } else {
+              a.setAttribute('href', h.replace(/\/knowledge\/?$/, '/knowledge/?domain=' + encodeURIComponent(_kbDomain)));
+            }
+          }
+        });
+        // 学习成长链接也带上模块
+        document.querySelectorAll('a[href*="/academy/"]').forEach(function(a){
+          var h = a.getAttribute('href') || '';
+          if(h.indexOf('m=') < 0 && (pid === 'ELDER' || pid === 'TRAVEL')){
+            if(h.indexOf('?') >= 0) a.setAttribute('href', h + '&m=SPECIAL');
+            else a.setAttribute('href', h + '?m=SPECIAL');
+          }
+        });
+      } catch(e){}
     }
 
     // ===== 🆕 Evidence 循证区渲染（V1.6 四层闭环升级）=====
