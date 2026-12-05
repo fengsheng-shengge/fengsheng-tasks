@@ -3714,16 +3714,61 @@
         var needEvidence = layerCfg.needEvidence;
 
         var pool = rawEntriesCache.filter(function(e){
+          // V1.7: 兼容字段名（shard 用 entryType，老版本用 entry_type）
+          var entryType = e.entryType || e.entry_type || "";
+          var evArr = e.evidence && e.evidence.length > 0 ? e.evidence : null;
           // 基础：entry_type 匹配
-          if(preferTypes.indexOf(e.entry_type) < 0) return false;
-          // 循证层必须有 evidence 链，其他层不强制
-          if(needEvidence && (!e.evidence || e.evidence.length < 1)) return false;
+          if(preferTypes.indexOf(entryType) < 0) return false;
+          // 循证层必须有证据链（evidence 数组 或 authority+legalRef 兜底）
+          if(needEvidence){
+            var hasAuthority = (e.authority_level && e.authority_level.trim()) || e.authority;
+            var hasRef = e.legalRef || e.dataRef || e.source_url || e.source_url_2;
+            if(!evArr && !hasAuthority && !hasRef) return false;
+          }
 
-          // V1.6: module_tags 匹配（含 SUPPORT 的条目也能通过——ABIL 等）
+          // V1.7: module_tags 匹配 + domain 兜底（防止 SUPPORT/ASSET 跨域串台）
+          // ① 条目显式声明了 roleModule → 直接放行（精确命中）
+          // ② 条目有 SUPPORT/ASSET 通配标签 → 必须 domain 也匹配角色域才放行
+          // ③ 条目既没 roleModule 也没 SUPPORT/ASSET → 用 domain 兜底
           var modules = e.module_tags || [];
+          var roleDomain = ROLE_DOMAIN_MAP[pid] || "";
+          var entryDomain = e.domain || e.sceneDomain || "";
+          var roleModuleHit = modules.indexOf(roleModule) >= 0;
+          var wildcardHit = modules.indexOf("SUPPORT") >= 0 || modules.indexOf("ASSET") >= 0;
           if(modules.length > 0){
-            var moduleHit = modules.indexOf(roleModule) >= 0 || modules.indexOf("SUPPORT") >= 0 || modules.indexOf("ASSET") >= 0;
-            if(!moduleHit) return false;
+            if(roleModuleHit){
+              // 精确命中 → 放行
+            } else if(wildcardHit){
+              // 通配标签 → 必须 domain 也在该角色域内 或 属于跨角色共享域
+              var SHARED_DOMAINS = ["能力画像","素养域","能力测评","场景剧本"];
+              // V1.7: 半共享域 — 某些 domain 只在特定 entryType 下跨角色共享
+              // 职业成长：ELDER/TRAVEL 只放能力类（ABIL/KNOWLEDGE），不放流程（PROC/SCRIPT 大多 broker 专属）
+              // 法规政策：通用法律（LAW/STD/POL/GOV）可以跨角色
+              var SEMI_SHARED = { 
+                "职业成长": ["ABIL","KNOWLEDGE"], 
+                "法规政策": ["LAW","STD","POL","GOV"], 
+                "跨域通用": null, 
+                "客户解码": null 
+              };
+              var entryTypeNow = entryType;
+              // SPECIAL 角色下：职业成长域只放能力/流程类，不放 LAW/RISK（broker 专属判例）
+              var semiOk = true;
+              if(roleDomain === "SPECIAL" && SEMI_SHARED[entryDomain]){
+                semiOk = SEMI_SHARED[entryDomain].indexOf(entryTypeNow) >= 0;
+              }
+              var domainOk = (roleDomain === "SPECIAL" && ((entryDomain === "特殊居住") || SHARED_DOMAINS.indexOf(entryDomain) >= 0 || (semiOk && SEMI_SHARED[entryDomain] !== undefined))) ||
+                             (roleModule === "TRANSACTION" && ["购房","租住","退租出售","谈判斡旋","带看服务","签约前","签约中","签约后","OWN","业主","业主出售"].indexOf(entryDomain) >= 0) ||
+                             (roleModule === "DECOR" && (entryDomain === "家装服务" || SHARED_DOMAINS.indexOf(entryDomain) >= 0)) ||
+                             // 默认宽松：没有显式约束时放行（让 SUPPORT 通配自然覆盖能力画像/职业成长）
+                             (roleModule !== "SPECIAL");
+              if(!domainOk) return false;
+            } else {
+              // 两者都没 → 不放行
+              return false;
+            }
+          } else {
+            // 条目无 module_tags → 用 domain 兜底
+            if(roleDomain === "SPECIAL" && entryDomain !== "特殊居住") return false;
           }
 
           // V1.6: consumer_tags 匹配
@@ -3745,10 +3790,19 @@
 
         // 排序：L4 循证层按 authority+severity，其他层按优先级
         if(currentEvidenceLayer === "L4"){
-          var AUTH_RANK = { A: 3, B: 2, C: 1 };
+          // V1.7: 兼容无 evidence 数组的条目（shard 用 authority 字符串字段）
+          var AUTH_RANK = { "official": 4, "A": 3, "B": 2, "C": 1, "court": 3, "expert": 2, "industry": 1 };
+          function calcAuth(e){
+            var ev = e.evidence || [];
+            if(ev.length > 0){
+              return Math.max.apply(null, ev.map(function(x){ return AUTH_RANK[x.authority_level] || 0; }));
+            }
+            // 兜底：用 authority 字符串
+            return AUTH_RANK[e.authority] || 0;
+          }
           pool.sort(function(a, b){
-            var aAuth = Math.max.apply(null, (a.evidence||[]).map(function(ev){ return AUTH_RANK[ev.authority_level] || 0; }));
-            var bAuth = Math.max.apply(null, (b.evidence||[]).map(function(ev){ return AUTH_RANK[ev.authority_level] || 0; }));
+            var aAuth = calcAuth(a);
+            var bAuth = calcAuth(b);
             if(bAuth !== aAuth) return bAuth - aAuth;
             return ((b.severity === "hard") ? 1 : 0) - ((a.severity === "hard") ? 1 : 0);
           });
@@ -3767,8 +3821,8 @@
         topItems.forEach(function(entry){
           var card = document.createElement("div");
           card.className = "evidence-card";
-          var title = entry.title || entry.name || entry.entry_id || "";
-          var typeLabel = entry.entry_type || "";
+          var title = entry.title || entry.name || entry.entry_id || entry.id || "";
+          var typeLabel = entry.entryType || entry.entry_type || "";
 
           if(currentEvidenceLayer === "L4"){
             // L4：循证依据 → 标题 + EvidenceLink 证据链
