@@ -2364,7 +2364,7 @@ async function handleHeartbeat(request, env, ctx) {
   try {
     const manifest = await loadManifest(env);
     if (manifest && manifest.total) {
-      checks.checks.manifest = { ok: true, total_entries: manifest.total, domains: (manifest.domains || []).length };
+      checks.checks.manifest = { ok: true, total_entries: manifest.total, domains: manifestDomainNames(manifest).length };
     } else {
       checks.checks.manifest = { ok: false, error: 'manifest empty or null' };
       checks.status = 'degraded';
@@ -2626,6 +2626,16 @@ async function loadManifest(env) {
   }
 }
 
+// manifest v2.0: domains 是域数量(number), files/counts 是映射；
+// v1: domains 是 [{domain,count,...}] 或字符串数组。统一取出域名列表。
+function manifestDomainNames(manifest) {
+  if (!manifest) return [];
+  if (Array.isArray(manifest.domains)) {
+    return manifest.domains.map(d => typeof d === 'string' ? d : (d.domain || d)).filter(Boolean);
+  }
+  return Object.keys(manifest.files || manifest.counts || {});
+}
+
 async function loadDomainEntries(env, domain) {
   const cached = _domainCache.get(domain);
   if (cached && Date.now() - cached.time < DOMAIN_CACHE_TTL) {
@@ -2652,9 +2662,7 @@ async function loadAllEntries(env) {
     const manifest = await loadManifest(env);
     if (!manifest) return [];
     const all = [];
-    const domains = manifest.domains || [];
-    // domains 是 [{domain:'OWN',count:174,...}] 对象数组 — 提取 .domain 字符串
-    const domainNames = domains.map(d => typeof d === 'string' ? d : (d.domain || d));
+    const domainNames = manifestDomainNames(manifest);
     // Load in parallel, 4 at a time
     for (let i = 0; i < domainNames.length; i += 4) {
       const batch = domainNames.slice(i, i + 4).map(name => loadDomainEntries(env, name));
@@ -2672,7 +2680,7 @@ async function loadAllEntries(env) {
 async function computeEntriesETag(env) {
   const manifest = await loadManifest(env);
   if (!manifest) return null;
-  return `"${manifest.total}-${Object.keys(manifest.counts).length}"`;
+  return `"${manifest.total}-${manifestDomainNames(manifest).length}"`;
 }
 
 function addETag(resp, etag) {
@@ -2889,16 +2897,13 @@ async function handleKnowledgeStats(request, env, ctx) {
       .map(([name, count]) => ({ name, count }));
   }
 
-  // 按 count desc 排序（保持原排序）
-  // manifest.domains 是 [{domain:'OWN',count:174,...}] 对象数组 — 用 .domain 字符串做 keys
-  const sortedByCount = [...manifest.domains].sort((a, b) => {
-    const ak = typeof a === 'string' ? a : a.domain;
-    const bk = typeof b === 'string' ? b : b.domain;
-    return (manifest.counts[bk] || 0) - (manifest.counts[ak] || 0);
-  });
+  // 按 count desc 排序（v1 数组 / v2 files 映射均兼容）
+  const domainNames = manifestDomainNames(manifest);
+  const sortedByCount = [...domainNames].sort((ak, bk) =>
+    (manifest.counts[bk] || 0) - (manifest.counts[ak] || 0)
+  );
 
-  const domains = sortedByCount.map(d => {
-    const domainStr = typeof d === 'string' ? d : d.domain;
+  const domains = sortedByCount.map(domainStr => {
     return {
       domain: domainStr,
       count: manifest.counts[domainStr] || 0,
@@ -2910,7 +2915,7 @@ async function handleKnowledgeStats(request, env, ctx) {
 
   const resp = jsonResponse({
     total_entries: manifest.total,
-    total_domains: manifest.domains.length,
+    total_domains: domainNames.length,
     domains,
     updated: new Date().toISOString(),
   });
@@ -2985,7 +2990,7 @@ async function handleSearch(request, env, ctx) {
   const qLower = q.toLowerCase();
   const results = [];
   const maxResults = 100;
-  const domains = domainParam ? [domainParam] : (manifest.domains || []).map(d => typeof d === 'string' ? d : (d.domain || d));
+  const domains = domainParam ? [domainParam] : manifestDomainNames(manifest);
 
   for (const domain of domains) {
     const entries = await loadDomainEntries(env, domain);
@@ -3159,7 +3164,7 @@ async function handleSearchSuggest(request, env, ctx) {
   const suggestions = [];
   const maxSuggestions = 10;
   const seen = new Set();
-  const domains = (manifest.domains || []).map(d => typeof d === 'string' ? d : (d.domain || d));
+  const domains = manifestDomainNames(manifest);
 
   for (const domain of domains) {
     if (suggestions.length >= maxSuggestions) break;
@@ -5277,7 +5282,7 @@ async function handleAiAdvisor(request, env) {
   const knowledge = [];
   if (manifest && bestMatch) {
     const targetCapSkill = bestMatch.q.skill_standard;
-    const domains = (manifest.domains || []).map(d => typeof d === 'string' ? d : (d.domain || d));
+    const domains = manifestDomainNames(manifest);
 
     // 遍历所有 domain 文件，找 cap_skills 包含该 CAP-SKILL 的条目
     for (const domName of domains) {
