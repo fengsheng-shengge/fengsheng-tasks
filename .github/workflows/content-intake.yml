@@ -52,7 +52,7 @@ jobs:
           BASE: ${{ github.base_ref }}
         run: |
           git fetch origin "$BASE" --depth=1
-          CHANGED=$(git diff --name-only "origin/$BASE...HEAD")
+          CHANGED=$(git -c core.quotepath=false diff --name-only "origin/$BASE...HEAD")
           echo "变更文件："
           printf '%s\n' "$CHANGED"
           if printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/|知识底座生产/)'; then

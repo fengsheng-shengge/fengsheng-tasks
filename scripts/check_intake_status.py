@@ -10,9 +10,9 @@ import sys
 
 def changed_files(base):
     out = subprocess.check_output(
-        ["git", "diff", "--name-only", f"{base}...HEAD"], text=True
+        ["git", "-c", "core.quotepath=false", "diff", "--name-only", "-z", f"{base}...HEAD"]
     )
-    return [x for x in out.splitlines() if x.strip()]
+    return [x for x in out.decode("utf-8").split("\0") if x.strip()]
 
 
 def is_pending(path):
