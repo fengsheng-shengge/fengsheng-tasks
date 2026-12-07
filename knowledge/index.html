@@ -2472,63 +2472,148 @@ function showEntryDetail(data){
   const hasEvidenceCta = data.evidenceCta !== false && !data.disableFullCta;
   
   function renderEvidenceWithSummary(){
-    if(raw && hasEvidenceCta && window.EvidenceLink && window.EvidenceAdapter){
-      try{
-        const html = window.EvidenceLink.render(raw, { compact: true, max: 5, showCaveat: true });
-        if(html){
-          evBox.innerHTML = html;
-          evSection.style.display = 'block';
-          // 统计证据类型
-          const types = {};
-          const auths = {};
-          if(raw.evidence && raw.evidence.length){
-            raw.evidence.forEach(function(ev){
-              var t = (ev.evidence_type || ev.type || '').toUpperCase().slice(0,4);
-              if(t) types[t] = (types[t]||0)+1;
-              var a = ev.authority_level || ev.authority || '';
-              if(a) auths[a] = (auths[a]||0)+1;
-            });
-          }
-          const total = raw.evidence ? raw.evidence.length : 0;
-          if(total > 0){
-            var bits = [];
-            if(auths.official || auths.OFFICIAL) bits.push('官方×'+(auths.official||auths.OFFICIAL));
-            if(auths.court || auths.COURT) bits.push('判例×'+(auths.court||auths.COURT));
-            if(auths.industry || auths.INDUSTRY) bits.push('行业×'+(auths.industry||auths.INDUSTRY));
-            if(auths.expert || auths.EXPERT) bits.push('专家×'+(auths.expert||auths.EXPERT));
-            if(bits.length === 0 && Object.keys(auths).length){
-              Object.keys(auths).forEach(function(k){ bits.push(k+'×'+auths[k]); });
-            }
-            evSummary.innerHTML = '🔗 共 <span class="kb-es-num">'+total+'</span> 条依据'+(bits.length ? '（'+bits.join(' / ')+'）' : '');
-          }else{
-            evSummary.textContent = '🔗 暂无标注证据链';
-          }
-          evToggle.style.display = total > 0 ? 'flex' : 'none';
-          evToggle.classList.remove('open');
-          evBox.style.display = 'none';
-        }else{
-          evBox.innerHTML = '';
-          evSection.style.display = 'block';
-          evSummary.textContent = '🔗 此词条暂无标注证据链';
-          evToggle.style.display = 'none';
-        }
-      }catch(err){
-        console.warn('[EvidenceLink] 渲染失败', err);
-        evBox.innerHTML = '';
-        evSummary.textContent = '🔗 证据链加载异常';
-        evToggle.style.display = 'none';
+    // V2.7 fallback: 词条没有 raw.evidence 数组，但有 legalRef(6064条)/dataRef(6054条)/caseRef(6030条)/source_url(223条)
+    // 先尝试 EvidenceLink 组件（如果 Worker API 返回了 evidence 数组），否则 fallback 从 ref 字段渲染
+    var raw_html = '';
+    var total = 0;
+    var bits = [];
+    
+    if(raw && hasEvidenceCta){
+      // 路径 1: EvidenceLink 组件（优先）
+      if(window.EvidenceLink && window.EvidenceAdapter){
+        try{
+          raw_html = window.EvidenceLink.render(raw, { compact: true, max: 5, showCaveat: true }) || '';
+        }catch(err){ console.warn('[EvidenceLink] 渲染失败，用 fallback', err); raw_html = ''; }
       }
-    }else if(!hasEvidenceCta){
-      evBox.innerHTML = '';
+      
+      // 路径 2: fallback — legalRef/dataRef/caseRef/source_url
+      if(!raw_html){
+        var ref_cards = renderRefFallback(raw);
+        raw_html = ref_cards.html;
+        total = ref_cards.total;
+        bits = ref_cards.bits;
+      }else{
+        // EvidenceLink 渲染了，但也要用 fallback 统计（因为 raw.evidence 不存在时它返回了其他字段）
+        if(raw.evidence && raw.evidence.length){
+          total = raw.evidence.length;
+          var auths = {};
+          raw.evidence.forEach(function(ev){ var a = ev.authority_level || ev.authority || ''; if(a) auths[a] = (auths[a]||0)+1; });
+          if(auths.official || auths.OFFICIAL) bits.push('官方×'+(auths.official||auths.OFFICIAL));
+          if(auths.court || auths.COURT) bits.push('判例×'+(auths.court||auths.COURT));
+        }else{
+          var fb = renderRefFallback(raw);
+          total = fb.total; bits = fb.bits;
+        }
+      }
+    }
+    
+    if(raw_html && total > 0){
+      evBox.innerHTML = raw_html;
       evSection.style.display = 'block';
-      evSummary.textContent = '🔗 内置模板条目，证据链暂未关联';
-      evToggle.style.display = 'none';
+      evSummary.innerHTML = '🔗 共 <span class="kb-es-num">'+total+'</span> 条依据'+(bits.length ? '（'+bits.join(' / ')+'）' : '');
+      evToggle.style.display = 'flex';
+      evToggle.classList.remove('open');
+      evBox.style.display = 'none';
+    }else if(raw_html && total === 0){
+      evBox.innerHTML = raw_html;
+      evSection.style.display = 'block';
+      evSummary.innerHTML = '🔗 依据：'+(bits.length ? bits.join(' / ') : '数据来源已标注');
+      evToggle.style.display = 'flex';
+      evToggle.classList.remove('open');
+      evBox.style.display = 'none';
     }else{
       evBox.innerHTML = '';
       evSection.style.display = 'block';
-      evSummary.textContent = '🔗 此词条暂无标注证据链';
+      if(!hasEvidenceCta){
+        evSummary.textContent = '🔗 内置模板条目，证据链暂未关联';
+      }else{
+        evSummary.textContent = '🔗 暂无标注证据链';
+      }
       evToggle.style.display = 'none';
     }
+  }
+  
+  /* V2.7 Fallback: 从 legalRef/dataRef/caseRef/source_url 渲染证据卡 */
+  function renderRefFallback(raw){
+    var cards = [];
+    var bits = [];
+    var official_cnt = 0, court_cnt = 0;
+    
+    // legalRef — 法条/国标（最高权威）
+    var legal = raw.legalRef || raw.legal_ref;
+    if(legal){
+      var list = Array.isArray(legal) ? legal : [legal];
+      list.forEach(function(lr){
+        if(!lr || !lr.trim()) return;
+        cards.push({
+          type: 'LAW', authority: '🟢 官方', level: 'official',
+          title: lr.trim(),
+          meta: raw.source_raw || '法律条文 / 国家标准',
+          url: null
+        });
+        official_cnt++;
+      });
+    }
+    
+    // caseRef — 判例
+    var cs = raw.caseRef || raw.case_ref;
+    if(cs){
+      var cl = Array.isArray(cs) ? cs : [cs];
+      cl.forEach(function(c){
+        if(!c || !c.trim()) return;
+        cards.push({
+          type: 'CASE', authority: '🟤 判例', level: 'court',
+          title: c.trim(),
+          meta: '司法判例 / 典型案例',
+          url: null
+        });
+        court_cnt++;
+      });
+    }
+    
+    // dataRef — 数据来源
+    var dr = raw.dataRef || raw.data_ref;
+    if(dr){
+      var dl = Array.isArray(dr) ? dr : [dr];
+      dl.forEach(function(d){
+        if(!d || !d.trim()) return;
+        cards.push({
+          type: 'DATA', authority: '⚪ 数据', level: 'industry',
+          title: d.trim(),
+          meta: raw.dataSource || '数据洞察 / 行业报告',
+          url: null
+        });
+      });
+    }
+    
+    // source_url + source_note — 可点开核验的官方链接
+    if(raw.source_url){
+      cards.push({
+        type: 'LINK', authority: '🔗 可点开', level: 'official',
+        title: raw.source_note || '官方来源（可点开核验）',
+        meta: raw.dataSource || raw.source_raw || '官方来源',
+        url: raw.source_url
+      });
+      official_cnt++;
+    }
+    
+    bits = [];
+    if(official_cnt) bits.push('官方×'+official_cnt);
+    if(court_cnt) bits.push('判例×'+court_cnt);
+    if(cards.length - official_cnt - court_cnt > 0) bits.push('其他×'+(cards.length - official_cnt - court_cnt));
+    
+    // 渲染成 el-card HTML
+    var html = '';
+    cards.slice(0, 5).forEach(function(c){
+      var title = c.url ? '<a href="'+c.url+'" target="_blank" rel="noopener" class="el-link" style="text-decoration:underline">'+c.title+' ↗</a>' : c.title;
+      html += '<div class="el-card">';
+      html += '<div class="el-head"><span class="el-type">'+c.type+'</span><span class="el-auth" style="color:'+(c.level==='official'?'#16a34a':'#8c6d3f')+'">'+c.authority+'</span></div>';
+      html += '<div class="el-title">'+title+'</div>';
+      html += '<div class="el-meta">'+c.meta+'</div>';
+      html += '</div>';
+    });
+    
+    return { html: html, total: cards.length, bits: bits };
   }
   
   renderEvidenceWithSummary();
