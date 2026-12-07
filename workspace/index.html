@@ -2803,13 +2803,95 @@
             pitfall: ["如果老人说'想家里的猫'或'想孙子'，这是真信号不是矫情——安排视频通话，考虑短期回家住一住"] }
     };
 
+    // ===== SPECIAL · 商业地产顾问 COMMERCIAL =====
+    var COMMERCIAL_STAGES = [
+      { key: "c1", icon: "📣", name: "客户触达",   desc: "企业选址对接、投资客获客、商办公寓渠道",             kb:"pre" },
+      { key: "c2", icon: "👁️", name: "需求评估",   desc: "经营资质/投资预算/地段偏好/客群定位摸底",             kb:"pre" },
+      { key: "c3", icon: "🗺️", name: "项目筛选",   desc: "写字楼/商铺/商办公寓/底商四类匹配",                   kb:"pre" },
+      { key: "c4", icon: "📜", name: "合规核查",   desc: "产权性质/贷款限制/商改住政策/资质要求",               kb:"mid" },
+      { key: "c5", icon: "💬", name: "交易签约",   desc: "商业特殊合同/税费核算/阴阳合同红线/贷款审批",         kb:"mid" },
+      { key: "c6", icon: "🏢", name: "交付运营",   desc: "营业执照/入驻交接/后续服务/转租/资产处置",            kb:"post" }
+    ];
+    var COMMERCIAL_DIMS = {
+      c1: { primary: ["ACQUISITION","INSIGHT"], secondary: ["SOLUTION","AFTERSALE"] },
+      c2: { primary: ["INSIGHT","SOLUTION"], secondary: ["ACQUISITION","DIGITAL"] },
+      c3: { primary: ["SOLUTION","FULFILLMENT"], secondary: ["INSIGHT","NEGOTIATION"] },
+      c4: { primary: ["NEGOTIATION","INSIGHT"], secondary: ["SOLUTION","FULFILLMENT"] },
+      c5: { primary: ["FULFILLMENT","SOLUTION"], secondary: ["NEGOTIATION","DIGITAL"] },
+      c6: { primary: ["AFTERSALE","FULFILLMENT"], secondary: ["ACQUISITION","DIGITAL"] }
+    };
+    var COMMERCIAL_LAYER = {
+      c1: { actions: ["① 企业对接：园区招商/写字楼业主/孵化器合作——带看前先摸清企业规模和行业",
+                       "② 投资客获客：商办投资论坛/协会/银行私人银行渠道——找准有资质的投资客",
+                       "③ 渠道合作：商业地产中介联盟/SOHO/地产平台"],
+            confusion:"客户说「想买套商住两用的 SOHO 住」——怎么回应？",
+            why:"商住两用性质模糊，实际是 40-50 年产权商用——提前把产权/落户/贷款/水电煤差异讲清楚",
+            practiceScene:"客户：我就想买套能住的小公寓，听说 SOHO 也能住？",
+            refs: ["BUY-140","CRO-GEN-051","CRO-GEN-052"],
+            red:"❌ 不能把商办公寓当住宅卖——「产权性质是商业，贷款首付 50% 起，水电比住宅贵 1.5 倍，不能落户」白纸黑字讲清楚",
+            checklist: ["☐ 合作企业清单（含行业/规模）","☐ 投资客资质摸底","☐ 渠道对接记录"],
+            pitfall: ["不能隐瞒产权性质——否则成交后客户以'欺诈'为由解约，经纪人要担责（CAR-CMP-CASE-039）"] },
+      c2: { actions: ["① 企业方：行业/规模/员工数/选址原因（扩产/搬家/注册）",
+                       "② 投资客：预算/持有年限/出租目标（回报率多少满意）",
+                       "③ 自住户：有没有购房资格/是否已经有住宅/需要哪些配套"],
+            confusion:"客户说「我就想投资，回报率 6% 就行」——怎么挖真需求？",
+            why:"商业地产投资回报率是'净回报'——要扣物业费/空置率/税费/装修成本，客户通常只算毛回报",
+            practiceScene:"投资客：这商铺每年租金 8 万，总价 100 万，回报率 8% 挺高",
+            refs: ["OWN-PRP-040","SNG-TAX-056"],
+            red:"❌ 不能只报毛回报——「租金 8 万要扣物业费 8000 + 税费 4000 + 空置预留 8000，净回报 6% 不到」",
+            checklist: ["☐ 客户画像表（企业/投资/自住分三栏）","☐ 投资回报计算模板","☐ 商住房首付/利率公式"],
+            pitfall: ["不能推荐没有'商业地产经纪资质'的房源——有些城市商业地产经纪人需要额外持证"] },
+      c3: { actions: ["① 项目初筛：写字楼/商铺/商办公寓/底商四大类，按需求匹配",
+                       "② 地段核查：人流/交通/周边商业氛围/竞争格局",
+                       "③ 资质初查：开发商/运营方/物业方资质，有没有过纠纷"],
+            confusion:"客户说「想在这个写字楼租一层，看看有没有空」——怎么快速筛选？",
+            why:"写字楼空置率差异大——先联网查各写字楼最新空置情况（仲量联行/戴德梁行数据），再安排看盘",
+            practiceScene:"企业行政：我们想租 500 平，CBD 那几个楼有没有空？",
+            refs: ["P3-A1-038","RENT-080","DATA-MKT-014"],
+            red:"❌ 不能只看中介给的房源——要交叉验证空置率，有些写字楼空置数据是假的（中介收了业主好处费）",
+            checklist: ["☐ 空置率联网查询记录","☐ 房源资质初步核查表","☐ 周边竞争格局调研"],
+            pitfall: ["底商要看'能不能开餐饮店'——有些商住小区底商禁止餐饮排污，提前查环评（PRE-MATCH-078）"] },
+      c4: { actions: ["① 产权核查：土地证性质/年限/有没有抵押/查封",
+                       "② 贷款限制：商业地产首付 50%、利率上浮 20%、贷款 10 年封顶——跟住宅完全不同",
+                       "③ 商改住政策：所在城市有没有禁令？有没有政策红利？",
+                       "④ 资质要求：经纪人有没有商业地产资质？客户有没有购房资格？"],
+            confusion:"客户问「商办能改成住宅自己住吗？」——怎么回答最合规？",
+            why:"2018 年以来全国大部分城市禁止'商改住'——有些地方允许但要补缴地价+政府审批，有些红线完全碰不得",
+            practiceScene:"客户：这商办公寓改个水电气就能住吧？",
+            refs: ["OWN-POL-CASE-028","OWN-OWN-CASE-050","PRE-NEED-118"],
+            red:"❌ 不能承诺'可以改住'——「您这个城市 2019 年就禁了商改住，改成住宅要补缴地价+消防审批，流程走 1-2 年」",
+            checklist: ["☐ 产权三查（抵押/查封/年限）","☐ 当地商改住政策核查","☐ 客户资质确认"],
+            pitfall: ["不能帮客户做'阴阳合同'规避——商业房交易税是住宅的 2-3 倍，做阴阳合同是刑事风险（SNG-DUAL-039）"] },
+      c5: { actions: ["① 合同条款：商业地产合同条款和住宅完全不同——租金递增/物业费/消防/应急预案",
+                       "② 税费核算：增值税/土地增值税/个税/印花税——商业房税费是住宅的 2-3 倍",
+                       "③ 贷款审批：首付 50%、利率上浮、贷款 10 年封顶——跟住宅贷款材料不同"],
+            confusion:"客户说「隔壁中介说税费只算 3%，你咋算 15%？」——怎么回应？",
+            why:"住宅交易有契税优惠（首套 1.5%），商业地产契税统一 3% + 增值税（5.3%）+ 土增（可能 30-60%）+ 个税（20%）——隔壁中介是在误导",
+            practiceScene:"客户：人家说商铺交税跟住宅一样，你怎么多算这么多？",
+            refs: ["SNG-TAX-021","SNG-TAX-030","SNG-TAX-056","SNG-TAX-093"],
+            red:"❌ 不能附和误导——「商业地产交易税费和住宅完全不同，我给您列清楚每一项，您自己对比」",
+            checklist: ["☐ 合同关键条款高亮","☐ 税费核算清单（含住宅 vs 商业对比）","☐ 贷款材料清单"],
+            pitfall: ["不能让客户自己报低价避税——商业房土增税用评估价（税务局核价系统），报低价没用，反而触发稽查"] },
+      c6: { actions: ["① 交付验收：消防设施/电梯/电力/给排水——商业用房验收标准比住宅高",
+                       "② 营业执照：注册地址变更/新注册——商业房可以注册公司（住宅不行）",
+                       "③ 后续服务：转租/资产处置/续租/物业协调——商业房续租要重新谈判租金"],
+            confusion:"客户说「买了商铺就交给我自己吧」——怎么提醒后续风险？",
+            why:"商铺/写字楼后续有消防年检/电梯维护/租金递增谈判/租户续租协调——很多投资客买了就不管，租金涨不上去还空着",
+            practiceScene:"投资客：我有别的事，商铺你帮我找找租客就行",
+            refs: ["OWN-RET-027","OWN-TAX-016","OWN-TAX-063","OWN-TAX-065"],
+            red:"❌ 不能只做'一锤子买卖'——「后续我帮您盯消防年检 + 每年租金递增谈判，服务费另议，但能帮您避免空铺」",
+            checklist: ["☐ 交付验收清单（消防/水电/电梯）","☐ 营业执照协助流程","☐ 后续服务报价单"],
+            pitfall: ["不能漏了'城镇土地使用税'——商铺/写字楼每年要交（住宅免交），很多客户买了才知道（OWN-TAX-063）"] }
+    };
+
     // ===== 岗位 → Timeline 映射表（一套岗位一套 Timeline）=====
     var POSITION_TIMELINE = {
       BROKER:   { stages: BROKER_STAGES,   dims: BROKER_DIMS,   layer: BROKER_LAYER   },
       LEASE:    { stages: LEASE_STAGES,    dims: LEASE_DIMS,    layer: LEASE_LAYER    },
       NEW_HOME: { stages: NEW_HOME_STAGES, dims: NEW_HOME_DIMS, layer: NEW_HOME_LAYER },
       ELDER:    { stages: ELDER_STAGES,    dims: ELDER_DIMS,    layer: ELDER_LAYER    },
-      TRAVEL:   { stages: TRAVEL_STAGES,   dims: TRAVEL_DIMS,   layer: TRAVEL_LAYER   }
+      TRAVEL:   { stages: TRAVEL_STAGES,   dims: TRAVEL_DIMS,   layer: TRAVEL_LAYER   },
+      COMMERCIAL:{ stages: COMMERCIAL_STAGES, dims: COMMERCIAL_DIMS, layer: COMMERCIAL_LAYER }
     };
 
     // V1.6 Evidence 三维过滤用：岗位阶段 key → 底层 domain stage_tags 映射
@@ -2823,7 +2905,9 @@
       // SPECIAL · 适老 ELDER：stage_tags 用 e1-e6（SPECIAL 域原生）+ d1-d6（家装域通用适老词条）宽匹配
       ELDER:    { e1:['e1','d1'],     e2:['e2','d1','d2'], e3:['e3','d2','d3'], e4:['e4','d3','d4'], e5:['e5','d4','d5'], e6:['e6','d6'] },
       // SPECIAL · 旅居 TRAVEL：stage_tags 用 v1-v6（SPECIAL 域原生）+ d1-d6（家装域）宽匹配
-      TRAVEL:   { t1:['v1','d1'],     t2:['v2','d1','d2'], t3:['v3','d2','d3'], t4:['v4','d3','d4'], t5:['v5','d4','d5'], t6:['v6','d6'] }
+      TRAVEL:   { t1:['v1','d1'],     t2:['v2','d1','d2'], t3:['v3','d2','d3'], t4:['v4','d3','d4'], t5:['v5','d4','d5'], t6:['v6','d6'] },
+      // SPECIAL · 商业地产 COMMERCIAL：stage_tags 用 c1-c6 + b1-b6 + l1-l6（商业地产词条原 stage_tags 混在交易/租赁域）
+      COMMERCIAL:{ c1:['c1','b1','l1'],    c2:['c2','b2','l2'], c3:['c3','b3','l3'], c4:['c4','b3','b4','l3','l4'], c5:['c5','b4','b5','l4','l5'], c6:['c6','b6','l6'] }
     };
 
     // 🆕 新旧 stage key 双向映射（question_map 用旧体系，BROKER_LAYER 用新体系）
@@ -2844,7 +2928,9 @@
       // TRAVEL 旅居
       t1: "prepare", t2: "market", t3: "invite", t4: "negotiate", t5: "transaction", t6: "closing",
       // TRAVEL 底层 v1-v6 别名（entries.json 原生 stage_tags）
-      v1: "prepare", v2: "market", v3: "invite", v4: "negotiate", v5: "transaction", v6: "closing"
+      v1: "prepare", v2: "market", v3: "invite", v4: "negotiate", v5: "transaction", v6: "closing",
+      // COMMERCIAL 商业地产 c1-c6
+      c1: "prepare", c2: "market", c3: "invite", c4: "negotiate", c5: "transaction", c6: "closing"
     };
     // 🆕 给定一个 stage key，返回它在 question_map / entries 里可能出现的所有别名
     function resolveStageAliases(stageKey){
@@ -2857,9 +2943,9 @@
 
     var STAGE_TO_DIMS = JSON.parse(JSON.stringify(BROKER_DIMS));  // 默认 BROKER，后续 switchPositionTimeline 会覆盖
     var STAGES = BROKER_STAGES.slice();  // ⚠️ 必须声明！switchPositionTimeline 会重新赋值
-    var POSITION_STAGES = { BROKER: true, LEASE: true, NEW_HOME: true, ELDER: true, TRAVEL: true };  // 三个岗位都走专属 Timeline
+    var POSITION_STAGES = { BROKER: true, LEASE: true, NEW_HOME: true, ELDER: true, TRAVEL: true, COMMERCIAL: true };  // 三个岗位都走专属 Timeline
     // 🆕 role → domain 映射（init() 和 initV16Workspace() 共用）
-    var ROLE_DOMAIN_MAP = { BROKER:"TRANSACTION", LEASE:"TRANSACTION", NEW_HOME:"TRANSACTION", ELDER:"SPECIAL", TRAVEL:"SPECIAL" };
+    var ROLE_DOMAIN_MAP = { BROKER:"TRANSACTION", LEASE:"TRANSACTION", NEW_HOME:"TRANSACTION", ELDER:"SPECIAL", TRAVEL:"SPECIAL", COMMERCIAL:"SPECIAL" };
 
     // 🆕 ABIL 内部代码 → 可读名称映射（来源：data/v3/split/shards/ABIL.json）
     var ABIL_NAME_MAP = {
@@ -3608,7 +3694,7 @@
 
       // 🆕 V2.2: 切 role 时如果 consumer 不在有效范围内，重置为 all
       // BROKER 有 buyer/seller，LEASE 有 renter/landlord，NEW_HOME 主要 buyer
-      var roleConsumers = { BROKER:["all","buyer","seller"], LEASE:["all","renter","landlord"], NEW_HOME:["all","buyer","renter"], ELDER:["all","buyer"], TRAVEL:["all","buyer"] };
+      var roleConsumers = { BROKER:["all","buyer","seller"], LEASE:["all","renter","landlord"], NEW_HOME:["all","buyer","renter"], ELDER:["all","buyer"], TRAVEL:["all","buyer"], COMMERCIAL:["all","enterprise","investor","self_use","buyer"] };
       var validC = roleConsumers[pid] || ["all","buyer","seller","renter","landlord"];
       if(validC.indexOf(currentConsumer) < 0){
         currentConsumer = "all";
@@ -3680,7 +3766,7 @@
     // ===== 🆕 Evidence 循证区渲染（V1.6 四层闭环升级）=====
     var currentEvidenceLayer = "L4";
     // 全局：岗位 → 所属业务域（跨 renderWorkspaceEvidence / renderEthicsLayer 共享）
-    var CONSUMER_MODULE_MAP = { BROKER:"TRANSACTION", LEASE:"TRANSACTION", NEW_HOME:"TRANSACTION", ELDER:"SPECIAL", TRAVEL:"SPECIAL" };
+    var CONSUMER_MODULE_MAP = { BROKER:"TRANSACTION", LEASE:"TRANSACTION", NEW_HOME:"TRANSACTION", ELDER:"SPECIAL", TRAVEL:"SPECIAL", COMMERCIAL:"SPECIAL" };
 
     function switchEvidenceLayer(layer){
       currentEvidenceLayer = layer;
@@ -4624,6 +4710,16 @@
           topConcerns: ["旅居地医疗咋样？", "我爸妈身体能适应吗？", "社区靠谱吗会不会跑路？"],
           redFlags: ["老人不想搬但家属硬搬 = 入住后想家", "只讲风景不讲医疗 = 老人突发状况危险", "社区合同没写退住条款 = 想搬搬不走"],
           needToAvoid: ["别卖焦虑：「好楼层再不决定就没了」", "别只跟家属聊：要跟老人单独聊他的偏好", "别贬低同行：「那个社区我知道，资质不全」"]
+        }
+      },
+      COMMERCIAL:{ icon: "🏢", name: "商业地产顾问", desc: "商业地产交易与运营——写字楼/商铺/商办公寓选址、交易、租赁、资产处置全流程，严格合规。",
+        consumerProfile: {
+          primaryPersona: "企业行政/业主方（决策者）",
+          secondaryPersona: "投资客/自住户",
+          tags: ["写字楼","商铺","商办公寓","SOHO"],
+          topConcerns: ["商办能改成住宅吗？", "商业地产交易税费是多少？", "商住两用 LOFT 买来住划算吗？"],
+          redFlags: ["隐瞒产权性质把商办当住宅卖 = 欺诈", "帮客户做阴阳合同避税 = 刑事风险", "不报净投资回报只报毛回报 = 误导"],
+          needToAvoid: ["不能承诺商改住：大多数城市已禁，流程 1-2 年", "不能贬低同行：「那中介不懂商业地产」", "不能只做一锤子买卖：后续消防年检/租金递增要跟进"]
         }
       }
     };
