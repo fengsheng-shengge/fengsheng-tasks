@@ -3748,21 +3748,91 @@
       initV16Workspace();
     }
 
+    // ═══════════════════════════════════════════════════════════════
+    // 服务对象 Filter 配置（按岗位 —— 同一 domain 下不同岗位服务对象也不同）
+    // ═══════════════════════════════════════════════════════════════
+    var ROLE_CONSUMER_CONFIG = {
+      BROKER: [
+        { key:"all",     icon:"👥", label:"全部" },
+        { key:"buyer",   icon:"👤", label:"购房客" },
+        { key:"seller",  icon:"🏠", label:"业主方" },
+      ],
+      LEASE: [
+        { key:"all",      icon:"👥", label:"全部" },
+        { key:"renter",   icon:"🧑", label:"租客方" },
+        { key:"landlord", icon:"🔑", label:"出租方" },
+      ],
+      NEW_HOME: [
+        { key:"all",   icon:"👥", label:"全部" },
+        { key:"buyer", icon:"👤", label:"购房客" },
+      ],
+      DESIGNER: [
+        { key:"all",       icon:"👥", label:"全部" },
+        { key:"owner",     icon:"👤", label:"业主本人" },
+        { key:"developer", icon:"🏗️", label:"开发商" },
+        { key:"renovation",icon:"♻️", label:"存量翻新" },
+      ],
+      ELDER: [
+        { key:"all",      icon:"👥", label:"全部" },
+        { key:"elder",    icon:"👴", label:"老人本人" },
+        { key:"family",   icon:"👨‍👩‍👧", label:"家属子女" },
+        { key:"community",icon:"🏥", label:"社区/机构" },
+      ],
+      TRAVEL: [
+        { key:"all",      icon:"👥", label:"全部" },
+        { key:"elder",    icon:"👴", label:"候鸟老人" },
+        { key:"family",   icon:"👨‍👩‍👧", label:"家属子女" },
+        { key:"community",icon:"🏡", label:"养老社区" },
+      ],
+      COMMERCIAL: [
+        { key:"all",       icon:"👥", label:"全部" },
+        { key:"enterprise",icon:"🏢", label:"企业方" },
+        { key:"investor",  icon:"💰", label:"投资客" },
+        { key:"self_use",  icon:"🏪", label:"自营商户" },
+      ],
+    };
+
+    // 根据岗位更新「服务对象」Filter chips（三模块统一入口）
+    function updateConsumerFilterByRole(pid){
+      var wrap = document.getElementById("consumer-filter");
+      if(!wrap) return;
+      var chips = ROLE_CONSUMER_CONFIG[pid] || ROLE_CONSUMER_CONFIG["BROKER"];
+      wrap.innerHTML = chips.map(function(c){
+        var active = (c.key === currentConsumer) ? " active" : "";
+        return '<span class="cf-chip' + active + '" data-consumer="' + c.key + '">' +
+               c.icon + ' ' + c.label + '</span>';
+      }).join("");
+      // 重新绑定 click（因为 innerHTML 会清空事件）
+      wrap.querySelectorAll(".cf-chip").forEach(function(c){
+        c.addEventListener("click", function(){
+          wrap.querySelectorAll(".cf-chip").forEach(function(x){ x.classList.remove("active"); });
+          c.classList.add("active");
+          currentConsumer = c.getAttribute("data-consumer") || "all";
+          // 同步到四段选择带
+          var topSel = document.getElementById("tstep-consumer");
+          if(topSel) topSel.value = currentConsumer;
+          // 重新渲染场景卡
+          if(typeof renderScenarioCards === "function"){
+            renderScenarioCards();
+          } else if(typeof initScenarioCards === "function"){
+            initScenarioCards();
+          }
+        });
+      });
+    }
+
     // 岗位切换 → 加载该岗位固定 Timeline
     function switchPositionTimeline(positionId){
       var pid = positionId || "BROKER";
       var system = POSITION_TIMELINE[pid];
       currentPosition = pid;  // ← 同步全局，Evidence 区能取到正确岗位
 
-      // 🆕 V2.2: 切 role 时如果 consumer 不在有效范围内，重置为 all
-      // BROKER 有 buyer/seller，LEASE 有 renter/landlord，NEW_HOME 主要 buyer
-      var roleConsumers = { BROKER:["all","buyer","seller"], LEASE:["all","renter","landlord"], NEW_HOME:["all","buyer","renter"], ELDER:["all","buyer"], TRAVEL:["all","buyer"], COMMERCIAL:["all","enterprise","investor","self_use","buyer"] };
-      var validC = roleConsumers[pid] || ["all","buyer","seller","renter","landlord"];
-      if(validC.indexOf(currentConsumer) < 0){
+      // 先更新 consumer-filter chips（三模块统一入口）
+      updateConsumerFilterByRole(pid);
+      // 如果当前 consumer 在新岗位下无意义，重置为 all
+      var validC = (ROLE_CONSUMER_CONFIG[pid] || []).map(function(c){ return c.key; });
+      if(validC.length && validC.indexOf(currentConsumer) < 0){
         currentConsumer = "all";
-        // 同步顶部四段选择带
-        var topSel = document.getElementById("tstep-consumer");
-        if(topSel) topSel.value = "all";
       }
 
       // V1.6: 更新 role-banner（三段选择带切换后 banner 要跟着变）
