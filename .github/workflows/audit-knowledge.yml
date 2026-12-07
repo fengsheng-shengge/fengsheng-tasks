@@ -1,0 +1,92 @@
+name: Knowledge Region Audit (M7)
+on:
+  schedule:
+    # 每日 08:00 UTC (北京时间 16:00)
+    - cron: '0 8 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'data/entries.json'
+      - 'data/domains/_manifest.json'
+      - 'data/v3/split/shards/*.json'
+      - '_worker.js'
+      - 'scripts/audit_knowledge_region.py'
+  workflow_dispatch:
+
+jobs:
+  audit:
+    name: 地域审计
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 运行审计脚本
+        run: |
+          python3 scripts/audit_knowledge_region.py --json /tmp/audit_result.json --quiet
+          echo "EXIT=$?" >> /tmp/audit_exit.txt || true
+          true  # 即使有 FAIL 也继续往下走
+
+      - name: 输出审计结果摘要
+        run: |
+          python3 scripts/audit_knowledge_region.py 2>&1 | tee /tmp/audit_human.txt || true
+
+      - name: 输出 CI 标记
+        run: |
+          echo "📊 审计汇总:"
+          python3 -c "
+          import json
+          r = json.load(open('/tmp/audit_result.json'))
+          print(f\"  版本: {r['version']}\")
+          print(f\"  总条目: {r['entries_total']}\")
+          print(f\"  ERROR: {len(r['errors'])}, WARNING: {len(r['warnings'])}\")
+          print(f\"  PASS: {r['pass']}\")
+          for e in r['errors']:
+              print(f\"  ❌ {e}\")
+          " || true
+
+      - name: R4 POL+LAW source_url 检查（高风险红线）
+        run: |
+          # R4 是当前项目的核心交付风险（可追溯来源覆盖率）
+          # 阈值 5% — 低于此值 CI 标红，提醒运营/法务团队
+          python3 - <<'PY'
+          import json, sys
+          r = json.load(open('/tmp/audit_result.json'))
+          pct = r['checks']['D']['POL_LAW_source_url_pct']
+          pol_law_has = r['checks']['D']['source_url_by_entryType'].get('POL',{}).get('with',0) + \
+                        r['checks']['D']['source_url_by_entryType'].get('LAW',{}).get('with',0)
+          pol_law_total = r['checks']['D']['source_url_by_entryType'].get('POL',{}).get('total',0) + \
+                          r['checks']['D']['source_url_by_entryType'].get('LAW',{}).get('total',0)
+          print(f"R4: POL+LAW source_url 覆盖 = {pol_law_has}/{pol_law_total} ({pct:.1f}%)")
+          if pct < 5:
+              print(f"  ❌ 红线 FAIL — <5%，高风险条目无可追溯来源")
+              sys.exit(1)
+          else:
+              print(f"  ✅ PASS")
+          PY
+
+      - name: 上传审计产物
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: knowledge-region-audit
+          path: |
+            /tmp/audit_result.json
+            /tmp/audit_human.txt
+          retention-days: 7
+
+  summary:
+    name: CI 审计汇总
+    needs: [audit]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Audit Summary
+        run: |
+          echo "## 📊 知识底座地域审计 (M7) — 完成"
+          echo ""
+          echo "Script: \`scripts/audit_knowledge_region.py\` v1.0.0"
+          echo "Run: \`python3 scripts/audit_knowledge_region.py\`"
+          echo ""
+          echo "每日定时 + push to main（entries/manifest/shards/worker/脚本 变更）触发。"
+          echo "红线 R4（POL+LAW source_url ≥ 5%）独立 gate。"
+          echo "产物: JSON + 人类可读 summary (retention 7d)。"
