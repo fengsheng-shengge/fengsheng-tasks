@@ -1878,8 +1878,9 @@
     <div class="tstep">
       <span class="tstep-label">模块</span>
       <div class="tstep-pills" id="tstep-module-pills">
-        <span class="tstep-pill active" data-module="TRANSACTION" onclick="switchModule('TRANSACTION')">🏠 交易服务</span>
-        <span class="tstep-pill" style="opacity:.45;cursor:not-allowed;border-style:dashed;" title="点上方「🛠 家装服务」领域 Tab 去家装工作台">🎨 家装服务</span>
+        <span class="tstep-pill" data-module="TRANSACTION" onclick="switchModule('TRANSACTION')">🏠 交易服务</span>
+        <span class="tstep-pill" data-module="SPECIAL" onclick="switchModule('SPECIAL')">🌿 特殊居住</span>
+        <span class="tstep-pill" data-module="DECOR" onclick="switchModule('DECOR')">🛠 家装服务 ↗</span>
       </div>
     </div>
     <div class="tstep">
@@ -1911,11 +1912,7 @@
       </div>
       <div class="rb-desc" id="rb-desc">撮合买卖双方完成房产交易——从客户到访、带看、议价到签约过户的全流程服务者。</div>
     </div>
-    <!-- 🆕 消费者侧栏（仅 SPECIAL 域 ELDER/TRAVEL 显示） -->
-    <div class="rb-consumer-profile" id="rb-consumer-profile" style="display:none;">
-      <div class="rcp-title">👤 我的消费者</div>
-      <div class="rcp-body" id="rcp-body"></div>
-    </div>
+    <!-- consumerProfile 侧栏已移除：SPECIAL 域独有，交易/家装 Banner 无此块，逻辑保持一致 -->
     <div class="rb-switch">
       <div class="rb-switch-title">切换其他岗位</div>
       <div id="rb-switch-pills"></div>
@@ -3530,19 +3527,62 @@
     // 根因: V1.5 没调 switchPositionTimeline("BROKER") → 六处失效
     // 修复: 页面加载 → 解析 ?m= → 正确初始化 → 渲染所有区块
 
+    // ════════════════════════════════════════════════════════════
+    // V2.3: 模块切换统一入口 —— 支持三个模块（TRANSACTION/DECOR/SPECIAL）
+    // ════════════════════════════════════════════════════════════
+    // 模块→页面映射：DECOR 有独立 home-design 模板，其他都在 workspace SPA 内切
+    var MODULE_PAGE_MAP = { TRANSACTION: "/workspace/", SPECIAL: "/workspace/", DECOR: "/home-design/" };
+    // 模块→默认角色：进入模块后自动选第一个可用角色
+    // V2.4: SPECIAL 默认 TRAVEL（旅居顾问）——用户习惯优先
+    var MODULE_DEFAULT_ROLE = { TRANSACTION: "BROKER", SPECIAL: "TRAVEL", DECOR: "DESIGNER" };
+    // 模块→模块 pills active 文本（供 switchModule 更新三模块 pills）
+    var MODULE_LABEL_MAP = { TRANSACTION: "🏠 交易服务", SPECIAL: "🌿 特殊居住", DECOR: "🛠 家装服务" };
+
     // 三段选择带交互（全局函数，HTML onclick 引用）
     function switchModule(moduleId){
-      // 模块切换 → 家装跳独立 home-design，交易留本页
+      if(!moduleId) return;
+      // P2 模块还没好
+      if(moduleId === "ASSET" || moduleId === "AFTER"){
+        console.info("[switchModule]", moduleId, "— P2 即将，暂不可用");
+        return;
+      }
+      // 1) DECOR → 跳独立 home-design 页
       if(moduleId === "DECOR"){
         location.href = "/home-design/";
         return;
       }
-      // TRANSACTION: 🆕 K-02 改成 replaceState（不刷新页面，全量重新 render）
-      updateURLPatch({ m: "TRANSACTION" });
-      // 重新渲染所有区块（不刷新页面）
-      if(typeof switchPositionTimeline === "function"){
-        switchPositionTimeline(currentPosition || "BROKER");
+      // 2) TRANSACTION / SPECIAL → workspace 内切（无刷新）
+      var targetRole = MODULE_DEFAULT_ROLE[moduleId] || "BROKER";
+      // 如果用户已在 workspace 且当前 role 属于目标模块，就保持当前 role
+      var curMod = currentPosition ? (ROLE_DOMAIN_MAP[currentPosition] === "SPECIAL" ? "SPECIAL" : "TRANSACTION") : null;
+      if(curMod === moduleId && currentPosition){
+        targetRole = currentPosition;  // 同模块内切：保持当前 role 不变
       }
+      // 统一更新 URL + 重新渲染
+      updateURLPatch({ m: moduleId, role: targetRole });
+      // 更新 domain-tab active + module pills active
+      document.querySelectorAll(".domain-tab").forEach(function(t){
+        t.classList.toggle("active", (t.getAttribute("data-domain") || "") === moduleId);
+      });
+      document.querySelectorAll("#tstep-module-pills .tstep-pill").forEach(function(p){
+        p.classList.toggle("active", (p.getAttribute("data-module") || "") === moduleId);
+      });
+      if(typeof switchPositionTimeline === "function"){
+        switchPositionTimeline(targetRole);
+      }
+    }
+
+    // 领域 Tab 事件绑定（放在 IIFE 初始化前）
+    function bindDomainTabs(){
+      document.querySelectorAll(".domain-tab[data-domain]").forEach(function(tab){
+        tab.addEventListener("click", function(e){
+          var dom = tab.getAttribute("data-domain");
+          if(dom === "ASSET" || dom === "AFTER") return; // P2 disabled
+          if(dom === "DECOR"){ location.href = "/home-design/"; return; }
+          // TRANSACTION / SPECIAL → 走统一 switchModule
+          if(typeof switchModule === "function"){ switchModule(dom); }
+        });
+      });
     }
 
     function switchRole(roleId){
@@ -3590,15 +3630,24 @@
 
     // V2.2 四段选择带初始化：模块 / 角色 / 消费者 / 阶段
     function initV16Workspace(){
+      // 0. 先绑定领域 Tab 事件（首次进入时让 domain-tab 可点击）
+      bindDomainTabs();
+
       // 1. 🆕 K-02 统一 URL 解析（getWorkspaceURLParams 已兼容所有别名）
       var up = getWorkspaceURLParams();
       var mod = up.m || (ROLE_DOMAIN_MAP[up.role]) || "TRANSACTION";
-      var role = up.role || "BROKER";
+      // V2.4: SPECIAL 模块默认 TRAVEL（旅居顾问），TRANSACTION 默认 BROKER，DECOR 默认 DESIGNER
+      var role = up.role || MODULE_DEFAULT_ROLE[mod] || "BROKER";
+      // 如果 role 不属于目标模块（比如 mod=SPECIAL 但 role=BROKER），修正为该模块默认角色
+      var roleMod = ROLE_DOMAIN_MAP[role];
+      if(roleMod && roleMod !== mod && (mod === "SPECIAL" || mod === "TRANSACTION")){
+        role = MODULE_DEFAULT_ROLE[mod] || "BROKER";
+      }
       var consumer = up.c || "all";
       var stage = up.s;                    // 🆕 s 正式名（已兼容旧 stage 参数）
       var eid = up.eid;                    // 🆕 evidence entry id（从 evidence 页跳回关联）
 
-      // 2. DECOR → 跳 home-design（暂不合并两套模板）
+      // 2. DECOR → 跳 home-design（独立模板）
       if(mod === "DECOR"){
         if(location.pathname !== "/home-design/"){
           location.href = "/home-design/";
@@ -3606,7 +3655,7 @@
         }
       }
 
-      // 3. TRANSACTION → 正确初始化所有区块
+      // 3. TRANSACTION / SPECIAL → workspace 内切，正确初始化所有区块
       if(typeof switchPositionTimeline === "function"){
         switchPositionTimeline(role);
       }
@@ -3621,22 +3670,35 @@
         })
         .catch(()=>{});
 
-      // 3.5. 🔧 P2-fix: 补全 renderDomain/renderRoleBanner 链
-      // 链 1 的 fetch dimensions_multi.json 可能因 Worker/cache 问题 fail（catch 空吞），
-      // 导致 renderDomain → renderPosition → renderRoleBanner 全不调 → banner 永远没 visible
+      // 3.5. 🔧 V2.5-fix: P2-fix fetch 闭包竞态修复
+      // 问题：闭包捕获了初始化时的 mod/role，但 fetch 异步 resolve 后用户可能已经切了模块
+      //       P2-fix fetch 还在用老 mod 调 renderDomain，把用户 Banner 覆盖回去
+      // 修复：如果 currentPosition 已被切过 → 用 currentPosition 反推 mod；否则用闭包值
+      var _initMod = mod;   // 闭包初始值（仅供兜底）
+      var _initRole = role;
+      var _doRenderDomain = function(){
+        // 用户是否已手动切过模块？用 currentPosition 和闭包值对比判断
+        var _effectiveMod = _initMod;
+        var _effectiveRole = _initRole;
+        if(currentPosition && ROLE_DOMAIN_MAP[currentPosition]){
+          // 是的 → 以 currentPosition 为准（用户操作优先）
+          _effectiveMod = ROLE_DOMAIN_MAP[currentPosition];
+          _effectiveRole = currentPosition;
+        }
+        renderDomain(_effectiveMod, _effectiveRole);
+      };
       if(!modelData){
         fetch("/data/v3/dimensions_multi.json")
           .then(r => r.ok ? r.json() : null)
           .then(data => {
             if(data && data.domains){
               modelData = data;
-              renderDomain(mod);
+              _doRenderDomain();
             }
           })
-          .catch(() => console.warn("[P2-fix] modelData 补全 fetch 也失败了"));
+          .catch(() => console.warn("[V2.5-fix] modelData 补全 fetch 也失败了"));
       } else {
-        // modelData 已就绪 → 直接补完整链（链 1 可能没跑到 init()）
-        renderDomain(mod);
+        _doRenderDomain();
       }
 
       // 4. 四段选择带 — 模块 pills active
@@ -3736,6 +3798,16 @@
       highlightAbilityForStage();
       renderLayeredView(currentStage);
       renderWorkspaceEvidence(pid); // 🆕 Evidence 区跟岗位同步刷新
+
+      // V2.4: 每次切 role 都重生成 Banner 右侧 pills（切换按钮）
+      // 之前只改了 rb-name 等主文本，没重生成 pills，导致切一次后 pills 变空
+      var _rbDomainId = (ROLE_DOMAIN_MAP && ROLE_DOMAIN_MAP[pid]) || "TRANSACTION";
+      // 但 renderRoleBanner 需要 modelData.domains 已加载（链 1 fetch resolve 后才可用）
+      // 兼容：如果 modelData 还没加载，就只改主文本（上面已经改了），不重生成 pills
+      if(typeof modelData !== 'undefined' && modelData && modelData.domains){
+        var _rbPos = { position_id: pid, position_name: (POSITION_META[pid] && POSITION_META[pid].name) || pid };
+        renderRoleBanner(_rbDomainId, _rbPos);
+      }
 
       // V1.7: 同步所有知识底座链接的 domain 参数（角色切换后自动带正确域）
       try {
@@ -3872,92 +3944,77 @@
         return;
       }
 
-      // 先确保所需分片已就绪（已缓存则同步返回，缺失则增量 fetch）
-      ensureEvidenceShards(preferTypes).then(function(){
+      // V1.8: 一次加载所有层需要的 entryType 分片（L1/L2/L4 的并集），避免切层时还要等 fetch
+      var allNeededTypes = [];
+      Object.keys(LAYER_CONFIGS).forEach(function(lk){
+        var cfg = LAYER_CONFIGS[lk];
+        if(cfg.preferTypes && cfg.preferTypes[pid]){
+          cfg.preferTypes[pid].forEach(function(t){
+            if(allNeededTypes.indexOf(t) < 0) allNeededTypes.push(t);
+          });
+        }
+      });
+      ensureEvidenceShards(allNeededTypes).then(function(){
         // 数据未就绪 → 占位
         if(!rawEntriesCache || !window.EvidenceLink){
           container.innerHTML = '<div style="font-size:12px;color:#94a3b8;padding:10px;">⏳ 正在加载' + layerCfg.layerLabel + '...</div>';
           return;
         }
 
-        // 按策略筛选
+        // V1.8: 提取 pool 过滤为可复用函数（render + 预计算共用）
         var roleModule = CONSUMER_MODULE_MAP[pid] || "TRANSACTION";
-        var needEvidence = layerCfg.needEvidence;
-
-        var pool = rawEntriesCache.filter(function(e){
-          // V1.7: 兼容字段名（shard 用 entryType，老版本用 entry_type）
-          var entryType = e.entryType || e.entry_type || "";
-          var evArr = e.evidence && e.evidence.length > 0 ? e.evidence : null;
-          // 基础：entry_type 匹配
-          if(preferTypes.indexOf(entryType) < 0) return false;
-          // 循证层必须有证据链（evidence 数组 或 authority+legalRef 兜底）
-          if(needEvidence){
-            var hasAuthority = (e.authority_level && e.authority_level.trim()) || e.authority;
-            var hasRef = e.legalRef || e.dataRef || e.source_url || e.source_url_2;
-            if(!evArr && !hasAuthority && !hasRef) return false;
-          }
-
-          // V1.7: module_tags 匹配 + domain 兜底（防止 SUPPORT/ASSET 跨域串台）
-          // ① 条目显式声明了 roleModule → 直接放行（精确命中）
-          // ② 条目有 SUPPORT/ASSET 通配标签 → 必须 domain 也匹配角色域才放行
-          // ③ 条目既没 roleModule 也没 SUPPORT/ASSET → 用 domain 兜底
-          var modules = e.module_tags || [];
-          var roleDomain = ROLE_DOMAIN_MAP[pid] || "";
-          var entryDomain = e.domain || e.sceneDomain || "";
-          var roleModuleHit = modules.indexOf(roleModule) >= 0;
-          var wildcardHit = modules.indexOf("SUPPORT") >= 0 || modules.indexOf("ASSET") >= 0;
-          if(modules.length > 0){
-            if(roleModuleHit){
-              // 精确命中 → 放行
-            } else if(wildcardHit){
-              // 通配标签 → 必须 domain 也在该角色域内 或 属于跨角色共享域
-              var SHARED_DOMAINS = ["能力画像","素养域","能力测评","场景剧本"];
-              // V1.7: 半共享域 — 某些 domain 只在特定 entryType 下跨角色共享
-              // 职业成长：ELDER/TRAVEL 只放能力类（ABIL/KNOWLEDGE），不放流程（PROC/SCRIPT 大多 broker 专属）
-              // 法规政策：通用法律（LAW/STD/POL/GOV）可以跨角色
-              var SEMI_SHARED = { 
-                "职业成长": ["ABIL","KNOWLEDGE"], 
-                "法规政策": ["LAW","STD","POL","GOV"], 
-                "跨域通用": null, 
-                "客户解码": null 
-              };
-              var entryTypeNow = entryType;
-              // SPECIAL 角色下：职业成长域只放能力/流程类，不放 LAW/RISK（broker 专属判例）
-              var semiOk = true;
-              if(roleDomain === "SPECIAL" && SEMI_SHARED[entryDomain]){
-                semiOk = SEMI_SHARED[entryDomain].indexOf(entryTypeNow) >= 0;
-              }
-              var domainOk = (roleDomain === "SPECIAL" && ((entryDomain === "特殊居住") || SHARED_DOMAINS.indexOf(entryDomain) >= 0 || (semiOk && SEMI_SHARED[entryDomain] !== undefined))) ||
-                             (roleModule === "TRANSACTION" && ["购房","租住","退租出售","谈判斡旋","带看服务","签约前","签约中","签约后","OWN","业主","业主出售"].indexOf(entryDomain) >= 0) ||
-                             (roleModule === "DECOR" && (entryDomain === "家装服务" || SHARED_DOMAINS.indexOf(entryDomain) >= 0)) ||
-                             // 默认宽松：没有显式约束时放行（让 SUPPORT 通配自然覆盖能力画像/职业成长）
-                             (roleModule !== "SPECIAL");
-              if(!domainOk) return false;
-            } else {
-              // 两者都没 → 不放行
-              return false;
+        var roleDomain = ROLE_DOMAIN_MAP[pid] || "";
+        function _computePool(layerKey){
+          var cfg = LAYER_CONFIGS[layerKey];
+          if(!cfg || !rawEntriesCache) return [];
+          var pt = (cfg.preferTypes[pid] || cfg.preferTypes.BROKER || []);
+          var ne = cfg.needEvidence || false;
+          return rawEntriesCache.filter(function(e){
+            var entryType = e.entryType || e.entry_type || "";
+            var evArr = e.evidence && e.evidence.length > 0 ? e.evidence : null;
+            if(pt.indexOf(entryType) < 0) return false;
+            if(ne){
+              var hasAuthority = (e.authority_level && e.authority_level.trim()) || e.authority;
+              var hasRef = e.legalRef || e.dataRef || e.source_url || e.source_url_2;
+              if(!evArr && !hasAuthority && !hasRef) return false;
             }
-          } else {
-            // 条目无 module_tags → 用 domain 兜底
-            if(roleDomain === "SPECIAL" && entryDomain !== "特殊居住") return false;
-          }
+            var modules = e.module_tags || [];
+            var entryDomain = e.domain || e.sceneDomain || "";
+            var roleModuleHit = modules.indexOf(roleModule) >= 0;
+            var wildcardHit = modules.indexOf("SUPPORT") >= 0 || modules.indexOf("ASSET") >= 0;
+            if(modules.length > 0){
+              if(roleModuleHit){ /* 精确命中放行 */ }
+              else if(wildcardHit){
+                var _SHARED = ["能力画像","素养域","能力测评","场景剧本"];
+                var _SEMI = { "职业成长":["ABIL","KNOWLEDGE"], "法规政策":["LAW","STD","POL","GOV"], "跨域通用":null, "客户解码":null };
+                var semiOk = true;
+                if(roleDomain === "SPECIAL" && _SEMI[entryDomain]){
+                  semiOk = _SEMI[entryDomain].indexOf(entryType) >= 0;
+                }
+                var domainOk = (roleDomain === "SPECIAL" && ((entryDomain === "特殊居住") || _SHARED.indexOf(entryDomain) >= 0 || (semiOk && _SEMI[entryDomain] !== undefined))) ||
+                               (roleModule === "TRANSACTION" && ["购房","租住","退租出售","谈判斡旋","带看服务","签约前","签约中","签约后","OWN","业主","业主出售"].indexOf(entryDomain) >= 0) ||
+                               (roleModule === "DECOR" && (entryDomain === "家装服务" || _SHARED.indexOf(entryDomain) >= 0)) ||
+                               (roleModule !== "SPECIAL");
+                if(!domainOk) return false;
+              } else { return false; }
+            } else {
+              if(roleDomain === "SPECIAL" && entryDomain !== "特殊居住") return false;
+            }
+            if(currentConsumer && currentConsumer !== "all"){
+              var consumers = e.consumer_tags || [];
+              if(consumers.length > 0 && consumers.indexOf(currentConsumer) < 0) return false;
+            }
+            var stages = e.stage_tags || [];
+            if(stages.length > 0){
+              var searchKeys = (STAGE_SEARCH_KEYS && STAGE_SEARCH_KEYS[pid] && STAGE_SEARCH_KEYS[pid][currentStage]) || [currentStage];
+              var stageHit = searchKeys.some(function(k){ return stages.indexOf(k) >= 0; });
+              if(!stageHit) return false;
+            }
+            return true;
+          });
+        }
 
-          // V1.6: consumer_tags 匹配
-          if(currentConsumer && currentConsumer !== "all"){
-            var consumers = e.consumer_tags || [];
-            if(consumers.length > 0 && consumers.indexOf(currentConsumer) < 0) return false;
-          }
-
-          // V1.6: stage_tags 匹配
-          var stages = e.stage_tags || [];
-          if(stages.length > 0){
-            var searchKeys = (STAGE_SEARCH_KEYS && STAGE_SEARCH_KEYS[pid] && STAGE_SEARCH_KEYS[pid][currentStage]) || [currentStage];
-            var stageHit = searchKeys.some(function(k){ return stages.indexOf(k) >= 0; });
-            if(!stageHit) return false;
-          }
-
-          return true;
-        });
+        var pool = _computePool(currentEvidenceLayer);
 
         // 排序：L4 循证层按 authority+severity，其他层按优先级
         if(currentEvidenceLayer === "L4"){
@@ -4042,6 +4099,14 @@
           container.innerHTML = '<div style="font-size:12px;color:#94a3b8;padding:10px;">' + emptyMsg[currentEvidenceLayer] + '</div>';
         }
 
+        // V1.8: 预计算所有层的 pool count（不只是当前层），让 Tab 徽章即时显示正确数字
+        ["L1","L2","L4"].forEach(function(lk){
+          if(lk === currentEvidenceLayer){
+            _layerPoolCounts[lk] = pool.length;
+          } else {
+            _layerPoolCounts[lk] = _computePool(lk).length;
+          }
+        });
         updateLayerCounts();
       });
     }
@@ -4460,91 +4525,70 @@
     }
 
     function init(){
-      var tabs = document.querySelectorAll("#domain-tabs .domain-tab");
-      // [DEPRECATED] position-bar DOM removed: was always null
-      // [DEPRECATED] position-pills DOM removed
-      var grid = document.getElementById("ability-grid");
-      var tipText = document.getElementById("ability-tip-text");
-      var goBtn = document.getElementById("ability-go-btn");
-
-      // 恢复上次选择（URL 参数优先覆盖 localStorage — 解决 init() vs initV16Workspace 竞态）
+      // V2.5-fix: init() 也检查 currentPosition，不覆盖用户已选状态
+      // 链 1 fetch dimensions_multi.json 可能晚于 DOMContentLoaded → initV16Workspace
+      // 如果 initV16Workspace 已经 switchPositionTimeline 过了，就不要再用 fallback 覆盖
       var _up = (typeof getWorkspaceURLParams === "function") ? getWorkspaceURLParams() : { m:null, role:null };
-      var savedDomain = _up.m || (typeof ROLE_DOMAIN_MAP !== 'undefined' && ROLE_DOMAIN_MAP[_up.role]) || localStorage.getItem(DOM_KEY) || "TRANSACTION";
-      var savedPosition = _up.role || localStorage.getItem(POS_KEY);
+      var mod, role;
+      
+      if(currentPosition && typeof ROLE_DOMAIN_MAP !== 'undefined' && ROLE_DOMAIN_MAP[currentPosition]){
+        // ✅ currentPosition 已被 initV16Workspace / switchModule 设过 → 以用户状态为准
+        mod = ROLE_DOMAIN_MAP[currentPosition];
+        role = currentPosition;
+      } else {
+        // URL 优先，fallback 默认值
+        mod = _up.m || (typeof ROLE_DOMAIN_MAP !== 'undefined' && ROLE_DOMAIN_MAP[_up.role]) || "TRANSACTION";
+        role = _up.role || (typeof MODULE_DEFAULT_ROLE !== 'undefined' && MODULE_DEFAULT_ROLE[mod]) || "BROKER";
+        // URL → localStorage 同步
+        if(_up.m) localStorage.setItem(DOM_KEY, _up.m);
+        if(_up.role) localStorage.setItem(POS_KEY, _up.role);
+      }
 
-      // 🆕 URL 参数覆盖后同步写入 localStorage — renderDomain/renderPosition 内部硬编码读 localStorage
-      if(_up.m) localStorage.setItem(DOM_KEY, _up.m);
-      if(_up.role) localStorage.setItem(POS_KEY, _up.role);
-
-      // 🆕 未开放模块锁定：只允许恢复到已开放（NOW）板块，防止串台显示错误内容
+      // 已开放模块校验
+      var tabs = document.querySelectorAll("#domain-tabs .domain-tab");
       var savedTab = Array.prototype.find.call(tabs, function(t){
-        return t.getAttribute("data-domain") === savedDomain;
+        return t.getAttribute("data-domain") === mod;
       });
       if(savedTab && savedTab.getAttribute("data-phase") !== "NOW"){
-        savedDomain = "TRANSACTION";
-        savedPosition = null;
-        localStorage.setItem(DOM_KEY, savedDomain);
-        localStorage.removeItem(POS_KEY);
+        mod = "TRANSACTION";
+        role = "BROKER";
+        localStorage.setItem(DOM_KEY, mod);
+        localStorage.setItem(POS_KEY, role);
       }
 
-      // 绑定板块切换
-      tabs.forEach(function(tab){
-        tab.addEventListener("click", function(){
-          var phase = this.getAttribute("data-phase");
-          var domain = this.getAttribute("data-domain");
-          // 🆕 DECOR → 跳家装工作台（独立 SPA）
-          if(domain === "DECOR"){
-            location.href = "/home-design/";
-            return;
-          }
-          if(phase !== "NOW"){
-            // 🆕 暂不开放：锁定态，不切换、不渲染错误内容，只提示
-            flashToast("「" + this.textContent.replace("即将","").trim() + "」内测中 🛠 · 当前可体验：交易服务 / 家装服务 · 反馈请在群里 @小酒窝儿");
-            return;
-          }
-          // 切换 active
-          tabs.forEach(function(t){ t.classList.remove("active"); });
-          this.classList.add("active");
-          localStorage.setItem(DOM_KEY, domain);
-          // 板块变了，清除岗位选择
-          localStorage.removeItem(POS_KEY);
-          savedPosition = null;
-          renderDomain(domain);
+      // 切 tab active（只在没被用户操作过时才改——否则尊重用户选择）
+      if(!currentPosition){
+        tabs.forEach(function(t){
+          t.classList.toggle("active", (t.getAttribute("data-domain") || "") === mod);
         });
-      });
+      }
 
-      // 初始渲染 savedDomain
-      // 先把 tab 切到 savedDomain
-      tabs.forEach(function(t){
-        if(t.getAttribute("data-domain") === savedDomain) t.classList.add("active");
-        else t.classList.remove("active");
-      });
-      renderDomain(savedDomain);
+      // 用精确的 targetPosId 渲染（不再让 renderDomain 瞎读 localStorage）
+      renderDomain(mod, role);
 
-      // 🆕 恢复用户上次的 compact/展开偏好（默认展开，让用户看到完整功能）
-      var savedCompact = localStorage.getItem("fs_compact_mode");
-      if(savedCompact === "1"){
+      // compact 偏好恢复
+      if(localStorage.getItem("fs_compact_mode") === "1"){
         setTimeout(function(){ applyCompactMode(true); }, 0);
       }
-      // 默认不 compact，让搜索/阶段 Tab/成长进度条/能力区全部可见
     }
 
-    function renderDomain(domainId){
+    function renderDomain(domainId, targetPosId){
       var domain = modelData.domains[domainId];
-      // [DEPRECATED] position-pills DOM removed
-      // [DEPRECATED] position-bar DOM removed: was always null
-      var grid = document.getElementById("ability-grid");
-      var tipText = document.getElementById("ability-tip-text");
-      var goBtn = document.getElementById("ability-go-btn");
-
       if(!domain) return;
 
-      // V1.6 废弃清理：pills / positionBar DOM 已删除，
-      // V2.2 role-banner 切换按钮接管。直接删掉旧引用避免 ReferenceError 崩溃。
-
-      // 默认选第一个岗位（或恢复）
-      var savedPos = localStorage.getItem(POS_KEY);
-      var target = domain.positions.find(function(p){ return p.position_id === savedPos; }) || domain.positions[0];
+      // V2.4: 外部传入的 targetPosId 优先（来自 URL 参数 / init 逻辑），
+      // 没有才 fallback 到 localStorage → domain.positions[0]
+      var target;
+      if(targetPosId){
+        target = domain.positions.find(function(p){ return p.position_id === targetPosId; });
+      }
+      if(!target){
+        var savedPos = localStorage.getItem(POS_KEY);
+        target = domain.positions.find(function(p){ return p.position_id === savedPos; });
+      }
+      if(!target){
+        target = domain.positions[0];
+      }
       renderPosition(domainId, target);
     }
 
@@ -4685,43 +4729,17 @@
       localStorage.setItem("fs_compact_mode", enable ? "1" : "0");
     };
 
-    // 🆕 岗位元数据（icon + 描述 + 消费者画像——SPECIAL 域 ELDER/TRAVEL 专属）
+    // 🆕 岗位元数据（icon + 简短描述，无 consumerProfile）
+    // consumerProfile 侧栏已于 V2.6 移除：SPECIAL/COMMERCIAL 域独有，交易/家装 Banner 无此块，逻辑保持一致
     var POSITION_META = {
-      BROKER:   { icon: "🏠", name: "买卖经纪人", desc: "撮合买卖双方完成房产交易——从客户到访、带看、议价到签约过户的全流程服务者。" },
-      LEASE:    { icon: "🔑", name: "租赁管家",   desc: "住房租赁撮合与租后协办——租客匹配、带看、签约规范、押金维修责任、续租退租全链条。" },
-      NEW_HOME: { icon: "🏗️", name: "新房置业",   desc: "新房售楼处全流程服务——客户来访、沙盘样板间讲解、认筹选房、认购签约、交房验收。" },
-      PM:       { icon: "🏢", name: "资管经理",   desc: "商业物业资产管理——租金收缴、租户维护、设施运维、资产增值。" },
-      DESIGNER: { icon: "🎨", name: "家装设计师", desc: "家居装修设计——需求沟通、方案设计、选材报价、施工协调、软装搭配。" },
-      ELDER:    { icon: "🌿", name: "适老顾问",   desc: "适老化改造与养老服务——老人身体评估、改造方案、政府补贴、施工监理、售后关怀全流程。",
-        consumerProfile: {
-          primaryPersona: "子女（决策者，约 70%）",
-          secondaryPersona: "老人本人（最终使用者）",
-          tags: ["银发","适老改造","失能照护","政府补贴"],
-          topConcerns: ["改造要多少钱？", "装修队能做为啥找你？", "我妈现在能自理要不要改？"],
-          redFlags: ["改完老人说不舒服但没人回访", "只装扶手不做防滑地面 = 白花钱", "家属替老人做决定 = 入住后反悔"],
-          needToAvoid: ["别卖恐惧：「您爸妈这情况迟早要改」会反感", "别贬低同行：「装修队不懂适老化」", "别站在家属那边：要跟老人单独聊需求"]
-        }
-      },
-      TRAVEL:   { icon: "✈️", name: "旅居顾问",   desc: "银发旅居与养老社区对接——旅居地筛选、社区资质核查、签约交付、跟进化身。",
-        consumerProfile: {
-          primaryPersona: "子女（决策者，约 65%）",
-          secondaryPersona: "老人本人（最终体验者）",
-          tags: ["银发旅居","养老社区","候鸟生活","医疗配套"],
-          topConcerns: ["旅居地医疗咋样？", "我爸妈身体能适应吗？", "社区靠谱吗会不会跑路？"],
-          redFlags: ["老人不想搬但家属硬搬 = 入住后想家", "只讲风景不讲医疗 = 老人突发状况危险", "社区合同没写退住条款 = 想搬搬不走"],
-          needToAvoid: ["别卖焦虑：「好楼层再不决定就没了」", "别只跟家属聊：要跟老人单独聊他的偏好", "别贬低同行：「那个社区我知道，资质不全」"]
-        }
-      },
-      COMMERCIAL:{ icon: "🏢", name: "商业地产顾问", desc: "商业地产交易与运营——写字楼/商铺/商办公寓选址、交易、租赁、资产处置全流程，严格合规。",
-        consumerProfile: {
-          primaryPersona: "企业行政/业主方（决策者）",
-          secondaryPersona: "投资客/自住户",
-          tags: ["写字楼","商铺","商办公寓","SOHO"],
-          topConcerns: ["商办能改成住宅吗？", "商业地产交易税费是多少？", "商住两用 LOFT 买来住划算吗？"],
-          redFlags: ["隐瞒产权性质把商办当住宅卖 = 欺诈", "帮客户做阴阳合同避税 = 刑事风险", "不报净投资回报只报毛回报 = 误导"],
-          needToAvoid: ["不能承诺商改住：大多数城市已禁，流程 1-2 年", "不能贬低同行：「那中介不懂商业地产」", "不能只做一锤子买卖：后续消防年检/租金递增要跟进"]
-        }
-      }
+      BROKER:   { icon: "🏠", name: "买卖经纪人",   desc: "撮合买卖双方完成房产交易——从到访到签约过户全流程。" },
+      LEASE:    { icon: "🔑", name: "租赁管家",     desc: "住房租赁撮合与租后协办——租客匹配、签约、押金维修全链条。" },
+      NEW_HOME: { icon: "🏗️", name: "新房置业",     desc: "新房售楼处全流程——来访接待、沙盘讲解、认筹认购、交房验收。" },
+      PM:       { icon: "🏢", name: "资管经理",     desc: "商业物业资产管理——租金收缴、租户维护、设施运维、资产增值。" },
+      DESIGNER: { icon: "🎨", name: "家装设计师",   desc: "家居装修设计——需求沟通、方案设计、选材报价、施工协调。" },
+      ELDER:    { icon: "🌿", name: "适老顾问",     desc: "适老化改造与养老服务——老人评估、方案设计到施工监理全流程。" },
+      TRAVEL:   { icon: "✈️", name: "旅居顾问",     desc: "银发旅居对接——旅居地筛选、社区核查、签约交付、跟进化身。" },
+      COMMERCIAL:{ icon: "🏢", name: "商业地产顾问", desc: "商业地产交易与运营——写字楼/商铺/商办公寓选址、交易、租赁、资产处置全流程。" }
     };
 
     // 🆕 渲染岗位身份 Banner
@@ -4745,26 +4763,7 @@
       document.getElementById("rb-domain-tag").textContent = domain.domain_name || "";
       document.getElementById("rb-desc").textContent = meta.desc;
 
-      // 🆕 消费者侧栏（仅当 POSITION_META 里有 consumerProfile 时显示——ELDER/TRAVEL）
-      var consumerWrap = document.getElementById("rb-consumer-profile");
-      var consumerBody = document.getElementById("rcp-body");
-      if(meta.consumerProfile && consumerWrap && consumerBody){
-        var cp = meta.consumerProfile;
-        var tagsHtml = (cp.tags || []).map(function(t){ return '<span class="rcp-tag">' + t + '</span>'; }).join("");
-        var concernsHtml = (cp.topConcerns || []).map(function(c){ return '<li>' + c + '</li>'; }).join("");
-        var redHtml = (cp.redFlags || []).map(function(r){ return '<li class="rcp-redflag">' + r + '</li>'; }).join("");
-        var avoidHtml = (cp.needToAvoid || []).map(function(a){ return '<li>' + a + '</li>'; }).join("");
-        consumerBody.innerHTML =
-          '<div class="rcp-row"><span class="rcp-label">🎯 决策者</span>' + cp.primaryPersona + '</div>' +
-          '<div class="rcp-row"><span class="rcp-label">👤 使用者</span>' + cp.secondaryPersona + '</div>' +
-          '<div class="rcp-row"><span class="rcp-label">🏷️</span><div class="rcp-tags">' + tagsHtml + '</div></div>' +
-          '<div class="rcp-row"><span class="rcp-label">💭 他们在想</span><ul class="rcp-list">' + concernsHtml + '</ul></div>' +
-          '<div class="rcp-row"><span class="rcp-label">⚠️ 他们最怕</span><ul class="rcp-list">' + redHtml + '</ul></div>' +
-          '<div class="rcp-row"><span class="rcp-label">🚫 我不能</span><ul class="rcp-list">' + avoidHtml + '</ul></div>';
-        consumerWrap.style.display = "block";
-      } else {
-        if(consumerWrap) consumerWrap.style.display = "none";
-      }
+      // consumerProfile 侧栏已移除（V2.6）— SPECIAL 独有，交易/家装 Banner 无此块，逻辑保持一致
 
       // 切换按钮：列出同 domain 下所有岗位，除当前选中
       var pillsWrap = document.getElementById("rb-switch-pills");
