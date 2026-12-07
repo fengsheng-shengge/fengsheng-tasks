@@ -41,8 +41,8 @@ jobs:
             exit 0
           fi
           CHANGED=$(git diff --name-only "$BEFORE" "$AFTER" || true)
-          if ! printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/)'; then
-            echo "非数据变更，放行"
+          if ! printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/|小马丫交接区/|知识底座生产/)'; then
+            echo "非采集/数据变更，放行"
             exit 0
           fi
           if printf '%s' "$COMMIT_MSG" | grep -qE '^Merge (pull request|branch)'; then
