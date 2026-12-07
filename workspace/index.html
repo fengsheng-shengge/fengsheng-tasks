@@ -3444,14 +3444,15 @@
       var src = getScenesSource();
       if(!src.data.length) return 0;
       var aliases = resolveStageAliases(stageKey);
-      var isTradeDomain = (ROLE_DOMAIN_MAP[currentPosition] === "TRANSACTION");
+      // scene_cards.json 只有 BROKER 有真实的 buyer/seller 卡（21 张）
+      // LEASE/NEW_HOME/家装/SPECIAL 暂缺专用 scene_cards，跳过 consumer 过滤
+      // 否则切到非 all consumer 后场景卡全空
+      var consumerFilterActive = (currentPosition === "BROKER");
       var list = src.data.filter(function(m){
         // 新数据源 sceneCards: m.stage 是 b1-b6，m.stageAlias 是 prepare/market
         // 旧数据源 question_map: m.stage 是 prepare/market/invite...
         if(aliases.indexOf(m.stage) < 0 && !(m.stageAlias && aliases.indexOf(m.stageAlias) >= 0)) return false;
-        // consumer 过滤只在交易域生效（scene_cards.json 只有 BROKER 的 buyer/seller 卡）
-        // 非交易域（SPECIAL/家装）scene_cards 为 0，consumer filter 只做 UI 占位
-        if(isTradeDomain && currentConsumer !== "all" && m.consumer !== currentConsumer) return false;
+        if(consumerFilterActive && currentConsumer !== "all" && m.consumer !== currentConsumer) return false;
         return true;
       });
       return list.length;
@@ -3460,11 +3461,11 @@
     function filterScenes(){
       var src = getScenesSource();
       if(!src.data.length) return [];
-      var isTradeDomain = (ROLE_DOMAIN_MAP[currentPosition] === "TRANSACTION");
+      var consumerFilterActive = (currentPosition === "BROKER");
       var aliases = resolveStageAliases(currentStage);
       var filtered = src.data.filter(function(m){
         if(aliases.indexOf(m.stage) < 0 && !(m.stageAlias && aliases.indexOf(m.stageAlias) >= 0)) return false;
-        if(isTradeDomain && currentConsumer !== "all" && m.consumer !== currentConsumer) return false;
+        if(consumerFilterActive && currentConsumer !== "all" && m.consumer !== currentConsumer) return false;
         return true;
       });
       // 🆕 sceneCards 优先展示 + 标上来源（给 buildCardHTML 加"精选"徽标）
