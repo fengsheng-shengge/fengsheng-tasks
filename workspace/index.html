@@ -4014,7 +4014,15 @@
                 if(!domainOk) return false;
               } else { return false; }
             } else {
-              if(roleDomain === "SPECIAL" && entryDomain !== "特殊居住" && pid !== "COMMERCIAL") return false;
+              // modules 为空数组的条目：COMMERCIAL 只允许合法商业域
+              if(roleDomain === "SPECIAL" && entryDomain !== "特殊居住"){
+                var _COMMERCIAL_OK_DOMAINS = ["购房","签约前","签约中","签约后","业主","资产持有与运营","OWN","职业成长","法规政策","跨域通用"];
+                if(pid === "COMMERCIAL"){
+                  if(_COMMERCIAL_OK_DOMAINS.indexOf(entryDomain) < 0) return false;
+                } else {
+                  return false; // ELDER/TRAVEL/SPECIAL 其他岗位空 module_tags 必须 domain==特殊居住
+                }
+              }
             }
             if(currentConsumer && currentConsumer !== "all"){
               var consumers = e.consumer_tags || [];
