@@ -1,0 +1,136 @@
+// 部署前本地冒烟：直接加载 _worker.js，用本地 data/ 模拟 ASSETS，验证四条核心接口。
+import { copyFile, mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const ROOT = path.resolve(process.cwd());
+
+// _worker.js 没有 "type":"module"，复制成 .mjs 后再 import
+const tmpDir = await mkdtemp(path.join(tmpdir(), 'fs-worker-smoke-'));
+const workerPath = path.join(tmpDir, 'worker.mjs');
+await copyFile(path.join(ROOT, '_worker.js'), workerPath);
+const worker = (await import(pathToFileURL(workerPath).href)).default;
+
+// Worker 运行时依赖的全局缓存
+globalThis.caches = {
+  default: {
+    match: async () => null,
+    put: async () => undefined,
+    delete: async () => false,
+  },
+};
+
+const manifest = JSON.parse(await readFile(path.join(ROOT, 'data/domains/_manifest.json'), 'utf8'));
+const domainNames = Array.isArray(manifest.domains)
+  ? manifest.domains.map(d => (typeof d === 'string' ? d : d && d.domain)).filter(Boolean)
+  : Object.keys(manifest.files || manifest.counts || {});
+const firstDomain = domainNames[0];
+const firstFile = (manifest.files && manifest.files[firstDomain]) || `${firstDomain}.json`;
+const firstShard = JSON.parse(
+  await readFile(path.join(ROOT, 'data/domains', firstFile), 'utf8')
+);
+const firstEntry = firstShard.find(e => e && e.id);
+
+const env = {
+  ASSETS: {
+    fetch: async req => {
+      const url = new URL(req.url);
+      let rel;
+      try {
+        rel = decodeURIComponent(url.pathname);
+      } catch {
+        rel = url.pathname;
+      }
+      const file = path.normalize(path.join(ROOT, rel));
+      if (!file.startsWith(ROOT)) return new Response('forbidden', { status: 403 });
+      try {
+        const body = await readFile(file);
+        return new Response(body, {
+          status: 200,
+          headers: { 'content-type': 'application/json; charset=utf-8' },
+        });
+      } catch {
+        return new Response('not found', { status: 404 });
+      }
+    },
+  },
+};
+const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
+
+async function call(pathname) {
+  const req = new Request(`https://fengsheng.tech${pathname}`, {
+    headers: {
+      Host: 'fengsheng.tech',
+      Origin: 'https://fengsheng.tech',
+      'User-Agent': 'Mozilla/5.0',
+    },
+  });
+  const resp = await worker.fetch(req, env, ctx);
+  const text = await resp.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  return { status: resp.status, json, text };
+}
+
+const failures = [];
+function check(name, ok, detail) {
+  if (ok) {
+    console.log(`  ✅ ${name}: ${detail}`);
+  } else {
+    console.log(`  ❌ ${name}: ${detail}`);
+    failures.push(name);
+  }
+}
+
+console.log(`manifest total=${manifest.total} domains=${domainNames.length} first=${firstDomain}`);
+
+const stats = await call('/api/knowledge-stats');
+check(
+  'GET /api/knowledge-stats',
+  stats.status === 200 && stats.json && stats.json.total_entries === manifest.total && (stats.json.domains || []).length > 0,
+  `HTTP ${stats.status}, total_entries=${stats.json && stats.json.total_entries}, domains=${stats.json && (stats.json.domains || []).length}`
+);
+
+const all = await call('/api/entries?limit=10000');
+check(
+  'GET /api/entries?limit=10000',
+  all.status === 200 && all.json && all.json.total === manifest.total && (all.json.entries || []).length > 0,
+  `HTTP ${all.status}, total=${all.json && all.json.total}, entries=${all.json && (all.json.entries || []).length}`
+);
+
+if (firstEntry) {
+  const detail = await call(`/api/entry?id=${encodeURIComponent(firstEntry.id)}`);
+  check(
+    'GET /api/entry?id=',
+    detail.status === 200 && detail.json && detail.json.id === firstEntry.id,
+    `HTTP ${detail.status}, id=${detail.json && detail.json.id}`
+  );
+} else {
+  check('GET /api/entry?id=', false, '首个域分片没有可用条目');
+}
+
+const q = (firstEntry && firstEntry.name ? firstEntry.name.slice(0, 2) : '租房');
+const search = await call(`/api/search?q=${encodeURIComponent(q)}`);
+check(
+  'GET /api/search?q=',
+  search.status === 200 && search.json && search.json.total > 0,
+  `HTTP ${search.status}, q=${q}, total=${search.json && search.json.total}`
+);
+
+const domain = await call(`/api/entries?domain=${encodeURIComponent(firstDomain)}&limit=3`);
+check(
+  'GET /api/entries?domain=',
+  domain.status === 200 && domain.json && domain.json.total > 0,
+  `HTTP ${domain.status}, domain=${firstDomain}, total=${domain.json && domain.json.total}`
+);
+
+if (failures.length) {
+  console.error(`\n❌ 冒烟失败: ${failures.join(', ')}`);
+  process.exit(1);
+}
+console.log('\n✅ Worker 冒烟测试全部通过');

@@ -16,10 +16,63 @@ on:
 permissions:
   contents: read
   deployments: write
+  pull-requests: read
 
 jobs:
+  contract:
+    name: 数据契约 + 接口冒烟（部署前闸门）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 直推 main 闸门（采集/数据变更必须走 PR）
+        if: github.event_name == 'push'
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "新分支/无基线，跳过"
+            exit 0
+          fi
+          CHANGED=$(git diff --name-only "$BEFORE" "$AFTER" || true)
+          if ! printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/)'; then
+            echo "非数据变更，放行"
+            exit 0
+          fi
+          if printf '%s' "$COMMIT_MSG" | grep -qE '^Merge (pull request|branch)'; then
+            echo "PR merge commit，放行"
+            exit 0
+          fi
+          ASSOC=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${AFTER}/pulls" || true)
+          if printf '%s' "$ASSOC" | grep -q '"number"'; then
+            echo "已关联 PR，放行"
+            exit 0
+          fi
+          echo "::error::采集/数据变更禁止直推 main。请开 PR，带 review-approved 标签审核后合并。"
+          exit 1
+
+      - name: 数据契约校验
+        run: python3 scripts/check_data_contract.py
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Worker 接口冒烟（stats / entries 全量 / 详情 / search / 分域）
+        run: node scripts/smoke_test_worker.mjs
+
   deploy:
     name: Deploy to Cloudflare Pages
+    needs: contract
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

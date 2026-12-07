@@ -1,0 +1,71 @@
+name: 内容入库 PR 审核闸门
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'data/entries.json'
+      - 'data/domains/**'
+      - '知识底座生产/**'
+      - '小马丫交接区/**'
+      - '_worker.js'
+      - 'scripts/check_data_contract.py'
+      - 'scripts/check_intake_status.py'
+      - 'scripts/smoke_test_worker.mjs'
+      - '.github/workflows/content-intake.yml'
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  contract:
+    name: 契约校验 + Worker 冒烟
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 数据契约校验
+        run: python3 scripts/check_data_contract.py
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Worker 接口冒烟
+        run: node scripts/smoke_test_worker.mjs
+
+  review-gate:
+    name: 审核状态闸门
+    needs: contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 主库/分片/发布库变更必须带 review-approved
+        env:
+          LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch origin "$BASE" --depth=1
+          CHANGED=$(git diff --name-only "origin/$BASE...HEAD")
+          echo "变更文件："
+          printf '%s\n' "$CHANGED"
+          if printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/|知识底座生产/)'; then
+            if ! printf '%s' "$LABELS" | grep -q '"review-approved"'; then
+              echo "::error::修改主库/分片/发布库的 PR 必须带 review-approved 标签（审核通过后由审核人添加）。"
+              exit 1
+            fi
+            echo "✅ 已带 review-approved 标签"
+          else
+            echo "未改主库/分片/发布库，跳过审核标签检查"
+          fi
+
+      - name: 待审批次不得与主库同 PR 合并
+        env:
+          BASE: ${{ github.base_ref }}
+        run: python3 scripts/check_intake_status.py --base "origin/$BASE"
