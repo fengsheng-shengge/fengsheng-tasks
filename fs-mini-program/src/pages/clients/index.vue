@@ -33,7 +33,7 @@
         <button class="back" @tap="showDetail = false">‹</button>
         <view><view style="font-size:17px;font-weight:700">{{ detail.name }}</view><view class="sub">{{ detail.stage }} · {{ detail.status }}<text v-if="detailSrc && detailSrc.seed" class="sample-flag"> · 示例客户·仅供参考</text></view></view>
       </view>
-      <scroll-view class="ovcontent" scroll-y="true">
+      <view class="ovcontent">
         <button class="btn-prep" @tap="openPrep(detailSrc)">🎯 准备这次见面（见面参谋）</button>
         <view class="sec dualaxis">
           <view class="h"><text class="em">🧭</text>双纵轴定位（我在服务 TA 的哪一段）</view>
@@ -87,7 +87,7 @@
           </block>
           <view v-else class="cog-empty">暂无认知沉淀。准备一次见面后，客户的偏好与信号会自动长在这里。</view>
         </view>
-      </scroll-view>
+      </view>
       <!-- 叠加式升级：承诺状态 + 证据链入口（不改原有按钮） -->
       <view class="ov-addon">
         <text class="oa-label">本次服务承诺</text>
@@ -108,7 +108,7 @@
         <button class="back" @tap="closeForm">‹</button>
         <view><view style="font-size:17px;font-weight:700">{{ editingId ? '编辑客户' : '新建客户' }}</view><view class="sub">信息越全，策展越准</view></view>
       </view>
-      <scroll-view class="ovcontent" scroll-y="true">
+      <view class="ovcontent">
         <view class="field"><text class="label">姓氏（头像）</text><input class="inp" v-model="form.surname" placeholder="如 林" /></view>
         <view class="field"><text class="label">称呼 / 全名</text><input class="inp" v-model="form.name" placeholder="如 林先生 & 未婚妻" /></view>
         <view class="field"><text class="label">角色</text>
@@ -129,7 +129,7 @@
         </view>
         <view class="field"><text class="label">小区 / 地址</text><input class="inp" v-model="form.addr" placeholder="选填" /></view>
         <view class="field"><text class="label">备注（核心诉求 / 敏感点）</text><textarea class="inp" v-model="form.note" placeholder="如 90后婚房，预算300万，看重学区与通勤" /></view>
-      </scroll-view>
+      </view>
       <view class="ov-foot">
         <button class="btn-line foot-cancel" @tap="closeForm">取消</button>
         <button class="btn-green foot-save" @tap="saveForm">✓ {{ editingId ? '保存修改' : '创建客户' }}</button>
@@ -363,7 +363,7 @@ export default {
 .ov-nav { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid #efe9dd; }
 .back { margin: 0; width: 34px; height: 34px; border-radius: 50%; background: #f0ece2; color: #3d5a3e; font-size: 20px; line-height: 1; padding: 0; }
 .sub { font-size: 12px; color: #999; }
-.ovcontent { flex: 1; padding: 16px; }
+.ovcontent { flex: 1; min-height: 0; padding: 16px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .sec { background: #f7f4ef; border-radius: 10px; padding: 12px; margin-bottom: 12px; font-size: 13.5px; line-height: 1.6; }
 .sec .h { font-weight: 700; color: #3d5a3e; margin-bottom: 6px; }
 .em { margin-right: 4px; }
