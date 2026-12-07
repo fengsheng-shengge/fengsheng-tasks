@@ -1912,11 +1912,7 @@
       </div>
       <div class="rb-desc" id="rb-desc">撮合买卖双方完成房产交易——从客户到访、带看、议价到签约过户的全流程服务者。</div>
     </div>
-    <!-- 🆕 消费者侧栏（仅 SPECIAL 域 ELDER/TRAVEL/COMMERCIAL 显示） -->
-    <div class="rb-consumer-profile" id="rb-consumer-profile" style="display:none;">
-      <div class="rcp-title">👤 我的消费者</div>
-      <div class="rcp-body" id="rcp-body"></div>
-    </div>
+    <!-- consumerProfile 侧栏已移除：三模块 Banner 统一无此块 -->
     <div class="rb-switch">
       <div class="rb-switch-title">切换其他岗位</div>
       <div id="rb-switch-pills"></div>
@@ -3752,21 +3748,91 @@
       initV16Workspace();
     }
 
+    // ═══════════════════════════════════════════════════════════════
+    // 服务对象 Filter 配置（按岗位 —— 同一 domain 下不同岗位服务对象也不同）
+    // ═══════════════════════════════════════════════════════════════
+    var ROLE_CONSUMER_CONFIG = {
+      BROKER: [
+        { key:"all",     icon:"👥", label:"全部" },
+        { key:"buyer",   icon:"👤", label:"购房客" },
+        { key:"seller",  icon:"🏠", label:"业主方" },
+      ],
+      LEASE: [
+        { key:"all",      icon:"👥", label:"全部" },
+        { key:"renter",   icon:"🧑", label:"租客方" },
+        { key:"landlord", icon:"🔑", label:"出租方" },
+      ],
+      NEW_HOME: [
+        { key:"all",   icon:"👥", label:"全部" },
+        { key:"buyer", icon:"👤", label:"购房客" },
+      ],
+      DESIGNER: [
+        { key:"all",       icon:"👥", label:"全部" },
+        { key:"owner",     icon:"👤", label:"业主本人" },
+        { key:"developer", icon:"🏗️", label:"开发商" },
+        { key:"renovation",icon:"♻️", label:"存量翻新" },
+      ],
+      ELDER: [
+        { key:"all",      icon:"👥", label:"全部" },
+        { key:"elder",    icon:"👴", label:"老人本人" },
+        { key:"family",   icon:"👨‍👩‍👧", label:"家属子女" },
+        { key:"community",icon:"🏥", label:"社区/机构" },
+      ],
+      TRAVEL: [
+        { key:"all",      icon:"👥", label:"全部" },
+        { key:"elder",    icon:"👴", label:"候鸟老人" },
+        { key:"family",   icon:"👨‍👩‍👧", label:"家属子女" },
+        { key:"community",icon:"🏡", label:"养老社区" },
+      ],
+      COMMERCIAL: [
+        { key:"all",       icon:"👥", label:"全部" },
+        { key:"enterprise",icon:"🏢", label:"企业方" },
+        { key:"investor",  icon:"💰", label:"投资客" },
+        { key:"self_use",  icon:"🏪", label:"自营商户" },
+      ],
+    };
+
+    // 根据岗位更新「服务对象」Filter chips（三模块统一入口）
+    function updateConsumerFilterByRole(pid){
+      var wrap = document.getElementById("consumer-filter");
+      if(!wrap) return;
+      var chips = ROLE_CONSUMER_CONFIG[pid] || ROLE_CONSUMER_CONFIG["BROKER"];
+      wrap.innerHTML = chips.map(function(c){
+        var active = (c.key === currentConsumer) ? " active" : "";
+        return '<span class="cf-chip' + active + '" data-consumer="' + c.key + '">' +
+               c.icon + ' ' + c.label + '</span>';
+      }).join("");
+      // 重新绑定 click（因为 innerHTML 会清空事件）
+      wrap.querySelectorAll(".cf-chip").forEach(function(c){
+        c.addEventListener("click", function(){
+          wrap.querySelectorAll(".cf-chip").forEach(function(x){ x.classList.remove("active"); });
+          c.classList.add("active");
+          currentConsumer = c.getAttribute("data-consumer") || "all";
+          // 同步到四段选择带
+          var topSel = document.getElementById("tstep-consumer");
+          if(topSel) topSel.value = currentConsumer;
+          // 重新渲染场景卡
+          if(typeof renderScenarioCards === "function"){
+            renderScenarioCards();
+          } else if(typeof initScenarioCards === "function"){
+            initScenarioCards();
+          }
+        });
+      });
+    }
+
     // 岗位切换 → 加载该岗位固定 Timeline
     function switchPositionTimeline(positionId){
       var pid = positionId || "BROKER";
       var system = POSITION_TIMELINE[pid];
       currentPosition = pid;  // ← 同步全局，Evidence 区能取到正确岗位
 
-      // 🆕 V2.2: 切 role 时如果 consumer 不在有效范围内，重置为 all
-      // BROKER 有 buyer/seller，LEASE 有 renter/landlord，NEW_HOME 主要 buyer
-      var roleConsumers = { BROKER:["all","buyer","seller"], LEASE:["all","renter","landlord"], NEW_HOME:["all","buyer","renter"], ELDER:["all","buyer"], TRAVEL:["all","buyer"], COMMERCIAL:["all","enterprise","investor","self_use","buyer"] };
-      var validC = roleConsumers[pid] || ["all","buyer","seller","renter","landlord"];
-      if(validC.indexOf(currentConsumer) < 0){
+      // 先更新 consumer-filter chips（三模块统一入口）
+      updateConsumerFilterByRole(pid);
+      // 如果当前 consumer 在新岗位下无意义，重置为 all
+      var validC = (ROLE_CONSUMER_CONFIG[pid] || []).map(function(c){ return c.key; });
+      if(validC.length && validC.indexOf(currentConsumer) < 0){
         currentConsumer = "all";
-        // 同步顶部四段选择带
-        var topSel = document.getElementById("tstep-consumer");
-        if(topSel) topSel.value = "all";
       }
 
       // V1.6: 更新 role-banner（三段选择带切换后 banner 要跟着变）
@@ -4753,40 +4819,16 @@
       localStorage.setItem("fs_compact_mode", enable ? "1" : "0");
     };
 
-    // 🆕 岗位元数据（icon + name + desc + consumerProfile — SPECIAL 域 ELDER/TRAVEL/COMMERCIAL 专属）
+    // 岗位元数据（icon + name + desc，统一无 consumerProfile）
     var POSITION_META = {
       BROKER:   { icon: "🏠", name: "买卖经纪人",   desc: "撮合买卖双方完成房产交易——从到访到签约过户全流程。" },
       LEASE:    { icon: "🔑", name: "租赁管家",     desc: "住房租赁撮合与租后协办——租客匹配、签约、押金维修全链条。" },
       NEW_HOME: { icon: "🏗️", name: "新房置业",     desc: "新房售楼处全流程——来访接待、沙盘讲解、认筹认购、交房验收。" },
       PM:       { icon: "🏢", name: "资管经理",     desc: "商业物业资产管理——租金收缴、租户维护、设施运维、资产增值。" },
       DESIGNER: { icon: "🎨", name: "家装设计师",   desc: "家居装修设计——需求沟通、方案设计、选材报价、施工协调。" },
-      ELDER:    { icon: "🌿", name: "适老顾问",     desc: "适老化改造与养老服务——老人评估、方案设计到施工监理全流程。",
-        consumerProfile: {
-          primaryPersona: "子女（决策者，约 70%）", secondaryPersona: "老人本人（最终使用者）",
-          tags: ["银发","适老改造","失能照护","政府补贴"],
-          topConcerns: ["改造要多少钱？", "装修队能做为啥找你？", "我妈现在能自理要不要改？"],
-          redFlags: ["改完老人说不舒服但没人回访", "只装扶手不做防滑地面 = 白花钱", "家属替老人做决定 = 入住后反悔"],
-          needToAvoid: ["别卖恐惧：「您爸妈这情况迟早要改」会反感", "别贬低同行：「装修队不懂适老化」", "别站在家属那边：要跟老人单独聊需求"]
-        }
-      },
-      TRAVEL:   { icon: "✈️", name: "旅居顾问",     desc: "银发旅居对接——旅居地筛选、社区核查、签约交付、跟进化身。",
-        consumerProfile: {
-          primaryPersona: "子女（决策者，约 65%）", secondaryPersona: "老人本人（最终体验者）",
-          tags: ["银发旅居","养老社区","候鸟生活","医疗配套"],
-          topConcerns: ["旅居地医疗咋样？", "我爸妈身体能适应吗？", "社区靠谱吗会不会跑路？"],
-          redFlags: ["老人不想搬但家属硬搬 = 入住后想家", "只讲风景不讲医疗 = 老人突发状况危险", "社区合同没写退住条款 = 想搬搬不走"],
-          needToAvoid: ["别卖焦虑：「好楼层再不决定就没了」", "别只跟家属聊：要跟老人单独聊他的偏好", "别贬低同行：「那个社区我知道，资质不全」"]
-        }
-      },
-      COMMERCIAL:{ icon: "🏢", name: "商业地产顾问", desc: "商业地产交易与运营——写字楼/商铺/商办公寓选址、交易、租赁、资产处置全流程。",
-        consumerProfile: {
-          primaryPersona: "企业行政/业主方（决策者）", secondaryPersona: "投资客/自住户",
-          tags: ["写字楼","商铺","商办公寓","SOHO"],
-          topConcerns: ["商办能改成住宅吗？", "商业地产交易税费是多少？", "商住两用 LOFT 买来住划算吗？"],
-          redFlags: ["隐瞒产权性质把商办当住宅卖 = 欺诈", "帮客户做阴阳合同避税 = 刑事风险", "不报净投资回报只报毛回报 = 误导"],
-          needToAvoid: ["不能承诺商改住：大多数城市已禁，流程 1-2 年", "不能贬低同行：「那中介不懂商业地产」", "不能只做一锤子买卖：后续消防年检/租金递增要跟进"]
-        }
-      }
+      ELDER:    { icon: "🌿", name: "适老顾问",     desc: "适老化改造与养老服务——老人评估、方案设计到施工监理全流程。" },
+      TRAVEL:   { icon: "✈️", name: "旅居顾问",     desc: "银发旅居对接——旅居地筛选、社区核查、签约交付、跟进化身。" },
+      COMMERCIAL:{ icon: "🏢", name: "商业地产顾问", desc: "商业地产交易与运营——写字楼/商铺/商办公寓选址、交易、租赁、资产处置全流程。" }
     };
 
     // 🆕 渲染岗位身份 Banner
@@ -4809,27 +4851,6 @@
       document.getElementById("rb-name").textContent = position.position_name;
       document.getElementById("rb-domain-tag").textContent = domain.domain_name || "";
       document.getElementById("rb-desc").textContent = meta.desc;
-
-      // 🆕 消费者侧栏（仅当 POSITION_META 有 consumerProfile 时显示——ELDER/TRAVEL/COMMERCIAL）
-      var consumerWrap = document.getElementById("rb-consumer-profile");
-      var consumerBody = document.getElementById("rcp-body");
-      if(meta.consumerProfile && consumerWrap && consumerBody){
-        var cp = meta.consumerProfile;
-        var tagsHtml = (cp.tags || []).map(function(t){ return '<span class="rcp-tag">' + t + '</span>'; }).join("");
-        var concernsHtml = (cp.topConcerns || []).map(function(c){ return '<li>' + c + '</li>'; }).join("");
-        var redHtml = (cp.redFlags || []).map(function(r){ return '<li class="rcp-redflag">' + r + '</li>'; }).join("");
-        var avoidHtml = (cp.needToAvoid || []).map(function(a){ return '<li>' + a + '</li>'; }).join("");
-        consumerBody.innerHTML =
-          '<div class="rcp-row"><span class="rcp-label">🎯 决策者</span>' + cp.primaryPersona + '</div>' +
-          '<div class="rcp-row"><span class="rcp-label">👤 使用者</span>' + cp.secondaryPersona + '</div>' +
-          '<div class="rcp-row"><span class="rcp-label">🏷️</span><div class="rcp-tags">' + tagsHtml + '</div></div>' +
-          '<div class="rcp-row"><span class="rcp-label">💭 他们在想</span><ul class="rcp-list">' + concernsHtml + '</ul></div>' +
-          '<div class="rcp-row"><span class="rcp-label">⚠️ 他们最怕</span><ul class="rcp-list">' + redHtml + '</ul></div>' +
-          '<div class="rcp-row"><span class="rcp-label">🚫 我不能</span><ul class="rcp-list">' + avoidHtml + '</ul></div>';
-        consumerWrap.style.display = "block";
-      } else {
-        if(consumerWrap) consumerWrap.style.display = "none";
-      }
 
       // 切换按钮：列出同 domain 下所有岗位，除当前选中
       var pillsWrap = document.getElementById("rb-switch-pills");
