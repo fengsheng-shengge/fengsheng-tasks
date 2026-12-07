@@ -3984,7 +3984,10 @@
             }
             var modules = e.module_tags || [];
             var entryDomain = e.domain || e.sceneDomain || "";
-            var roleModuleHit = modules.indexOf(roleModule) >= 0;
+            // 🆕 硬编码严格匹配 → 加 COMMERCIAL 白名单: pid=COMMERCIAL 时额外接受 module_tags 里有 "COMMERCIAL"
+            // 根因: ROLE_DOMAIN_MAP[COMMERCIAL]="SPECIAL" 但 COMMERCIAL 词条 module_tags=["COMMERCIAL","TRANSACTION"] 不含 SPECIAL → 被筛掉
+            var roleModuleHit = modules.indexOf(roleModule) >= 0 || 
+                (pid === "COMMERCIAL" && modules.indexOf("COMMERCIAL") >= 0);
             var wildcardHit = modules.indexOf("SUPPORT") >= 0 || modules.indexOf("ASSET") >= 0;
             if(modules.length > 0){
               if(roleModuleHit){ /* 精确命中放行 */ }
@@ -3995,14 +3998,16 @@
                 if(roleDomain === "SPECIAL" && _SEMI[entryDomain]){
                   semiOk = _SEMI[entryDomain].indexOf(entryType) >= 0;
                 }
+                // 🆕 domainOk 也加 COMMERCIAL 白名单: roleModule=COMMERCIAL 时接受跨域/法规/职业成长
                 var domainOk = (roleDomain === "SPECIAL" && ((entryDomain === "特殊居住") || _SHARED.indexOf(entryDomain) >= 0 || (semiOk && _SEMI[entryDomain] !== undefined))) ||
                                (roleModule === "TRANSACTION" && ["购房","租住","退租出售","谈判斡旋","带看服务","签约前","签约中","签约后","OWN","业主","业主出售"].indexOf(entryDomain) >= 0) ||
                                (roleModule === "DECOR" && (entryDomain === "家装服务" || _SHARED.indexOf(entryDomain) >= 0)) ||
+                               (pid === "COMMERCIAL" && ["购房","签约前","签约中","签约后","业主","资产持有与运营","OWN","职业成长","法规政策","跨域通用"].indexOf(entryDomain) >= 0) ||
                                (roleModule !== "SPECIAL");
                 if(!domainOk) return false;
               } else { return false; }
             } else {
-              if(roleDomain === "SPECIAL" && entryDomain !== "特殊居住") return false;
+              if(roleDomain === "SPECIAL" && entryDomain !== "特殊居住" && pid !== "COMMERCIAL") return false;
             }
             if(currentConsumer && currentConsumer !== "all"){
               var consumers = e.consumer_tags || [];
