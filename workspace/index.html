@@ -3444,11 +3444,14 @@
       var src = getScenesSource();
       if(!src.data.length) return 0;
       var aliases = resolveStageAliases(stageKey);
+      var isTradeDomain = (ROLE_DOMAIN_MAP[currentPosition] === "TRANSACTION");
       var list = src.data.filter(function(m){
         // 新数据源 sceneCards: m.stage 是 b1-b6，m.stageAlias 是 prepare/market
         // 旧数据源 question_map: m.stage 是 prepare/market/invite...
         if(aliases.indexOf(m.stage) < 0 && !(m.stageAlias && aliases.indexOf(m.stageAlias) >= 0)) return false;
-        if(currentConsumer !== "all" && m.consumer !== currentConsumer) return false;
+        // consumer 过滤只在交易域生效（scene_cards.json 只有 BROKER 的 buyer/seller 卡）
+        // 非交易域（SPECIAL/家装）scene_cards 为 0，consumer filter 只做 UI 占位
+        if(isTradeDomain && currentConsumer !== "all" && m.consumer !== currentConsumer) return false;
         return true;
       });
       return list.length;
@@ -3457,10 +3460,11 @@
     function filterScenes(){
       var src = getScenesSource();
       if(!src.data.length) return [];
+      var isTradeDomain = (ROLE_DOMAIN_MAP[currentPosition] === "TRANSACTION");
       var aliases = resolveStageAliases(currentStage);
       var filtered = src.data.filter(function(m){
         if(aliases.indexOf(m.stage) < 0 && !(m.stageAlias && aliases.indexOf(m.stageAlias) >= 0)) return false;
-        if(currentConsumer !== "all" && m.consumer !== currentConsumer) return false;
+        if(isTradeDomain && currentConsumer !== "all" && m.consumer !== currentConsumer) return false;
         return true;
       });
       // 🆕 sceneCards 优先展示 + 标上来源（给 buildCardHTML 加"精选"徽标）
@@ -3750,45 +3754,51 @@
 
     // ═══════════════════════════════════════════════════════════════
     // 服务对象 Filter 配置（按岗位 —— 同一 domain 下不同岗位服务对象也不同）
+    // ⚠️ key 必须与 entries.json consumer_tags 值一致（15 个英文代码）
+    //    scene_cards.json 只有 BROKER 有 (buyer/seller)，其余岗位 chip 目前为 UI 占位
+    //    将来补齐 scene_cards 后即可真实过滤
     // ═══════════════════════════════════════════════════════════════
     var ROLE_CONSUMER_CONFIG = {
+      // ── 交易服务 domain ──
       BROKER: [
         { key:"all",     icon:"👥", label:"全部" },
-        { key:"buyer",   icon:"👤", label:"购房客" },
-        { key:"seller",  icon:"🏠", label:"业主方" },
+        { key:"buyer",   icon:"👤", label:"购房客" },      // scene_cards 有真实卡
+        { key:"seller",  icon:"🏠", label:"业主方" },      // scene_cards 有真实卡
       ],
       LEASE: [
         { key:"all",      icon:"👥", label:"全部" },
-        { key:"renter",   icon:"🧑", label:"租客方" },
-        { key:"landlord", icon:"🔑", label:"出租方" },
+        { key:"renter",   icon:"🧑", label:"租客方" },      // entries: 租住/房东出租域真实 tag
+        { key:"landlord", icon:"🔑", label:"出租方" },      // entries: 租住/房东出租域真实 tag
       ],
       NEW_HOME: [
         { key:"all",   icon:"👥", label:"全部" },
-        { key:"buyer", icon:"👤", label:"购房客" },
+        { key:"buyer", icon:"👤", label:"购房客" },        // 新房置业只有 buyer
       ],
+      // ── 家装服务 domain ──
       DESIGNER: [
-        { key:"all",       icon:"👥", label:"全部" },
-        { key:"owner",     icon:"👤", label:"业主本人" },
-        { key:"developer", icon:"🏗️", label:"开发商" },
-        { key:"renovation",icon:"♻️", label:"存量翻新" },
+        { key:"all",    icon:"👥", label:"全部" },
+        { key:"buyer",  icon:"👤", label:"业主本人" },      // entries 家装域 buyer=自装业主
+        { key:"renter", icon:"🧑", label:"租住户" },        // entries 家装域 renter=租期内装
       ],
+      // ── 特殊居住 domain ──
       ELDER: [
-        { key:"all",      icon:"👥", label:"全部" },
-        { key:"elder",    icon:"👴", label:"老人本人" },
-        { key:"family",   icon:"👨‍👩‍👧", label:"家属子女" },
-        { key:"community",icon:"🏥", label:"社区/机构" },
+        { key:"all",       icon:"👥", label:"全部" },
+        { key:"elder",     icon:"👴", label:"老人本人" },   // entries SPECIAL 域 elder=16 条
+        { key:"family",    icon:"👨‍👩‍👧", label:"家属子女" },   // entries SPECIAL 域 family=7 条（决策者）
+        { key:"caregiver", icon:"🩺", label:"照护/机构" },   // entries SPECIAL 域 caregiver=1 条（养老机构/护工）
       ],
       TRAVEL: [
         { key:"all",      icon:"👥", label:"全部" },
-        { key:"elder",    icon:"👴", label:"候鸟老人" },
-        { key:"family",   icon:"👨‍👩‍👧", label:"家属子女" },
-        { key:"community",icon:"🏡", label:"养老社区" },
+        { key:"traveler", icon:"✈️", label:"候鸟老人" },    // entries SPECIAL 域 traveler=8 条（核心差异）
+        { key:"elder",    icon:"👴", label:"老人本人" },    // 非候鸟的本地老人异地旅居
+        { key:"family",   icon:"👨‍👩‍👧", label:"家属子女" },    // 决策者
       ],
       COMMERCIAL: [
         { key:"all",       icon:"👥", label:"全部" },
-        { key:"enterprise",icon:"🏢", label:"企业方" },
-        { key:"investor",  icon:"💰", label:"投资客" },
-        { key:"self_use",  icon:"🏪", label:"自营商户" },
+        { key:"enterprise", icon:"🏢", label:"企业方" },     // entries 资产域 enterprise
+        { key:"investor",  icon:"💰", label:"投资客" },     // entries 资产域 investor
+        { key:"landlord",  icon:"🔑", label:"持有方" },     // 商业地产持有/出租方
+        { key:"self_use",  icon:"🏪", label:"自营商户" },   // 商改住/底商自用
       ],
     };
 
