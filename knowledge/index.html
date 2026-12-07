@@ -358,6 +358,21 @@ a{color:inherit;text-decoration:none}
 .modal-cta-btn:hover{background:var(--p-light)}
 .modal-cta-btn.secondary{background:white;color:var(--p);border:1px solid var(--line)}
 
+/* ============ V2.7 折叠组件 ============ */
+.kb-collapse-btn{display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 14px;margin-top:10px;border:1px dashed var(--line);border-radius:8px;background:var(--cream,#fafaf7);color:var(--ink-soft);font-size:12px;font-weight:500;cursor:pointer;transition:all .15s;text-align:left}
+.kb-collapse-btn:hover{background:rgba(26,61,36,0.06);border-color:var(--p);color:var(--p)}
+.kb-collapse-btn .kb-arrow{transition:transform .2s;font-size:10px}
+.kb-collapse-btn.open .kb-arrow{transform:rotate(180deg)}
+.kb-evidence-summary{font-size:12px;color:var(--ink-soft);padding:8px 12px;background:var(--cream,#fafaf7);border-radius:6px;margin-bottom:8px}
+.kb-evidence-summary .kb-es-num{font-weight:700;color:var(--p)}
+.modal-def-detail{padding:12px 16px;background:white;border:1px solid var(--line);border-radius:8px;margin-top:10px;font-size:13.5px;line-height:1.8;color:var(--ink);white-space:pre-wrap}
+
+/* 正反话术 tab 切换 */
+.proscons-tabs{display:inline-flex;gap:4px;margin-left:10px}
+.pc-tab{padding:3px 10px;border:1px solid var(--line);border-radius:100px;font-size:11px;font-weight:600;background:white;color:var(--ink-soft);cursor:pointer;transition:all .15s}
+.pc-tab.active{background:var(--p);color:white;border-color:var(--p)}
+.proscons .proscons-side{transition:all .15s}
+
 /* ============ EvidenceLink 组件样式（蓝图 C1） ============ */
 .evidence-link{margin-top:2px}
 .evidence-link.compact .el-card{padding:8px 10px;font-size:12px}
@@ -469,6 +484,22 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
 .kb-v2-chain-card.l4 .kb-v2-chain-label{color:#389e0d}
 .kb-v2-chain-card.l5 .kb-v2-chain-label{color:#8c8c8c}
 .kb-v2-chain-title{font-size:15px;font-weight:700;color:var(--ink);margin-bottom:6px}
+
+/* V2.7: L2-L5 默认紧凑折叠 */
+.kb-v2-chain-card.l2, .kb-v2-chain-card.l3, .kb-v2-chain-card.l4, .kb-v2-chain-card.l5{
+  cursor:pointer;padding:14px 16px;
+}
+.kb-v2-chain-card.l2 .kb-v2-chain-desc,
+.kb-v2-chain-card.l3 .kb-v2-chain-desc,
+.kb-v2-chain-card.l4 .kb-v2-chain-desc,
+.kb-v2-chain-card.l5 .kb-v2-chain-desc{
+  display:none;font-size:12px;color:var(--ink-soft);margin-top:8px;line-height:1.6;
+}
+.kb-v2-chain-card.l2.open .kb-v2-chain-desc,
+.kb-v2-chain-card.l3.open .kb-v2-chain-desc,
+.kb-v2-chain-card.l4.open .kb-v2-chain-desc,
+.kb-v2-chain-card.l5.open .kb-v2-chain-desc{display:block}
+.kb-v2-chain-card.open{grid-row:span 1;box-shadow:var(--shadow-md)}
 .kb-v2-chain-desc{font-size:12px;color:var(--ink-soft);line-height:1.6}
 .kb-v2-chain-count{font-size:24px;font-weight:800;margin:8px 0 4px}
 .kb-v2-chain-card.l1 .kb-v2-chain-count{color:#d4380d}
@@ -1008,25 +1039,25 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-v2-chain-count" id="kbV2L1Count">—</div>
       <div class="kb-v2-chain-desc">《民法典》《消费者权益保护法》《劳动合同法》等全国人大及其常委会颁布的法律。违反 = 违法。</div>
     </div>
-    <div class="kb-v2-chain-card l2">
+    <div class="kb-v2-chain-card l2" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L2</div>
       <div class="kb-v2-chain-title">🟤 行政规章</div>
       <div class="kb-v2-chain-count" id="kbV2L2Count">—</div>
       <div class="kb-v2-chain-desc">国务院行政法规、部委规章、地方性法规、地方政府规章。违反 = 违规。</div>
     </div>
-    <div class="kb-v2-chain-card l3">
+    <div class="kb-v2-chain-card l3" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L3</div>
       <div class="kb-v2-chain-title">🟡 行业标准</div>
       <div class="kb-v2-chain-count" id="kbV2L3Count">—</div>
       <div class="kb-v2-chain-desc">国标 (GB)、行标、团体标准、地方标准。强制标准 = 合规底线，推荐标准 = 行业共识。</div>
     </div>
-    <div class="kb-v2-chain-card l4">
+    <div class="kb-v2-chain-card l4" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L4</div>
       <div class="kb-v2-chain-title">🟢 司法判例</div>
       <div class="kb-v2-chain-count" id="kbV2L4Count">—</div>
       <div class="kb-v2-chain-desc">最高院指导案例、地方高院典型案例、真实判例要点。同类纠纷可参照。</div>
     </div>
-    <div class="kb-v2-chain-card l5">
+    <div class="kb-v2-chain-card l5" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L5 · 基础</div>
       <div class="kb-v2-chain-title">⚪ 经验规则</div>
       <div class="kb-v2-chain-count" id="kbV2L5Count">—</div>
@@ -1553,26 +1584,37 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       </div>
       <div class="modal-section">
         <div class="modal-section-title">📖 词条定义</div>
-        <div class="modal-def" id="modalDef">...</div>
+        <div class="modal-def" id="modalDef">ola 一句话</div>
+        <button class="kb-collapse-btn" id="modalDetailToggle" onclick="toggleModalDetail(this)" style="display:none">
+          <span>📖 展开完整解读 <span class="kb-collapse-count" id="modalDetailCount"></span>字</span><span class="kb-arrow">▼</span>
+        </button>
+        <div class="modal-def-detail" id="modalDefDetail" style="display:none"></div>
       </div>
       <div class="modal-section">
-        <div class="modal-section-title">🎭 正反话术 · 五步法 ② 推演</div>
+        <div class="modal-section-title">🎭 正反话术 · 场景推演
+          <div class="proscons-tabs">
+            <button class="pc-tab active" id="pcTabConsumer" onclick="switchPcTab(this,'consumer')">👤 消费者</button>
+            <button class="pc-tab" id="pcTabServicer" onclick="switchPcTab(this,'servicer')">🧑 服务者</button>
+          </div>
+        </div>
         <div class="proscons">
-          <div class="proscons-side consumer">
-            <div class="pc-label">🗣 消费者怎么说</div>
+          <div class="proscons-side consumer" id="pcSideConsumer">
+            <div class="pc-label">🗣 消费者怎么问</div>
             <div class="pc-quote" id="modalConsumerQuote">...</div>
           </div>
-          <div class="proscons-side servicer">
-            <div class="pc-label">🛠 服务者怎么回</div>
+          <div class="proscons-side servicer" id="pcSideServicer" style="display:none">
+            <div class="pc-label">🛠 服务者怎么答</div>
             <div class="pc-quote" id="modalServicerQuote">...</div>
           </div>
         </div>
       </div>
       <div class="modal-section">
         <div class="modal-section-title">🔗 证据链 · 每条带来源</div>
-        <div id="modalEvidence">
-          <div style="font-size:12px;color:var(--ink-soft)">加载中...</div>
-        </div>
+        <div id="modalEvidenceSummary" class="kb-evidence-summary">🔗 加载中...</div>
+        <button class="kb-collapse-btn" id="modalEvidenceToggle" onclick="toggleModalEvidence(this)" style="display:none">
+          <span>🔗 展开查看证据详情</span><span class="kb-arrow">▼</span>
+        </button>
+        <div id="modalEvidence" style="display:none"></div>
       </div>
       <div class="modal-cta">
         <button class="modal-cta-btn" onclick="viewFullEntry()">📚 看完整词条</button>
@@ -2385,61 +2427,170 @@ function showEntryDetail(data){
   document.getElementById('modalIcon').textContent = data.icon;
   document.getElementById('modalTitle').textContent = data.title;
   document.getElementById('modalId').textContent = 'ID: ' + data.id;
-  document.getElementById('modalDef').textContent = data.def;
-  document.getElementById('modalDef').style.display = 'block';
-  // 显示正反话术
-  const prosconsSection = document.querySelector('#entryModal .proscons').closest('.modal-section');
-  if(prosconsSection){
-    prosconsSection.style.display = 'block';
-    document.querySelector('.modal-section-title', prosconsSection).textContent = '🎭 正反话术 · 消费者 vs 服务者';
+  
+  // 📖 词条定义：ola 默认 + detail 折叠展开
+  const modalDef = document.getElementById('modalDef');
+  const modalDetail = document.getElementById('modalDefDetail');
+  const detailToggle = document.getElementById('modalDetailToggle');
+  const detailCount = document.getElementById('modalDetailCount');
+  
+  // ola = 一句话答案（默认显示），detail = 完整解读（折叠）
+  let ola = data.def || '';        // showEntry 传过来的已映射 def
+  let fullDetail = '';             // detail 字段从 _raw 里取
+  const raw = data._raw;
+  if(raw){ fullDetail = raw.detail || ''; }
+  
+  modalDef.textContent = ola || '（暂无定义）';
+  modalDef.style.display = ola ? 'block' : 'none';
+  
+  // detail 折叠：ola 和 detail 一样就不显示折叠
+  if(fullDetail && fullDetail !== ola){
+    modalDetail.textContent = fullDetail;
+    modalDetail.style.display = 'none';
+    detailCount.textContent = fullDetail.length;
+    detailToggle.style.display = 'flex';
+    detailToggle.classList.remove('open');
+  }else{
+    modalDetail.style.display = 'none';
+    detailToggle.style.display = 'none';
   }
+  
+  // 🎭 正反话术 tab 初始化（默认显示 consumer）
   document.getElementById('modalConsumerQuote').textContent = data.consumer || '';
   document.getElementById('modalServicerQuote').textContent = data.servicer || '';
-  // 🔗 证据链渲染（蓝图 C1）
+  document.getElementById('pcSideConsumer').style.display = 'block';
+  document.getElementById('pcSideServicer').style.display = 'none';
+  document.getElementById('pcTabConsumer').classList.add('active');
+  document.getElementById('pcTabServicer').classList.remove('active');
+  
+  // 🔗 证据链渲染：摘要条 + 折叠展开
   const evBox = document.getElementById('modalEvidence');
+  const evSummary = document.getElementById('modalEvidenceSummary');
+  const evToggle = document.getElementById('modalEvidenceToggle');
   const evSection = evBox.closest('.modal-section');
-  const raw = data._raw;
+  
   const hasEvidenceCta = data.evidenceCta !== false && !data.disableFullCta;
-  if(raw && hasEvidenceCta && window.EvidenceLink && window.EvidenceAdapter){
-    try{
-      const html = window.EvidenceLink.render(raw, { compact: true, max: 5, showCaveat: true });
-      if(html){
-        evBox.innerHTML = html;
-        evSection.style.display = 'block';
-      }else{
-        evBox.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);font-style:italic">此词条暂无标注证据链</div>';
-        evSection.style.display = 'block';
+  
+  function renderEvidenceWithSummary(){
+    if(raw && hasEvidenceCta && window.EvidenceLink && window.EvidenceAdapter){
+      try{
+        const html = window.EvidenceLink.render(raw, { compact: true, max: 5, showCaveat: true });
+        if(html){
+          evBox.innerHTML = html;
+          evSection.style.display = 'block';
+          // 统计证据类型
+          const types = {};
+          const auths = {};
+          if(raw.evidence && raw.evidence.length){
+            raw.evidence.forEach(function(ev){
+              var t = (ev.evidence_type || ev.type || '').toUpperCase().slice(0,4);
+              if(t) types[t] = (types[t]||0)+1;
+              var a = ev.authority_level || ev.authority || '';
+              if(a) auths[a] = (auths[a]||0)+1;
+            });
+          }
+          const total = raw.evidence ? raw.evidence.length : 0;
+          if(total > 0){
+            var bits = [];
+            if(auths.official || auths.OFFICIAL) bits.push('官方×'+(auths.official||auths.OFFICIAL));
+            if(auths.court || auths.COURT) bits.push('判例×'+(auths.court||auths.COURT));
+            if(auths.industry || auths.INDUSTRY) bits.push('行业×'+(auths.industry||auths.INDUSTRY));
+            if(auths.expert || auths.EXPERT) bits.push('专家×'+(auths.expert||auths.EXPERT));
+            if(bits.length === 0 && Object.keys(auths).length){
+              Object.keys(auths).forEach(function(k){ bits.push(k+'×'+auths[k]); });
+            }
+            evSummary.innerHTML = '🔗 共 <span class="kb-es-num">'+total+'</span> 条依据'+(bits.length ? '（'+bits.join(' / ')+'）' : '');
+          }else{
+            evSummary.textContent = '🔗 暂无标注证据链';
+          }
+          evToggle.style.display = total > 0 ? 'flex' : 'none';
+          evToggle.classList.remove('open');
+          evBox.style.display = 'none';
+        }else{
+          evBox.innerHTML = '';
+          evSection.style.display = 'block';
+          evSummary.textContent = '🔗 此词条暂无标注证据链';
+          evToggle.style.display = 'none';
+        }
+      }catch(err){
+        console.warn('[EvidenceLink] 渲染失败', err);
+        evBox.innerHTML = '';
+        evSummary.textContent = '🔗 证据链加载异常';
+        evToggle.style.display = 'none';
       }
-    }catch(err){
-      console.warn('[EvidenceLink] 渲染失败', err);
-      evBox.innerHTML = '<div style="font-size:12px;color:var(--ink-soft)">证据链加载异常</div>';
+    }else if(!hasEvidenceCta){
+      evBox.innerHTML = '';
+      evSection.style.display = 'block';
+      evSummary.textContent = '🔗 内置模板条目，证据链暂未关联';
+      evToggle.style.display = 'none';
+    }else{
+      evBox.innerHTML = '';
+      evSection.style.display = 'block';
+      evSummary.textContent = '🔗 此词条暂无标注证据链';
+      evToggle.style.display = 'none';
     }
-  }else if(!hasEvidenceCta){
-    evBox.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);font-style:italic">此词条为内置模板条目，证据链暂未关联</div>';
-    evSection.style.display = 'block';
-  }else{
-    evBox.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);font-style:italic">此词条暂无标注证据链</div>';
-    evSection.style.display = 'block';
   }
-  // 显示/隐藏 CTA（硬编码卡片禁用 看完整词条/分享，只留 唤起助手）
+  
+  renderEvidenceWithSummary();
+  
+  // 显隐 control：proscons 和 evidence section 都保持 block（内部子块由折叠控制）
+  const prosconsSection = document.querySelector('#entryModal .proscons').closest('.modal-section');
+  if(prosconsSection) prosconsSection.style.display = 'block';
+  
+  // 显示/隐藏 CTA
   const ctaSection = document.querySelector('#entryModal .modal-cta');
   if(ctaSection) ctaSection.style.display = 'flex';
   if(data.disableFullCta){
-    // 硬编码卡片：把"看完整词条"和"分享"隐藏，只留"唤起助手"
     const btns = ctaSection ? ctaSection.querySelectorAll('.modal-cta-btn') : [];
-    btns.forEach(function(btn, idx){
+    btns.forEach(function(btn){
       const text = btn.textContent || '';
-      if(text.includes('看完整词条') || text.includes('分享')){
-        btn.style.display = 'none';
-      }else{
-        btn.style.display = '';
-      }
+      btn.style.display = (text.includes('看完整词条') || text.includes('分享')) ? 'none' : '';
     });
   }else{
     const btns = ctaSection ? ctaSection.querySelectorAll('.modal-cta-btn') : [];
     btns.forEach(function(btn){ btn.style.display = ''; });
   }
+  
   document.getElementById('entryModal').classList.add('active');
+}
+
+/* ============ V2.7 折叠函数 ============ */
+function toggleModalDetail(btn){
+  var box = document.getElementById('modalDefDetail');
+  if(box.style.display === 'none'){
+    box.style.display = 'block';
+    btn.classList.add('open');
+  }else{
+    box.style.display = 'none';
+    btn.classList.remove('open');
+  }
+}
+function toggleModalEvidence(btn){
+  var box = document.getElementById('modalEvidence');
+  if(box.style.display === 'none'){
+    box.style.display = 'block';
+    btn.classList.add('open');
+  }else{
+    box.style.display = 'none';
+    btn.classList.remove('open');
+  }
+}
+function switchPcTab(btn, side){
+  var consumerSide = document.getElementById('pcSideConsumer');
+  var servicerSide = document.getElementById('pcSideServicer');
+  var tabConsumer = document.getElementById('pcTabConsumer');
+  var tabServicer = document.getElementById('pcTabServicer');
+  if(side === 'consumer'){
+    consumerSide.style.display = 'block';
+    servicerSide.style.display = 'none';
+    tabConsumer.classList.add('active');
+    tabServicer.classList.remove('active');
+  }else{
+    consumerSide.style.display = 'none';
+    servicerSide.style.display = 'block';
+    tabConsumer.classList.remove('active');
+    tabServicer.classList.add('active');
+  }
 }
 
 // 路由：统一入口
