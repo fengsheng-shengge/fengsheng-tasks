@@ -31,35 +31,27 @@ jobs:
       - name: 直推 main 闸门（采集/数据变更必须走 PR）
         if: github.event_name == 'push'
         env:
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
-          BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
-            echo "新分支/无基线，跳过"
+          BASELINE=$(cat .github/data-gate-baseline 2>/dev/null || true)
+          LATEST_DATA=$(git log -1 --format=%H "$AFTER" -- data/entries.json data/domains 小马丫交接区 知识底座生产 || true)
+          if [ -z "$LATEST_DATA" ]; then
+            echo "无数据变更历史，放行"
             exit 0
           fi
-          CHANGED=$(git diff --name-only "$BEFORE" "$AFTER" || true)
-          if [ -z "$CHANGED" ]; then
-            CHANGED=$(git show --name-only --pretty=format: "$AFTER" || true)
-          fi
-          if ! printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/|小马丫交接区/|知识底座生产/)'; then
-            echo "非采集/数据变更，放行"
-            exit 0
-          fi
-          if printf '%s' "$COMMIT_MSG" | grep -qE '^Merge (pull request|branch)'; then
-            echo "PR merge commit，放行"
+          if [ -n "$BASELINE" ] && git merge-base --is-ancestor "$LATEST_DATA" "$BASELINE"; then
+            echo "最近数据提交在策略基线之前，放行: $LATEST_DATA"
             exit 0
           fi
           ASSOC=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${AFTER}/pulls" || true)
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${LATEST_DATA}/pulls" || true)
           if printf '%s' "$ASSOC" | grep -q '"number"'; then
-            echo "已关联 PR，放行"
+            echo "最近数据提交已关联 PR，放行: $LATEST_DATA"
             exit 0
           fi
-          echo "::error::采集/数据变更禁止直推 main。请开 PR，带 review-approved 标签审核后合并。"
+          echo "::error::main 上存在未经 PR 审核的数据提交 ${LATEST_DATA}，部署已阻断。请将该数据改走 PR（review-approved）后再部署。"
           exit 1
 
       - name: 数据契约校验
