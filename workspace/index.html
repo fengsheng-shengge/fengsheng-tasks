@@ -4129,10 +4129,22 @@
             // 兜底：用 authority 字符串
             return AUTH_RANK[e.authority] || 0;
           }
+          // V2.6: authority 相同时，直接匹配当前岗位模块的词条排在 wildcard(SUPPORT/ASSET) 前面
+          // 例如 COMMERCIAL 专属词条要排在 SUPPORT 经纪法规（通配兜底）前面
+          var ROLE_DIRECT_TAG = pid === 'COMMERCIAL' ? 'COMMERCIAL' :
+                                pid === 'ELDER' || pid === 'TRAVEL' ? 'SPECIAL' :
+                                (ROLE_DOMAIN_MAP[pid] || pid);
+          function roleMatchScore(e){
+            var mods = e.module_tags || [];
+            if(mods.indexOf(ROLE_DIRECT_TAG) >= 0) return 2;
+            if(mods.indexOf('SUPPORT') >= 0 || mods.indexOf('ASSET') >= 0) return 0;
+            return 1;
+          }
           pool.sort(function(a, b){
-            var aAuth = calcAuth(a);
-            var bAuth = calcAuth(b);
+            var aAuth = calcAuth(a), bAuth = calcAuth(b);
             if(bAuth !== aAuth) return bAuth - aAuth;
+            var aRole = roleMatchScore(a), bRole = roleMatchScore(b);
+            if(bRole !== aRole) return bRole - aRole;
             return ((b.severity === "hard") ? 1 : 0) - ((a.severity === "hard") ? 1 : 0);
           });
         } else {
