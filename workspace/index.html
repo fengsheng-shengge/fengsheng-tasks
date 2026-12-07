@@ -221,6 +221,57 @@
     font-weight: 700;
   }
 
+  /* 🆕 消费者侧栏（仅 SPECIAL 域 ELDER/TRAVEL 显示） */
+  .rb-consumer-profile {
+    flex: 0 0 280px;
+    background: rgba(201,169,98,0.08);
+    border: 1px solid rgba(201,169,98,0.35);
+    border-radius: 12px;
+    padding: 10px 14px;
+    position: relative;
+  }
+  .rb-consumer-profile::before {
+    content: "";
+    position: absolute; left: 0; top: 0; bottom: 0;
+    width: 3px; background: var(--gold);
+    border-radius: 12px 0 0 12px;
+  }
+  .rb-consumer-profile .rcp-title {
+    font-size: 11px; letter-spacing: 0.06em;
+    color: rgba(255,255,255,0.85);
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+  .rb-consumer-profile .rcp-body {
+    font-size: 11.5px;
+    line-height: 1.6;
+  }
+  .rb-consumer-profile .rcp-row {
+    margin-bottom: 6px;
+    color: rgba(255,255,255,0.82);
+  }
+  .rb-consumer-profile .rcp-row:last-child { margin-bottom: 0; }
+  .rb-consumer-profile .rcp-label {
+    color: var(--gold); font-weight: 600; margin-right: 4px;
+  }
+  .rb-consumer-profile .rcp-tags {
+    display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;
+  }
+  .rb-consumer-profile .rcp-tag {
+    background: rgba(201,169,98,0.2);
+    color: #f0d89a; padding: 2px 8px; border-radius: 10px;
+    font-size: 10.5px;
+  }
+  .rb-consumer-profile .rcp-list li {
+    padding-left: 12px; position: relative; margin-bottom: 2px;
+  }
+  .rb-consumer-profile .rcp-list li::before {
+    content: "▸"; position: absolute; left: 0; color: var(--gold);
+  }
+  .rb-consumer-profile .rcp-redflag {
+    color: #ff9b6a; font-weight: 500;
+  }
+
   /* ===== 🆕 两列布局：左侧阶段导航 sidebar + 右侧主内容 ===== */
   .layout-wrapper {
     max-width: 1400px;
@@ -1860,6 +1911,11 @@
       </div>
       <div class="rb-desc" id="rb-desc">撮合买卖双方完成房产交易——从客户到访、带看、议价到签约过户的全流程服务者。</div>
     </div>
+    <!-- 🆕 消费者侧栏（仅 SPECIAL 域 ELDER/TRAVEL 显示） -->
+    <div class="rb-consumer-profile" id="rb-consumer-profile" style="display:none;">
+      <div class="rcp-title">👤 我的消费者</div>
+      <div class="rcp-body" id="rcp-body"></div>
+    </div>
     <div class="rb-switch">
       <div class="rb-switch-title">切换其他岗位</div>
       <div id="rb-switch-pills"></div>
@@ -2764,8 +2820,10 @@
       BROKER:   { b1:['b1'],          b2:['b2'],          b3:['b3'],          b4:['b4'],          b5:['b5'],          b6:['b6'] },
       LEASE:    { l1:['l1'],          l2:['l2'],          l3:['l3'],          l4:['l4'],          l5:['l5'],          l6:['l6'] },
       NEW_HOME: { n1:['b1'],          n2:['b2'],          n3:['b3'],          n4:['b3'],          n5:['b4'],          n6:['b5','b6'] },
-      ELDER:    { e1:['e1'],          e2:['e2'],          e3:['e3'],          e4:['e4'],          e5:['e5'],          e6:['e6'] },
-      TRAVEL:   { t1:['t1'],          t2:['t2'],          t3:['t3'],          t4:['t4'],          t5:['t5'],          t6:['t6'] }
+      // SPECIAL · 适老 ELDER：stage_tags 用 e1-e6（SPECIAL 域原生）+ d1-d6（家装域通用适老词条）宽匹配
+      ELDER:    { e1:['e1','d1'],     e2:['e2','d1','d2'], e3:['e3','d2','d3'], e4:['e4','d3','d4'], e5:['e5','d4','d5'], e6:['e6','d6'] },
+      // SPECIAL · 旅居 TRAVEL：stage_tags 用 v1-v6（SPECIAL 域原生）+ d1-d6（家装域）宽匹配
+      TRAVEL:   { t1:['v1','d1'],     t2:['v2','d1','d2'], t3:['v3','d2','d3'], t4:['v4','d3','d4'], t5:['v5','d4','d5'], t6:['v6','d6'] }
     };
 
     // 🆕 新旧 stage key 双向映射（question_map 用旧体系，BROKER_LAYER 用新体系）
@@ -2784,7 +2842,9 @@
       // ELDER 适老
       e1: "prepare", e2: "market", e3: "invite", e4: "negotiate", e5: "transaction", e6: "closing",
       // TRAVEL 旅居
-      t1: "prepare", t2: "market", t3: "invite", t4: "negotiate", t5: "transaction", t6: "closing"
+      t1: "prepare", t2: "market", t3: "invite", t4: "negotiate", t5: "transaction", t6: "closing",
+      // TRAVEL 底层 v1-v6 别名（entries.json 原生 stage_tags）
+      v1: "prepare", v2: "market", v3: "invite", v4: "negotiate", v5: "transaction", v6: "closing"
     };
     // 🆕 给定一个 stage key，返回它在 question_map / entries 里可能出现的所有别名
     function resolveStageAliases(stageKey){
@@ -4539,15 +4599,33 @@
       localStorage.setItem("fs_compact_mode", enable ? "1" : "0");
     };
 
-    // 🆕 岗位元数据（icon + 描述）—— domains JSON 里没有，这里兜底
+    // 🆕 岗位元数据（icon + 描述 + 消费者画像——SPECIAL 域 ELDER/TRAVEL 专属）
     var POSITION_META = {
       BROKER:   { icon: "🏠", name: "买卖经纪人", desc: "撮合买卖双方完成房产交易——从客户到访、带看、议价到签约过户的全流程服务者。" },
       LEASE:    { icon: "🔑", name: "租赁管家",   desc: "住房租赁撮合与租后协办——租客匹配、带看、签约规范、押金维修责任、续租退租全链条。" },
       NEW_HOME: { icon: "🏗️", name: "新房置业",   desc: "新房售楼处全流程服务——客户来访、沙盘样板间讲解、认筹选房、认购签约、交房验收。" },
       PM:       { icon: "🏢", name: "资管经理",   desc: "商业物业资产管理——租金收缴、租户维护、设施运维、资产增值。" },
       DESIGNER: { icon: "🎨", name: "家装设计师", desc: "家居装修设计——需求沟通、方案设计、选材报价、施工协调、软装搭配。" },
-      ELDER:    { icon: "🌿", name: "适老顾问",   desc: "适老化改造与养老服务——老人身体评估、改造方案、政府补贴、施工监理、售后关怀全流程。" },
-      TRAVEL:   { icon: "✈️", name: "旅居顾问",   desc: "银发旅居与养老社区对接——旅居地筛选、社区资质核查、签约交付、跟进化身。" }
+      ELDER:    { icon: "🌿", name: "适老顾问",   desc: "适老化改造与养老服务——老人身体评估、改造方案、政府补贴、施工监理、售后关怀全流程。",
+        consumerProfile: {
+          primaryPersona: "子女（决策者，约 70%）",
+          secondaryPersona: "老人本人（最终使用者）",
+          tags: ["银发","适老改造","失能照护","政府补贴"],
+          topConcerns: ["改造要多少钱？", "装修队能做为啥找你？", "我妈现在能自理要不要改？"],
+          redFlags: ["改完老人说不舒服但没人回访", "只装扶手不做防滑地面 = 白花钱", "家属替老人做决定 = 入住后反悔"],
+          needToAvoid: ["别卖恐惧：「您爸妈这情况迟早要改」会反感", "别贬低同行：「装修队不懂适老化」", "别站在家属那边：要跟老人单独聊需求"]
+        }
+      },
+      TRAVEL:   { icon: "✈️", name: "旅居顾问",   desc: "银发旅居与养老社区对接——旅居地筛选、社区资质核查、签约交付、跟进化身。",
+        consumerProfile: {
+          primaryPersona: "子女（决策者，约 65%）",
+          secondaryPersona: "老人本人（最终体验者）",
+          tags: ["银发旅居","养老社区","候鸟生活","医疗配套"],
+          topConcerns: ["旅居地医疗咋样？", "我爸妈身体能适应吗？", "社区靠谱吗会不会跑路？"],
+          redFlags: ["老人不想搬但家属硬搬 = 入住后想家", "只讲风景不讲医疗 = 老人突发状况危险", "社区合同没写退住条款 = 想搬搬不走"],
+          needToAvoid: ["别卖焦虑：「好楼层再不决定就没了」", "别只跟家属聊：要跟老人单独聊他的偏好", "别贬低同行：「那个社区我知道，资质不全」"]
+        }
+      }
     };
 
     // 🆕 渲染岗位身份 Banner
@@ -4570,6 +4648,27 @@
       document.getElementById("rb-name").textContent = position.position_name;
       document.getElementById("rb-domain-tag").textContent = domain.domain_name || "";
       document.getElementById("rb-desc").textContent = meta.desc;
+
+      // 🆕 消费者侧栏（仅当 POSITION_META 里有 consumerProfile 时显示——ELDER/TRAVEL）
+      var consumerWrap = document.getElementById("rb-consumer-profile");
+      var consumerBody = document.getElementById("rcp-body");
+      if(meta.consumerProfile && consumerWrap && consumerBody){
+        var cp = meta.consumerProfile;
+        var tagsHtml = (cp.tags || []).map(function(t){ return '<span class="rcp-tag">' + t + '</span>'; }).join("");
+        var concernsHtml = (cp.topConcerns || []).map(function(c){ return '<li>' + c + '</li>'; }).join("");
+        var redHtml = (cp.redFlags || []).map(function(r){ return '<li class="rcp-redflag">' + r + '</li>'; }).join("");
+        var avoidHtml = (cp.needToAvoid || []).map(function(a){ return '<li>' + a + '</li>'; }).join("");
+        consumerBody.innerHTML =
+          '<div class="rcp-row"><span class="rcp-label">🎯 决策者</span>' + cp.primaryPersona + '</div>' +
+          '<div class="rcp-row"><span class="rcp-label">👤 使用者</span>' + cp.secondaryPersona + '</div>' +
+          '<div class="rcp-row"><span class="rcp-label">🏷️</span><div class="rcp-tags">' + tagsHtml + '</div></div>' +
+          '<div class="rcp-row"><span class="rcp-label">💭 他们在想</span><ul class="rcp-list">' + concernsHtml + '</ul></div>' +
+          '<div class="rcp-row"><span class="rcp-label">⚠️ 他们最怕</span><ul class="rcp-list">' + redHtml + '</ul></div>' +
+          '<div class="rcp-row"><span class="rcp-label">🚫 我不能</span><ul class="rcp-list">' + avoidHtml + '</ul></div>';
+        consumerWrap.style.display = "block";
+      } else {
+        if(consumerWrap) consumerWrap.style.display = "none";
+      }
 
       // 切换按钮：列出同 domain 下所有岗位，除当前选中
       var pillsWrap = document.getElementById("rb-switch-pills");
