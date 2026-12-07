@@ -114,7 +114,10 @@ if (firstEntry) {
   check('GET /api/entry?id=', false, '首个域分片没有可用条目');
 }
 
-const q = (firstEntry && firstEntry.name ? firstEntry.name.slice(0, 2) : '租房');
+const q =
+  firstEntry && firstEntry.name && firstEntry.name.length >= 2
+    ? firstEntry.name.slice(0, 2)
+    : (firstDomain || '租房').slice(0, 2);
 const search = await call(`/api/search?q=${encodeURIComponent(q)}`);
 check(
   'GET /api/search?q=',

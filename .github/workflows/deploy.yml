@@ -41,6 +41,9 @@ jobs:
             exit 0
           fi
           CHANGED=$(git diff --name-only "$BEFORE" "$AFTER" || true)
+          if [ -z "$CHANGED" ]; then
+            CHANGED=$(git show --name-only --pretty=format: "$AFTER" || true)
+          fi
           if ! printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/|小马丫交接区/|知识底座生产/)'; then
             echo "非采集/数据变更，放行"
             exit 0
