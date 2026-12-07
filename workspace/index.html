@@ -4733,17 +4733,40 @@
       localStorage.setItem("fs_compact_mode", enable ? "1" : "0");
     };
 
-    // 🆕 岗位元数据（icon + 简短描述，无 consumerProfile）
-    // consumerProfile 侧栏已于 V2.6 移除：SPECIAL/COMMERCIAL 域独有，交易/家装 Banner 无此块，逻辑保持一致
+    // 🆕 岗位元数据（icon + name + desc + consumerProfile — SPECIAL 域 ELDER/TRAVEL/COMMERCIAL 专属）
     var POSITION_META = {
       BROKER:   { icon: "🏠", name: "买卖经纪人",   desc: "撮合买卖双方完成房产交易——从到访到签约过户全流程。" },
       LEASE:    { icon: "🔑", name: "租赁管家",     desc: "住房租赁撮合与租后协办——租客匹配、签约、押金维修全链条。" },
       NEW_HOME: { icon: "🏗️", name: "新房置业",     desc: "新房售楼处全流程——来访接待、沙盘讲解、认筹认购、交房验收。" },
       PM:       { icon: "🏢", name: "资管经理",     desc: "商业物业资产管理——租金收缴、租户维护、设施运维、资产增值。" },
       DESIGNER: { icon: "🎨", name: "家装设计师",   desc: "家居装修设计——需求沟通、方案设计、选材报价、施工协调。" },
-      ELDER:    { icon: "🌿", name: "适老顾问",     desc: "适老化改造与养老服务——老人评估、方案设计到施工监理全流程。" },
-      TRAVEL:   { icon: "✈️", name: "旅居顾问",     desc: "银发旅居对接——旅居地筛选、社区核查、签约交付、跟进化身。" },
-      COMMERCIAL:{ icon: "🏢", name: "商业地产顾问", desc: "商业地产交易与运营——写字楼/商铺/商办公寓选址、交易、租赁、资产处置全流程。" }
+      ELDER:    { icon: "🌿", name: "适老顾问",     desc: "适老化改造与养老服务——老人评估、方案设计到施工监理全流程。",
+        consumerProfile: {
+          primaryPersona: "子女（决策者，约 70%）", secondaryPersona: "老人本人（最终使用者）",
+          tags: ["银发","适老改造","失能照护","政府补贴"],
+          topConcerns: ["改造要多少钱？", "装修队能做为啥找你？", "我妈现在能自理要不要改？"],
+          redFlags: ["改完老人说不舒服但没人回访", "只装扶手不做防滑地面 = 白花钱", "家属替老人做决定 = 入住后反悔"],
+          needToAvoid: ["别卖恐惧：「您爸妈这情况迟早要改」会反感", "别贬低同行：「装修队不懂适老化」", "别站在家属那边：要跟老人单独聊需求"]
+        }
+      },
+      TRAVEL:   { icon: "✈️", name: "旅居顾问",     desc: "银发旅居对接——旅居地筛选、社区核查、签约交付、跟进化身。",
+        consumerProfile: {
+          primaryPersona: "子女（决策者，约 65%）", secondaryPersona: "老人本人（最终体验者）",
+          tags: ["银发旅居","养老社区","候鸟生活","医疗配套"],
+          topConcerns: ["旅居地医疗咋样？", "我爸妈身体能适应吗？", "社区靠谱吗会不会跑路？"],
+          redFlags: ["老人不想搬但家属硬搬 = 入住后想家", "只讲风景不讲医疗 = 老人突发状况危险", "社区合同没写退住条款 = 想搬搬不走"],
+          needToAvoid: ["别卖焦虑：「好楼层再不决定就没了」", "别只跟家属聊：要跟老人单独聊他的偏好", "别贬低同行：「那个社区我知道，资质不全」"]
+        }
+      },
+      COMMERCIAL:{ icon: "🏢", name: "商业地产顾问", desc: "商业地产交易与运营——写字楼/商铺/商办公寓选址、交易、租赁、资产处置全流程。",
+        consumerProfile: {
+          primaryPersona: "企业行政/业主方（决策者）", secondaryPersona: "投资客/自住户",
+          tags: ["写字楼","商铺","商办公寓","SOHO"],
+          topConcerns: ["商办能改成住宅吗？", "商业地产交易税费是多少？", "商住两用 LOFT 买来住划算吗？"],
+          redFlags: ["隐瞒产权性质把商办当住宅卖 = 欺诈", "帮客户做阴阳合同避税 = 刑事风险", "不报净投资回报只报毛回报 = 误导"],
+          needToAvoid: ["不能承诺商改住：大多数城市已禁，流程 1-2 年", "不能贬低同行：「那中介不懂商业地产」", "不能只做一锤子买卖：后续消防年检/租金递增要跟进"]
+        }
+      }
     };
 
     // 🆕 渲染岗位身份 Banner
@@ -4767,7 +4790,26 @@
       document.getElementById("rb-domain-tag").textContent = domain.domain_name || "";
       document.getElementById("rb-desc").textContent = meta.desc;
 
-      // consumerProfile 侧栏已移除（V2.6）— SPECIAL 独有，交易/家装 Banner 无此块，逻辑保持一致
+      // 🆕 消费者侧栏（仅当 POSITION_META 有 consumerProfile 时显示——ELDER/TRAVEL/COMMERCIAL）
+      var consumerWrap = document.getElementById("rb-consumer-profile");
+      var consumerBody = document.getElementById("rcp-body");
+      if(meta.consumerProfile && consumerWrap && consumerBody){
+        var cp = meta.consumerProfile;
+        var tagsHtml = (cp.tags || []).map(function(t){ return '<span class="rcp-tag">' + t + '</span>'; }).join("");
+        var concernsHtml = (cp.topConcerns || []).map(function(c){ return '<li>' + c + '</li>'; }).join("");
+        var redHtml = (cp.redFlags || []).map(function(r){ return '<li class="rcp-redflag">' + r + '</li>'; }).join("");
+        var avoidHtml = (cp.needToAvoid || []).map(function(a){ return '<li>' + a + '</li>'; }).join("");
+        consumerBody.innerHTML =
+          '<div class="rcp-row"><span class="rcp-label">🎯 决策者</span>' + cp.primaryPersona + '</div>' +
+          '<div class="rcp-row"><span class="rcp-label">👤 使用者</span>' + cp.secondaryPersona + '</div>' +
+          '<div class="rcp-row"><span class="rcp-label">🏷️</span><div class="rcp-tags">' + tagsHtml + '</div></div>' +
+          '<div class="rcp-row"><span class="rcp-label">💭 他们在想</span><ul class="rcp-list">' + concernsHtml + '</ul></div>' +
+          '<div class="rcp-row"><span class="rcp-label">⚠️ 他们最怕</span><ul class="rcp-list">' + redHtml + '</ul></div>' +
+          '<div class="rcp-row"><span class="rcp-label">🚫 我不能</span><ul class="rcp-list">' + avoidHtml + '</ul></div>';
+        consumerWrap.style.display = "block";
+      } else {
+        if(consumerWrap) consumerWrap.style.display = "none";
+      }
 
       // 切换按钮：列出同 domain 下所有岗位，除当前选中
       var pillsWrap = document.getElementById("rb-switch-pills");
