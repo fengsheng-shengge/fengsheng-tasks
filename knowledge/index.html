@@ -2200,6 +2200,18 @@ async function openEntry(entryId){
 
   // 优先从 allEntriesMap 查（域浏览器/搜索已缓存），再 entryDatabase，最后回源 /api/entry
   let data = allEntriesMap[entryId] || entryDatabase[entryId];
+  
+  // V2.7: 证据链 fallback 需要 legalRef/caseRef/source_url
+  // search/v2 返回精简词条不含这些字段 → 检测到缺就强制回源 /api/entry 拉完整
+  const EVIDENCE_FIELDS = ['legalRef','caseRef','dataRef','source_url','source_note'];
+  const hasEvidenceInCache = data && EVIDENCE_FIELDS.some(k => data[k] !== undefined && data[k] !== null && data[k] !== '');
+  
+  if(data && !hasEvidenceInCache){
+    // 缓存里的是精简词条 → 强制回源
+    console.warn('[openEntry] 缓存词条缺证据字段，强制回源 /api/entry:', entryId);
+    data = null;
+  }
+  
   if(!data){
     try{
       const resp = await fetch('/api/entry?id='+encodeURIComponent(entryId));
