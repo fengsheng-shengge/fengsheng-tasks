@@ -2,12 +2,53 @@ name: 内容入库 PR 审核闸门
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR 编号（自动开 PR 后由发布流程传入）'
+        required: true
+        type: string
 
 permissions:
   contents: read
   pull-requests: read
 
 jobs:
+  meta:
+    name: PR 元数据
+    runs-on: ubuntu-latest
+    outputs:
+      labels: ${{ steps.pr.outputs.labels }}
+      base: ${{ steps.pr.outputs.base }}
+    steps:
+      - name: 读取 PR 标签与目标分支
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          repo = os.environ["GITHUB_REPOSITORY"]
+          number = os.environ["PR_NUMBER"]
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/pulls/{number}",
+              headers={
+                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "content-intake",
+              },
+          )
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              pr = json.loads(resp.read().decode())
+          labels = [x["name"] for x in pr.get("labels", [])]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("labels=" + json.dumps(labels, ensure_ascii=False) + "\n")
+              f.write("base=" + pr["base"]["ref"] + "\n")
+          print("labels=", labels, "base=", pr["base"]["ref"])
+          PY
+
   contract:
     name: 数据契约 + 接口冒烟（部署前闸门）
     runs-on: ubuntu-latest
@@ -28,7 +69,7 @@ jobs:
 
   review-gate:
     name: 审核状态闸门
-    needs: contract
+    needs: [contract, meta]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -38,8 +79,8 @@ jobs:
 
       - name: 主库/分片/发布库变更必须带 review-approved
         env:
-          LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
-          BASE: ${{ github.base_ref }}
+          LABELS: ${{ needs.meta.outputs.labels }}
+          BASE: ${{ needs.meta.outputs.base }}
         run: |
           git fetch origin "$BASE" --depth=1
           CHANGED=$(git -c core.quotepath=false diff --name-only "origin/$BASE...HEAD")
@@ -57,5 +98,5 @@ jobs:
 
       - name: 待审批次不得与主库同 PR 合并
         env:
-          BASE: ${{ github.base_ref }}
+          BASE: ${{ needs.meta.outputs.base }}
         run: python3 scripts/check_intake_status.py --base "origin/$BASE"
