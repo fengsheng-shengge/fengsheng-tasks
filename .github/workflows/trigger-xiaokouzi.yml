@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,14 +30,24 @@ jobs:
           export PATH="$PATH:$(npm root -g 2>/dev/null)/../bin"
           python3 scripts/trigger_xiaokouzi.py 2>&1
 
-      - name: 提交部署日志
+      - name: 提交部署日志并通过 PR 推送
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_PAT || secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "小扣子"
           git config user.email "xiaokouzi@fengsheng.tech"
           git add ralph_memory/ scripts/
           if git diff --cached --quiet; then
             echo "无变更，无需提交"
+            exit 0
+          fi
+          TITLE="自动部署: $(TZ=Asia/Shanghai date +%Y-%m-%d)"
+          BRANCH="automation/deploy-scan-${GITHUB_RUN_ID}"
+          git commit -m "$TITLE"
+          git push origin "HEAD:${BRANCH}"
+          if [ "$(gh pr list --head "$BRANCH" --json number --jq 'length')" = "0" ]; then
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" \
+              --body "自动生成：部署扫描日志。由 trigger-xiaokouzi workflow 创建，请审核后合并。"
           else
-            git commit -m "自动部署: $(TZ=Asia/Shanghai date +%Y-%m-%d)"
-            git push 2>&1 || echo "推送失败（可能是无权限或无需推送）"
+            echo "PR 已存在，跳过创建"
           fi
