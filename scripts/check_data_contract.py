@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """数据契约校验：manifest / entries / 域分片 / Worker 读取逻辑必须一致。部署前 gate。"""
+import hashlib
 import json
 import pathlib
 import re
@@ -11,7 +12,19 @@ MANIFEST = ROOT / "data/domains/_manifest.json"
 ENTRIES = ROOT / "data/entries.json"
 WORKER = ROOT / "_worker.js"
 
+MISSING = object()
 errors = []
+
+
+def canon(value):
+    """稳定序列化，用于字段级内容比对；缺失字段用独立标记表示。"""
+    if value is MISSING:
+        return "<missing>"
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def digest(entry):
+    return hashlib.sha256(canon(entry).encode("utf-8")).hexdigest()
 
 
 def fail(msg):
@@ -70,6 +83,8 @@ def main():
 
     shard_total = 0
     shard_ids = set()
+    shard_by_id = {}
+    shard_source = {}
     for name in names:
         filename = files.get(name) or f"{name}.json"
         path = ROOT / "data/domains" / filename
@@ -94,6 +109,10 @@ def main():
             fail(f"域分片存在空 id: {filename}")
         if len(ids) != len(set(ids)):
             fail(f"域分片存在重复 id: {filename}")
+        for e in data:
+            if isinstance(e, dict) and e.get("id"):
+                shard_by_id[e["id"]] = e
+                shard_source[e["id"]] = filename
         shard_ids.update(i for i in ids if i)
 
     if shard_total != total:
@@ -107,6 +126,35 @@ def main():
             "entries 与域分片 id 集不一致: "
             f"仅 entries {len(entry_ids - shard_ids)} 条，仅分片 {len(shard_ids - entry_ids)} 条"
         )
+
+    main_by_id = {e["id"]: e for e in entries if isinstance(e, dict) and e.get("id")}
+    mismatches = []
+    for eid in sorted(main_by_id.keys() & shard_by_id.keys()):
+        a, b = main_by_id[eid], shard_by_id[eid]
+        if digest(a) == digest(b):
+            continue
+        fields = [
+            key
+            for key in sorted(set(a) | set(b))
+            if canon(a.get(key, MISSING)) != canon(b.get(key, MISSING))
+        ]
+        mismatches.append((eid, shard_source.get(eid, "?"), fields, a, b))
+
+    if mismatches:
+        fail(f"entries 与域分片字段内容不一致: {len(mismatches)} 条")
+        for eid, filename, fields, a, b in mismatches[:20]:
+            detail = []
+            for key in fields[:3]:
+                detail.append(
+                    f"{key} 主库={canon(a.get(key, MISSING))[:80]} "
+                    f"分片={canon(b.get(key, MISSING))[:80]}"
+                )
+            fail(
+                f"  id={eid} 分片={filename} "
+                f"字段={','.join(fields) or '(序列化差异)'} | " + " | ".join(detail)
+            )
+        if len(mismatches) > 20:
+            fail(f"  ... 另有 {len(mismatches) - 20} 条未显示")
 
     src = WORKER.read_text(encoding="utf-8")
     helper = re.search(r"function manifestDomainNames\(manifest\) \{.*?\n\}\n", src, re.S)
