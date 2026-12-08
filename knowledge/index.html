@@ -2743,17 +2743,17 @@ async function doSearch(query, opts){
     if(results.length===1){
       const e=results[0];
       // 单结果也先回源 /api/entry 拿完整字段（ola/detail 都要）
-      let fullData = allEntriesMap[e.id];
-      if(!fullData){
-        try{
-          const apiResp = await fetch('/api/entry?id='+encodeURIComponent(e.id));
-          if(apiResp.ok){
-            const apiData = await apiResp.json();
-            if(apiData && !apiData.error){ fullData = apiData; allEntriesMap[e.id] = apiData; }
-          }
-        }catch(_){}
-      }
-      const full = fullData || e;
+      // 单结果也强制回源 /api/entry，确保 _raw 是完整词条而不是 search/v2 精简结果
+      let fullData = null;
+      try{
+        const apiResp = await fetch('/api/entry?id='+encodeURIComponent(e.id));
+        if(apiResp.ok){
+          const apiData = await apiResp.json();
+          if(apiData && !apiData.error){ fullData = apiData; allEntriesMap[e.id] = apiData; }
+        }
+      }catch(_){}
+      if(!fullData) fullData = allEntriesMap[e.id] || e;
+      const full = fullData;
       const def = full.ola || full.oneLineAnswer || full.detail || full.def || '';
       showEntryDetail({
         icon: getEntryTypeIcon(e.entryType) || '📄',
