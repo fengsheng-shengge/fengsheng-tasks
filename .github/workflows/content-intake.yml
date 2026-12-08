@@ -2,16 +2,6 @@ name: 内容入库 PR 审核闸门
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'data/entries.json'
-      - 'data/domains/**'
-      - '知识底座生产/**'
-      - '小马丫交接区/**'
-      - '_worker.js'
-      - 'scripts/check_data_contract.py'
-      - 'scripts/check_intake_status.py'
-      - 'scripts/smoke_test_worker.mjs'
-      - '.github/workflows/content-intake.yml'
 
 permissions:
   contents: read
@@ -19,7 +9,7 @@ permissions:
 
 jobs:
   contract:
-    name: 契约校验 + Worker 冒烟
+    name: 数据契约 + 接口冒烟（部署前闸门）
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
