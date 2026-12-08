@@ -2697,18 +2697,39 @@ function showEntry(data){
 }
 
 /* ===== 搜索结果列表（v2 加权搜索） ===== */
-async function doSearch(query){
+function entryMatchesLayer(e, layer){
+  if(!layer) return true;
+  if(layer==='hard') return (e.severity||'').toLowerCase()==='hard';
+  const lvl = kbGetLayer(e.authority, e.source_raw||'');
+  return ('l'+lvl)===layer;
+}
+
+async function doSearch(query, opts){
+  opts = opts || {};
+  const domain = (opts.domain||'').trim();
+  const layer = (opts.layer||'').trim();
   const input=document.getElementById('searchInput');
   input.value=query;
   const q=query.trim();
   if(!q) return;
 
   try{
-    const resp=await fetch('/api/search/v2?q='+encodeURIComponent(q)+'&pageSize=50');
+    const params = new URLSearchParams({q:q, pageSize:'50'});
+    // search/v2 原生支持 domain 过滤；layer=hard 可映射为 severity=hard
+    if(domain) params.set('domain', domain);
+    if(layer==='hard') params.set('severity', 'hard');
+    const resp=await fetch('/api/search/v2?'+params.toString());
     if(!resp.ok){ toast('搜索服务暂时不可用，请稍后再试'); return; }
     const data=await resp.json();
-    const results=data.results||[];
-    const total = data.total || results.length;
+    let results=data.results||[];
+    let total = data.total || results.length;
+
+    // L1-L5 是 authority 层级，search/v2 的 layer 参数是 tags.layer，语义不同，
+    // 因此在前端按 kbGetLayer 过滤；hard 已由接口按 severity 过滤。
+    if(layer && layer!=='hard'){
+      results = results.filter(e=>entryMatchesLayer(e, layer));
+      total = results.length;
+    }
 
     // Accumulate into global map for openEntry lookup
     results.forEach(e=>{ allEntriesMap[e.id]=e; });
@@ -3110,7 +3131,7 @@ async function loadEvidenceStats(){
 
 /* ===== Init ===== */
 renderDomains();
-loadEntriesData();  // 动态从 /api/knowledge-stats 加载 (按需加载模式)
+loadEntriesData().then(applyDeepLink).catch(()=>applyDeepLink());  // 动态从 /api/knowledge-stats 加载 (按需加载模式)
 renderRoles();
 renderQualityCards();
 loadCityArch();     // 北京样板城市知识架构
@@ -3122,18 +3143,59 @@ loadCityArch();     // 北京样板城市知识架构
   kbApplyFilter('all'); // 确保 filter chip 默认态："全部" active
 loadEvidenceStats(); // 证据统计接口驱动（authority 分布/治理指标）
 
-// 🆕 URL 参数 ?q= 触发自动搜索（支持从 ai-advisor / scene 等跨页跳转查证）
-(function(){
-  const q = new URLSearchParams(location.search).get('q');
-  if(q && q.trim()){
+// 🆕 URL 深链：?q= 搜索、?domain= 定位板块/域、?layer= 过滤层级
+function applyDeepLink(){
+  const params = new URLSearchParams(location.search);
+  const q = (params.get('q')||'').trim();
+  const domain = (params.get('domain')||'').trim();
+  const rawLayer = (params.get('layer')||'').trim();
+  const layer = ['l1','l2','l3','l4','l5','hard'].includes(rawLayer) ? rawLayer : '';
+
+  if(q){
     const input = document.getElementById('searchInput');
-    if(input){
-      input.value = q.trim();
-      // 等 loadEntriesData 完成后再搜（debounce 1 帧）
-      setTimeout(() => doSearch(q.trim()), 200);
-    }
+    if(input) input.value = q;
+    doSearch(q, {domain:domain, layer:layer});
+    if(layer) kbApplyFilter(layer); // 同步字典区筛选态，不额外滚动
+    return;
   }
-})();
+
+  if(domain && locateDomain(domain)){
+    if(layer) kbApplyFilter(layer);
+    return;
+  }
+
+  if(layer) kbJumpLayer(layer);
+}
+
+function locateDomain(domainCode){
+  const d = businessDomains.find(x=>x.code===domainCode)
+        || businessDomains.find(x=>x.title===domainCode);
+  if(!d) return false;
+
+  const card = Array.from(document.querySelectorAll('.di-domain'))
+    .find(el=>el.dataset.entry==='DOMAIN-'+d.code);
+  if(card){
+    const block = card.closest('.kb-block');
+    const body = block && block.querySelector('.kb-block-body');
+    if(body && body.style.display==='none'){
+      const head = block.querySelector('.kb-block-head');
+      if(head) toggleBlock(head);
+    }
+    card.scrollIntoView({behavior:'smooth', block:'center'});
+    const prevOutline = card.style.outline;
+    const prevOffset = card.style.outlineOffset;
+    card.style.outline = '3px solid #c9a962';
+    card.style.outlineOffset = '3px';
+    setTimeout(()=>{
+      card.style.outline = prevOutline;
+      card.style.outlineOffset = prevOffset;
+    }, 2600);
+  }
+
+  // 域 CTA 的语义是“看该域全词条”，直接打开域浏览器
+  showDomainModal(d);
+  return true;
+}
 </script>
   <!-- EvidenceLink 证据链组件（蓝图 C1）-->
   <script src="/lib/evidence/data-adapter.js" defer></script>
