@@ -3113,7 +3113,7 @@ async function handleEntryDetail(request, env, ctx) {
       .map(e => ({
         id: e.id,
         name: e.name,
-        oneLineAnswer: e.oneLineAnswer || '',
+        oneLineAnswer: e.ola || e.oneLineAnswer || '',
         severity: e.severity || '',
         entryType: e.entryType || '',
       }));
@@ -3131,6 +3131,7 @@ async function handleEntryDetail(request, env, ctx) {
 
   const respData = {
     ...entry,
+    oneLineAnswer: entry.ola || entry.oneLineAnswer || '',
     layerPath,
     relatedEntriesResolved: related,
   };
@@ -3184,7 +3185,7 @@ async function handleSearchSuggest(request, env, ctx) {
         suggestions.push({
           id: e.id,
           name: e.name,
-          oneLineAnswer: e.oneLineAnswer || '',
+          oneLineAnswer: e.ola || e.oneLineAnswer || '',
           domain: e.domain || '',
           subScene: e.subScene || '',
           severity: e.severity || '',
@@ -3259,7 +3260,7 @@ async function handleSceneDetail(request, env, ctx) {
       label: layerLabels[layer],
       count: items.length,
       entries: items.slice(0, 50).map(e => ({
-        id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
+        id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
         entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
         consumerQ: e.consumerQ || '',
         // 🆕 蓝图 C1 深化：EvidenceLink 需要的证据链原始字段（与 search v2 对齐）
@@ -3356,7 +3357,7 @@ async function handleSceneEntries(request, env, ctx) {
   const totalPages = Math.ceil(total / pageSize);
   const offset = (page - 1) * pageSize;
   const paged = filtered.slice(offset, offset + pageSize).map(e => ({
-    id: e.id, name: e.name, alias: e.alias || [], oneLineAnswer: e.oneLineAnswer || '',
+    id: e.id, name: e.name, alias: e.alias || [], oneLineAnswer: e.ola || e.oneLineAnswer || '',
     entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
     consumerQ: e.consumerQ || '', subScene: e.subScene || '',
     layer: (e.tags || {}).layer || '', tags: e.tags || {},
@@ -3453,7 +3454,7 @@ async function handleSearchV2(request, env, ctx) {
 
     if (score > 0) {
       results.push({
-        id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
+        id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
         entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
         consumerQ: e.consumerQ || '', subScene: e.subScene || '',
         // 🆕 V2.2: 补 domain 字段 — 前端域筛选/UI 展示需要
@@ -3785,7 +3786,7 @@ async function handleDictionary(request, env, ctx) {
   }, { clientTypes: new Set(), stages: new Set(), layers: new Set(), domains: new Set(), entryTypes: new Set(), severities: new Set(), priorities: new Set() });
 
   const slimEntries = pageEntries.map(e => ({
-    id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
+    id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
     entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
     subScene: e.subScene || '', layer: (e.tags || {}).layer || '',
     consumerQ: e.consumerQ || '',
@@ -3891,7 +3892,7 @@ async function handleDailyV2(request, env, ctx) {
     return {
       id: e.id,
       name: e.name,
-      oneLineAnswer: e.oneLineAnswer || '',
+      oneLineAnswer: e.ola || e.oneLineAnswer || '',
       entryType: e.entryType || '',
       severity: e.severity || '',
       priority: e.priority || '',
@@ -4156,7 +4157,7 @@ async function handleMiniSceneEntries(request, env, ctx) {
     const entryLayer = (e.tags || {}).layer || '';
     const isQi = entryLayer === 'qi' || (Array.isArray(entryLayer) && entryLayer.includes('qi'));
     return {
-      id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
+      id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
       entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
       layer: entryLayer, subScene: e.subScene || '', consumerQ: e.consumerQ || '',
       // shareCardUrl for qi-layer entries (mini program path)
@@ -4216,7 +4217,7 @@ async function handleMiniEntryDetail(request, env, ctx) {
   if (entry.relatedEntries && entry.relatedEntries.length > 0) {
     const idSet = new Set(entry.relatedEntries);
     related = allEntries.filter(e => idSet.has(e.id)).map(e => ({
-      id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
+      id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
       entryType: e.entryType || '', severity: e.severity || '', layer: (e.tags || {}).layer || '',
     }));
   }

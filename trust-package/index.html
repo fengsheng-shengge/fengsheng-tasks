@@ -366,7 +366,7 @@ async function searchKB() {
       const sResp = await fetch('/api/search/v2?q=' + encodeURIComponent(q));
       if (sResp.ok) {
         const sData = await sResp.json();
-        const items = sData.entries || [];
+        const items = sData.results || sData.entries || [];
         if (items.length) {
           resultEl.innerHTML = items.slice(0, 3).map(e =>
             `<div style="font-size:12px;padding:6px 0">• ${e.name} <span style="color:#999">(${e.domain})</span></div>`
