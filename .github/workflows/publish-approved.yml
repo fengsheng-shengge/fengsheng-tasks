@@ -56,7 +56,7 @@ jobs:
           fi
 
       - name: 拉取来源分支
-        run: git fetch origin "${{ steps.src.outputs.ref }}"
+        run: git fetch origin "${{ steps.src.outputs.ref }}:refs/remotes/origin/${{ steps.src.outputs.ref }}"
 
       - name: 汇总并写回（默认 dry-run，未审核不会发布）
         id: build
@@ -65,7 +65,7 @@ jobs:
           APPLY: ${{ (github.event_name != 'workflow_dispatch' || inputs.dry_run == false) && '--apply' || '' }}
         run: |
           python3 scripts/publish_pr.py \
-            --source-ref "${{ steps.src.outputs.ref }}" \
+            --source-ref "origin/${{ steps.src.outputs.ref }}" \
             --batch "$BATCH" \
             --body-out pr_body.md \
             $APPLY
