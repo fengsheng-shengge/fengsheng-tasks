@@ -2700,7 +2700,9 @@ function showEntry(data){
 function entryMatchesLayer(e, layer){
   if(!layer) return true;
   if(layer==='hard') return (e.severity||'').toLowerCase()==='hard';
-  const lvl = kbGetLayer(e.authority, e.source_raw||'');
+  // search/v2 精简结果没有 source_raw，用 legalRef/source 作为 official 的 L1/L2/L3 判定依据
+  const raw = e.source_raw || e.legalRef || e.source || '';
+  const lvl = kbGetLayer(e.authority, raw);
   return ('l'+lvl)===layer;
 }
 
