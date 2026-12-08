@@ -1,0 +1,110 @@
+name: 发布已审核数据
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: '从哪个分支读取交接区批次（默认 main）'
+        required: false
+        default: 'main'
+        type: string
+      batch:
+        description: '只处理路径包含该字符串的批次（留空=全部）'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: '只汇总，不创建 PR'
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    - cron: '23 */6 * * *'
+  push:
+    branches:
+      - 'collector/**'
+    paths:
+      - '小马丫交接区/**'
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: publish-approved
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: 汇总已审核数据并开 PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: 解析来源分支
+        id: src
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "ref=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=${{ inputs.source_ref || 'main' }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 拉取来源分支
+        run: git fetch origin "${{ steps.src.outputs.ref }}"
+
+      - name: 汇总并写回（默认 dry-run，未审核不会发布）
+        id: build
+        env:
+          BATCH: ${{ inputs.batch }}
+          APPLY: ${{ (github.event_name != 'workflow_dispatch' || inputs.dry_run == false) && '--apply' || '' }}
+        run: |
+          python3 scripts/publish_pr.py \
+            --source-ref "${{ steps.src.outputs.ref }}" \
+            --batch "$BATCH" \
+            --body-out pr_body.md \
+            $APPLY
+
+      - name: 检查 GITHUB_TOKEN 是否有创建 PR 的权限
+        if: steps.build.outputs.changed == 'true' && (github.event_name != 'workflow_dispatch' || inputs.dry_run == false)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ALLOWED=$(gh api "repos/${GITHUB_REPOSITORY}/actions/permissions/workflow" --jq .can_approve_pull_request_reviews)
+          if [ "$ALLOWED" != "true" ]; then
+            echo "::error::仓库未开启 'Allow GitHub Actions to create and approve pull requests'，GITHUB_TOKEN 无法创建 PR。请管理员在 Settings → Actions → General 开启后重试。"
+            exit 1
+          fi
+
+      - name: 提交分支并创建 PR
+        if: steps.build.outputs.changed == 'true' && (github.event_name != 'workflow_dispatch' || inputs.dry_run == false)
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE: ${{ steps.build.outputs.title }}
+        run: |
+          BRANCH="publish/approved-$(date -u +%Y%m%d-%H%M%S)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/entries.json data/domains 小马丫交接区
+          git commit -m "$TITLE"
+          git push origin "$BRANCH"
+          PR_URL=$(gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file pr_body.md)
+          PR_NUMBER=$(gh pr view "$PR_URL" --json number -q .number)
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "url=$PR_URL" >> "$GITHUB_OUTPUT"
+          echo "number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "### 已创建发布 PR" >> "$GITHUB_STEP_SUMMARY"
+          echo "- $PR_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 分支：\`$BRANCH\`" >> "$GITHUB_STEP_SUMMARY"
+          # GITHUB_TOKEN 创建的 PR 不会触发 pull_request workflow，这里显式补跑检查
+          gh workflow run content-intake.yml --ref "$BRANCH" -f pr_number="$PR_NUMBER"
+
+      - name: 无变更
+        if: steps.build.outputs.changed != 'true'
+        run: echo "没有新的已审核数据，未创建 PR"
