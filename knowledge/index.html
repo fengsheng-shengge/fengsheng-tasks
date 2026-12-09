@@ -731,7 +731,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
     <a class="stat" href="#pillars"><div class="stat-num">9</div><div class="stat-label">服务行业</div></a>
     <a class="stat" href="/knowledge/"><div class="stat-num" id="dictDomainStatNum">37</div><div class="stat-label">业务域</div></a>
     <a class="stat" href="/knowledge/#trust"><div class="stat-num">100%</div><div class="stat-label">近期核验</div></a>
-    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">40,491</div><div class="stat-label">自测题·<span id="quizStatModules">16</span>个题库</div></a>
+    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">215</div><div class="stat-label">自测题·<span id="quizStatModules">2</span>个题库</div></a>
   </div>
 
   <!-- 题库速览（动态渲染自 truth.json） -->
@@ -853,7 +853,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
     <div class="kb-how-grid">
       <div class="kb-how-card"><div class="kb-how-emoji">💼</div><div class="kb-how-title">服务者</div><div class="kb-how-desc">遇到卡点 → 搜索关键词 → 看正反话术 + 红线禁忌</div><a href="/knowledge/?q=" class="kb-how-link">开始查 →</a></div>
       <div class="kb-how-card"><div class="kb-how-emoji">🚨</div><div class="kb-how-title">消费者</div><div class="kb-how-desc">想避坑 → 看 severity=hard 的红线词条 → 提前做功课</div><a href="/knowledge/?q=避坑" class="kb-how-link">避坑指南 →</a></div>
-      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → <span id="quizHowNum">40,491</span> 题自测 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
+      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → <span id="quizHowNum">215</span> 题自测 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
       <div class="kb-how-card"><div class="kb-how-emoji">🔌</div><div class="kb-how-title">开发者</div><div class="kb-how-desc">API 直接调用 → /api/entries + /api/search/v2</div><a href="#api-open" class="kb-how-link">开放能力 →</a></div>
     </div>
   </div>
@@ -3422,7 +3422,7 @@ function locateDomain(domainCode){
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">40,491</span> 道题库
+ *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
@@ -3544,10 +3544,10 @@ function locateDomain(domainCode){
       'kbStructuralBreadth':  'summary.entries_total',
       'guideEntryCount':      'summary.entries_total',
       'guideDomainCount':     'summary.domains_count',
-      'academyQuizCount':     'summary.quiz_total_questions',
-      'academyQuizCount2':    'summary.quiz_total_questions',
-      'academyQuizBig':       'summary.quiz_total_questions',
-      'academyQuizTotal':     'summary.quiz_total_questions',
+      'academyQuizCount':     'summary.exam_transaction_max_questions',
+      'academyQuizCount2':    'summary.exam_transaction_max_questions',
+      'academyQuizBig':       'summary.exam_transaction_max_questions',
+      'academyQuizTotal':     'summary.exam_transaction_max_questions',
       'qeTotal':              'summary.quiz_total_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
@@ -3572,7 +3572,18 @@ function locateDomain(domainCode){
         ];
         if (INTEGER_IDS.indexOf(id) !== -1) {
           var fmt = el.getAttribute('data-truth-format') || 'int';
-          el.textContent = formatValue(val, fmt);
+          var formatted = formatValue(val, fmt);
+          // 保留 <small>道</small> 这类单位节点：只替换首个文本节点，
+          // 避免 textContent 把单位一起抹掉。
+          var unitNode = el.querySelector('small');
+          if (unitNode && unitNode.previousSibling &&
+              unitNode.previousSibling.nodeType === 3) {
+            unitNode.previousSibling.nodeValue = formatted;
+          } else if (unitNode) {
+            el.insertBefore(document.createTextNode(formatted), unitNode);
+          } else {
+            el.textContent = formatted;
+          }
           legacyCount++;
         }
         // kbTrustSub / kbStructuralBreadth 这类拼接文案留给页面内联脚本处理
