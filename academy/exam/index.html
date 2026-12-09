@@ -1398,7 +1398,7 @@ renderGrid();
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">40,491</span> 道题库
+ *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
@@ -1520,10 +1520,10 @@ renderGrid();
       'kbStructuralBreadth':  'summary.entries_total',
       'guideEntryCount':      'summary.entries_total',
       'guideDomainCount':     'summary.domains_count',
-      'academyQuizCount':     'summary.quiz_total_questions',
-      'academyQuizCount2':    'summary.quiz_total_questions',
-      'academyQuizBig':       'summary.quiz_total_questions',
-      'academyQuizTotal':     'summary.quiz_total_questions',
+      'academyQuizCount':     'summary.exam_transaction_max_questions',
+      'academyQuizCount2':    'summary.exam_transaction_max_questions',
+      'academyQuizBig':       'summary.exam_transaction_max_questions',
+      'academyQuizTotal':     'summary.exam_transaction_max_questions',
       'qeTotal':              'summary.quiz_total_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
@@ -1548,7 +1548,18 @@ renderGrid();
         ];
         if (INTEGER_IDS.indexOf(id) !== -1) {
           var fmt = el.getAttribute('data-truth-format') || 'int';
-          el.textContent = formatValue(val, fmt);
+          var formatted = formatValue(val, fmt);
+          // 保留 <small>道</small> 这类单位节点：只替换首个文本节点，
+          // 避免 textContent 把单位一起抹掉。
+          var unitNode = el.querySelector('small');
+          if (unitNode && unitNode.previousSibling &&
+              unitNode.previousSibling.nodeType === 3) {
+            unitNode.previousSibling.nodeValue = formatted;
+          } else if (unitNode) {
+            el.insertBefore(document.createTextNode(formatted), unitNode);
+          } else {
+            el.textContent = formatted;
+          }
           legacyCount++;
         }
         // kbTrustSub / kbStructuralBreadth 这类拼接文案留给页面内联脚本处理

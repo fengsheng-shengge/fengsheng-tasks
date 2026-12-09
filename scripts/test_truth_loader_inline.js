@@ -366,11 +366,22 @@ for (const rel of PAGES) {
       assert(resolved > 0, `${declaredTruth} 个 data-truth 元素无一被校正`);
     }
     if (legacyEl) {
-      // legacy 白名单 id 会被写成千分位数字；至少应等于 entries 或 quiz 总数之一
+      // 不同 id 对应不同口径：词条 / 自测题 / 学院考试题，不能混为一个总数。
+      const examIds = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+        'academyQuizTotal'];
+      const expected = examIds.includes(legacyEl.id)
+        ? Number(truth.summary.exam_transaction_max_questions).toLocaleString('en-US')
+        : (legacyEl.id === 'quizStatNum' || legacyEl.id === 'quizHowNum'
+          ? Number(truth.summary.quiz_total_questions).toLocaleString('en-US')
+          : expectedEntries);
       const txt = legacyEl.textContent.trim();
-      const acceptable = [expectedEntries,
-        Number(truth.summary.quiz_total_questions).toLocaleString('en-US')];
-      assert(acceptable.includes(txt), `legacy #${legacyEl.id} 未被校正为权威值（实际 "${txt}"）`);
+      assert(txt.startsWith(expected),
+        `legacy #${legacyEl.id} 应为 ${expected} 开头（实际 "${txt}"）`);
+    }
+    if (rel === 'academy/index.html') {
+      const big = window.document.getElementById('academyQuizBig');
+      assert(big && big.querySelector('small'),
+        'academyQuizBig 的「道」单位节点必须保留，不能被 textContent 覆盖');
     }
 
     // 对首页额外断言关键数值

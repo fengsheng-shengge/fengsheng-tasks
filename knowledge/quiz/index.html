@@ -395,11 +395,18 @@ function normalizeQ(q){
   }
 }
 
-/* 1. 动态加载所有 16 个题库 */
+/* 1. 动态加载题库；未部署文件可能被 SPA 回退成 HTML，必须校验后丢弃 */
 function loadAllQuizzes(){
   return Promise.all(ALL_QUIZ_FILES.map(function(fname){
     return fetch('/data/v3/' + fname + '?_=' + Date.now())
-      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(r){
+        if (!r.ok) return null;
+        var ctype = r.headers.get('content-type') || '';
+        // Cloudflare Pages 对不存在的路径可能回退 index.html（200 text/html）
+        if (ctype.indexOf('application/json') === -1) return null;
+        return r.json();
+      })
+      .then(function(d){ return (d && Array.isArray(d.questions)) ? d : null; })
       .catch(function(){ return null; });
   })).then(function(results){
     results.forEach(function(d, i){
@@ -741,7 +748,7 @@ loadAllQuizzes()
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">40,491</span> 道题库
+ *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
@@ -863,10 +870,10 @@ loadAllQuizzes()
       'kbStructuralBreadth':  'summary.entries_total',
       'guideEntryCount':      'summary.entries_total',
       'guideDomainCount':     'summary.domains_count',
-      'academyQuizCount':     'summary.quiz_total_questions',
-      'academyQuizCount2':    'summary.quiz_total_questions',
-      'academyQuizBig':       'summary.quiz_total_questions',
-      'academyQuizTotal':     'summary.quiz_total_questions',
+      'academyQuizCount':     'summary.exam_transaction_max_questions',
+      'academyQuizCount2':    'summary.exam_transaction_max_questions',
+      'academyQuizBig':       'summary.exam_transaction_max_questions',
+      'academyQuizTotal':     'summary.exam_transaction_max_questions',
       'qeTotal':              'summary.quiz_total_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
@@ -891,7 +898,18 @@ loadAllQuizzes()
         ];
         if (INTEGER_IDS.indexOf(id) !== -1) {
           var fmt = el.getAttribute('data-truth-format') || 'int';
-          el.textContent = formatValue(val, fmt);
+          var formatted = formatValue(val, fmt);
+          // 保留 <small>道</small> 这类单位节点：只替换首个文本节点，
+          // 避免 textContent 把单位一起抹掉。
+          var unitNode = el.querySelector('small');
+          if (unitNode && unitNode.previousSibling &&
+              unitNode.previousSibling.nodeType === 3) {
+            unitNode.previousSibling.nodeValue = formatted;
+          } else if (unitNode) {
+            el.insertBefore(document.createTextNode(formatted), unitNode);
+          } else {
+            el.textContent = formatted;
+          }
           legacyCount++;
         }
         // kbTrustSub / kbStructuralBreadth 这类拼接文案留给页面内联脚本处理

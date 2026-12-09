@@ -112,18 +112,49 @@ class TestBuildTruthQuiz(unittest.TestCase):
         cls.truth = build_truth()
         cls.quiz_files = glob.glob(os.path.join(BASE, "data", "v3", "quiz*.json"))
 
-    def test_quiz_files_count_match_glob(self):
-        """summary.quiz_files_count == glob v3/quiz*.json 文件数"""
-        self.assertEqual(self.truth["summary"]["quiz_files_count"], len(self.quiz_files))
+    def test_quiz_files_count_matches_published_files(self):
+        """summary.quiz_files_count == 已纳入 git、可部署的 quiz 文件数"""
+        published = build_truth_mod.list_published_quiz_files(BASE)
+        self.assertEqual(self.truth["summary"]["quiz_files_count"], len(published))
 
-    def test_quiz_total_questions_matches_files_sum(self):
-        """quiz_total_questions == 各 quiz.json total_questions 求和"""
+    def test_quiz_total_questions_matches_published_files_sum(self):
+        """quiz_total_questions 只求和已部署文件，不能包含本地未跟踪生成题库"""
         truth_total = self.truth["summary"]["quiz_total_questions"]
         file_sum = 0
-        for qf in self.quiz_files:
+        for qf in build_truth_mod.list_published_quiz_files(BASE):
             d = json.load(open(qf))
-            file_sum += d.get("total_questions", len(d.get("questions", [])))
+            questions = d.get("questions", [])
+            # 以实际 questions 长度为准，防止文件头 total_questions 虚标
+            file_sum += len(questions)
         self.assertEqual(truth_total, file_sum)
+
+    def test_untracked_quiz_files_are_excluded(self):
+        """工作区存在未跟踪 quiz*.json 时，不得计入对外指标（本次 40,491 事故）"""
+        published = build_truth_mod.list_published_quiz_files(BASE)
+        tracked_names = {os.path.basename(p) for p in published}
+        # 当前工作区确实有 14 个未跟踪生成题库；若环境已清理，则用桩验证过滤逻辑
+        untracked = [p for p in self.quiz_files if os.path.basename(p) not in tracked_names]
+        if untracked:
+            for p in untracked:
+                self.assertNotIn(os.path.basename(p), self.truth["quiz"]["files"])
+        else:
+            import tempfile
+            with tempfile.TemporaryDirectory() as td:
+                keep = os.path.join(td, "quiz.json")
+                loose = os.path.join(td, "quiz_generated.json")
+                json.dump({"questions": []}, open(keep, "w"))
+                json.dump({"questions": [{"q": "x"}]}, open(loose, "w"))
+                selected = build_truth_mod.filter_published_quiz_files(
+                    [keep, loose], tracked_relative_paths={"data/v3/quiz.json"})
+                self.assertEqual([os.path.basename(p) for p in selected], ["quiz.json"])
+
+    def test_exam_metrics_are_separate_from_self_test_bank(self):
+        """学院岗位考试题与知识自测题是两个口径，不能共用 quiz_total"""
+        exam = self.truth["exam"]
+        self.assertEqual(exam["transaction_core_questions"], 120)
+        self.assertEqual(exam["transaction_max_questions"], 240)
+        self.assertEqual(exam["decor_questions"], 120)
+        self.assertEqual(self.truth["summary"]["exam_transaction_max_questions"], 240)
 
     def test_roles_distribution_not_empty(self):
         """quiz.roles_distribution 非空"""
@@ -200,6 +231,7 @@ class TestTruthJsonDataTruthPaths(unittest.TestCase):
         "summary.domains_count",
         "summary.quiz_total_questions",
         "summary.quiz_files_count",
+        "summary.exam_transaction_max_questions",
         "summary.word_count_estimate",
         "summary.domain_counts.客户解码",
         "summary.domain_counts.家装服务",
@@ -221,9 +253,10 @@ class TestTruthJsonDataTruthPaths(unittest.TestCase):
         "kbMetricEntries": "summary.entries_total",
         "guideEntryCount": "summary.entries_total",
         "guideDomainCount": "summary.domains_count",
-        "academyQuizCount": "summary.quiz_total_questions",
-        "academyQuizBig": "summary.quiz_total_questions",
-        "academyQuizTotal": "summary.quiz_total_questions",
+        "academyQuizCount": "summary.exam_transaction_max_questions",
+        "academyQuizCount2": "summary.exam_transaction_max_questions",
+        "academyQuizBig": "summary.exam_transaction_max_questions",
+        "academyQuizTotal": "summary.exam_transaction_max_questions",
         "qeTotal": "summary.quiz_total_questions",
         "kbEntryCountLabel": "summary.entries_total",
     }

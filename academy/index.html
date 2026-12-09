@@ -273,7 +273,7 @@ a{text-decoration:none;color:inherit}
     <a href="/care-test/" class="btn-primary">📋 立即测你的短板 <span class="c-badge">约 20 分钟</span></a>
     <a href="#timeline" class="btn-secondary">📖 先看怎么学 →</a>
   </div>
-  <div class="hero-trust">硬 7 维 + 软 5 维 · 12 门核心课 · 18 个场景 · <span id="academyQuizCount">40,491</span> 道题库 · 完整闭环</div>
+  <div class="hero-trust">硬 7 维 + 软 5 维 · 12 门核心课 · 18 个场景 · <span id="academyQuizCount">240</span> 道题库 · 完整闭环</div>
 </div>
 
 <!-- ====== 六环 loop-strip ====== -->
@@ -329,7 +329,7 @@ a{text-decoration:none;color:inherit}
       <div class="tc-step tc-locked">
         <div class="tc-num">4</div>
         <div class="tc-body">
-          <div class="tc-title">📝 岗位考核 · <span id="academyQuizCount2">40,491</span> 道题库按维度动态抽取</div>
+          <div class="tc-title">📝 岗位考核 · <span id="academyQuizCount2">240</span> 道题库按维度动态抽取</div>
           <div class="tc-output"><b>产出</b>：12 维度考核分数 + 过线/回炉判定</div>
         </div>
         <a href="/academy/exam/" class="tc-go">去考核 →</a>
@@ -488,7 +488,22 @@ a{text-decoration:none;color:inherit}
     if(trust){
       // 非 domain 相关固定文案
       var fixedLabel = info.role;  // "经纪人" 或 "设计师·工长·项目经理"
-      trust.innerHTML = '硬 ' + info.dims + ' 维 + 软 5 维 · 12 门核心课 · ' + info.scenes + ' 个场景 · <span id="academyQuizCount">40,491</span> 道题库 · 完整闭环 · ' + fixedLabel;
+      // 题库数按域区分：交易=合并 qbank 后的考试题上限；家装=独立 120 题。
+      // 先用 120 兜底，truth.json 返回后再校正，避免写死成自测题总数。
+      var fallbackExamCount = CURRENT_DOMAIN === 'DECOR' ? '120' : '240';
+      trust.innerHTML = '硬 ' + info.dims + ' 维 + 软 5 维 · 12 门核心课 · ' + info.scenes + ' 个场景 · <span id="academyQuizCount">' + fallbackExamCount + '</span> 道题库 · 完整闭环 · ' + fixedLabel;
+      if (window.TruthLoader && typeof window.TruthLoader.get === 'function') {
+        window.TruthLoader.get().then(function (truth) {
+          var path = CURRENT_DOMAIN === 'DECOR'
+            ? 'summary.exam_decor_questions'
+            : 'summary.exam_transaction_max_questions';
+          var val = path.split('.').reduce(function (o, k) { return o && o[k]; }, truth);
+          var countEl = document.getElementById('academyQuizCount');
+          if (countEl && typeof val === 'number') {
+            countEl.textContent = val.toLocaleString('en-US');
+          }
+        }).catch(function () { /* 保留兜底值 */ });
+      }
     }
   };
   applyDomain();
@@ -515,9 +530,9 @@ a{text-decoration:none;color:inherit}
     </a>
     <a class="plan-card" href="/academy/exam/">
       <div class="pc-icon">📝</div>
-      <div class="pc-count" id="academyQuizBig">40,491<small>道</small></div>
+      <div class="pc-count" id="academyQuizBig">240<small>道</small></div>
       <div class="pc-name">考核题库</div>
-      <div class="pc-desc">学完练完再考——从 <span id="academyQuizTotal">40,491</span> 道题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。</div>
+      <div class="pc-desc">学完练完再考——从 <span id="academyQuizTotal">240</span> 道题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。</div>
       <span class="pc-tag">开放中</span>
     </a>
     <a class="plan-card" href="/academy/ext-courses/">
@@ -534,8 +549,8 @@ a{text-decoration:none;color:inherit}
 <div id="quizExplorer" style="display:none;margin-top:28px;padding:24px;border-radius:16px;background:linear-gradient(135deg,#faf8f3,#f4efe2);border:1px solid rgba(0,0,0,.04)">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
     <div>
-      <div style="font-size:18px;font-weight:800;color:#2b2b2b">📝 题库全景 · <span id="qeTotal" style="color:#1a3d24">40,491</span> 道</div>
-      <div id="qeSub" style="font-size:12.5px;color:#8a7040;margin-top:3px">16 个题库 · <span id="qeDomains">0</span> 个业务域 · <span id="qeRoles">0</span> 个角色标签</div>
+      <div style="font-size:18px;font-weight:800;color:#2b2b2b">📝 题库全景 · <span id="qeTotal" style="color:#1a3d24">215</span> 道</div>
+      <div id="qeSub" style="font-size:12.5px;color:#8a7040;margin-top:3px">2 个题库 · <span id="qeDomains">0</span> 个业务域 · <span id="qeRoles">0</span> 个角色标签</div>
     </div>
     <a href="/knowledge/quiz/" style="background:#1a3d24;color:#fff;padding:9px 18px;border-radius:9px;font-weight:700;text-decoration:none;font-size:13px">🎲 进入动态题库 →</a>
   </div>
@@ -703,7 +718,7 @@ a{text-decoration:none;color:inherit}
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">40,491</span> 道题库
+ *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
@@ -825,10 +840,10 @@ a{text-decoration:none;color:inherit}
       'kbStructuralBreadth':  'summary.entries_total',
       'guideEntryCount':      'summary.entries_total',
       'guideDomainCount':     'summary.domains_count',
-      'academyQuizCount':     'summary.quiz_total_questions',
-      'academyQuizCount2':    'summary.quiz_total_questions',
-      'academyQuizBig':       'summary.quiz_total_questions',
-      'academyQuizTotal':     'summary.quiz_total_questions',
+      'academyQuizCount':     'summary.exam_transaction_max_questions',
+      'academyQuizCount2':    'summary.exam_transaction_max_questions',
+      'academyQuizBig':       'summary.exam_transaction_max_questions',
+      'academyQuizTotal':     'summary.exam_transaction_max_questions',
       'qeTotal':              'summary.quiz_total_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
@@ -853,7 +868,18 @@ a{text-decoration:none;color:inherit}
         ];
         if (INTEGER_IDS.indexOf(id) !== -1) {
           var fmt = el.getAttribute('data-truth-format') || 'int';
-          el.textContent = formatValue(val, fmt);
+          var formatted = formatValue(val, fmt);
+          // 保留 <small>道</small> 这类单位节点：只替换首个文本节点，
+          // 避免 textContent 把单位一起抹掉。
+          var unitNode = el.querySelector('small');
+          if (unitNode && unitNode.previousSibling &&
+              unitNode.previousSibling.nodeType === 3) {
+            unitNode.previousSibling.nodeValue = formatted;
+          } else if (unitNode) {
+            el.insertBefore(document.createTextNode(formatted), unitNode);
+          } else {
+            el.textContent = formatted;
+          }
           legacyCount++;
         }
         // kbTrustSub / kbStructuralBreadth 这类拼接文案留给页面内联脚本处理
