@@ -47,7 +47,7 @@ const PAGES = [
       truthLoaderExport: true,
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
       entriesValue: '6,368',
       consoleLogMustContain: 'truth-loader',
     }
@@ -58,9 +58,10 @@ const PAGES = [
       truthLoaderExport: true,
       // academy 用 legacy id，data-truth 数量 0 是正常的
       legacyAny: true,
-      legacyQuizBig: '40,491',
-      legacyQuizCount: '40,491',
-      badgeContains: '2026-12-08',
+      // 学院岗位考试口径（合并 qbank 后的理论上限），不是自测题 215
+      legacyQuizBig: '__EXAM_MAX__',
+      legacyQuizCount: '__EXAM_MAX__',
+      badgeContains: '__TRUTH_DATE__',
       consoleLogMustContain: 'legacy id',
     }
   },
@@ -69,7 +70,7 @@ const PAGES = [
     asserts: {
       truthLoaderExport: true,
       legacyAny: true,
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
       consoleLogMustContain: 'legacy id',
     }
   },
@@ -79,7 +80,7 @@ const PAGES = [
       truthLoaderExport: true,
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
       entriesValue: '6,368',
       consoleLogMustContain: 'truth-loader',
     }
@@ -90,7 +91,7 @@ const PAGES = [
       truthLoaderExport: true,
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
       entriesValue: '6,368',
       consoleLogMustContain: 'truth-loader',
     }
@@ -100,7 +101,7 @@ const PAGES = [
     asserts: {
       truthLoaderExport: true,
       legacyAny: true,
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
       consoleLogMustContain: 'legacy id',
     }
   },
@@ -110,7 +111,7 @@ const PAGES = [
       truthLoaderExport: true,
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
       entriesValue: '6,368',
       consoleLogMustContain: 'truth-loader',
     }
@@ -121,7 +122,7 @@ const PAGES = [
       truthLoaderExport: true,
       // scene 只有 loader + badge，没有 data-truth / legacy id 被覆盖
       // badge 渲染 = truth-loader 跑了的充分证据
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
     }
   },
   {
@@ -130,7 +131,7 @@ const PAGES = [
       truthLoaderExport: true,
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
       consoleLogMustContain: 'truth-loader',
     }
   },
@@ -140,7 +141,7 @@ const PAGES = [
       truthLoaderExport: true,
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
       entriesValue: '6,368',
       consoleLogMustContain: 'truth-loader',
     }
@@ -150,7 +151,7 @@ const PAGES = [
     asserts: {
       truthLoaderExport: true,
       // 只有 loader + badge
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
     }
   },
   {
@@ -158,7 +159,7 @@ const PAGES = [
     asserts: {
       truthLoaderExport: true,
       // 只有 loader + badge（题库动态化由 quiz 页面自己 fetch v3 文件实现）
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
     }
   },
   {
@@ -166,7 +167,7 @@ const PAGES = [
     asserts: {
       truthLoaderExport: true,
       // 只有 loader + badge（data-truth 在测评 report 页面才动态渲染）
-      badgeContains: '2026-12-08',
+      badgeContains: '__TRUTH_DATE__',
     }
   },
 ];
@@ -217,6 +218,58 @@ async function fetchTruth() {
   const resp = await fetch(`${BASE}/data/truth.json?_=${Date.now()}`);
   if (!resp.ok) throw new Error(`truth.json HTTP ${resp.status}`);
   return resp.json();
+}
+
+// ========== 指标可加载性守卫 ==========
+// truth.json 计入的每个题库文件，必须能通过真实 HTTP 拿到 JSON，
+// 且 questions 实际长度与指标一致。防止把“本地生成但未部署”的题量算进去。
+async function verifyPublishedQuizFiles(truth) {
+  const failures = [];
+  const files = Object.keys(truth.quiz?.files || {});
+  // 本地静态目录可能含有未提交文件，HTTP 可访问 ≠ 会部署。
+  // 因此先要求 truth.files 必须全部在 git 跟踪清单内。
+  let tracked = new Set();
+  try {
+    const { execFileSync } = require('child_process');
+    const out = execFileSync('git', ['ls-files', 'data/v3/quiz*.json'], {
+      cwd: path.resolve(__dirname, '..'), encoding: 'utf8',
+    });
+    tracked = new Set(out.split('\n').map(l => path.basename(l.trim())).filter(Boolean));
+  } catch (e) {
+    failures.push(`无法读取 git 跟踪清单: ${e.message}`);
+  }
+  for (const name of files) {
+    if (tracked.size && !tracked.has(name)) {
+      failures.push(`${name}: 未被 git 跟踪，不会随 Cloudflare 部署，禁止计入对外题量`);
+    }
+  }
+  let sum = 0;
+  for (const name of files) {
+    const url = `${BASE}/data/v3/${name}?_=${Date.now()}`;
+    try {
+      const resp = await fetch(url);
+      const ctype = resp.headers.get('content-type') || '';
+      if (!resp.ok) { failures.push(`${name}: HTTP ${resp.status}`); continue; }
+      if (!ctype.includes('application/json')) {
+        failures.push(`${name}: content-type=${ctype || '(空)'}（可能是 SPA HTML 回退）`);
+        continue;
+      }
+      const data = await resp.json();
+      const actual = Array.isArray(data.questions) ? data.questions.length : -1;
+      const expected = truth.quiz.files[name].total;
+      if (actual !== expected) {
+        failures.push(`${name}: 实际 ${actual} 题，truth 记录 ${expected}`);
+      } else {
+        sum += actual;
+      }
+    } catch (e) {
+      failures.push(`${name}: ${e.message}`);
+    }
+  }
+  if (sum !== truth.summary.quiz_total_questions) {
+    failures.push(`quiz_total=${truth.summary.quiz_total_questions}，可加载文件合计=${sum}`);
+  }
+  return { files: files.length, sum, failures };
 }
 
 // ========== 核心: 跑单个页面的硬刷新验证 ==========
@@ -393,22 +446,31 @@ ${loaderCode}
           ? foundLegacy.map(l => `${l.id}="${l.text}"`).join(', ')
           : '页面上没找到任何 INTEGER_IDS 白名单里的 legacy id');
     }
+    const examMax = Number(truth.summary.exam_transaction_max_questions).toLocaleString('en-US');
     if (cfg.legacyQuizBig) {
       const el = doc.getElementById('academyQuizBig');
-      addCheck(`legacy #academyQuizBig == "${cfg.legacyQuizBig}"`,
-        el?.textContent?.trim() === cfg.legacyQuizBig, `实际 "${el?.textContent?.trim()}"`);
+      const expected = cfg.legacyQuizBig === '__EXAM_MAX__' ? examMax : cfg.legacyQuizBig;
+      // big 节点内含 <small>道</small>，textContent 为 "240道"
+      const actual = el?.firstChild?.nodeValue?.trim() || el?.textContent?.trim();
+      addCheck(`legacy #academyQuizBig 数字 == "${expected}"`,
+        actual === expected, `实际 "${actual}"`);
+      addCheck('academyQuizBig 保留「道」单位',
+        !!el?.querySelector('small'), `small 节点: ${!!el?.querySelector('small')}`);
     }
     if (cfg.legacyQuizCount) {
       const el = doc.getElementById('academyQuizCount');
-      addCheck(`legacy #academyQuizCount == "${cfg.legacyQuizCount}"`,
-        el?.textContent?.trim() === cfg.legacyQuizCount, `实际 "${el?.textContent?.trim()}"`);
+      const expected = cfg.legacyQuizCount === '__EXAM_MAX__' ? examMax : cfg.legacyQuizCount;
+      addCheck(`legacy #academyQuizCount == "${expected}"`,
+        el?.textContent?.trim() === expected, `实际 "${el?.textContent?.trim()}"`);
     }
 
     // badge
     const badge = doc.querySelector('[data-truth-badge]');
     if (cfg.badgeContains !== undefined) {
-      addCheck(`badge 含 "${cfg.badgeContains}"`,
-        !!badge && badge.textContent.includes(cfg.badgeContains),
+      const expectedBadge = cfg.badgeContains === '__TRUTH_DATE__'
+        ? truth.meta.generated_at : cfg.badgeContains;
+      addCheck(`badge 含 "${expectedBadge}"`,
+        !!badge && badge.textContent.includes(expectedBadge),
         badge?.textContent?.trim() || 'badge 元素不存在');
     }
 
@@ -457,6 +519,17 @@ async function main() {
   } catch (e) {
     console.error(`  ❌ truth.json 拉取失败: ${e.message}`);
     process.exit(1);
+  }
+
+  // 验证 truth 中计入的题库都真实可加载（口径 vs 部署一致性）
+  const quizGuard = await verifyPublishedQuizFiles(truth);
+  if (quizGuard.failures.length) {
+    console.error(`  ❌ 题库指标可加载性校验失败（${quizGuard.files} 个文件）:`);
+    quizGuard.failures.forEach(f => console.error(`     - ${f}`));
+    process.exit(1);
+  }
+  if (!QUIET) {
+    console.log(`  ✅ 题库口径与可部署文件一致: ${quizGuard.files} 个文件 / ${quizGuard.sum} 题\n`);
   }
 
   // 验证 Cache-Control 头（确保浏览器不会缓存旧 HTML）

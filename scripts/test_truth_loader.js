@@ -139,10 +139,10 @@ const LEGACY_MAP_FROM_SOURCE = {
   'kbStructuralBreadth':  'summary.entries_total',
   'guideEntryCount':      'summary.entries_total',
   'guideDomainCount':     'summary.domains_count',
-  'academyQuizCount':     'summary.quiz_total_questions',
-  'academyQuizCount2':    'summary.quiz_total_questions',
-  'academyQuizBig':       'summary.quiz_total_questions',
-  'academyQuizTotal':     'summary.quiz_total_questions',
+  'academyQuizCount':     'summary.exam_transaction_max_questions',
+  'academyQuizCount2':    'summary.exam_transaction_max_questions',
+  'academyQuizBig':       'summary.exam_transaction_max_questions',
+  'academyQuizTotal':     'summary.exam_transaction_max_questions',
   'qeTotal':              'summary.quiz_total_questions',
   'kbEntryCountLabel':    'summary.entries_total',
 };
@@ -233,11 +233,12 @@ test('data-truth 词条数被更新', () => {
 });
 test('data-truth 题库数被更新', () => {
   const el = dom1.window.document.querySelector('[data-truth="summary.quiz_total_questions"]');
-  assertEq(el.textContent, '40,491');
+  assertEq(el.textContent, truth.summary.quiz_total_questions.toLocaleString('en-US'));
 });
 test('data-truth wan 格式转换', () => {
   const el = dom1.window.document.querySelector('[data-truth="summary.word_count_estimate"]');
-  assertEq(el.textContent, '307.3');
+  const expected = (truth.summary.word_count_estimate / 10000).toFixed(1);
+  assertEq(el.textContent, expected);
 });
 test('data-truth 默认 int 格式', () => {
   const el = dom1.window.document.querySelector('[data-truth="summary.domains_count"]');
@@ -264,11 +265,16 @@ applyLegacyIds(dom2.window, truth);
 test('legacy dictStatNum 更新为 entries_total', () => {
   assertEq(dom2.window.document.getElementById('dictStatNum').textContent, '6,368');
 });
-test('legacy quizStatNum 更新为 quiz_total', () => {
-  assertEq(dom2.window.document.getElementById('quizStatNum').textContent, '40,491');
+test('legacy quizStatNum 更新为已部署自测题总数', () => {
+  const expected = truth.summary.quiz_total_questions.toLocaleString('en-US');
+  assertEq(dom2.window.document.getElementById('quizStatNum').textContent, expected);
+  assertEq(expected, '215', '当前已部署自测题库应为 180+35');
 });
-test('legacy academyQuizCount 更新为 quiz_total', () => {
-  assertEq(dom2.window.document.getElementById('academyQuizCount').textContent, '40,491');
+test('legacy academyQuizCount 更新为岗位考试最大题量（与自测题分开）', () => {
+  const expected = truth.summary.exam_transaction_max_questions.toLocaleString('en-US');
+  assertEq(dom2.window.document.getElementById('academyQuizCount').textContent, expected);
+  assertNe(expected, truth.summary.quiz_total_questions.toLocaleString('en-US'),
+    '学院考试题不得复用自测题口径');
 });
 test('legacy dictDomainStatNum 更新为 domains_count', () => {
   assertEq(dom2.window.document.getElementById('dictDomainStatNum').textContent, '37');
