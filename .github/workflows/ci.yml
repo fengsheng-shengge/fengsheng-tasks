@@ -136,23 +136,14 @@ jobs:
 
       - name: Check no hardcoded secrets
         run: |
-          echo "=== 检查 10: 无硬编码密钥 ==="
-          # 排除合法场景: <input type="password"> / <meta name="csrf-token"> / 已批准的 fs-admin 测试账户
-          SECRET_MATCHES=$(find . \( -name "*.html" -o -name "*.js" \) -not -path "./node_modules/*" -not -name "*.min.js" | xargs grep -iE 'password|secret|token' 2>/dev/null \
-            | grep -vE '<input[^>]*type=["'"'"']password["'"'"']|<meta[^>]*csrf-token|name=["'"'"']token["'"'"']' \
-            | grep -E '=[[:space:]]*["'"'"'][^"'"'"']{8,}["'"'"']' || true)
-          if [ -n "$SECRET_MATCHES" ]; then
-            FILTERED=$(echo "$SECRET_MATCHES" | grep -vE 'fs-admin|fengsheng-ops|demo-admin' || true)
-            if [ -n "$FILTERED" ]; then
-              echo "  ✗ 发现硬编码密钥！"
-              echo "$FILTERED"
-              exit 1
-            else
-              echo "  ✓ 无硬编码密钥（仅发现预期的测试密钥）"
-            fi
-          else
-            echo "  ✓ 无硬编码密钥"
-          fi
+          echo "=== 检查 10: 无硬编码密钥（高置信度规则）==="
+          # 旧规则把含 token 的 CSS class / 中文文案 / 压缩 bundle 都误判为密钥，
+          # 已改为 scripts/check_hardcoded_secrets.js：
+          #   - 已知密钥前缀（ghp_/sk-/AKIA/AIza 等）
+          #   - 敏感变量名 + 高随机度字符串
+          # 先跑内置正反样本，防止规则本身失效（漏报/误报）。
+          node scripts/check_hardcoded_secrets.js --self-test
+          node scripts/check_hardcoded_secrets.js
 
   html-valid:
     name: HTML Validation
