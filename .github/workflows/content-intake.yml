@@ -59,8 +59,10 @@ jobs:
       - name: 数据契约校验
         run: python3 scripts/check_data_contract.py
 
-      - name: 采集字典 v1 与能力口径回归
-        run: python3 -m unittest scripts.test_intake_dictionaries -v
+      - name: 采集字典 v1 与入库质量闸回归
+        run: |
+          python3 -m unittest scripts.test_intake_dictionaries -v
+          python3 -m unittest scripts.test_sync_intake_gate -v
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -69,6 +71,9 @@ jobs:
 
       - name: Worker 接口冒烟
         run: node scripts/smoke_test_worker.mjs
+
+      - name: 同义对双写自测
+        run: node scripts/test_alias_dualwrite.mjs
 
   review-gate:
     name: 审核状态闸门

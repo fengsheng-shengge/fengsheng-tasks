@@ -119,11 +119,14 @@ class TestChangedEntryValidation(unittest.TestCase):
         return {
             'id': 'TEST-001',
             'entryType': 'PROC',
+            'name': '公积金贷款额度',
             'domain': '签约前',
             'consumer_tags': ['buyer', 'seller'],
             'stage_tags': ['b1', 'b2'],
             'layer': 'fa',
             'ability_layer': '专业知识',
+            'consumerQ': '公积金账户余额会影响贷款额度吗？',
+            'consumerBenefit': '能判断余额是否影响可贷额度，避免面签时才发现额度不足。',
             'cap_skills': ['CAP-SKILL-001'],
         }
 
@@ -155,7 +158,9 @@ class TestChangedEntryValidation(unittest.TestCase):
         entry['consumer_tags'] = []
         entry['stage_tags'] = []
         errors = vi.validate_changed_entry(entry, self.dicts)
-        fields = {e['field'] for e in errors if e['code'] == 'REQUIRED_FIELD_EMPTY'}
+        fields = {e['field'] for e in errors
+                  if e['code'] == 'REQUIRED_FIELD_EMPTY' and
+                  e['field'] in ('domain', 'consumer_tags', 'stage_tags')}
         self.assertEqual(fields, {'domain', 'consumer_tags', 'stage_tags'})
 
     def test_non_knowledge_type_can_omit_stage_and_consumers(self):
@@ -165,6 +170,49 @@ class TestChangedEntryValidation(unittest.TestCase):
                 entry.update({'entryType': entry_type, 'consumer_tags': [], 'stage_tags': []})
                 errors = vi.validate_changed_entry(entry, self.dicts)
                 self.assertFalse([e for e in errors if e['code'] == 'REQUIRED_FIELD_EMPTY'])
+
+    def test_consumer_copy_required_for_knowledge_types(self):
+        entry = self.valid_entry()
+        entry.pop('consumerQ')
+        entry['consumerBenefit'] = ''
+        errors = vi.validate_changed_entry(entry, self.dicts)
+        codes = {(e['field'], e['code']) for e in errors}
+        self.assertIn(('consumerQ', 'REQUIRED_FIELD_EMPTY'), codes)
+        self.assertIn(('consumerBenefit', 'REQUIRED_FIELD_EMPTY'), codes)
+
+    def test_boilerplate_benefit_and_question_templates_blocked(self):
+        cases = [
+            ('consumerBenefit', '了解相关知识，做出更明智的决策'),
+            ('consumerBenefit', '帮助用户了解公积金相关知识。'),
+            ('consumerBenefit', '掌握公积金的关键要点，避免常见误区，减少经济损失与纠纷'),
+            ('consumerBenefit', '了解关键要点避免踩坑'),
+            ('consumerBenefit', '维权有依据，不吃哑巴亏'),
+            ('consumerQ', '公积金 — 常见问题'),
+            ('consumerQ', '「公积金一般是怎么处理的？」'),
+            ('consumerQ', '客户问：公积金？'),
+        ]
+        for field, text in cases:
+            with self.subTest(field=field, text=text):
+                entry = self.valid_entry()
+                entry['name'] = '公积金'
+                entry['consumerQ'] = '公积金贷款额度怎么计算？'
+                entry['consumerBenefit'] = '公积金贷款额度与账户余额、缴存年限的关系。'
+                entry[field] = text
+                errors = vi.validate_changed_entry(entry, self.dicts)
+                self.assertTrue(
+                    [e for e in errors if e['field'] == field and
+                     e['code'] in ('BOILERPLATE_COPY', 'QUESTION_NOT_SPECIFIC')],
+                    f'未拦截: {field}={text}')
+
+    def test_specific_consumer_copy_passes(self):
+        entry = self.valid_entry()
+        entry.update({
+            'name': '公积金贷款额度',
+            'consumerQ': '公积金账户余额会影响贷款额度吗？',
+            'consumerBenefit': '能判断余额是否影响可贷额度，避免面签时才发现额度不足。',
+        })
+        errors = vi.validate_changed_entry(entry, self.dicts)
+        self.assertEqual(errors, [])
 
     def test_capability_denominator_helpers(self):
         entries = [
