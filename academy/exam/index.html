@@ -239,6 +239,7 @@ a{text-decoration:none;color:inherit}
       <span class="ds-label">领域</span>
       <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">🏠 交易</a>
       <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">🛠 家装</a>
+      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">🌿 特殊</a>
     </div>
     <span class="fs-top-city">📍 全国</span>
     <span class="fs-top-avatar">👤</span>
@@ -1372,6 +1373,7 @@ renderGrid();
     var t=document.getElementById('ds-tr'), d=document.getElementById('ds-decor');
     if(t) t.classList.toggle('active', CURRENT_DOMAIN==='TRANSACTION');
     if(d) d.classList.toggle('active', CURRENT_DOMAIN==='DECOR');
+    var s=document.getElementById('ds-special'); if(s) s.classList.toggle('active', CURRENT_DOMAIN==='SPECIAL');
     var DEFAULT='TRANSACTION';
     var links=document.querySelectorAll('a[href^="/"]');
     links.forEach(function(a){
@@ -1383,14 +1385,19 @@ renderGrid();
     });
     var h1=document.querySelector('h1');
     if(h1){ var old=h1.textContent.replace(/^[交易家装].*?服务.*?中心.*?/, ''); 
-           h1.textContent=(CURRENT_DOMAIN==='DECOR'?'家装服务':'交易服务')+' · '+h1.textContent.split('· ')[1]||h1.textContent; }
-    // 角色筛选器动态渲染：DECOR=家装客户类型 / TRANSACTION=买卖租角色
+           h1.textContent=(CURRENT_DOMAIN==='DECOR'?'家装服务':CURRENT_DOMAIN==='SPECIAL'?'特殊居住':'交易服务')+' · '+h1.textContent.split('· ')[1]||h1.textContent; }
+    // 角色筛选器动态渲染：DECOR=家装客户类型 / SPECIAL=特殊居住客户类型 / TRANSACTION=买卖租角色
     var ROLES = CURRENT_DOMAIN === 'DECOR' ? [
       {key:'all', label:'全部客户'},
       {key:'new_home', label:'新房收房业主'},
       {key:'upgrade', label:'改善置换业主'},
       {key:'reno', label:'二手房翻新业主'},
       {key:'luxury', label:'别墅/大平层业主'}
+    ] : CURRENT_DOMAIN === 'SPECIAL' ? [
+      {key:'all', label:'全部客户'},
+      {key:'elder', label:'适老人群'},
+      {key:'travel', label:'旅居客群'},
+      {key:'commercial', label:'企业客户'}
     ] : [
       {key:'all', label:'全部'},
       {key:'buyer', label:'买家'},

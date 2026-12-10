@@ -276,6 +276,7 @@ a{text-decoration:none;color:inherit}
       <span class="ds-label">领域</span>
       <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">🏠 交易</a>
       <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">🛠 家装</a>
+      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">🌿 特殊</a>
     </div>
     <span class="fs-top-city">📍 全国</span>
     <span class="fs-top-avatar">👤</span>
@@ -546,6 +547,11 @@ if (CURRENT_DOMAIN === 'DECOR') {
   LEVELS[1].name = '主案设计师/合格工长'; LEVELS[1].hrss = '独立作业';
   LEVELS[2].name = '资深设计师/项目监理'; LEVELS[2].hrss = '带团队';
   LEVELS[3].name = '设计总监/项目总监'; LEVELS[3].hrss = '行业专家';
+} else if (CURRENT_DOMAIN === 'SPECIAL') {
+  LEVELS[0].name = '见习适老/旅居顾问';  LEVELS[0].hrss = '入行';
+  LEVELS[1].name = '独立适老/旅居顾问';   LEVELS[1].hrss = '独立作业';
+  LEVELS[2].name = '资深顾问/项目负责人'; LEVELS[2].hrss = '带团队';
+  LEVELS[3].name = '总监/行业专家';       LEVELS[3].hrss = '行业专家';
 }
 var _person = (window.Person && typeof window.Person === 'function') ? new window.Person() : null;
 var profileScores = {};   // dimId → 加权综合分（Person.getAbilityProfile）
@@ -1275,6 +1281,7 @@ render();
     var t=document.getElementById('ds-tr'), d=document.getElementById('ds-decor');
     if(t) t.classList.toggle('active', CURRENT_DOMAIN==='TRANSACTION');
     if(d) d.classList.toggle('active', CURRENT_DOMAIN==='DECOR');
+    var s=document.getElementById('ds-special'); if(s) s.classList.toggle('active', CURRENT_DOMAIN==='SPECIAL');
     var DEFAULT='TRANSACTION';
     var links=document.querySelectorAll('a[href^="/"]');
     links.forEach(function(a){
