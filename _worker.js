@@ -2374,11 +2374,13 @@ async function handleHeartbeat(request, env, ctx) {
     checks.status = 'degraded';
   }
 
-  // Check 2: Domain data (spot-check one domain)
+  // Check 2: Domain data (spot-check the first domain from manifest — never hardcode a domain name)
   try {
-    const sample = await loadDomainEntries(env, '签约前');
+    const manifest = await loadManifest(env);
+    const sampleDomain = manifestDomainNames(manifest)[0];
+    const sample = sampleDomain ? await loadDomainEntries(env, sampleDomain) : [];
     if (sample && sample.length > 0) {
-      checks.checks.domain_data = { ok: true, sample_domain: '签约前', entry_count: sample.length };
+      checks.checks.domain_data = { ok: true, sample_domain: sampleDomain, entry_count: sample.length };
     } else {
       checks.checks.domain_data = { ok: false, error: 'domain data empty' };
       checks.status = 'degraded';
@@ -3788,10 +3790,10 @@ async function handleDictionary(request, env, ctx) {
   const SUBSCENE_GROUPS = {
     '带看匹配': ['需求确认', '房源匹配', '带看服务', '价格评估', '资格审查', '看房接待', '房源包装', '房源评估', '家庭画像与需求预判', '商圈分析与服务'],
     '谈判斡旋': ['谈判斡旋', '议价谈判', '客户解码'],
-    '合同签署': ['合同审查', '合同条款', '合同签署', '网签备案', '资金监管', '付款方式', '定金订金', '阴阳合同', '税费计算', '税费缴纳', '税务筹划', '继承赠与'],
+    '合同签署': ['合同审查', '合同条款', '合同签署', '网签备案', '资金监管', '付款方式', '定金订金', '阴阳合同', '税费计算', '税费缴纳', '税务筹划', '继承赠与', 'transfer_gift'],
     '交易办理': ['贷款办理', '产权登记', '过户交房', '融资贷款', '抵押贷款', '贷款还款', '购房·贷款办理', '购房·整装服务', '资格审查', '贷款不批合同解除', '贷款审批失败退定金', '公积金贷款失败'],
     '交房售后': ['交房流程', '交房验房', '售后服务', '权属维护'],
-    '纠纷处理': ['纠纷', '纠纷处理', '纠纷处置', '维权', '租客纠纷应对', '邻里纠纷', '物业费纠纷', '跳单后果', '跳单抗辩', '跳单认定', '跳单调解'],
+    '纠纷处理': ['纠纷', '纠纷处理', '纠纷处置', '维权', '租客纠纷应对', '邻里纠纷', '物业费纠纷', '跳单后果', '跳单抗辩', '跳单认定', '跳单调解', 'dispute'],
     '出租管理': ['出租管理', '租赁管理', '退租', '出租', '租住·租期内服务', '租住·续约谈判', '租住·转租换租', '租赁法规', '出租定价与空置控制', '租客筛选与背调', '租赁合同与押金约定', '转租纠纷', '押金保护新规'],
     '业主服务': ['出售管理', '出售决策', '出售', '房屋维护', '房屋维护维修', '房产改造', '装修', '装修装饰', '资产运营', '空置期管理', '出售委托', '出售咨询', '委托托管与维修责任', '委托管理模式', '托管合同与风险', '代运营服务', '便民服务'],
     '职业发展': ['职业发展', '考试', '考试考证', '资格考试', '技能', '成长', '成长发展', '专业技能', '通用基础'],
