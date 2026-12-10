@@ -3757,6 +3757,18 @@ async function handleEntryRelated(request, env, ctx) {
 //  GET /api/dictionary?clientType=buyer&stage=pre&layer=qi&entryType=LAW&severity=hard&priority=P0
 //    &keyword=定金&page=1&pageSize=20&sort=priority&order=asc
 // ============================================================
+// 新域字典字段：仅当条目真实携带时透传，缺失不补空值（迁移过渡期允许全库缺失）。
+const OPTIONAL_DOMAIN_FIELDS = ['trade_class', 'trade_parent', 'domain_source', 'dispute_not_migrated'];
+
+function pickOptionalDomainFields(entry) {
+  if (!entry || typeof entry !== 'object') return {};
+  const out = {};
+  for (const key of OPTIONAL_DOMAIN_FIELDS) {
+    if (entry[key] !== undefined && entry[key] !== null) out[key] = entry[key];
+  }
+  return out;
+}
+
 async function handleDictionary(request, env, ctx) {
   const url = new URL(request.url);
 
@@ -3765,6 +3777,7 @@ async function handleDictionary(request, env, ctx) {
   const stage = sanitizeQueryParam(url.searchParams.get('stage') || '', 64) || null;
   const layer = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
   const domain = sanitizeQueryParam(url.searchParams.get('domain') || '', 64) || null;
+  const subScene = sanitizeQueryParam(url.searchParams.get('subScene') || '', 128) || null;
   const entryType = sanitizeQueryParam(url.searchParams.get('entryType') || '', 64) || null;
   const severity = sanitizeQueryParam(url.searchParams.get('severity') || '', 64) || null;
   const priority = sanitizeQueryParam(url.searchParams.get('priority') || '', 64) || null;
@@ -3795,7 +3808,7 @@ async function handleDictionary(request, env, ctx) {
   const sort = ['priority', 'severity', 'name'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : 'priority';
   const order = url.searchParams.get('order') === 'desc' ? 'desc' : 'asc';
 
-  const cacheKey = new Request(`https://cache.local/v9/api/dictionary?ct=${clientType || ''}&st=${stage || ''}&ly=${layer || ''}&dom=${domain || ''}&et=${entryType || ''}&sev=${severity || ''}&pri=${priority || ''}&sg=${subSceneGroup || ''}&kw=${keyword || ''}&p=${page}&ps=${pageSize}&sort=${sort}&order=${order}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/dictionary?ct=${clientType || ''}&st=${stage || ''}&ly=${layer || ''}&dom=${domain || ''}&ss=${subScene || ''}&et=${entryType || ''}&sev=${severity || ''}&pri=${priority || ''}&sg=${subSceneGroup || ''}&kw=${keyword || ''}&p=${page}&ps=${pageSize}&sort=${sort}&order=${order}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3824,6 +3837,7 @@ async function handleDictionary(request, env, ctx) {
       const d = e.domain || e.sceneDomain || '';
       if (d !== domain) return false;
     }
+    if (subScene && (e.subScene || '') !== subScene) return false;
     if (entryType && e.entryType !== entryType) return false;
     if (severity && e.severity !== severity) return false;
     if (priority && e.priority !== priority) return false;
@@ -3882,6 +3896,7 @@ async function handleDictionary(request, env, ctx) {
     entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
     subScene: e.subScene || '', layer: (e.tags || {}).layer || '',
     consumerQ: e.consumerQ || '',
+    ...pickOptionalDomainFields(e),
   }));
 
   const respData = {
@@ -3899,7 +3914,7 @@ async function handleDictionary(request, env, ctx) {
       priorities: [...allTags.priorities].sort(),
       subSceneGroups: Object.keys(SUBSCENE_GROUPS).sort(),
     },
-    appliedFilters: { clientType, stage, layer, domain, entryType, severity, priority, subSceneGroup, keyword },
+    appliedFilters: { clientType, stage, layer, domain, subScene, entryType, severity, priority, subSceneGroup, keyword },
     sort: { field: sort, order },
     entries: slimEntries,
   };
@@ -4064,6 +4079,7 @@ async function handleDictionaryExport(request, env, ctx) {
       const d = e.domain || e.sceneDomain || '';
       if (d !== filters.domain) return false;
     }
+    if (filters.subScene && (e.subScene || '') !== filters.subScene) return false;
     if (filters.entryType && e.entryType !== filters.entryType) return false;
     if (filters.severity && e.severity !== filters.severity) return false;
     if (filters.priority && e.priority !== filters.priority) return false;
@@ -4108,6 +4124,12 @@ async function handleDictionaryExport(request, env, ctx) {
         case 'priority': row.priority = e.priority || ''; break;
         case 'layer': row.layer = layerLabels[(e.tags || {}).layer] || (e.tags || {}).layer || ''; break;
         case 'subScene': row.subScene = e.subScene || ''; break;
+        case 'trade_class':
+        case 'trade_parent':
+        case 'domain_source':
+        case 'dispute_not_migrated':
+          if (e[f] !== undefined && e[f] !== null) row[f] = e[f];
+          break;
         case 'consumerQ': row.consumerQ = e.consumerQ || ''; break;
         case 'ownerQ': row.ownerQ = e.ownerQ || ''; break;
         case 'legalRef': row.legalRef = e.legalRef || ''; break;
@@ -4124,7 +4146,8 @@ async function handleDictionaryExport(request, env, ctx) {
     // Build CSV
     const headers = fields.map(f => `"${f}"`).join(',');
     const csvRows = rows.map(r => fields.map(f => {
-      const val = String(r[f] || '').replace(/"/g, '""');
+      const raw = r[f];
+      const val = (raw === undefined || raw === null ? '' : String(raw)).replace(/"/g, '""');
       return `"${val}"`;
     }).join(','));
     const csv = '\uFEFF' + headers + '\n' + csvRows.join('\n'); // UTF-8 BOM for Excel
