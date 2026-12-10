@@ -1,0 +1,61 @@
+{
+  "dictionary": "service_stage",
+  "title": "服务阶段字典",
+  "version": "1.0.0",
+  "status": "frozen-v1",
+  "frozen_at": "2026-12-10",
+  "field": "stage_tags",
+  "value_type": "array",
+  "required_for_changed_entry": true,
+  "required_entry_types": ["PROC", "LAW", "RISK", "CASE", "STD", "POL", "TERM", "INFO", "KNOWLEDGE", "SCRIPT", "SOP", "RULE", "LIT", "CHK"],
+  "required_except_entry_types": ["ABIL", "QUIZ", "JOB", "NAV", "CITY", "DATA", "GOV", "CERT", "FIX", "SUM"],
+  "legacy_field": "stage",
+  "description": "服务者作业阶段，按业务线分组，可多选。实际权威字段是 stage_tags；旧的 stage 字符串字段不再用于新入库。",
+  "values": [
+    {"code": "b1", "name": "获客触达", "business_line": "BROKER", "status": "confirmed"},
+    {"code": "b2", "name": "需求洞察/客户解码", "business_line": "BROKER", "status": "confirmed"},
+    {"code": "b3", "name": "带看/房源匹配", "business_line": "BROKER", "status": "confirmed"},
+    {"code": "b4", "name": "谈判斡旋", "business_line": "BROKER", "status": "confirmed"},
+    {"code": "b5", "name": "签约", "business_line": "BROKER", "status": "confirmed"},
+    {"code": "b6", "name": "过户交割/售后", "business_line": "BROKER", "status": "confirmed"},
+
+    {"code": "l1", "name": "租赁获客与需求匹配", "business_line": "LEASE", "status": "provisional"},
+    {"code": "l2", "name": "租赁带看", "business_line": "LEASE", "status": "provisional"},
+    {"code": "l3", "name": "租赁条件磋商", "business_line": "LEASE", "status": "provisional"},
+    {"code": "l4", "name": "租赁合同签署", "business_line": "LEASE", "status": "provisional"},
+    {"code": "l5", "name": "入住交接与租期服务", "business_line": "LEASE", "status": "provisional"},
+    {"code": "l6", "name": "退租/续租/出售", "business_line": "LEASE", "status": "provisional"},
+
+    {"code": "d1", "name": "量房勘测", "business_line": "DECOR", "status": "confirmed"},
+    {"code": "d2", "name": "方案设计", "business_line": "DECOR", "status": "confirmed"},
+    {"code": "d3", "name": "报价合同", "business_line": "DECOR", "status": "confirmed"},
+    {"code": "d4", "name": "交底拆改", "business_line": "DECOR", "status": "confirmed"},
+    {"code": "d5", "name": "软装搭配/施工跟进", "business_line": "DECOR", "status": "provisional"},
+    {"code": "d6", "name": "验收交付", "business_line": "DECOR", "status": "confirmed"},
+
+    {"code": "e1", "name": "适老服务阶段 E1（待业务命名）", "business_line": "ELDER", "status": "pending_business_name"},
+    {"code": "e2", "name": "适老服务阶段 E2（待业务命名）", "business_line": "ELDER", "status": "pending_business_name"},
+    {"code": "e3", "name": "适老服务阶段 E3（待业务命名）", "business_line": "ELDER", "status": "pending_business_name"},
+    {"code": "e4", "name": "适老服务阶段 E4（待业务命名）", "business_line": "ELDER", "status": "pending_business_name"},
+    {"code": "e5", "name": "适老服务阶段 E5（待业务命名）", "business_line": "ELDER", "status": "pending_business_name"},
+    {"code": "e6", "name": "适老服务阶段 E6（待业务命名）", "business_line": "ELDER", "status": "pending_business_name"},
+
+    {"code": "t1", "name": "旅居/特殊居住阶段 T1（待业务命名）", "business_line": "TRAVEL_SPECIAL", "status": "pending_business_name"},
+    {"code": "t2", "name": "旅居/特殊居住阶段 T2（待业务命名）", "business_line": "TRAVEL_SPECIAL", "status": "pending_business_name"},
+    {"code": "t3", "name": "旅居/特殊居住阶段 T3（待业务命名）", "business_line": "TRAVEL_SPECIAL", "status": "pending_business_name"},
+    {"code": "t4", "name": "旅居/特殊居住阶段 T4（待业务命名）", "business_line": "TRAVEL_SPECIAL", "status": "pending_business_name"},
+    {"code": "t5", "name": "旅居/特殊居住阶段 T5（待业务命名）", "business_line": "TRAVEL_SPECIAL", "status": "pending_business_name"},
+    {"code": "t6", "name": "旅居/特殊居住阶段 T6（待业务命名）", "business_line": "TRAVEL_SPECIAL", "status": "pending_business_name"}
+  ],
+  "legacy_aliases": {
+    "方案": "d2",
+    "洞察": "b2",
+    "履约": "b6"
+  },
+  "notes": [
+    "b1-b6 名称依据现有知识页/场景卡用法固化。",
+    "l1-l6、d5 的名称是当前工作定义，需业务 owner 在一期试点前确认；编码本身已存在，不影响存量校验。",
+    "e*/t* 只冻结编码，不编造专业名称；业务命名补齐后发布 1.1.0，不改变编码。",
+    "entry_enrich.py 中 c*/p* 映射未在当前 stage_tags 数据中出现，本版不将其列为合法值；如后续启用，必须先补字典。"
+  ]
+}

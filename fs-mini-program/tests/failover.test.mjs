@@ -21,12 +21,14 @@ const SRC_API = path.join(HERE, '..', 'src', 'api');
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-failover-'));
 fs.copyFileSync(path.join(SRC_API, 'endpoint.js'), path.join(TMP, 'endpoint.mjs'));
+// request.js 还依赖 auth-config.js（MINI_PROGRAM_HEADERS）。
+// 必须一并拷贝并重写说明符，否则动态 import 会 ERR_MODULE_NOT_FOUND。
+fs.copyFileSync(path.join(SRC_API, 'auth-config.js'), path.join(TMP, 'auth-config.mjs'));
 fs.writeFileSync(
   path.join(TMP, 'request.mjs'),
-  fs.readFileSync(path.join(SRC_API, 'request.js'), 'utf8').replace(
-    "from './endpoint.js'",
-    "from './endpoint.mjs'"
-  )
+  fs.readFileSync(path.join(SRC_API, 'request.js'), 'utf8')
+    .replace("from './endpoint.js'", "from './endpoint.mjs'")
+    .replace("from './auth-config.js'", "from './auth-config.mjs'")
 );
 
 // ---- mock uni ---------------------------------------------------------

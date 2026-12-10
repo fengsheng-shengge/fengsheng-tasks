@@ -57,6 +57,11 @@ jobs:
       - name: 数据契约校验
         run: python3 scripts/check_data_contract.py
 
+      - name: 采集字典 v1 与入库质量闸回归
+        run: |
+          python3 -m unittest scripts.test_intake_dictionaries -v
+          python3 -m unittest scripts.test_sync_intake_gate -v
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -64,6 +69,9 @@ jobs:
 
       - name: Worker 接口冒烟（stats / entries 全量 / 详情 / search / 分域）
         run: node scripts/smoke_test_worker.mjs
+
+      - name: 同义对双写自测（tenant/renter + alias 降级）
+        run: node scripts/test_alias_dualwrite.mjs
 
   deploy:
     name: Deploy to Cloudflare Pages
