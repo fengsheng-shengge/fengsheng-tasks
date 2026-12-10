@@ -31,6 +31,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import sys
 from collections import Counter
 from datetime import datetime, timezone
@@ -233,12 +234,107 @@ def build_baseline(entries, dicts):
     return report
 
 
+COPY_REQUIRED_TYPES = {
+    'PROC', 'LAW', 'RISK', 'CASE', 'STD', 'POL', 'TERM', 'INFO',
+    'KNOWLEDGE', 'SCRIPT', 'SOP', 'RULE', 'LIT', 'CHK',
+}
+
+# 只匹配“本身没有具体判断信息”的高频模板。先 normalize 去掉词条名、
+# 标点和空白，再匹配；避免误伤包含这些词但有具体结论的长句。
+BOILERPLATE_PATTERNS = [
+    r'^了解相关知识做出更明智的决策$',
+    r'^了解关键要点避免踩坑$',
+    r'^掌握要点保障权益$',
+    r'^帮助用户了解.*相关知识(做出更明智的决策)?[。.]?$',
+    r'^帮助.*了解.*相关知识[。.]?$',
+    r'^了解.*的关键要点避免常见误区减少经济损失与纠纷$',
+    r'^掌握.*的关键要点避免常见误区减少经济损失与纠纷$',
+    r'^提前识别.*中的风险点规避经济与法律损失$',
+    r'^了解.*的处理方式避免踩坑[。.]?$',
+    r'^.*常见问题与应对保护自身权益[。.]?$',
+    r'^关于.*的注意事项帮您做对选择[。.]?$',
+    r'^了解法律底线避免权益受损[。.]?$',
+    r'^了解法院裁判规则预判维权结果[。.]?$',
+    r'^参考判例明确权利义务[。.]?$',
+    r'^获取行业经验参考做出更优决策[。.]?$',
+    r'^提前知道风险点不会等到出事才后悔$',
+    r'^住得安全放心有法可依$',
+    r'^维权有依据不吃哑巴亏$',
+]
+
+QUESTION_TEMPLATE_PATTERNS = [
+    r'^.+[—\-–]\s*常见问题(与解答)?$',
+    r'^客户问.*$',
+    r'^[「『]?.*一般是怎么处理的[?？]?[」』]?$',
+    r'^服务者在.*上通常怎么做[?？]?我应该注意什么[?？]?$',
+    r'^.+[?？]$',  # 裸词条名 + 问号，下面再结合 name 判断
+]
+
+
+def _normalize_copy(text):
+    # 仅用于模板匹配：去掉空白和常见中英标点，避免“，。”绕过规则。
+    return re.sub(
+        r'[\s「」『』“”"\'。.;；，,、！!？?：:（）()\[\]【】—\-…·]',
+        '', str(text or ''))
+
+
+def _strip_entry_name(text, name):
+    normalized = _normalize_copy(text)
+    if name:
+        normalized = normalized.replace(_normalize_copy(name), '')
+    return normalized
+
+
+def consumer_copy_errors(entry):
+    """检查 consumerQ / consumerBenefit 是否为空或模板套话。"""
+    errors = []
+
+    def add(field, code, value, message):
+        errors.append({'field': field, 'code': code, 'value': value, 'message': message})
+
+    if entry.get('entryType') not in COPY_REQUIRED_TYPES:
+        return errors
+
+    for field in ('consumerQ', 'consumerBenefit'):
+        value = str(entry.get(field) or '').strip()
+        if not value:
+            add(field, 'REQUIRED_FIELD_EMPTY', value,
+                '新/改词条必须由采集方填写，禁止系统自动生成')
+
+    benefit = str(entry.get('consumerBenefit') or '').strip()
+    if benefit:
+        normalized = _normalize_copy(benefit)
+        if any(re.search(pattern, normalized) for pattern in BOILERPLATE_PATTERNS):
+            add('consumerBenefit', 'BOILERPLATE_COPY', benefit[:160],
+                'consumerBenefit 是禁用套话；必须写消费者能记住的具体判断/结论')
+        elif len(normalized) < 8:
+            add('consumerBenefit', 'COPY_TOO_SHORT', benefit[:160],
+                '消费者结论过短，需说明具体知道什么/能避免什么')
+
+    question = str(entry.get('consumerQ') or '').strip()
+    if question:
+        normalized = _normalize_copy(question)
+        if any(re.search(pattern, normalized) for pattern in QUESTION_TEMPLATE_PATTERNS[:-1]):
+            add('consumerQ', 'QUESTION_NOT_SPECIFIC', question[:160],
+                'consumerQ 必须是消费者在具体场景中的原话/具体判断问题，不能是词条名模板')
+        else:
+            name = str(entry.get('name') or '').strip()
+            stripped = _strip_entry_name(question, name)
+            # “公积金？”“贷款额度?”这类仅由词条名组成的问题没有决策信息。
+            if name and stripped in ('？', '?', '一般是怎么处理的', '常见问题', ''):
+                add('consumerQ', 'QUESTION_NOT_SPECIFIC', question[:160],
+                    'consumerQ 不能只是词条名加问号，必须包含具体场景或判断点')
+    return errors
+
+
 def validate_changed_entry(entry, dicts):
     """返回结构化错误列表。空数组表示通过。不修改 entry。"""
     errors = []
 
     def add(field, code, value, message):
         errors.append({'field': field, 'code': code, 'value': value, 'message': message})
+
+    errors.extend(consumer_copy_errors(entry))
 
     for key in ('domain', 'consumer_type', 'service_stage', 'layer'):
         dictionary = dicts[key]
