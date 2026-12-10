@@ -601,9 +601,151 @@ var DECOR_HARD_SCENES = [
   }
 ];
 
+// ===== 家装软技能 10 场景（共情/判断/担当/素养/服务 各 2 个）=====
+// 全量家装语境，替换交易域的首付/中介费/独家委托等经纪人场景
+var SOFT_SCENES_DECOR = [
+  {
+    id: 'decor-empathy-budget', icon: '💞', scene: 'SOFT-1 共情能力',
+    name: '客户装修预算超了 8 万急哭了', desc: '半包算好 12 万，增项加到 20 万。业主收房本来就紧张。',
+    intro: '张姐首次装修，预算 12 万硬装。做着做着增了吊顶、改了厨房动线、换了进口瓷砖。现在超了 8 万，她急得掉眼泪。',
+    turns: [
+      {speaker:'client', text:'我真的预算就 12 万，这 20 万我怎么拿得出来...我急死了...'},
+      {choices:[
+        {text:'"张姐能感觉到您压力特别大，装婚房本来是喜事变成负担了。我们一起看看哪里能减——吊顶能不能先做乳胶漆，进口瓷砖换国产同档次的？"', feedback:'good', fbText:'✅ 先接住情绪再一起想办法，共情优先。'},
+        {text:'"别着急，我帮您想想办法"', feedback:'bad', fbText:'❌ 别着急最没用，焦虑的人一听这个更烦。'},
+      ]},
+      {speaker:'client', text:'嗯...好，那你看看哪些能调？'},
+      {choices:[
+        {text:'"好！我列两套降预算方案：保守减配版 14 万，只保留厨卫瓷砖和水电；或者分一期做，硬装先住，软装后上。您更倾向哪个？"', feedback:'good', fbText:'✅ 两种选择让客户自己拿主意，同时体现你的专业度。'},
+      ]},
+    ],
+    endMsg:'张姐选了分期方案，硬装 14 万先进住，软装第二年慢慢上。介绍了两个同事找你。'
+  },
+  {
+    id: 'decor-empathy-tile-joint', icon: '💢', scene: 'SOFT-1 共情能力',
+    name: '客户验收时瓷砖缝不齐拍桌子', desc: '验收时发现客厅地砖缝宽 3mm，有的地方 5mm，客户当场炸了。',
+    intro: '李哥你负责的工地，瓦工张师傅干的活。验收日李哥一家都来了，岳母是会计眼尖，一眼看到缝不齐。李哥当场拍桌。',
+    turns: [
+      {speaker:'client', text:'这什么施工质量？缝差 2mm 都不合格，你跟我说这叫正常？你们这不是糊弄人吗！'},
+      {choices:[
+        {text:'"李哥阿姨对不起！这活干砸了我来担。我现在就让瓦工明天来整改，缝全拆重贴，贴完拍视频给您。工期耽误我全补，另外送您全屋美缝。可以吗？"', feedback:'good', fbText:'✅ 先认错+具体整改动作+额外补偿，接住情绪给安全感。'},
+        {text:'"瓷砖有热胀冷缩，3-5mm 属于正常范围"', feedback:'bad', fbText:'❌ 辩解=火上浇油。客户生气时先接住再讲道理。'},
+      ]},
+    ],
+    endMsg:'整改完李哥岳母说"你这年轻人真靠谱"，介绍了老同事的女儿装新房。'
+  },
+  {
+    id: 'decor-judge-reconsider', icon: '🤔', scene: 'SOFT-2 判断能力',
+    name: '客户看完方案说我再想想真犹豫还是假拒绝', desc: '效果图看完说"我再想想"，你怎么判断怎么应对？',
+    intro: '王总开公司的理性，预算不低 25 万，看完现代简约效果图没说满意也没说不满意。你跟了他 2 周出了 3 版图。',
+    turns: [
+      {speaker:'client', text:'好的今天先这样吧，我再想想。'},
+      {choices:[
+        {text:'"王总方便问一下您还在考虑哪些方面吗？是风格、预算、材料还是其他？我针对性调整"', feedback:'good', fbText:'✅ 开放提问让客户说出具体顾虑。'},
+        {text:'"好的王总，我等您消息"', feedback:'bad', fbText:'❌ 被动等等于放弃，我再想想 90% 是有不满意的点没说。'},
+      ]},
+    ],
+    endMsg:'王总说担心环保，你马上安排了 E0 级板材检测报告，两周后签了合同。'
+  },
+  {
+    id: 'decor-judge-two-schemes', icon: '💰', scene: 'SOFT-2 判断能力',
+    name: '现代简约 vs 新中式拿不定帮他选', desc: 'A 方案现代简约显大，B 方案新中式有文化，同预算 22 万。',
+    intro: '陈先生夫妇年龄差 10 岁，喜欢安静。A 方案 80 平现代简约显宽敞；B 方案新中式有木格栅和水墨画，氛围感强但压缩空间。',
+    turns: [
+      {speaker:'client', text:'我选不出来...A 清爽但没味道，B 好看但显得小。你帮我选？'},
+      {choices:[
+        {text:'"帮您显性化：您家日常是二人世界还是老人偶尔来？您更在意空间感还是仪式感？两个方案我都能做，但得知道您真正在意什么——选了不会后悔的"', feedback:'good', fbText:'✅ 帮显性化隐性需求，让客户自己决策不会后悔。'},
+        {text:'"我觉得 A 好，简约永不过时"', feedback:'bad', fbText:'❌ 直接给答案，后悔会怪你。'},
+      ]},
+    ],
+    endMsg:'陈先生选了 A 简约风，加了一副他爸写的书法当亮点——两全其美。'
+  },
+  {
+    id: 'decor-responsibility-budget', icon: '⚠️', scene: 'SOFT-3 责任担当',
+    name: '客户签合同时预算算漏了橱柜增项差 3 万', desc: '合同总价 18 万，橱柜只算了基础款，实际客户要的石英石台面+定制柜门差 3 万。',
+    intro: '孙姐要签合同，她拿了自己算好的清单说"好的我确认了"。你快速过了一眼——橱柜漏项！基础款 vs 定制石英石差 3 万，加上去 21 万她预算只有 20 万。',
+    turns: [
+      {speaker:'client', text:'好的好的，我都算过了，就 18 万没问题。'},
+      {choices:[
+        {text:'"孙姐等一下我帮您核——橱柜这块您算的是基础款，您看的方案里是石英石台面+定制柜门，差了 3 万。加上税费总共要 21 万，超了您 20 万预算。要不我们调一下？"', feedback:'good', fbText:'✅ 负责任！诚实指出差异，帮客户重新规划。'},
+        {text:'（心里想反正是她签）"好的那我们签吧"', feedback:'bad', fbText:'❌ 绝对不能！装到一半她加不上钱停工，双方损失都大。'},
+      ]},
+    ],
+    endMsg:'孙姐橱柜换成岩板+普通柜门，省了 2 万。后来把她妈那套老房也交给你翻新。'
+  },
+  {
+    id: 'decor-responsibility-sample', icon: '🫠', scene: 'SOFT-3 责任担当',
+    name: '带客户看样板间碰坏了一块瓷砖', desc: '客户看中了样板间的通体大理石瓷砖，你蹲下来指细节时手里的手机砸到了瓷砖角，裂了一条缝。',
+    intro: '刘总夫妇看你公司 5000 平样板间，走到北欧风厨房时你蹲下来讲瓷砖吸水率，手里 iPhone 掉了砸在瓷砖角，裂了。',
+    turns: [
+      {speaker:'client', text:'小伙子你手机掉了？哎这瓷砖角...'},
+      {choices:[
+        {text:'"刘总阿姨对不起！是我砸的我赔。这块通体大理石 800×800 大概 300 块，我从工资扣。样板间这块先补好不影响您今天看。"', feedback:'good', fbText:'✅ 立刻担责+主动赔偿+解决当前问题。一定会记住你的担当。'},
+        {text:'"这瓷砖本来就有裂缝我上次就看到了"', feedback:'bad', fbText:'❌ 推诿锅，人品口碑全毁。'},
+      ]},
+    ],
+    endMsg:'3 周后刘总签了 28 万全案，说"找你放心，敢作敢当"。'
+  },
+  {
+    id: 'decor-ethics-ghost', icon: '🚫', scene: 'SOFT-4 职业素养',
+    name: '业主要你合同写低价做增项避税干不干', desc: '业主说"合同写 15 万，实际我给你 18 万。你少开发票帮我避税。"',
+    intro: '王哥开建材公司的，装修 18 万说要报销。他主动提：合同写 15 万，开 15 万发票，剩下 3 万现金给你。',
+    turns: [
+      {speaker:'client', text:'兄弟合同写 15 万，实际 18 万给你。大家都省点税。'},
+      {choices:[
+        {text:'"王哥我理解，但阴阳合同和现金交易我不能做——查起来罚得重。要不我帮您走公账，发票全开，您那边走正规报销流程？"', feedback:'good', fbText:'✅ 明确拒绝+给合法替代方案，帮客户走合规流程。'},
+        {text:'"好的王哥我帮您操作这行都这么干的"', feedback:'bad', fbText:'❌ 违法！税务稽查罚款+吊销资质，还连累客户。'},
+      ]},
+    ],
+    endMsg:'王哥说"你这样的年轻人不多见"，后来介绍了 2 个他公司同事的家装单。'
+  },
+  {
+    id: 'decor-ethics-bribe', icon: '🎁', scene: 'SOFT-4 职业素养',
+    name: '工长塞红包让你帮他隐瞒工期延误', desc: '工长王师傅负责的工地延误了 10 天，客户催。他塞你 2000 块让你说"我忘了登记延误"。',
+    intro: '李姐的工地原定 60 天交工，实际 70 天。工长王师傅怕被扣绩效，下班拉住你塞信封。',
+    turns: [
+      {speaker:'client', text:'小兄弟这是一点意思，李姐那边延误别说 10 天，说我忘了登记就行，回头我请你吃饭。'},
+      {choices:[
+        {text:'"王师傅红包不能收，延误 10 天我不说李姐也能数出来。要不我帮你想办法：给李姐送全屋开荒保洁+延迟 1 个月质保升级，她应该能接受"', feedback:'good', fbText:'✅ 不收红包+不瞒客户+给工长提供合法补过方案，三方双赢。'},
+        {text:'（收下）"好的你放心我帮你圆"', feedback:'bad', fbText:'❌ 受贿+欺诈客户。王师傅以后会反过来要挟你。'},
+      ]},
+    ],
+    endMsg:'李姐收到开荒保洁+质保升级说"你这设计师真靠谱"，王师傅也没被扣绩效，工期后来还提前完成了。'
+  },
+  {
+    id: 'decor-service-followup', icon: '📬', scene: 'SOFT-5 服务意识',
+    name: '客户装完半年了还管不管', desc: '成交半年没联系，朋友圈晒新家你看到了。',
+    intro: '何哥你帮装的 100 平北欧风，程序员话不多。朋友圈发了新家照片说"搬进来半年终于收拾好了，绿萝死了三盆"。',
+    turns: [
+      {speaker:'client', text:'（朋友圈）搬进来半年终于收拾好了，绿萝死了三盆...'},
+      {choices:[
+        {text:'"何哥搬完半年！需要家政推荐吗？我认识的开荒保洁老客户 8 折。绿萝死了可能是阳台西晒，我下次去那边工地帮您带两盆耐晒的"', feedback:'good', fbText:'✅ 节日问候+朋友圈细节+增值服务。朋友式关心，不是销售式打扰。'},
+        {text:'"算了别打扰人家"', feedback:'bad', fbText:'❌ 客户不会主动找你。长期关系维护是口碑裂变的关键。'},
+      ]},
+    ],
+    endMsg:'何哥发朋友圈晒了你的绿萝，说"装完半年设计师还送花"。4 个同事要你微信。'
+  },
+  {
+    id: 'decor-service-rush', icon: '🏁', scene: 'SOFT-5 服务意识',
+    name: '客户要赶婚期能不能提前完工', desc: '原定 60 天，客户说婚期提前到 50 天，差 10 天。',
+    intro: '小杨要结婚了，原定 60 天完工，酒店婚纱照都订好了突然说婚期提前。现在工地做到水电，只剩 40 天。',
+    turns: [
+      {speaker:'client', text:'哥我婚期改了，酒店订好了没法退。能不能赶赶？我加钱也行！'},
+      {choices:[
+        {text:'"小杨别急，不用加钱。我调一下工期：瓦工木工交叉作业，晚上 6-8 点干静音活不扰民。把安装队提前进场，验收我亲自盯。我跟你一起赶这个事！"', feedback:'good', fbText:'✅ 给具体可执行方案+不额外加价+共情客户的急。不只是接单，是"一起扛"的态度。'},
+        {text:'"合同写的 60 天，提前做不了"', feedback:'bad', fbText:'❌ 只会拿合同说话，客户记住你不帮忙。'},
+      ]},
+    ],
+    endMsg:'52 天完工！小杨婚礼上给你发请柬，介绍了 3 个他朋友圈的准新人客户。'
+  },
+];
+
 // ===== domain 切换（?domain=DECOR → 家装场景）=====
 var CURRENT_DOMAIN_PRACTICE = (new URLSearchParams(location.search)).get('domain') || 'TRANSACTION';
+// SPECIAL 域暂用 TRANSACTION 场景做 fallback（待生产 SPECIAL_HARD_SCENES / SOFT_SCENES_SPECIAL）
+var _isSPECIAL = CURRENT_DOMAIN_PRACTICE === 'SPECIAL';
 var HARD_SCENES_DOMAIN = CURRENT_DOMAIN_PRACTICE === 'DECOR' ? DECOR_HARD_SCENES : HARD_SCENES;
+var SOFT_SCENES_DOMAIN = CURRENT_DOMAIN_PRACTICE === 'DECOR' ? SOFT_SCENES_DECOR : SOFT_SCENES;
 
 // 动态更新页面 title 和 label
 (function updatePracticeLabels(){
@@ -613,6 +755,12 @@ var HARD_SCENES_DOMAIN = CURRENT_DOMAIN_PRACTICE === 'DECOR' ? DECOR_HARD_SCENES
     document.title = '家装场景练习 · 风声聚匠星云';
     var desc = document.querySelector('.hero-desc');
     if(desc) desc.textContent = '量房/报价/交底/软装/验收——每个场景都是家装设计师/项目经理天天遇到的真实情况。';
+  } else if(CURRENT_DOMAIN_PRACTICE === 'SPECIAL'){
+    var titleEl = document.querySelector('h1');
+    if(titleEl) titleEl.innerHTML = '🎭 特殊居住场景练习 · 适老/旅居/无障碍场景';
+    document.title = '特殊居住场景练习 · 风声聚匠星云';
+    var desc = document.querySelector('.hero-desc');
+    if(desc) desc.textContent = '适老化改造方案沟通、旅居目的地选择、家属意见协调——每个场景都是适老顾问/旅居顾问天天遇到的真实情况。';
   }
 })();
 
@@ -660,14 +808,14 @@ function render() {
   if (!state.sceneId) {
     var hardList = HARD_SCENES_DOMAIN;
     var hardDone = hardList.filter(function(s){ return doneMap[s.id]; }).length;
-    var softDone = SOFT_SCENES.filter(function(s){ return doneMap[s.id]; }).length;
+    var softDone = SOFT_SCENES_DOMAIN.filter(function(s){ return doneMap[s.id]; }).length;
     var totalDone = hardDone + softDone;
-    var totalAll = hardList.length + SOFT_SCENES.length;
+    var totalAll = hardList.length + SOFT_SCENES_DOMAIN.length;
     var pct = totalDone > 0 ? Math.round(totalDone / totalAll * 100) : 0;
 
     // 按画像弱项排序
     var sortedHard = hardList.slice();
-    var sortedSoft = SOFT_SCENES.slice();
+    var sortedSoft = SOFT_SCENES_DOMAIN.slice();
     if (hasProfile) {
       sortedHard.sort(function(a,b){
         var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
@@ -707,7 +855,7 @@ function render() {
         '<div style="background:#f0ece2;border-radius:6px;height:8px;overflow:hidden">' +
           '<div style="background:linear-gradient(90deg,#2d5a3d,#4a8c5f);height:100%;border-radius:6px;width:' + pct + '%"></div>' +
         '</div>' +
-        '<div style="font-size:11px;color:#888;margin-top:6px">硬技能 ' + hardDone + '/' + hardList.length + ' · 软技能 ' + softDone + '/' + SOFT_SCENES.length + '</div>' +
+        '<div style="font-size:11px;color:#888;margin-top:6px">硬技能 ' + hardDone + '/' + hardList.length + ' · 软技能 ' + softDone + '/' + SOFT_SCENES_DOMAIN.length + '</div>' +
       '</div>';
     }
 
@@ -731,7 +879,7 @@ function render() {
           (pScore != null ? '<div style="font-size:10px;color:' + (isWeak ? '#c25636' : '#999') + ';margin-top:2px">📊 画像分 ' + pScore + '</div>' : '') +
         '</div>';
       }).join('') +
-      '<div class="p-grid-label">💞 软技能 · 价值观与判断（' + SOFT_SCENES.length + ' 场景，共情/判断/担当/素养/服务各 2 个可反复练）</div>' +
+      '<div class="p-grid-label">💞 软技能 · 价值观与判断（' + SOFT_SCENES_DOMAIN.length + ' 场景，共情/判断/担当/素养/服务各 2 个可反复练）</div>' +
       sortedSoft.map(function(s) {
         var done = doneMap[s.id];
         var dimCode = sceneDim(s.scene);
@@ -752,7 +900,7 @@ function render() {
       }).join('') +
       '</div></div>';
   } else {
-    var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES);
+    var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
     var scene = ALL_SCENES.find(function(s){ return s.id === state.sceneId; });
     if (!scene) { state.sceneId = null; render(); return; }
     var turns = scene.turns;
@@ -851,7 +999,7 @@ function enterScene(id) {
 }
 function chooseOption(i) {
   state.stepIdx = i; state.feedbackShown = true;
-  var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES);
+  var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
   var scene = ALL_SCENES.find(function(s){ return s.id === state.sceneId; });
   if (scene && scene.turns[state.turnIdx] && scene.turns[state.turnIdx].choices && scene.turns[state.turnIdx].choices[i]) {
     state.choiceCount++;
@@ -873,13 +1021,13 @@ function backToList() { state.sceneId = null; render(); }
   var sceneId = params.get('scene');
   var dim = params.get('dim');
   if (sceneId) {
-    var all = HARD_SCENES_DOMAIN.concat(SOFT_SCENES);
+    var all = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
     for (var i = 0; i < all.length; i++) {
       if (all[i].id === sceneId) { state.sceneId = sceneId; break; }
     }
   }
   if (!state.sceneId && dim) {
-    var all2 = HARD_SCENES_DOMAIN.concat(SOFT_SCENES);
+    var all2 = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
     for (var j = 0; j < all2.length; j++) {
       if (all2[j].scene && all2[j].scene.indexOf(dim) >= 0) {
         state.sceneId = all2[j].id; break;
