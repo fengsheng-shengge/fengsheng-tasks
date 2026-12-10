@@ -2636,6 +2636,88 @@ function manifestDomainNames(manifest) {
   return Object.keys(manifest.files || manifest.counts || {});
 }
 
+// ============================================================
+//  Customer type alias（D-02 同义对双写）
+//  出口层按 alias 表把同义组内的值互补并列；alias 缺失/损坏时原样返回。
+// ============================================================
+const ALIAS_PATH = '/data/alias/customer_type.v0.9.json';
+const ALIAS_CACHE_TTL = 300_000;   // 5 minutes
+const EMPTY_ALIAS = Object.freeze({ enabled: false, groups: [] });
+let _aliasCache = null;
+let _aliasCacheTime = 0;
+
+function buildCustomerTypeAlias(raw) {
+  if (!raw || typeof raw !== 'object' || raw.dual_write !== true) return EMPTY_ALIAS;
+  const today = new Date().toISOString().slice(0, 10);
+  const groups = [];
+  for (const group of Array.isArray(raw.groups) ? raw.groups : []) {
+    if (!group || typeof group !== 'object' || !Array.isArray(group.members)) continue;
+    if (group.effective_from && String(group.effective_from) > today) continue;
+    if (group.status && group.status !== 'draft' && group.status !== 'active') continue;
+    const members = [...new Set(group.members.filter(m => typeof m === 'string' && m))];
+    if (members.length < 2) continue;
+    groups.push({ members });
+  }
+  return groups.length ? { enabled: true, groups } : EMPTY_ALIAS;
+}
+
+async function loadCustomerTypeAlias(env) {
+  if (_aliasCache && Date.now() - _aliasCacheTime < ALIAS_CACHE_TTL) {
+    return _aliasCache;
+  }
+  try {
+    const resp = await env.ASSETS.fetch(new Request(`https://fakehost${ALIAS_PATH}`));
+    _aliasCache = resp.ok ? buildCustomerTypeAlias(await resp.json()) : EMPTY_ALIAS;
+  } catch (e) {
+    console.error('loadCustomerTypeAlias failed, fallback to passthrough:', e.message);
+    _aliasCache = EMPTY_ALIAS;
+  }
+  _aliasCacheTime = Date.now();
+  return _aliasCache;
+}
+
+// 同义组内互补：出现任一成员时，把组内其余成员并列补上（保留原值与原顺序）。
+function expandSynonymValues(values, alias) {
+  if (!alias.enabled || !Array.isArray(values) || !values.length) return values;
+  const out = values.slice();
+  const seen = new Set(out);
+  for (const value of values) {
+    for (const group of alias.groups) {
+      if (!group.members.includes(value)) continue;
+      for (const member of group.members) {
+        if (!seen.has(member)) {
+          seen.add(member);
+          out.push(member);
+        }
+      }
+    }
+  }
+  return out.length === values.length ? values : out;
+}
+
+function dualWriteCustomerType(entry, alias) {
+  if (!alias.enabled || !entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+  let changed = false;
+  let consumerTags = entry.consumer_tags;
+  if (Array.isArray(consumerTags)) {
+    const expanded = expandSynonymValues(consumerTags, alias);
+    if (expanded !== consumerTags) {
+      consumerTags = expanded;
+      changed = true;
+    }
+  }
+  let tags = entry.tags;
+  if (tags && typeof tags === 'object' && !Array.isArray(tags) && tags.clientType !== undefined) {
+    const raw = Array.isArray(tags.clientType) ? tags.clientType : [tags.clientType];
+    const expanded = expandSynonymValues(raw, alias);
+    if (expanded !== raw) {
+      tags = { ...tags, clientType: expanded };
+      changed = true;
+    }
+  }
+  return changed ? { ...entry, consumer_tags: consumerTags, tags } : entry;
+}
+
 async function loadDomainEntries(env, domain) {
   const cached = _domainCache.get(domain);
   if (cached && Date.now() - cached.time < DOMAIN_CACHE_TTL) {
@@ -2648,8 +2730,18 @@ async function loadDomainEntries(env, domain) {
     const resp = await env.ASSETS.fetch(new Request(`https://fakehost/data/domains/${filename}`));
     if (!resp.ok) return [];
     const entries = await resp.json();
-    _domainCache.set(domain, { entries, time: Date.now() });
-    return entries;
+    const alias = await loadCustomerTypeAlias(env);
+    let decorated = entries;
+    if (alias.enabled && Array.isArray(entries)) {
+      try {
+        decorated = entries.map(e => dualWriteCustomerType(e, alias));
+      } catch (e) {
+        console.error(`dualWriteCustomerType(${domain}) failed, fallback to raw:`, e.message);
+        decorated = entries;
+      }
+    }
+    _domainCache.set(domain, { entries: decorated, time: Date.now() });
+    return decorated;
   } catch (e) {
     console.error(`loadDomainEntries(${domain}) failed:`, e.message);
     return [];
