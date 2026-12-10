@@ -306,7 +306,7 @@ a{text-decoration:none;color:inherit}
 
 <div class="pg">
   <h1 class="pg-h">🎯 人岗匹配</h1>
-  <p class="pg-sub">让经纪人的能力被看见，让合适的人被找到。<br>
+  <p class="pg-sub" id="matchPgSub">让经纪人的能力被看见，让合适的人被找到。<br>
     <span style="color:#888">学练考评积累的能力成果 → 展示为可验证的能力证明 → 匹配岗位 / 被机构发现</span>
   </p>
 
@@ -1003,6 +1003,11 @@ function closeRoleDetail() { document.getElementById('role-overlay').classList.r
       if(href.indexOf('?')===-1)a.setAttribute('href',href+'?domain='+CURRENT_DOMAIN);
       else a.setAttribute('href',href+'&domain='+CURRENT_DOMAIN);
     });
+    // 副标题按 domain 换词
+    var sub = document.getElementById('matchPgSub');
+    if(sub){
+      sub.innerHTML = (CURRENT_DOMAIN==='DECOR' ? '让设计师/工长/项目经理的能力被看见，让合适的项目/岗位找上门。' : '让经纪人的能力被看见，让合适的人被找到。') + '<br><span style="color:#888">学练考评积累的能力成果 → 展示为可验证的能力证明 → 匹配岗位 / 被机构发现</span>';
+    }
   };
   applyDomain();
 })();

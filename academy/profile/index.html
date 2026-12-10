@@ -540,7 +540,13 @@ var LEVELS = [
     formula:'Layer1×0.25 + Layer2×0.40 + Layer3×0.25 + Layer4×0.10' },
 ];
 
-// ========== 新架构：Person 统一聚合层 ==========
+// DECOR 域：把经纪人级别名换成家装行业通用层级
+if (CURRENT_DOMAIN === 'DECOR') {
+  LEVELS[0].name = '见习设计师/工长';  LEVELS[0].hrss = '入行';
+  LEVELS[1].name = '主案设计师/合格工长'; LEVELS[1].hrss = '独立作业';
+  LEVELS[2].name = '资深设计师/项目监理'; LEVELS[2].hrss = '带团队';
+  LEVELS[3].name = '设计总监/项目总监'; LEVELS[3].hrss = '行业专家';
+}
 var _person = (window.Person && typeof window.Person === 'function') ? new window.Person() : null;
 var profileScores = {};   // dimId → 加权综合分（Person.getAbilityProfile）
 var ethicsScores = {};    // ethicsId → 分（Person.getEthicsProfile）
