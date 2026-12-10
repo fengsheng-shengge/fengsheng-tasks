@@ -77,12 +77,16 @@ jobs:
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
           set -euo pipefail
-          git fetch origin "$BASE_SHA" --depth=1 || true
-          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-            git fetch origin main --no-tags
+          # checkout 已取完整历史；不要再对单个 SHA 使用 --depth=1，
+          # 否则会制造浅边界并让 merge-base 在无共同祖先时失败。
+          if ! MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA" 2>/dev/null); then
+            if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+              git fetch --unshallow origin --no-tags
+            else
+              git fetch origin "$BASE_SHA" "$HEAD_SHA" --no-tags
+            fi
+            MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
           fi
-          git fetch origin "$HEAD_SHA" --depth=1 || true
-          MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
           if git diff --quiet "$MERGE_BASE" "$HEAD_SHA" -- data/entries.json; then
             if git diff --name-only "$MERGE_BASE" "$HEAD_SHA" | grep -qE '^(data/domains/|data/v3/split/|data/truth\.json|fs-mini-program/src/data/kb/)'; then
               echo "::error::派生产物发生变化但主库未变化；请从同一主库重建并同批提交"
