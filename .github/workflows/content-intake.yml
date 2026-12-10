@@ -55,6 +55,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
 
       - name: 数据契约校验
         run: python3 scripts/check_data_contract.py
@@ -63,6 +66,51 @@ jobs:
         run: |
           python3 -m unittest scripts.test_intake_dictionaries -v
           python3 -m unittest scripts.test_sync_intake_gate -v
+          python3 -m unittest scripts.test_remediation_report -v
+          python3 -m unittest scripts.test_pr_changed_entries -v
+
+      - name: PR 实际新增/业务变更条目硬校验
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          set -euo pipefail
+          git fetch origin "$BASE_SHA" --depth=1 || true
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch origin main --no-tags
+          fi
+          git fetch origin "$HEAD_SHA" --depth=1 || true
+          MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
+          if git diff --quiet "$MERGE_BASE" "$HEAD_SHA" -- data/entries.json; then
+            if git diff --name-only "$MERGE_BASE" "$HEAD_SHA" | grep -qE '^(data/domains/|data/v3/split/|data/truth\.json|fs-mini-program/src/data/kb/)'; then
+              echo "::error::派生产物发生变化但主库未变化；请从同一主库重建并同批提交"
+              exit 1
+            fi
+            echo "主库及内容派生产物均未变化，跳过条目硬校验"
+            exit 0
+          fi
+          git show "$MERGE_BASE:data/entries.json" > /tmp/pr-base-entries.json
+          ALLOW_DATE=""
+          if printf ',%s,' "$PR_LABELS" | grep -q ',review-approved,'; then
+            ALLOW_DATE="--allow-verified-fields"
+          elif python3 scripts/pr_changed_entries.py \
+            --old /tmp/pr-base-entries.json --new data/entries.json \
+            --output /tmp/pr-date-check.json --include-verified-fields; then
+            if [ "$(python3 -c "import json;print(json.load(open('/tmp/pr-date-check.json'))['verified_field_changes'])" )" != "0" ]; then
+              echo "::error::lastVerified/verified_at 变更必须随 review-approved 提交，并由审核人确认真实核验日期"
+              exit 1
+            fi
+          fi
+          python3 scripts/pr_changed_entries.py \
+            --old /tmp/pr-base-entries.json \
+            --new data/entries.json \
+            --output /tmp/pr-changed-entries.json \
+            $ALLOW_DATE
+          python3 scripts/validate_intake.py \
+            --changed-file /tmp/pr-changed-entries.json \
+            --all-supplied
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -94,7 +142,7 @@ jobs:
           CHANGED=$(git -c core.quotepath=false diff --name-only "origin/$BASE...HEAD")
           echo "变更文件："
           printf '%s\n' "$CHANGED"
-          if printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/|知识底座生产/)'; then
+          if printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/|data/v3/split/|data/truth\.json|fs-mini-program/src/data/kb/|知识底座生产/)'; then
             if ! printf '%s' "$LABELS" | grep -q '"review-approved"'; then
               echo "::error::修改主库/分片/发布库的 PR 必须带 review-approved 标签（审核通过后由审核人添加）。"
               exit 1
