@@ -2762,22 +2762,6 @@ async function doSearch(query, opts){
     let results=data.results||[];
     let total = data.total || results.length;
 
-    // 🆕 D-01 域字典迁移：旧域无结果时自动回落同义新域名（旧↔新双向，双认不换名）
-    if(results.length===0 && domain && DOMAIN_ALIASES[domain]){
-      try{
-        const aliasParams = new URLSearchParams({q:q, pageSize:'50', domain:DOMAIN_ALIASES[domain]});
-        if(layer==='hard') aliasParams.set('severity', 'hard');
-        const aliasResp = await fetch('/api/search/v2?'+aliasParams.toString());
-        if(aliasResp.ok){
-          const aliasData = await aliasResp.json();
-          if(aliasData && (aliasData.results||[]).length){
-            results = aliasData.results||[];
-            total = aliasData.total || results.length;
-          }
-        }
-      }catch(_){}
-    }
-
     // L1-L5 是 authority 层级，search/v2 的 layer 参数是 tags.layer，语义不同，
     // 因此在前端按 kbGetLayer 过滤；hard 已由接口按 severity 过滤。
     if(layer && layer!=='hard'){
@@ -3303,12 +3287,6 @@ loadEvidenceStats(); // 证据统计接口驱动（authority 分布/治理指标
 })();
 
 // 🆕 URL 深链：?q= 搜索、?domain= 定位板块/域、?layer= 过滤层级
-// 🆕 D-01 域字典迁移：新旧域名双认（旧中文 ↔ 新英文），迁移前后都可定位
-const DOMAIN_ALIASES = {
-  '特殊居住': 'special_living', 'special_living': '特殊居住',
-  '城市数据': 'market_data', 'market_data': '城市数据',
-  '交易服务': 'trade_buy', 'trade_buy': '交易服务'
-};
 function applyDeepLink(){
   const params = new URLSearchParams(location.search);
   const q = (params.get('q')||'').trim();
@@ -3333,11 +3311,8 @@ function applyDeepLink(){
 }
 
 function locateDomain(domainCode){
-  const aliasCode = DOMAIN_ALIASES[domainCode];
   const d = businessDomains.find(x=>x.code===domainCode)
-        || businessDomains.find(x=>x.title===domainCode)
-        || (aliasCode && businessDomains.find(x=>x.code===aliasCode))
-        || (aliasCode && businessDomains.find(x=>x.title===aliasCode));
+        || businessDomains.find(x=>x.title===domainCode);
   if(!d) return false;
 
   const card = Array.from(document.querySelectorAll('.di-domain'))

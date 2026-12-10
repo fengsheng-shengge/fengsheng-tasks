@@ -742,6 +742,8 @@ var SOFT_SCENES_DECOR = [
 
 // ===== domain 切换（?domain=DECOR → 家装场景）=====
 var CURRENT_DOMAIN_PRACTICE = (new URLSearchParams(location.search)).get('domain') || 'TRANSACTION';
+// SPECIAL 域暂用 TRANSACTION 场景做 fallback（待生产 SPECIAL_HARD_SCENES / SOFT_SCENES_SPECIAL）
+var _isSPECIAL = CURRENT_DOMAIN_PRACTICE === 'SPECIAL';
 var HARD_SCENES_DOMAIN = CURRENT_DOMAIN_PRACTICE === 'DECOR' ? DECOR_HARD_SCENES : HARD_SCENES;
 var SOFT_SCENES_DOMAIN = CURRENT_DOMAIN_PRACTICE === 'DECOR' ? SOFT_SCENES_DECOR : SOFT_SCENES;
 
@@ -753,6 +755,12 @@ var SOFT_SCENES_DOMAIN = CURRENT_DOMAIN_PRACTICE === 'DECOR' ? SOFT_SCENES_DECOR
     document.title = '家装场景练习 · 风声聚匠星云';
     var desc = document.querySelector('.hero-desc');
     if(desc) desc.textContent = '量房/报价/交底/软装/验收——每个场景都是家装设计师/项目经理天天遇到的真实情况。';
+  } else if(CURRENT_DOMAIN_PRACTICE === 'SPECIAL'){
+    var titleEl = document.querySelector('h1');
+    if(titleEl) titleEl.innerHTML = '🎭 特殊居住场景练习 · 适老/旅居/无障碍场景';
+    document.title = '特殊居住场景练习 · 风声聚匠星云';
+    var desc = document.querySelector('.hero-desc');
+    if(desc) desc.textContent = '适老化改造方案沟通、旅居目的地选择、家属意见协调——每个场景都是适老顾问/旅居顾问天天遇到的真实情况。';
   }
 })();
 

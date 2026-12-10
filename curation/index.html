@@ -754,44 +754,42 @@ async function loadManifest() {
 async function loadDomainEntries(domain) {
   // 加载该域全部词条，按策展分组映射
   const allEntries = []
-  const seenIds = new Set()
-  // 🆕 D-01 域字典迁移：新旧域名双认（trade_buy ← 签约前 + 签约中），关联域互拉失败不阻断
-  const domainAliases = {
-    'trade_buy': ['trade_buy', '签约前', '签约中'],
-    '签约前': ['签约前', 'trade_buy', '签约中'],
-    '签约中': ['签约中', 'trade_buy', '签约前']
-  }
-  const wantedDomains = domainAliases[domain] || [domain]
-  for (const name of wantedDomains) {
+  // 加载当前域
+  try {
+    const r = await fetch('/api/entries?domain=' + encodeURIComponent(domain) + '&limit=500')
+    const d = await r.json()
+    if (d.entries) allEntries.push(...d.entries.map(normalizeEntry))
+  } catch(e) { console.warn('load domain', domain, 'failed:', e) }
+
+  // 如果选的是"签约前"或"签约中"，额外加载关联域
+  if (domain === '签约前') {
     try {
-      const r = await fetch('/api/entries?domain=' + encodeURIComponent(name) + '&limit=500')
+      const r = await fetch('/api/entries?domain=签约中&limit=500')
       const d = await r.json()
-      ;(d.entries || []).forEach(function(raw) {
-        const e = normalizeEntry(raw)
-        if (seenIds.has(e.id)) return
-        seenIds.add(e.id)
-        allEntries.push(e)
-      })
-    } catch(e) { console.warn('load domain', name, 'failed:', e) }
+      if (d.entries) allEntries.push(...d.entries.map(normalizeEntry))
+    } catch(e) {}
+  } else if (domain === '签约中') {
+    try {
+      const r = await fetch('/api/entries?domain=签约前&limit=500')
+      const d = await r.json()
+      if (d.entries) allEntries.push(...d.entries.map(normalizeEntry))
+    } catch(e) {}
   }
 
   // 按子场景分组
   const grouped = { decoder: [], see: [], nego: [] }
-  const groupMap = DOMAIN_GROUP_MAP[domain] || DOMAIN_GROUP_MAP['签约前'] || DEFAULT_GROUP
+  const groupMap = DOMAIN_GROUP_MAP[domain] || DEFAULT_GROUP
 
   for (const e of allEntries) {
     const ss = e.subScene || ''
     if (groupMap.decoder.includes(ss)) grouped.decoder.push(e)
     else if (groupMap.see.includes(ss)) grouped.see.push(e)
     else if (groupMap.nego.includes(ss)) grouped.nego.push(e)
-    else {
-      // 拆分后 domain_source 保留旧域，旧域兜底分组继续可用
-      const legacyDomain = e.domain_source || e.domain
-      if (legacyDomain === '签约中' || e.domain === '签约中') grouped.nego.push(e)
-      else if (legacyDomain === '签约前' || e.domain === '签约前' || e.domain === 'trade_buy') {
-        if (ss === '房源匹配' || ss === '价格评估') grouped.see.push(e)
-        else grouped.decoder.push(e)
-      }
+    else if (e.domain === '签约前') {
+      if (ss === '房源匹配' || ss === '价格评估') grouped.see.push(e)
+      else grouped.decoder.push(e)
+    } else if (e.domain === '签约中') {
+      grouped.nego.push(e)
     }
   }
 
