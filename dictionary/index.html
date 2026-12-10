@@ -440,6 +440,11 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     career:  { clientType: null, domain: '职业成长', label: '职业成长' },
     cross:   { clientType: null, domain: '跨域通用', label: '跨域通用' },
   };
+  // 🆕 D-01 域字典迁移：新旧域名双认（career/cross）
+  var domainAliases = {
+    '职业成长': 'professional', 'professional': '职业成长',
+    '跨域通用': 'cross_domain', 'cross_domain': '跨域通用'
+  };
 
   function init() {
     var params = new URLSearchParams(window.location.search);
@@ -465,8 +470,8 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   // 根据当前筛选推断所在场景
   function detectScene() {
     var f = state.filters;
-    if (f.domain === '职业成长') return 'career';
-    if (f.domain === '跨域通用') return 'cross';
+    if (f.domain === '职业成长' || f.domain === 'professional') return 'career';
+    if (f.domain === '跨域通用' || f.domain === 'cross_domain') return 'cross';
     if (f.clientType === 'tenant' || f.clientType === 'landlord') return 'rental';
     if (f.clientType === 'buyer' || f.clientType === 'seller') return 'trading';
     if (f.clientType === 'owner') return 'owner';
@@ -596,6 +601,15 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
 
     fetch(url)
       .then(function(r) { return r.json(); })
+      .then(function(data) {
+        // 🆕 D-01 域字典迁移：当前域名无数据时自动回落同义域名（旧↔新双向）
+        var aliasDomain = domainAliases[state.filters.domain];
+        if ((!data || !data.total) && aliasDomain) {
+          var aliasUrl = url.replace('domain=' + encodeURIComponent(state.filters.domain), 'domain=' + encodeURIComponent(aliasDomain));
+          if (aliasUrl !== url) return fetch(aliasUrl).then(function(r) { return r.json(); });
+        }
+        return data;
+      })
       .then(function(data) {
         state.entries = data.entries || [];
         state.total = data.total || 0;
