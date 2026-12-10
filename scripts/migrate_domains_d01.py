@@ -603,6 +603,11 @@ def main(argv=None):
     parser.add_argument("--apply", action="store_true", help="落盘（默认只预演，不写文件）")
     parser.add_argument("--root", default=str(ROOT), help="仓库根目录（测试用）")
     parser.add_argument("--rollback", metavar="BACKUP_DIR", help="从备份目录恢复")
+    parser.add_argument(
+        "--cleanup-old-shards",
+        action="store_true",
+        help="只清理旧域名分片（apply 默认保留；建议部署满 10 分钟后再执行）",
+    )
     parser.add_argument("--skip-contract", action="store_true", help="落盘后跳过 check_data_contract.py（仅供测试）")
     args = parser.parse_args(argv)
 
@@ -610,6 +615,17 @@ def main(argv=None):
     if args.rollback:
         restore(args.rollback, root)
         print(f"✅ 已从 {args.rollback} 恢复")
+        return 0
+    if args.cleanup_old_shards:
+        manifest = _load(root / MANIFEST)
+        keep = set((manifest.get("files") or {}).values())
+        removed = []
+        for path in (root / DOMAINS_DIR).glob("*.json"):
+            if path.name != "_manifest.json" and path.name not in keep:
+                path.unlink()
+                removed.append(path.name)
+        detail = ", ".join(sorted(removed)) if removed else "无"
+        print(f"✅ 已清理 {len(removed)} 个旧域名分片: {detail}")
         return 0
 
     old_entries = _load(root / ENTRIES)
@@ -640,11 +656,15 @@ def main(argv=None):
     _dump(root / ENTRIES, plan["entries"])
     for domain, rows in shards.items():
         _dump(root / DOMAINS_DIR / f"{domain}.json", rows)
-    for path in (root / DOMAINS_DIR).glob("*.json"):
-        if path.name != "_manifest.json" and path.stem not in shards:
-            path.unlink()
     _dump(root / MANIFEST, manifest)
+    stale = [
+        path.name
+        for path in (root / DOMAINS_DIR).glob("*.json")
+        if path.name != "_manifest.json" and path.stem not in shards
+    ]
     print(f"[写入] {ENTRIES} / {len(shards)} 个域分片 / {MANIFEST}")
+    print(f"[旧分片] 保留 {len(stale)} 个旧域名分片（apply 默认不删，避免旧缓存打到已删文件）")
+    print("  部署生效并等待 ≥10 分钟后执行：python3 scripts/migrate_domains_d01.py --cleanup-old-shards")
 
     post_errors = verify_shards(plan["entries"], manifest, root)
     if not args.skip_contract:
