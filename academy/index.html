@@ -292,15 +292,15 @@ a{text-decoration:none;color:inherit}
 <div class="timeline" id="timeline">
   <div class="timeline-card">
     <div class="tc-h">🗺️ 你在闭环中的位置 <span class="tc-h-badge">6 步走完</span></div>
-    <div class="tc-sub">新经纪人按下方顺序走一遍，老经纪人从任意步切入均可</div>
+    <div class="tc-sub" id="tcSub">新经纪人按下方顺序走一遍，老经纪人从任意步切入均可</div>
 
     <div class="tc-steps">
       <!-- Step 1: 测 -->
       <div class="tc-step tc-now">
         <div class="tc-num">1</div>
         <div class="tc-body">
-          <div class="tc-title">📋 测能力短板 · 35 题约 20 分钟</div>
-          <div class="tc-output"><b>产出</b>：七维能力分数 + 最弱 2 个维度 + 推荐学习路径</div>
+          <div class="tc-title">📋 测能力短板 · <span id="tcTestQs">35</span> 题约 20 分钟</div>
+          <div class="tc-output"><b>产出</b>：<span id="tcTestDims">七</span>维能力分数 + 最弱 2 个维度 + 推荐学习路径</div>
         </div>
         <a href="/care-test/" class="tc-go">立即测评 →</a>
       </div>
@@ -319,7 +319,7 @@ a{text-decoration:none;color:inherit}
       <div class="tc-step tc-locked">
         <div class="tc-num">3</div>
         <div class="tc-body">
-          <div class="tc-title">🎭 场景练习 · 18 个模拟场景</div>
+          <div class="tc-title">🎭 场景练习 · <span id="tcSceneCount">18</span> 个模拟场景</div>
           <div class="tc-output"><b>产出</b>：每个场景的 A/B/C 选择评分 + 话术复盘</div>
         </div>
         <a href="/academy/practice/" class="tc-go">开始练习 →</a>
@@ -330,7 +330,7 @@ a{text-decoration:none;color:inherit}
         <div class="tc-num">4</div>
         <div class="tc-body">
           <div class="tc-title">📝 岗位考核 · <span id="academyQuizCount2">240</span> 道题库按维度动态抽取</div>
-          <div class="tc-output"><b>产出</b>：12 维度考核分数 + 过线/回炉判定</div>
+          <div class="tc-output"><b>产出</b>：<span id="tcExamDims">12</span> 维度考核分数 + 过线/回炉判定</div>
         </div>
         <a href="/academy/exam/" class="tc-go">去考核 →</a>
       </div>
@@ -464,8 +464,20 @@ a{text-decoration:none;color:inherit}
 (function(){
   var DEFAULT_DOMAIN = 'TRANSACTION';
   var DOMAIN_LABELS = {
-    TRANSACTION: { label: '交易服务', dims: 7, scenes: 18, exam_qs: 120, role: '经纪人' },
-    DECOR:       { label: '家装服务', dims: 7, scenes: 6,  exam_qs: 35,  role: '设计师·工长·项目经理' }
+    TRANSACTION: {
+      label: '交易服务', dims: 7, scenes: 18, exam_qs: 120, role: '经纪人',
+      timeline_sub: '新经纪人按下方顺序走一遍，老经纪人从任意步切入均可',
+      courses_desc: '获客触达 / 需求洞察 / 专业方案 / 带看谈判 / 交易履约 / 售后复购 / 数字化协同。测出短板补哪门。',
+      scene_desc: '模拟交易场景的真实对话——买家压价怎么回、独家委托怎么签、异议怎么拆。练完给评分和话术复盘。',
+      exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
+    },
+    DECOR: {
+      label: '家装服务', dims: 7, scenes: 6, exam_qs: 35, role: '设计师·工长·项目经理',
+      timeline_sub: '设计师/工长/项目经理按下方顺序走一遍，从短板维度切入',
+      courses_desc: '品牌获客 / 住户画像 / 全案设计 / 方案呈现 / 施工交底 / 交付兑现 / 数字化工具。测出短板补哪门。',
+      scene_desc: '模拟家装场景的真实对话——报价比隔壁贵 2 万怎么回、承重墙能不能砸怎么说、软装硬装先后怎么排。练完给评分和话术复盘。',
+      exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
+    }
   };
   var params = new URLSearchParams(location.search);
   var CURRENT_DOMAIN = params.get('domain') || DEFAULT_DOMAIN;
@@ -490,7 +502,7 @@ a{text-decoration:none;color:inherit}
       var fixedLabel = info.role;  // "经纪人" 或 "设计师·工长·项目经理"
       // 题库数按域区分：交易=合并 qbank 后的考试题上限；家装=独立 120 题。
       // 先用 120 兜底，truth.json 返回后再校正，避免写死成自测题总数。
-      var fallbackExamCount = CURRENT_DOMAIN === 'DECOR' ? '120' : '240';
+      var fallbackExamCount = CURRENT_DOMAIN === 'DECOR' ? '35' : '240';
       trust.innerHTML = '硬 ' + info.dims + ' 维 + 软 5 维 · 12 门核心课 · ' + info.scenes + ' 个场景 · <span id="academyQuizCount">' + fallbackExamCount + '</span> 道题库 · 完整闭环 · ' + fixedLabel;
       if (window.TruthLoader && typeof window.TruthLoader.get === 'function') {
         window.TruthLoader.get().then(function (truth) {
@@ -505,6 +517,16 @@ a{text-decoration:none;color:inherit}
         }).catch(function () { /* 保留兜底值 */ });
       }
     }
+    // timeline & plans：domain 相关的硬编码动态替换
+    var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
+    _('tcSub',          function(e){ e.textContent = info.timeline_sub; });
+    _('tcSceneCount',   function(e){ e.textContent = info.scenes; });
+    _('academyQuizCount2', function(e){ e.textContent = info.exam_qs; });
+    _('pcSceneCount',   function(e){ e.innerHTML = info.scenes + '<small>个</small>'; });
+    _('pcCoursesDesc',  function(e){ e.textContent = info.courses_desc; });
+    _('pcSceneDesc',    function(e){ e.textContent = info.scene_desc; });
+    _('academyQuizBig', function(e){ e.innerHTML = info.exam_qs + '<small>道</small>'; });
+    _('academyQuizTotal', function(e){ e.textContent = info.exam_qs; });
   };
   applyDomain();
 })();
@@ -518,14 +540,14 @@ a{text-decoration:none;color:inherit}
       <div class="pc-icon">📖</div>
       <div class="pc-count">7<small>门</small></div>
       <div class="pc-name">核心课</div>
-      <div class="pc-desc">获客触达 / 需求洞察 / 专业方案 / 带看谈判 / 交易履约 / 售后复购 / 数字化协同。测出短板补哪门。</div>
+      <div class="pc-desc" id="pcCoursesDesc">获客触达 / 需求洞察 / 专业方案 / 带看谈判 / 交易履约 / 售后复购 / 数字化协同。测出短板补哪门。</div>
       <span class="pc-tag">开放中</span>
     </a>
     <a class="plan-card" href="/academy/practice/">
       <div class="pc-icon">🎭</div>
-      <div class="pc-count">18<small>个</small></div>
+      <div class="pc-count" id="pcSceneCount">18<small>个</small></div>
       <div class="pc-name">场景练习</div>
-      <div class="pc-desc">模拟客户的真实对话——嫌贵怎么回、砍价怎么接、异议怎么拆。练完给评分和话术复盘。</div>
+      <div class="pc-desc" id="pcSceneDesc">模拟客户的真实对话——嫌贵怎么回、砍价怎么接、异议怎么拆。练完给评分和话术复盘。</div>
       <span class="pc-tag">开放中</span>
     </a>
     <a class="plan-card" href="/academy/exam/">

@@ -294,12 +294,15 @@ a{text-decoration:none;color:inherit}
   <!-- 角色筛选器 -->
   <div id="role-filter" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;padding:10px 14px;background:#f5f8f5;border:1px solid #d4e2d6;border-radius:8px;font-size:13px">
     <span style="font-weight:700;color:#1a3d24;margin-right:6px;align-self:center">👤 按角色筛选：</span>
-    <button class="role-chip active" data-role="all" onclick="filterByRole('all')">全部</button>
-    <button class="role-chip" data-role="buyer" onclick="filterByRole('buyer')">买家</button>
-    <button class="role-chip" data-role="seller" onclick="filterByRole('seller')">卖家</button>
-    <button class="role-chip" data-role="renter" onclick="filterByRole('renter')">租客</button>
-    <button class="role-chip" data-role="landlord" onclick="filterByRole('landlord')">业主</button>
-    <button class="role-chip" data-role="investor" onclick="filterByRole('investor')">投资客</button>
+    <span id="roleChips">
+      <!-- default TRANSACTION buttons; replaced by applyDomain() -->
+      <button class="role-chip active" data-role="all" onclick="filterByRole('all')">全部</button>
+      <button class="role-chip" data-role="buyer" onclick="filterByRole('buyer')">买家</button>
+      <button class="role-chip" data-role="seller" onclick="filterByRole('seller')">卖家</button>
+      <button class="role-chip" data-role="renter" onclick="filterByRole('renter')">租客</button>
+      <button class="role-chip" data-role="landlord" onclick="filterByRole('landlord')">业主</button>
+      <button class="role-chip" data-role="investor" onclick="filterByRole('investor')">投资客</button>
+    </span>
     <span id="role-hint" style="margin-left:auto;color:#8a7040;font-size:12px">默认全部 · 筛选后只显示该角色高频维度</span>
   </div>
 
@@ -1381,6 +1384,28 @@ renderGrid();
     var h1=document.querySelector('h1');
     if(h1){ var old=h1.textContent.replace(/^[交易家装].*?服务.*?中心.*?/, ''); 
            h1.textContent=(CURRENT_DOMAIN==='DECOR'?'家装服务':'交易服务')+' · '+h1.textContent.split('· ')[1]||h1.textContent; }
+    // 角色筛选器动态渲染：DECOR=家装客户类型 / TRANSACTION=买卖租角色
+    var ROLES = CURRENT_DOMAIN === 'DECOR' ? [
+      {key:'all', label:'全部客户'},
+      {key:'new_home', label:'新房收房业主'},
+      {key:'upgrade', label:'改善置换业主'},
+      {key:'reno', label:'二手房翻新业主'},
+      {key:'luxury', label:'别墅/大平层业主'}
+    ] : [
+      {key:'all', label:'全部'},
+      {key:'buyer', label:'买家'},
+      {key:'seller', label:'卖家'},
+      {key:'renter', label:'租客'},
+      {key:'landlord', label:'业主'},
+      {key:'investor', label:'投资客'}
+    ];
+    var chips = document.getElementById('roleChips');
+    if(chips){
+      chips.innerHTML = ROLES.map(function(r, i){
+        return '<button class="role-chip' + (i===0?' active':'') + '" data-role="' + r.key + '" onclick="filterByRole(\'' + r.key + '\')">' + r.label + '</button>';
+      }).join('');
+      currentRole = 'all';
+    }
   };
   applyDomain();
 })();
