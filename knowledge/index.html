@@ -549,6 +549,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
 .fs-top-links a:hover,.fs-top-links a.active{color:#1a3d24;font-weight:600}
 .fs-top-actions{display:flex;align-items:center;gap:10px;font-size:13px;flex-shrink:0}
 .fs-top-city{cursor:pointer;color:#555;white-space:nowrap}
+[data-city-sample][hidden]{display:none!important}
 .fs-top-avatar{width:30px;height:30px;background:#faf5ea;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px}
 .fs-page-footer{text-align:center;padding:24px 16px;font-size:12px;color:#7a8478;line-height:1.8;border-top:1px solid rgba(26,61,36,.09)}
 .fs-page-footer a{color:inherit}
@@ -698,7 +699,8 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
       <a href="/academy/">学习成长</a>
   </div>
   <div class="fs-top-actions">
-    <span class="fs-top-city" onclick="alert('当前以北京为样板城市，多城市数据接入中')">📍 北京 ▾</span>
+    <!-- 全国化期间暂不展示单城市入口；多城市数据接入后由 SHOW_CITY_SAMPLE 统一开启 -->
+    <span class="fs-top-city" data-city-sample hidden onclick="alert('当前以北京为样板城市，多城市数据接入中')">📍 北京 ▾</span>
     <span class="fs-top-avatar">👤</span>
   </div>
   <!-- 汉堡菜单 -->
@@ -757,7 +759,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
       <span class="tip-chip" onclick="doSearch('甲醛')">甲醛标准</span>
       <span class="tip-chip" onclick="doSearch('租房')">租房</span>
       <span class="tip-chip" onclick="doSearch('带看')">带看 SOP</span>
-      <span class="tip-chip" style="background:var(--p);color:white;border-color:var(--p)" onclick="doSearch('北京')">🏙 北京政策</span>
+      <span class="tip-chip" data-city-sample hidden style="background:var(--p);color:white;border-color:var(--p)" onclick="doSearch('北京')">🏙 北京政策</span>
       <span class="tip-chip" style="background:var(--p);color:white;border-color:var(--p)" onclick="location.href='/knowledge/'">七维筛选 →</span>
     </div>
   </div>
@@ -1076,7 +1078,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
   <p class="section-sub" style="margin-top:16px;font-size:13px">注：authority 字段到层级的映射由 <code>kbGetLayer()</code> 统一计算；court 类型部分为 L4（判例要点），部分涉及法律解读归 L1。</p>
 </section>
 
-<section class="section" id="city-arch">
+<section class="section" id="city-arch" data-city-sample hidden>
   <div class="section-head">
     <div>
       <div class="section-tag">🏙 北京样板 · 城市知识架构</div>
@@ -3112,7 +3114,18 @@ function kbInitConsumerPanels(){
 }
 
 
+// 全国化展示开关：false 时隐藏北京样板城市入口/专题，且不请求城市 API。
+// 未来多城市数据接入后改为 true（或改为按当前城市动态开启）。
+const SHOW_CITY_SAMPLE = false;
+
+function applyCitySampleVisibility(){
+  document.querySelectorAll('[data-city-sample]').forEach(function(el){
+    el.hidden = !SHOW_CITY_SAMPLE;
+  });
+}
+
 async function loadCityArch(){
+  if(!SHOW_CITY_SAMPLE) return;
   const grid=document.getElementById('cityArchGrid');
   if(!grid) return;
   try{
@@ -3220,6 +3233,7 @@ async function loadEvidenceStats(){
 }
 
 /* ===== Init ===== */
+applyCitySampleVisibility();
 renderDomains();
 loadEntriesData().then(applyDeepLink).catch(()=>applyDeepLink());  // 动态从 /api/knowledge-stats 加载 (按需加载模式)
 renderRoles();
