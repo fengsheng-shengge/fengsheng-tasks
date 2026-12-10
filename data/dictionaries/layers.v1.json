@@ -1,0 +1,44 @@
+{
+  "dictionary": "layer",
+  "title": "场景分层与能力分层字典",
+  "version": "1.0.0",
+  "status": "frozen-v1",
+  "frozen_at": "2026-12-10",
+  "field": "layer",
+  "value_type": "string",
+  "required_for_changed_entry": false,
+  "description": "layer 只表示道法术器的场景应用层级；原能力层级迁移到 ability_layer，避免同一字段两种语义。",
+  "values": [
+    {"code": "dao", "name": "道", "description": "价值观、原则、判断标准与边界"},
+    {"code": "fa", "name": "法", "description": "方法、流程、规则与制度"},
+    {"code": "shu", "name": "术", "description": "话术、技巧、操作动作与剧本"},
+    {"code": "qi", "name": "器", "description": "工具、模板、表单、数据与外部资源"}
+  ],
+  "legacy_aliases": {
+    "道": {"target_field": "layer", "value": "dao"},
+    "法": {"target_field": "layer", "value": "fa"},
+    "术": {"target_field": "layer", "value": "shu"},
+    "器": {"target_field": "layer", "value": "qi"},
+    "道法术": {"target_field": "layer", "value": "fa"},
+    "核心实操技能": {"target_field": "ability_layer", "value": "核心实操技能"},
+    "服务素养": {"target_field": "ability_layer", "value": "服务素养"},
+    "职业素养": {"target_field": "ability_layer", "value": "职业素养"},
+    "数字技能": {"target_field": "ability_layer", "value": "数字技能"},
+    "专业知识": {"target_field": "ability_layer", "value": "专业知识"}
+  },
+  "ability_field": "ability_layer",
+  "ability_value_type": "string",
+  "ability_required_for_entry_types": ["ABIL"],
+  "ability_values": [
+    {"code": "核心实操技能", "name": "核心实操技能"},
+    {"code": "服务素养", "name": "服务素养"},
+    {"code": "职业素养", "name": "职业素养"},
+    {"code": "数字技能", "name": "数字技能"},
+    {"code": "专业知识", "name": "专业知识"}
+  ],
+  "notes": [
+    "存量 220 条能力层级值在迁移前仍可被识别，但修改这些条目时必须把值移到 ability_layer，并将 layer 改成道法术器或留空。",
+    "道法术器当前无存量合规值，因此不要求所有知识条目立即填写；场景导航需要时再按域补齐。",
+    "data/v3/entries.json 中 tags.layer 出现的 dao/fa/shu/qi 属于另一嵌套标签结构，本次不改动；校验器只检查顶层 layer。"
+  ]
+}
