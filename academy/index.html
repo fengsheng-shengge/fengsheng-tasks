@@ -529,6 +529,10 @@ a{text-decoration:none;color:inherit}
     _('academyQuizTotal', function(e){ e.textContent = info.exam_qs; });
   };
   applyDomain();
+  // DOMContentLoaded 再跑一次——plans/link-box 等靠后 DOM 可能还没解析
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', applyDomain);
+  }
 })();
 </script>
 
