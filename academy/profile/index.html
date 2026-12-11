@@ -97,6 +97,18 @@ a{text-decoration:none;color:inherit}
 .level-step .ls-gap{font-size:9.5px;color:#c25636;margin-top:6px;font-weight:600}
 .level-step .ls-achieved{font-size:9.5px;color:#2d5a3d;margin-top:6px;font-weight:600}
 .level-arrow{align-self:center;color:#c9a962;font-size:16px;font-weight:700;padding:0 4px}
+/* D2 岗位关键能力线 */
+.position-career-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:#fffdf7;border:1px solid #e0d3b3;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.position-career-bar .pc-label{font-size:12px;font-weight:700;color:#6b5a34;margin-right:2px}
+.pc-btn{padding:4px 11px;border:1px solid #d8c9a3;background:#fff;color:#6b5a34;border-radius:14px;cursor:pointer;font-size:11.5px;font-weight:600}
+.pc-btn:hover{background:#f7efdc}
+.pc-btn.active{background:#8a7040;color:#fff;border-color:#8a7040}
+.pc-hint{font-size:10.5px;color:#8a7040;line-height:1.6;flex-basis:100%}
+.ls-keydims{margin-top:7px;padding-top:6px;border-top:1px dashed #e8d9b0;text-align:left}
+.ls-keydim{font-size:9.5px;line-height:1.65;color:#6b5a34;display:flex;justify-content:space-between;gap:4px}
+.ls-keydim b{font-weight:700}
+.ls-keydim .kd-ok{color:#2d5a3d}
+.ls-keydim .kd-gap{color:#c25636;font-weight:700}
 
 /* ===== 雷达图（保留）===== */
 .radar-wrap{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
@@ -436,10 +448,14 @@ a{text-decoration:none;color:inherit}
     <div id="ai-usage-here"></div>
   </div>
 
-  <!-- 级别晋升路径（人社对齐）-->
+  <!-- 级别晋升路径（人社对齐 + D2 岗位关键能力线）-->
   <div class="level-path">
     <h3>🪜 级别晋升路径 · 对齐人社部房地产经纪专业人员</h3>
+    <div class="position-career-bar" id="position-career-selector">
+      <span class="pc-label">💼 岗位关键能力线加载中…</span>
+    </div>
     <div class="level-steps" id="level-path-here"></div>
+    <div id="position-career-note" style="font-size:10.5px;color:#999;line-height:1.7;margin-top:10px"></div>
   </div>
 
   <!-- 双轨雷达 -->
@@ -509,6 +525,7 @@ var CURRENT_DOMAIN = __pp.get('domain') || 'TRANSACTION';
 var _cfg = window.DOMAIN_CONFIG || {};
 var _dims = _cfg.getDims ? _cfg.getDims(CURRENT_DOMAIN) : [];
 var HARD_DIMS  = _dims.map(function(d){ return d.name; });
+var CONFIG_HARD_DIMS = HARD_DIMS.slice();  // domain-config 原始名称，用于新旧口径兼容
 var HARD_CODES = {};
 var HARD_ICONS = {};
 _dims.forEach(function(d){ HARD_CODES[d.name] = d.id; });
@@ -553,6 +570,206 @@ if (CURRENT_DOMAIN === 'DECOR') {
   LEVELS[2].name = '资深顾问/项目负责人'; LEVELS[2].hrss = '带团队';
   LEVELS[3].name = '总监/行业专家';       LEVELS[3].hrss = '行业专家';
 }
+// ============================================================
+//  D2 岗位关键能力线：岗位/权重唯一来源 = /data/v3/dimensions_multi.json
+//  正式定级仍按下方 LEVELS 人社/WSOS 规则；岗位只影响学习建议，不另造职级
+// ============================================================
+var CURRENT_POSITION = __pp.get('position') || '';
+var POSITION_DATA = {};
+var POSITION_BY_DOMAIN = {};
+var AUTH_DIM_NAMES = {};   // { DOMAIN: { 'DIM-1':'品牌获客', ... } } 来自 dimensions_multi.json
+var POSITION_LOADED = false;
+var LAST_PROFILE_VIEW = null;
+var POSITION_LEVEL_LINES = { entry:55, assist:65, senior:70, mentor:80 };
+
+function positionRecord(){ return CURRENT_POSITION ? POSITION_DATA[CURRENT_POSITION] : null; }
+
+function dimNameCandidates(code){
+  var idx = Number(String(code).replace('DIM-','')) - 1;
+  var names = [];
+  function push(n){ if(n && names.indexOf(n) === -1) names.push(n); }
+  var rec = positionRecord();
+  if(rec && rec.dim_names) push(rec.dim_names[code]);
+  push((AUTH_DIM_NAMES[CURRENT_DOMAIN] || {})[code]);
+  if(idx >= 0) push(HARD_DIMS[idx]);
+  if(idx >= 0) push(CONFIG_HARD_DIMS[idx]);
+  return names;
+}
+
+function hardScoreByCode(hard, code){
+  var idx = Number(String(code).replace('DIM-','')) - 1;
+  if(isNaN(idx) || idx < 0 || idx >= 7) return null;
+  var names = dimNameCandidates(code);
+  for(var i=0;i<names.length;i++){
+    var v = hard[names[i]];
+    if(v != null) return Math.round(v);
+  }
+  return null;
+}
+
+function positionTopDims(rec, n){
+  if(!rec) return [];
+  return Object.keys(rec.weights).map(function(code){
+    return { code:code, name:rec.dim_names[code] || code, weight:rec.weights[code] };
+  }).sort(function(a,b){ return b.weight - a.weight; }).slice(0, n || 3);
+}
+
+function positionWeightedScore(hard){
+  var rec = positionRecord();
+  if(!rec) return null;
+  var acc=0, wsum=0;
+  Object.keys(rec.weights).forEach(function(code){
+    var score = hardScoreByCode(hard, code);
+    if(score == null) return;
+    var w = rec.weights[code] || 0;
+    acc += score * w; wsum += w;
+  });
+  return wsum > 0 ? { score:Math.round(acc/wsum), coverage:wsum } : null;
+}
+
+function readStoredCareProfile(){
+  try { return JSON.parse(localStorage.getItem('fs_care_profile')) || null; } catch(e){ return null; }
+}
+
+function resolvePositionCandidates(){
+  var care = readStoredCareProfile();
+  var carePos = '';
+  if(care && (!care.domain || care.domain === CURRENT_DOMAIN)) carePos = care.position_id || '';
+  var candidates = [
+    __pp.get('position') || '',
+    carePos,
+    (function(){ try{ return localStorage.getItem('fs_care_position_' + CURRENT_DOMAIN) || ''; }catch(e){ return ''; } })(),
+    (function(){ try{ return localStorage.getItem('fs_workspace_position') || ''; }catch(e){ return ''; } })()
+  ];
+  var list = POSITION_BY_DOMAIN[CURRENT_DOMAIN] || [];
+  for(var i=0;i<candidates.length;i++){
+    if(candidates[i] && list.some(function(p){ return p.position_id === candidates[i]; })) return candidates[i];
+  }
+  return '';
+}
+
+function loadPositionCareer(){
+  fetch('/data/v3/dimensions_multi.json')
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(dm){
+      if(!dm || !dm.domains) throw new Error('no dimensions');
+      POSITION_DATA = {}; POSITION_BY_DOMAIN = {};
+      Object.keys(dm.domains).forEach(function(dk){
+        var firstPos = ((dm.domains[dk] || {}).positions || [])[0];
+        if(firstPos && firstPos.dimensions){
+          AUTH_DIM_NAMES[dk] = {};
+          firstPos.dimensions.forEach(function(x){ AUTH_DIM_NAMES[dk]['DIM-' + x.dim_id] = x.dim_name || ''; });
+        }
+        var list = ((dm.domains[dk] || {}).positions || []).map(function(p){
+          var weights={}, names={};
+          (p.dimensions || []).forEach(function(x){
+            var code='DIM-' + x.dim_id;
+            weights[code]=Number(x.weight)||0;
+            names[code]=x.dim_name||'';
+          });
+          var rec={ position_id:p.position_id, position_name:p.position_name, domain:dk, weights:weights, dim_names:names };
+          POSITION_DATA[p.position_id]=rec;
+          return rec;
+        });
+        POSITION_BY_DOMAIN[dk]=list;
+      });
+      CURRENT_POSITION = resolvePositionCandidates();
+      POSITION_LOADED = true;
+      // 用当前岗位/权威名称统一维度名，避免新旧 DECOR、SPECIAL 岗位别名导致丢分
+      applyPositionDimNames();
+      // 用权威名称重算并刷新整页（雷达/维度表/案例维度也同步）
+      render();
+    })
+    .catch(function(){
+      var box=document.getElementById('position-career-selector');
+      if(box) box.innerHTML='<span class="pc-label">💼 岗位权重暂未加载，正式级别路径仍可查看</span>';
+      if(!LAST_PROFILE_VIEW) render();
+    });
+}
+
+function applyPositionDimNames(){
+  var rec = positionRecord();
+  var newCodes={}, newIcons={};
+  HARD_DIMS = HARD_DIMS.map(function(oldName, i){
+    var code = 'DIM-' + (i+1);
+    var name = (rec && rec.dim_names && rec.dim_names[code]) ||
+               (AUTH_DIM_NAMES[CURRENT_DOMAIN] || {})[code] ||
+               CONFIG_HARD_DIMS[i] || oldName;
+    newCodes[name] = code;
+    newIcons[name] = HARD_ICONS[oldName] || HARD_ICONS[name] || '📐';
+    return name;
+  });
+  HARD_CODES = newCodes;
+  HARD_ICONS = newIcons;
+}
+
+function renderPositionSelector(){
+  var box=document.getElementById('position-career-selector');
+  if(!box) return;
+  var list=POSITION_BY_DOMAIN[CURRENT_DOMAIN] || [];
+  if(!list.length){
+    box.innerHTML='<span class="pc-label">💼 当前 domain 暂未配置岗位，仅显示通用级别路径</span>';
+    return;
+  }
+  var html='<span class="pc-label">💼 岗位关键能力线</span>';
+  html += '<button class="pc-btn' + (CURRENT_POSITION?'':' active') + '" onclick="selectProfilePosition(\'\')">通用（不选岗位）</button>';
+  html += list.map(function(p){
+    return '<button class="pc-btn' + (CURRENT_POSITION===p.position_id?' active':'') + '" onclick="selectProfilePosition(\'' + p.position_id + '\')">' + p.position_name + '</button>';
+  }).join('');
+  var rec=positionRecord();
+  var tops=positionTopDims(rec,3).map(function(x){ return x.name+' '+Math.round(x.weight*100)+'%'; }).join(' · ');
+  html += '<div class="pc-hint">' + (rec
+    ? '当前岗位：<b>' + rec.position_name + '</b>｜权重 TOP3：' + tops + '。各等级下方展示该岗位关键维度与建议线。'
+    : '选择岗位后，按权威维度权重展示各阶段关键能力差距；不选则只看通用晋升条件。') + '</div>';
+  box.innerHTML=html;
+}
+
+function selectProfilePosition(positionId){
+  CURRENT_POSITION=positionId||'';
+  try{ localStorage.setItem('fs_care_position_' + CURRENT_DOMAIN, CURRENT_POSITION); }catch(e){}
+  try{
+    var url=new URL(location.href);
+    if(CURRENT_POSITION) url.searchParams.set('position',CURRENT_POSITION);
+    else url.searchParams.delete('position');
+    history.replaceState({},'',url.toString());
+  }catch(e){}
+  updatePositionSelectorState();
+  applyPositionDimNames();
+  if(LAST_PROFILE_VIEW){
+    // 维度名随岗位变化，必须从 localStorage 重新聚合并重算五源/级别，不能只刷路径
+    render();
+  }
+}
+
+function updatePositionSelectorState(){
+  var box=document.getElementById('position-career-selector');
+  if(!box) return;
+  box.querySelectorAll('.pc-btn').forEach(function(btn){
+    var onclick=btn.getAttribute('onclick') || '';
+    var match=onclick.match(/selectProfilePosition\('([^']*)'\)/);
+    var id=match ? match[1] : null;
+    btn.classList.toggle('active', id === CURRENT_POSITION);
+  });
+  var rec=positionRecord();
+  var hint=box.querySelector('.pc-hint');
+  var tops=positionTopDims(rec,3).map(function(x){ return x.name+' '+Math.round(x.weight*100)+'%'; }).join(' · ');
+  if(hint) hint.innerHTML = rec
+    ? '当前岗位：<b>' + rec.position_name + '</b>｜权重 TOP3：' + tops + '。各等级下方展示该岗位关键维度与建议线。'
+    : '选择岗位后，按权威维度权重展示各阶段关键能力差距；不选则只看通用晋升条件。';
+}
+
+function renderPositionNote(hard){
+  var note=document.getElementById('position-career-note');
+  if(!note) return;
+  var rec=positionRecord();
+  if(!rec){ note.textContent=''; return; }
+  var ws=positionWeightedScore(hard);
+  var scoreTxt=ws
+    ? '当前已测维度的岗位加权适配分 <b>' + ws.score + '</b>（覆盖岗位权重 ' + Math.round(ws.coverage*100) + '%）'
+    : '当前还没有可计算的岗位维度成绩，先完成测评或场景练习';
+  note.innerHTML='📌 ' + scoreTxt + '。关键维度建议线：入门 55 / 独立 65 / 资深 70 / 导师 80，仅用于岗位学习路径；<b>正式定级仍以人社/WSOS 综合条件、学时、复核与场景门槛为准</b>。';
+}
+
 var _person = (window.Person && typeof window.Person === 'function') ? new window.Person() : null;
 var profileScores = {};   // dimId → 加权综合分（Person.getAbilityProfile）
 var ethicsScores = {};    // ethicsId → 分（Person.getEthicsProfile）
@@ -591,12 +808,19 @@ function loadAllData() {
   if (_person && _cfg.getDims) {
     var _ap2 = _person.getAbilityProfile();
     _ap2.forEach(function(p) {
+      // Person 对无数据维度也返回 0；没有任何来源证据时不得覆盖 care-test/exam 的真实成绩
+      var b = p.breakdown || {};
+      var hasEvidence = [b.baseline, b.exam, b.practice].some(function(x){ return Number(x) > 0; });
+      if (!hasEvidence) return;
       if (!care) care = {};
       if (!care.dim_scores) care.dim_scores = {};
       // Person 的 score 是加权综合（baseline*0.3 + exam*0.4 + practice*0.3），覆盖旧 care-test
       care.dim_scores[p.dimName] = p.score;
       // examResults 也用 Person 综合分覆盖，让 computeHardScores 取 max 后还是 Person 的分
       examResults[p.dimId] = { pct: p.score };
+      // 若 domain-config 与权威维度名不同（如 DECOR），同步到权威名称，避免按 DIM 编码丢分
+      var _authName = (AUTH_DIM_NAMES[CURRENT_DOMAIN] || {})[p.dimId];
+      if(_authName) care.dim_scores[_authName] = p.score;
     });
     // 软技能无 Person 聚合，保留 examResults 里原有的 SOFT-x 键（由旧 localStorage 填）
   }
@@ -609,12 +833,23 @@ function computeHardScores(d) {
   var scores = {};
   for (var i = 0; i < 7; i++) {
     var n = HARD_DIMS[i], dimKey = 'DIM-' + (i+1);
-    var cs = d.care && d.care.dim_scores ? d.care.dim_scores[n] : null;
+    // 同一 DIM 编码在不同岗位可能有不同名称（如 SPECIAL DIM-4 带看谈判/合规核查），全部作为别名读取
+    var aliases = [n, CONFIG_HARD_DIMS[i], (AUTH_DIM_NAMES[CURRENT_DOMAIN] || {})[dimKey]];
+    (POSITION_BY_DOMAIN[CURRENT_DOMAIN] || []).forEach(function(p){
+      if(p.dim_names && p.dim_names[dimKey]) aliases.push(p.dim_names[dimKey]);
+    });
+    var careVals = [];
+    aliases.forEach(function(name){
+      if(name && d.care && d.care.dim_scores && d.care.dim_scores[name] != null) careVals.push(d.care.dim_scores[name]);
+    });
+    var cs = careVals.length ? Math.max.apply(null, careVals) : null;
     var es = d.exam[dimKey] ? d.exam[dimKey].pct : null;
-    if (cs != null && es != null) scores[n] = Math.max(cs, es);
-    else if (cs != null) scores[n] = cs;
-    else if (es != null) scores[n] = es;
-    else scores[n] = null;
+    var value;
+    if (cs != null && es != null) value = Math.max(cs, es);
+    else if (cs != null) value = cs;
+    else if (es != null) value = es;
+    else value = null;
+    aliases.forEach(function(name){ if(name) scores[name] = value; });
   }
   return scores;
 }
@@ -660,7 +895,7 @@ function computeFiveSources(d, hard, soft) {
   // 数据源：care-test 硬7维 × 40% + practice 完成率 × 30% + AI 工具使用率 × 30%
   // 评分方式：measurement（客观可测：场景覆盖度 + 工具使用频率）
   // AI 工具使用嵌入：风声 AI 工具（decoder/workspace/toolkit/curation/knowledge/ai-advisor 等）使用覆盖率
-  var careHardVals = Object.values(hard).filter(function(v){ return v != null; });
+  var careHardVals = HARD_DIMS.map(function(n){ return hard[n]; }).filter(function(v){ return v != null; });
   var careHardAvg = careHardVals.length > 0 ? careHardVals.reduce(function(a,b){return a+b},0)/careHardVals.length : null;
   var practiceTotal = 18; // practice/index.html 硬编码 HARD_SCENES + SOFT_SCENES 共 18 个（硬 8 + 软 10）
   var practiceDone = d.practiceCount || 0;
@@ -728,8 +963,12 @@ function computeFiveSources(d, hard, soft) {
 
   // === Layer 4: Case Analysis（案例分析 · 综合评审 · 权重 10%）===
   // DECOR 域：全案设计 + 方案呈现；TRANSACTION 域：专业方案 + 交易履约
-  var caseDim1Name = CURRENT_DOMAIN === 'DECOR' ? '全案设计' : '专业方案';
-  var caseDim2Name = CURRENT_DOMAIN === 'DECOR' ? '方案呈现' : '交易履约';
+  var caseDim1Name = CURRENT_DOMAIN === 'DECOR'
+    ? ((AUTH_DIM_NAMES.DECOR || {})['DIM-3'] || '全案设计')
+    : '专业方案';
+  var caseDim2Name = CURRENT_DOMAIN === 'DECOR'
+    ? ((AUTH_DIM_NAMES.DECOR || {})['DIM-4'] || '方案呈现')
+    : '交易履约';
   var caseDim1 = hard[caseDim1Name], caseDim2 = hard[caseDim2Name];
   var src4;
   if (caseDim1 != null && caseDim2 != null) src4 = Math.round((caseDim1 + caseDim2) / 2);
@@ -850,6 +1089,7 @@ function render() {
   var soft = computeSoftScores(d);
   var fs = computeFiveSources(d, hard, soft);
   var lv = computeLevel(hard, soft, d, fs);
+  LAST_PROFILE_VIEW = { d:d, hard:hard, soft:soft, fs:fs, lv:lv };
 
   // ====== 头部 ======
   renderHeader(fs, lv, d);
@@ -861,7 +1101,9 @@ function render() {
   renderAIUsage(fs);
 
   // ====== 级别路径 ======
-  renderLevelPath(lv, fs);
+  renderLevelPath(lv, fs, hard);
+  renderPositionNote(hard);
+  if(POSITION_LOADED) renderPositionSelector();
 
   // ====== 雷达 ======
   renderRadar('radar-hard', hard, HARD_DIMS, HARD_ICONS, '#1a3d24', 'rgba(26,61,36,.22)');
@@ -934,6 +1176,10 @@ function renderHeader(fs, lv, d) {
 
   var formulaNote = '<div style="font-size:10.5px;opacity:.75;margin-top:4px">📐 世赛 WSOS 加权：Layer1×25% + Layer2×40% + Layer3×25% + Layer4×10%</div>';
 
+  var posRec = positionRecord();
+  var positionBadge = posRec ? '<span class="ph-badge" style="background:rgba(201,169,98,.28)">💼 ' + posRec.position_name + '</span>' : '';
+  var careHref = '/care-test/?domain=' + encodeURIComponent(CURRENT_DOMAIN) + (posRec ? '&position=' + encodeURIComponent(posRec.position_id) : '');
+
   // 无数据时显示"未登记"状态，不伪造入门经纪人
   var nameBadge, titleText;
   if (levelDef) {
@@ -951,6 +1197,7 @@ function renderHeader(fs, lv, d) {
       '<div class="ph-name">' + nameBadge + '</div>' +
       '<div class="ph-title">' + titleText + '</div>' +
       '<div class="ph-badges">' +
+        positionBadge +
         '<span class="ph-badge">📚 理论 ' + (fs.specialist != null ? fs.specialist : '—') + '</span>' +
         '<span class="ph-badge">🛠️ 操作 ' + (fs.technical != null ? fs.technical : '—') + '</span>' +
         '<span class="ph-badge">💞 通用 ' + (fs.generic != null ? fs.generic : '—') + '</span>' +
@@ -958,7 +1205,7 @@ function renderHeader(fs, lv, d) {
       '</div>' +
       formulaNote +
       '<div class="ph-actions">' +
-        (levelDef ? '<a class="ph-btn primary" href="#level-path-here">🎓 查看晋升路径</a>' : '<a class="ph-btn primary" href="/care-test/">📋 立即测评定级</a>') +
+        '<a class="ph-btn primary" href="' + (levelDef ? '#level-path-here' : careHref) + '">' + (levelDef ? '🎓 查看晋升路径' : '📋 立即测评定级') + '</a>' +
         '<a class="ph-btn" href="/academy/exam/">📝 去考核</a>' +
       '</div>' +
     '</div>' +
@@ -973,8 +1220,9 @@ function renderHeader(fs, lv, d) {
   root.innerHTML = html;
 }
 
-function renderLevelPath(lv, fs) {
+function renderLevelPath(lv, fs, hard) {
   var root = document.getElementById('level-path-here');
+  var rec = positionRecord();
   var html = '';
   for (var i = 0; i < LEVELS.length; i++) {
     var l = LEVELS[i];
@@ -1001,6 +1249,19 @@ function renderLevelPath(lv, fs) {
         (lv.ethicsVeto?' <span style="color:#c25636">⚠️否决</span>':'') +
         ' · 学时 ' + lv.ceHours + 'h / 90h' +
       '</div>';
+    }
+    if (rec && hard) {
+      var suggestLine = POSITION_LEVEL_LINES[l.key] || 65;
+      stepHtml += '<div class="ls-keydims"><div style="color:#8a7040;font-weight:700;margin-bottom:2px">🎯 岗位 TOP3 · 建议线 ' + suggestLine + '</div>';
+      positionTopDims(rec, 3).forEach(function(dim){
+        var score = hardScoreByCode(hard, dim.code);
+        var right;
+        if (score == null) right = '<span style="color:#999">未测</span>';
+        else if (score >= suggestLine) right = '<span class="kd-ok">' + score + ' ✓</span>';
+        else right = '<span class="kd-gap">' + score + '（差 ' + (suggestLine-score) + '）</span>';
+        stepHtml += '<div class="ls-keydim"><span>' + dim.name + ' · ' + Math.round(dim.weight*100) + '%</span>' + right + '</div>';
+      });
+      stepHtml += '</div>';
     }
     stepHtml += '</div>';
     if (achieved) stepHtml += '<div class="ls-achieved">✅ 已达成</div>';
@@ -1270,7 +1531,8 @@ function renderCE(d) {
   document.getElementById('ce-days-left').textContent = daysLeft;
 }
 
-render();
+// 启动：先取权威岗位/维度名，再首渲染；失败时 loadPositionCareer 内部兜底渲染
+loadPositionCareer();
 </script>
 <script>
 (function(){
