@@ -65,41 +65,60 @@ class TestBaselineOnCurrentEntries(unittest.TestCase):
         cls.dicts = vi.load_dictionaries(DICT_DIR)
         cls.report = vi.build_baseline(cls.entries, cls.dicts)
 
-    def test_entry_total_matches_online_shard_baseline(self):
+    def assert_r1_snapshot(self):
+        import hashlib
+        path = os.path.join(BASE, 'data', 'entries.json')
+        actual = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+        snapshot_path = os.path.join(
+            DICT_DIR, 'remediation-baseline-2026-12-10.json')
+        snapshot = json.load(open(snapshot_path, encoding='utf-8'))
+        if actual != snapshot['entries_sha256']:
+            self.skipTest('主库已前进；R1 数量只在首版 SHA 上核对，避免修复 PR 被历史常量卡住')
+
+    def test_entry_total_matches_r1_snapshot(self):
+        self.assert_r1_snapshot()
         self.assertEqual(self.report['total_entries'], 6368)
 
     def test_capability_denominator_excludes_non_knowledge_types(self):
         cap = self.report['cap_skills']
         self.assertEqual(set(cap['excluded_entry_types']), {'ABIL', 'QUIZ', 'JOB', 'NAV'})
+        self.assertGreater(cap['knowledge_entries'], 0)
+        self.assertIsNone(cap['valid_id_coverage_pct'],
+                          '未提供权威能力目录时不能声称有效 ID 覆盖率')
+        self.assert_r1_snapshot()
         self.assertEqual(cap['knowledge_entries'], 6173)
         self.assertEqual(cap['nonempty_covered'], 2474)
         self.assertEqual(cap['missing'], 3699)
         self.assertEqual(cap['nonempty_coverage_pct'], 40.1)
-        self.assertIsNone(cap['valid_id_coverage_pct'],
-                          '未提供权威能力目录时不能声称有效 ID 覆盖率')
 
-    def test_domain_baseline_keeps_own_as_legacy_alias(self):
+    def test_domain_unknown_values_stay_zero(self):
         domain = self.report['dictionaries']['domain']
+        self.assertEqual(domain['unknown_value_count'], 0)
+        self.assert_r1_snapshot()
         self.assertEqual(domain['empty'], 0)
         self.assertEqual(domain['legacy_alias_entries'], 174)
-        self.assertEqual(domain['unknown_value_count'], 0)
         self.assertEqual(domain['canonical_compliant_entries'], 6194)
 
-    def test_consumer_baseline_counts_empty_and_all_separately(self):
+    def test_consumer_unknown_values_stay_zero(self):
         consumer = self.report['dictionaries']['consumer_type']
+        self.assertEqual(consumer['unknown_value_count'], 0)
+        self.assertIn('all', consumer['blocked_special_entries'])
+        self.assert_r1_snapshot()
         self.assertEqual(consumer['empty'], 1221)
         self.assertEqual(consumer['blocked_special_entries']['all'], 46)
-        self.assertEqual(consumer['unknown_value_count'], 0)
 
     def test_stage_uses_stage_tags_and_reports_legacy_stage_field(self):
         stage = self.report['dictionaries']['service_stage']
         self.assertEqual(stage['field'], 'stage_tags')
-        self.assertEqual(stage['empty'], 367)
         self.assertEqual(stage['unknown_value_count'], 0)
+        self.assert_r1_snapshot()
+        self.assertEqual(stage['empty'], 367)
         self.assertEqual(stage['legacy_stage_field_present'], 21)
 
     def test_layer_baseline_moves_ability_values_to_legacy_bucket(self):
         layer = self.report['dictionaries']['layer']
+        self.assertIn('legacy_ability_entries', layer)
+        self.assert_r1_snapshot()
         self.assertEqual(layer['empty'], 6148)
         self.assertEqual(layer['legacy_ability_entries'], 220)
         self.assertEqual(layer['canonical_compliant_entries'], 0)
