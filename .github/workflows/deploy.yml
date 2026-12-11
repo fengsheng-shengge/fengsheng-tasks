@@ -73,6 +73,13 @@ jobs:
       - name: 同义对双写自测（tenant/renter + alias 降级）
         run: node scripts/test_alias_dualwrite.mjs
 
+      - name: 场景词典、知识反馈与报告草稿回归
+        run: |
+          node --test scripts/test_entry_query.mjs scripts/test_dictionary_filter.mjs scripts/test_knowledge_feedback.mjs
+          node scripts/test_report_drafts.js
+          python3 -m unittest scripts.test_knowledge_city_visibility
+          python3 scripts/build_knowledge_scenes.py --check
+
   deploy:
     name: Deploy to Cloudflare Pages
     needs: contract
@@ -111,7 +118,7 @@ jobs:
         run: |
           PAGES_DOMAIN="https://fengsheng-ee9.pages.dev"
           echo "=== 静态页面 ==="
-          for page in /index.html /care-test/ /quality-test/ /knowledge/ /breeder/ /privacy/; do
+          for page in /index.html /care-test/ /quality-test/ /knowledge/ /dictionary/ /reports/ /knowledge/atlas/ /breeder/ /privacy/; do
             CODE=$(curl -s -o /dev/null -w "%{http_code}" "$PAGES_DOMAIN$page" --max-time 10)
             STATUS=$([ "$CODE" = "200" ] && echo "✓" || echo "✗")
             echo "  $STATUS $page → HTTP $CODE"
@@ -130,6 +137,9 @@ jobs:
             STATUS=$([ "$CODE" = "200" ] && echo "✓" || echo "✗")
             echo "  $STATUS $page → HTTP $CODE"
           done
+          echo ""
+          echo "=== 场景词典 API ==="
+          curl -fsS --max-time 15 "$PAGES_DOMAIN/api/dictionary?businessLine=purchase&stage=b3&pageSize=1" | python3 -c "import json,sys; x=json.load(sys.stdin); assert x.get('businessLine')=='purchase' and x.get('total',0)>0; print('  ✓ businessLine/stage 筛选正常，total=',x['total'])"
 
   data-consistency:
     name: 数据一致性校验（知识库映射差集，非阻塞）
