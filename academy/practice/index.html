@@ -744,7 +744,36 @@ var SOFT_SCENES_DECOR = [
 var CURRENT_DOMAIN_PRACTICE = (new URLSearchParams(location.search)).get('domain') || 'TRANSACTION';
 // SPECIAL 域暂用 TRANSACTION 场景做 fallback（待生产 SPECIAL_HARD_SCENES / SOFT_SCENES_SPECIAL）
 var _isSPECIAL = CURRENT_DOMAIN_PRACTICE === 'SPECIAL';
+var CURRENT_JOB_PRACTICE = (new URLSearchParams(location.search)).get('role') || '';
 var HARD_SCENES_DOMAIN = CURRENT_DOMAIN_PRACTICE === 'DECOR' ? DECOR_HARD_SCENES : HARD_SCENES;
+
+// ===== 岗位权重缓存（异步 fetch dimensions_multi.json，场景按岗位权重动态排序）=====
+var POSITION_WEIGHTS = {};  // { 'DESIGNER': { 'DIM-3': 0.25, ... } }
+(function fetchPositionWeights() {
+  fetch('/data/v3/dimensions_multi.json')
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      var domain = (data.domains || {})[CURRENT_DOMAIN_PRACTICE];
+      if (!domain || !domain.positions) return;
+      var map = {};
+      domain.positions.forEach(function(pos){
+        var dimMap = {};
+        pos.dimensions.forEach(function(d){ dimMap['DIM-' + d.dim_id] = d.weight; });
+        map[pos.position_id] = dimMap;
+      });
+      POSITION_WEIGHTS = map;
+      // 触发重排
+      if (typeof render === 'function') render();
+    })
+    .catch(function(){ /* 忽略——无权重时 fallback 画像弱项排序 */ });
+})();
+// 场景 -> 岗位权重值（匹配 dim 编号到岗位权重）
+function sceneRoleWeight(scene) {
+  if (!CURRENT_JOB_PRACTICE || !POSITION_WEIGHTS[CURRENT_JOB_PRACTICE]) return 0;
+  var jobDims = POSITION_WEIGHTS[CURRENT_JOB_PRACTICE];
+  var dimCode = sceneDim(scene);
+  return jobDims[dimCode] || 0;
+}
 var SOFT_SCENES_DOMAIN = CURRENT_DOMAIN_PRACTICE === 'DECOR' ? SOFT_SCENES_DECOR : SOFT_SCENES;
 
 // 动态更新页面 title 和 label
@@ -813,15 +842,22 @@ function render() {
     var totalAll = hardList.length + SOFT_SCENES_DOMAIN.length;
     var pct = totalDone > 0 ? Math.round(totalDone / totalAll * 100) : 0;
 
-    // 按画像弱项排序
+    // 按岗位权重降序 × 画像弱项升序（权重最高/画像最弱的排前）
     var sortedHard = hardList.slice();
     var sortedSoft = SOFT_SCENES_DOMAIN.slice();
-    if (hasProfile) {
-      sortedHard.sort(function(a,b){
+    var hasRole = !!CURRENT_JOB_PRACTICE && Object.keys(POSITION_WEIGHTS).length > 0;
+    sortedHard.sort(function(a,b){
+      // 先按岗位权重降序
+      var ra = sceneRoleWeight(a.scene), rb = sceneRoleWeight(b.scene);
+      if (hasRole && ra !== rb) return rb - ra;
+      // 再按画像弱项升序（分数低的排前）
+      if (hasProfile) {
         var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
         var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
-        return sa - sb;
-      });
+        if (sa !== sb) return sa - sb;
+      }
+      return 0;
+    });
       sortedSoft.sort(function(a,b){
         var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
         var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
