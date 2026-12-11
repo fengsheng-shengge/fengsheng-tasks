@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>风声聚匠星云 · 全量词典</title>
-<meta name="description" content="风声知识底座 · 全量词典 · 多维度筛选 · 道法术器 · 6,368条词条">
+<meta name="description" content="风声知识底座 · 全量词典 · 按业务线、服务阶段、客户类型与知识层级筛选真实词条">
 <style>
 :root {
   --p: #1a3d24; --p-light: #2d5a3d; --fire: #1a3d24; --fire-light: #2d5a3d;
@@ -137,6 +137,13 @@ tbody tr{cursor:pointer;transition:background .15s}
 .empty-title{font-size:18px;font-weight:700;color:var(--ink);margin-bottom:8px}
 .empty-desc{font-size:14px}
 
+/* Scene edition: URL-backed line scope and mobile cards */
+.scene-tab{border:0;font-family:inherit;min-height:40px}.scene-tab .count{display:none}.result-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;font-size:12px;color:var(--ink-soft)}.result-summary strong{color:var(--p)}.clear-filters{border:0;background:transparent;color:var(--p);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:5px 8px;min-height:36px}.active-filter-note{background:rgba(26,61,36,.06);border-radius:8px;padding:7px 11px}.mobile-filter-bar{display:none;gap:10px;margin-bottom:12px}.mobile-filter-bar button{flex:1;min-height:44px;border:1px solid var(--line);background:#fff;color:var(--p);border-radius:9px;font:inherit;font-weight:700}.filter-backdrop{display:none}.entry-cards{display:none}.evidence-note{font-size:11px;color:var(--ink-soft);margin:-10px 0 16px}.entry-id-inline{font-family:ui-monospace,monospace;font-size:10px;color:#8a968e;margin-left:6px}
+@media(max-width:768px){
+  .mobile-filter-bar{display:flex}.filters-wrap{position:fixed;left:0;right:0;bottom:0;z-index:1001;max-height:82dvh;overflow-y:auto;border-radius:18px 18px 0 0;margin:0;padding:18px 18px calc(22px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;box-shadow:0 -12px 40px rgba(20,40,25,.18)}.filters-wrap.open{transform:translateY(0)}.filter-backdrop.show{display:block;position:fixed;inset:0;z-index:1000;background:rgba(15,32,22,.45)}.filter-row{gap:9px}.filter-label{padding-top:8px}.filter-chip{display:inline-flex;align-items:center;min-height:40px;padding:6px 13px}.table-wrap{display:none}.entry-cards{display:grid;gap:10px;margin-bottom:20px}.entry-card{display:block;background:#fff;border:1px solid var(--line);border-radius:12px;padding:15px 16px;min-height:44px}.entry-card:active{background:#f5f8f4}.entry-card-top{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:7px}.entry-card h3{font-size:15px;line-height:1.45;margin:0 0 6px}.entry-card .card-q{font-size:12px;color:var(--p);font-weight:650;margin:0 0 4px}.entry-card .card-a{font-size:12px;color:var(--ink-soft);margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.entry-card .card-meta{display:flex;gap:10px;margin-top:10px;font-size:10px;color:var(--ink-soft);flex-wrap:wrap}.pagination{gap:5px}.page-btn{min-width:42px;min-height:42px}.search-row{gap:8px}.search-box{min-width:100%;max-width:none}.count-badge{width:100%}.scene-tabs{flex-wrap:nowrap;overflow-x:auto;margin-left:-16px;margin-right:-16px;border-radius:0;padding:6px 16px}.scene-tab{flex:none}.hero-sub{font-size:12px}.evidence-note{margin-top:-4px}body.filter-open{overflow:hidden}
+}
+@media(prefers-reduced-motion:reduce){.filters-wrap{transition:none}}
+
 /* Footer */
 footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft);font-size:13px;border-top:1px solid var(--line)}
 .footer-inner{max-width:1240px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
@@ -259,17 +266,18 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
 <main>
   <div class="hero">
     <h1>全量词典</h1>
-    <p class="hero-sub"><span data-truth="summary.entries_total" data-format="int">6,368</span>条词条 · 按业务场景分类 · 多维度筛选定位</p>
+    <p class="hero-sub"><span data-truth="summary.entries_total" data-format="int">6,413</span>条词条 · 按业务场景分类 · 多维度筛选定位</p>
   </div>
 
   <!-- 业务场景 Tabs -->
-  <div class="scene-tabs" id="sceneTabs">
-    <span class="scene-tab active" data-scene="all">全部场景</span>
-    <span class="scene-tab" data-scene="rental">租赁服务</span>
-    <span class="scene-tab" data-scene="trading">房屋买卖</span>
-    <span class="scene-tab" data-scene="owner">业主服务</span>
-    <span class="scene-tab" data-scene="career">职业成长</span>
-    <span class="scene-tab" data-scene="cross">跨域通用</span>
+  <div class="scene-tabs" id="sceneTabs" role="tablist" aria-label="业务线">
+    <button type="button" class="scene-tab active" data-scene="all">全部词条</button>
+    <button type="button" class="scene-tab" data-scene="purchase">购房服务</button>
+    <button type="button" class="scene-tab" data-scene="lease">租赁服务</button>
+    <button type="button" class="scene-tab" data-scene="decor">家装服务</button>
+    <button type="button" class="scene-tab" data-scene="owner">业主服务</button>
+    <button type="button" class="scene-tab" data-scene="career">职业成长</button>
+    <button type="button" class="scene-tab" data-scene="cross">跨域通用</button>
   </div>
 
   <!-- Search -->
@@ -284,8 +292,11 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     <span class="count-badge" id="countBadge"></span>
   </div>
 
+  <div class="result-summary" id="resultSummary" hidden></div>
+  <div class="mobile-filter-bar"><button type="button" id="openFilters" aria-controls="filtersWrap" aria-expanded="false">筛选条件</button><button type="button" id="mobileFeedback">内容纠错 / 求补充</button></div>
+  <div class="filter-backdrop" id="filterBackdrop"></div>
   <!-- Filters -->
-  <div class="filters-wrap" id="filtersWrap">
+  <div class="filters-wrap" id="filtersWrap" role="dialog" aria-label="筛选条件">
     <div class="filter-row">
       <span class="filter-label">服务对象</span>
       <div class="filter-chips" id="filterClientType"></div>
@@ -328,7 +339,9 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
       <span class="filter-label">业务场景</span>
       <div class="filter-chips" id="filterSubSceneGroup"></div>
     </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;padding-top:14px"><button type="button" class="clear-filters" id="clearFilters">清空筛选</button><button type="button" class="search-btn" id="applyFilters">查看结果</button></div>
   </div>
+  <p class="evidence-note">“有法规/案例引用”不等于已完成核验。案例待核或案号存疑时，请通过“内容纠错”提交审核。</p>
 
   <!-- Table -->
   <div class="table-wrap" id="tableWrap">
@@ -348,9 +361,11 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
       </tbody>
     </table>
   </div>
+  <div class="entry-cards" id="entryCards" aria-live="polite"></div>
 
   <!-- Pagination -->
   <div class="pagination" id="pagination"></div>
+  <div style="text-align:center;margin:0 0 30px"><button type="button" class="kf-button" id="knowledgeFeedbackBtn">内容纠错 / 找不到内容？提交反馈</button></div>
 </main>
 
 <footer>
@@ -359,11 +374,14 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   </div>
 </footer>
 
+<link rel="stylesheet" href="/assets/knowledge-feedback.css">
+<script src="/assets/knowledge-feedback.js" defer></script>
 <script>
 (function() {
   'use strict';
 
   var state = {
+    businessLine: '',
     filters: {
       clientType: '', stage: '', domain: '', layer: '', entryType: '', severity: '', priority: '', subSceneGroup: ''
     },
@@ -372,7 +390,8 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     page: 1, pageSize: 20, total: 0, totalPages: 0,
     sort: 'priority', order: 'asc',
     entries: [],
-    loading: false
+    loading: false,
+    requestSeq: 0
   };
 
   var $ = function(s) { return document.querySelector(s); };
@@ -431,14 +450,14 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     { key: 'code',      label: '代码域', items: ['资产域', '业主域', '场景域', '交易域'] },
     { key: 'post',      label: '岗位域', items: ['房产经纪人', '居住服务顾问', '租赁管家', '整装设计师', '家装监理', '家政服务员', '收纳整理师', 'A3岗', 'A4岗', 'B4岗', 'C3岗', 'G1岗', 'G2岗', 'G3岗', 'G4岗', 'H1岗', 'H2岗', 'H3岗', 'H4岗'] },
   ];
-  // 业务场景 → 筛选条件映射
-  var sceneFilters = {
-    all:     { clientType: null, domain: null,  label: '全部场景' },
-    rental:  { clientType: 'tenant', domain: null, label: '租赁服务' },
-    trading: { clientType: 'buyer',  domain: null, label: '房屋买卖' },
-    owner:   { clientType: 'owner',  domain: null, label: '业主服务' },
-    career:  { clientType: null, domain: '职业成长', label: '职业成长' },
-    cross:   { clientType: null, domain: '跨域通用', label: '跨域通用' },
+  // 业务线使用显式域名集合；客户角色与知识域仍是独立筛选维度。
+  var validLines = ['purchase', 'lease', 'decor', 'owner', 'career', 'cross'];
+  var sceneAliases = { all: '', rental: 'lease', trading: 'purchase', purchase: 'purchase', lease: 'lease', decor: 'decor', owner: 'owner', career: 'career', cross: 'cross' };
+  var sceneLabels = { purchase: '购房服务', lease: '租赁服务', decor: '家装服务', owner: '业主服务', career: '职业成长', cross: '跨域通用' };
+  // 🆕 D-01 域字典迁移：新旧域名双认（career/cross）
+  var domainAliases = {
+    '职业成长': 'professional', 'professional': '职业成长',
+    '跨域通用': 'cross_domain', 'cross_domain': '跨域通用'
   };
 
   function init() {
@@ -448,50 +467,95 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
       if (v) state.filters[k] = v;
     });
     state.keyword = params.get('keyword') || '';
+    state.page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+    if (['name','priority','severity'].includes(params.get('sort'))) state.sort = params.get('sort');
+    if (['asc','desc'].includes(params.get('order'))) state.order = params.get('order');
 
-    // 从URL参数或当前筛选推断业务场景
-    var scene = params.get('scene') || detectScene();
-    setScene(scene, false);
+    var requestedLine = params.get('businessLine') || params.get('bl');
+    if (!validLines.includes(requestedLine)) requestedLine = sceneAliases[params.get('scene')] || '';
+    state.businessLine = requestedLine;
+    state.currentScene = requestedLine || 'all';
+    updateSceneTabs();
 
     if (state.keyword) {
       $('#keywordInput').value = state.keyword;
       $('#searchClear').classList.add('visible');
     }
 
-    loadData();
     setupEvents();
+    setupMobileFilters();
+    setupFeedback();
+    if (params.get('feedback') === '1') {
+      setTimeout(function() { var button = $('#knowledgeFeedbackBtn'); if (button) button.click(); }, 300);
+    }
+    loadData();
   }
 
-  // 根据当前筛选推断所在场景
-  function detectScene() {
-    var f = state.filters;
-    if (f.domain === '职业成长') return 'career';
-    if (f.domain === '跨域通用') return 'cross';
-    if (f.clientType === 'tenant' || f.clientType === 'landlord') return 'rental';
-    if (f.clientType === 'buyer' || f.clientType === 'seller') return 'trading';
-    if (f.clientType === 'owner') return 'owner';
-    return 'all';
+  function updateSceneTabs() {
+    document.querySelectorAll('.scene-tab').forEach(function(tab) {
+      var active = tab.dataset.scene === (state.businessLine || 'all');
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
   }
 
   function setScene(sceneKey, reload) {
-    var sf = sceneFilters[sceneKey];
-    if (!sf) return;
-    state.currentScene = sceneKey;
-
-    // 更新 Tab 样式
-    document.querySelectorAll('.scene-tab').forEach(function(tab) {
-      tab.classList.toggle('active', tab.dataset.scene === sceneKey);
-    });
-
-    // 应用场景筛选（覆盖对应的筛选维度）
-    if (sf.clientType !== undefined) state.filters.clientType = sf.clientType || '';
-    if (sf.domain !== undefined) state.filters.domain = sf.domain || '';
-
+    if (!Object.prototype.hasOwnProperty.call(sceneAliases, sceneKey)) return;
+    state.businessLine = sceneAliases[sceneKey] || '';
+    state.currentScene = state.businessLine || 'all';
+    state.page = 1;
+    updateSceneTabs();
     if (reload !== false) {
-      state.page = 1;
       loadData();
       renderFilters();
     }
+  }
+
+  function setupFeedback() {
+    if (!window.KnowledgeFeedback) {
+      window.addEventListener('load', function() {
+        if (window.KnowledgeFeedback) window.KnowledgeFeedback.mount({ trigger: '#knowledgeFeedbackBtn' });
+      });
+    } else {
+      window.KnowledgeFeedback.mount({ trigger: '#knowledgeFeedbackBtn' });
+    }
+    var mobile = $('#mobileFeedback');
+    if (mobile) mobile.addEventListener('click', function() { $('#knowledgeFeedbackBtn').click(); });
+  }
+
+  function setupMobileFilters() {
+    var panel = $('#filtersWrap');
+    var backdrop = $('#filterBackdrop');
+    var opener = $('#openFilters');
+    function setOpen(open) {
+      panel.classList.toggle('open', open);
+      backdrop.classList.toggle('show', open);
+      document.body.classList.toggle('filter-open', open);
+      opener.setAttribute('aria-expanded', String(open));
+      if (open) {
+        var closeButton = $('#applyFilters');
+        if (closeButton) closeButton.focus();
+      } else {
+        opener.focus();
+      }
+    }
+    opener.addEventListener('click', function() { setOpen(true); });
+    backdrop.addEventListener('click', function() { setOpen(false); });
+    $('#applyFilters').addEventListener('click', function() { setOpen(false); state.page = 1; loadData(); });
+    $('#clearFilters').addEventListener('click', clearAllFilters);
+    document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && panel.classList.contains('open')) setOpen(false); });
+  }
+
+  function clearAllFilters() {
+    Object.keys(state.filters).forEach(function(k) { state.filters[k] = ''; });
+    state.businessLine = '';
+    state.keyword = '';
+    state.page = 1;
+    $('#keywordInput').value = '';
+    $('#searchClear').classList.remove('visible');
+    updateSceneTabs();
+    loadData();
+    renderFilters();
   }
 
   function setupEvents() {
@@ -568,35 +632,55 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   }
 
   function loadData() {
-    if (state.loading) return;
+    var seq = ++state.requestSeq;
     state.loading = true;
 
     var url = '/api/dictionary?page=' + state.page + '&pageSize=' + state.pageSize +
       '&sort=' + state.sort + '&order=' + state.order;
 
+    if (state.businessLine) url += '&businessLine=' + encodeURIComponent(state.businessLine);
     Object.keys(state.filters).forEach(function(k) {
       if (state.filters[k]) url += '&' + k + '=' + encodeURIComponent(state.filters[k]);
     });
     if (state.keyword) url += '&keyword=' + encodeURIComponent(state.keyword);
 
-    // Update URL
+    // URL is the shareable source of truth, including line, page and sorting.
     var params = new URLSearchParams();
+    if (state.businessLine) params.set('businessLine', state.businessLine);
     Object.keys(state.filters).forEach(function(k) {
       if (state.filters[k]) params.set(k, state.filters[k]);
     });
     if (state.keyword) params.set('keyword', state.keyword);
-    params.set('page', state.page);
-    params.set('sort', state.sort);
-    params.set('order', state.order);
+    if (state.page > 1) params.set('page', state.page);
+    if (state.sort !== 'priority') params.set('sort', state.sort);
+    if (state.order !== 'asc') params.set('order', state.order);
     var qs = params.toString();
     var newUrl = window.location.pathname + (qs ? '?' + qs : '');
-    if (window.location.search !== (qs ? '?' + qs : '')) {
+    if (window.location.pathname + window.location.search !== newUrl) {
       window.history.replaceState({}, '', newUrl);
     }
 
     fetch(url)
-      .then(function(r) { return r.json(); })
+      .then(function(r) {
+        if (!r.ok) return r.json().catch(function() { return {}; }).then(function(body) {
+          throw new Error(body.error || ('HTTP ' + r.status));
+        });
+        return r.json();
+      })
       .then(function(data) {
+        if (seq !== state.requestSeq) return;
+        // Legacy domain aliases remain available only for an explicit domain filter.
+        var aliasDomain = domainAliases[state.filters.domain];
+        if ((!data || !data.total) && aliasDomain && !state.businessLine) {
+          var aliasUrl = url.replace('domain=' + encodeURIComponent(state.filters.domain), 'domain=' + encodeURIComponent(aliasDomain));
+          if (aliasUrl !== url) return fetch(aliasUrl).then(function(r) { return r.json(); }).then(function(aliasData) {
+            if (seq === state.requestSeq) return aliasData;
+          });
+        }
+        return data;
+      })
+      .then(function(data) {
+        if (!data || seq !== state.requestSeq) return;
         state.entries = data.entries || [];
         state.total = data.total || 0;
         state.totalPages = Math.ceil(state.total / state.pageSize);
@@ -605,13 +689,17 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
 
         renderFilters();
         renderTable();
+        renderCards();
         renderPagination();
         renderCount();
+        renderSummary();
       })
       .catch(function(err) {
+        if (seq !== state.requestSeq) return;
         console.error('Load failed:', err);
         state.loading = false;
-        $('#tableBody').innerHTML = '<tr class="loading-row"><td colspan="6">加载失败，请重试</td></tr>';
+        $('#tableBody').innerHTML = '<tr class="loading-row"><td colspan="6">加载失败：' + escapeHtml(err.message) + '。请重试或清空筛选。</td></tr>';
+        $('#entryCards').innerHTML = '<div class="empty"><div class="empty-title">加载失败</div><div class="empty-desc">' + escapeHtml(err.message) + '</div></div>';
       });
   }
 
@@ -732,6 +820,41 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     tbody.innerHTML = html;
   }
 
+  function renderCards() {
+    var container = $('#entryCards');
+    if (!state.entries.length) {
+      container.innerHTML = '<div class="empty"><div class="empty-icon">📚</div><div class="empty-title">暂无匹配词条</div><div class="empty-desc">尝试清空筛选、更换关键词，或提交内容缺口。</div><button type="button" class="kf-button js-empty-feedback" style="margin-top:16px">提交内容补充</button></div>';
+      return;
+    }
+    container.innerHTML = state.entries.map(function(e) {
+      var layer = Array.isArray(e.layer) ? e.layer[0] : (e.layer || (e.tags && e.tags.layer) || '');
+      return '<a class="entry-card" href="/entry/?id=' + encodeURIComponent(e.id) + '">' +
+        '<div class="entry-card-top"><span class="col-type">' + escapeHtml(entryTypeLabels[e.entryType] || e.entryType || '词条') + '</span><span class="col-sev ' + escapeHtml(e.severity || '') + '">' + escapeHtml(severityLabels[e.severity] || '') + '</span><span class="entry-id-inline">' + escapeHtml(e.id) + '</span></div>' +
+        '<h3>' + escapeHtml(e.name || '') + '</h3>' +
+        (e.consumerQ ? '<p class="card-q">' + escapeHtml(e.consumerQ) + '</p>' : '') +
+        '<p class="card-a">' + escapeHtml(e.oneLineAnswer || '') + '</p>' +
+        '<div class="card-meta"><span>' + escapeHtml(e.domain || e.sceneDomain || '') + '</span><span>' + escapeHtml(layerLabels[layer] || layer || '') + '</span><span>' + escapeHtml(priorityLabels[e.priority] || e.priority || '') + '</span></div></a>';
+    }).join('');
+    var emptyFeedback = container.querySelector('.js-empty-feedback');
+    if (emptyFeedback) emptyFeedback.addEventListener('click', function() { $('#knowledgeFeedbackBtn').click(); });
+  }
+
+  function renderSummary() {
+    var el = $('#resultSummary');
+    var active = [];
+    if (state.businessLine) active.push(sceneLabels[state.businessLine] || state.businessLine);
+    Object.keys(state.filters).forEach(function(k) {
+      if (state.filters[k]) active.push(({ clientType: '对象', stage: '阶段', domain: '知识域', layer: '层级', entryType: '类型', severity: '风险', priority: '优先级', subSceneGroup: '场景' })[k] + '：' + state.filters[k]);
+    });
+    if (state.keyword) active.push('关键词：' + state.keyword);
+    var hasFilters = active.length > 0;
+    el.hidden = !hasFilters;
+    el.innerHTML = (hasFilters ? '<span class="active-filter-note">' + active.map(escapeHtml).join('</span><span class="active-filter-note">') + '</span>' : '') +
+      (hasFilters ? '<button type="button" class="clear-filters" id="summaryClear">清空全部</button>' : '');
+    var clear = $('#summaryClear');
+    if (clear) clear.addEventListener('click', clearAllFilters);
+  }
+
   function renderPagination() {
     var pager = $('#pagination');
     if (state.totalPages <= 1) {
@@ -796,6 +919,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     btn.disabled = true;
 
     var filters = {};
+    if (state.businessLine) filters.businessLine = state.businessLine;
     Object.keys(state.filters).forEach(function(k) {
       if (state.filters[k]) filters[k] = state.filters[k];
     });
@@ -858,6 +982,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
 .fs-guide-steps li{position:relative;padding-left:32px;margin-bottom:10px}
 .fs-guide-steps li::before{counter-increment:g;content:counter(g);position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;background:#1a3d24;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .fs-guide-tip{background:rgba(201,169,98,.08);border-left:3px solid #c9a962;border-radius:6px;padding:10px 12px;font-size:12.5px;color:#8a6d2f;line-height:1.7}
+@media(max-width:768px){.fs-guide-fab{display:none!important}}
 @media(max-width:640px){.fs-guide-fab{padding:9px 13px;font-size:12px;right:12px;bottom:12px}}
 </style>
 <button class="fs-guide-fab" id="fsGuideFab" type="button" aria-label="使用指南">❔ 使用指南</button>
@@ -869,7 +994,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   </div>
   <div class="fs-guide-body">
     <h4>这是什么</h4>
-    <p>全量专业词典，把知识底座里的 <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条按「道·法·术·器」完整列出，支持多维度筛选。</p>
+    <p>全量专业词典，把知识底座里的 <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条按「道·法·术·器」完整列出，支持多维度筛选。</p>
     <h4>能帮你解决什么</h4>
     <p>想成体系地刷某一类术语、补齐某块知识时，用词典最顺。</p>
     <h4>怎么用（4 步）</h4>

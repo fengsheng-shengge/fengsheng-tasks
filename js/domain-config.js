@@ -19,6 +19,7 @@
   const DOMAINS = {
     TRANSACTION: { name:'房产交易服务', tagline:'从获客到复购的全链路专业服务', icon:'🏠', color:'#1a3d24' },
     DECOR:       { name:'全案家装服务', tagline:'从设计到交付的全案拎包入住', icon:'🛠️', color:'#8a5a2b' },
+    SPECIAL:     { name:'特殊居住服务', tagline:'适老/旅居/无障碍等特殊需求专业服务', icon:'🌿', color:'#5a6b3a' },
   };
 
   // ========== 7 硬技能维度 ==========
@@ -56,6 +57,23 @@
       { id:'DIM-7', name:'数字化工具', emoji:'🤖', eth:'profe',   weight:0.16,
         aliases:['PROJ-7','PROJ-8','物业','问题处置','数字化','协同工具'] },
     ],
+    // SPECIAL: 特殊居住，7 维沿用通用框架（与 dimensions_multi.json 对齐）
+    SPECIAL: [
+      { id:'DIM-1', name:'获客触达',   emoji:'📣', eth:'profe',   weight:0.10,
+        aliases:['ACQUISITION','获客','机构合作','子女端获客','文旅渠道'] },
+      { id:'DIM-2', name:'需求洞察',   emoji:'👁️', eth:'judge',   weight:0.25,
+        aliases:['INSIGHT','洞察','老人身体评估','心理需求','旅居动机','健康状况'] },
+      { id:'DIM-3', name:'专业方案',   emoji:'📐', eth:'profe',   weight:0.25,
+        aliases:['SOLUTION','方案','适老化改造方案','养老社区选择','旅居目的地匹配','医疗配套'] },
+      { id:'DIM-4', name:'带看谈判',   emoji:'💬', eth:'empathy', weight:0.15,
+        aliases:['NEGOTIATION','谈判','家属意见协调','价格博弈'] },
+      { id:'DIM-5', name:'交易履约',   emoji:'📝', eth:'resp',    weight:0.15,
+        aliases:['FULFILLMENT','履约','合规风控','流程把控','全程指导'] },
+      { id:'DIM-6', name:'售后复购',   emoji:'🤝', eth:'empathy', weight:0.05,
+        aliases:['AFTERSALE','复购','主动关怀','转介绍'] },
+      { id:'DIM-7', name:'数字化协同', emoji:'🤖', eth:'profe',   weight:0.05,
+        aliases:['DIGITAL','数字化','AI','工具','系统协同'] },
+    ],
   };
 
   // ========== 四素养 ==========
@@ -87,12 +105,26 @@
       { id:'R-trades',  name:'技术工人',   icon:'⚒️', primaryDims:['DIM-5','DIM-7'],
         posKey:'TRADES' },
     ],
+    // SPECIAL: 对齐 dimensions_multi.json 3 角色 + 工作台 UI 可见的 ELDER/TRAVEL
+    SPECIAL: [
+      // ELDER: 适老顾问 — 权重 INSIGHT 0.25 / SOLUTION 0.25 / NEGOTIATION 0.15 / FULFILLMENT 0.15
+      { id:'R-elder',   name:'适老顾问',   icon:'👴', primaryDims:['DIM-2','DIM-3','DIM-4','DIM-5'],
+        posKey:'ELDER' },
+      // TRAVEL: 旅居顾问 — 权重 SOLUTION 0.25 / ACQUISITION 0.20 / NEGOTIATION 0.15 / INSIGHT 0.15
+      { id:'R-travel',  name:'旅居顾问',   icon:'🌿', primaryDims:['DIM-1','DIM-2','DIM-3','DIM-4'],
+        posKey:'TRAVEL' },
+      // COMMERCIAL: 商业地产 — 权重 NEGOTIATION 0.25 / INSIGHT 0.20 / FULFILLMENT 0.15 / SOLUTION 0.15
+      // 注意：工作台 UI 暂无此入口，保留供后续接入
+      { id:'R-comm',    name:'商业地产顾问', icon:'🏢', primaryDims:['DIM-2','DIM-3','DIM-4','DIM-5'],
+        posKey:'COMMERCIAL' },
+    ],
   };
 
   // ========== 5 软技能维度 ==========
   const SOFT_DIMS = {
     TRANSACTION: ['共情能力','判断能力','责任担当','职业素养','服务意识'],
     DECOR:       ['共情能力','判断能力','责任担当','职业素养','服务意识'],
+    SPECIAL:     ['共情能力','判断能力','责任担当','职业素养','服务意识'],
   };
 
   // ========== Alias 反向索引（延迟构建） ==========

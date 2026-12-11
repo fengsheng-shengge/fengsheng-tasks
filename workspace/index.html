@@ -3243,11 +3243,11 @@
         var results = matchQuestions(q);
 
         if(results.length === 0){
-          // V2 P1-a: 0 命中 → 降级调知识底座 API（让 6318 条词条可被搜到）
+          // V2 P1-a: 0 命中 → 降级调知识底座 API（词条总数由接口返回）
           var panel = document.getElementById("result-panel");
           panel.classList.remove("show");
-          // 先展示降级中的 toast
-          flashToast("本地剧本无结果，正在向知识底座查询 6368 条词条…");
+          // 先展示降级中的 toast，不硬编码可能过期的词条总数
+          flashToast("本地剧本无结果，正在向知识底座查询词条…");
           // 🆕 V2.2: 带 domain/stage 参数 — ELDER/TRAVEL 搜特殊居住域，BROKER 搜交易服务域
           var searchDomain = null;
           var pid = currentPosition || "BROKER";
@@ -4136,6 +4136,16 @@
             }
             var modules = e.module_tags || [];
             var entryDomain = e.domain || e.sceneDomain || "";
+            // 🆕 D-01 域字典迁移：新旧域名双认（迁移前 37 旧域 / 迁移后 12 新域），旧名比较逻辑全部保留
+            var _DOMAIN_ALIAS = {
+              "special_living": "特殊居住", "living_service": "家装服务",
+              "trade_buy": "签约前", "trade_sell": "业主出售",
+              "lease_renter": "租住", "lease_landlord": "房东出租",
+              "asset_ops": "资产持有与运营", "professional": "职业成长",
+              "regulation": "法规政策", "cross_domain": "跨域通用",
+              "customer_ops": "客户解码", "market_data": "城市数据"
+            };
+            var entryDomainAlias = _DOMAIN_ALIAS[entryDomain] || entryDomain;
             // 🆕 硬编码严格匹配 → 加 COMMERCIAL 白名单: pid=COMMERCIAL 时额外接受 module_tags 里有 "COMMERCIAL"
             // 根因: ROLE_DOMAIN_MAP[COMMERCIAL]="SPECIAL" 但 COMMERCIAL 词条 module_tags=["COMMERCIAL","TRANSACTION"] 不含 SPECIAL → 被筛掉
             var roleModuleHit = modules.indexOf(roleModule) >= 0 || 
@@ -4147,23 +4157,23 @@
                 var _SHARED = ["能力画像","素养域","能力测评","场景剧本"];
                 var _SEMI = { "职业成长":["ABIL","KNOWLEDGE"], "法规政策":["LAW","STD","POL","GOV"], "跨域通用":null, "客户解码":null };
                 var semiOk = true;
-                if(roleDomain === "SPECIAL" && _SEMI[entryDomain]){
-                  semiOk = _SEMI[entryDomain].indexOf(entryType) >= 0;
+                if(roleDomain === "SPECIAL" && _SEMI[entryDomainAlias]){
+                  semiOk = _SEMI[entryDomainAlias].indexOf(entryType) >= 0;
                 }
                 // 🆕 domainOk 也加 COMMERCIAL 白名单: roleModule=COMMERCIAL 时接受跨域/法规/职业成长
-                var domainOk = (roleDomain === "SPECIAL" && ((entryDomain === "特殊居住") || _SHARED.indexOf(entryDomain) >= 0 || (semiOk && _SEMI[entryDomain] !== undefined))) ||
-                               (roleModule === "TRANSACTION" && ["购房","租住","退租出售","谈判斡旋","带看服务","签约前","签约中","签约后","OWN","业主","业主出售"].indexOf(entryDomain) >= 0) ||
-                               (roleModule === "DECOR" && (entryDomain === "家装服务" || _SHARED.indexOf(entryDomain) >= 0)) ||
-                               (pid === "COMMERCIAL" && ["购房","签约前","签约中","签约后","业主","资产持有与运营","OWN","职业成长","法规政策","跨域通用"].indexOf(entryDomain) >= 0) ||
+                var domainOk = (roleDomain === "SPECIAL" && ((entryDomainAlias === "特殊居住") || _SHARED.indexOf(entryDomainAlias) >= 0 || (semiOk && _SEMI[entryDomainAlias] !== undefined))) ||
+                               (roleModule === "TRANSACTION" && ["购房","租住","退租出售","谈判斡旋","带看服务","签约前","签约中","签约后","OWN","业主","业主出售"].indexOf(entryDomainAlias) >= 0) ||
+                               (roleModule === "DECOR" && (entryDomainAlias === "家装服务" || _SHARED.indexOf(entryDomainAlias) >= 0)) ||
+                               (pid === "COMMERCIAL" && ["购房","签约前","签约中","签约后","业主","资产持有与运营","OWN","职业成长","法规政策","跨域通用"].indexOf(entryDomainAlias) >= 0) ||
                                (roleModule !== "SPECIAL");
                 if(!domainOk) return false;
               } else { return false; }
             } else {
               // modules 为空数组的条目：COMMERCIAL 只允许合法商业域
-              if(roleDomain === "SPECIAL" && entryDomain !== "特殊居住"){
+              if(roleDomain === "SPECIAL" && entryDomainAlias !== "特殊居住"){
                 var _COMMERCIAL_OK_DOMAINS = ["购房","签约前","签约中","签约后","业主","资产持有与运营","OWN","职业成长","法规政策","跨域通用"];
                 if(pid === "COMMERCIAL"){
-                  if(_COMMERCIAL_OK_DOMAINS.indexOf(entryDomain) < 0) return false;
+                  if(_COMMERCIAL_OK_DOMAINS.indexOf(entryDomainAlias) < 0) return false;
                 } else {
                   return false; // ELDER/TRAVEL/SPECIAL 其他岗位空 module_tags 必须 domain==特殊居住
                 }

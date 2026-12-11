@@ -239,6 +239,7 @@ a{text-decoration:none;color:inherit}
       <span class="ds-label">领域</span>
       <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">🏠 交易</a>
       <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">🛠 家装</a>
+      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">🌿 特殊</a>
     </div>
     <span class="fs-top-city">📍 全国</span>
     <span class="fs-top-avatar">👤</span>
@@ -294,12 +295,15 @@ a{text-decoration:none;color:inherit}
   <!-- 角色筛选器 -->
   <div id="role-filter" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;padding:10px 14px;background:#f5f8f5;border:1px solid #d4e2d6;border-radius:8px;font-size:13px">
     <span style="font-weight:700;color:#1a3d24;margin-right:6px;align-self:center">👤 按角色筛选：</span>
-    <button class="role-chip active" data-role="all" onclick="filterByRole('all')">全部</button>
-    <button class="role-chip" data-role="buyer" onclick="filterByRole('buyer')">买家</button>
-    <button class="role-chip" data-role="seller" onclick="filterByRole('seller')">卖家</button>
-    <button class="role-chip" data-role="renter" onclick="filterByRole('renter')">租客</button>
-    <button class="role-chip" data-role="landlord" onclick="filterByRole('landlord')">业主</button>
-    <button class="role-chip" data-role="investor" onclick="filterByRole('investor')">投资客</button>
+    <span id="roleChips">
+      <!-- default TRANSACTION buttons; replaced by applyDomain() -->
+      <button class="role-chip active" data-role="all" onclick="filterByRole('all')">全部</button>
+      <button class="role-chip" data-role="buyer" onclick="filterByRole('buyer')">买家</button>
+      <button class="role-chip" data-role="seller" onclick="filterByRole('seller')">卖家</button>
+      <button class="role-chip" data-role="renter" onclick="filterByRole('renter')">租客</button>
+      <button class="role-chip" data-role="landlord" onclick="filterByRole('landlord')">业主</button>
+      <button class="role-chip" data-role="investor" onclick="filterByRole('investor')">投资客</button>
+    </span>
     <span id="role-hint" style="margin-left:auto;color:#8a7040;font-size:12px">默认全部 · 筛选后只显示该角色高频维度</span>
   </div>
 
@@ -745,6 +749,28 @@ var EXAM_DB_DECOR = {
 var DIM_ORDER = ['DIM-1','DIM-2','DIM-3','DIM-4','DIM-5','DIM-6','DIM-7'];
 var SOFT_DIM_ORDER = ['SOFT-1','SOFT-2','SOFT-3','SOFT-4','SOFT-5'];
 
+// ===== 角色 → 高频维度映射 =====
+// 经纪人面对不同角色的客户，需要优先掌握的维度不同
+var ROLE_DIM_MAP = {
+  // TRANSACTION: 经纪人 5 角色 + all
+  buyer:    ['DIM-1','DIM-2','DIM-3','DIM-5','DIM-7','SOFT-1','SOFT-2','SOFT-5'],
+  seller:   ['DIM-1','DIM-4','DIM-5','DIM-6','DIM-7','SOFT-1','SOFT-3','SOFT-4'],
+  renter:   ['DIM-2','DIM-3','DIM-5','DIM-7','SOFT-1','SOFT-2','SOFT-5'],
+  landlord: ['DIM-1','DIM-4','DIM-5','DIM-6','SOFT-1','SOFT-3','SOFT-4'],
+  investor: ['DIM-2','DIM-3','DIM-5','DIM-7','SOFT-2','SOFT-3','SOFT-4'],
+  // DECOR: 家装 4 角色（对应 DOMAINS.DECOR.ROLES）
+  new_home: ['DIM-1','DIM-2','DIM-3','DIM-4','DIM-5','SOFT-1','SOFT-2','SOFT-5'],   // 新房收房: 全流程
+  upgrade:  ['DIM-2','DIM-3','DIM-5','DIM-6','DIM-7','SOFT-1','SOFT-3','SOFT-4'],   // 改善置换: 设计+施工+软装
+  reno:     ['DIM-3','DIM-4','DIM-5','DIM-6','DIM-7','SOFT-2','SOFT-3','SOFT-4'],   // 二手房翻新: 施工+验收重点
+  luxury:   ['DIM-1','DIM-2','DIM-3','DIM-4','DIM-7','SOFT-1','SOFT-2','SOFT-5'],   // 别墅大平层: 设计+数字化
+  // SPECIAL: 特殊居住 3 角色（对应 DOMAINS.SPECIAL.ROLES）
+  elder:    ['DIM-1','DIM-2','DIM-3','DIM-4','DIM-5','SOFT-1','SOFT-2','SOFT-5'],   // 适老人群: 需求洞察+专业方案+带看协调
+  travel:   ['DIM-1','DIM-2','DIM-3','DIM-4','DIM-5','SOFT-1','SOFT-2','SOFT-5'],  // 旅居客群: 获客+需求+方案+协调
+  commercial:['DIM-2','DIM-3','DIM-4','DIM-5','DIM-7','SOFT-2','SOFT-3','SOFT-4'],  // 企业客户: 需求+方案+谈判+履约
+  all:      DIM_ORDER.concat(SOFT_DIM_ORDER),
+};
+var currentRole = 'all';
+
 // ===== 统一题库抽取引擎 =====
 // 从 /data/v3/quiz.json（180 题）按维度拉题，和硬编码题库合并
 //   硬编码：精选题，每题都有知识底座 src 标注
@@ -834,10 +860,9 @@ async function getMergedExamDB(capPerDim) {
   if (CURR_DOMAIN === 'DECOR') {
     Object.keys(EXAM_DB_DECOR).forEach(function(k){ EXAM_DB[k] = JSON.parse(JSON.stringify(EXAM_DB_DECOR[k])); });
     EXAM_Q_PER_DIM = 5;  // DECOR 每维 10 题备选，抽 5 题
-    // 隐藏经纪人角色按钮（DECOR 域暂时不做角色过滤）
+    // 隐藏经纪人角色按钮
     var roleChips = document.querySelectorAll('.role-chip:not([data-role="all"])');
     roleChips.forEach(function(el){ el.style.display = 'none'; });
-    // 改角色标签文案
     var roleLabel = document.querySelector('.filter-label');
     if (roleLabel) roleLabel.textContent = '装修客户类型';
     var totalQs = Object.values(EXAM_DB).reduce(function(s,d){ return s + d.total; }, 0);
@@ -847,6 +872,30 @@ async function getMergedExamDB(capPerDim) {
     }
     renderGrid();
     console.log('✅ DECOR 题库加载完成，总题数 ' + totalQs);
+    return;
+  }
+  // SPECIAL 域：走 qbank 合并引擎（暂用 TRANSACTION 题库，待 SPECIAL 专属题库生产）
+  if (CURR_DOMAIN === 'SPECIAL') {
+    // 隐藏经纪人角色按钮，显示 SPECIAL 角色
+    var roleChips = document.querySelectorAll('.role-chip');
+    roleChips.forEach(function(el){
+      var r = el.getAttribute('data-role');
+      if (['all','elder','travel','commercial'].indexOf(r) !== -1) el.style.display = '';
+      else el.style.display = 'none';
+    });
+    var roleLabel = document.querySelector('.filter-label');
+    if (roleLabel) roleLabel.textContent = '特殊居住客户类型';
+    // 继续走 qbank 合并引擎（跟 TRANSACTION 一样）
+    getMergedExamDB(20).then(function(merged) {
+      Object.keys(merged).forEach(function(k){ EXAM_DB[k] = merged[k]; });
+      var totalQs = Object.values(EXAM_DB).reduce(function(s,d){ return s + d.total; }, 0);
+      var sub = document.querySelector('.pg-sub');
+      if (sub) {
+        sub.textContent = '（共 ' + totalQs + ' 题 · 每次开考从每维 10 题备选池随机抽 5 题 · 选项自动打乱 · 分数回写到能力画像）';
+      }
+      renderGrid();
+      console.log('✅ SPECIAL 题库加载完成，总题数 ' + totalQs + '（暂用 TRANSACTION 题库）');
+    });
     return;
   }
   // TRANSACTION 域：qbank 合并引擎（原经纪人题库）
@@ -890,18 +939,6 @@ function saveResults(dim, score, total, answers) {
   if (hist.length > 30) hist = hist.slice(0, 30);
   localStorage.setItem('fs_exam_history', JSON.stringify(hist));
 }
-
-// ===== 角色 → 高频维度映射 =====
-// 经纪人面对不同角色的客户，需要优先掌握的维度不同
-var ROLE_DIM_MAP = {
-  buyer:    ['DIM-1','DIM-2','DIM-3','DIM-5','DIM-7','SOFT-1','SOFT-2','SOFT-5'],  // 买房：需求洞察→专业方案→交易履约
-  seller:   ['DIM-1','DIM-4','DIM-5','DIM-6','DIM-7','SOFT-1','SOFT-3','SOFT-4'], // 卖房：带看谈判→交易履约→售后复购
-  renter:   ['DIM-2','DIM-3','DIM-5','DIM-7','SOFT-1','SOFT-2','SOFT-5'],          // 租房：需求洞察→专业方案→交易履约
-  landlord: ['DIM-1','DIM-4','DIM-5','DIM-6','SOFT-1','SOFT-3','SOFT-4'],          // 出租：获客→带看谈判→交易履约→售后
-  investor: ['DIM-2','DIM-3','DIM-5','DIM-7','SOFT-2','SOFT-3','SOFT-4'],          // 投资：需求洞察（投资逻辑）→专业方案→交易履约
-  all:      DIM_ORDER.concat(SOFT_DIM_ORDER),
-};
-var currentRole = 'all';
 
 function filterByRole(role) {
   currentRole = role;
@@ -1005,7 +1042,7 @@ function renderGrid() {
   var results = loadResults();
   var grid = document.getElementById('card-grid');
   grid.innerHTML = '';
-  var roleDims = ROLE_DIM_MAP[currentRole];
+  var roleDims = ROLE_DIM_MAP[currentRole] || ROLE_DIM_MAP.all; // 防御：角色未配置时 fallback all
   var profileScores = getProfileScores();
   var hasProfile = Object.keys(profileScores).length > 0;
 
@@ -1369,6 +1406,7 @@ renderGrid();
     var t=document.getElementById('ds-tr'), d=document.getElementById('ds-decor');
     if(t) t.classList.toggle('active', CURRENT_DOMAIN==='TRANSACTION');
     if(d) d.classList.toggle('active', CURRENT_DOMAIN==='DECOR');
+    var s=document.getElementById('ds-special'); if(s) s.classList.toggle('active', CURRENT_DOMAIN==='SPECIAL');
     var DEFAULT='TRANSACTION';
     var links=document.querySelectorAll('a[href^="/"]');
     links.forEach(function(a){
@@ -1380,7 +1418,34 @@ renderGrid();
     });
     var h1=document.querySelector('h1');
     if(h1){ var old=h1.textContent.replace(/^[交易家装].*?服务.*?中心.*?/, ''); 
-           h1.textContent=(CURRENT_DOMAIN==='DECOR'?'家装服务':'交易服务')+' · '+h1.textContent.split('· ')[1]||h1.textContent; }
+           h1.textContent=(CURRENT_DOMAIN==='DECOR'?'家装服务':CURRENT_DOMAIN==='SPECIAL'?'特殊居住':'交易服务')+' · '+h1.textContent.split('· ')[1]||h1.textContent; }
+    // 角色筛选器动态渲染：DECOR=家装客户类型 / SPECIAL=特殊居住客户类型 / TRANSACTION=买卖租角色
+    var ROLES = CURRENT_DOMAIN === 'DECOR' ? [
+      {key:'all', label:'全部客户'},
+      {key:'new_home', label:'新房收房业主'},
+      {key:'upgrade', label:'改善置换业主'},
+      {key:'reno', label:'二手房翻新业主'},
+      {key:'luxury', label:'别墅/大平层业主'}
+    ] : CURRENT_DOMAIN === 'SPECIAL' ? [
+      {key:'all', label:'全部客户'},
+      {key:'elder', label:'适老人群'},
+      {key:'travel', label:'旅居客群'},
+      {key:'commercial', label:'企业客户'}
+    ] : [
+      {key:'all', label:'全部'},
+      {key:'buyer', label:'买家'},
+      {key:'seller', label:'卖家'},
+      {key:'renter', label:'租客'},
+      {key:'landlord', label:'业主'},
+      {key:'investor', label:'投资客'}
+    ];
+    var chips = document.getElementById('roleChips');
+    if(chips){
+      chips.innerHTML = ROLES.map(function(r, i){
+        return '<button class="role-chip' + (i===0?' active':'') + '" data-role="' + r.key + '" onclick="filterByRole(\'' + r.key + '\')">' + r.label + '</button>';
+      }).join('');
+      currentRole = 'all';
+    }
   };
   applyDomain();
 })();
