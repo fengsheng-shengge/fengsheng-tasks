@@ -5110,6 +5110,12 @@ export default {
     if (assetResp.status === 404) {
       return notFoundResponse();
     }
+    // 缺失的 /data/* 资产必须 404（2026-12-11）
+    // Pages 对不存在的静态文件返回 200 + index.html，对 JSON 客户端等于"200 但内容不是 JSON"，
+    // 比 404 更难排查。这里把 /data/ 前缀的资产缺失统一收敛为 404。
+    if (isHtml && path.startsWith('/data/')) {
+      return notFoundResponse();
+    }
     // SPA fallback detection: HTML for a route without file extension
     if (isHtml && !path.includes('.')) {
       const KNOWN_ROUTES = new Set([
