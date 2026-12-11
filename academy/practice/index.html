@@ -858,12 +858,13 @@ function render() {
       }
       return 0;
     });
-      sortedSoft.sort(function(a,b){
-        var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
-        var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
-        return sa - sb;
-      });
-    }
+    sortedSoft.sort(function(a,b){
+      // 软技能按画像弱项排
+      if (!hasProfile) return 0;
+      var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
+      var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
+      return sa - sb;
+    });
 
     // 弱项提示
     var weakCount = 0;
