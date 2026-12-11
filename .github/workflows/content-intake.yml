@@ -55,9 +55,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 反例测试里要回放 a5451a8 的真实漂移，需要完整历史
+          fetch-depth: 0
 
       - name: 数据契约校验
         run: python3 scripts/check_data_contract.py
+
+      - name: 漂移反例自测（有漂移必失败 / 干净必通过）
+        run: python3 scripts/test_data_contract_drift.py
 
       - name: 采集字典 v1 与入库质量闸回归
         run: |
