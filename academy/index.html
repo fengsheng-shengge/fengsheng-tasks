@@ -28,6 +28,7 @@ a{text-decoration:none;color:inherit}
 .ds-tab{padding:5px 12px;border-radius:16px;cursor:pointer;font-weight:500;color:#666;transition:all .18s;white-space:nowrap}
 .ds-tab.active{background:#fff;color:#1a3d24;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .ds-decor.active{color:#8b4513}
+.ds-special.active{color:#4a6b2e}
 @media(max-width:960px){.fs-top-links,.fs-top-city,.ds-label{display:none}}
 @media(max-width:960px){.ds-tab{padding:5px 8px;font-size:11px}}
 @media(max-width:960px){.fs-top-links,.fs-top-city{display:none}}
@@ -257,6 +258,7 @@ a{text-decoration:none;color:inherit}
       <span class="ds-label">服务领域</span>
       <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">🏠 交易服务</a>
       <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">🛠 家装服务</a>
+      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">🌿 特殊居住</a>
     </div>
     <span class="fs-top-city">📍 全国 ▾</span>
     <span class="fs-top-avatar">👤</span>
@@ -477,6 +479,13 @@ a{text-decoration:none;color:inherit}
       courses_desc: '品牌获客 / 住户画像 / 全案设计 / 方案呈现 / 施工交底 / 交付兑现 / 数字化工具。测出短板补哪门。',
       scene_desc: '模拟家装场景的真实对话——报价比隔壁贵 2 万怎么回、承重墙能不能砸怎么说、软装硬装先后怎么排。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
+    },
+    SPECIAL: {
+      label: '特殊居住', dims: 7, scenes: 4, exam_qs: 30, role: '适老顾问·旅居顾问·商业地产',
+      timeline_sub: '适老顾问/旅居顾问按下方顺序走一遍，从短板维度切入',
+      courses_desc: '获客触达 / 需求洞察（老人身体评估/旅居动机识别） / 专业方案（适老化改造/旅居目的地匹配） / 带看谈判 / 交易履约（合规风控） / 售后复购 / 数字化协同。测出短板补哪门。',
+      scene_desc: '模拟特殊居住场景的真实对话——老人身体评估有哪些维度怎么聊、家属意见不一致怎么协调、适老化改造方案怎么报价。练完给评分和话术复盘。',
+      exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     }
   };
   var params = new URLSearchParams(location.search);
@@ -485,6 +494,7 @@ a{text-decoration:none;color:inherit}
   window.applyDomain = function(){
     document.getElementById('ds-tr').classList.toggle('active', CURRENT_DOMAIN === 'TRANSACTION');
     document.getElementById('ds-decor').classList.toggle('active', CURRENT_DOMAIN === 'DECOR');
+    var sp = document.getElementById('ds-special'); if(sp) sp.classList.toggle('active', CURRENT_DOMAIN === 'SPECIAL');
     var links = document.querySelectorAll('.loop-strip a, .tc-step .tc-go, .plans a, .hero-ctas a');
     links.forEach(function(a){
       var href = a.getAttribute('href');
@@ -502,12 +512,14 @@ a{text-decoration:none;color:inherit}
       var fixedLabel = info.role;  // "经纪人" 或 "设计师·工长·项目经理"
       // 题库数按域区分：交易=合并 qbank 后的考试题上限；家装=独立 120 题。
       // 先用 120 兜底，truth.json 返回后再校正，避免写死成自测题总数。
-      var fallbackExamCount = CURRENT_DOMAIN === 'DECOR' ? '35' : '240';
+      var fallbackExamCount = CURRENT_DOMAIN === 'DECOR' ? '35' : CURRENT_DOMAIN === 'SPECIAL' ? '30' : '240';
       trust.innerHTML = '硬 ' + info.dims + ' 维 + 软 5 维 · 12 门核心课 · ' + info.scenes + ' 个场景 · <span id="academyQuizCount">' + fallbackExamCount + '</span> 道题库 · 完整闭环 · ' + fixedLabel;
       if (window.TruthLoader && typeof window.TruthLoader.get === 'function') {
         window.TruthLoader.get().then(function (truth) {
           var path = CURRENT_DOMAIN === 'DECOR'
             ? 'summary.exam_decor_questions'
+            : CURRENT_DOMAIN === 'SPECIAL'
+            ? 'summary.exam_special_questions'
             : 'summary.exam_transaction_max_questions';
           var val = path.split('.').reduce(function (o, k) { return o && o[k]; }, truth);
           var countEl = document.getElementById('academyQuizCount');
@@ -879,10 +891,10 @@ a{text-decoration:none;color:inherit}
       'kbStructuralBreadth':  'summary.entries_total',
       'guideEntryCount':      'summary.entries_total',
       'guideDomainCount':     'summary.domains_count',
-      'academyQuizCount':     (CURRENT_DOMAIN === 'DECOR' ? 'summary.exam_decor_questions' : 'summary.exam_transaction_max_questions'),
-      'academyQuizCount2':    (CURRENT_DOMAIN === 'DECOR' ? 'summary.exam_decor_questions' : 'summary.exam_transaction_max_questions'),
-      'academyQuizBig':       (CURRENT_DOMAIN === 'DECOR' ? 'summary.exam_decor_questions' : 'summary.exam_transaction_max_questions'),
-      'academyQuizTotal':     (CURRENT_DOMAIN === 'DECOR' ? 'summary.exam_decor_questions' : 'summary.exam_transaction_max_questions'),
+      'academyQuizCount':     (CURRENT_DOMAIN === 'DECOR' ? 'summary.exam_decor_questions' : CURRENT_DOMAIN === 'SPECIAL' ? 'summary.exam_special_questions' : 'summary.exam_transaction_max_questions'),
+      'academyQuizCount2':    (CURRENT_DOMAIN === 'DECOR' ? 'summary.exam_decor_questions' : CURRENT_DOMAIN === 'SPECIAL' ? 'summary.exam_special_questions' : 'summary.exam_transaction_max_questions'),
+      'academyQuizBig':       (CURRENT_DOMAIN === 'DECOR' ? 'summary.exam_decor_questions' : CURRENT_DOMAIN === 'SPECIAL' ? 'summary.exam_special_questions' : 'summary.exam_transaction_max_questions'),
+      'academyQuizTotal':     (CURRENT_DOMAIN === 'DECOR' ? 'summary.exam_decor_questions' : CURRENT_DOMAIN === 'SPECIAL' ? 'summary.exam_special_questions' : 'summary.exam_transaction_max_questions'),
       'qeTotal':              'summary.quiz_total_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };

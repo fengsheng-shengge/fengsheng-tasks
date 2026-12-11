@@ -289,6 +289,7 @@ a{text-decoration:none;color:inherit}
       <span class="ds-label">领域</span>
       <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">🏠 交易</a>
       <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">🛠 家装</a>
+      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">🌿 特殊</a>
     </div>
     <span class="fs-top-city">📍 全国</span>
     <span class="fs-top-avatar">👤</span>
@@ -445,6 +446,34 @@ var ROLES = (CURRENT_DOMAIN === 'DECOR') ? [
     softWeights: [0.15, 0.30, 0.25, 0.20, 0.10],
     strongHard: [4],
     weakHardFix: [0, 1],
+    path: '/academy/core-courses/'
+  },
+] : (CURRENT_DOMAIN === 'SPECIAL') ? [
+  {
+    key: 'elder', name: '适老顾问', icon: '👴',
+    desc: '适老化改造全流程——老人身体评估、心理需求、适老化改造方案、合规风控。',
+    hardWeights: [0.10, 0.25, 0.25, 0.15, 0.15, 0.05, 0.05],
+    softWeights: [0.35, 0.25, 0.15, 0.15, 0.10],
+    strongHard: [1, 2],
+    weakHardFix: [5, 6],
+    path: '/academy/core-courses/'
+  },
+  {
+    key: 'travel', name: '旅居顾问', icon: '🌿',
+    desc: '旅居康养全流程——旅居动机识别、健康状况评估、目的地匹配、医疗配套对接。',
+    hardWeights: [0.20, 0.15, 0.25, 0.15, 0.10, 0.10, 0.05],
+    softWeights: [0.25, 0.20, 0.25, 0.15, 0.15],
+    strongHard: [0, 2],
+    weakHardFix: [4, 5],
+    path: '/academy/core-courses/'
+  },
+  {
+    key: 'commercial', name: '商业地产顾问', icon: '🏢',
+    desc: '商业地产交易——企业选址、合规核查、产权性质、贷款限制、商改住政策。',
+    hardWeights: [0.10, 0.20, 0.15, 0.25, 0.15, 0.10, 0.05],
+    softWeights: [0.15, 0.25, 0.20, 0.25, 0.15],
+    strongHard: [3, 1],
+    weakHardFix: [5, 6],
     path: '/academy/core-courses/'
   },
 ] : [
@@ -994,6 +1023,7 @@ function closeRoleDetail() { document.getElementById('role-overlay').classList.r
     var t=document.getElementById('ds-tr'), d=document.getElementById('ds-decor');
     if(t) t.classList.toggle('active', CURRENT_DOMAIN==='TRANSACTION');
     if(d) d.classList.toggle('active', CURRENT_DOMAIN==='DECOR');
+    var s=document.getElementById('ds-special'); if(s) s.classList.toggle('active', CURRENT_DOMAIN==='SPECIAL');
     var DEFAULT='TRANSACTION';
     var links=document.querySelectorAll('a[href^="/"]');
     links.forEach(function(a){
@@ -1006,7 +1036,8 @@ function closeRoleDetail() { document.getElementById('role-overlay').classList.r
     // 副标题按 domain 换词
     var sub = document.getElementById('matchPgSub');
     if(sub){
-      sub.innerHTML = (CURRENT_DOMAIN==='DECOR' ? '让设计师/工长/项目经理的能力被看见，让合适的项目/岗位找上门。' : '让经纪人的能力被看见，让合适的人被找到。') + '<br><span style="color:#888">学练考评积累的能力成果 → 展示为可验证的能力证明 → 匹配岗位 / 被机构发现</span>';
+      var subText = (CURRENT_DOMAIN==='DECOR' ? '让设计师/工长/项目经理的能力被看见' : CURRENT_DOMAIN==='SPECIAL' ? '让适老/旅居/商业地产顾问的能力被看见' : '让经纪人的能力被看见');
+      sub.innerHTML = subText + '，让合适的项目/岗位找上门。<br><span style="color:#888">学练考评积累的能力成果 → 展示为可验证的能力证明 → 匹配岗位 / 被机构发现</span>';
     }
   };
   applyDomain();
