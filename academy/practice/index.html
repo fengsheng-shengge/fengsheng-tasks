@@ -603,9 +603,41 @@ var DECOR_HARD_SCENES = [
 
 // ===== domain 切换（?domain=DECOR → 家装场景）=====
 var CURRENT_DOMAIN_PRACTICE = (new URLSearchParams(location.search)).get('domain') || 'TRANSACTION';
+var CURRENT_JOB_PRACTICE = (new URLSearchParams(location.search)).get('role') || '';
 var HARD_SCENES_DOMAIN = CURRENT_DOMAIN_PRACTICE === 'DECOR' ? DECOR_HARD_SCENES : HARD_SCENES;
 
-// 动态更新页面 title 和 label
+// ===== 岗位权重缓存（异步 fetch dimensions_multi.json）=====
+var POSITION_WEIGHTS = {};  // { 'BROKER': { 'DIM-1': 0.15, ... } }
+(function fetchPositionWeights() {
+  fetch('/data/v3/dimensions_multi.json')
+    .then(function(r){ return r.json(); })
+    .then(function(data) {
+      var dom = data.domains[CURRENT_DOMAIN_PRACTICE];
+      if (!dom || !dom.positions) return;
+      dom.positions.forEach(function(pos) {
+        var w = {};
+        pos.dimensions.forEach(function(d) { w['DIM-' + d.dim_id] = d.weight; });
+        POSITION_WEIGHTS[pos.position_id] = w;
+      });
+      // 如果选了角色，重排场景
+      if (CURRENT_JOB_PRACTICE && typeof renderGrid === 'function') {
+        renderGrid();
+      }
+    })
+    .catch(function(){});
+})();
+
+// ===== 按岗位权重给场景打分 =====
+function sceneRoleWeight(sceneStr) {
+  if (!CURRENT_JOB_PRACTICE) return 0.142; // 无岗位时均匀 1/7
+  var weights = POSITION_WEIGHTS[CURRENT_JOB_PRACTICE];
+  if (!weights) return 0.142;
+  var m = sceneStr.match(/DIM-(\d+)/);
+  if (!m) return 0;
+  return weights['DIM-' + m[1]] || 0;
+}
+
+// ===== 动态更新页面 title 和 label
 (function updatePracticeLabels(){
   if(CURRENT_DOMAIN_PRACTICE === 'DECOR'){
     var titleEl = document.querySelector('h1');
@@ -665,21 +697,29 @@ function render() {
     var totalAll = hardList.length + SOFT_SCENES.length;
     var pct = totalDone > 0 ? Math.round(totalDone / totalAll * 100) : 0;
 
-    // 按画像弱项排序
+    // 排序：岗位权重优先（权重高的排前）× 画像弱项次之（分低的排前）
     var sortedHard = hardList.slice();
     var sortedSoft = SOFT_SCENES.slice();
-    if (hasProfile) {
-      sortedHard.sort(function(a,b){
+    var hasRole = !!CURRENT_JOB_PRACTICE && Object.keys(POSITION_WEIGHTS).length > 0;
+    sortedHard.sort(function(a,b){
+      // 先按岗位权重降序
+      var ra = sceneRoleWeight(a.scene), rb = sceneRoleWeight(b.scene);
+      if (hasRole && ra !== rb) return rb - ra;
+      // 再按画像弱项升序（分数低的排前）
+      if (hasProfile) {
         var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
         var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
-        return sa - sb;
-      });
-      sortedSoft.sort(function(a,b){
-        var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
-        var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
-        return sa - sb;
-      });
-    }
+        if (sa !== sb) return sa - sb;
+      }
+      return 0;
+    });
+    sortedSoft.sort(function(a,b){
+      // 软技能没有 DIM-x 对应岗位，只按画像弱项排
+      if (!hasProfile) return 0;
+      var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
+      var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
+      return sa - sb;
+    });
 
     // 弱项提示
     var weakCount = 0;
