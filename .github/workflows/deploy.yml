@@ -139,7 +139,7 @@ jobs:
           done
           echo ""
           echo "=== 场景词典 API ==="
-          curl -fsS --max-time 15 "$PAGES_DOMAIN/api/dictionary?businessLine=purchase&stage=b3&pageSize=1" | python3 -c "import json,sys; x=json.load(sys.stdin); assert x.get('businessLine')=='purchase' and x.get('total',0)>0; print('  ✓ businessLine/stage 筛选正常，total=',x['total'])"
+          curl -fsS --max-time 15 -H "Sec-Fetch-Site: same-origin" -H "Referer: $PAGES_DOMAIN/dictionary/" "$PAGES_DOMAIN/api/dictionary?businessLine=purchase&stage=b3&pageSize=1" | python3 -c "import json,sys; x=json.load(sys.stdin); assert x.get('businessLine')=='purchase' and x.get('total',0)>0; print('  ✓ businessLine/stage 筛选正常，total=',x['total'])"
 
   data-consistency:
     name: 数据一致性校验（知识库映射差集，非阻塞）
