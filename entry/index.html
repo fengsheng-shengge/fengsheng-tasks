@@ -261,6 +261,7 @@ body.has-bottom-bar{padding-bottom:70px}
   .nav-inner{padding:10px 16px}
 }
 </style>
+<link rel="stylesheet" href="/assets/knowledge-feedback.css">
 
 <!-- V2.2 移动端全局补丁 -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -653,6 +654,8 @@ body.has-bottom-bar{padding-bottom:70px}
     }
 
     // Render
+    const reportType = ['购房', '签约前', '带看服务', '谈判斡旋'].includes(entry.domain) ? 'property' : 'generic';
+    const reportHref = '/reports/?type=' + reportType + '&entry=' + encodeURIComponent(entry.id);
     main.innerHTML = `
       <div class="entry-header">
         <div class="entry-breadcrumb">
@@ -669,6 +672,13 @@ body.has-bottom-bar{padding-bottom:70px}
       </div>
 
       ${layerPathHtml}
+
+      <div class="entry-action-bar">
+        <a class="kf-button" href="${reportHref}">用于本次交付草稿 →</a>
+        <button type="button" class="kf-button" id="knowledgeFeedbackBtn">内容纠错 / 案号待核</button>
+        <a class="kf-button" href="/dictionary/?keyword=${encodeURIComponent(entry.name || '')}">在词典中查找</a>
+      </div>
+      <div class="caveat-box"><div class="caveat-label">证据与使用边界</div><div class="caveat-text">法规、数据或案例字段的存在不等于已完成独立核验。请查看原文、适用地区、时间和修订状态；内部案例编号不得作为真实案号对外引用。交付报告中的客户事实、本地资料与结论须另行核验并由责任人签署。</div></div>
 
       ${fabeCardHtml}
 
@@ -814,6 +824,16 @@ body.has-bottom-bar{padding-bottom:70px}
       showError('网络错误，请稍后重试');
     }
   }
+
+  // Knowledge correction / gap feedback; mounted after the entry header renders.
+  function bindKnowledgeFeedback() {
+    if (!window.KnowledgeFeedback || !document.querySelector('#knowledgeFeedbackBtn')) {
+      setTimeout(bindKnowledgeFeedback, 50);
+      return;
+    }
+    window.KnowledgeFeedback.mount({ trigger: '#knowledgeFeedbackBtn' });
+  }
+  bindKnowledgeFeedback();
 
   // Start loading moved below — after favorites/history setup
 
@@ -963,6 +983,7 @@ body.has-bottom-bar{padding-bottom:70px}
 <script src="/lib/evidence/data-adapter.js" defer></script>
 <script src="/lib/evidence/evidence-link.js" defer></script>
 <script src="/lib/evidence/local-fallback.js" defer></script>
+<script src="/assets/knowledge-feedback.js" defer></script>
 
 <footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
   <div></div>
