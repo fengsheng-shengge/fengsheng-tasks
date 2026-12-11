@@ -228,7 +228,7 @@ applyTruthToDOM(dom1.window, truth);
 
 test('data-truth 词条数被更新', () => {
   const el = dom1.window.document.querySelector('[data-truth="summary.entries_total"]');
-  assertEq(el.textContent, '6,368');
+  assertEq(el.textContent, truth.summary.entries_total.toLocaleString('en-US'));
   assertEq(el.getAttribute('data-truth-resolved'), '1');
 });
 test('data-truth 题库数被更新', () => {
@@ -263,7 +263,7 @@ const dom2 = makeDom(
 applyLegacyIds(dom2.window, truth);
 
 test('legacy dictStatNum 更新为 entries_total', () => {
-  assertEq(dom2.window.document.getElementById('dictStatNum').textContent, '6,368');
+  assertEq(dom2.window.document.getElementById('dictStatNum').textContent, truth.summary.entries_total.toLocaleString('en-US'));
 });
 test('legacy quizStatNum 更新为已部署自测题总数', () => {
   const expected = truth.summary.quiz_total_questions.toLocaleString('en-US');

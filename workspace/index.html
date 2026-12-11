@@ -3243,11 +3243,11 @@
         var results = matchQuestions(q);
 
         if(results.length === 0){
-          // V2 P1-a: 0 命中 → 降级调知识底座 API（让 6318 条词条可被搜到）
+          // V2 P1-a: 0 命中 → 降级调知识底座 API（词条总数由接口返回）
           var panel = document.getElementById("result-panel");
           panel.classList.remove("show");
-          // 先展示降级中的 toast
-          flashToast("本地剧本无结果，正在向知识底座查询 6368 条词条…");
+          // 先展示降级中的 toast，不硬编码可能过期的词条总数
+          flashToast("本地剧本无结果，正在向知识底座查询词条…");
           // 🆕 V2.2: 带 domain/stage 参数 — ELDER/TRAVEL 搜特殊居住域，BROKER 搜交易服务域
           var searchDomain = null;
           var pid = currentPosition || "BROKER";
