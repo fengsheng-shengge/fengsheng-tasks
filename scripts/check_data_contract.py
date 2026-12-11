@@ -16,6 +16,43 @@ ALIAS = ROOT / "data/alias/customer_type.v0.9.json"
 MISSING = object()
 errors = []
 
+# 新域字典字段：迁移过渡期允许全库缺失；一旦某条目出现该字段，就必须合法。
+SLUG_RE = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
+OPTIONAL_FIELD_RULES = {
+    "subScene": {"max_len": 128},
+    "trade_class": {"max_len": 40, "slug": True},
+    "trade_parent": {"max_len": 40, "slug": True},
+    "domain_source": {"max_len": 64},
+    "dispute_not_migrated": {"bool_or_str": True, "max_len": 500},
+}
+
+
+def validate_optional_fields(entry, where):
+    """字段缺失不判失败；字段存在时校验类型/取值。"""
+    eid = entry.get("id") or "?"
+    for key, rule in OPTIONAL_FIELD_RULES.items():
+        if key not in entry:
+            continue
+        value = entry[key]
+        if value is None:
+            fail(f"{where} id={eid} 字段 {key} 为 null（不允许空值占位）")
+            continue
+        if rule.get("bool_or_str"):
+            if isinstance(value, bool):
+                continue
+            if not isinstance(value, str) or not value.strip():
+                fail(f"{where} id={eid} 字段 {key} 必须是布尔值或非空原因字符串")
+                continue
+        else:
+            if not isinstance(value, str) or not value.strip():
+                fail(f"{where} id={eid} 字段 {key} 必须是非空字符串")
+                continue
+            if rule.get("slug") and not SLUG_RE.match(value):
+                fail(f"{where} id={eid} 字段 {key} 必须是 snake_case 枚举值: {value!r}")
+                continue
+        if len(value) > rule["max_len"]:
+            fail(f"{where} id={eid} 字段 {key} 超长（>{rule['max_len']}）")
+
 
 def canon(value):
     """稳定序列化，用于字段级内容比对；缺失字段用独立标记表示。"""
@@ -173,12 +210,21 @@ def main():
             if isinstance(e, dict) and e.get("id"):
                 shard_by_id[e["id"]] = e
                 shard_source[e["id"]] = filename
+            if isinstance(e, dict):
+                validate_optional_fields(e, f"域分片 {filename}")
         shard_ids.update(i for i in ids if i)
 
     if shard_total != total:
         fail(f"分片条目合计 {shard_total} != manifest.total {total}")
 
     entry_ids = {e.get("id") for e in entries if isinstance(e, dict) and e.get("id")}
+    for e in entries:
+        if isinstance(e, dict):
+            validate_optional_fields(e, "entries.json")
+    optional_presence = {
+        key: sum(1 for e in entries if isinstance(e, dict) and key in e)
+        for key in OPTIONAL_FIELD_RULES
+    }
     if len(entries) != total:
         fail(f"entries 条数 {len(entries)} != manifest.total {total}")
     if entry_ids != shard_ids:
@@ -253,15 +299,20 @@ def main():
             if token not in body:
                 fail(f"Worker manifestDomainNames() 缺少兼容分支: {token}")
 
-    return report(total, names, shard_total, len(entries), alias_equivalent)
+    return report(total, names, shard_total, len(entries), alias_equivalent, optional_presence)
 
 
-def report(total=None, names=None, shard_total=None, entry_count=None, alias_equivalent=0):
+def report(total=None, names=None, shard_total=None, entry_count=None, alias_equivalent=0, optional_presence=None):
     if total is not None:
         print(
             f"manifest: total={total} domains={len(names or [])} "
             f"shards={shard_total} entries={entry_count}"
         )
+    if optional_presence is not None:
+        detail = ", ".join(f"{k}={v}" for k, v in optional_presence.items())
+        missing = [k for k, v in optional_presence.items() if v == 0]
+        suffix = f"（缺失 {','.join(missing)}，迁移期允许）" if missing else ""
+        print(f"新域字段: {detail}{suffix}")
     if alias_equivalent:
         print(f"同义对等价差异: {alias_equivalent} 条（按 alias 表归一后一致，不判失败）")
     if errors:
