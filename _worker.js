@@ -2374,11 +2374,13 @@ async function handleHeartbeat(request, env, ctx) {
     checks.status = 'degraded';
   }
 
-  // Check 2: Domain data (spot-check one domain)
+  // Check 2: Domain data (spot-check the first domain from manifest — never hardcode a domain name)
   try {
-    const sample = await loadDomainEntries(env, '签约前');
+    const manifest = await loadManifest(env);
+    const sampleDomain = manifestDomainNames(manifest)[0];
+    const sample = sampleDomain ? await loadDomainEntries(env, sampleDomain) : [];
     if (sample && sample.length > 0) {
-      checks.checks.domain_data = { ok: true, sample_domain: '签约前', entry_count: sample.length };
+      checks.checks.domain_data = { ok: true, sample_domain: sampleDomain, entry_count: sample.length };
     } else {
       checks.checks.domain_data = { ok: false, error: 'domain data empty' };
       checks.status = 'degraded';
@@ -3757,6 +3759,18 @@ async function handleEntryRelated(request, env, ctx) {
 //  GET /api/dictionary?clientType=buyer&stage=pre&layer=qi&entryType=LAW&severity=hard&priority=P0
 //    &keyword=定金&page=1&pageSize=20&sort=priority&order=asc
 // ============================================================
+// 新域字典字段：仅当条目真实携带时透传，缺失不补空值（迁移过渡期允许全库缺失）。
+const OPTIONAL_DOMAIN_FIELDS = ['trade_class', 'trade_parent', 'domain_source', 'dispute_not_migrated'];
+
+function pickOptionalDomainFields(entry) {
+  if (!entry || typeof entry !== 'object') return {};
+  const out = {};
+  for (const key of OPTIONAL_DOMAIN_FIELDS) {
+    if (entry[key] !== undefined && entry[key] !== null) out[key] = entry[key];
+  }
+  return out;
+}
+
 async function handleDictionary(request, env, ctx) {
   const url = new URL(request.url);
 
@@ -3765,6 +3779,7 @@ async function handleDictionary(request, env, ctx) {
   const stage = sanitizeQueryParam(url.searchParams.get('stage') || '', 64) || null;
   const layer = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
   const domain = sanitizeQueryParam(url.searchParams.get('domain') || '', 64) || null;
+  const subScene = sanitizeQueryParam(url.searchParams.get('subScene') || '', 128) || null;
   const entryType = sanitizeQueryParam(url.searchParams.get('entryType') || '', 64) || null;
   const severity = sanitizeQueryParam(url.searchParams.get('severity') || '', 64) || null;
   const priority = sanitizeQueryParam(url.searchParams.get('priority') || '', 64) || null;
@@ -3775,10 +3790,10 @@ async function handleDictionary(request, env, ctx) {
   const SUBSCENE_GROUPS = {
     '带看匹配': ['需求确认', '房源匹配', '带看服务', '价格评估', '资格审查', '看房接待', '房源包装', '房源评估', '家庭画像与需求预判', '商圈分析与服务'],
     '谈判斡旋': ['谈判斡旋', '议价谈判', '客户解码'],
-    '合同签署': ['合同审查', '合同条款', '合同签署', '网签备案', '资金监管', '付款方式', '定金订金', '阴阳合同', '税费计算', '税费缴纳', '税务筹划', '继承赠与'],
+    '合同签署': ['合同审查', '合同条款', '合同签署', '网签备案', '资金监管', '付款方式', '定金订金', '阴阳合同', '税费计算', '税费缴纳', '税务筹划', '继承赠与', 'transfer_gift'],
     '交易办理': ['贷款办理', '产权登记', '过户交房', '融资贷款', '抵押贷款', '贷款还款', '购房·贷款办理', '购房·整装服务', '资格审查', '贷款不批合同解除', '贷款审批失败退定金', '公积金贷款失败'],
     '交房售后': ['交房流程', '交房验房', '售后服务', '权属维护'],
-    '纠纷处理': ['纠纷', '纠纷处理', '纠纷处置', '维权', '租客纠纷应对', '邻里纠纷', '物业费纠纷', '跳单后果', '跳单抗辩', '跳单认定', '跳单调解'],
+    '纠纷处理': ['纠纷', '纠纷处理', '纠纷处置', '维权', '租客纠纷应对', '邻里纠纷', '物业费纠纷', '跳单后果', '跳单抗辩', '跳单认定', '跳单调解', 'dispute'],
     '出租管理': ['出租管理', '租赁管理', '退租', '出租', '租住·租期内服务', '租住·续约谈判', '租住·转租换租', '租赁法规', '出租定价与空置控制', '租客筛选与背调', '租赁合同与押金约定', '转租纠纷', '押金保护新规'],
     '业主服务': ['出售管理', '出售决策', '出售', '房屋维护', '房屋维护维修', '房产改造', '装修', '装修装饰', '资产运营', '空置期管理', '出售委托', '出售咨询', '委托托管与维修责任', '委托管理模式', '托管合同与风险', '代运营服务', '便民服务'],
     '职业发展': ['职业发展', '考试', '考试考证', '资格考试', '技能', '成长', '成长发展', '专业技能', '通用基础'],
@@ -3795,7 +3810,7 @@ async function handleDictionary(request, env, ctx) {
   const sort = ['priority', 'severity', 'name'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : 'priority';
   const order = url.searchParams.get('order') === 'desc' ? 'desc' : 'asc';
 
-  const cacheKey = new Request(`https://cache.local/v9/api/dictionary?ct=${clientType || ''}&st=${stage || ''}&ly=${layer || ''}&dom=${domain || ''}&et=${entryType || ''}&sev=${severity || ''}&pri=${priority || ''}&sg=${subSceneGroup || ''}&kw=${keyword || ''}&p=${page}&ps=${pageSize}&sort=${sort}&order=${order}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/dictionary?ct=${clientType || ''}&st=${stage || ''}&ly=${layer || ''}&dom=${domain || ''}&ss=${subScene || ''}&et=${entryType || ''}&sev=${severity || ''}&pri=${priority || ''}&sg=${subSceneGroup || ''}&kw=${keyword || ''}&p=${page}&ps=${pageSize}&sort=${sort}&order=${order}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3824,6 +3839,7 @@ async function handleDictionary(request, env, ctx) {
       const d = e.domain || e.sceneDomain || '';
       if (d !== domain) return false;
     }
+    if (subScene && (e.subScene || '') !== subScene) return false;
     if (entryType && e.entryType !== entryType) return false;
     if (severity && e.severity !== severity) return false;
     if (priority && e.priority !== priority) return false;
@@ -3882,6 +3898,7 @@ async function handleDictionary(request, env, ctx) {
     entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
     subScene: e.subScene || '', layer: (e.tags || {}).layer || '',
     consumerQ: e.consumerQ || '',
+    ...pickOptionalDomainFields(e),
   }));
 
   const respData = {
@@ -3899,7 +3916,7 @@ async function handleDictionary(request, env, ctx) {
       priorities: [...allTags.priorities].sort(),
       subSceneGroups: Object.keys(SUBSCENE_GROUPS).sort(),
     },
-    appliedFilters: { clientType, stage, layer, domain, entryType, severity, priority, subSceneGroup, keyword },
+    appliedFilters: { clientType, stage, layer, domain, subScene, entryType, severity, priority, subSceneGroup, keyword },
     sort: { field: sort, order },
     entries: slimEntries,
   };
@@ -4064,6 +4081,7 @@ async function handleDictionaryExport(request, env, ctx) {
       const d = e.domain || e.sceneDomain || '';
       if (d !== filters.domain) return false;
     }
+    if (filters.subScene && (e.subScene || '') !== filters.subScene) return false;
     if (filters.entryType && e.entryType !== filters.entryType) return false;
     if (filters.severity && e.severity !== filters.severity) return false;
     if (filters.priority && e.priority !== filters.priority) return false;
@@ -4108,6 +4126,12 @@ async function handleDictionaryExport(request, env, ctx) {
         case 'priority': row.priority = e.priority || ''; break;
         case 'layer': row.layer = layerLabels[(e.tags || {}).layer] || (e.tags || {}).layer || ''; break;
         case 'subScene': row.subScene = e.subScene || ''; break;
+        case 'trade_class':
+        case 'trade_parent':
+        case 'domain_source':
+        case 'dispute_not_migrated':
+          if (e[f] !== undefined && e[f] !== null) row[f] = e[f];
+          break;
         case 'consumerQ': row.consumerQ = e.consumerQ || ''; break;
         case 'ownerQ': row.ownerQ = e.ownerQ || ''; break;
         case 'legalRef': row.legalRef = e.legalRef || ''; break;
@@ -4124,7 +4148,8 @@ async function handleDictionaryExport(request, env, ctx) {
     // Build CSV
     const headers = fields.map(f => `"${f}"`).join(',');
     const csvRows = rows.map(r => fields.map(f => {
-      const val = String(r[f] || '').replace(/"/g, '""');
+      const raw = r[f];
+      const val = (raw === undefined || raw === null ? '' : String(raw)).replace(/"/g, '""');
       return `"${val}"`;
     }).join(','));
     const csv = '\uFEFF' + headers + '\n' + csvRows.join('\n'); // UTF-8 BOM for Excel
