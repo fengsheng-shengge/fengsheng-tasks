@@ -838,10 +838,9 @@ async function getMergedExamDB(capPerDim) {
   if (CURR_DOMAIN === 'DECOR') {
     Object.keys(EXAM_DB_DECOR).forEach(function(k){ EXAM_DB[k] = JSON.parse(JSON.stringify(EXAM_DB_DECOR[k])); });
     EXAM_Q_PER_DIM = 5;  // DECOR 每维 10 题备选，抽 5 题
-    // 隐藏经纪人角色按钮（DECOR 域暂时不做角色过滤）
+    // 隐藏经纪人角色按钮
     var roleChips = document.querySelectorAll('.role-chip:not([data-role="all"])');
     roleChips.forEach(function(el){ el.style.display = 'none'; });
-    // 改角色标签文案
     var roleLabel = document.querySelector('.filter-label');
     if (roleLabel) roleLabel.textContent = '装修客户类型';
     var totalQs = Object.values(EXAM_DB).reduce(function(s,d){ return s + d.total; }, 0);
@@ -851,6 +850,30 @@ async function getMergedExamDB(capPerDim) {
     }
     renderGrid();
     console.log('✅ DECOR 题库加载完成，总题数 ' + totalQs);
+    return;
+  }
+  // SPECIAL 域：走 qbank 合并引擎（暂用 TRANSACTION 题库，待 SPECIAL 专属题库生产）
+  if (CURR_DOMAIN === 'SPECIAL') {
+    // 隐藏经纪人角色按钮，显示 SPECIAL 角色
+    var roleChips = document.querySelectorAll('.role-chip');
+    roleChips.forEach(function(el){
+      var r = el.getAttribute('data-role');
+      if (['all','elder','travel','commercial'].indexOf(r) !== -1) el.style.display = '';
+      else el.style.display = 'none';
+    });
+    var roleLabel = document.querySelector('.filter-label');
+    if (roleLabel) roleLabel.textContent = '特殊居住客户类型';
+    // 继续走 qbank 合并引擎（跟 TRANSACTION 一样）
+    getMergedExamDB(20).then(function(merged) {
+      Object.keys(merged).forEach(function(k){ EXAM_DB[k] = merged[k]; });
+      var totalQs = Object.values(EXAM_DB).reduce(function(s,d){ return s + d.total; }, 0);
+      var sub = document.querySelector('.pg-sub');
+      if (sub) {
+        sub.textContent = '（共 ' + totalQs + ' 题 · 每次开考从每维 10 题备选池随机抽 5 题 · 选项自动打乱 · 分数回写到能力画像）';
+      }
+      renderGrid();
+      console.log('✅ SPECIAL 题库加载完成，总题数 ' + totalQs + '（暂用 TRANSACTION 题库）');
+    });
     return;
   }
   // TRANSACTION 域：qbank 合并引擎（原经纪人题库）
@@ -898,11 +921,21 @@ function saveResults(dim, score, total, answers) {
 // ===== 角色 → 高频维度映射 =====
 // 经纪人面对不同角色的客户，需要优先掌握的维度不同
 var ROLE_DIM_MAP = {
-  buyer:    ['DIM-1','DIM-2','DIM-3','DIM-5','DIM-7','SOFT-1','SOFT-2','SOFT-5'],  // 买房：需求洞察→专业方案→交易履约
-  seller:   ['DIM-1','DIM-4','DIM-5','DIM-6','DIM-7','SOFT-1','SOFT-3','SOFT-4'], // 卖房：带看谈判→交易履约→售后复购
-  renter:   ['DIM-2','DIM-3','DIM-5','DIM-7','SOFT-1','SOFT-2','SOFT-5'],          // 租房：需求洞察→专业方案→交易履约
-  landlord: ['DIM-1','DIM-4','DIM-5','DIM-6','SOFT-1','SOFT-3','SOFT-4'],          // 出租：获客→带看谈判→交易履约→售后
-  investor: ['DIM-2','DIM-3','DIM-5','DIM-7','SOFT-2','SOFT-3','SOFT-4'],          // 投资：需求洞察（投资逻辑）→专业方案→交易履约
+  // TRANSACTION: 经纪人 5 角色 + all
+  buyer:    ['DIM-1','DIM-2','DIM-3','DIM-5','DIM-7','SOFT-1','SOFT-2','SOFT-5'],
+  seller:   ['DIM-1','DIM-4','DIM-5','DIM-6','DIM-7','SOFT-1','SOFT-3','SOFT-4'],
+  renter:   ['DIM-2','DIM-3','DIM-5','DIM-7','SOFT-1','SOFT-2','SOFT-5'],
+  landlord: ['DIM-1','DIM-4','DIM-5','DIM-6','SOFT-1','SOFT-3','SOFT-4'],
+  investor: ['DIM-2','DIM-3','DIM-5','DIM-7','SOFT-2','SOFT-3','SOFT-4'],
+  // DECOR: 家装 4 角色（对应 DOMAINS.DECOR.ROLES）
+  new_home: ['DIM-1','DIM-2','DIM-3','DIM-4','DIM-5','SOFT-1','SOFT-2','SOFT-5'],   // 新房收房: 全流程
+  upgrade:  ['DIM-2','DIM-3','DIM-5','DIM-6','DIM-7','SOFT-1','SOFT-3','SOFT-4'],   // 改善置换: 设计+施工+软装
+  reno:     ['DIM-3','DIM-4','DIM-5','DIM-6','DIM-7','SOFT-2','SOFT-3','SOFT-4'],   // 二手房翻新: 施工+验收重点
+  luxury:   ['DIM-1','DIM-2','DIM-3','DIM-4','DIM-7','SOFT-1','SOFT-2','SOFT-5'],   // 别墅大平层: 设计+数字化
+  // SPECIAL: 特殊居住 3 角色（对应 DOMAINS.SPECIAL.ROLES）
+  elder:    ['DIM-1','DIM-2','DIM-3','DIM-4','DIM-5','SOFT-1','SOFT-2','SOFT-5'],   // 适老人群: 需求洞察+专业方案+带看协调
+  travel:   ['DIM-1','DIM-2','DIM-3','DIM-4','DIM-5','SOFT-1','SOFT-2','SOFT-5'],  // 旅居客群: 获客+需求+方案+协调
+  commercial:['DIM-2','DIM-3','DIM-4','DIM-5','DIM-7','SOFT-2','SOFT-3','SOFT-4'],  // 企业客户: 需求+方案+谈判+履约
   all:      DIM_ORDER.concat(SOFT_DIM_ORDER),
 };
 var currentRole = 'all';
@@ -1009,7 +1042,7 @@ function renderGrid() {
   var results = loadResults();
   var grid = document.getElementById('card-grid');
   grid.innerHTML = '';
-  var roleDims = ROLE_DIM_MAP[currentRole];
+  var roleDims = ROLE_DIM_MAP[currentRole] || ROLE_DIM_MAP.all; // 防御：角色未配置时 fallback all
   var profileScores = getProfileScores();
   var hasProfile = Object.keys(profileScores).length > 0;
 
