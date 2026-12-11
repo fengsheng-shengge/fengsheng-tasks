@@ -1,0 +1,34 @@
+name: 发布库一致性（只读闸门）
+
+# 只做比对，不改发布库：发布库可能触发对外发布，同步必须生哥单独点头。
+# 当前 86 条 pending_cap + 45 条 T8 id 差集尚未同步，所以这道闸门
+# 故意独立成 workflow、暂不设为 required，避免把所有人挡在门外；
+# 数据对齐后把本 workflow 的 job 设进分支保护即可升级为拦合并。
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'data/entries.json'
+      - 'data/domains/**'
+      - '知识底座生产/**'
+      - 'scripts/check_publish_master_contract.py'
+      - '.github/workflows/publish-contract.yml'
+  schedule:
+    # 发布库漂移多为自动同步写出，不经过 PR，所以每天扫一次
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish-contract:
+    name: 发布库 vs 主库（只读）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: 发布库 ↔ 主库 字段级比对
+        run: python3 scripts/check_publish_master_contract.py
