@@ -40,6 +40,10 @@
   .role-btn { padding: 6px 14px; border: 1px solid #b8c9bc; background: #fff; color: #555; border-radius: 16px; cursor: pointer; font-size: 13px; font-weight: 500; transition: all .15s; }
   .role-btn:hover { background: #e8f0e9; border-color: #2d5a3d; color: #1a3d24; }
   .role-btn.active { background: #2d5a3d; color: #fff; border-color: #2d5a3d; }
+  /* 服务岗位选择器（D1：与工作台岗位 1:1，金色与客户角色区分） */
+  .position-btn { padding: 6px 14px; border: 1px solid #d8c9a3; background: #fffdf7; color: #6b5a34; border-radius: 16px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all .15s; }
+  .position-btn:hover { background: #f7efdc; border-color: #8a7040; color: #5a4724; }
+  .position-btn.active { background: #8a7040; color: #fff; border-color: #8a7040; }
   .start-btn { display: block; width: 100%; padding: 16px; border: none; border-radius: 14px; background: linear-gradient(135deg, #1a3d24, #2d5a3d); color: white; font-size: 17px; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 18px; box-shadow: 0 4px 15px rgba(26,61,36,0.35); }
   .start-btn:active { transform: scale(0.98); }
 
@@ -291,6 +295,15 @@
     <!-- 7 维度卡片：JS 动态渲染（按 CURRENT_DOMAIN） -->
   </div>
 
+    <!-- 服务岗位选择：与工作台岗位 1:1，权重来自 data/v3/dimensions_multi.json -->
+    <div style="background:linear-gradient(135deg,#fdf9ef,#fffdf7);border:1px solid #e0d3b3;border-radius:12px;padding:12px 16px;margin-bottom:12px;text-align:left">
+      <div style="font-size:13px;font-weight:700;color:#6b5a34;margin-bottom:8px">💼 我的服务岗位（选填，用于计算「岗位适配分」）</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px" id="position-selector-buttons">
+        <span style="font-size:12px;color:#999">岗位加载中…</span>
+      </div>
+      <div id="position-hint" style="font-size:11px;color:#8a7040;margin-top:6px">不选则按 7 维等权计算综合能力分；选择后按该岗位权威维度权重计算适配分，并优先推荐高权重维度的提升内容。</div>
+    </div>
+
     <!-- 角色选择：不同角色侧重不同题型（按 domain 动态） -->
     <div style="background:#fff;border:1px solid #d4e2d6;border-radius:12px;padding:12px 16px;margin-bottom:14px;text-align:left">
       <div style="font-size:13px;font-weight:700;color:#1a3d24;margin-bottom:8px">👥 <span id="role-selector-title">选择服务的主要客户角色（测你的"对口画像"）</span></div>
@@ -368,8 +381,9 @@
 <!-- ==================== 页面3: 报告 ==================== -->
 <div class="page" id="page-report">
   <div class="report-header">
-    <h2>你的能力画像</h2>
-    <div style="font-size:11px;opacity:.75;letter-spacing:2px;margin-top:8px">综合能力总分（0-100）</div>
+    <h2 id="report-title">你的能力画像</h2>
+    <div id="report-position-badge" style="display:none;font-size:12px;margin-top:6px;opacity:.92"></div>
+    <div style="font-size:11px;opacity:.75;letter-spacing:2px;margin-top:8px" id="report-score-label">综合能力总分（0-100）</div>
     <div class="report-score-big" id="report-total">--</div>
     <div class="report-grade" id="report-grade">--</div>
   </div>
@@ -696,6 +710,131 @@ var SOLUTIONS = DOMAIN_CONFIGS.TRANSACTION.solutions || {};
 var QUESTIONS = [];     // 运行时填充
 var quizDataRaw = null; // 保存原始 quiz.json 数据供后续用
 
+// ============================================================
+//  服务岗位层（D1）：岗位与权重唯一来源 = /data/v3/dimensions_multi.json
+//  与工作台 ?position=<position_id> 完全 1:1，不在此硬编码岗位
+// ============================================================
+var CURRENT_POSITION = '';    // 当前选中的 position_id；空 = 不选岗位（等权综合分）
+var POSITION_DATA = {};       // { position_id: {position_name, domain, weights:{'DIM-1':0.1}, dim_names:{...}} }
+var POSITION_BY_DOMAIN = {};  // { TRANSACTION: [record...], DECOR: [...], SPECIAL: [...] }
+
+function getDimCodeByName(dimName, fallbackIndex){
+  var id = DIM_TO_ID && DIM_TO_ID[dimName];
+  return 'DIM-' + (id || fallbackIndex);
+}
+
+function currentPositionRecord(){
+  return CURRENT_POSITION ? POSITION_DATA[CURRENT_POSITION] : null;
+}
+
+// 加载权威岗位权重，并解析 URL ?position= / 本地记忆
+function loadPositionWeights(){
+  fetch('/data/v3/dimensions_multi.json')
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(dm){
+      if(!dm || !dm.domains) return;
+      POSITION_DATA = {};
+      POSITION_BY_DOMAIN = {};
+      Object.keys(dm.domains).forEach(function(dk){
+        var d = dm.domains[dk] || {};
+        var list = (d.positions || []).map(function(p){
+          var weights = {}, dimNames = {};
+          (p.dimensions || []).forEach(function(x){
+            var code = 'DIM-' + x.dim_id;
+            weights[code] = Number(x.weight) || 0;
+            dimNames[code] = x.dim_name || '';
+          });
+          var rec = {
+            position_id: p.position_id,
+            position_name: p.position_name,
+            domain: dk,
+            weights: weights,
+            dim_names: dimNames
+          };
+          POSITION_DATA[p.position_id] = rec;
+          return rec;
+        });
+        POSITION_BY_DOMAIN[dk] = list;
+      });
+
+      var params = new URLSearchParams(window.location.search);
+      var urlPos = params.get('position') || '';
+      var savedPos = '';
+      try { savedPos = localStorage.getItem('fs_care_position_' + CURRENT_DOMAIN) || ''; } catch(e) {}
+      var candidates = [urlPos, savedPos];
+      var list = POSITION_BY_DOMAIN[CURRENT_DOMAIN] || [];
+      for(var i=0;i<candidates.length;i++){
+        if(candidates[i] && list.some(function(p){ return p.position_id === candidates[i]; })){
+          CURRENT_POSITION = candidates[i];
+          break;
+        }
+      }
+      renderPositionSelector();
+    })
+    .catch(function(){
+      var box = document.getElementById('position-selector-buttons');
+      if(box) box.innerHTML = '<span style="font-size:12px;color:#999">岗位权重加载失败，仍可按综合画像测评</span>';
+    });
+}
+
+function renderPositionSelector(){
+  var box = document.getElementById('position-selector-buttons');
+  if(!box) return;
+  var list = POSITION_BY_DOMAIN[CURRENT_DOMAIN] || [];
+  if(!list.length){
+    box.innerHTML = '<span style="font-size:12px;color:#999">当前域暂未配置岗位，按综合画像测评</span>';
+    return;
+  }
+  var html = '<button class="position-btn' + (CURRENT_POSITION ? '' : ' active') + '" data-position="" onclick="selectPosition(this,\'\')">不选岗位（综合）</button>';
+  html += list.map(function(p){
+    var active = CURRENT_POSITION === p.position_id ? ' active' : '';
+    return '<button class="position-btn' + active + '" data-position="' + p.position_id + '" onclick="selectPosition(this,\'' + p.position_id + '\')">' + p.position_name + '</button>';
+  }).join('');
+  box.innerHTML = html;
+  updatePositionHint();
+}
+
+function positionTopDims(rec, n){
+  if(!rec) return [];
+  return Object.keys(rec.weights).map(function(code){
+    return { code: code, name: rec.dim_names[code] || code, weight: rec.weights[code] };
+  }).sort(function(a,b){ return b.weight - a.weight; }).slice(0, n || 3);
+}
+
+function updatePositionHint(){
+  var hint = document.getElementById('position-hint');
+  if(!hint) return;
+  var rec = currentPositionRecord();
+  if(!rec){
+    hint.textContent = '不选则按 7 维等权计算综合能力分；选择后按该岗位权威维度权重计算适配分，并优先推荐「高权重 × 低分项」的提升内容。';
+    return;
+  }
+  var tops = positionTopDims(rec, 3).map(function(x){
+    return x.name + ' ' + Math.round(x.weight * 100) + '%';
+  }).join(' · ');
+  hint.textContent = '当前岗位：' + rec.position_name + '｜权重最高：' + tops + '。报告总分将切换为岗位加权适配分。';
+}
+
+function selectPosition(btn, positionId){
+  CURRENT_POSITION = positionId || '';
+  var box = document.getElementById('position-selector-buttons');
+  if(box){
+    box.querySelectorAll('.position-btn').forEach(function(el){
+      el.classList.toggle('active', (el.dataset.position || '') === CURRENT_POSITION);
+    });
+  }
+  try { localStorage.setItem('fs_care_position_' + CURRENT_DOMAIN, CURRENT_POSITION); } catch(e) {}
+  // 同步 URL，便于分享/从工作台进入时保持岗位上下文
+  try {
+    var url = new URL(window.location.href);
+    if(CURRENT_POSITION) url.searchParams.set('position', CURRENT_POSITION);
+    else url.searchParams.delete('position');
+    window.history.replaceState({}, '', url.toString());
+  } catch(e) {}
+  updatePositionHint();
+  careTrack('position_select', { domain: CURRENT_DOMAIN, position: CURRENT_POSITION });
+}
+
 function convertQuiz(rawQuestions){
   var fallbackDim = Object.values(DIM_ID_TO_NAME)[0] || '品牌获客';
   return rawQuestions.map(function(q){
@@ -743,6 +882,9 @@ function convertQuiz(rawQuestions){
     var _cdims = _cfg.getDims(CURRENT_DOMAIN);
     _cdims.forEach(function(d,i){ CARETEST_DIM_NAMES['DIM-'+(i+1)] = d.name; });
   }
+
+  // D1：加载该 domain 的服务岗位与权威权重（与工作台 1:1）
+  loadPositionWeights();
 
   fetch(cfg.quiz_path)
     .then(function(r){ return r.ok ? r.json() : null; })
@@ -894,21 +1036,28 @@ function processUrlParams(){
   var startBtn = document.querySelector('.start-btn');
   var cfg = DOMAIN_CONFIGS[CURRENT_DOMAIN];
 
-  // 岗位信息（可选，影响显示文案）
+  // 岗位信息（可选）：权重逻辑由 loadPositionWeights 统一处理，这里只做专项模式文案补充
   if(positionParam){
-    fetch('/data/v3/dimensions_multi.json')
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(dm){
-        if(!dm) return;
-        var posName = '';
-        for(var dk in dm.domains){
-          var pos = dm.domains[dk].positions.find(function(p){ return p.position_id === positionParam; });
-          if(pos){ posName = pos.position_name; break; }
-        }
-        if(posName && introSub){
-          introSub.textContent = posName + '的7维度专项画像——' + introSub.textContent;
-        }
-      }).catch(function(){});
+    var _applyPosSubtitle = function(posName){
+      if(posName && introSub && dimParam){
+        introSub.textContent = posName + ' · ' + introSub.textContent;
+      }
+    };
+    if(POSITION_DATA[positionParam]){
+      _applyPosSubtitle(POSITION_DATA[positionParam].position_name);
+    } else {
+      fetch('/data/v3/dimensions_multi.json')
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(dm){
+          if(!dm) return;
+          var posName = '';
+          for(var dk in dm.domains){
+            var pos = dm.domains[dk].positions.find(function(p){ return p.position_id === positionParam; });
+            if(pos){ posName = pos.position_name; break; }
+          }
+          _applyPosSubtitle(posName);
+        }).catch(function(){});
+    }
   }
 
   // 专项模式：只加载某个维度的 5 题
@@ -1056,7 +1205,7 @@ function startQuiz() {
   quizSet = filtered.slice();
   // 每次开测打乱选项顺序
   buildQuizSet();
-  careTrack('quiz_start', { questions: quizSet.length, role: CURRENT_ROLE });
+  careTrack('quiz_start', { questions: quizSet.length, role: CURRENT_ROLE, domain: CURRENT_DOMAIN, position: CURRENT_POSITION });
   showPage('page-quiz');
   renderQuestion();
 }
@@ -1149,7 +1298,9 @@ function calcScores() {
     var q = qs[i];
     if (answers[q.id] !== undefined) {
       var sc = q.options[answers[q.id]].score;
-      dims[q.dim].push(sc);
+      // 题库可能含 SOFT-1~5 软技能题（dim_id 8-12）；本页当前报告只计 7 个硬维度。
+      // 只写入已初始化的硬维度，避免软技能题导致 dims[q.dim] undefined.push 崩溃。
+      if (dims[q.dim]) dims[q.dim].push(sc);
       if (q.stage) { (stages[q.stage] = stages[q.stage] || []).push(sc); }
     }
   }
@@ -1176,7 +1327,30 @@ function calcScores() {
     stageAvg[s] = Math.round((ssum / stages[s].length / 5) * 100);
   }
 
-  return { avg: avg, stageAvg: stageAvg, total: count > 0 ? Math.round(totalScore / count) : 0 };
+  // D1：岗位加权适配分。只对「有作答且有权重」的维度归一化，避免专项 5 题时按 0 分计
+  var positionScore = null;
+  var positionCoverage = 0;
+  var posRec = currentPositionRecord();
+  if(posRec){
+    var wsum = 0, wacc = 0;
+    for(var pd in avg){
+      var pcode = getDimCodeByName(pd, DIMS.indexOf(pd) + 1);
+      var w = posRec.weights[pcode];
+      if(typeof w !== 'number' || isNaN(w)) continue;
+      // 仅当该维度本次有实际作答（dims[pd] 非空）才计入；专项模式只覆盖 1 维
+      if(dims[pd] && dims[pd].length > 0){
+        wsum += w;
+        wacc += avg[pd] * w;
+      }
+    }
+    if(wsum > 0){
+      positionScore = Math.round(wacc / wsum);
+      positionCoverage = wsum;
+    }
+  }
+
+  return { avg: avg, stageAvg: stageAvg, total: count > 0 ? Math.round(totalScore / count) : 0,
+           positionScore: positionScore, positionCoverage: positionCoverage };
 }
 
 // ============================================================
@@ -1214,21 +1388,55 @@ function showReport() {
   var result = calcScores();
   var avg = result.avg;
   var total = result.total;
+  var posRec = currentPositionRecord();
+  var displayTotal = (posRec && result.positionScore != null) ? result.positionScore : total;
 
-  // 总分
-  document.getElementById('report-total').textContent = total;
+  // 总分：选了岗位显示「岗位适配分」，否则保持原综合分
+  document.getElementById('report-total').textContent = displayTotal;
+  var scoreLabel = document.getElementById('report-score-label');
+  var reportTitle = document.getElementById('report-title');
+  var posBadge = document.getElementById('report-position-badge');
+  if(posRec && result.positionScore != null){
+    if(scoreLabel) scoreLabel.textContent = posRec.position_name + ' · 岗位加权适配分（0-100）';
+    if(reportTitle) reportTitle.textContent = '你的「' + posRec.position_name + '」能力画像';
+    if(posBadge){
+      var topsTxt = positionTopDims(posRec, 3).map(function(x){
+        return x.name + ' ' + Math.round(x.weight * 100) + '%';
+      }).join(' · ');
+      posBadge.style.display = 'block';
+      var coverageTxt = result.positionCoverage < 0.999
+        ? '｜⚠️ 本次仅覆盖已作答维度（占岗位权重 ' + Math.round(result.positionCoverage * 100) + '%），其余维度未计入'
+        : '';
+      posBadge.textContent = '权重 TOP3：' + topsTxt + '｜等权综合分 ' + total + ' 分' + coverageTxt;
+    }
+  } else {
+    if(scoreLabel) scoreLabel.textContent = '综合能力总分（0-100）';
+    if(reportTitle) reportTitle.textContent = '你的能力画像';
+    if(posBadge) posBadge.style.display = 'none';
+  }
   var gradeEl = document.getElementById('report-grade');
-  if (total >= 80)       { gradeEl.textContent = 'A 能力结构优秀，持续精进'; gradeEl.style.color = '#2ecc71'; }
-  else if (total >= 65)  { gradeEl.textContent = 'B 整体扎实，部分维度可补强'; gradeEl.style.color = '#3498db'; }
-  else if (total >= 45)  { gradeEl.textContent = 'C 能力缺口明显，请重点突破'; gradeEl.style.color = '#f39c12'; }
+  if (displayTotal >= 80)       { gradeEl.textContent = 'A 能力结构优秀，持续精进'; gradeEl.style.color = '#2ecc71'; }
+  else if (displayTotal >= 65)  { gradeEl.textContent = 'B 整体扎实，部分维度可补强'; gradeEl.style.color = '#3498db'; }
+  else if (displayTotal >= 45)  { gradeEl.textContent = 'C 能力缺口明显，请重点突破'; gradeEl.style.color = '#f39c12'; }
   else                  { gradeEl.textContent = 'D 建议立即针对弱项训练'; gradeEl.style.color = '#e74c3c'; }
 
-  // 排序：高→低
-  var sorted = DIMS.slice().sort(function(a, b) { return avg[b] - avg[a]; });
-  var lowest = sorted[sorted.length - 1];
-  var secondLowest = sorted[sorted.length - 2];
+  // 缺口分析：选了岗位时按「岗位权重 × 失分」排序（高权重且低分优先），否则保持最低分优先
+  var gapRanked = DIMS.slice().sort(function(a,b){
+    if(posRec){
+      var ca = getDimCodeByName(a, DIMS.indexOf(a) + 1);
+      var cb = getDimCodeByName(b, DIMS.indexOf(b) + 1);
+      var wa = posRec.weights[ca] || 0, wb = posRec.weights[cb] || 0;
+      var lossA = wa * (100 - (avg[a] != null ? avg[a] : 50));
+      var lossB = wb * (100 - (avg[b] != null ? avg[b] : 50));
+      if(lossB !== lossA) return lossB - lossA;
+    }
+    return avg[a] - avg[b];
+  });
+  var lowest = gapRanked[0];
+  var secondLowest = gapRanked[1];
 
   // === 能力画像（按最强维度归型） ===
+  var sorted = DIMS.slice().sort(function(a, b) { return avg[b] - avg[a]; });
   var strongest = sorted[0];
   var profileText = ABILITY_PROFILES[strongest] || ABILITY_PROFILES[DIMS[0]];
   var profileBox = document.getElementById('care-profile-box');
@@ -1282,10 +1490,14 @@ function showReport() {
     var dim = DIMS[di];
     var s = avg[dim];
     var c = DIM_COLORS[dim];
+    var _dcode = getDimCodeByName(dim, di + 1);
+    var _dw = (posRec && posRec.weights[_dcode] != null) ? Math.round(posRec.weights[_dcode] * 100) : null;
     listEl.innerHTML +=
       '<div class="dim-item">' +
         '<div class="dim-dot" style="background:' + c + '"></div>' +
-        '<div class="dim-name">' + DIM_ICONS[dim] + ' ' + dim + '</div>' +
+        '<div class="dim-name">' + DIM_ICONS[dim] + ' ' + dim +
+          (_dw != null ? '<span style="font-size:10px;color:#8a7040;background:#f7efdc;border-radius:8px;padding:1px 6px;margin-left:4px">岗位权重 ' + _dw + '%</span>' : '') +
+        '</div>' +
         '<div class="dim-bar-wrap"><div class="dim-bar" style="width:' + s + '%;background:' + c + '"></div></div>' +
         '<div class="dim-score">' + s + '</div>' +
       '</div>';
@@ -1313,8 +1525,15 @@ function showReport() {
       weakest_dim: lowest,
       second_weakest: secondLowest,
       timestamp: new Date().toISOString(),
-      question_count: QUESTIONS.length,
-      mode: QUESTIONS.length <= 7 ? 'focused' : 'full'
+      question_count: quizSet.length || QUESTIONS.length,
+      mode: QUESTIONS.length <= 7 ? 'focused' : 'full',
+      // D1 岗位层：供 /academy/profile/ 与 /academy/match/ 按岗位消费
+      domain: CURRENT_DOMAIN,
+      position_id: posRec ? posRec.position_id : '',
+      position_name: posRec ? posRec.position_name : '',
+      position_score: (posRec && result.positionScore != null) ? result.positionScore : null,
+      position_weights: posRec ? posRec.weights : null,
+      position_coverage: result.positionCoverage || 0
     };
     localStorage.setItem('fs_care_profile', JSON.stringify(profile));
     // 新架构：Person 聚合层写入
@@ -1354,6 +1573,10 @@ function showReport() {
         dim_scores: dimScores,
         timestamp: profile.timestamp,
         question_count: qs.length,
+        domain: CURRENT_DOMAIN,
+        position_id: profile.position_id,
+        position_name: profile.position_name,
+        position_score: profile.position_score,
         answers: fullAnswers,
       });
       localStorage.setItem('fs_care_history', JSON.stringify(hist.slice(-20)));  // 保留最近 20 次（完整答题体积大）
