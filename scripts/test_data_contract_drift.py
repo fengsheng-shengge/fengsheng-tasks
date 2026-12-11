@@ -98,7 +98,7 @@ def run_case(name, mutate, expect_fail=True, expect_in=()):
     check(name, ok, detail)
 
 
-def first_shard(root):
+def first_shard():
     return sorted_shard_names()[0]
 
 
@@ -109,7 +109,7 @@ run_case("干净副本通过", None, expect_fail=False)
 
 
 def drift_one_field(dst):
-    name, filename = first_shard(dst)
+    _, filename = first_shard()
     entries = load_json(dst / "data/entries.json")
     entries[0]["consumerQ"] = entries[0].get("consumerQ", "") + "（分片侧旧文案）"
     dump_json(dst / "data/entries.json", entries)
@@ -143,7 +143,7 @@ run_case(
 
 def only_in_entries(dst):
     manifest = load_json(dst / "data/domains/_manifest.json")
-    _, filename = first_shard(dst)
+    _, filename = first_shard()
     data = load_json(dst / "data/domains" / filename)
     drop = data.pop(0)
     manifest["total"] -= 1
@@ -191,7 +191,7 @@ run_case("未被 manifest 引用的游离分片必失败", orphan_shard, expect_
 
 
 def wrong_domain(dst):
-    name, filename = first_shard(dst)
+    _, filename = first_shard()
     data = load_json(dst / "data/domains" / filename)
     data[0]["domain"] = "别的域"
     dump_json(dst / "data/domains" / filename, data)
