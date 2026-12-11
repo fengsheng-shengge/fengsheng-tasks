@@ -19,6 +19,7 @@
   const DOMAINS = {
     TRANSACTION: { name:'房产交易服务', tagline:'从获客到复购的全链路专业服务', icon:'🏠', color:'#1a3d24' },
     DECOR:       { name:'全案家装服务', tagline:'从设计到交付的全案拎包入住', icon:'🛠️', color:'#8a5a2b' },
+    SPECIAL:     { name:'特殊居住服务', tagline:'适老/旅居/商业地产的专业顾问服务', icon:'🏡', color:'#6b4a8a' },
   };
 
   // ========== 7 硬技能维度 ==========
@@ -56,6 +57,22 @@
       { id:'DIM-7', name:'数字化工具', emoji:'🤖', eth:'profe',   weight:0.16,
         aliases:['PROJ-7','PROJ-8','物业','问题处置','数字化','协同工具'] },
     ],
+    SPECIAL: [
+      { id:'DIM-1', name:'获客触达',   emoji:'📣', eth:'profe',   weight:0.10,
+        aliases:['ACQUISITION','获客','渠道','社区养老合作'] },
+      { id:'DIM-2', name:'需求洞察',   emoji:'👁️', eth:'judge',   weight:0.20,
+        aliases:['INSIGHT','洞察','养老评估','旅居需求解码','商业地产选址'] },
+      { id:'DIM-3', name:'专业方案',   emoji:'📐', eth:'profe',   weight:0.25,
+        aliases:['SOLUTION','方案','适老改造方案','旅居产品匹配','商业地产投资测算'] },
+      { id:'DIM-4', name:'带看谈判',   emoji:'🤝', eth:'empathy', weight:0.15,
+        aliases:['NEGOTIATION','谈判','旅居行程带看','适老家庭决策协调'] },
+      { id:'DIM-5', name:'交易履约',   emoji:'📋', eth:'resp',    weight:0.15,
+        aliases:['FULFILLMENT','履约','托管签约','异地置业流程'] },
+      { id:'DIM-6', name:'售后复购',   emoji:'🔄', eth:'empathy', weight:0.10,
+        aliases:['AFTERSALE','复购','适老化改造对接','托管收益复盘'] },
+      { id:'DIM-7', name:'数字化协同', emoji:'🤖', eth:'profe',   weight:0.05,
+        aliases:['DIGITAL','数字化','AI评估','远程看房','在线签约'] },
+    ],
   };
 
   // ========== 四素养 ==========
@@ -66,26 +83,31 @@
     { id:'resp',    name:'担责', emoji:'🛡️', color:'#c8423f', desc:'出了问题不推诿敢兜底，信守承诺边界' },
   ];
 
-  // ========== 服务岗位 ==========
+  // ========== 服务岗位（posKey 对齐 dimensions_multi.json position_id）==========
   const ROLES = {
     TRANSACTION: [
-      { id:'R-agent',  name:'房产经纪人',   icon:'🏠', primaryDims:['DIM-1','DIM-2','DIM-3','DIM-4'],
+      { id:'R-broker',  name:'买卖经纪人',     icon:'🏠', primaryDims:['DIM-3','DIM-4'],
         posKey:'BROKER' },
-      { id:'R-lease',   name:'租赁管家',    icon:'🏢', primaryDims:['DIM-1','DIM-2','DIM-4','DIM-5'],
-        posKey:'LEASE' },
-      { id:'R-newhome', name:'新房置业顾问', icon:'🏗️', primaryDims:['DIM-1','DIM-3','DIM-5','DIM-7'],
+      { id:'R-newhome', name:'新房顾问',       icon:'🏗️', primaryDims:['DIM-3','DIM-1'],
         posKey:'NEW_HOME' },
-      { id:'R-senior',  name:'高级交易主管', icon:'📋', primaryDims:['DIM-5','DIM-6','DIM-7'] },
+      { id:'R-lease',   name:'租赁管家',       icon:'🏢', primaryDims:['DIM-2','DIM-1'],
+        posKey:'LEASE' },
     ],
     DECOR: [
-      { id:'R-design',  name:'全案设计师', icon:'🎨', primaryDims:['DIM-1','DIM-2','DIM-3','DIM-4'],
-        posKey:'DSGN' },
-      { id:'R-project', name:'项目经理',   icon:'📋', primaryDims:['DIM-4','DIM-5','DIM-6','DIM-7'],
-        posKey:'MGR' },
-      { id:'R-foreman', name:'工长',       icon:'🔧', primaryDims:['DIM-5','DIM-6','DIM-7'],
-        posKey:'PROJ' },
-      { id:'R-trades',  name:'技术工人',   icon:'⚒️', primaryDims:['DIM-5','DIM-7'],
-        posKey:'TRADES' },
+      { id:'R-designer', name:'全案设计师',   icon:'🎨', primaryDims:['DIM-3','DIM-2'],
+        posKey:'DESIGNER' },
+      { id:'R-pm',       name:'装修项目经理', icon:'📋', primaryDims:['DIM-5','DIM-3'],
+        posKey:'PM_DECOR' },
+      { id:'R-craftsman',name:'技术工人',     icon:'⚒️', primaryDims:['DIM-5','DIM-6'],
+        posKey:'CRAFTSMAN' },
+    ],
+    SPECIAL: [
+      { id:'R-elder',    name:'适老顾问',     icon:'👵', primaryDims:['DIM-2','DIM-3'],
+        posKey:'ELDER' },
+      { id:'R-travel',   name:'旅居顾问',     icon:'✈️', primaryDims:['DIM-3','DIM-1'],
+        posKey:'TRAVEL' },
+      { id:'R-commercial',name:'商业地产顾问', icon:'🏢', primaryDims:['DIM-3','DIM-5'],
+        posKey:'COMMERCIAL' },
     ],
   };
 
