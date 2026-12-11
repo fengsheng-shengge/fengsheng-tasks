@@ -7,7 +7,8 @@ import re
 import unittest
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAGE = os.path.join(BASE, 'knowledge', 'index.html')
+PAGE = os.path.join(BASE, 'knowledge', 'atlas', 'index.html')
+HOME = os.path.join(BASE, 'knowledge', 'index.html')
 
 
 class TestKnowledgeCityVisibility(unittest.TestCase):
@@ -39,6 +40,22 @@ class TestKnowledgeCityVisibility(unittest.TestCase):
         self.assertIn('底座调用北京知识体系', self.html)
         self.assertIn('async function loadCityArch()', self.html)
         self.assertIn("domain:'城市数据'", self.html)
+
+
+class TestSceneHomeNationalScope(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = open(HOME, encoding='utf-8').read()
+        cls.js = open(os.path.join(BASE, 'assets', 'knowledge-home.js'), encoding='utf-8').read()
+
+    def test_new_home_does_not_load_city_sample_api(self):
+        self.assertNotIn('/api/city-arch', self.html + self.js)
+        self.assertNotIn('loadCityArch', self.js)
+
+    def test_new_home_keeps_atlas_and_all_domains_reachable(self):
+        self.assertIn('/knowledge/atlas/', self.html)
+        self.assertIn('/dictionary/', self.html)
+        self.assertIn('data/knowledge-scenes.generated.json', self.js)
 
 
 if __name__ == '__main__':
