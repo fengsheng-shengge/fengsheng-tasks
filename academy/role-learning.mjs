@@ -1,0 +1,92 @@
+/**
+ * 学习成长中心 · 岗位学习上下文（D4）
+ * 岗位/权重权威来源：/data/v3/dimensions_multi.json
+ * 不包含 DOM 操作；首页、课程页与 Node 测试共用。
+ */
+
+export function normalizePositionId(value) {
+  if (!value) return '';
+  let v = value;
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (!s) return '';
+    if (s.startsWith('{')) {
+      try { v = JSON.parse(s); } catch (e) { return s; }
+    } else {
+      return s;
+    }
+  }
+  if (v && typeof v === 'object') {
+    return String(v.position_id || v.positionId || v.id || '').trim();
+  }
+  return '';
+}
+
+/**
+ * URL position > 当前 domain 最近 care-test > domain 岗位记忆 > 工作台岗位。
+ * 所有候选必须属于当前 domain 的权威岗位列表。
+ */
+export function resolvePositionId(ctx) {
+  const list = Array.isArray(ctx.list) ? ctx.list : [];
+  const domain = ctx.domain;
+  const care = ctx.care;
+  const candidates = [
+    normalizePositionId(ctx.urlPosition),
+    care && (!care.domain || care.domain === domain) ? normalizePositionId(care.position_id || care.positionId) : '',
+    normalizePositionId(ctx.domainMemory),
+    normalizePositionId(ctx.workspace),
+  ];
+  for (const candidate of candidates) {
+    if (candidate && list.includes(candidate)) return candidate;
+  }
+  return '';
+}
+
+/**
+ * 权重最高的前 N 维；与 profile 的 TOP3 口径一致，固定 N 项。
+ * 同权重按 DIM 编码稳定排序，避免不同页面截取结果漂移。
+ */
+export function topWeightDims(weights, limit = 3) {
+  return Object.entries(weights || {})
+    .filter(([, weight]) => Number(weight) > 0)
+    .map(([dim, weight]) => ({ dim, weight: Number(weight) }))
+    .sort((a, b) => b.weight - a.weight || a.dim.localeCompare(b.dim))
+    .slice(0, Math.max(0, limit))
+    .map((x) => x.dim);
+}
+
+/**
+ * 硬技能课程按岗位权重降序；同权重保持原始顺序。
+ * 无权重或课程无 dim 时保持原顺序，且不修改入参数组。
+ */
+export function rankCourses(courses, weights) {
+  const list = Array.isArray(courses) ? courses : [];
+  return list
+    .map((course, index) => ({ course, index }))
+    .sort((a, b) => {
+      const wa = Number(weights && weights[a.course.dim]) || 0;
+      const wb = Number(weights && weights[b.course.dim]) || 0;
+      if (wb !== wa) return wb - wa;
+      return a.index - b.index;
+    })
+    .map((x) => x.course);
+}
+
+export function buildAcademyHref(path, domain, positionId, options = {}) {
+  const params = new URLSearchParams();
+  if (domain) params.set('domain', domain);
+  if (positionId) params.set('position', positionId);
+  if (options.focus) params.set('focus', String(options.focus));
+  const query = params.toString();
+  return path + (query ? '?' + query : '');
+}
+
+export function readPositionStorage(storage, domain) {
+  let care = null;
+  try { care = JSON.parse(storage.getItem('fs_care_profile') || 'null'); } catch (e) {}
+  return {
+    care,
+    domainMemory: storage.getItem('fs_care_position_' + domain) || '',
+    workspace: storage.getItem('fs_workspace_position') || '',
+  };
+}

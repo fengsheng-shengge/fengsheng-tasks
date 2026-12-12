@@ -744,7 +744,8 @@ var SOFT_SCENES_DECOR = [
 var CURRENT_DOMAIN_PRACTICE = (new URLSearchParams(location.search)).get('domain') || 'TRANSACTION';
 // SPECIAL 域暂用 TRANSACTION 场景做 fallback（待生产 SPECIAL_HARD_SCENES / SOFT_SCENES_SPECIAL）
 var _isSPECIAL = CURRENT_DOMAIN_PRACTICE === 'SPECIAL';
-var CURRENT_JOB_PRACTICE = (new URLSearchParams(location.search)).get('role') || '';
+var _practiceParams = new URLSearchParams(location.search);
+var CURRENT_JOB_PRACTICE = _practiceParams.get('role') || _practiceParams.get('position') || '';
 var HARD_SCENES_DOMAIN = CURRENT_DOMAIN_PRACTICE === 'DECOR' ? DECOR_HARD_SCENES : HARD_SCENES;
 
 // ===== 岗位权重缓存（异步 fetch dimensions_multi.json，场景按岗位权重动态排序）=====
