@@ -286,10 +286,20 @@ a{text-decoration:none;color:inherit}
       <h3 id="banner-title">🎯 选一个维度开始考核</h3>
       <p>先做能力测评找短板 · 再考对应维度针对性突破 · 分数持续回写到能力画像</p>
     </div>
-    <div style="display:flex;gap:10px;align-items:center">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <button class="b-btn" onclick="showHistoryPanel()" id="history-btn">📜 历史记录</button>
+      <button class="b-btn" id="role-paper-btn" onclick="startRolePaper()" style="background:linear-gradient(135deg,#8a7040,#c9a962);color:#fff;border:none">🎯 岗位综合卷 · 按权重抽 20 题</button>
       <button class="b-btn" onclick="startFullExam()">📝 12 维度全考核</button>
     </div>
+  </div>
+
+  <!-- D3 服务岗位选择：与工作台 position_id 1:1，权重来自 dimensions_multi.json -->
+  <div id="position-exam-bar" style="margin:0 0 12px;padding:11px 14px;background:linear-gradient(135deg,#fdf9ef,#fffdf7);border:1px solid #e0d3b3;border-radius:10px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <span style="font-weight:700;color:#6b5a34;font-size:13px;margin-right:4px">💼 我的岗位：</span>
+      <span id="position-exam-buttons"><span style="font-size:12px;color:#999">岗位加载中…</span></span>
+    </div>
+    <div id="position-exam-hint" style="font-size:11px;color:#8a7040;line-height:1.7;margin-top:6px">选择岗位后，综合卷按岗位权威权重分配各维度题量；下方单维度专项考试保持不变。</div>
   </div>
 
   <!-- 角色筛选器 -->
@@ -771,6 +781,173 @@ var ROLE_DIM_MAP = {
 };
 var currentRole = 'all';
 
+// ============================================================
+//  D3 服务岗位层：岗位/权重唯一来源 = /data/v3/dimensions_multi.json
+// ============================================================
+var EXAM_POSITION = __dp.get('position') || '';
+var EXAM_POSITIONS = {};
+var EXAM_POSITION_LIST = [];
+var roleExamModulePromise = null;
+
+function loadRoleExamModule() {
+  if (!roleExamModulePromise) roleExamModulePromise = import('/academy/exam/role-exam.mjs');
+  return roleExamModulePromise;
+}
+
+function examPositionRecord() { return EXAM_POSITION ? EXAM_POSITIONS[EXAM_POSITION] : null; }
+
+function resolveExamPosition(list) {
+  var care = null;
+  try { care = JSON.parse(localStorage.getItem('fs_care_profile') || 'null'); } catch(e) {}
+  var candidates = [
+    __dp.get('position') || '',
+    care && (!care.domain || care.domain === CURRENT_DOMAIN) ? (care.position_id || '') : '',
+    (function(){ try { return localStorage.getItem('fs_care_position_' + CURRENT_DOMAIN) || ''; } catch(e){ return ''; } })(),
+    (function(){ try { return localStorage.getItem('fs_workspace_position') || ''; } catch(e){ return ''; } })()
+  ];
+  for (var i=0;i<candidates.length;i++) {
+    if (candidates[i] && list.some(function(p){ return p.position_id === candidates[i]; })) return candidates[i];
+  }
+  return '';
+}
+
+function loadExamPositions() {
+  fetch('/data/v3/dimensions_multi.json')
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(dm){
+      if (!dm || !dm.domains) throw new Error('no dimensions');
+      var domain = dm.domains[CURRENT_DOMAIN] || {};
+      EXAM_POSITION_LIST = (domain.positions || []).map(function(p){
+        var weights = {}, names = {};
+        (p.dimensions || []).forEach(function(x){
+          var code = 'DIM-' + x.dim_id;
+          weights[code] = Number(x.weight) || 0;
+          names[code] = x.dim_name || code;
+        });
+        var rec = { position_id:p.position_id, position_name:p.position_name, weights:weights, names:names };
+        EXAM_POSITIONS[p.position_id] = rec;
+        return rec;
+      });
+      EXAM_POSITION = resolveExamPosition(EXAM_POSITION_LIST);
+      renderExamPositions();
+    })
+    .catch(function(){
+      var box = document.getElementById('position-exam-buttons');
+      if (box) box.innerHTML = '<span style="font-size:12px;color:#999">岗位权重加载失败，仍可参加下方单维度专项考试</span>';
+    });
+}
+
+function examEsc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function(ch){
+    return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch];
+  });
+}
+
+function renderExamPositions() {
+  var box = document.getElementById('position-exam-buttons');
+  if (!box) return;
+  if (!EXAM_POSITION_LIST.length) {
+    box.innerHTML = '<span style="font-size:12px;color:#999">当前 domain 暂未配置岗位，请使用单维度专项考试</span>';
+    return;
+  }
+  box.innerHTML = EXAM_POSITION_LIST.map(function(p){
+    var active = p.position_id === EXAM_POSITION;
+    var pid = examEsc(p.position_id);
+    return '<button class="role-chip' + (active ? ' active' : '') + '" data-exam-position="' + pid + '" onclick="selectExamPosition(\'' + pid + '\')">' + examEsc(p.position_name) + '</button>';
+  }).join('');
+  updateExamPositionHint();
+}
+
+function updateExamPositionHint() {
+  var hint = document.getElementById('position-exam-hint');
+  if (!hint) return;
+  var rec = examPositionRecord();
+  if (!rec) {
+    hint.textContent = '请选择岗位后开始综合卷；未选岗位时仍可使用下方单维度专项考试。综合卷不受“客户角色”筛选影响。';
+    return;
+  }
+  var tops = Object.keys(rec.weights).map(function(code){
+    return { code:code, name:rec.names[code], weight:rec.weights[code] };
+  }).sort(function(a,b){ return b.weight-a.weight; }).slice(0,3).map(function(x){
+    return examEsc(x.name) + ' ' + Math.round(x.weight*100) + '%';
+  }).join(' · ');
+  hint.innerHTML = '当前岗位：<b>' + examEsc(rec.position_name) + '</b>｜权重 TOP3：' + tops +
+    '。综合卷 20 题按权重分配到 7 个硬技能维度，各维度题库不足时自动封顶并把名额分给其他维度。' +
+    (CURRENT_DOMAIN === 'SPECIAL' ? '<br>说明：SPECIAL 专属题库尚在建设，当前综合卷暂用现有交易题库，仅按 SPECIAL 岗位权重组卷。' : '');
+}
+
+function selectExamPosition(positionId) {
+  EXAM_POSITION = positionId || '';
+  try { localStorage.setItem('fs_care_position_' + CURRENT_DOMAIN, EXAM_POSITION); } catch(e){}
+  try {
+    var url = new URL(location.href);
+    if (EXAM_POSITION) url.searchParams.set('position', EXAM_POSITION);
+    else url.searchParams.delete('position');
+    history.replaceState({}, '', url.toString());
+  } catch(e){}
+  document.querySelectorAll('[data-exam-position]').forEach(function(btn){
+    btn.classList.toggle('active', btn.getAttribute('data-exam-position') === EXAM_POSITION);
+  });
+  updateExamPositionHint();
+  fsTrackSafe('exam_position_select', { domain:CURRENT_DOMAIN, position:EXAM_POSITION });
+}
+
+function saveRolePaperResult(result) {
+  var key = 'fs_role_paper_results';
+  var all = {};
+  try { all = JSON.parse(localStorage.getItem(key) || '{}'); } catch(e){}
+  all[EXAM_POSITION] = result;
+  try { localStorage.setItem(key, JSON.stringify(all)); } catch(e){}
+}
+
+async function startRolePaper() {
+  var rec = examPositionRecord();
+  if (!rec) { alert('请先选择你的服务岗位，再开始岗位综合卷。'); return; }
+  var btn = document.getElementById('role-paper-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '正在按岗位权重组卷…'; }
+  try {
+    var mod = await loadRoleExamModule();
+    var pools = {};
+    DIM_ORDER.forEach(function(dim){
+      pools[dim] = (EXAM_DB[dim] && EXAM_DB[dim].questions) || [];
+    });
+    var paper = mod.buildRolePaper(rec.weights, 20, pools, Math.random);
+    if (!paper.questions.length) throw new Error('题库暂无可用题目');
+
+    // 打乱各维度题目出现顺序，避免按维度整块作答；保留 _dim 供分维统计
+    var shuffled = paper.questions.slice();
+    for (var i=shuffled.length-1;i>0;i--) {
+      var j = Math.floor(Math.random()*(i+1));
+      var tmp = shuffled[i]; shuffled[i]=shuffled[j]; shuffled[j]=tmp;
+    }
+    shuffled = shuffled.map(function(q){
+      var opts = q.opts.slice();
+      var correctText = opts[q.a];
+      for (var k=opts.length-1;k>0;k--) {
+        var jj = Math.floor(Math.random()*(k+1));
+        var tt=opts[k]; opts[k]=opts[jj]; opts[jj]=tt;
+      }
+      return { q:q.q, opts:opts, a:opts.indexOf(correctText), src:q.src, roles:q.roles, _dim:q._dim };
+    });
+
+    currentExam = {
+      dim:'ROLE_PAPER', idx:0, answers:new Array(shuffled.length).fill(null), review:null,
+      _qs:shuffled, _total:shuffled.length, _isRolePaper:true,
+      _positionId:rec.position_id, _positionName:rec.position_name, _quota:paper.quota,
+      _startedAt:new Date().toISOString()
+    };
+    document.getElementById('exam-overlay').classList.add('show');
+    document.getElementById('em-title').textContent = '💼 ' + rec.position_name + ' · 岗位综合卷（' + shuffled.length + ' 题）';
+    reviewMode = false;
+    renderQuestion();
+    fsTrackSafe('role_paper_start', { domain:CURRENT_DOMAIN, position:rec.position_id, total:shuffled.length, quota:paper.quota });
+  } catch(e) {
+    alert('岗位综合卷暂时无法开始：' + e.message + '。可先参加下方单维度专项考试。');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🎯 岗位综合卷 · 按权重抽 20 题'; }
+  }
+}
+
 // ===== 统一题库抽取引擎 =====
 // 从 /data/v3/quiz.json（180 题）按维度拉题，和硬编码题库合并
 //   硬编码：精选题，每题都有知识底座 src 标注
@@ -807,13 +984,7 @@ async function loadQbank() {
 
 // 把 quiz.json 格式转换成 EXAM_DB 格式
 function convertQbankFormat(q) {
-  return {
-    q: q.question,
-    opts: q.options,
-    a: q.correct,
-    src: q.standard_ref || ('qbank/' + q.dim_code),
-    roles: (q.roles || []).join(','),  // v2：带角色字段
-  };
+  return { q: q.question, opts: q.options, a: q.correct, src: q.standard_ref || ('qbank/' + q.dim_code), roles: (q.roles || []).join(','), _dim: q.dim_code };
 }
 
 // 合并题库：硬编码（10 题）+ qbank 扩充（按维度拉满到 cap 题）
@@ -861,7 +1032,7 @@ async function getMergedExamDB(capPerDim) {
     Object.keys(EXAM_DB_DECOR).forEach(function(k){ EXAM_DB[k] = JSON.parse(JSON.stringify(EXAM_DB_DECOR[k])); });
     EXAM_Q_PER_DIM = 5;  // DECOR 每维 10 题备选，抽 5 题
     // 隐藏经纪人角色按钮
-    var roleChips = document.querySelectorAll('.role-chip:not([data-role="all"])');
+    var roleChips = document.querySelectorAll('[data-role]:not([data-role="all"])');
     roleChips.forEach(function(el){ el.style.display = 'none'; });
     var roleLabel = document.querySelector('.filter-label');
     if (roleLabel) roleLabel.textContent = '装修客户类型';
@@ -877,7 +1048,7 @@ async function getMergedExamDB(capPerDim) {
   // SPECIAL 域：走 qbank 合并引擎（暂用 TRANSACTION 题库，待 SPECIAL 专属题库生产）
   if (CURR_DOMAIN === 'SPECIAL') {
     // 隐藏经纪人角色按钮，显示 SPECIAL 角色
-    var roleChips = document.querySelectorAll('.role-chip');
+    var roleChips = document.querySelectorAll('[data-role]');
     roleChips.forEach(function(el){
       var r = el.getAttribute('data-role');
       if (['all','elder','travel','commercial'].indexOf(r) !== -1) el.style.display = '';
@@ -927,22 +1098,32 @@ function loadResults() {
 function loadHistory() {
   try { return JSON.parse(localStorage.getItem('fs_exam_history') || '[]'); } catch(e) { return []; }
 }
-function saveResults(dim, score, total, answers) {
-  var all = loadResults();
-  var record = { score: score, total: total, pct: Math.round(score/total*100), timestamp: new Date().toISOString(), answers: answers };
-  all[dim] = record;  // 单次覆盖（用于画像）
-  localStorage.setItem('fs_exam_results', JSON.stringify(all));
+function saveResults(dim, score, total, answers, meta, options) {
+  var record = Object.assign({ score: score, total: total, pct: Math.round(score/total*100), timestamp: new Date().toISOString(), answers: answers }, meta || {});
+  // 岗位综合卷的整卷记录使用保留 dim=ROLE_PAPER，不写入画像；分维成绩会逐维写入
+  if (!meta || meta.mode !== 'role_paper') {
+    var all = loadResults();
+    // 岗位卷分维样本较少：仅当本次成绩不低于已有成绩时更新画像，避免低分小样本覆盖较高的专项成绩。
+    if (!options || !options.keepBest || !all[dim] || typeof all[dim].pct !== 'number' || record.pct >= all[dim].pct) {
+      all[dim] = record;  // 单次覆盖（用于画像）
+      localStorage.setItem('fs_exam_results', JSON.stringify(all));
+    }
+  }
 
-  // 历史记录追加（最多保留 30 条）
+  if (options && options.skipHistory) return;
+
+  // 历史记录追加（最多保留 30 条；不复制 answers，避免历史体积过大）
   var hist = loadHistory();
-  hist.unshift({ dim: dim, pct: record.pct, score: score, total: total, timestamp: record.timestamp });
+  var historyMeta = Object.assign({}, meta || {});
+  delete historyMeta.by_dim;
+  hist.unshift(Object.assign({ dim: dim, pct: record.pct, score: score, total: total, timestamp: record.timestamp }, historyMeta));
   if (hist.length > 30) hist = hist.slice(0, 30);
   localStorage.setItem('fs_exam_history', JSON.stringify(hist));
 }
 
 function filterByRole(role) {
   currentRole = role;
-  document.querySelectorAll('.role-chip').forEach(function(el){
+  document.querySelectorAll('[data-role]').forEach(function(el){
     el.classList.toggle('active', el.dataset.role === role);
   });
   renderGrid();
@@ -989,10 +1170,12 @@ function showHistoryPanel() {
       html += '<div style="font-size:11px;color:#8a7040;margin:10px 0 4px;font-weight:700">' + date + '</div>';
       grouped[date].forEach(function(h){
         var grade = gradeOf(h.pct);
-        var dimName = (EXAM_DB[h.dim] && EXAM_DB[h.dim].name) || h.dim;
+        var isRoleHistory = h.mode === 'role_paper';
+        var dimName = isRoleHistory ? (h.position_name || '岗位综合卷') : ((EXAM_DB[h.dim] && EXAM_DB[h.dim].name) || h.dim);
+        var dimLabel = isRoleHistory ? '岗位卷' : h.dim;
         var time = new Date(h.timestamp).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
         html += '<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;background:#fafaf8;border-radius:6px;font-size:13px;margin-bottom:4px">' +
-          '<span style="color:#1a3d24;font-weight:700;min-width:40px">' + h.dim + '</span>' +
+          '<span style="color:' + (isRoleHistory ? '#8a7040' : '#1a3d24') + ';font-weight:700;min-width:40px">' + dimLabel + '</span>' +
           '<span style="color:#555;flex:1">' + dimName + '</span>' +
           '<span style="color:' + (h.pct >= 80 ? '#2d5a3d' : h.pct >= 60 ? '#8a7040' : '#c25636') + ';font-weight:700">' + h.pct + '分 ' + grade + '</span>' +
           '<span style="color:#aaa;font-size:11px">' + time + '</span>' +
@@ -1270,29 +1453,76 @@ function submitExam() {
   if (!currentExam) return;
   var total = currentExam._total;
   var qs = currentExam._qs;
-  var db = EXAM_DB[currentExam.dim] || { name: currentExam.dim, total: total };
-  // 算分
+  var isRolePaper = !!currentExam._isRolePaper;
+  var db = EXAM_DB[currentExam.dim] || { name: isRolePaper ? currentExam._positionName + ' · 岗位综合卷' : currentExam.dim, total: total };
+  // 算分；岗位卷同时按题目 _dim 分维统计
   var score = 0;
   var wrongs = [];
   var rights = [];
+  var dimStats = {};
+  var dimAnswers = {};
+  if (isRolePaper) {
+    DIM_ORDER.forEach(function(dim){ dimStats[dim] = { total:0, correct:0, pct:null }; dimAnswers[dim] = []; });
+  }
   for (var i = 0; i < total; i++) {
-    if (currentExam.answers[i] === qs[i].a) { score++; rights.push(i); }
+    var correct = currentExam.answers[i] === qs[i].a;
+    if (correct) { score++; rights.push(i); }
     else wrongs.push(i);
+    if (isRolePaper) {
+      var qdim = qs[i]._dim;
+      if (!dimStats[qdim]) dimStats[qdim] = { total:0, correct:0, pct:null };
+      if (!dimAnswers[qdim]) dimAnswers[qdim] = [];
+      dimStats[qdim].total += 1;
+      if (correct) dimStats[qdim].correct += 1;
+      dimAnswers[qdim].push(currentExam.answers[i]);
+    }
+  }
+  if (isRolePaper) {
+    Object.keys(dimStats).forEach(function(dim){
+      var s = dimStats[dim];
+      if (s.total > 0) s.pct = Math.round(s.correct / s.total * 100);
+    });
   }
   var pct = Math.round(score / total * 100);
   var grade = gradeOf(pct);
+  var paperMeta = isRolePaper ? {
+    mode:'role_paper', domain:CURRENT_DOMAIN,
+    position_id:currentExam._positionId, position_name:currentExam._positionName,
+    quota:currentExam._quota, by_dim:dimStats
+  } : { mode:'dim_exam', domain:CURRENT_DOMAIN };
 
-  // 存 localStorage
-  saveResults(currentExam.dim, score, total, currentExam.answers);
+  // 岗位卷：整卷只写独立记录与一条历史；各 DIM 按实际题目分别回写画像
+  saveResults(currentExam.dim, score, total, currentExam.answers, paperMeta);
+  if (isRolePaper) {
+    saveRolePaperResult(Object.assign({
+      timestamp:new Date().toISOString(), score:score, total:total, pct:pct,
+      answers:currentExam.answers
+    }, paperMeta));
+    Object.keys(dimStats).forEach(function(dim){
+      var s = dimStats[dim];
+      if (s.total <= 0) return;
+      saveResults(dim, s.correct, s.total, dimAnswers[dim], {
+        mode:'role_paper_dim', domain:CURRENT_DOMAIN,
+        position_id:currentExam._positionId, position_name:currentExam._positionName,
+        paper_timestamp:new Date().toISOString()
+      }, { skipHistory:true, keepBest:true });
+    });
+  }
 
   // V2.2 七事件埋点: test_submit
-  fsTrackSafe('test_submit', { dim: currentExam.dim, dim_name: (db && db.name) || '', score: score, total: total, pct: pct, grade: grade, correct_count: score, wrong_count: total - score });
+  fsTrackSafe('test_submit', Object.assign({ dim: currentExam.dim, dim_name: (db && db.name) || '', score: score, total: total, pct: pct, grade: grade, correct_count: score, wrong_count: total - score }, paperMeta));
 
-  // 新架构：Person 聚合层
+  // 新架构：Person 聚合层只接受合法维度；岗位卷逐维提交，不伪造 ROLE_PAPER
   if (window.Person && typeof window.Person === 'function') {
     try {
       var _p = new window.Person();
-      _p.submitExam(currentExam.dim, Math.round(pct));
+      if (isRolePaper) {
+        Object.keys(dimStats).forEach(function(dim){
+          if (dimStats[dim].total > 0 && dimStats[dim].pct != null) _p.submitExam(dim, dimStats[dim].pct);
+        });
+      } else {
+        _p.submitExam(currentExam.dim, Math.round(pct));
+      }
     } catch(e) { /* 忽略 */ }
   }
 
@@ -1312,47 +1542,74 @@ function submitExam() {
   document.getElementById('em-fill').style.width = '100%';
   document.getElementById('em-body').innerHTML =
     '<div class="em-result">' +
+      (isRolePaper ? '<div style="font-size:12px;color:#8a7040;font-weight:700;margin-bottom:6px">💼 ' + currentExam._positionName + ' · 岗位综合卷</div>' : '') +
       '<div class="er-score">' + pct + '</div>' +
       '<div class="er-label">得分 ' + score + ' / ' + currentExam._total + '</div>' +
       '<span class="er-grade" style="color:' + grade.color + ';background:' + grade.bg + '">' + grade.label + '</span>' +
+      (isRolePaper ? rolePaperDimHtml(dimStats) : '') +
       '<div class="er-desc">' +
         (pct >= 80 ? '💪 ' + db.name + '维度掌握扎实 · 继续保持！' :
          pct >= 65 ? '👍 ' + db.name + '整体合格 · 错题回顾后去 <a href="/academy/practice/" style="color:#1a3d24;font-weight:600">场景练习</a> 补短板' :
          pct >= 50 ? '📚 ' + db.name + '需要补强 · 建议先做 <a href="/care-test/" style="color:#1a3d24;font-weight:600">能力测评</a> 定位弱项 · 再去 <a href="/academy/core-courses/" style="color:#1a3d24;font-weight:600">核心课</a> 补门' :
          '🔴 ' + db.name + '基础薄弱 · 建议先做 <a href="/care-test/" style="color:#1a3d24;font-weight:600">能力测评</a> 全面定位 · 再去 <a href="/academy/core-courses/" style="color:#1a3d24;font-weight:600">核心课</a> 系统学习') +
       '</div>' +
-      '<div class="er-saved">✅ 分数已保存 · 同步到 <a href="/academy/profile/" style="color:#2d5a3d;font-weight:700">能力画像</a></div>' +
+      (isRolePaper
+        ? '<div class="er-saved">✅ 整卷成绩已单独保存 · 各维度按实际题量回写最佳成绩，不覆盖更高的专项成绩 · <a href="/academy/profile/?domain=' + encodeURIComponent(CURRENT_DOMAIN) + '&position=' + encodeURIComponent(currentExam._positionId || EXAM_POSITION) + '" style="color:#2d5a3d;font-weight:700">查看岗位画像</a></div>'
+        : '<div class="er-saved">✅ 分数已保存 · 同步到 <a href="/academy/profile/" style="color:#2d5a3d;font-weight:700">能力画像</a></div>') +
     '</div>' + reviewHtml;
 
   document.getElementById('em-foot').innerHTML =
     '<button onclick="exportWrong(\'json\')" class="em-btn em-btn-secondary" style="border:1px solid #e8e4da;background:#fff;color:#1a3d24">📥 导出错题 JSON</button>' +
     '<button onclick="exportWrong(\'csv\')" class="em-btn em-btn-secondary" style="border:1px solid #e8e4da;background:#fff;color:#1a3d24">📥 导出错题 CSV</button>' +
-    '<a class="em-btn em-btn-secondary" href="/academy/core-courses/learn/?id=' + currentExam.dim.split('-')[1] + '" style="text-decoration:none;display:inline-block">📖 回去学这门课</a>' +
+    (isRolePaper
+      ? ''
+      : '<a class="em-btn em-btn-secondary" href="/academy/core-courses/learn/?id=' + currentExam.dim.split('-')[1] + '" style="text-decoration:none;display:inline-block">📖 回去学这门课</a>') +
     '<button class="em-btn em-btn-secondary" onclick="retakeExam()">🔄 重考</button>' +
     '<button class="em-btn em-btn-primary" onclick="closeExam()">完成 →</button>';
 }
 
+function rolePaperDimHtml(dimStats) {
+  var rec = examPositionRecord();
+  var rows = Object.keys(dimStats).filter(function(dim){ return dimStats[dim].total > 0; }).map(function(dim){
+    var s = dimStats[dim];
+    var name = (rec && rec.names[dim]) || (EXAM_DB[dim] && EXAM_DB[dim].name) || dim;
+    var color = s.pct >= 80 ? '#2d5a3d' : s.pct >= 60 ? '#8a7040' : '#c25636';
+    return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:11.5px;padding:3px 0;border-bottom:1px dashed #eee">' +
+      '<span>' + name + ' <span style="color:#999">' + s.correct + '/' + s.total + ' 题</span></span>' +
+      '<b style="color:' + color + '">' + s.pct + '%</b></div>';
+  }).join('');
+  return '<div style="background:#fffdf7;border:1px solid #e8d9b0;border-radius:10px;padding:10px 12px;margin:12px 0;text-align:left">' +
+    '<div style="font-size:12px;font-weight:700;color:#6b5a34;margin-bottom:5px">📊 分维度表现（按本次实际题目统计）</div>' +
+    rows + '</div>';
+}
+
 function retakeExam() {
   if (!currentExam) return;
-  startExam(currentExam.dim);
+  if (currentExam._isRolePaper) startRolePaper();
+  else startExam(currentExam.dim);
 }
 
 // ========== 错题导出 ==========
 function exportWrong(format) {
   if (!currentExam) return;
+  var isRolePaper = !!currentExam._isRolePaper;
   var db = EXAM_DB[currentExam.dim];
+  var positionRec = isRolePaper ? examPositionRecord() : null;
   var letters = ['A','B','C','D'];
   var wrongs = [];
   // 用 currentExam._total（实际抽的题数）和 currentExam._qs（实际考的题，保持 startExam 打乱后的顺序）
   for (var i = 0; i < currentExam._total; i++) {
     var q = currentExam._qs[i];
     if (currentExam.answers[i] !== q.a) {
+      var qdim = isRolePaper ? (q._dim || currentExam.dim) : currentExam.dim;
+      var qdb = EXAM_DB[qdim];
+      var answered = currentExam.answers[i];
       wrongs.push({
-        dim: currentExam.dim,
-        dimName: db.name,
+        dim: qdim,
+        dimName: (positionRec && positionRec.names[qdim]) || (qdb && qdb.name) || qdim,
         idx: i + 1,
         question: q.q,
-        yourAnswer: letters[currentExam.answers[i]] + '. ' + q.opts[currentExam.answers[i]],
+        yourAnswer: answered == null ? '未作答' : letters[answered] + '. ' + q.opts[answered],
         correctAnswer: letters[q.a] + '. ' + q.opts[q.a],
         explanation: q.exp || q.src || '',
         timestamp: new Date().toISOString()
@@ -1363,7 +1620,14 @@ function exportWrong(format) {
 
   var content, mime, ext;
   if (format === 'json') {
-    content = JSON.stringify({ exportedAt: new Date().toISOString(), dim: currentExam.dim, wrongs: wrongs }, null, 2);
+    content = JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      dim: currentExam.dim,
+      mode: isRolePaper ? 'role_paper' : 'dim_exam',
+      position_id: isRolePaper ? currentExam._positionId : undefined,
+      position_name: isRolePaper ? currentExam._positionName : undefined,
+      wrongs: wrongs
+    }, null, 2);
     mime = 'application/json'; ext = 'json';
   } else {
     var rows = [['维度','题号','题目','你的答案','正确答案','解析']];
@@ -1381,13 +1645,14 @@ function exportWrong(format) {
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a');
   a.href = url;
-  a.download = 'exam-' + currentExam.dim + '-wrong-' + new Date().toISOString().slice(0,10) + '.' + ext;
+  a.download = 'exam-' + (isRolePaper ? 'role-' + currentExam._positionId : currentExam.dim) + '-wrong-' + new Date().toISOString().slice(0,10) + '.' + ext;
   a.click();
   URL.revokeObjectURL(url);
 }
 
 // ========== 初始渲染 ==========
 renderGrid();
+loadExamPositions();
 
 // 支持 ?dim=DIM-x 直接进入对应维度考核（核心课跳转过来的）
 (function() {
