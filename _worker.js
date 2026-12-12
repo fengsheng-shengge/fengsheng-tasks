@@ -610,7 +610,7 @@ const ERROR_THRESHOLD = 20;        // 20 errors/min → degraded
 let _degradedMode = false;
 let _degradedUntil = 0;
 const DEGRADED_DURATION_MS = 60_000; // 1 min degraded
-const _startTime = Date.now(); // Worker cold-start timestamp
+let _startTime = 0; // 本 isolate 首次请求时间（0 = 尚未初始化）；Worker 无进程级启动时间
 
 function recordError() {
   const now = Date.now();
@@ -2382,11 +2382,16 @@ async function handleStatsHealth(request, env) {
 // Enhanced heartbeat: comprehensive health check for external monitoring
 async function handleHeartbeat(request, env, ctx) {
   const now = new Date().toISOString();
+  // Worker 没有进程级 uptime，唯一真实可用的运行时长是当前 isolate 的存活时间。
+  // 冷启动标记缺失/无效时以本次请求为起点；绝不用 Date.now()/1000 充数
+  // （那是指时间戳，监控会把它读成十几年的运行时长）。
+  if (!(_startTime > 0)) _startTime = Date.now();
+  const uptimeSeconds = Math.max(0, (Date.now() - _startTime) / 1000);
   const checks = {
     status: 'ok',
     version: 'v20260804-1930',
     timestamp: now,
-    uptime_seconds: (Date.now() - _startTime) / 1000,
+    uptime_seconds: uptimeSeconds,
     circuit_breaker: _d1CircuitOpen ? 'open' : 'closed',
     degraded_mode: _degradedMode,
     checks: {}
