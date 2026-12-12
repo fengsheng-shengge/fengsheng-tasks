@@ -502,6 +502,8 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
 .kb-v2-chain-card.open{grid-row:span 1;box-shadow:var(--shadow-md)}
 .kb-v2-chain-desc{font-size:12px;color:var(--ink-soft);line-height:1.6}
 .kb-v2-chain-count{font-size:24px;font-weight:800;margin:8px 0 4px}
+.kb-metadata-status{padding:12px 14px;border:1px solid var(--line);border-radius:8px;color:var(--ink-soft);font-size:13px;line-height:1.7;background:var(--cream)}
+.kb-metadata-retry{margin-left:8px;padding:4px 12px;border:1px solid var(--p);border-radius:6px;background:white;color:var(--p);font:inherit;font-weight:600;cursor:pointer}
 .kb-v2-chain-card.l1 .kb-v2-chain-count{color:#d4380d}
 .kb-v2-chain-card.l2 .kb-v2-chain-count{color:#8c6d3f}
 .kb-v2-chain-card.l3 .kb-v2-chain-count{color:#b47900}
@@ -1762,7 +1764,7 @@ async function loadEntriesData(){
           })),
         };
         console.log('📚 loadEntriesData: 使用 truth.json (优先路径)');
-        return await _loadEntriesWithData(data);
+        return await _loadEntriesWithData(data, { refreshSamples: true, samplesLoaded: false });
       }
     }
   } catch(e){ console.warn('truth.json 读取失败，fallback /api/knowledge-stats'); }
@@ -1772,20 +1774,23 @@ async function loadEntriesData(){
     const resp = await fetch('/api/knowledge-stats');
     if(!resp.ok) throw new Error('HTTP ' + resp.status);
     const data = await resp.json();
-    if (data) return await _loadEntriesWithData(data);
+    if (data) return await _loadEntriesWithData(data, { refreshSamples: false });
   } catch(e) {
     // 降级：本地 LocalFallback
     if (window.LocalFallback) {
       const data = await LocalFallback.getStats();
-      if (data) return await _loadEntriesWithData(data);
+      if (data) return await _loadEntriesWithData(data, { refreshSamples: false });
     }
     console.warn('⚠️ 所有数据源失败 (truth.json / api / LocalFallback)');
   }
 }
 
 /* 内部：用 data 结构做实际渲染（抽出来让 truth.json / API / LocalFallback 共用） */
-async function _loadEntriesWithData(data) {
+async function _loadEntriesWithData(data, options) {
   if (!data) return;
+  options = options || {};
+  const refreshSamples = options.refreshSamples !== false;
+  const samplesLoaded = options.samplesLoaded !== false;
 
   // 板块计数：把 domains 按 ALL_BLOCKS 归类
   const domainCountMap = {};
@@ -1803,8 +1808,8 @@ async function _loadEntriesWithData(data) {
       icon: cfg.icon,
       desc: cfg.desc,
       count: d.count,
-      sample_words: d.samples || [],
-      sample_ids: d.sample_ids || [],
+      sample_words: samplesLoaded ? (d.samples || []) : null,
+      sample_ids: samplesLoaded ? (d.sample_ids || []) : null,
       more_count: Math.max(0, d.count - (d.samples||[]).length),
       sub_scenes: d.sub_scenes || [],
     };
@@ -1837,32 +1842,107 @@ async function _loadEntriesWithData(data) {
   const guideDesc = document.getElementById('guideDesc');
   if (guideDesc && totalEntries) guideDesc.textContent = '核心资产 · 七维筛选 · ' + totalEntries.toLocaleString() + ' 词条 · FABE知识卡片格式。所有产品从这里长出来。';
 
-  // 🔧 V2: 预加载完整 entries 到 allEntriesMap（给 kbApplyFilter 和 openEntry 用）
-  try {
-    let fullEntries = [];
-    const jResp = await fetch('/data/entries.json');
-    if (jResp.ok) fullEntries = await jResp.json();
-    if (!fullEntries.length) {
-      const entryResp = await fetch('/api/entries?limit=10000&_ts=' + Date.now(), { headers: { 'Cache-Control': 'no-cache' } });
-      if (entryResp.ok) {
-        const r = await entryResp.json();
-        fullEntries = (r && r.entries) || [];
-      }
-    }
-    if (fullEntries.length) {
-      fullEntries.forEach(e => { allEntriesMap[e.id] = e; });
-      console.log('✅ allEntriesMap 已预加载:', Object.keys(allEntriesMap).length, '条');
-    }
-  } catch(err) { console.warn('⚠️ 预加载 entries 失败, 搜索时再按需加载', err?.message); }
-
-  if(Object.keys(allEntriesMap).length){
-    try { kbInitChainCounts(); } catch(e) { console.warn('kbInitChainCounts err', e); }
-    try { kbInitConsumerPanels(); } catch(e) { console.warn('kbInitConsumerPanels err', e); }
-  }
-
   updateDomainStats();
   renderDomains();
-  console.log('✅ 词条清单加载完成:', totalEntries, '条,', totalDomains, '个域');
+  console.log('✅ 域清单已渲染:', totalEntries, '条,', totalDomains, '个域');
+
+  // truth 只有计数；示例词和子场景由轻量 knowledge-stats 异步补全，不阻塞域卡。
+  if (refreshSamples) {
+    refreshDomainSamples().catch(err => console.warn('⚠️ 域示例词加载失败，保留计数与分页查询', err?.message));
+  }
+}
+
+// 轻量统计只补全域卡展示；失败不影响域列表、搜索、分页和详情。
+let domainSamplesRequest = null;
+async function refreshDomainSamples() {
+  if (domainSamplesRequest) return domainSamplesRequest;
+  domainSamplesRequest = (async () => {
+    const resp = await fetch('/api/knowledge-stats?_ts=' + Date.now());
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const stats = await resp.json();
+    if (!stats || !Array.isArray(stats.domains)) throw new Error('knowledge-stats 格式异常');
+    stats.domains.forEach(stat => {
+      const domain = businessDomains.find(item => item.code === stat.domain);
+      if (!domain) return;
+      if (Array.isArray(stat.samples)) domain.sample_words = stat.samples;
+      if (Array.isArray(stat.sample_ids)) domain.sample_ids = stat.sample_ids;
+      if (Array.isArray(stat.sub_scenes)) domain.sub_scenes = stat.sub_scenes;
+    });
+    renderDomains();
+    return stats;
+  })();
+  try {
+    return await domainSamplesRequest;
+  } finally {
+    domainSamplesRequest = null;
+  }
+}
+
+// 全量 entries 只服务于权威链统计、卡片筛选和消费者红线面板。
+// 域分页、搜索和单条详情各有独立接口，不等待这个大请求。
+let fullEntriesPromise = null;
+let fullEntriesLoaded = false;
+function ensureFullEntries() {
+  if (fullEntriesLoaded) return Promise.resolve(allEntriesMap);
+  if (fullEntriesPromise) return fullEntriesPromise;
+  fullEntriesPromise = (async () => {
+    const resp = await fetch('/api/entries?limit=10000&_ts=' + Date.now(), {
+      headers: { 'Cache-Control': 'no-cache' }
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const result = await resp.json();
+    const entries = result && result.entries || [];
+    if (!entries.length) throw new Error('全量词条为空');
+    entries.forEach(entry => { allEntriesMap[entry.id] = entry; });
+    fullEntriesLoaded = true;
+    try { kbInitChainCounts(); } catch (err) { console.warn('kbInitChainCounts err', err); }
+    try { kbInitConsumerPanels(); } catch (err) { console.warn('kbInitConsumerPanels err', err); }
+    try { kbApplyFilter(kbCurrentFilter); } catch (err) { console.warn('kbApplyFilter err', err); }
+    // 若轻量统计失败，全量数据到达后仍可补回域卡示例词。
+    try { renderDomains(); } catch (err) { console.warn('renderDomains err', err); }
+    console.log('✅ 全量元数据已按需加载:', entries.length, '条');
+    return allEntriesMap;
+  })();
+  fullEntriesPromise.catch(() => {});
+  fullEntriesPromise.then(
+    () => { fullEntriesPromise = null; },
+    () => { fullEntriesPromise = null; }
+  );
+  return fullEntriesPromise;
+}
+
+function setHeavyMetadataStatus(retry) {
+  const targets = ['kbV2L1Count', 'kbV2L2Count', 'kbV2L3Count', 'kbV2L4Count', 'kbV2L5Count'];
+  targets.forEach(id => {
+    const el = document.getElementById(id);
+    if (el && !/^\d+$/.test((el.textContent || '').trim())) el.textContent = '—';
+  });
+  ['consumer-buy-list', 'consumer-rent-list', 'consumer-decor-list', 'consumer-elder-list'].forEach(id => {
+    const box = document.getElementById(id);
+    if (!box || box.dataset.metadataState === 'ready') return;
+    box.dataset.metadataState = retry ? 'error' : 'loading';
+    box.innerHTML = retry
+      ? '<div class="kb-metadata-status">完整词条暂时未能加载，权威链和红线筛选暂不可用。<button type="button" class="kb-metadata-retry">重试加载</button></div>'
+      : '<div class="kb-metadata-status">正在加载权威链与红线词条…</div>';
+    const button = box.querySelector('.kb-metadata-retry');
+    if (button) button.addEventListener('click', () => loadHeavyMetadata().catch(() => {}));
+  });
+}
+
+function loadHeavyMetadata() {
+  if (fullEntriesLoaded) {
+    kbInitChainCounts();
+    kbInitConsumerPanels();
+    return Promise.resolve(allEntriesMap);
+  }
+  setHeavyMetadataStatus(false);
+  if (fullEntriesPromise) return fullEntriesPromise;
+  const loading = ensureFullEntries();
+  loading.catch(err => {
+    setHeavyMetadataStatus(true);
+    toast('完整词条加载失败，可点击重试；域查询、搜索和详情仍可正常使用');
+  });
+  return loading;
 }
 
 function updateDomainStats(){
@@ -1925,13 +2005,15 @@ function renderDomains(){
       const blockIcon = block.domains[d.code]?.icon || '📄';
 
       // 🔧 V2: sample chips — Worker 优先，allEntriesMap 兜底
+      let samplesReady = Array.isArray(d.sample_words) || Array.isArray(d.sample_ids);
       let sampleNames = d.sample_words || [];
       let sampleIds = d.sample_ids || [];
-      // 如果 Worker 返回空（旧版 Worker 只给 top-3 大域），从 allEntriesMap 拉
-      if(sampleNames.length === 0 && Object.keys(allEntriesMap).length){
+      // Worker 未返回示例或轻量统计失败时，可从已加载的全量元数据补回。
+      if((!samplesReady || sampleNames.length === 0) && Object.keys(allEntriesMap).length){
         const fallback = getDomainSamples(d.code);
         sampleNames = fallback.map(e => e.name || e.title || e.id);
         sampleIds = fallback.map(e => e.id);
+        if (sampleNames.length) samplesReady = true;
       }
 
       const chips = sampleNames.map((w,i)=>{
@@ -1944,8 +2026,9 @@ function renderDomains(){
         return '<span class="di-word" data-entry="'+sid+'">'+w+'</span>';
       }).join('');
 
-      const more = Math.max(0, d.count - sampleNames.length);
-      const moreChip = more > 0 ? '<span class="di-word">+ '+more+'</span>' : '';
+      // truth 首屏没有 samples；轻量统计到达前只显示域总数，不把总数误标成“更多”。
+      const more = samplesReady ? Math.max(0, d.count - sampleNames.length) : 0;
+      const moreChip = samplesReady && more > 0 ? '<span class="di-word">+ '+more+'</span>' : '';
 
       const kindTag = block.domains[d.code]?.kind === 'cap'
         ? '<span class="kb-kind-cap">新</span>'
@@ -2964,6 +3047,7 @@ function kbGetLayer(authority, raw){
 function applyPerspective(persp){
   const root = document.documentElement;
   if(persp==='consumer'){
+    loadHeavyMetadata().catch(() => {});
     root.classList.add('perspective-consumer');
     root.classList.remove('perspective-service');
     const btnS = document.getElementById('perspectiveServiceBtn');
@@ -2993,12 +3077,14 @@ function kbJumpLayer(layer){
   const chainEl = document.getElementById('layerChain');
   if(chainEl) chainEl.scrollIntoView({behavior:'smooth',block:'start'});
   kbApplyFilter(layer);
+  loadHeavyMetadata().catch(() => {});
 }
 
 // dictIndex 5 层过滤（仅控制 dom 显示/隐藏）
 let kbCurrentFilter = 'all';
 function kbApplyFilter(layer){
   kbCurrentFilter = layer;
+  if (layer !== 'all' && !fullEntriesLoaded) loadHeavyMetadata().catch(() => {});
   // 更新 filter chip 状态
   document.querySelectorAll('.kb-v2-filter-chip').forEach(c=>{
     c.classList.toggle('active', c.dataset.layer===layer);
@@ -3024,10 +3110,7 @@ function kbApplyFilter(layer){
 // 初始化 5 层权威链卡片计数
 function kbInitChainCounts(){
   const entries = Object.values(allEntriesMap);
-  if(!entries.length){
-    setTimeout(kbInitChainCounts, 500);
-    return;
-  }
+  if(!entries.length) return;
   const counts = {1:0,2:0,3:0,4:0,5:0};
   entries.forEach(e=>{
     const lvl = kbGetLayer(e.authority, e.source_raw||'');
@@ -3080,10 +3163,7 @@ window.kbInitChainCounts = kbInitChainCounts;
 
 // V2: consumer 视角 panel 词条自动填充（从 allEntriesMap 取 severity=hard 的 entries）
 function kbInitConsumerPanels(){
-  if(!Object.keys(allEntriesMap).length){
-    setTimeout(kbInitConsumerPanels, 500);
-    return;
-  }
+  if(!Object.keys(allEntriesMap).length) return;
   // 筛选红线词条（severity=hard 或 priority=P0）
   const hardEntries = Object.values(allEntriesMap).filter(e => {
     const sev = (e.severity || '').toLowerCase();
@@ -3257,11 +3337,18 @@ renderRoles();
 renderQualityCards();
 loadCityArch();     // 北京样板城市知识架构
 
-  // V2 初始化
+  // V2 初始化：默认“全部”不触发全量加载，重功能按需请求。
   document.documentElement.classList.add("perspective-service");
-  kbInitChainCounts();
-  kbInitConsumerPanels();
-  kbApplyFilter('all'); // 确保 filter chip 默认态："全部" active
+  kbApplyFilter('all');
+  if ('IntersectionObserver' in window) {
+    const metadataObserver = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      metadataObserver.disconnect();
+      loadHeavyMetadata().catch(() => {});
+    }, { rootMargin: '300px 0px' });
+    const chainEl = document.getElementById('kbV2ChainGrid');
+    if (chainEl) metadataObserver.observe(chainEl);
+  }
 loadEvidenceStats(); // 证据统计接口驱动（authority 分布/治理指标）
 
 // 🆕 题库速览：fetch truth.json 渲染岗位/域 TOP 分布
