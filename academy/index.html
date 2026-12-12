@@ -58,6 +58,8 @@ a{text-decoration:none;color:inherit}
 .loop-step:not(:last-child){border-right:1px dashed #e8e4da}
 .ls-go{display:block;margin-top:6px;font-size:11px;color:#8a7040;font-weight:600}
 .loop-step:hover{background:#fdf9ef;cursor:pointer}
+.role-chip{display:inline-block;padding:4px 11px;border-radius:15px;background:#fff;border:1px solid #ddd3bd;color:#6b5a34;font-size:12px;cursor:pointer;user-select:none;margin:2px 0}
+.role-chip.active{background:#8a7040;border-color:#8a7040;color:#fff;font-weight:700}
 
 /* ====== 时间线引导卡 ====== */
 .timeline{max-width:880px;margin:20px auto 0;padding:0 24px}
@@ -290,6 +292,20 @@ a{text-decoration:none;color:inherit}
   </div>
 </div>
 
+<!-- D4 岗位学习入口：权威岗位/权重来自 dimensions_multi.json -->
+<div class="timeline" id="academy-role-entry" style="display:none;margin-top:16px">
+  <div class="timeline-card" style="border-color:#d8c8a4;background:linear-gradient(135deg,#fffdf7,#fbf6ea)">
+    <div class="tc-h">💼 我的岗位学习路径 <span class="tc-h-badge" id="academy-role-name">选择岗位</span></div>
+    <div class="tc-sub" id="academy-role-hint">选择你的服务岗位，按岗位能力权重优先学重点、练对应场景、考岗位综合卷。</div>
+    <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+      <span style="font-size:12px;color:#8a7040;font-weight:700">切换岗位：</span>
+      <span id="academy-role-buttons"><span style="font-size:12px;color:#999">岗位加载中…</span></span>
+    </div>
+    <div id="academy-role-tops" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:10px 0 14px"></div>
+    <div id="academy-role-actions" style="display:flex;gap:9px;flex-wrap:wrap"></div>
+  </div>
+</div>
+
 <!-- ====== 时间线引导卡（新增） ====== -->
 <div class="timeline" id="timeline">
   <div class="timeline-card">
@@ -490,7 +506,9 @@ a{text-decoration:none;color:inherit}
   };
   var params = new URLSearchParams(location.search);
   var CURRENT_DOMAIN = params.get('domain') || DEFAULT_DOMAIN;
-  window.switchDomain = function(d){ params.set('domain', d); location.search = params.toString(); };
+  // truth-loader 内联块在独立 IIFE 中读取该全局变量；只同步 domain，不改变其题库映射。
+  window.CURRENT_DOMAIN = CURRENT_DOMAIN;
+  window.switchDomain = function(d){ params.set('domain', d); params.delete('position'); params.delete('role'); location.search = params.toString(); };
   window.applyDomain = function(){
     document.getElementById('ds-tr').classList.toggle('active', CURRENT_DOMAIN === 'TRANSACTION');
     document.getElementById('ds-decor').classList.toggle('active', CURRENT_DOMAIN === 'DECOR');
@@ -749,6 +767,7 @@ a{text-decoration:none;color:inherit}
     .catch(function(){});
 })();
 </script>
+<script type="module" src="/academy/role-entry.mjs"></script>
 <script src="/tracker.js" defer></script>
 <script>
 (function(){

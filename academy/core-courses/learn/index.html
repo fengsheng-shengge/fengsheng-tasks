@@ -346,6 +346,18 @@ function findCourseIdByDim(dim) {
   }
   return null;
 }
+// D4：保留学习岗位上下文；只追加参数，不改变课程内容与进度存储
+function learningContextQuery(extra) {
+  var p = new URLSearchParams(location.search);
+  var q = new URLSearchParams();
+  var domain = p.get('domain');
+  var position = p.get('position') || p.get('role');
+  if (domain) q.set('domain', domain);
+  if (position) q.set('position', position);
+  if (extra) Object.keys(extra).forEach(function(k){ if (extra[k]) q.set(k, extra[k]); });
+  var s = q.toString();
+  return s ? '?' + s : '';
+}
 
 function getProgress(dim) {
   try {
@@ -374,8 +386,8 @@ function render() {
       location.replace('/academy/core-courses/learn/?id=1');
       return;
     }
-    root.innerHTML = '<div class="back-bar"><a href="/academy/core-courses/">← 返回核心课列表</a></div>' +
-      '<div class="no-course">课程不存在 · <a href="/academy/core-courses/">查看全部 12 门课 →</a></div>';
+    root.innerHTML = '<div class="back-bar"><a href="/academy/core-courses/' + learningContextQuery() + '">← 返回核心课列表</a></div>' +
+      '<div class="no-course">课程不存在 · <a href="/academy/core-courses/' + learningContextQuery() + '">查看全部 12 门课 →</a></div>';
     return;
   }
   var course = COURSES[id];
@@ -383,7 +395,7 @@ function render() {
   var pct = Math.round(done.length / course.chapters.length * 100);
 
   // header
-  var html = '<div class="back-bar"><a href="/academy/core-courses/">← 返回核心课列表</a></div>' +
+  var html = '<div class="back-bar"><a href="/academy/core-courses/' + learningContextQuery() + '">← 返回核心课列表</a></div>' +
     '<div class="course-hdr">' +
       '<span class="ch-badge">' + course.dim + '</span>' +
       '<h1>' + course.name + '</h1>' +
@@ -400,9 +412,9 @@ function render() {
     '<div class="progress-bar"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
     '<div class="progress-label">学习进度 · <span>' + pct + '%</span></div>' +
     '<div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">' +
-      '<a href="/academy/exam/?dim=' + course.dim + '" style="display:inline-block;background:#1a3d24;color:#fff;font-size:13px;font-weight:700;padding:8px 18px;border-radius:8px;transition:background .15s" onmouseover="this.style.background=\'#2d5a3d\'" onmouseout="this.style.background=\'#1a3d24\'">📝 学完这门 · 考 ' + course.dim + '（10 题）→</a>' +
-      '<a href="/academy/practice/" style="display:inline-block;background:#fdf9ef;color:#8a7040;font-size:13px;font-weight:600;padding:8px 18px;border-radius:8px;border:1px solid #e8e4da">🎭 去练场景对话</a>' +
-      '<a href="/academy/profile/" style="display:inline-block;background:#fff;color:#666;font-size:13px;font-weight:600;padding:8px 18px;border-radius:8px;border:1px solid #e8e4da">📊 看能力画像</a>' +
+      '<a href="/academy/exam/' + learningContextQuery({ dim: course.dim }) + '" style="display:inline-block;background:#1a3d24;color:#fff;font-size:13px;font-weight:700;padding:8px 18px;border-radius:8px;transition:background .15s" onmouseover="this.style.background=\'#2d5a3d\'" onmouseout="this.style.background=\'#1a3d24\'">📝 学完这门 · 考 ' + course.dim + '（10 题）→</a>' +
+      '<a href="/academy/practice/' + learningContextQuery() + '" style="display:inline-block;background:#fdf9ef;color:#8a7040;font-size:13px;font-weight:600;padding:8px 18px;border-radius:8px;border:1px solid #e8e4da">🎭 去练场景对话</a>' +
+      '<a href="/academy/profile/' + learningContextQuery() + '" style="display:inline-block;background:#fff;color:#666;font-size:13px;font-weight:600;padding:8px 18px;border-radius:8px;border:1px solid #e8e4da">📊 看能力画像</a>' +
     '</div>' +
   '</div>';
 
