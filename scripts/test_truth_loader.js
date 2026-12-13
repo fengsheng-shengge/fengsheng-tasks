@@ -267,8 +267,11 @@ test('legacy dictStatNum 更新为 entries_total', () => {
 });
 test('legacy quizStatNum 更新为已部署自测题总数', () => {
   const expected = truth.summary.quiz_total_questions.toLocaleString('en-US');
+  const publishedTotal = Object.values(truth.quiz.files)
+    .reduce((sum, file) => sum + file.total, 0);
   assertEq(dom2.window.document.getElementById('quizStatNum').textContent, expected);
-  assertEq(expected, '215', '当前已部署自测题库应为 180+35');
+  assertEq(truth.summary.quiz_total_questions, publishedTotal,
+    '汇总题数应等于所有已部署题库文件的实际题数之和');
 });
 test('legacy academyQuizCount 更新为岗位考试最大题量（与自测题分开）', () => {
   const expected = truth.summary.exam_transaction_max_questions.toLocaleString('en-US');

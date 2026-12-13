@@ -132,7 +132,6 @@ class TestBuildTruthQuiz(unittest.TestCase):
         """工作区存在未跟踪 quiz*.json 时，不得计入对外指标（本次 40,491 事故）"""
         published = build_truth_mod.list_published_quiz_files(BASE)
         tracked_names = {os.path.basename(p) for p in published}
-        # 当前工作区确实有 14 个未跟踪生成题库；若环境已清理，则用桩验证过滤逻辑
         untracked = [p for p in self.quiz_files if os.path.basename(p) not in tracked_names]
         if untracked:
             for p in untracked:
@@ -145,7 +144,7 @@ class TestBuildTruthQuiz(unittest.TestCase):
                 json.dump({"questions": []}, open(keep, "w"))
                 json.dump({"questions": [{"q": "x"}]}, open(loose, "w"))
                 selected = build_truth_mod.filter_published_quiz_files(
-                    [keep, loose], tracked_relative_paths={"data/v3/quiz.json"})
+                    [keep, loose], tracked_relative_paths={"quiz.json"}, base=td)
                 self.assertEqual([os.path.basename(p) for p in selected], ["quiz.json"])
 
     def test_exam_metrics_are_separate_from_self_test_bank(self):
