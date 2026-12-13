@@ -84,5 +84,97 @@ class TestSyncIntakeGate(unittest.TestCase):
             os.unlink(path)
 
 
+class TestAutomationIntakeDispatch(unittest.TestCase):
+    """bot/GITHUB_TOKEN 开 PR 后必须显式补跑可关联到 PR head 的闸门。"""
+
+    def setUp(self):
+        self.script = os.path.join(BASE, 'scripts', 'dispatch_content_intake.sh')
+
+    def make_fake_gh(self, fail_times=0):
+        tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tempdir.cleanup)
+        log_path = os.path.join(tempdir.name, 'gh-args.log')
+        state_path = os.path.join(tempdir.name, 'fail-count')
+        with open(state_path, 'w', encoding='utf-8') as f:
+            f.write(str(fail_times))
+        gh_path = os.path.join(tempdir.name, 'gh')
+        with open(gh_path, 'w', encoding='utf-8') as f:
+            f.write('''#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["GH_ARGS_LOG"], "a", encoding="utf-8") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\\n")
+state = os.environ["GH_FAIL_STATE"]
+remaining = int(open(state, encoding="utf-8").read())
+if remaining > 0:
+    with open(state, "w", encoding="utf-8") as f:
+        f.write(str(remaining - 1))
+    print("simulated transient gh failure", file=sys.stderr)
+    sys.exit(1)
+''')
+        os.chmod(gh_path, 0o755)
+        env = os.environ.copy()
+        env['PATH'] = tempdir.name + os.pathsep + env.get('PATH', '')
+        env['GH_ARGS_LOG'] = log_path
+        env['GH_FAIL_STATE'] = state_path
+        env['DISPATCH_RETRY_DELAY'] = '0'
+        return env, log_path
+
+    def run_dispatch(self, *args, env):
+        return subprocess.run(
+            ['bash', self.script, *args],
+            cwd=BASE, env=env, capture_output=True, text=True, timeout=30,
+        )
+
+    def test_dispatches_pr_number_and_branch_to_existing_intake_workflow(self):
+        self.assertTrue(os.path.isfile(self.script), '缺少统一闸门 dispatch 脚本')
+        env, log_path = self.make_fake_gh()
+        proc = self.run_dispatch('342', 'automation/memory-solidify-1', env=env)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        with open(log_path, encoding='utf-8') as f:
+            calls = [json.loads(line) for line in f]
+        self.assertEqual(calls, [[
+            'workflow', 'run', 'content-intake.yml',
+            '--ref', 'automation/memory-solidify-1',
+            '-f', 'pr_number=342',
+        ]])
+
+    def test_transient_dispatch_failure_is_retried(self):
+        self.assertTrue(os.path.isfile(self.script), '缺少统一闸门 dispatch 脚本')
+        env, log_path = self.make_fake_gh(fail_times=2)
+        proc = self.run_dispatch('342', 'automation/memory-solidify-1', env=env)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        with open(log_path, encoding='utf-8') as f:
+            self.assertEqual(len(f.readlines()), 3)
+
+    def test_invalid_pr_number_fails_before_calling_gh(self):
+        self.assertTrue(os.path.isfile(self.script), '缺少统一闸门 dispatch 脚本')
+        env, log_path = self.make_fake_gh()
+        proc = self.run_dispatch('not-a-number', 'automation/test', env=env)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(os.path.exists(log_path), '非法 PR 编号不应触发 gh')
+
+    def test_all_automation_pr_workflows_wire_dispatch_with_actions_write(self):
+        for name in ('memory-solidify.yml', 'trigger-xiaokouzi.yml', 'publish-approved.yml'):
+            with self.subTest(workflow=name):
+                with open(os.path.join(BASE, '.github', 'workflows', name), encoding='utf-8') as f:
+                    text = f.read()
+                self.assertIn('actions: write', text, f'{name} 需要 actions: write 才能 dispatch')
+                self.assertIn('bash scripts/dispatch_content_intake.sh', text,
+                              f'{name} 开 PR 后必须显式补跑内容闸门')
+
+    def test_intake_does_not_use_privileged_target_for_untrusted_pr_code(self):
+        with open(os.path.join(BASE, '.github', 'workflows', 'content-intake.yml'), encoding='utf-8') as f:
+            text = f.read()
+        self.assertNotIn('pull_request_target:', text,
+                         '公开仓库不得为执行 PR 脚本的闸门直接启用 pull_request_target')
+        self.assertIn('workflow_dispatch:', text)
+        self.assertIn('pr_number:', text)
+        self.assertIn('head_sha=', text, 'meta 必须解析并输出 PR head SHA')
+        self.assertIn('ref: ${{ needs.meta.outputs.checkout_ref || github.sha }}', text,
+                      'dispatch 必须 checkout PR head；普通 PR 保持 GitHub 默认 merge ref')
+        self.assertIn('DISPATCH_REF_MUST_MATCH_PR_HEAD', text,
+                      'workflow_dispatch 在 main 上时必须明确失败，避免产生不属于 PR 的假绿')
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
