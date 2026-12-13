@@ -397,7 +397,14 @@ for (const rel of PAGES) {
     if (rel === 'index.html') {
       const el = window.document.querySelector('[data-truth="summary.entries_total"]');
       assert(el, '首页缺少 entries_total 标记元素');
-      assertEq(el.textContent.trim(), expectedEntries, '首页词条数未被动态校正');
+      assertEq(el.textContent.trim(), expectedEntries, '首页主视觉词条数未被动态校正');
+
+      const inlineEntryCount = window.document.getElementById('homeEntriesCount');
+      assert(inlineEntryCount, '首页三条示例上方缺少 homeEntriesCount');
+      assertEq(inlineEntryCount.getAttribute('data-truth'), 'summary.entries_total',
+        'homeEntriesCount 必须接入 entries_total 单一数据源');
+      assertEq(inlineEntryCount.textContent.trim(), expectedEntries,
+        '首页“底座 xx 条”未被动态校正，且不应保留旧的 + 号');
     }
 
     assertEq(errors.length, 0, `jsdom 报告错误: ${errors.join('; ')}`);
