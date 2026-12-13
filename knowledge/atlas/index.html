@@ -49,7 +49,7 @@ a{color:inherit;text-decoration:none}
 .nav-cta:hover{background:var(--p-light);transform:translateY(-1px);box-shadow:var(--shadow-md)}
 
 /* ===== Hero ===== */
-  .hero{position:relative;padding:80px 32px 60px;max-width:1240px;margin:0 auto;overflow:hidden;border-radius:0 0 24px 24px;background-image: linear-gradient(135deg,rgba(26,61,36,0.78),rgba(201,169,98,0.30)), url("../assets/knowledge-hero.jpg");
+  .hero{position:relative;padding:80px 32px 60px;max-width:1240px;margin:0 auto;overflow:hidden;border-radius:0 0 24px 24px;background-image: linear-gradient(135deg,rgba(26,61,36,0.78),rgba(201,169,98,0.30)), url("/assets/knowledge-hero.jpg");
       background-size: cover;
       background-position: center;
       background-repeat: no-repeat;}
@@ -154,6 +154,7 @@ a{color:inherit;text-decoration:none}
 
 .search-tip-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--ink-soft)}
 .tip-chip{padding:4px 10px;border-radius:100px;background:white;border:1px solid var(--line);font-size:12px;cursor:pointer;transition:all .15s;color:var(--ink)}
+[role="button"]:focus-visible,.modal-close:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #c9a962;outline-offset:3px}
 .tip-chip:hover{background:var(--p);color:white;border-color:var(--p)}
 .hero-dict-btn{flex-shrink:0;padding:8px 18px;border-radius:10px;background:var(--p);color:white;font-size:13px;font-weight:600;text-decoration:none;transition:all .2s;white-space:nowrap}
 .hero-dict-btn:hover{background:var(--p-light);transform:translateY(-1px);box-shadow:var(--shadow-sm)}
@@ -1576,15 +1577,15 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
 <div class="fs-page-footer">🌬️<br>© 2026 fengsheng.tech <span data-truth-badge></span></div>
 
 <!-- 词条详情弹窗 -->
-<div class="modal-overlay" id="entryModal">
-  <div class="modal">
+<div class="modal-overlay" id="entryModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal" tabindex="-1">
     <div class="modal-head">
       <span class="modal-icon" id="modalIcon">📄</span>
       <div>
         <div class="modal-title" id="modalTitle">词条详情</div>
         <div class="modal-id" id="modalId">ID: ...</div>
       </div>
-      <button class="modal-close" onclick="closeEntry()">×</button>
+      <button type="button" class="modal-close" id="modalClose" aria-label="关闭词条详情" onclick="closeEntry()">×</button>
     </div>
     <div class="modal-body">
       <!-- V2 5 层权威链增强块 -->
@@ -2033,7 +2034,7 @@ function renderDomains(){
       const kindTag = block.domains[d.code]?.kind === 'cap'
         ? '<span class="kb-kind-cap">新</span>'
         : '';
-      html += '<div class="di-domain" data-entry="DOMAIN-'+d.code+'" style="cursor:pointer">';
+      html += '<div class="di-domain" data-entry="DOMAIN-'+d.code+'" role="button" tabindex="0" aria-label="查看'+escapeHtml(d.title)+'域词条，共'+d.count+'条" style="cursor:pointer">';
       html += '  <div class="di-domain-head">';
       html += '    <span class="di-domain-icon">'+blockIcon+'</span>';
       html += '    <span class="di-domain-name">'+d.title+kindTag+'</span>';
@@ -2302,7 +2303,13 @@ document.getElementById('searchInput').addEventListener('keydown',e=>{
 });
 
 /* ===== 词条详情 ===== */
+let entryOpenSequence = 0;
+let entryOpenToken = 0;
 async function openEntry(entryId){
+  const openToken = ++entryOpenSequence;
+  entryOpenToken = openToken;
+  const existingModal = document.getElementById('entryModal');
+  if (existingModal && !existingModal.classList.contains('active')) rememberEntryModalTrigger();
   // DOMAIN卡片：显示域级列表
   if(entryId.startsWith('DOMAIN-')){
     const domainCode=entryId.replace('DOMAIN-','');
@@ -2344,6 +2351,7 @@ async function openEntry(entryId){
       }
     }catch(e){ /* 静默失败，走下面模板 */ }
   }
+  if (openToken !== entryOpenToken) return;
   if(!data){
     showEntryDetail({icon:'📄',title:'词条详情',id:entryId,
       def:'词条暂未收录 · 数据源：风声业务字典',
@@ -2369,7 +2377,7 @@ async function openEntry(entryId){
 }
 
 /* ===== 域浏览器状态 ===== */
-let domainBrowseState = { domain: null, page: 0, perPage: 20, subScene: null, filtered: [], entries: [], subSceneMeta: [], total: 0 };
+let domainBrowseState = { domain: null, page: 0, perPage: 20, subScene: null, filtered: [], entries: [], subSceneMeta: [], total: 0, focusPage: null };
 
 async function showDomainModal(domain){
   domainBrowseState = { domain: domain, page: 0, perPage: 20, subScene: null, filtered: [], entries: [], subSceneMeta: [], total: 0, loading: true };
@@ -2445,7 +2453,7 @@ function renderDomainBrowser(){
     if(prosconsSection) prosconsSection.style.display = 'none';
     const ctaSection = document.querySelector('#entryModal .modal-cta');
     if(ctaSection) ctaSection.style.display = 'none';
-    document.getElementById('entryModal').classList.add('active');
+    openEntryModal();
     return;
   }
 
@@ -2459,9 +2467,9 @@ function renderDomainBrowser(){
   const subScenes = getSubScenes(d.code);
   const filterHtml = subScenes.length > 0
     ? '<div class="subscene-filters">' +
-      '<span class="subscene-chip' + (!domainBrowseState.subScene?' active':'') + '" onclick="filterSubScene(null)">全部 '+allEntries_count+'</span>' +
+      '<span class="subscene-chip' + (!domainBrowseState.subScene?' active':'') + '" role="button" tabindex="0" aria-pressed="' + (!domainBrowseState.subScene) + '" onclick="filterSubScene(null)">全部 '+allEntries_count+'</span>' +
       subScenes.map(([name,count])=>
-        '<span class="subscene-chip' + (domainBrowseState.subScene===name?' active':'') + '" onclick="filterSubScene(\''+name.replace(/'/g,"\\'")+'\')">'+name+' ('+count+')</span>'
+        '<span class="subscene-chip' + (domainBrowseState.subScene===name?' active':'') + '" role="button" tabindex="0" aria-pressed="' + (domainBrowseState.subScene===name) + '" onclick="filterSubScene(\''+name.replace(/'/g,"\\'")+'\')">'+name+' ('+count+')</span>'
       ).join('') +
       '</div>'
     : '';
@@ -2472,7 +2480,7 @@ function renderDomainBrowser(){
         const icon = e.icon || getDomainIcon(e.domain) || '📄';
         const title = e.title || e.name || e.id;
         const meta = [e.subScene, e.severity, e.source].filter(Boolean).join(' · ');
-        return '<div class="domain-entry-item" onclick="closeEntry();setTimeout(()=>openEntry(\''+e.id+'\'),150)">' +
+        return '<div class="domain-entry-item" role="button" tabindex="0" aria-label="查看词条：'+escapeHtml(title)+'" onclick="closeEntry();setTimeout(()=>openEntry(\''+e.id+'\'),150)">' +
                '<span class="de-icon">'+icon+'</span>' +
                '<div class="de-info"><div class="de-title">'+escapeHtml(title)+'</div>' +
                '<div class="de-meta">'+escapeHtml(meta||e.id)+'</div></div>' +
@@ -2485,8 +2493,8 @@ function renderDomainBrowser(){
     ? '<div class="domain-pagination">' +
       '<span class="domain-page-info">第 '+(domainBrowseState.page+1)+' / '+totalPages+' 页 · 共 '+allEntries_count+' 条' + (domainBrowseState.subScene?'（筛选后）':'') + '</span>' +
       '<div class="domain-page-btns">' +
-      '<button class="domain-page-btn" onclick="changePage(-1)" '+(domainBrowseState.page===0?'disabled':'')+'>← 上一页</button>' +
-      '<button class="domain-page-btn" onclick="changePage(1)" '+(domainBrowseState.page>=totalPages-1?'disabled':'')+'>下一页 →</button>' +
+      '<button type="button" class="domain-page-btn" data-page="prev" onclick="changePage(-1)" '+(domainBrowseState.page===0?'disabled':'')+'>← 上一页</button>' +
+      '<button type="button" class="domain-page-btn" data-page="next" onclick="changePage(1)" '+(domainBrowseState.page>=totalPages-1?'disabled':'')+'>下一页 →</button>' +
       '</div></div>'
     : '<div class="domain-pagination"><span class="domain-page-info">共 '+allEntries_count+' 条</span></div>';
 
@@ -2502,11 +2510,12 @@ function renderDomainBrowser(){
   // 隐藏 CTA
   const ctaSection = document.querySelector('#entryModal .modal-cta');
   if(ctaSection) ctaSection.style.display = 'none';
-  document.getElementById('entryModal').classList.add('active');
+  openEntryModal({ preserveFocus: true });
 }
 
 async function filterSubScene(scene){
   domainBrowseState.subScene = scene;
+  domainBrowseState.focusPage = null;
   domainBrowseState.page = 0;
   const d = domainBrowseState.domain;
   if(!d) return;
@@ -2530,9 +2539,10 @@ async function filterSubScene(scene){
 }
 
 async function changePage(delta){
+  domainBrowseState.focusPage = delta < 0 ? 'prev' : 'next';
   const newPage = domainBrowseState.page + delta;
   const totalPages = Math.max(1, Math.ceil((domainBrowseState.total||0) / domainBrowseState.perPage));
-  if(newPage < 0 || newPage >= totalPages) return;
+  if(newPage < 0 || newPage >= totalPages){ domainBrowseState.focusPage = null; return; }
   await loadDomainPage(newPage);
 }
 
@@ -2551,7 +2561,7 @@ function showRoleModal(role){
   if(prosconsSection) prosconsSection.style.display = 'none';
   const ctaSection = document.querySelector('#entryModal .modal-cta');
   if(ctaSection) ctaSection.style.display = 'none';
-  document.getElementById('entryModal').classList.add('active');
+  openEntryModal();
 }
 
 function showEntryDetail(data){
@@ -2768,7 +2778,7 @@ function showEntryDetail(data){
     btns.forEach(function(btn){ btn.style.display = ''; });
   }
 
-  document.getElementById('entryModal').classList.add('active');
+  openEntryModal();
 }
 
 /* ============ V2.7 折叠函数 ============ */
@@ -2948,7 +2958,7 @@ function showSearchResults(query, results, total){
     document.querySelector('#entryModal .proscons').closest('.modal-section').style.display = 'none';
     document.getElementById('modalEvidence').closest('.modal-section').style.display = 'none';
     document.querySelector('#entryModal .modal-cta').style.display = 'none';
-    document.getElementById('entryModal').classList.add('active');
+    openEntryModal();
     return;
   }
 
@@ -2972,10 +2982,8 @@ function showSearchResults(query, results, total){
   document.querySelector('#entryModal .proscons').closest('.modal-section').style.display = 'none';
   document.getElementById('modalEvidence').closest('.modal-section').style.display = 'none';
   document.querySelector('#entryModal .modal-cta').style.display = 'none';
-  document.getElementById('entryModal').classList.add('active');
+  openEntryModal();
 }
-
-function closeEntry(){document.getElementById('entryModal').classList.remove('active')}
 
 let currentEntryData = null; // 当前弹窗词条（showEntryDetail 写入）
 
@@ -3009,10 +3017,143 @@ function shareEntry(btn){
 
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-entry]');
-  if(el){e.stopPropagation();openEntry(el.getAttribute('data-entry'));}
+  if(el){
+    e.stopPropagation();
+    if (!el.hasAttribute('role') && !isNativeInteractive(el)) {
+      el.setAttribute('role', 'button');
+      el.tabIndex = 0;
+    }
+    openEntry(el.getAttribute('data-entry'));
+  }
 });
+
+// 非原生控件的统一键盘支持；原生 button/a/input 不重复转发。
+function isNativeInteractive(el){
+  return el && /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target.closest && e.target.closest('[role="button"][onclick], [role="button"][data-entry], .tip-chip[onclick], .kb-v2-layer-chip[onclick]');
+  if (!el || isNativeInteractive(e.target) || e.target.isContentEditable) return;
+  e.preventDefault();
+  if (e.key === ' ') {
+    el.classList.add('is-key-pressed');
+    const release = () => {
+      el.classList.remove('is-key-pressed');
+      el.removeEventListener('keyup', onKeyUp);
+      el.removeEventListener('blur', release);
+    };
+    const onKeyUp = event => {
+      if (event.key !== ' ') return;
+      release();
+      el.click();
+    };
+    el.addEventListener('keyup', onKeyUp);
+    el.addEventListener('blur', release);
+  } else {
+    el.click();
+  }
+});
+
+function decorateKeyboardControls(root){
+  (root || document).querySelectorAll('.tip-chip[onclick], .kb-v2-layer-chip[onclick]').forEach(el => {
+    if (isNativeInteractive(el) || el.hasAttribute('role')) return;
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+  });
+}
+decorateKeyboardControls(document);
+
+// 弹窗焦点管理：记录来源、打开聚焦、Tab 循环、Escape 关闭并归还焦点。
+let entryModalReturnFocus = null;
+function getEntryModalFocusable(){
+  const modal = document.getElementById('entryModal');
+  if (!modal) return [];
+  return Array.from(modal.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'))
+    .filter(el => el.getAttribute('aria-hidden') !== 'true' && !el.closest('[style*="display: none"], [style*="display:none"]'));
+}
+function restoreBrowserFocus(){
+  const state = typeof domainBrowseState !== 'undefined' ? domainBrowseState : null;
+  if (!state || !state.domain) return false;
+  let selector = '.subscene-chip.active';
+  if (state.focusPage != null) {
+    selector = '.domain-page-btn[data-page="' + state.focusPage + '"]:not(:disabled)';
+  }
+  const target = document.querySelector('#entryModal ' + selector);
+  if (!target) return false;
+  target.focus();
+  state.focusPage = null;
+  return true;
+}
+function openEntryModal(options){
+  const modal = document.getElementById('entryModal');
+  const wasActive = modal.classList.contains('active');
+  if (!wasActive) rememberEntryModalTrigger();
+  modal.classList.add('active');
+  if (!wasActive || !(options && options.preserveFocus)) focusEntryModal();
+  else if (!restoreBrowserFocus()) focusEntryModal();
+}
+function rememberEntryModalTrigger(){
+  const active = document.activeElement;
+  if (active && active !== document.body && !document.getElementById('entryModal').contains(active)) {
+    entryModalReturnFocus = active;
+  }
+}
+function focusEntryModal(){
+  const closeButton = document.getElementById('modalClose');
+  if (closeButton) closeButton.focus();
+}
+function closeEntry(){
+  const modal = document.getElementById('entryModal');
+  entryOpenToken = ++entryOpenSequence;
+  const wasActive = modal && modal.classList.contains('active');
+  if (wasActive) modal.classList.remove('active');
+  const target = entryModalReturnFocus;
+  entryModalReturnFocus = null;
+  if (!wasActive && (!target || document.activeElement !== document.body)) return;
+  if (target && !target.isConnected && target.getAttribute && target.getAttribute('data-entry')) {
+    const entryId = target.getAttribute('data-entry');
+    const replacement = Array.from(document.querySelectorAll('[data-entry]'))
+      .find(el => el.getAttribute('data-entry') === entryId);
+    if (replacement) {
+      entryModalReturnFocus = replacement;
+      replacement.focus();
+      entryModalReturnFocus = null;
+      return;
+    }
+  }
+  if (target && target.isConnected && typeof target.focus === 'function') target.focus();
+}
 document.getElementById('entryModal').addEventListener('click',e=>{if(e.target.id==='entryModal')closeEntry()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeEntry()});
+document.addEventListener('keydown', e => {
+  const modal = document.getElementById('entryModal');
+  if (!modal || !modal.classList.contains('active')) {
+    if (e.key === 'Escape') closeEntry();
+    return;
+  }
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeEntry();
+    return;
+  }
+  if (e.key !== 'Tab') return;
+  const focusable = getEntryModalFocusable();
+  if (!focusable.length) {
+    e.preventDefault();
+    const panel = modal.querySelector('.modal');
+    if (panel) panel.focus();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (e.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+    e.preventDefault();
+    first.focus();
+  }
+});
 
 /* ===== 北京样板 · 城市知识架构 ===== */
 /* ===== V2 双视角 × 5 层权威链 核心逻辑 ===== */
@@ -3197,7 +3338,7 @@ function kbInitConsumerPanels(){
       const lvl = kbGetLayer(e.authority, e.source_raw||'');
       const title = e.name || e.title || e.id;
       const desc = (e.detail || e.ola || '').slice(0, 60);
-      return `<div class="consumer-entry-row" onclick="openEntry('${e.id}')" style="cursor:pointer;padding:10px 14px;border-radius:8px;background:white;border:1px solid var(--line);margin-bottom:8px;transition:all .15s;border-left:3px solid ${['#d4380d','#8c6d3f','#d4a017','#389e0d','#8c8c8c'][lvl-1]}">
+      return `<div class="consumer-entry-row" role="button" tabindex="0" aria-label="查看词条：${escapeHtml(title)}" onclick="openEntry('${e.id}')" style="cursor:pointer;padding:10px 14px;border-radius:8px;background:white;border:1px solid var(--line);margin-bottom:8px;transition:all .15s;border-left:3px solid ${['#d4380d','#8c6d3f','#d4a017','#389e0d','#8c8c8c'][lvl-1]}">
         <div style="font-weight:600;font-size:14px">${title} <span style="font-size:11px;color:var(--ink-soft);margin-left:6px">${e.id}</span></div>
         <div style="font-size:12px;color:var(--ink-soft);margin-top:4px">${desc}…</div>
       </div>`;
