@@ -42,14 +42,33 @@ function makeStats() {
   };
 }
 
+function extractElementById(html, id) {
+  const start = html.indexOf(`id="${id}"`);
+  if (start < 0) throw new Error(`未找到 #${id}`);
+  const openStart = html.lastIndexOf('<div', start);
+  const tagPattern = /<\/?div\b[^>]*>/gi;
+  tagPattern.lastIndexOf = openStart;
+  tagPattern.lastIndex = openStart;
+  let depth = 0;
+  let match;
+  while ((match = tagPattern.exec(html))) {
+    if (match[0].startsWith('</')) depth -= 1;
+    else if (!match[0].endsWith('/>')) depth += 1;
+    if (depth === 0) return html.slice(openStart, tagPattern.lastIndex);
+  }
+  throw new Error(`#${id} HTML 未闭合`);
+}
+
 function createHarness(options) {
   const requests = [];
   const pendingEntries = [];
+  const pendingEntryDetails = [];
   const stats = makeStats();
   const fullEntries = options && options.fullEntries || [
     { id: 'OWN-DISPUTE-013', name: '自行清场驱逐租客有什么法律风险', domain: '业主', sceneDomain: '购房', authority: 'derived', severity: 'hard', priority: 'P0', source_raw: '法律条文' },
     { id: 'BUY-001', name: '购房示例词条', domain: '购房', authority: 'official', source_raw: '民法典' }
   ];
+  const entryModalHtml = extractElementById(pageHtml, 'entryModal');
   const dom = new JSDOM('<!doctype html><html><body>' +
     '<div id="domainsList"></div>' +
     '<div id="dictVerifyBadge"></div>' +
@@ -65,15 +84,10 @@ function createHarness(options) {
     '<div id="consumer-buy-list"></div><div id="consumer-rent-list"></div>' +
     '<div id="consumer-decor-list"></div><div id="consumer-elder-list"></div>' +
     '<input id="searchInput">' +
-    '<div id="entryModal"><div class="modal-section"><div class="proscons"></div></div>' +
-    '<div class="modal-section"><div id="modalEvidence"></div></div>' +
-    '<div class="modal-cta"></div><div id="modalIcon"></div><div id="modalTitle"></div>' +
-    '<div id="modalId"></div><div id="modalDef"></div><div id="modalDefDetail"></div>' +
-    '<div id="modalDetailToggle"></div><div id="modalDetailCount"></div>' +
-    '<div id="modalConsumerQuote"></div><div id="modalServicerQuote"></div>' +
-    '<div id="pcSideConsumer"></div><div id="pcSideServicer"></div>' +
-    '<div id="pcTabConsumer"></div><div id="pcTabServicer"></div>' +
-    '<div id="modalEvidenceSummary"></div><div id="modalEvidenceToggle"></div></div>' +
+    '<span class="tip-chip" onclick="doSearch(\'产权\')">产权</span>' +
+    '<span class="kb-v2-layer-chip" onclick="kbJumpLayer(1)">L1 法律强制</span>' +
+    '<button id="outsideControl" type="button">外部控件</button>' +
+    entryModalHtml +
     '</body></html>', {
       runScripts: 'outside-only',
       url: 'https://example.test/knowledge/atlas/'
@@ -116,7 +130,7 @@ function createHarness(options) {
       return jsonResponse({
         total: domain === '业主' ? 344 : 1,
         entries: [{ id: 'DOMAIN-PAGE-1', name: '域分页词条', domain: domain || '业主' }],
-        subscenes: []
+        subscenes: [{ name: '纠纷', count: 73 }, { name: '租赁管理', count: 82 }]
       });
     }
     if (pathname.endsWith('/api/search/v2')) {
@@ -124,7 +138,11 @@ function createHarness(options) {
     }
     if (pathname.endsWith('/api/entry')) {
       const id = new URL(url, window.location.href).searchParams.get('id');
-      return jsonResponse({ id: id || 'DOMAIN-PAGE-1', name: '接口详情', domain: '业主', ola: id === 'SEARCH-1' ? '搜索详情答案' : '详情答案' });
+      const response = { id: id || 'DOMAIN-PAGE-1', name: '接口详情', domain: '业主', ola: id === 'SEARCH-1' ? '搜索详情答案' : '详情答案' };
+      if (options && options.deferEntryDetail) {
+        return new Promise(resolve => pendingEntryDetails.push(() => resolve(jsonResponse(response))));
+      }
+      return jsonResponse(response);
     }
     if (pathname.endsWith('/api/stats/evidence')) return jsonResponse({ total: 6413 });
     return jsonResponse({});
@@ -141,12 +159,15 @@ function createHarness(options) {
       loadEntriesData: (...args) => loadEntriesData(...args),
       showDomainModal: (...args) => showDomainModal(...args),
       openEntry: (...args) => openEntry(...args),
-      doSearch: (...args) => doSearch(...args),
       get businessDomains() { return businessDomains; },
       get allEntriesMap() { return allEntriesMap; },
       ensureFullEntries: typeof ensureFullEntries === 'function' ? (...args) => ensureFullEntries(...args) : undefined,
       loadHeavyMetadata: (...args) => loadHeavyMetadata(...args),
-      kbApplyFilter: (...args) => kbApplyFilter(...args)
+      kbApplyFilter: (...args) => kbApplyFilter(...args),
+      closeEntry: (...args) => closeEntry(...args),
+      doSearch: (...args) => doSearch(...args),
+      filterSubScene: (...args) => filterSubScene(...args),
+      changePage: (...args) => changePage(...args)
     };
   `);
 
@@ -156,6 +177,7 @@ function createHarness(options) {
     document: window.document,
     requests,
     pendingStats: pendingEntries,
+    pendingEntryDetails,
     async close() { window.close(); },
     fullEntryRequests() {
       return requests.filter(request => request.pathname.endsWith('/api/entries') &&
@@ -284,6 +306,169 @@ test('域分页与单条详情在全量数据未加载时仍走独立接口', as
     assert.equal(harness.document.querySelector('#modalDef').textContent, '搜索详情答案');
     assert.equal(harness.requests.filter(r => r.pathname.endsWith('/api/search/v2')).length, 1);
     assert.equal(harness.fullEntryRequests().length, 0);
+  } finally {
+    await harness.close();
+  }
+});
+
+function press(window, element, key) {
+  const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  element.dispatchEvent(event);
+  return event;
+}
+
+test('首屏背景图使用真实存在的站内图片资源', () => {
+  const css = pageHtml.match(/\.hero\{([^}]*)\}/)?.[1] || '';
+  const match = css.match(/url\(["']?([^"')]+knowledge-hero\.jpg)["']?\)/);
+  assert.ok(match, 'hero 应引用 knowledge-hero.jpg');
+  const assetPath = new URL(match[1], 'https://example.test/knowledge/atlas/').pathname;
+  assert.equal(assetPath, '/assets/knowledge-hero.jpg');
+  const file = path.join(BASE, assetPath);
+  assert.ok(fs.existsSync(file), `背景图不存在: ${file}`);
+  const signature = fs.readFileSync(file).subarray(0, 3).toString('hex');
+  assert.equal(signature, 'ffd8ff', '背景图必须是 JPEG，而不是 SPA 兜底 HTML');
+});
+
+test('首屏和域浏览器的关键业务控件支持键盘与可访问名称', async () => {
+  const harness = createHarness();
+  try {
+    await harness.api.loadEntriesData();
+    await flush();
+    const owner = harness.document.querySelector('.di-domain[data-entry="DOMAIN-业主"]');
+    assert.equal(owner.getAttribute('role'), 'button');
+    assert.equal(owner.tabIndex, 0);
+    assert.ok(owner.getAttribute('aria-label').includes('业主'));
+
+    let clicked = 0;
+    owner.addEventListener('click', () => { clicked += 1; });
+    press(harness.window, owner, 'Enter');
+    const spaceDown = press(harness.window, owner, ' ');
+    assert.equal(spaceDown.defaultPrevented, true);
+    owner.dispatchEvent(new harness.window.KeyboardEvent('keyup', { key: ' ', bubbles: true }));
+    assert.equal(clicked, 2, 'Enter 和 Space 都应触发域卡');
+    assert.equal(harness.fullEntryRequests().length, 0);
+
+    const layer = harness.document.querySelector('.kb-v2-layer-chip[onclick*="kbJumpLayer"]');
+    assert.equal(layer.getAttribute('role'), 'button');
+    assert.equal(layer.tabIndex, 0);
+    assert.ok((layer.getAttribute('aria-label') || layer.textContent).trim());
+
+    const tip = harness.document.querySelector('.tip-chip[onclick*="doSearch"]');
+    assert.equal(tip.getAttribute('role'), 'button');
+    assert.equal(tip.tabIndex, 0);
+
+    await harness.api.showDomainModal(harness.api.businessDomains.find(domain => domain.code === '业主'));
+    await flush();
+    const subscene = harness.document.querySelector('.subscene-chip[onclick*="filterSubScene"]');
+    assert.equal(subscene.getAttribute('role'), 'button');
+    assert.equal(subscene.tabIndex, 0);
+    const entryRow = harness.document.querySelector('.domain-entry-item[onclick*="openEntry"]');
+    assert.equal(entryRow.getAttribute('role'), 'button');
+    assert.equal(entryRow.tabIndex, 0);
+    assert.ok(entryRow.getAttribute('aria-label'));
+    subscene.focus();
+    await harness.api.filterSubScene('纠纷');
+    await flush();
+    assert.equal(harness.document.activeElement.getAttribute('aria-pressed'), 'true',
+      '子场景重绘后焦点应留在对应筛选，而不是跳回关闭按钮');
+    assert.ok(harness.document.activeElement.textContent.includes('纠纷'));
+    const pageButton = Array.from(harness.document.querySelectorAll('.domain-page-btn')).find(button => button.textContent.includes('下一页'));
+    assert.ok(pageButton);
+    assert.equal(pageButton.tagName, 'BUTTON');
+  } finally {
+    await harness.close();
+  }
+});
+
+test('消费者红线词条支持键盘激活与可访问名称', async () => {
+  const harness = createHarness();
+  try {
+    await harness.api.loadEntriesData();
+    await harness.api.ensureFullEntries();
+    await flush();
+    const row = harness.document.querySelector('.consumer-entry-row[onclick*="openEntry"]');
+    assert.ok(row);
+    assert.equal(row.getAttribute('role'), 'button');
+    assert.equal(row.tabIndex, 0);
+    assert.ok(row.getAttribute('aria-label').includes('自行清场驱逐租客'));
+    let clicked = 0;
+    row.addEventListener('click', () => { clicked += 1; });
+    press(harness.window, row, 'Enter');
+    assert.equal(clicked, 1);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('词条弹窗具备对话框语义、初始焦点、Escape 关闭和焦点恢复', async () => {
+  const harness = createHarness();
+  try {
+    await harness.api.loadEntriesData();
+    const trigger = harness.document.querySelector('.di-domain[data-entry="DOMAIN-业主"]');
+    trigger.focus();
+    await harness.api.openEntry('DIRECT-ENTRY');
+    await flush();
+    const modal = harness.document.querySelector('#entryModal');
+    assert.equal(modal.getAttribute('role'), 'dialog');
+    assert.equal(modal.getAttribute('aria-modal'), 'true');
+    assert.equal(modal.getAttribute('aria-labelledby'), 'modalTitle');
+    assert.equal(harness.document.activeElement.id, 'modalClose', '打开后焦点应在关闭按钮');
+
+    press(harness.window, harness.document.activeElement, 'Escape');
+    assert.equal(modal.classList.contains('active'), false);
+    assert.equal(harness.document.activeElement.getAttribute('data-entry'), 'DOMAIN-业主',
+      '关闭后焦点应回到当前业主域卡；统计刷新替换旧节点时按稳定标识恢复');
+  } finally {
+    await harness.close();
+  }
+});
+
+test('关闭正在加载的详情后，迟到响应不会重新打开弹窗或抢回焦点', async () => {
+  const harness = createHarness({ deferEntryDetail: true });
+  try {
+    await harness.api.loadEntriesData();
+    const trigger = harness.document.querySelector('.di-domain[data-entry="DOMAIN-业主"]');
+    trigger.focus();
+    const opening = harness.api.openEntry('SLOW-ENTRY');
+    await flush();
+    assert.equal(harness.pendingEntryDetails.length, 1);
+    harness.api.closeEntry();
+    assert.equal(harness.document.querySelector('#entryModal').classList.contains('active'), false);
+    harness.pendingEntryDetails[0]();
+    await opening;
+    await flush();
+    assert.equal(harness.document.querySelector('#entryModal').classList.contains('active'), false);
+    assert.equal(harness.document.activeElement.getAttribute('data-entry'), 'DOMAIN-业主');
+  } finally {
+    harness.pendingEntryDetails.forEach(resolve => resolve());
+    await harness.close();
+  }
+});
+
+test('弹窗内 Tab 焦点循环，不落到背景业务控件', async () => {
+  const harness = createHarness();
+  try {
+    await harness.api.loadEntriesData();
+    await harness.api.openEntry('DIRECT-ENTRY');
+    await flush();
+    const modal = harness.document.querySelector('#entryModal');
+    const focusable = Array.from(modal.querySelectorAll('button:not([disabled]), [href], [tabindex="0"]'))
+      .filter(element => {
+        if (element.getAttribute('aria-hidden') === 'true' || element.style.display === 'none') return false;
+        return !element.closest('[style*="display: none"], [style*="display:none"]');
+      });
+    assert.ok(focusable.length >= 2);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    last.focus();
+    const tabEvent = press(harness.window, last, 'Tab');
+    assert.equal(tabEvent.defaultPrevented, true);
+    assert.equal(harness.document.activeElement, first);
+    first.focus();
+    const shiftEvent = new harness.window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    first.dispatchEvent(shiftEvent);
+    assert.equal(shiftEvent.defaultPrevented, true);
+    assert.equal(harness.document.activeElement, last);
   } finally {
     await harness.close();
   }
