@@ -2,12 +2,14 @@
 # -*- coding: utf-8 -*-
 """知识底座单城市样板入口的展示开关回归测试。"""
 
+import json
 import os
 import re
 import unittest
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAGE = os.path.join(BASE, 'knowledge', 'index.html')
+PAGE = os.path.join(BASE, 'knowledge', 'atlas', 'index.html')
+HOME = os.path.join(BASE, 'knowledge', 'index.html')
 
 
 class TestKnowledgeCityVisibility(unittest.TestCase):
@@ -39,6 +41,61 @@ class TestKnowledgeCityVisibility(unittest.TestCase):
         self.assertIn('底座调用北京知识体系', self.html)
         self.assertIn('async function loadCityArch()', self.html)
         self.assertIn("domain:'城市数据'", self.html)
+
+    def test_initial_counts_match_current_truth(self):
+        truth_path = os.path.join(BASE, 'data', 'truth.json')
+        with open(truth_path, encoding='utf-8') as handle:
+            summary = json.load(handle)['summary']
+        total = summary['entries_total']
+        domains = summary['domains_count']
+
+        self.assertRegex(self.html, rf'let totalEntries = {total};')
+        self.assertRegex(self.html, rf'let totalDomains = {domains};')
+        for element_id in ('heroEntryCount', 'dictStatNum', 'kbMetricEntries', 'guideEntryCount'):
+            match = re.search(rf'id="{element_id}"[^>]*>([^<]+)<', self.html)
+            self.assertIsNotNone(match, element_id)
+            self.assertEqual(match.group(1).strip(), f'{total:,}', element_id)
+
+    def test_block_count_loading_state_is_not_false_zero(self):
+        self.assertNotIn("(block.total||0)+' 条'", self.html)
+        self.assertIn("block.total == null ? '加载中…'", self.html)
+
+    def test_every_current_domain_is_grouped_exactly_once(self):
+        truth_path = os.path.join(BASE, 'data', 'truth.json')
+        with open(truth_path, encoding='utf-8') as handle:
+            counts = json.load(handle)['summary']['domain_counts']
+
+        block_sources = re.findall(
+            r"const\s+BLOCK_[A-Z]+\s*=\s*\{.*?domains:\s*\{(.*?)\}\s*\};",
+            self.html,
+            re.S,
+        )
+        self.assertEqual(len(block_sources), 6)
+        grouped = []
+        for source in block_sources:
+            grouped.extend(re.findall(r"'([^']+)'\s*:\s*\{", source))
+
+        self.assertEqual(len(grouped), len(set(grouped)), '同一域不得重复分组')
+        missing = set(counts) - set(grouped)
+        self.assertEqual(missing, set(), f'当前真实域未分组: {sorted(missing)}')
+        # 页面可保留无当前词条的历史占位域；它们不会生成数据卡，也不影响全库计数。
+        self.assertEqual(sum(counts.get(name, 0) for name in grouped), sum(counts.values()))
+
+
+class TestSceneHomeNationalScope(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = open(HOME, encoding='utf-8').read()
+        cls.js = open(os.path.join(BASE, 'assets', 'knowledge-home.js'), encoding='utf-8').read()
+
+    def test_new_home_does_not_load_city_sample_api(self):
+        self.assertNotIn('/api/city-arch', self.html + self.js)
+        self.assertNotIn('loadCityArch', self.js)
+
+    def test_new_home_keeps_atlas_and_all_domains_reachable(self):
+        self.assertIn('/knowledge/atlas/', self.html)
+        self.assertIn('/dictionary/', self.html)
+        self.assertIn('data/knowledge-scenes.generated.json', self.js)
 
 
 if __name__ == '__main__':

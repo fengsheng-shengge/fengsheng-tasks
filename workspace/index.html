@@ -3243,11 +3243,11 @@
         var results = matchQuestions(q);
 
         if(results.length === 0){
-          // V2 P1-a: 0 命中 → 降级调知识底座 API（让 6318 条词条可被搜到）
+          // V2 P1-a: 0 命中 → 降级调知识底座 API（词条总数由接口返回）
           var panel = document.getElementById("result-panel");
           panel.classList.remove("show");
-          // 先展示降级中的 toast
-          flashToast("本地剧本无结果，正在向知识底座查询 6368 条词条…");
+          // 先展示降级中的 toast，不硬编码可能过期的词条总数
+          flashToast("本地剧本无结果，正在向知识底座查询词条…");
           // 🆕 V2.2: 带 domain/stage 参数 — ELDER/TRAVEL 搜特殊居住域，BROKER 搜交易服务域
           var searchDomain = null;
           var pid = currentPosition || "BROKER";
@@ -5783,6 +5783,18 @@
       'kbEntryCountLabel':    'summary.entries_total',
     };
 
+    var academyDomain = window.CURRENT_DOMAIN
+      || new URLSearchParams(window.location.search).get('domain')
+      || 'TRANSACTION';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+      ? 'summary.exam_special_questions'
+      : academyDomain === 'DECOR'
+        ? 'summary.exam_decor_questions'
+        : 'summary.exam_transaction_max_questions';
+    ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+      LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+    });
+
     var legacyCount = 0;
     Object.keys(LEGACY_MAP).forEach(function (id) {
       var el = document.getElementById(id);
@@ -5792,6 +5804,8 @@
 
       var path = LEGACY_MAP[id];
       var val = getTruthAtPath(truth, path);
+      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
       if (val !== undefined) {
         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
         var INTEGER_IDS = [

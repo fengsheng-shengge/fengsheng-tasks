@@ -66,7 +66,7 @@ class TestBaselineOnCurrentEntries(unittest.TestCase):
         cls.report = vi.build_baseline(cls.entries, cls.dicts)
 
     def test_entry_total_matches_online_shard_baseline(self):
-        self.assertEqual(self.report['total_entries'], 6368)
+        self.assertEqual(self.report['total_entries'], 6413)
 
     def test_capability_denominator_excludes_non_knowledge_types(self):
         cap = self.report['cap_skills']
@@ -83,7 +83,7 @@ class TestBaselineOnCurrentEntries(unittest.TestCase):
         self.assertEqual(domain['empty'], 0)
         self.assertEqual(domain['legacy_alias_entries'], 174)
         self.assertEqual(domain['unknown_value_count'], 0)
-        self.assertEqual(domain['canonical_compliant_entries'], 6194)
+        self.assertEqual(domain['canonical_compliant_entries'], 6239)
 
     def test_consumer_baseline_counts_empty_and_all_separately(self):
         consumer = self.report['dictionaries']['consumer_type']
@@ -100,7 +100,7 @@ class TestBaselineOnCurrentEntries(unittest.TestCase):
 
     def test_layer_baseline_moves_ability_values_to_legacy_bucket(self):
         layer = self.report['dictionaries']['layer']
-        self.assertEqual(layer['empty'], 6148)
+        self.assertEqual(layer['empty'], 6193)
         self.assertEqual(layer['legacy_ability_entries'], 220)
         self.assertEqual(layer['canonical_compliant_entries'], 0)
 

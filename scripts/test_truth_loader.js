@@ -228,7 +228,7 @@ applyTruthToDOM(dom1.window, truth);
 
 test('data-truth 词条数被更新', () => {
   const el = dom1.window.document.querySelector('[data-truth="summary.entries_total"]');
-  assertEq(el.textContent, '6,368');
+  assertEq(el.textContent, truth.summary.entries_total.toLocaleString('en-US'));
   assertEq(el.getAttribute('data-truth-resolved'), '1');
 });
 test('data-truth 题库数被更新', () => {
@@ -263,12 +263,15 @@ const dom2 = makeDom(
 applyLegacyIds(dom2.window, truth);
 
 test('legacy dictStatNum 更新为 entries_total', () => {
-  assertEq(dom2.window.document.getElementById('dictStatNum').textContent, '6,368');
+  assertEq(dom2.window.document.getElementById('dictStatNum').textContent, truth.summary.entries_total.toLocaleString('en-US'));
 });
 test('legacy quizStatNum 更新为已部署自测题总数', () => {
   const expected = truth.summary.quiz_total_questions.toLocaleString('en-US');
+  const publishedTotal = Object.values(truth.quiz.files)
+    .reduce((sum, file) => sum + file.total, 0);
   assertEq(dom2.window.document.getElementById('quizStatNum').textContent, expected);
-  assertEq(expected, '215', '当前已部署自测题库应为 180+35');
+  assertEq(truth.summary.quiz_total_questions, publishedTotal,
+    '汇总题数应等于所有已部署题库文件的实际题数之和');
 });
 test('legacy academyQuizCount 更新为岗位考试最大题量（与自测题分开）', () => {
   const expected = truth.summary.exam_transaction_max_questions.toLocaleString('en-US');
