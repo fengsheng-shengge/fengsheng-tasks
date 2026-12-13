@@ -121,6 +121,86 @@ const SECURITY_HEADERS = {
 
 const CSP_HEADER_STATIC = "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https: blob:; font-src 'self' data: https:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 
+const FS_VI_EXCLUDED_PREFIXES = [
+  '/fs-mini-program/', '/docs/', '/prototype/', '/design-prototype/',
+  '/design-prototype-v2.1/', '/home-design/', '/风声管理/', '/工单/',
+  '/lib/evidence/', '/.vi-preview/',
+];
+
+function fsPageGroup(pathname) {
+  let decoded = pathname;
+  try { decoded = decodeURIComponent(pathname); } catch { /* 保留原始路径 */ }
+  if (FS_VI_EXCLUDED_PREFIXES.some(prefix => decoded.startsWith(prefix))) return null;
+  if (decoded === '/' || decoded === '/index.html') return 'brand';
+  if (['/about', '/wotu', '/partner', '/ai-advisor', '/sales-champion', '/shuowenjiedao'].some(p => decoded === p || decoded === p + '/')) {
+    return 'brand-sub';
+  }
+  if (decoded.startsWith('/knowledge') || decoded.startsWith('/dictionary')
+    || decoded.startsWith('/entry') || decoded.startsWith('/search')
+    || decoded.startsWith('/standard') || decoded.startsWith('/evidence')) {
+    return 'knowledge';
+  }
+  return 'utility';
+}
+
+// 某些本地报告页通过 meta CSP 禁止外部样式；仅开放本站 CSS，不改变脚本/连接策略。
+function allowFsViStyleInCsp(html) {
+  return html.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^>]*>/gi, tag => {
+    return tag.replace(/\bcontent\s*=\s*(["'])([\s\S]*?)\1/i, (match, quote, csp) => {
+      let next;
+      if (/style-src/i.test(csp)) {
+        next = csp.replace(/style-src\s+[^;]*/i, directive => `${directive} 'self'`);
+      } else if (/default-src/i.test(csp)) {
+        next = csp.replace(/default-src\s+[^;]*;?/i, directive => `${directive} style-src 'self' 'unsafe-inline';`);
+      } else {
+        next = `${csp}; style-src 'self' 'unsafe-inline'`;
+      }
+      return `content=${quote}${next}${quote}`;
+    });
+  });
+}
+
+// 统一 VI 只处理正式 HTML 文档；不改 API、独立小程序构建或二进制资源。
+async function applyFsVi(resp, pathname) {
+  const contentType = resp.headers.get('Content-Type') || '';
+  if (!contentType.includes('text/html')) return resp;
+  const group = fsPageGroup(pathname);
+  if (!group) return resp;
+  const original = resp.clone();
+  const html = await resp.text();
+  if (html.includes('data-fs-vi="v1"')) return original;
+  if (/<meta[^>]+name=["']fs-vi["'][^>]*>/i.test(html)) return original;
+
+  const snippet = '<meta name="fs-vi" content="v1"><link rel="stylesheet" href="/assets/fs-vi.css?v=20261212-5">';
+  let transformed = allowFsViStyleInCsp(html);
+  if (/<\/head>/i.test(transformed)) {
+    transformed = transformed.replace(/<\/head>/i, snippet + '</head>');
+  } else if (/<head[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<head[^>]*>/i, match => match + snippet);
+  } else {
+    transformed = snippet + transformed;
+  }
+  if (/<html[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<html([^>]*)>/i, (match, attrs) => {
+      const nextAttrs = /\bdata-fs-vi=/i.test(attrs) ? attrs : `${attrs} data-fs-vi="v1"`;
+      if (/\bdata-fs-page=/i.test(nextAttrs)) return `<html${nextAttrs}>`;
+      return `<html${nextAttrs} data-fs-page="${group}">`;
+    });
+  }
+  if (/<body[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<body([^>]*)>/i, (match, attrs) => {
+      if (/\bdata-fs-page=/i.test(attrs)) return match;
+      return `<body${attrs} data-fs-page="${group}">`;
+    });
+  }
+  const headers = new Headers(resp.headers);
+  headers.delete('Content-Length');
+  headers.delete('Content-Encoding');
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+  return new Response(transformed, { status: resp.status, statusText: resp.statusText, headers });
+}
+
 function applySecurityHeaders(resp, isHtml = false) {
   const newResp = new Response(resp.body, resp);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
@@ -4434,6 +4514,8 @@ async function handleMiniEntryDetail(request, env, ctx) {
 //  Main entry point
 // ============================================================
 
+export { applyFsVi, fsPageGroup };
+
 export default {
   async fetch(request, env, ctx) {
     // ===== CRASH SHIELD: Global try-catch prevents worker death =====
@@ -5222,7 +5304,10 @@ export default {
         return notFoundResponse();
       }
     }
-    return applySecurityHeaders(assetResp, isHtml);
+    const viResp = isHtml && !path.startsWith('/fs-mini-program/')
+      ? await applyFsVi(assetResp, path)
+      : assetResp;
+    return applySecurityHeaders(viResp, isHtml);
 
     // ===== CRASH SHIELD: Catch unhandled errors =====
     } catch (err) {
