@@ -11,6 +11,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,9 +93,12 @@ jobs:
           BRANCH="automation/memory-solidify-${GITHUB_RUN_ID}"
           git commit -m "$TITLE"
           git push origin "HEAD:${BRANCH}"
-          if [ "$(gh pr list --head "$BRANCH" --json number --jq 'length')" = "0" ]; then
-            gh pr create --base main --head "$BRANCH" --title "$TITLE" \
-              --body "自动生成：每日记忆固化日志。由 memory-solidify workflow 创建，请审核后合并。"
+          PR_NUMBER=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number // empty')
+          if [ -z "$PR_NUMBER" ]; then
+            PR_URL=$(gh pr create --base main --head "$BRANCH" --title "$TITLE" \
+              --body "自动生成：每日记忆固化日志。由 memory-solidify workflow 创建，请审核后合并。")
+            PR_NUMBER=$(gh pr view "$PR_URL" --json number -q .number)
           else
-            echo "PR 已存在，跳过创建"
+            echo "PR 已存在，复用 #$PR_NUMBER"
           fi
+          bash scripts/dispatch_content_intake.sh "$PR_NUMBER" "$BRANCH"
