@@ -71,6 +71,16 @@ export function allocateQuota(weights, total, available) {
   return quota;
 }
 
+export function resolveExamDimension(value, available) {
+  if (typeof value !== 'string') return '';
+  const dim = value.trim().toUpperCase();
+  if (!/^(?:DIM|SOFT)-\d+$/.test(dim)) return '';
+  if (!available || !Object.prototype.hasOwnProperty.call(available, dim)) return '';
+  const pool = available[dim];
+  if (!pool || !Array.isArray(pool.questions) || pool.questions.length === 0) return '';
+  return dim;
+}
+
 /**
  * 按配额从各维度题库随机抽题，并给每题附加 _dim，供计分分维回写。
  * @param {Record<string, number>} weights
