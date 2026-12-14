@@ -3621,6 +3621,7 @@
       if(!moduleId) return;
       // P2 模块还没好
       if(moduleId === "ASSET" || moduleId === "AFTER"){
+        if(typeof flashToast === "function") flashToast("该领域筹备中，暂不可用");
         console.info("[switchModule]", moduleId, "— P2 即将，暂不可用");
         return;
       }
@@ -3655,7 +3656,12 @@
       document.querySelectorAll(".domain-tab[data-domain]").forEach(function(tab){
         tab.addEventListener("click", function(e){
           var dom = tab.getAttribute("data-domain");
-          if(dom === "ASSET" || dom === "AFTER") return; // P2 disabled
+          if(dom === "ASSET" || dom === "AFTER"){
+            // 审计 2026-12-14 P2-6：此前静默 return，点击无任何反馈
+            var label = tab.textContent.replace("即将", "").trim();
+            if(typeof flashToast === "function") flashToast(label + "领域筹备中，暂不可用");
+            return;
+          }
           if(dom === "DECOR"){ location.href = "/home-design/"; return; }
           // TRANSACTION / SPECIAL → 走统一 switchModule
           if(typeof switchModule === "function"){ switchModule(dom); }
