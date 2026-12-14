@@ -5316,7 +5316,7 @@ export default {
       ]);
       const normalized = path.endsWith('/') ? path.slice(0, -1) : path;
       // 词条深链 /entry/<id> 与 /entry/<id>/ 均放行（页面会从 pathname 解析 id）
-      const isEntryDeepLink = /^\/entry\/[A-Za-z0-9._-]+\/?$/.test(path);
+      const isEntryDeepLink = /^\/entry\/[A-Za-z0-9._-]+\/?$/.test(decodedPath);
       if (!isEntryDeepLink && !KNOWN_ROUTES.has(path) && !KNOWN_ROUTES.has(normalized) && !KNOWN_ROUTES.has(normalized + '/')) {
         return notFoundResponse();
       }

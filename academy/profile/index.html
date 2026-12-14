@@ -1229,8 +1229,8 @@ function render() {
   renderRadar('radar-soft', soft, SOFT_DIMS, SOFT_ICONS, '#8a7040', 'rgba(138,112,64,.22)');
 
   // ====== 维度表 ======
-  renderDimTable('dim-hard-table', hard, HARD_DIMS, HARD_CODES);
-  renderDimTable('dim-soft-table', soft, SOFT_DIMS, SOFT_CODES);
+  renderDimTable('dim-hard-table', hard, HARD_DIMS, HARD_CODES, d);
+  renderDimTable('dim-soft-table', soft, SOFT_DIMS, SOFT_CODES, d);
 
   // ====== 复核轨迹 ======
   renderReviewTimeline(d);
@@ -1522,7 +1522,7 @@ function renderRadar(svgId, scores, dimOrder, dimIcons, strokeColor, fillColor) 
     labels;
 }
 
-function renderDimTable(rootId, scores, dims, codes) {
+function renderDimTable(rootId, scores, dims, codes, d) {
   var root = document.getElementById(rootId);
   var html = dims.map(function(n){
     var s = scores[n];
@@ -1535,7 +1535,7 @@ function renderDimTable(rootId, scores, dims, codes) {
       var _bd = window.breakdowns[code];
       _tip = ' title="baseline=' + (_bd.baseline!=null?_bd.baseline:'—') +
              ' · exam=' + (_bd.exam!=null?_bd.exam:'—') +
-             ' · practice=' + (d.practiceCount!=null?d.practiceCount:'—') +
+             ' · practice=' + (d && d.practiceCount!=null?d.practiceCount:'—') +
              ' (Person 加权)"';
     }
     var _cq = new URLSearchParams();
