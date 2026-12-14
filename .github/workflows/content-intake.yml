@@ -76,13 +76,19 @@ jobs:
       - name: Checkout PR head
         uses: actions/checkout@v4
         with:
+          # workflow_dispatch 时取 PR head，避免在 main 上校验错误代码
           ref: ${{ needs.meta.outputs.checkout_ref || github.sha }}
+          # 反例测试里要回放 a5451a8 的真实漂移，需要完整历史
+          fetch-depth: 0
           persist-credentials: false
 
       - name: 数据契约校验
         run: |
           python3 scripts/check_data_contract.py
           python3 scripts/test_domain_field_contract.py
+
+      - name: 漂移反例自测（有漂移必失败 / 干净必通过）
+        run: python3 scripts/test_data_contract_drift.py
 
       - name: 采集字典 v1 与入库质量闸回归
         run: |

@@ -125,18 +125,49 @@ if remaining > 0:
             cwd=BASE, env=env, capture_output=True, text=True, timeout=30,
         )
 
-    def test_dispatches_pr_number_and_branch_to_existing_intake_workflow(self):
+    def test_dispatches_intake_and_ci_to_pr_branch(self):
         self.assertTrue(os.path.isfile(self.script), '缺少统一闸门 dispatch 脚本')
         env, log_path = self.make_fake_gh()
         proc = self.run_dispatch('342', 'automation/memory-solidify-1', env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         with open(log_path, encoding='utf-8') as f:
             calls = [json.loads(line) for line in f]
-        self.assertEqual(calls, [[
-            'workflow', 'run', 'content-intake.yml',
-            '--ref', 'automation/memory-solidify-1',
-            '-f', 'pr_number=342',
-        ]])
+        self.assertEqual(calls, [
+            [
+                'workflow', 'run', 'content-intake.yml',
+                '--ref', 'automation/memory-solidify-1',
+                '-f', 'pr_number=342',
+            ],
+            [
+                'workflow', 'run', 'ci.yml',
+                '--ref', 'automation/memory-solidify-1',
+            ],
+        ])
+
+    def test_ci_dispatch_failure_fails_overall_without_fake_green(self):
+        self.assertTrue(os.path.isfile(self.script), '缺少统一闸门 dispatch 脚本')
+        env, log_path = self.make_fake_gh()
+        bin_dir = os.path.dirname(log_path)
+        gh_path = os.path.join(bin_dir, 'gh')
+        with open(gh_path, 'w', encoding='utf-8') as f:
+            f.write('''#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["GH_ARGS_LOG"], "a", encoding="utf-8") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\\n")
+if "ci.yml" in sys.argv:
+    print("simulated ci dispatch failure", file=sys.stderr)
+    sys.exit(1)
+''')
+        os.chmod(gh_path, 0o755)
+        proc = self.run_dispatch('342', 'automation/memory-solidify-1', env=env)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn('ci.yml', proc.stdout + proc.stderr)
+        with open(log_path, encoding='utf-8') as f:
+            calls = [json.loads(line) for line in f]
+        self.assertGreaterEqual(len(calls), 4, 'CI 也必须重试，且不能只尝试一次就静默成功')
+        self.assertEqual(calls[0][:2], ['workflow', 'run'])
+        self.assertEqual(calls[0][2], 'content-intake.yml')
+        self.assertTrue(all(call[2] == 'ci.yml' for call in calls[1:]))
 
     def test_transient_dispatch_failure_is_retried(self):
         self.assertTrue(os.path.isfile(self.script), '缺少统一闸门 dispatch 脚本')
@@ -144,7 +175,10 @@ if remaining > 0:
         proc = self.run_dispatch('342', 'automation/memory-solidify-1', env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         with open(log_path, encoding='utf-8') as f:
-            self.assertEqual(len(f.readlines()), 3)
+            calls = [json.loads(line) for line in f]
+        self.assertEqual(len(calls), 4)
+        self.assertTrue(all(call[2] == 'content-intake.yml' for call in calls[:3]))
+        self.assertEqual(calls[3][2], 'ci.yml')
 
     def test_invalid_pr_number_fails_before_calling_gh(self):
         self.assertTrue(os.path.isfile(self.script), '缺少统一闸门 dispatch 脚本')
