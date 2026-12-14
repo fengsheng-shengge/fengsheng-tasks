@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>风声「学习成长」页面质量检查报告 · 2026-12-14</title>
+<style>
+  :root{
+    --ink:#1f2420; --muted:#5f6a62; --line:#e3e0d6; --paper:#fbfaf6;
+    --green:#2f5a3b; --red:#b23a2e; --orange:#b7791f; --blue:#2f5f8a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 24px 80px}
+  header.hero{background:linear-gradient(135deg,#1e3b2a,#2f5a3b);color:#f7f4ea;border-radius:14px;padding:34px 36px;margin-bottom:26px}
+  header.hero h1{margin:0 0 8px;font-size:26px;letter-spacing:.5px}
+  header.hero .sub{opacity:.9;font-size:14px}
+  header.hero .meta{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px 22px;font-size:12.5px;opacity:.88}
+  .badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:12px;font-weight:700;white-space:nowrap}
+  .p0{background:#fde8e5;color:#a3281d;border:1px solid #f3c1ba}
+  .p1{background:#fdf2df;color:#8a5a10;border:1px solid #efd4a4}
+  .p2{background:#e9f0f7;color:#2c567c;border:1px solid #c8d9e8}
+  .ok{background:#e6f0e8;color:#2f5a3b;border:1px solid #c4d8c8}
+  .fact{background:#e8f1fb;color:#24507a;border:1px solid #c7dbef}
+  .infer{background:#f3edf9;color:#5b3f7a;border:1px solid #ddd1ee}
+  .verdict{background:#fff;border:1px solid var(--line);border-left:6px solid var(--red);border-radius:10px;padding:20px 24px;margin:0 0 26px}
+  .verdict h2{margin:0 0 10px;font-size:19px;color:var(--red)}
+  .verdict p{margin:8px 0}
+  h2.sec{font-size:21px;margin:38px 0 14px;padding-bottom:8px;border-bottom:2px solid var(--line)}
+  h3{font-size:16px;margin:22px 0 8px}
+  h4{font-size:14px;margin:16px 0 6px}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0 8px 22px;padding:0}
+  li{margin:4px 0}
+  code{background:#f0ede4;border:1px solid #e4dfd2;border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all}
+  table{width:100%;border-collapse:collapse;margin:12px 0 18px;background:#fff;font-size:13px}
+  th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;text-align:left}
+  th{background:#f2efe6;font-weight:700}
+  tr:nth-child(even) td{background:#fcfbf8}
+  .nowrap{white-space:nowrap}
+  .small{font-size:12.5px;color:var(--muted)}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+  .card h3{margin-top:0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:860px){.grid2{grid-template-columns:1fr}}
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}
+  @media (max-width:860px){.kpi{grid-template-columns:repeat(2,1fr)}}
+  .kpi div{background:#fff;border:1px solid var(--line);border-radius:9px;padding:12px 14px}
+  .kpi b{display:block;font-size:22px;line-height:1.2}
+  .kpi span{font-size:12px;color:var(--muted)}
+  .quote{background:#f6f3ea;border-left:4px solid #c9b98a;padding:10px 14px;margin:10px 0;font-size:13px;color:#4b463a}
+  .toc{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 20px;margin-bottom:8px}
+  .toc a{color:var(--green);text-decoration:none}
+  .toc ol{margin:6px 0 0 20px}
+  .tag{font-size:11.5px;padding:1px 7px;border-radius:4px;font-weight:700;margin-right:6px}
+  .t-fact{background:#e8f1fb;color:#24507a}
+  .t-infer{background:#f3edf9;color:#5b3f7a}
+  .t-live{background:#e6f0e8;color:#2f5a3b}
+  footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>风声「学习成长」页面质量检查报告</h1>
+  <div class="sub">生产主站 fengsheng.tech · 仓库 fengsheng-tasks · 重点验证 13 个服务者角色的「测—学—练—考—评」路径</div>
+  <div class="meta">
+    <span>检查日期：2026-12-14</span>
+    <span>检查角色：测试工程师</span>
+    <span>方式：3 轮独立取证 + 交叉校验</span>
+    <span>范围：/academy/ 及其子页、care-test、entry 深链</span>
+    <span>改动：无（只读检查，未修改代码/数据）</span>
+  </div>
+</header>
+
+<div class="verdict">
+  <h2>总体结论：当前不建议对外宣称「测学练考评已闭环」</h2>
+  <p><b>结论分级：不通过（存在 5 个 P0 阻断）。</b>页面框架、路由与多数交互可以打开，数据契约与 Worker 冒烟均通过；但“考”的答案键大面积错位、“评”的等级天花板被锁死、“测→学/练”的跨域跳转断链，使得主链路在关键节点不可信或不可达。</p>
+  <p><b>最严重的三件事：</b></p>
+  <ol>
+    <li><b>交易服务题库答案键错位</b>：120 道手写题中 84 道（70%）的“正确答案”被移动到非正确选项；生产实测把“通勤便利 + 小区品质”判错、把“学区”判对。按真实正确答案作答，约 <b>82%</b> 的场次无法达到宣称的 80 分线。</li>
+    <li><b>能力画像等级封顶在 L2</b>：即使 7 维全 90、12 门课全完成、30 个场景全练、90 学时，生产实测仍是“L2 合格经纪人”；高级/金牌导师永远无法达成。</li>
+    <li><b>跨领域断链</b>：DECOR（家装）测评报告的最弱项“去练场景”全部跳到 <code>/home-design/</code>，不是学习成长的家装练习；DECOR 练习结束“去考核”跳到交易服务题库；画像“补→”跳到交易服务课程。</li>
+  </ol>
+</div>
+
+<div class="kpi">
+  <div><b>13</b><span>服务者角色（5 个领域）</span></div>
+  <div><b>0 / 13</b><span>端到端真正闭环的角色</span></div>
+  <div><b>84 / 120</b><span>交易题库答案键疑似错位</span></div>
+  <div><b>5 个 P0</b><span>阻断级缺陷</span></div>
+</div>
+
+<div class="toc">
+  <b>目录</b>
+  <ol>
+    <li><a href="#method">检查范围、环境与三轮取证方法</a></li>
+    <li><a href="#summary">结论摘要与阻断项</a></li>
+    <li><a href="#path">1. 路径通畅性</a></li>
+    <li><a href="#role">2. 角色适配性 + 13 角色闭环矩阵</a></li>
+    <li><a href="#loop">3. 闭环完整性（断点清单）</a></li>
+    <li><a href="#learn">4. 「学」的核心课程推荐</a></li>
+    <li><a href="#practice">5. 「练」的实际业务场景训练</a></li>
+    <li><a href="#data">6. 数据口径对照</a></li>
+    <li><a href="#defects">缺陷登记表（P0/P1/P2）</a></li>
+    <li><a href="#positive">已验证的正向项</a></li>
+    <li><a href="#gates">回归闸门盲区与建议</a></li>
+    <li><a href="#limit">检查限制与证据说明</a></li>
+  </ol>
+</div>
+
+<h2 class="sec" id="method">检查范围、环境与三轮取证方法</h2>
+
+<h3>检查范围</h3>
+<ul>
+  <li>学习成长主页：<code>/academy/</code>（5 个领域切换、13 个岗位入口、六环路径、数字口径）</li>
+  <li>「测」：<code>/care-test/</code>（TRANSACTION / DECOR / SPECIAL / ASSET / AFTER）</li>
+  <li>「学」：<code>/academy/core-courses/</code>、<code>/academy/core-courses/learn/</code>、<code>/academy/ext-courses/</code></li>
+  <li>「练」：<code>/academy/practice/</code>（18 个交易场景 / 16 个家装场景 / 通用回退）</li>
+  <li>「考」：<code>/academy/exam/</code>（维度卷 + 岗位综合卷 + 12 维全考核按钮）</li>
+  <li>「评」：<code>/academy/profile/</code>（雷达、五源、等级、弱项补强）</li>
+  <li>「配」：<code>/academy/match/</code>（空态与角色文案抽查）</li>
+  <li>深链与路由：<code>/entry/&lt;id&gt;</code>、<code>?domain=</code>、<code>?position=</code>、<code>?dim=</code></li>
+</ul>
+
+<h3>三轮独立取证 + 交叉校验</h3>
+<table>
+  <tr><th style="width:110px">轮次</th><th>做了什么</th><th>产出/作用</th></tr>
+  <tr>
+    <td><b>第 1 轮</b><br>静态</td>
+    <td>逐页阅读 <code>academy/*</code>、<code>care-test</code>、<code>js/person.js</code>、<code>role-paths.mjs</code>、<code>_worker.js</code> 路由；核对 <code>data/v3/dimensions_multi.json</code>、<code>quiz.json</code>、<code>quiz_decor.json</code>、<code>truth.json</code>、<code>practice_scenes.json</code>、<code>entries.json</code>；审阅 <code>scripts/fix_exam_final.py</code> 等生产脚本。</td>
+    <td>建立代码/数据事实基线，形成待验证假设（答案键、跨域、等级、口径）。</td>
+  </tr>
+  <tr>
+    <td><b>第 2 轮</b><br>生产渲染</td>
+    <td>用真实 Chromium 无头模式打开生产页面（<code>--dump-dom</code>），覆盖 5 个领域的主页/练习/考试/课程/画像；抓取渲染后的数值、卡片、链接；对 91 条站内链接做 HTTP 状态巡检。</td>
+    <td>确认“用户实际看到什么”，排除“只有仓库代码有问题”的误判；发现 404、数字打架、卡片错位。</td>
+  </tr>
+  <tr>
+    <td><b>第 3 轮</b><br>交互/注入</td>
+    <td>用 Chrome DevTools Protocol 在生产页执行真实交互：开始考试、选项作答、提交；完成练习场景；注入 localStorage 模拟不同测评弱项、完整学员、跨域成绩；390px 移动端视口检查。</td>
+    <td>证明答案判错、等级封顶、推荐不随测评变化、跨域成绩串用、移动端溢出等动态问题。</td>
+  </tr>
+</table>
+
+<div class="card">
+  <h3>交叉校验点（互相印证，不单凭代码或截图）</h3>
+  <ul>
+    <li><b>生产 vs 仓库：</b>生产考试页与仓库同题同答案键（DIM-3“非学区房”题生产环境标注答案仍为“学区”），确认缺陷已上线，不是本地草稿。</li>
+    <li><b>对照组：</b>家装题库 <code>EXAM_DB_DECOR</code> 未被“答案均衡化”脚本处理，120 题中 116 题答案为选项 1，抽检语义正确；交易题库被处理成 36/36/24/24 的均匀分布，抽检语义错误——形成强对照。</li>
+    <li><b>数据源 vs 页面：</b><code>dimensions_multi.json</code> 的 13 岗位/权重与练习推荐、考试岗位卷交叉核对；<code>quiz_decor.json</code> 只有 7 个硬技能维度，与家装测评报告只出 7 维互相印证。</li>
+    <li><b>API vs 路由：</b><code>/api/entry?id=CAR-COMP-008</code> 返回 200，但 <code>/entry/CAR-COMP-008</code> 返回 404，证明是 Worker 路由白名单问题，不是数据缺失。</li>
+    <li><b>现有闸门：</b><code>scripts/check_data_contract.py</code> 通过（6413 词条/37 域/分片并集一致），<code>scripts/smoke_test_worker.mjs</code> 5 项接口通过，<code>scripts/audit_quiz.py</code> 0 error——说明现有闸门没有覆盖本次发现的页面答案键/内容适配问题。</li>
+  </ul>
+</div>
+
+<h2 class="sec" id="summary">结论摘要与阻断项</h2>
+<table>
+  <tr><th style="width:64px">编号</th><th style="width:80px">级别</th><th>结论</th><th style="width:200px">直接影响</th></tr>
+  <tr><td>P0-1</td><td><span class="badge p0">P0</span></td><td>交易服务考试题库答案键大面积错位（84/120），生产实际判错。</td><td>考、评失效；80 分线基本不可达；反向教学。</td></tr>
+  <tr><td>P0-2</td><td><span class="badge p0">P0</span></td><td>画像等级封顶 L2，高级/导师不可达（代码取错字段 + 场景门槛 20 &gt; 实际 18/16）。</td><td>晋升闭环断裂；练再多也不升级。</td></tr>
+  <tr><td>P0-3</td><td><span class="badge p0">P0</span></td><td>家装/特殊居住测评报告的“去练场景”跳出学习成长，且报告不出现“去学/看画像”入口。</td><td>测→学/练在第一步断链。</td></tr>
+  <tr><td>P0-4</td><td><span class="badge p0">P0</span></td><td>练习/画像/考试结果页多处深链不带 domain/position，家装用户被带回交易服务。</td><td>跨领域串场，成绩与推荐错位。</td></tr>
+  <tr><td>P0-5</td><td><span class="badge p0">P0</span></td><td>课程详情内所有 <code>/entry/&lt;id&gt;</code> 词条链接 404（抽检 8 个全部 404）。</td><td>学→词条/案例死链；“与知识底座联动”不成立。</td></tr>
+</table>
+<p class="small">P1/P2 详见 <a href="#defects">缺陷登记表</a>。所有 P0 均在生产环境复现，且给出可点开的复现路径。</p>
+
+<h2 class="sec" id="path">1. 路径通畅性</h2>
+
+<h3>1.1 可以正常打开的部分（已验证）</h3>
+<ul>
+  <li>5 个领域主页、13 个岗位入口均可打开；岗位入口的“学/练/考/评”四个按钮均带 <code>?domain=&amp;position=</code>，链接可达。</li>
+  <li>考试维度深链 <code>?dim=DIM-3</code> 生效：生产打开家装 DIM-3 自动进入 5 题考试，弹层显示“1 / 5”。</li>
+  <li>练习场景可进入、可逐步选择、有即时“好做法/可以改进”反馈、可到“场景结局”。</li>
+  <li>画像页空态完整，有“未登记 / 先去测评”的引导；人岗匹配页空态完整，文案按领域切换。</li>
+  <li>5 个核心页无 JS 运行时异常；91 条站内链接巡检只有 <code>/entry/&lt;id&gt;</code> 类 404（另有 2 条 301/302 正常跳转）。</li>
+</ul>
+
+<h3>1.2 断链、死链、空态与无响应</h3>
+
+<div class="card">
+  <h3>P0-5 课程词条深链全部 404</h3>
+  <p><span class="tag t-fact">已验证</span>课程详情把章节的 <code>entryId</code> 拼成 <code>/entry/&lt;id&gt;</code>（<code>academy/core-courses/learn/index.html:426</code>）。生产实测：</p>
+  <div class="quote">CAR-COMP-008 / CAR-COMP-012 / CAR-COMP-014 / CAR-COMP-018 / CAR-COMP-029 / CAR-CMP-CASE-001 / OWN-COMP-003 / LAW-001 → <b>全部 HTTP 404</b>；而 <code>/entry/?id=CAR-COMP-018</code> 与 <code>/entry/CAR-COMP-018/</code> 返回 200。</div>
+  <p><b>定位：</b><code>_worker.js:5265-5305</code> 的 <code>KNOWN_ROUTES</code> 只登记了 <code>/entry/</code>（带斜杠），不匹配 <code>/entry/&lt;id&gt;</code>；<code>/api/entry?id=...</code> 本身正常（200）。</p>
+  <p><b>影响：</b>课程页“案例/词条”学习入口全部不可用；用户看到的“案例 16”与实际可点内容不一致。影响所有领域、所有课程。</p>
+</div>
+
+<div class="card">
+  <h3>P2 「12 维度全考核」按钮是占位</h3>
+  <p><span class="tag t-live">生产交互</span><code>academy/exam/index.html:1506-1507</code>：<code>startFullExam()</code> 仅 <code>alert('全维度考核建设中 · 先点下方任一维度开始吧！')</code>。按钮位于考试页主操作区（第 297 行），视觉上是可用主按钮，实际无功能。</p>
+</div>
+
+<div class="card">
+  <h3>P1 「外部推荐课 23 门」是空态</h3>
+  <p><span class="tag t-live">生产渲染</span>学习成长主页计划卡写“<b>23 门</b> 外部推荐课”（<code>academy/index.html:726</code>）；生产打开 <code>/academy/ext-courses/</code> 实际是“🚧 正在精选 · 敬请期待”，页面 0 张课程卡，正文写“每个维度 3-5 门”但无任何课程。</p>
+  <p><b>影响：</b>宣传数量与实际可用内容矛盾；用户按 23 门预期进入会看到空态。</p>
+</div>
+
+<div class="card">
+  <h3>P0-4 多个环节的深链丢失领域/岗位上下文</h3>
+  <p><span class="tag t-live">生产 DOM 实测</span>以下入口在生产页生成后均不带 <code>domain/position</code>，或直接指向默认交易服务：</p>
+  <table>
+    <tr><th>入口</th><th>生产实际 href</th><th>从家装进入后的结果</th></tr>
+    <tr><td>练习结局「去考核」</td><td><code>/academy/exam/</code></td><td>进入交易服务题库（而非家装 120 题）</td></tr>
+    <tr><td>练习结局「看画像」</td><td><code>/academy/profile/</code></td><td>进入交易服务画像</td></tr>
+    <tr><td>画像维度「补→」</td><td><code>/academy/core-courses/learn/?dim=DIM-3</code></td><td>打开交易服务“专业方案”（学区房），不是家装“全案设计”</td></tr>
+    <tr><td>单维考试结果「能力画像」</td><td><code>/academy/profile/</code></td><td>进入交易服务画像</td></tr>
+    <tr><td>课程章节「🎭 去练习 →」</td><td><code>/academy/practice/</code></td><td>进入交易服务练习列表</td></tr>
+  </table>
+  <p><b>定位：</b><code>academy/practice/index.html:1340,1343</code>；<code>academy/profile/index.html:1489</code>；<code>academy/exam/index.html:1688-1694</code>；<code>academy/core-courses/learn/index.html</code> 章节练习链接。</p>
+  <p><b>影响：</b>同一个用户在同一条闭环里被切换领域，成绩、题库、课程全部错位；对家装/特殊居住用户尤其严重。</p>
+</div>
+
+<h2 class="sec" id="role">2. 角色适配性 + 13 角色闭环矩阵</h2>
+
+<h3>2.1 内容供给事实</h3>
+<table>
+  <tr><th>领域</th><th>岗位数</th><th>专属「学」</th><th>专属「练」</th><th>专属「考」</th><th>「测」题库</th></tr>
+  <tr><td>交易服务 TRANSACTION</td><td>3（买卖经纪人/新房顾问/租赁管家）</td><td>12 门课程均为二手房买卖经纪内容</td><td>18 个（8 硬 + 10 软）</td><td>240 题池（12 维 × 20）</td><td>180 题（12 维 × 15）</td></tr>
+  <tr><td>资产运营 ASSET</td><td>2（资管经理/租赁管家）</td><td>无，回退交易课程</td><td>无，回退 18 个交易场景</td><td>无，回退交易 240 题池</td><td>无，回退交易 180 题</td></tr>
+  <tr><td>家装服务 DECOR</td><td>3（室内设计师/项目经理/安装师傅）</td><td>仅改标题/描述，正文仍是交易课程</td><td>16 个（6 硬 + 10 软）</td><td>120 题（12 维 × 10）</td><td>35 题（7 硬 × 5，无软技能）</td></tr>
+  <tr><td>后市场 AFTER</td><td>2（维修师傅/家政保洁）</td><td>无，回退交易课程</td><td>无，回退 18 个交易场景</td><td>无，回退交易 240 题池</td><td>无，回退交易 180 题</td></tr>
+  <tr><td>特殊居住 SPECIAL</td><td>3（适老/旅居/商业地产）</td><td>无，仅描述文字提“适老化/旅居”</td><td>无，回退 18 个交易场景</td><td>无，回退交易 240 题池</td><td>无，回退交易 180 题</td></tr>
+</table>
+
+<h3>2.2 逐角色闭环矩阵</h3>
+<p class="small">图例：✅ 可用且基本贴合；⚠️ 可用但存在不贴合/缺陷；❌ 断链或不可用。判断依据见后文各节与缺陷表。</p>
+<table>
+  <tr><th style="width:120px">角色</th><th>测</th><th>学</th><th>练</th><th>考</th><th>评</th><th>闭环结论</th></tr>
+  <tr>
+    <td><b>买卖经纪人</b><br><span class="small">BROKER</span></td>
+    <td>⚠️ 180 题但宣称 60/35；岗位权重可用</td>
+    <td>⚠️ 内容贴合，但推荐不随测评变化；词条链接 404</td>
+    <td>✅ 18 个真实交易场景；⚠️ 无结算评分/复盘</td>
+    <td>❌ 84/120 答案键错位，80 分线基本不可达</td>
+    <td>⚠️ 10 分也进画像；L3/L4 不可达</td>
+    <td>❌ 断在考/评</td>
+  </tr>
+  <tr>
+    <td><b>新房顾问</b><br><span class="small">NEW_HOME</span></td>
+    <td>⚠️ 同一套二手房题，仅权重不同</td>
+    <td>❌ 无新房分销/渠道/开盘去化内容</td>
+    <td>⚠️ 二手房带看/税费场景</td>
+    <td>❌ 内容不贴合 + 答案键错位</td>
+    <td>⚠️ 按新房权重算交易能力</td>
+    <td>❌ 全链路不贴合</td>
+  </tr>
+  <tr>
+    <td><b>租赁管家</b><br><span class="small">LEASE / LANDLORD</span></td>
+    <td>⚠️ 同一套买卖题</td>
+    <td>❌ 无租赁签约/租后/租金内容</td>
+    <td>⚠️ 买卖场景</td>
+    <td>❌ 买卖题 + 答案键错位</td>
+    <td>⚠️ 按租赁权重算买卖能力</td>
+    <td>❌ 全链路不贴合</td>
+  </tr>
+  <tr>
+    <td><b>资管经理</b><br><span class="small">ASSET / PM</span></td>
+    <td>❌ <code>?domain=ASSET</code> 静默回退交易 180 题，无提示</td>
+    <td>⚠️ 明确提示“暂用通用交易课程”，但非岗位内容</td>
+    <td>⚠️ 明确提示“通用交易场景”，非岗位</td>
+    <td>❌ 通用交易题 + 答案键错位</td>
+    <td>⚠️ 资产权重套交易维度</td>
+    <td>❌ 闭环存在但内容不成立</td>
+  </tr>
+  <tr>
+    <td><b>室内设计师</b><br><span class="small">DECOR / DESIGNER</span></td>
+    <td>⚠️ 35 题家装专属，但无软技能；报告跳出学习成长</td>
+    <td>❌ 卡片标题/描述错位；详情仍是“学区房 vs 非学区”</td>
+    <td>⚠️ 16 个家装场景较真实；⚠️ 误报“全部维度缺口”；无结算评分</td>
+    <td>✅ 120 题家装内容、答案键基本正确；⚠️ 65 分即称“合格”</td>
+    <td>⚠️ 静态文案仍写“人社部房地产经纪人”；L3 不可达</td>
+    <td>❌ 断在测→练、学内容、练→考上下文</td>
+  </tr>
+  <tr>
+    <td><b>项目经理 / 安装师傅</b><br><span class="small">PM_DECOR / CRAFTSMAN</span></td>
+    <td>⚠️ 同一套设计师向 35 题</td>
+    <td>❌ 同上</td>
+    <td>⚠️ 设计师向家装场景，施工/安装角色贴合度不足</td>
+    <td>⚠️ 设计师向家装题，答案键基本正确</td>
+    <td>⚠️ 同上</td>
+    <td>❌ 领域贴合、岗位不贴合</td>
+  </tr>
+  <tr>
+    <td><b>维修师傅 / 家政保洁</b><br><span class="small">AFTER / REPAIR / CLEANER</span></td>
+    <td>❌ 静默回退交易 180 题，无提示</td>
+    <td>❌ 无工单/服务标准内容</td>
+    <td>⚠️ 通用交易场景，明确提示非岗位</td>
+    <td>❌ 通用交易题 + 答案键错位</td>
+    <td>⚠️ 后市场权重套交易维度</td>
+    <td>❌ 全链路不贴合</td>
+  </tr>
+  <tr>
+    <td><b>适老顾问 / 旅居顾问</b><br><span class="small">SPECIAL / ELDER / TRAVEL</span></td>
+    <td>❌ 静默使用交易 180 题（代码注释“待 quiz_special.json”）</td>
+    <td>❌ 仅课程描述文字提“适老化/旅居”，正文未接入</td>
+    <td>⚠️ 通用交易场景，明确提示非岗位</td>
+    <td>❌ 通用交易题 + 答案键错位</td>
+    <td>⚠️ 级别名已本地化，但维度/内容仍是交易</td>
+    <td>❌ 全链路不贴合</td>
+  </tr>
+  <tr>
+    <td><b>商业地产顾问</b><br><span class="small">SPECIAL / COMMERCIAL</span></td>
+    <td>❌ 交易 180 题</td>
+    <td>❌ 无商业地产内容</td>
+    <td>❌ 同一张卡同时写“DIM-4 带看谈判”和“合规核查 25%”</td>
+    <td>❌ “合规核查”维度抽到带看谈判题；答案键错位</td>
+    <td>⚠️ 维度名部分本地化，内容不匹配</td>
+    <td>❌ 名称/内容互相矛盾</td>
+  </tr>
+</table>
+<p><b>角色适配性结论：</b><span class="tag t-infer">语义核验</span>13 个角色中，只有“买卖经纪人”能做到课程/场景/题目与其日常业务基本一致；家装 3 个角色属于“领域共享、岗位不完全贴合”；其余 9 个角色（新房、租赁×2、资管、维修、保洁、适老、旅居、商业地产）在「学/练/考」上使用的是交易服务内容或通用回退。<b>没有任何角色具备“专属课程 + 专属场景 + 专属题库 + 专属画像”的完整角色化供给。</b></p>
+
+<h2 class="sec" id="loop">3. 闭环完整性（断点清单）</h2>
+
+<h3>3.1 主链路时序与实际断点</h3>
+<table>
+  <tr><th style="width:130px">环节</th><th>设计意图</th><th>生产实际</th><th style="width:80px">结论</th></tr>
+  <tr><td>测 → 学</td><td>测评出最弱 2 维 → 推 1 门核心课 + 3 个场景</td><td>交易服务报告只有“去练/搜问题”4 张卡，<b>没有“去学/看画像”卡</b>（该分支要求 cards &lt; 4，实际恒为 4）；家装/特殊居住的“去练”跳到 <code>/home-design/</code>、<code>/workspace/?m=SPECIAL</code>。</td><td>❌</td></tr>
+  <tr><td>学 → 练</td><td>学完章节去练对应维度</td><td>课程主 CTA 保留 domain/position；但每个章节的“去练习 →”只指向 <code>/academy/practice/</code>，不带领域/岗位/维度。</td><td>⚠️</td></tr>
+  <tr><td>学 → 词条</td><td>案例与知识底座词条联动</td><td><code>/entry/&lt;id&gt;</code> 全部 404；<code>/entry/?id=</code> 正常。</td><td>❌</td></tr>
+  <tr><td>练 → 考</td><td>练完去考对应维度，考过 80 进画像</td><td>结局只有“去考核/看画像”，且 href 不带 domain/position；家装用户落入交易题库；结局无得分/复盘，只有结局文案与静态“已解锁徽章”。</td><td>❌</td></tr>
+  <tr><td>考 → 评</td><td>80 分才盖章，未过回炉</td><td>任何分数都写入 <code>fs_exam_results</code>；10 分实测也显示“分数已保存 · 同步到能力画像”，画像显示该维度 10 分。结果页 65 分即文案“整体合格”。</td><td>❌</td></tr>
+  <tr><td>评 → 学/练</td><td>按最弱维度推课程与场景</td><td>画像只有每维“补→”去课程（丢领域），没有按弱项推场景/考试；<code>weakDims</code> 计算后未被使用。</td><td>⚠️</td></tr>
+  <tr><td>评 → 晋升</td><td>L1 协理 → L2 经纪人 → L3 高级 → L4 导师</td><td>L3 要求“场景 ≥ 20”，但全站最多 18 个（家装 16）；且 <code>computeLevel</code> 读 <code>d.practice</code>（不存在），场景数恒为 0。实测满配学员仍是 L2。</td><td>❌</td></tr>
+</table>
+
+<div class="card">
+  <h3>P0-2 等级天花板：L3/L4 永远不可达</h3>
+  <p><span class="tag t-live">生产实测</span>注入完整学员数据：7 维全部 90、12 维考试全部 90、12 门课程全部完成、30 个练习场景、3 条历史记录、90 学时。画像头部仍为：</p>
+  <div class="quote">L2 合格经纪人 · 对齐人社部 · 经纪人 级别 · 加权综合分 80 · 学时 90h / 90h</div>
+  <p><b>代码定位：</b><code>academy/profile/index.html:1110</code> 使用 <code>(d.practice || []).length</code>，但 <code>loadAllData()</code> 返回的是 <code>practiceCount</code>（第 901 行），没有 <code>practice</code> 字段，因此等级判定里的场景数恒为 0；<code>1130-1132</code> 的 senior 条件永远不成立。</p>
+  <p><b>叠加问题：</b><code>academy/profile/index.html:973</code> 把 <code>practiceTotal</code> 硬编码为 18，但家装实际只有 16 个场景；高级条件又要求 20 个场景——即使修好字段，交易 18 / 家装 16 也达不到 20。</p>
+  <p><b>影响：</b>“练 → 评 → 晋升”整条成长闭环失效；用户练满也不会升级，且页面没有任何“还差什么”的可达提示（永远停在 L2）。</p>
+</div>
+
+<div class="card">
+  <h3>P0-3 家装/特殊居住的「测」报告没有进入学习成长闭环</h3>
+  <p><span class="tag t-live">生产交互</span>完成家装 35 题测评后，报告给出最弱两维“全案设计 36 / 住户画像 36”，四张下一步卡片全部指向 <code>/home-design/</code>：</p>
+  <div class="quote">全案设计 · 去练场景 → /home-design/<br>全案设计 · 搜问题找答案 → /home-design/<br>住户画像 · 去练场景 → /home-design/<br>住户画像 · 搜问题找答案 → /home-design/</div>
+  <p>特殊居住同理，全部指向 <code>/workspace/?m=SPECIAL</code>。由于报告恒有 4 张卡，代码中“补 📚 去学核心课 / 📊 查看能力画像”的分支（<code>care-test/index.html:1944-1960</code>）永远不会执行。</p>
+  <p><b>影响：</b>家装/特殊居住用户测完后被送出学习成长，无法从报告进入 <code>/academy/practice/?domain=DECOR&amp;position=DESIGNER</code> 或画像；测→学/练/评的第一步即断。</p>
+</div>
+
+<h2 class="sec" id="learn">4. 「学」的核心课程推荐</h2>
+
+<h3>4.1 推荐依据与个性化</h3>
+<div class="card">
+  <h3>P1 推荐排序只看岗位权重，不随测评结果变化</h3>
+  <p><span class="tag t-live">生产注入验证</span>同一岗位（买卖经纪人）分别注入“最弱 DIM-6（售后复购）30 分”和“最弱 DIM-4（带看谈判）30 分”，课程卡顺序完全一致：</p>
+  <div class="quote">DIM-3 专业方案 → DIM-4 带看谈判 → DIM-1 获客触达 → DIM-2 需求洞察 → DIM-5 交易履约 → DIM-6 售后复购 → DIM-7 数字化协同 → SOFT-1…SOFT-5</div>
+  <p>变化的只有顶部提示文字（“推荐你先学 DIM-6”），但 DIM-6 卡片仍排在第 6 位。代码里本有“把弱项卡插到前面”的意图，但 <code>academy/core-courses/index.html:636</code> 的 <code>insertBefore(card, card)</code> 引用节点写错，实际没有移动；且排序函数只按岗位权重，不按画像分。</p>
+  <p><b>影响：</b>“测出短板补哪门”不成立；同一岗位的所有用户看到同一顺序，属于角色内的“千人一面”。</p>
+</div>
+
+<h3>4.2 家装课程卡片“标题/描述”错位（P1）</h3>
+<p><span class="tag t-live">生产 DOM</span>家装核心课 7 张硬技能卡的标题来自 <code>domain-config.js</code>，描述来自另一套按 <code>dimensions_multi.json</code> 顺序手写的数组，两套顺序不一致，导致 7 张卡中 6 张标题与描述对不上：</p>
+<table>
+  <tr><th>卡片</th><th>页面标题</th><th>页面描述（实际内容）</th><th>结论</th></tr>
+  <tr><td>DIM-1</td><td>户型诊断</td><td>家装企业品牌获客方法论——抖音/小红书/样板间引流</td><td>❌ 标题≠描述</td></tr>
+  <tr><td>DIM-2</td><td>方案呈现</td><td>家装客户画像——房型/预算/风格/家庭成员</td><td>❌</td></tr>
+  <tr><td>DIM-3</td><td>透明报价</td><td>全案设计方法论——平面/效果/材料/预算</td><td>❌</td></tr>
+  <tr><td>DIM-4</td><td>合同解读</td><td>方案呈现技能——3D 效果图讲解/材料样板</td><td>❌</td></tr>
+  <tr><td>DIM-5</td><td>施工管理</td><td>施工交底流程——图纸会审/工种衔接</td><td>❌</td></tr>
+  <tr><td>DIM-6</td><td>验收标准</td><td>交付兑现流程——竣工验收/售后质保</td><td>⚠️ 近似但名称不同</td></tr>
+  <tr><td>DIM-7</td><td>数字化工具</td><td>家装数字化工具——设计软件/项目管理/CRM</td><td>✅</td></tr>
+</table>
+<p><b>定位：</b><code>academy/core-courses/index.html:718-731</code>；<code>decorNames</code> 取 <code>DOMAIN_CONFIG.getDims('DECOR')</code>（户型诊断/方案呈现/透明报价/合同解读/施工管理/验收标准/数字化工具），<code>decorDescs</code> 按 dimensions_multi 顺序（品牌获客/住户画像/全案设计/方案呈现/施工交底/交付兑现/数字化工具），索引错位。</p>
+<p><b>影响：</b>家装用户无法判断每门课到底学什么；“透明报价”点进去却是全案设计内容，直接损害推荐可信度。</p>
+
+<h3>4.3 课程正文不随角色变化（P1）</h3>
+<p><span class="tag t-live">生产渲染</span>家装设计师点击 DIM-3 课程，详情页 h1 是“<b>专业方案</b>”，正文是“<b>学区房 vs 非学区、一居 vs 两居——怎么给客户匹配最优方案</b>”，章节是“学区房选择五维模型 / 房源信息发布规范 / 服务承诺体系”。这是交易服务内容，不是家装全案设计。</p>
+<p><span class="tag t-fact">代码事实</span><code>academy/core-courses/learn/index.html</code> 的 12 门课全部是二手房买卖经纪内容；<code>role-courses.mjs</code> 是未被 <code>core-courses/index.html</code> 引入的遗留文件（页面实际走内联模块）。因此：</p>
+<ul>
+  <li>家装：只改了卡片标题/描述，正文、案例、词条仍是交易；</li>
+  <li>新房/租赁/资管/后市场/特殊居住：没有任何专属正文；</li>
+  <li>只有“买卖经纪人”与课程正文基本匹配。</li>
+</ul>
+
+<h3>4.4 课程卡片元数据与详情不一致（P1）</h3>
+<p><span class="tag t-fact">代码 + 生产</span>卡片写“8/7/9/8/10/6/7 章节”，详情实际只有 5/5/5/5/5/4/4 个章节；以家装 DIM-3 为例，卡片写“9 章节 16 案例”，详情页显示“📚 5 章节”。</p>
+<table>
+  <tr><th>课程</th><th>卡片章节</th><th>详情实际章节</th><th>差异</th></tr>
+  <tr><td>DIM-1 获客触达</td><td>8</td><td>5</td><td>+3</td></tr>
+  <tr><td>DIM-2 需求洞察</td><td>7</td><td>5</td><td>+2</td></tr>
+  <tr><td>DIM-3 专业方案</td><td>9</td><td>5</td><td>+4</td></tr>
+  <tr><td>DIM-4 带看谈判</td><td>8</td><td>5</td><td>+3</td></tr>
+  <tr><td>DIM-5 交易履约</td><td>10</td><td>5</td><td>+5</td></tr>
+  <tr><td>DIM-6 售后复购</td><td>6</td><td>4</td><td>+2</td></tr>
+  <tr><td>DIM-7 数字化协同</td><td>7</td><td>4</td><td>+3</td></tr>
+</table>
+
+<h3>4.5 「学」的结论</h3>
+<ul>
+  <li><b>推荐依据：</b>只有岗位权重，没有测评结果、没有学习历史、没有已掌握度；同一岗位不同弱项得到同一推荐。</li>
+  <li><b>与角色匹配：</b>交易服务基本匹配；家装标题“换皮”但正文不匹配；其余领域无专属内容。</li>
+  <li><b>是否解决真实业务问题：</b>对买卖经纪人部分成立；对家装/资管/维修/适老/商业地产不成立。</li>
+  <li><b>千人一面：</b>同岗位内完全相同；跨岗位（同领域）只改标题；外部课实际为 0。</li>
+</ul>
+
+<h2 class="sec" id="practice">5. 「练」的实际业务场景训练</h2>
+
+<h3>5.1 场景真实性（正向）</h3>
+<p><span class="tag t-live">生产交互</span>交易与家装场景是从真实客户对话切入的，例如：</p>
+<ul>
+  <li>交易 DIM-4“客户砍价砍到你没脾气”：380 万两居，客户说“320 万差不多”“隔壁才 330 万”，选项包含“认同差异 + 数据三档回法”。</li>
+  <li>家装 DIM-4“客户说报价比隔壁贵 2 万”：隔壁 18 万、你报 20 万，客户说“我再想想”。</li>
+  <li>家装 DIM-3“客户说效果图要砸承重墙”：北欧风开放式厨房要砸剪力墙。</li>
+</ul>
+<p>每个选择有即时“✅ 好做法 / ⚠️ 可以改进”反馈，能形成单步学习。这部分设计是有效的。</p>
+
+<h3>5.2 反馈、评分与结算（P1）</h3>
+<div class="card">
+  <h3>结局没有得分、没有话术复盘；练习质量不进画像</h3>
+  <p><span class="tag t-live">生产交互</span>完成场景后，结局区只有：</p>
+  <div class="quote">🏁 场景结局 · ✓ 已解锁徽章 · 你用认同差异数据三档回法稳住客户，最后接受 370 万。 · 💡 闭环提醒：练完不算——去岗位考核考对应维度，考过 80 分才进能力画像 · 📝 去考核 → · 🔄 重玩这个 · 🎭 选下一个 · 🏆 看画像</div>
+  <p>没有“得分 X/Y”“正确率”“逐选项复盘”。学习成长主页却宣称“每个场景的 A/B/C 选择评分 + 话术复盘”。</p>
+  <p><span class="tag t-fact">数据层</span><code>fs_practice_done</code> 实际只写 <code>{sceneId: timestamp}</code>（生产实测），没有维度、没有得分、没有选择记录；<code>js/person.js</code> 虽有 <code>submitPractice</code>，但画像可见分数只按“完成数量 / practiceTotal”折算，<b>不消费练习正确率</b>。画像页“设计依据”第 492 行也自述：“Layer 2 场景应对力只看完成率不看质量——用户乱选一通也算完成”。</p>
+  <p><b>影响：</b>练对练错对画像没有区别；练 1 个场景得 100 分与随便点完，画像表现一样（都只算 1/18 完成）；“练→评”的反馈闭环不成立。</p>
+</div>
+
+<h3>5.3 场景推荐与覆盖（P1）</h3>
+<div class="card">
+  <h3>家装练习页出现自相矛盾的“全部维度缺口”</h3>
+  <p><span class="tag t-live">生产渲染</span>家装练习页先推荐 3 个家装场景（DIM-3 全案设计 ×2、DIM-4 方案呈现），同一块区域紧接着写：</p>
+  <div class="quote">本领域专属场景缺口（下列维度暂由通用交易场景临时练习）：全案设计（DIM-3）、住户画像（DIM-2）、方案呈现（DIM-4）、施工交底（DIM-5）、品牌获客（DIM-1）、交付兑现（DIM-6）、数字化工具（DIM-7）</div>
+  <p>页面明明在使用家装场景，却声称所有维度都缺专属场景，并称“暂用通用交易场景”。</p>
+  <p><b>定位：</b><code>academy/practice/index.html:1086-1090</code> 把 <code>HARD_SCENES_DOMAIN</code> 映射成只含 <code>id/name/scene/dim</code> 的普通对象，丢掉了 <code>domain</code> 字段；<code>academy/role-paths.mjs:121-135</code> 用 <code>scene.domain === role.domain</code> 判断本地覆盖，于是家装的 <code>localScenes</code> 为空，<code>missingDims</code> 变成全部维度。</p>
+</div>
+
+<h3>5.4 难度与角色阶段（P1/设计缺口）</h3>
+<ul>
+  <li>场景没有“难度/阶段”字段，13 个角色、不同职级看到同一批场景；没有初级/中级/高级分层，也没有根据画像自适应加难。</li>
+  <li>安装师傅/项目经理与设计师共用家装 6 个硬场景，场景主角多为“设计师对客户”，施工/安装视角不足。</li>
+  <li>资管/维修/保洁/适老/旅居/商业地产使用交易服务场景，与角色业务无关（页面有“非岗位专属”提示，但内容仍不成立）。</li>
+  <li>场景数据源割裂：页面内联 18 个交易场景，而 <code>data/v3/practice_scenes.json</code> 有 21 个场景；页面并未加载该 JSON，数据更新不会同步到页面。</li>
+</ul>
+
+<h3>5.5 「练」的结论</h3>
+<p><b>真实性：</b>交易/家装 ✅；其他领域 ❌。<b>消费者视角：</b>场景以客户原话切入，基本成立。<b>反馈评分：</b>单步反馈 ✅，结算评分/复盘 ❌，质量入画像 ❌。<b>难度匹配：</b>无分层 ❌。<b>千人一面：</b>同领域所有角色共用场景 ❌。</p>
+
+<h2 class="sec" id="data">6. 数据口径对照</h2>
+
+<table>
+  <tr><th style="width:180px">指标</th><th style="width:210px">页面位置与显示值</th><th>实际/数据源</th><th style="width:70px">结论</th></tr>
+  <tr><td>5 个服务领域</td><td>首页 hero：5</td><td>dimensions_multi.json：5 个领域</td><td>✅</td></tr>
+  <tr><td>13 个岗位组合</td><td>首页 hero：13</td><td>3+2+3+2+3 = 13</td><td>✅</td></tr>
+  <tr><td>测评题量</td><td>首页时间轴：<b>35 题</b>（所有领域同一文案）</td><td>交易 180、家装 35、特殊居住 180、资产/后市场回退 180</td><td>❌</td></tr>
+  <tr><td>测评题量</td><td>care-test 介绍：<b>60 题</b>（硬 35 + 软 25）</td><td>交易 180（12×15）、家装 35（7×5，且无软技能）</td><td>❌</td></tr>
+  <tr><td>测评时长</td><td>care-test：约 20 分钟</td><td>交易实际 180 题；按 20 分钟推算每题 6.7 秒，明显不现实</td><td>❌（推断）</td></tr>
+  <tr><td>交易考试题库</td><td>首页/时间轴/计划卡：240</td><td>生产合并题库 240（12 维 × 20）</td><td>✅</td></tr>
+  <tr><td>家装考试题库</td><td>首页：120</td><td>生产 EXAM_DB_DECOR 120（12 维 × 10）</td><td>✅</td></tr>
+  <tr><td>特殊居住考试题库</td><td>hero：<b>240</b>；时间轴/计划卡：<b>30</b></td><td>生产实际 240（回退交易题库）</td><td>❌ 同页打架</td></tr>
+  <tr><td>交易练习场景</td><td>首页：18</td><td>生产 18（8 硬 + 10 软）</td><td>✅</td></tr>
+  <tr><td>家装练习场景</td><td>首页：<b>6</b></td><td>生产 16（6 硬 + 10 软）</td><td>❌ 少算 10 个软场景</td></tr>
+  <tr><td>特殊居住练习场景</td><td>首页：<b>4</b></td><td>生产 18（通用交易场景）</td><td>❌</td></tr>
+  <tr><td>资产/后市场练习场景</td><td>首页：18</td><td>生产 18（通用交易场景）</td><td>✅ 数量对，内容非专属</td></tr>
+  <tr><td>外部推荐课</td><td>计划卡：<b>23 门</b></td><td>ext-courses 页 0 张卡，显示“正在精选”</td><td>❌</td></tr>
+  <tr><td>核心课数量</td><td>计划卡：7 门；课程页：12 门</td><td>7 硬 + 5 软 = 12 张卡</td><td>⚠️ 口径歧义</td></tr>
+  <tr><td>课程章节数</td><td>卡片：8/7/9/8/10/6/7</td><td>详情：5/5/5/5/5/4/4</td><td>❌ 7 门全部虚高</td></tr>
+  <tr><td>家装考试导语</td><td>“每维 10 题池抽 5 题”</td><td>家装实际 EXAM_Q_PER_DIM=5，正确</td><td>✅ 仅家装</td></tr>
+  <tr><td>资产/后市场/特殊居住考试导语</td><td>顶部：“每维 10 题池抽 5 题”；卡片：“20 题池抽 10 题”</td><td>实际 EXAM_Q_PER_DIM=10</td><td>❌ 同页自相矛盾</td></tr>
+  <tr><td>课程→考试 CTA</td><td>家装课程：“考 DIM-3（10 题）”</td><td>家装实际每次 5 题</td><td>❌</td></tr>
+  <tr><td>考试 meta/OG</td><td>“12 维度 × 10 题 / 180 题统一题库 / 过 80 分认证”</td><td>交易 240 题池；家装 120；实际 65 分即称“整体合格”</td><td>❌ SEO 口径过期</td></tr>
+  <tr><td>画像等级门槛</td><td>高级：场景 ≥ 20</td><td>全站最多 18 个场景（家装 16）</td><td>❌ 永不可达</td></tr>
+  <tr><td>画像练习总量</td><td>代码 practiceTotal=18</td><td>家装实际 16</td><td>❌ 完成率最高 89%</td></tr>
+</table>
+
+<h2 class="sec" id="defects">缺陷登记表（P0/P1/P2）</h2>
+
+<h3>P0（阻断，必须修复后才能宣称闭环）</h3>
+<table>
+  <tr><th style="width:60px">ID</th><th>现象</th><th>复现路径</th><th>影响范围</th><th>定位线索</th></tr>
+  <tr>
+    <td><b>P0-1</b></td>
+    <td>交易服务考试答案键大面积错位：120 道手写题中 84 道（70%）的标注答案不在正确选项；实测“通勤便利 + 小区品质”被判错、“学区”被判对。</td>
+    <td>打开 <code>https://fengsheng.tech/academy/exam/?domain=TRANSACTION&amp;position=BROKER</code> → 点 DIM-3 → 抽到“非学区房的核心价值支撑通常是？”→ 选“通勤便利 + 小区品质” → 系统判错并显示“正确：学区”。</td>
+    <td>交易 3 个角色 + 资产/后市场/特殊居住 7 个角色的“考”“评”；80 分线基本不可达；错题回顾反向教学。</td>
+    <td><code>academy/exam/index.html:395-604</code>（EXAM_DB）；<code>scripts/fix_exam_final.py</code>（只改 a:N，未同步交换选项）；<code>scripts/balance_exam.py</code>；<code>academy/exam/index.html:1672</code>（错题显示 q.opts[q.a]）。</td>
+  </tr>
+  <tr>
+    <td><b>P0-2</b></td>
+    <td>画像等级封顶 L2：满配学员实测仍为“L2 合格经纪人”，L3 高级/L4 导师不可达。</td>
+    <td>注入 7 维 90、12 维考试 90、12 门课完成、30 个场景、90 学时 → 打开 <code>/academy/profile/?domain=TRANSACTION&amp;position=BROKER</code> → 头部仍为 L2。</td>
+    <td>全部 13 个角色的“评→晋升”闭环；用户练满不升级。</td>
+    <td><code>academy/profile/index.html:1110</code> 取不存在的 <code>d.practice</code>；<code>901</code> 只返回 <code>practiceCount</code>；<code>973</code> practiceTotal=18；<code>1130-1132</code> senior 条件。</td>
+  </tr>
+  <tr>
+    <td><b>P0-3</b></td>
+    <td>家装/特殊居住测评报告的“去练场景”全部跳出学习成长，且报告没有“去学/看画像”入口。</td>
+    <td>完成 <code>/care-test/?domain=DECOR&amp;position=DESIGNER</code> 35 题 → 报告最弱项“全案设计/住户画像” → 四张卡全部指向 <code>/home-design/</code>。</td>
+    <td>家装 3 个角色 + 特殊居住 3 个角色的“测→学/练/评”。</td>
+    <td><code>care-test/index.html:525-530</code>（交易）、<code>598-604</code>（家装全部 /home-design/）、<code>670-676</code>（特殊居住全部 /workspace/?m=SPECIAL）、<code>1944-1960</code>（学/评分支不可达）。</td>
+  </tr>
+  <tr>
+    <td><b>P0-4</b></td>
+    <td>练习结局、画像补强、单维考试结果、课程章节练习等多处深链丢失 domain/position，家装用户被带回交易服务。</td>
+    <td>家装练习完成 → 点“去考核” → 进入交易题库；家装画像点“补→” → 打开交易“专业方案”课程。</td>
+    <td>家装/资产/后市场/特殊居住全部角色；跨域成绩与推荐错位。</td>
+    <td><code>academy/practice/index.html:1340,1343</code>；<code>academy/profile/index.html:1489</code>；<code>academy/exam/index.html:1688-1694</code>；<code>learn/index.html</code> 章节“去练习”。</td>
+  </tr>
+  <tr>
+    <td><b>P0-5</b></td>
+    <td>课程详情词条链接全部 404：<code>/entry/&lt;id&gt;</code> 不在 Worker 路由白名单。</td>
+    <td>打开任一课程 → 点章节“LINK/案例” → 404“页面不存在”。</td>
+    <td>全部 12 门课程、所有领域的“学→词条/案例”。</td>
+    <td><code>academy/core-courses/learn/index.html:426</code> 拼 <code>/entry/&lt;id&gt;</code>；<code>_worker.js:5265-5305</code> 只登记 <code>/entry/</code>；<code>/api/entry?id=</code> 正常。</td>
+  </tr>
+</table>
+
+<h3>P1（高，严重影响可信度/闭环质量）</h3>
+<table>
+  <tr><th style="width:60px">ID</th><th>现象</th><th>证据/复现</th><th>定位线索</th></tr>
+  <tr><td><b>P1-1</b></td><td>家装核心课 7 张卡中 6 张标题与描述错位（如“透明报价”配“全案设计方法论”）。</td><td>生产打开 <code>/academy/core-courses/?domain=DECOR&amp;position=DESIGNER</code>。</td><td><code>academy/core-courses/index.html:718-731</code>。</td></tr>
+  <tr><td><b>P1-2</b></td><td>课程正文不随角色变化：家装 DIM-3 详情仍是“专业方案 / 学区房 vs 非学区”。</td><td>生产打开 <code>/academy/core-courses/learn/?id=3&amp;domain=DECOR&amp;position=DESIGNER</code>。</td><td><code>academy/core-courses/learn/index.html</code> 的 12 门课全部为交易内容。</td></tr>
+  <tr><td><b>P1-3</b></td><td>课程推荐只看岗位权重，不随测评弱项变化；弱项卡未前移。</td><td>注入弱 DIM-6 / 弱 DIM-4 两组数据，卡顺序完全一致。</td><td><code>core-courses/index.html:636</code>（insertBefore 引用节点错误）；排序逻辑只按权重。</td></tr>
+  <tr><td><b>P1-4</b></td><td>练习结局无得分/正确率/话术复盘；画像可见分数只按完成数量折算，不消费练习正确率；<code>fs_practice_done</code> 只存时间戳。</td><td>完成任一场景，结局区仅“场景结局 + 已解锁徽章 + 闭环提醒”；画像页第 492 行自述“只看完成率不看质量”。</td><td><code>academy/practice/index.html:1336-1343</code>；<code>js/person.js</code> 的 practice 数据未被 profile 可见评分消费；<code>profile/index.html:996</code>（practicePct）。</td></tr>
+  <tr><td><b>P1-5</b></td><td>“考过 80 才回写画像”不成立：10 分也保存并显示在画像；结果页 65 分即称“整体合格”。</td><td>生产模拟 DIM-3 得 1/10，结果显示“分数已保存 · 同步到能力画像”；画像显示 10 分。</td><td><code>academy/exam/index.html:1227-1240</code>（无 80 门槛）、<code>1687-1694</code>（65 分文案）；<code>academy/index.html:775-788</code>；<code>practice/index.html:1338</code>。</td></tr>
+  <tr><td><b>P1-6</b></td><td>测评题量/时长口径三套数字：学习中心 35、care-test 60、实际交易 180 / 家装 35。</td><td>生产打开 care-test 开始测评，计数显示“第 1 题 / 共 180 题”或“共 35 题”。</td><td><code>care-test/index.html:265,358,1204-1205</code>；<code>academy/index.html:462</code>。</td></tr>
+  <tr><td><b>P1-7</b></td><td>家装测评无软技能题：quiz_decor 仅 7 个硬维度 × 5 题，报告只出 7 维，与“硬 7 + 软 5”不符。</td><td>生产完成家装测评，报告维度列表只有 7 个硬项。</td><td><code>data/v3/quiz_decor.json</code>（无 SOFT-1~5）；<code>care-test/index.html</code> DOMAIN_CONFIGS.DECOR。</td></tr>
+  <tr><td><b>P1-8</b></td><td>资产/后市场测评静默回退交易 180 题，无任何“非岗位专属”提示；特殊居住也使用交易题库。</td><td>生产打开 <code>/care-test/?domain=ASSET&amp;position=PM</code>，CURRENT_DOMAIN=TRANSACTION、180 题、首题是装修售后。</td><td><code>care-test/index.html</code> DOMAIN_CONFIGS 仅 TRANSACTION/DECOR/SPECIAL；SPECIAL quiz_path 注释“暂用 TRANSACTION”。</td></tr>
+  <tr><td><b>P1-9</b></td><td>家装练习页误报“所有维度均缺专属场景”，并把家装场景称为“通用交易场景”。</td><td>生产 <code>/academy/practice/?domain=DECOR&amp;position=DESIGNER</code> 推荐区。</td><td><code>practice/index.html:1086-1090</code> 丢 domain；<code>role-paths.mjs:121-135</code> 覆盖判断。</td></tr>
+  <tr><td><b>P1-10</b></td><td>家装首页写“6 个模拟场景”，实际 16 个；特殊居住写“4 个”，实际 18 个通用场景。</td><td>生产首页 DOM 与练习页卡数对比。</td><td><code>academy/index.html:630,637</code>（DOMAIN_LABELS scenes）。</td></tr>
+  <tr><td><b>P1-11</b></td><td>特殊居住同一页考试题库数字打架：hero 240、时间轴/计划卡 30；实际 240。</td><td>生产 <code>/academy/?domain=SPECIAL</code>。</td><td><code>academy/index.html:378,473,637,1053-1059</code>。</td></tr>
+  <tr><td><b>P1-12</b></td><td>课程卡片章节数普遍虚高（卡片 8/7/9/8/10/6/7，详情 5/5/5/5/5/4/4）。</td><td>家装 DIM-3 卡片“9 章节”，详情“5 章节”。</td><td><code>core-courses/index.html:303-392</code>；<code>learn/index.html</code> COURSES。</td></tr>
+  <tr><td><b>P1-13</b></td><td>资产/后市场/特殊居住考试导语“每维 10 题池抽 5 题”，卡片却“20 题池抽 10 题”；实际 10。</td><td>生产 <code>/academy/exam/?domain=SPECIAL&amp;position=ELDER</code> 顶部与卡片。</td><td><code>academy/exam/index.html:1148,1434-1436</code>。</td></tr>
+  <tr><td><b>P1-14</b></td><td>“外部推荐课 23 门”实际 0 门，页面为“正在精选”。</td><td>生产 <code>/academy/ext-courses/</code>。</td><td><code>academy/index.html:726</code>；<code>ext-courses/index.html</code> 空态。</td></tr>
+</table>
+
+<h3>P2（中低，体验/一致性）</h3>
+<table>
+  <tr><th style="width:60px">ID</th><th>现象</th><th>证据</th><th>定位线索</th></tr>
+  <tr><td><b>P2-1</b></td><td>考试页移动端顶部导航溢出：390px 视口下右侧操作区右边界 462px，城市/头像/领域切换被裁切。</td><td>Chromium 390×844 视口实测 <code>fs-top-actions</code> right=462 &gt; 390。</td><td><code>academy/exam/index.html</code> 顶部导航样式。</td></tr>
+  <tr><td><b>P2-2</b></td><td>“12 维度全考核”主按钮只弹“建设中”。</td><td>点击 <code>startFullExam()</code>。</td><td><code>academy/exam/index.html:297,1506-1507</code>。</td></tr>
+  <tr><td><b>P2-3</b></td><td>家装/资产/后市场画像静态文案仍写“按人社部房地产经纪专业人员级别映射（协理/经纪人/高级）”，与本地化级别名不一致。</td><td>生产 <code>/academy/profile/?domain=DECOR...</code> 与 <code>?domain=ASSET...</code>。</td><td><code>academy/profile/index.html:378,584</code>；级别名本地化仅 DECOR/SPECIAL（630-641）。</td></tr>
+  <tr><td><b>P2-4</b></td><td>练习结局“✓ 已解锁徽章”为静态文案，无徽章数据；重玩时 goodCount/choiceCount 未重置，内部得分会累加。</td><td>代码审阅 + 完成场景后 DOM。</td><td><code>practice/index.html:1336</code>；<code>resetScene()</code>。</td></tr>
+  <tr><td><b>P2-5</b></td><td>练习场景数据源割裂：页面内联 18 个交易场景，<code>data/v3/practice_scenes.json</code> 有 21 个；页面不加载该 JSON。</td><td>数据文件 vs <code>HARD_SCENES</code>。</td><td><code>data/v3/practice_scenes.json</code>；<code>practice/index.html:272</code>。</td></tr>
+  <tr><td><b>P2-6</b></td><td>考试 meta/OG 仍写“180 题统一题库 / 12 维 × 10 题 / 过 80 分认证”，与实际 240/120、65 分“整体合格”不一致。</td><td>页面源码 meta。</td><td><code>academy/exam/index.html:7,114,122,129</code>。</td></tr>
+  <tr><td><b>P2-7</b></td><td>学习成长顶部“测”环从岗位页进入时只带 domain 不带 position，测评按等权而非岗位权重。</td><td>生产 <code>/academy/?domain=DECOR&amp;position=DESIGNER</code> 的 loop-step href 仅 <code>/care-test/?domain=DECOR</code>。</td><td><code>academy/index.html</code> switchDomain 重写逻辑。</td></tr>
+</table>
+
+<h2 class="sec" id="positive">已验证的正向项</h2>
+<ul>
+  <li><b>数据底座健康：</b><code>check_data_contract.py</code> 通过：6413 词条、37 个域、分片并集 = 主库；<code>smoke_test_worker.mjs</code> 5 项核心接口全部 200；<code>audit_quiz.py</code> 16 个文件 40491 题 0 error。问题集中在 academy 页面层，不是数据契约层。</li>
+  <li><b>路由与深链基本可用：</b>5 个领域、13 个岗位、<code>?dim=DIM-3</code> 自动开考、家装 5 题卷均正常。</li>
+  <li><b>家装专属内容质量较好：</b>DECOR 考试 120 题、练习 16 个场景均为家装业务（报价、效果图、防水、验收、软装），答案键 116/120 位于正确的选项 1，抽检语义正确。</li>
+  <li><b>交易/家装场景真实：</b>客户原话、价格分歧、承重墙、防水高度等细节具备业务真实感；单步反馈可用。</li>
+  <li><b>岗位权重接线正确：</b>练习推荐、考试岗位卷的权重与 <code>dimensions_multi.json</code> 一致（如设计师 DIM-3 25%、DIM-4 15%；商业地产 DIM-4 25%）。</li>
+  <li><b>空态与错误态：</b>画像“未登记”、人岗匹配“还没有能力数据”均有明确引导，无白屏。</li>
+  <li><b>无 JS 运行时异常：</b>5 个核心页在 Chromium 中加载 6 秒无 exception / console error。</li>
+</ul>
+
+<h2 class="sec" id="gates">回归闸门盲区与建议</h2>
+
+<h3>为什么现有闸门没有拦住</h3>
+<table>
+  <tr><th style="width:200px">现有闸门</th><th>覆盖</th><th>本次盲区</th></tr>
+  <tr><td><code>scripts/check_data_contract.py</code></td><td>entries 主库/分片/schema/counts</td><td>不检查 academy 页面的硬编码题库、课程元数据、页面文案。</td></tr>
+  <tr><td><code>scripts/smoke_test_worker.mjs</code></td><td>4 条核心 API + 路由</td><td>不检查 <code>/entry/&lt;id&gt;</code> 深链、不检查页面交互。</td></tr>
+  <tr><td><code>scripts/audit_quiz.py</code></td><td>quiz.json / quiz_decor 等 16 个文件</td><td>不检查 <code>EXAM_DB</code>/<code>EXAM_DB_DECOR</code> 硬编码题库的答案键；因此 84 道错位未被发现。</td></tr>
+  <tr><td>部署闸门（数据契约/冒烟/同义对写/字体圆角）</td><td>数据与样式回归</td><td>不覆盖测学练考评的“内容正确性/角色适配/数字口径”。</td></tr>
+</table>
+
+<h3>建议增加的回归项（按投入产出排序）</h3>
+<ol>
+  <li><b>EXAM_DB 答案键一致性测试（P0）：</b>把每题正确答案文本与源题库/知识条目比对；或至少校验“答案索引与选项文本映射未被人为均衡脚本改动”；在 CI 中阻断 a 分布异常（如某域 36/36/24/24 与另一域 116/1 的极端差异）。</li>
+  <li><b>等级可达性测试（P0）：</b>构造“满配学员”断言应达到 L3；断言 <code>practiceTotal ≥ senior 场景门槛</code>，且 <code>practiceCount</code> 读取正确。</li>
+  <li><b>跨领域深链测试（P0）：</b>对每个 <code>domain/position</code> 组合抓取所有 CTA href，断言目标页的 <code>CURRENT_DOMAIN</code> 与来源一致。</li>
+  <li><b>死链巡检（P0）：</b>把本次的 91 条链接巡检纳入 CI，覆盖 <code>/entry/&lt;id&gt;</code>、<code>/academy/*</code>、<code>?dim=</code>。</li>
+  <li><b>数字口径测试（P1）：</b>从 <code>dimensions_multi.json</code>/题库/场景数组计算期望值，与首页 DOM 的 hero/时间轴/计划卡/侧栏逐项断言。</li>
+  <li><b>角色适配抽检（P1）：</b>每个领域至少 1 个角色，断言课程 h1/题干预场景标题包含该角色业务关键词；对“通用回退”必须在页面显著提示。</li>
+  <li><b>推荐个性化测试（P1）：</b>注入两个不同弱项画像，断言课程/场景推荐顺序不同；否则告警“推荐未消费测评结果”。</li>
+</ol>
+
+<h2 class="sec" id="limit">检查限制与证据说明</h2>
+<ul>
+  <li><b>已验证 vs 推断：</b>文中带 <span class="tag t-fact">已验证</span>、<span class="tag t-live">生产交互</span> 的均为代码/数据/生产 DOM/HTTP 直接证据；带 <span class="tag t-infer">推断</span> 的为测试工程师判断（如“20 分钟不现实”“约 82% 场次不可达”的统计推断）。</li>
+  <li><b>生产与仓库：</b>生产页面注入了导航/样式脚本，HTML 文件哈希与仓库不完全一致；但关键题库、题干预、数字、链接行为逐项比对一致，定位行号以仓库 <code>fengsheng-tasks</code> 为准。</li>
+  <li><b>覆盖方式：</b>13 个角色未逐一人工点击完整链路；采用“5 领域代表角色 + 代码/数据覆盖 + 13 角色矩阵推演”的方式。矩阵中标记 ❌ 的家装/资产/特殊居住断链均已用代表角色在生产复现。</li>
+  <li><b>localStorage 注入：</b>等级、弱项推荐、跨域成绩串用等场景使用了本地存储注入，模拟“已有测评/考试/练习”的用户；注入值均为页面真实写入格式，未修改代码。</li>
+  <li><b>移动端：</b>仅做 390×844 视口抽查（4 个页面），未覆盖全部机型/横屏/平板。</li>
+  <li><b>语义判断：</b>“角色贴合度/业务真实感/消费者视角”属于定性判断，已尽量给出原文证据（题干、课程标题、场景对话），便于复核。</li>
+  <li><b>未覆盖：</b>登录/支付/后台管理/D1 迁移/小程序端；这些不在本次「学习成长」页面范围内。</li>
+</ul>
+
+<footer>
+  <p>本报告为只读质量检查结论，未修改仓库代码与数据。复现环境：生产 fengsheng.tech（2026-12-14）、Chromium 无头 + CDP、390×844 移动视口；仓库 fengsheng-tasks 当前分支 <code>trae/agent-754a72bebe3e4ce8</code>。</p>
+  <p>建议处理顺序：P0-1（答案键）→ P0-2（等级）→ P0-3/P0-4（跨域断链）→ P0-5（词条 404）→ P1 内容适配与口径 → P2 体验。</p>
+</footer>
+
+</div>
+</body>
+</html>
