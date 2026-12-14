@@ -100,9 +100,14 @@ test('旧岗位参数（旧 posKey / 大小写别名）归一化到规范 positi
   assert.equal(normalize('PM_DECOR', list), 'PM_DECOR');
   assert.equal(normalize('', list), '', '空值不臆造岗位');
   assert.equal(normalize('foreman', list), '', '无权威对应岗位的旧值不得乱映射');
+  assert.equal(normalize('PROJ', list), '', '仓库真实旧工长码 PROJ 与 foreman 一样不映射、回落');
   assert.equal(normalize('DSGN', []), '', '当前领域无候选岗位时不得跨域命中');
   assert.match(practiceHtml, /var requested = normalizePracticePositionId\(/, 'URL 参数必须走归一化');
-  assert.match(practiceHtml, /normalizePracticePositionId\(carePosition, list\)/, '记忆岗位必须走归一化');
+  assert.match(practiceHtml, /normalizePracticePositionId\(carePosition, list\)/, '测评岗位必须走归一化');
+  assert.match(practiceHtml, /normalizePracticePositionId\(readPracticeStorage\('fs_care_position_' \+ domain\), list\)/,
+    '域记忆岗位 fs_care_position_<domain> 必须走归一化');
+  assert.match(practiceHtml, /normalizePracticePositionId\(readPracticeStorage\('fs_workspace_position'\), list\)/,
+    '工作台岗位 fs_workspace_position 必须走归一化');
 });
 
 test('考核页启动时消费 dim 深链，但不绕过题库校验', () => {
