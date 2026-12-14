@@ -417,7 +417,7 @@ html.light {
             敢点开看依据
           </h2>
           <p class="text-muted-foreground leading-relaxed">
-            现在就给你看三条——每一条都带源、带时效 · 底座 <span class="text-primary font-semibold" id="homeEntriesCount">6,368+</span> 条 · 持续核验中
+            现在就给你看三条——每一条都带源、带时效 · 底座 <span class="text-primary font-semibold" id="homeEntriesCount" data-truth="summary.entries_total" data-format="int">6,413</span>+ 条 · 持续核验中
           </p>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -490,7 +490,7 @@ html.light {
               <i data-lucide="book-open" class="w-5 h-5 text-primary"></i>
             </div>
             <h3 class="font-semibold text-foreground mb-1.5">知识底座</h3>
-            <p class="text-sm text-muted-foreground leading-relaxed"><span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条，税费政策秒出答案</p>
+            <p class="text-sm text-muted-foreground leading-relaxed"><span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条，税费政策秒出答案</p>
           </div>
           <div class="rounded-xl border border-border bg-card p-5 hover:shadow-[0_8px_24px_-12px_rgba(26,61,36,0.15)] transition-all hover:-translate-y-0.5">
             <div class="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center mb-3">
@@ -938,6 +938,18 @@ html.light {
       'kbEntryCountLabel':    'summary.entries_total',
     };
 
+    var academyDomain = window.CURRENT_DOMAIN
+      || new URLSearchParams(window.location.search).get('domain')
+      || 'TRANSACTION';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+      ? 'summary.exam_special_questions'
+      : academyDomain === 'DECOR'
+        ? 'summary.exam_decor_questions'
+        : 'summary.exam_transaction_max_questions';
+    ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+      LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+    });
+
     var legacyCount = 0;
     Object.keys(LEGACY_MAP).forEach(function (id) {
       var el = document.getElementById(id);
@@ -947,6 +959,8 @@ html.light {
 
       var path = LEGACY_MAP[id];
       var val = getTruthAtPath(truth, path);
+      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
       if (val !== undefined) {
         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
         var INTEGER_IDS = [

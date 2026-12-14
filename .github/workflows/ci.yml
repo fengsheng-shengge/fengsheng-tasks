@@ -171,6 +171,22 @@ jobs:
             node --check tracker.js && echo "  ✓ tracker.js 语法正确" || echo "  ✗ tracker.js 有语法错误"
           fi
 
+  data-contract:
+    name: 数据契约（主库 vs 域分片）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          # 反例测试里要回放 a5451a8 的真实漂移，需要完整历史
+          fetch-depth: 0
+
+      - name: 数据契约校验
+        run: python3 scripts/check_data_contract.py
+
+      - name: 漂移反例自测（有漂移必失败 / 干净必通过）
+        run: python3 scripts/test_data_contract_drift.py
+
   mp-failover:
     name: 小程序后端地址 failover 单测
     runs-on: ubuntu-latest
@@ -183,7 +199,7 @@ jobs:
 
   ci-result:
     name: CI Summary
-    needs: [lint, html-valid, js-lint, mp-failover]
+    needs: [lint, html-valid, js-lint, data-contract, mp-failover]
     runs-on: ubuntu-latest
     if: always()
     steps:
