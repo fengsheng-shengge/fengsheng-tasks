@@ -125,9 +125,9 @@ import {
         return esc(name) + ' ' + Math.round((p.weights[dim] || 0) * 100) + '%';
       }).join(' · ');
       hint.innerHTML = '当前岗位：<b>' + esc(p.position_name) + '</b>｜学习重点：' + topText +
-        '。课程已按权重排序，金色顶边为 TOP3；画像低分仍是优先补强信号。' +
-        (domain === 'SPECIAL' ? '<br>说明：SPECIAL 专属课程尚在建设，当前为通用硬/软技能课，仅按 SPECIAL 岗位权重组排序。' : '');
-      hardLabel.textContent = '📐 专业硬技能 · 按' + p.position_name + '岗位权重排序' + (focusOnly ? '（仅岗位重点）' : '（7 门）');
+        '。课程已按权重排序，TOP3 课程有明确标记；画像低分仍是优先补强信号。' +
+        (domain === 'SPECIAL' ? '<br>说明：本页尚未接入 SPECIAL 专属课程，当前为通用硬/软技能课，仅按 SPECIAL 岗位权重组排序。' : '');
+      hardLabel.textContent = '专业硬技能 · 按' + p.position_name + '岗位权重排序' + (focusOnly ? '（仅岗位重点）' : '（7 门）');
       softLabel.style.display = focusOnly ? 'none' : '';
       softCards.forEach((card) => { card.style.display = focusOnly ? 'none' : ''; });
       if (weakTip) weakTip.style.display = focusOnly ? 'none' : '';

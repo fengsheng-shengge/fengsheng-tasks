@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 自动化（GITHUB_TOKEN）创建 PR 后，显式触发内容闸门。
+# 自动化（GITHUB_TOKEN）创建 PR 后，显式触发内容闸门和 CI。
 # workflow_dispatch 总是允许创建 workflow run；--ref 使用 PR 分支，
 # 使 check-run 归属于该分支 head。PR 编号用于 meta 二次核对 head SHA。
 set -euo pipefail
@@ -20,19 +20,28 @@ if [[ ! "$BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ || "$BRANCH" == *".."* ]]; th
   exit 2
 fi
 
-for ((attempt=1; attempt<=MAX_ATTEMPTS; attempt++)); do
-  echo "触发 content-intake：PR #${PR_NUMBER}，ref=${BRANCH}（第 ${attempt}/${MAX_ATTEMPTS} 次）"
-  if gh workflow run content-intake.yml \
-    --ref "$BRANCH" \
-    -f pr_number="$PR_NUMBER"; then
-    echo "::notice::内容闸门已受理；请等待 PR check-run 完成，而非仅看 dispatch 返回。"
-    exit 0
-  fi
-  if (( attempt < MAX_ATTEMPTS )); then
-    echo "::warning::dispatch 失败，${RETRY_DELAY}s 后重试" >&2
-    sleep "$RETRY_DELAY"
-  fi
-done
+dispatch_workflow() {
+  local workflow="$1"
+  shift
+  local attempt
+  for ((attempt=1; attempt<=MAX_ATTEMPTS; attempt++)); do
+    echo "触发 ${workflow}：PR #${PR_NUMBER}，ref=${BRANCH}（第 ${attempt}/${MAX_ATTEMPTS} 次）"
+    if gh workflow run "$workflow" --ref "$BRANCH" "$@"; then
+      return 0
+    fi
+    if (( attempt < MAX_ATTEMPTS )); then
+      echo "::warning::${workflow} dispatch 失败，${RETRY_DELAY}s 后重试" >&2
+      sleep "$RETRY_DELAY"
+    fi
+  done
 
-echo "::error::内容闸门 dispatch 连续 $MAX_ATTEMPTS 次失败；不得把 PR 当作已验核。" >&2
-exit 1
+  echo "::error::${workflow} dispatch 连续 $MAX_ATTEMPTS 次失败；不得把 PR 当作已验核。" >&2
+  return 1
+}
+
+dispatch_workflow content-intake.yml -f pr_number="$PR_NUMBER"
+echo "::notice::内容闸门已受理；请等待 PR check-run 完成，而非仅看 dispatch 返回。"
+
+# GITHUB_TOKEN 创建的 PR 同样不会触发 CI；只补内容闸门会让 required CI 缺失。
+dispatch_workflow ci.yml
+echo "::notice::内容闸门与 CI 均已受理；请等待两组 check-run 完成。"
