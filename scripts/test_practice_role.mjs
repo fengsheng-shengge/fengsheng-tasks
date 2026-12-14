@@ -62,8 +62,10 @@ test('考核深链只接受题库中存在的 DIM/SOFT 编码', () => {
 });
 
 test('练习页接入共享岗位解析，并把岗位上下文带到考核与画像', () => {
-  assert.match(practiceHtml, /readPositionStorage/);
-  assert.match(practiceHtml, /resolvePositionId/);
+  // 岗位解析只保留一条链路：main 的 resolveStoredPracticePosition（URL > 测评 > 域记忆 > 工作台 > 首位）。
+  // 不再叠加 role-learning 的 resolvePositionId，避免双链路导致刷新后岗位跳变。
+  assert.match(practiceHtml, /function resolveStoredPracticePosition/);
+  assert.match(practiceHtml, /currentParams\.get\('position'\)/);
   assert.match(practiceHtml, /rankPracticeScenes/);
   assert.match(practiceHtml, /practiceExamHref/);
   assert.match(practiceHtml, /practiceProfileHref/);

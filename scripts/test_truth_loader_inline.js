@@ -398,6 +398,15 @@ for (const rel of PAGES) {
       const el = window.document.querySelector('[data-truth="summary.entries_total"]');
       assert(el, '首页缺少 entries_total 标记元素');
       assertEq(el.textContent.trim(), expectedEntries, '首页词条数未被动态校正');
+
+      const evidenceCount = window.document.getElementById('homeEntriesCount');
+      assert(evidenceCount, '首页依据区缺少 #homeEntriesCount');
+      assertEq(evidenceCount.getAttribute('data-truth'), 'summary.entries_total',
+        '首页依据区词条数必须绑定 summary.entries_total');
+      assertEq(evidenceCount.textContent.trim(), expectedEntries,
+        `首页依据区词条数应为 ${expectedEntries}（实际 "${evidenceCount.textContent.trim()}"）`);
+      assert(evidenceCount.nextSibling && evidenceCount.nextSibling.textContent.includes('+'),
+        '首页依据区的“+”应位于动态数值节点之外');
     }
 
     assertEq(errors.length, 0, `jsdom 报告错误: ${errors.join('; ')}`);
