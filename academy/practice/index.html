@@ -854,11 +854,34 @@ function validPracticePosition(list, positionId) {
   return !!positionId && list.some(function(role){ return role.position_id === positionId; });
 }
 
+// 旧分享链接里的岗位参数（旧 posKey / 大写 / 小写别名）归一化到规范 position_id。
+// 只做取值归一，不改变解析优先级：URL > 测评 > 域记忆 > 工作台 > 首位。
+var LEGACY_PRACTICE_POSITION_ALIASES = {
+  DSGN: 'DESIGNER',
+  MGR: 'PM_DECOR',
+  PROJ_MGR: 'PM_DECOR',
+  TRADES: 'CRAFTSMAN',
+  NEWHOME: 'NEW_HOME',
+  AGENT: 'BROKER'
+};
+
+function normalizePracticePositionId(value, list) {
+  var raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw) return '';
+  var upper = raw.toUpperCase();
+  var candidates = [raw, upper, LEGACY_PRACTICE_POSITION_ALIASES[upper] || ''];
+  for (var i = 0; i < candidates.length; i++) {
+    if (validPracticePosition(list, candidates[i])) return candidates[i];
+  }
+  return '';
+}
+
 function resolveStoredPracticePosition(domain, list, includeUrl) {
   if (includeUrl) {
     var currentParams = new URLSearchParams(location.search);
-    var requested = currentParams.get('position') || currentParams.get('role') || '';
-    if (validPracticePosition(list, requested)) return requested;
+    var requested = normalizePracticePositionId(
+      currentParams.get('position') || currentParams.get('role') || '', list);
+    if (requested) return requested;
   }
 
   var care = null;
@@ -867,9 +890,9 @@ function resolveStoredPracticePosition(domain, list, includeUrl) {
     ? (care.position_id || care.positionId || '')
     : '';
   var candidates = [
-    carePosition,
-    readPracticeStorage('fs_care_position_' + domain),
-    readPracticeStorage('fs_workspace_position')
+    normalizePracticePositionId(carePosition, list),
+    normalizePracticePositionId(readPracticeStorage('fs_care_position_' + domain), list),
+    normalizePracticePositionId(readPracticeStorage('fs_workspace_position'), list)
   ];
   for (var i = 0; i < candidates.length; i++) {
     if (validPracticePosition(list, candidates[i])) return candidates[i];

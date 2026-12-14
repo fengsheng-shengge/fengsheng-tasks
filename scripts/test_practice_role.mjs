@@ -72,6 +72,39 @@ test('练习页接入共享岗位解析，并把岗位上下文带到考核与�
   assert.match(practiceHtml, /buildAcademyHref/);
 });
 
+test('旧岗位参数（旧 posKey / 大小写别名）归一化到规范 position_id', () => {
+  const start = practiceHtml.indexOf('function validPracticePosition');
+  const fnStart = practiceHtml.indexOf('function normalizePracticePositionId');
+  const fnEnd = practiceHtml.indexOf('\n}\n', fnStart);
+  assert.ok(start > -1 && fnStart > -1 && fnEnd > fnStart, '练习页缺少岗位归一化实现');
+  const source = practiceHtml.slice(start, fnEnd + 3);
+  const normalize = new Function(`${source}; return normalizePracticePositionId;`)();
+
+  const list = [
+    { position_id: 'BROKER' },
+    { position_id: 'NEW_HOME' },
+    { position_id: 'LEASE' },
+    { position_id: 'DESIGNER' },
+    { position_id: 'PM_DECOR' },
+    { position_id: 'CRAFTSMAN' },
+    { position_id: 'ELDER' },
+  ];
+
+  assert.equal(normalize('dsgn', list), 'DESIGNER', '旧 posKey 小写要归一');
+  assert.equal(normalize('DSGN', list), 'DESIGNER');
+  assert.equal(normalize(' mgr ', list), 'PM_DECOR', '前后空格要容错');
+  assert.equal(normalize('trades', list), 'CRAFTSMAN');
+  assert.equal(normalize('proj_mgr', list), 'PM_DECOR');
+  assert.equal(normalize('newhome', list), 'NEW_HOME');
+  assert.equal(normalize('designer', list), 'DESIGNER', '规范 id 小写也要归一');
+  assert.equal(normalize('PM_DECOR', list), 'PM_DECOR');
+  assert.equal(normalize('', list), '', '空值不臆造岗位');
+  assert.equal(normalize('foreman', list), '', '无权威对应岗位的旧值不得乱映射');
+  assert.equal(normalize('DSGN', []), '', '当前领域无候选岗位时不得跨域命中');
+  assert.match(practiceHtml, /var requested = normalizePracticePositionId\(/, 'URL 参数必须走归一化');
+  assert.match(practiceHtml, /normalizePracticePositionId\(carePosition, list\)/, '记忆岗位必须走归一化');
+});
+
 test('考核页启动时消费 dim 深链，但不绕过题库校验', () => {
   assert.match(examHtml, /resolveExamDimension/);
   assert.match(examHtml, /requestedExamDim/);
