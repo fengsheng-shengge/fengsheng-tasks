@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>风声项目 产品问题核验与全面测试报告 · 2026-12-14</title>
+<style>
+  :root{
+    --ink:#1c2321; --sub:#5b6663; --line:#e2ded4; --bg:#f7f5f0; --card:#fff;
+    --p0:#b3261e; --p0bg:#fdecea; --p1:#b26a00; --p1bg:#fdf3e2; --p2:#3c5a8a; --p2bg:#eef2f9;
+    --ok:#2d5a3d; --okbg:#eaf3ec;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.75;font-size:15px}
+  .wrap{max-width:1080px;margin:0 auto;padding:40px 28px 80px}
+  header.hero{background:linear-gradient(140deg,#1a3d24,#2c5b3a 60%,#3f6a45);color:#fff;border-radius:18px;padding:34px 36px;margin-bottom:28px}
+  header.hero h1{margin:0 0 8px;font-size:27px;letter-spacing:.5px}
+  header.hero p{margin:4px 0;color:#e6efe7;font-size:13.5px}
+  .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+  .meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);padding:4px 10px;border-radius:999px;font-size:12px}
+  h2{font-size:20px;margin:38px 0 12px;padding-left:12px;border-left:4px solid #1a3d24}
+  h3{font-size:16px;margin:24px 0 8px}
+  p{margin:8px 0}
+  .sub{color:var(--sub);font-size:13.5px}
+  table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-size:13.5px;background:#fff;border-radius:10px;overflow:hidden}
+  th,td{border:1px solid var(--line);padding:9px 11px;vertical-align:top;text-align:left}
+  th{background:#f0ece2;font-weight:700;white-space:nowrap}
+  td.num{white-space:nowrap;font-variant-numeric:tabular-nums}
+  code{background:#f2efe7;border:1px solid #e6e1d4;border-radius:5px;padding:1px 5px;font-size:12.5px;word-break:break-all}
+  pre{background:#1f2620;color:#e8efe8;border-radius:10px;padding:14px 16px;overflow:auto;font-size:12.5px;line-height:1.6;margin:10px 0 18px}
+  pre .c{color:#9fb3a2}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:14px 0}
+  .card h3{margin-top:0}
+  .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid transparent;vertical-align:middle}
+  .t-p0{background:var(--p0bg);color:var(--p0);border-color:#f3c7c2}
+  .t-p1{background:var(--p1bg);color:var(--p1);border-color:#f1d9ae}
+  .t-p2{background:var(--p2bg);color:var(--p2);border-color:#cad7ec}
+  .t-ok{background:var(--okbg);color:var(--ok);border-color:#c3ddc8}
+  .t-no{background:#f3f0ea;color:#6b6660;border-color:#ded8cd}
+  .kv{display:grid;grid-template-columns:132px 1fr;gap:6px 14px;font-size:13.5px;margin:8px 0}
+  .kv b{color:var(--sub);font-weight:600}
+  .fig{margin:16px 0 22px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
+  .fig img{width:100%;display:block;border-radius:8px;border:1px solid #eee}
+  .fig figcaption{font-size:12.5px;color:var(--sub);padding:8px 4px 2px}
+  .callout{border-left:4px solid #1a3d24;background:#fff;border-radius:0 10px 10px 0;padding:12px 16px;margin:14px 0;font-size:14px}
+  .callout.warn{border-left-color:var(--p0);background:#fffafa}
+  ul,ol{margin:8px 0 8px 22px;padding:0}
+  li{margin:4px 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:820px){.grid2{grid-template-columns:1fr}.kv{grid-template-columns:1fr}.wrap{padding:22px 14px 60px}table{font-size:12.5px}}
+  footer{margin-top:46px;border-top:1px solid var(--line);padding-top:16px;color:var(--sub);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>风声项目 · 产品问题核验与全面测试报告</h1>
+  <p>对象：生产主站 fengsheng.tech（仓库 fengsheng-tasks，main @ 271946f）</p>
+  <p>基准文档：《风声项目全面摸底与商业化评估》v1.3（2026-12-14）第 2.3 / 8.1 / 8.2 节</p>
+  <div class="meta">
+    <span>测试日期 2026-12-14</span>
+    <span>只读测试：未改代码 / 未改数据 / 未部署</span>
+    <span>词条口径 6,413 条 · 37 域（接口实测）</span>
+    <span>测试角色：测试工程师</span>
+  </div>
+</header>
+
+<div class="callout">
+  <b>一句话结论：</b>文档 2.3 节列的 4 类问题里，<b>接口假通、消费者结论套话、空占位三项仍然成立</b>；<b>题库口径</b>已经不是文档写的「215 / 14,401」那种形态，三处现在都显示 40,491，<b>但这个数字本身把同一道题按 7 个角色文件重复计了 3 倍（唯一题 13,171）</b>，问题从「三处不同源」变成了「同源但基数虚高」。另新发现 <b>3 个 P0/P1 级问题</b>：话术声称「查过法规」但 245 条无任何引证、19 条判例使用规律性伪案号、知识底座同一屏内 914/2,727 与 915/2,771 自相矛盾。
+</div>
+
+<h2>一、判定总览：文档所列问题逐条对账</h2>
+<table>
+  <tr><th style="width:20%">文档问题</th><th style="width:12%">判定</th><th>实测结论（证据见第三节）</th></tr>
+  <tr>
+    <td>题库口径三处同源<br><span class="sub">页面 40,491 / 线上可加载 215 / 运行时 14,401</span></td>
+    <td><span class="tag t-p1">表述不准确</span></td>
+    <td>页面、truth.json、运行时<b>三处已统一为 40,491</b>，16 个题库文件线上全部 200 可加载；215 只是关闭 JS 时的静态兜底，14,401 是「经纪人」单角色池（11,474+2,927）。<b>但 40,491 含 27,320 条重复行，唯一题号 13,171、唯一题干 15,176，且 86.3% 题干来自同一套模板</b>。</td>
+  </tr>
+  <tr>
+    <td>接口假通：openapi.json 返首页 HTML、/knowledge/api/ 404</td>
+    <td><span class="tag t-p0">仍成立</span></td>
+    <td><code>/openapi.json</code> → <b>200 且 content-type: text/html</b>（返回首页 55,816 字节）；<code>/api/openapi.json</code> → 404；<code>/knowledge/api/</code> → 404。另发现知识底座对外声明的 7 个端点中 <code>GET /api/scene</code> 也返回 404。</td>
+  </tr>
+  <tr>
+    <td>消费者结论约 1,020 条模板、单句重复约 500 次</td>
+    <td><span class="tag t-p0">仍成立</span></td>
+    <td>精确命中：<code>了解相关知识，做出更明智的决策</code> <b>恰好 500 次</b>；1,289 条词条（20.1%）的消费者收益是 11 个通用模板之一；<code>关于「X」，我查过相关法规/标准，您放心。</code> 442 次，其中 <b>271 条无 legalRef、245 条无任何引证字段</b>。</td>
+  </tr>
+  <tr>
+    <td>空占位：外部推荐课 0 门、资产运营、后市场</td>
+    <td><span class="tag t-p1">仍成立</span></td>
+    <td>学习中心卡片写「外部推荐课 <b>23 门 · 开放中</b>」、页面 meta 写「23 门站外优质课程」，实际页内 <b>0 张课程卡</b>，只有「正在精选·敬请期待」；资产运营/后市场在成长中心无专属课程，明示「暂用通用交易课程」；工作台两个页签标「即将」但可点击且无响应。</td>
+  </tr>
+  <tr>
+    <td>静态兜底数字仍写死、关闭 JS 后显示什么</td>
+    <td><span class="tag t-p1">仍成立</span></td>
+    <td>首页/知识底座/学习中心仍有写死数字（6,413、215、914、2,727、1,200+、240）；关闭 JS 后：题库页显示「从 <b>0 道</b>真实词条派生题」、知识首页数字变「—」、知识底座显示 <b>215</b> 与 <b>2,727</b>（接口实际 2,771）。</td>
+  </tr>
+  <tr>
+    <td>岗位路由：家装、特殊居住进成长中心能否看到自己的课表</td>
+    <td><span class="tag t-p1">仍成立</span></td>
+    <td>特殊居住页明示「<b>本页尚未接入 SPECIAL 专属课程</b>」，7 门硬技能全部复用交易课程；家装 7 门课虽换了家装标题，但 <b>7 门中 4 门标题与简介错位</b>（「户型诊断」配的是「品牌获客方法论」）。</td>
+  </tr>
+  <tr>
+    <td>判例：881 条中带真案号仅 10 条、有无「案例参考」标注</td>
+    <td><span class="tag t-p1">成立但表述有差</span></td>
+    <td>接口 <code>court=881</code>、<code>court_with_case=10</code>、<code>real_case_total=25</code>——<b>「10 条」与接口一致</b>；但知识底座页面写的是「<b>已补真实案号 8 例（全库 23 例）</b>」，与接口不符。全库仅 9 条含「案例参考」字样，另有 <b>19 条判例用了 1234/2345/3456/6789 这类规律性编号</b>并署真实法院名。</td>
+  </tr>
+</table>
+
+<h2>二、测试方法与环境</h2>
+<div class="grid2">
+  <div class="card">
+    <h3>实测口径</h3>
+    <div class="kv">
+      <b>线上站点</b><span>https://fengsheng.tech（Cloudflare，cf-ray 命中 AMS）</span>
+      <b>接口鉴权</b><span>同源放行需带 <code>Origin: https://fengsheng.tech</code>；无 Origin 时返回 401 <code>{"error":"unauthorized"}</code></span>
+      <b>词条基线</b><span><code>/api/entries</code> total=6413；<code>/api/knowledge-stats</code> total_entries=6413 / total_domains=37（updated 2026-12-14T07:42:27Z）</span>
+      <b>渲染验证</b><span>Chrome 157 headless + CDP（1440×900 桌面 / 390×844 移动），读取渲染后 DOM、console、Network 状态码</span>
+      <b>数据核验</b><span>下载线上 16 个题库 / data/entries.json 做统计（只读）</span>
+    </div>
+  </div>
+  <div class="card">
+    <h3>证据类型说明</h3>
+    <ul>
+      <li><b>已验证事实</b>：HTTP 状态码与 content-type、接口 JSON 字段、渲染后 DOM 文本、console 输出、把线上 JSON 下载后做统计的结果。</li>
+      <li><b>推断</b>：凡带「疑为 / 推测 / 建议核查」的表述，均未做外部裁判文书库比对，需业务方确认。</li>
+      <li>本报告不修改代码与数据，所有定位线索只给到文件与行号。</li>
+    </ul>
+  </div>
+</div>
+
+<h2>三、逐条核验（含原始证据）</h2>
+
+<div class="card">
+  <h3>3.1 题库口径：三处已同源，但基数把重复题算进去了</h3>
+  <p><b>文档口径：</b>页面 40,491 / 线上可加载 215 / 运行时仍按本地未跟踪分片计 14,401，三处不一致；truth.json 需可解析。</p>
+  <p><b>实测：</b></p>
+  <table>
+    <tr><th>检查点</th><th>实测值</th><th>证据</th></tr>
+    <tr><td>页面展示</td><td class="num">40,491</td><td>题库页 <code>#statTotal</code> 渲染值；文案「从 40,491 道真实词条派生题中检验掌握度」；学习中心「题库全景 · 40,491 道」；知识底座 <code>#quizStatNum</code>=40,491</td></tr>
+    <tr><td>运行时实际加载</td><td class="num">40,491（16 文件）</td><td>console：<code>[quiz] 已加载 16 个文件，合计 40491 题</code></td></tr>
+    <tr><td>线上文件可加载性</td><td class="num">16/16 均 200</td><td>逐个 <code>GET /data/v3/quiz*.json</code>，全部 <code>application/json</code>；最大的 quiz_generated.json 12.5MB / 29.7s</td></tr>
+    <tr><td>truth.json 可解析</td><td class="num">是</td><td><code>/data/truth.json</code> 200 · application/json · 16,634B，<code>json.load</code> 成功；<code>summary.quiz_total_questions=40491</code></td></tr>
+    <tr><td>唯一性</td><td class="num">13,171 唯一 id</td><td>40,491 行中 12,624 个 id 重复出现，重复多出 <b>27,320 行</b>；唯一题干 15,176（重复多出 25,315 行）</td></tr>
+    <tr><td>模板化程度</td><td class="num">86.3%</td><td>40,491 题归并为 2,025 个题干族；最大一族「关于「X」，以下说法是否正确？」16,024 题（39.6%）</td></tr>
+  </table>
+  <p><b>差异与判定：</b>文档说的 215 = 页面静态兜底（HTML 里写死，JS 关闭时可见）；14,401 = 经纪人角色池 <code>quiz_generated 11,474 + quiz_highorder_broker 2,927</code>。<b>三处不同源的问题已消失，但「40,491」这个数不可当作题库真实规模。</b>同一题在 quiz_commercial / quiz_lease / quiz_newhome 等 7 个角色文件里重复出现（例：id 9292「图纸与安装说明识读」在 4 个文件中各出现一次）。</p>
+</div>
+
+<div class="card">
+  <h3>3.2 接口假通：openapi.json 返首页 HTML，/knowledge/api/ 404</h3>
+  <p><b>实测：</b></p>
+<pre><span class="c"># 1) openapi.json —— 200 但返回首页（假通）</span>
+$ curl -sSI https://fengsheng.tech/openapi.json
+HTTP/2 200
+content-type: text/html; charset=utf-8
+$ curl -sS https://fengsheng.tech/openapi.json | head -1
+&lt;!DOCTYPE html&gt; &lt;html lang="zh-CN" class="light" data-fs-page="utility"&gt;   <span class="c">← 首页 55,816B</span>
+
+<span class="c"># 2) 常见备选路径</span>
+/api/openapi.json   → 404  application/json
+/knowledge/api/     → 404  text/html（"404 · 页面不存在"）
+
+<span class="c"># 3) 知识底座对外声明的 7 个端点逐一实测（带同源 Origin）</span>
+GET /api/knowledge-stats     200  application/json   total_entries=6413 / total_domains=37
+GET /api/entries?domain=OWN  200  application/json   total=174
+GET /api/entry?id=…          200  application/json   含引证字段
+GET /api/search/v2?q=租金     200  application/json   total + results
+GET /api/dictionary          200  application/json   total/page/hasMore
+GET /api/scene               404  {"error":"Not found","path":"/api/scene"}   <span class="c">← 声明了但不存在</span>
+GET /api/stats/evidence      200  application/json   total/authority/pending_review
+</pre>
+  <p><b>影响：</b>知识底座页面明确写「同源免鉴权 · 对外接入走 Token 申请制」「API 开放公测筹备中，接入规范即将发布」，并给出 <code>curl -H "Authorization: Bearer &lt;TOKEN&gt;"</code> 示例。第三方按图索骥的第一步——拿 spec、调 /api/scene——两个都失败。<b>判定：成立，未修复。</b></p>
+</div>
+
+<div class="card">
+  <h3>3.3 消费者结论模板套话：500 次那句精确复现</h3>
+  <p><b>数据侧统计</b>（data/entries.json，6,413 条）：</p>
+  <table>
+    <tr><th>指标</th><th>实测</th><th>说明</th></tr>
+    <tr><td>单句最高重复</td><td class="num">500 次</td><td><code>了解相关知识，做出更明智的决策</code>（consumerBenefit）——与文档「一句套话重复约 500 次」完全吻合</td></tr>
+    <tr><td>通用模板覆盖词条</td><td class="num">1,289 条 / 20.1%</td><td>11 个出现 ≥50 次的模板族；按文档口径（前 5 族）计 959 条，与「约 1,020 条」同一量级</td></tr>
+    <tr><td>话术模板</td><td class="num">442 次</td><td><code>关于「X」，我查过相关法规/标准，您放心。</code>（cp 字段）</td></tr>
+    <tr><td>话术与引证矛盾</td><td class="num">271 / 245 条</td><td>442 条含「我查过法规」的词条中，<b>271 条没有 legalRef</b>，<b>245 条 legalRef/dataRef/caseRef/source_url 全空</b></td></tr>
+    <tr><td>cp 字段碎片化</td><td class="num">1,411 个 ≤2 字符</td><td>如「。」「，」「误」「区」「：」单独成条，分布在 26 条词条（含 DATA-BJ-WJ-001、SHL-TRAV 系列）</td></tr>
+  </table>
+  <p><b>页面侧证据</b>：<code>/entry/?id=ABIL-AZ-001</code> 的 FABE 卡片渲染为——</p>
+<pre>A 优势：关于「图纸与安装说明识读」，我查过相关法规/标准，您放心。
+        「图纸与安装说明识读」这个问题涉及能力画像领域，建议您具体情况具体分析。
+B 利益：「图纸与安装说明识读」常见问题与应对，保护自身权益。
+E 证据：暂无引证信息          <span class="c">← 同一张卡里，A 说"查过法规"，E 说"暂无引证"</span>
+</pre>
+  <p><b>判定：成立。</b>而且比文档描述更严重——套话不只是「空」，是与证据区直接冲突，直接冲击「每句话敢点开看依据」的主叙事。</p>
+</div>
+
+<div class="card">
+  <h3>3.4 空占位：外部推荐课 0 门但标「23 门 · 开放中」</h3>
+  <table>
+    <tr><th>位置</th><th>对外表述</th><th>实际</th></tr>
+    <tr><td>学习中心卡片</td><td>EXTERNAL · <b>23 门</b> · 外部推荐课 · <span class="tag t-ok">开放中</span></td><td rowspan="3"><b>0 张课程卡片</b>；页面只有空态「🚧 正在精选 · 敬请期待」+ 三个导流按钮</td></tr>
+    <tr><td>外部推荐课页 meta description</td><td>「23 门站外优质课程 · 按 7 个能力维度精选」</td></tr>
+    <tr><td>页面副标题</td><td>「站外优质课程 · 按 7 个维度精选 · 只筛选不造课」</td></tr>
+  </table>
+  <table>
+    <tr><th>模块</th><th>文档说法</th><th>实测</th></tr>
+    <tr><td>资产运营 / 后市场</td><td>五模块缺两个</td><td>成长中心可切到这两个领域，但文案自认「暂用通用交易课程/场景/题库，尚未接入专属内容」；工作台两个页签标「即将」，点击后 <code>active</code> 仍停在交易服务，无 toast、无提示（只有 console.info）</td></tr>
+    <tr><td>承诺卡</td><td>仍是设计稿</td><td>全站 grep「承诺卡」<b>0 命中</b>，消费者侧无任何入口（信任包 /trust-package/ 是另一套自评页）</td></tr>
+  </table>
+  <p><b>判定：成立。</b>空占位不仅存在，还被标成「开放中 / 23 门」，属于对外可见的过度承诺。</p>
+</div>
+
+<div class="card">
+  <h3>3.5 静态兜底数字：仍写死，关 JS 后出现 0 与旧值</h3>
+  <table>
+    <tr><th>页面</th><th>写死值</th><th>关 JS 后显示</th><th>与接口差异</th></tr>
+    <tr><td>首页 /</td><td>6,413（正文 2 处）</td><td>6,413</td><td>当前恰好一致，但未接接口，下次入库即失真</td></tr>
+    <tr><td>知识首页 /knowledge/</td><td>无（占位）</td><td>「— 现有知识条目 —」</td><td>无数字，但有破折号空位</td></tr>
+    <tr><td>知识底座 /knowledge/atlas/</td><td>215 自测题、2,727 derived、914 industry、2,675、1,200+</td><td>215 / 2,727 / 914</td><td><b>接口为 2,771 / 915</b>；开 JS 后条形图显示 915/2,771，同一屏文字仍写 914/2,727</td></tr>
+    <tr><td>学习中心 /academy/</td><td>240 道考试题库、23 门</td><td>240 / 23</td><td>240 为「考试合并后」口径，与 40,491 并列出现，读者无法分辨</td></tr>
+    <tr><td>题库 /knowledge/quiz/</td><td>215（data-truth 兜底）</td><td><b>「从 0 道真实词条派生题…」</b></td><td>JS 正常时校正为 40,491</td></tr>
+  </table>
+  <p><b>判定：成立。</b>truth-loader 能校正大部分数字，但 ① 兜底值是旧值；② 部分数字（914/2,727/8 例）不在 truth.json 路径里，永远不会被校正；③ 关 JS 时题库页显示「0 道」，比显示 215 更容易被截图放大。</p>
+</div>
+
+<div class="card">
+  <h3>3.6 岗位路由：特殊居住未接入、家装标题与简介错位</h3>
+  <p>按此前《学习成长页质量检查结论（2026-12-14）》已确认「家装/特殊居住测后跳出闭环」，本次只做课程可见性抽验，结论一致且更具体：</p>
+<pre><span class="c">// /academy/core-courses/?domain=SPECIAL 渲染文本</span>
+如实说明：特殊居住当前暂用通用交易课程，非岗位专属——7 门硬技能复用 TRANSACTION 课程…
+<b>本页尚未接入 SPECIAL 专属课程。</b>
+DIM-1 获客触达 → 从线上线下流量入口到首次触达话术…（交易内容）
+
+<span class="c">// /academy/core-courses/?domain=DECOR 渲染文本（标题与简介配对错位）</span>
+DIM-1 户型诊断 → 家装企业品牌获客方法论——抖音/小红书内容矩阵…   <span class="c">← 讲获客</span>
+DIM-2 方案呈现 → 家装客户画像——房型/预算/风格偏好…             <span class="c">← 讲画像</span>
+DIM-3 透明报价 → 全案设计方法论——平面方案+效果+材料搭配…       <span class="c">← 讲设计</span>
+DIM-4 合同解读 → 方案呈现技能——3D效果图讲解…                   <span class="c">← 讲呈现</span>
+</pre>
+  <p><b>定位线索：</b><code>academy/core-courses/index.html</code> 第 718–733 行：<code>decorNames</code> 取自 <code>DOMAIN_CONFIG.getDims('DECOR')</code>（户型诊断/方案呈现/透明报价/合同解读/…），<code>decorDescs</code> 仍是旧的「品牌获客/住户画像/全案设计/方案呈现/…」数组，两个数组按 index 直接配对。<b>判定：成立。</b></p>
+</div>
+
+<div class="card">
+  <h3>3.7 判例口径：881 条属实，真案号 10 条属实，但页面数字与库存不一致</h3>
+  <table>
+    <tr><th>来源</th><th>数字</th><th>证据</th></tr>
+    <tr><td>接口 <code>/api/stats/evidence</code></td><td class="num">court 881<br>court_with_case 10<br>real_case_total 25</td><td>JSON 原样返回；与文档「881 条、真案号 10 条」<b>一致</b></td></tr>
+    <tr><td>知识底座页面（同一屏）</td><td class="num">「已补真实案号 <b>8</b> 例（全库 <b>23</b> 例）」<br>「official 1,794 / court 881 / industry <b>914</b> / data 28 / derived <b>2,727</b>」</td><td>页面源码 <code>knowledge/atlas/index.html:958-959</code> 硬编码；同页条形图为 915 / 2,771</td></tr>
+    <tr><td>词条正文案号样式</td><td class="num">29 条</td><td>court 词条中 29 条正文含案号样式；其中 OWN-CASE-RNT 10 条 + OWN-CASE-VAL 9 条编号为 1234/2345/3456/6789 这类规律值，却署「北京市海淀区人民法院(2024)京0108民初3456号」、source 写「中国裁判文书网」</td></tr>
+    <tr><td>「案例参考」标注</td><td class="num">9 条</td><td>全库仅 9 条含「案例参考」字样；871 条 CASE + 8 条 RISK + 2 条 GOV 均未标注</td></tr>
+  </table>
+  <p><b>判定：成立，但文档「仅 10 条」需补一句——接口确实是 10 条，页面却写 8 例/23 例；另外 19 条疑似伪案号是文档没点到的新风险。</b>词条页自带免责声明「内部案例编号不得作为真实案号对外引用」是正确方向，但数据里这 19 条把「内部编号」写成了法院案号格式。</p>
+</div>
+
+<h2>四、页面级走查结果</h2>
+<p class="sub">50 个部署页面全部探测 HTTP 状态；其中 30+ 个做渲染走查（DOM、console、Network、390px）。</p>
+<table>
+  <tr><th>页面</th><th>HTTP</th><th>控制台</th><th>390px</th><th>空态 / 问题</th></tr>
+  <tr><td>/</td><td>200</td><td>无报错</td><td>无溢出</td><td>数字 6,413 写死</td></tr>
+  <tr><td>/workspace/</td><td>200</td><td>无报错</td><td><b>body 394px</b>，右侧深色「师傅」面板被右边缘裁切、「收起高级区」浮层压住「客户服务全流程」文字</td><td>资产运营/后市场页签点击无响应</td></tr>
+  <tr><td>/knowledge/</td><td>200</td><td>无报错</td><td>无溢出</td><td>关 JS 数字变「—」</td></tr>
+  <tr><td>/knowledge/atlas/</td><td>200</td><td>无报错</td><td>—</td><td><b>914/2,727 与 915/2,771 同屏矛盾</b>；8 例/23 例与接口 10/25 不符</td></tr>
+  <tr><td>/knowledge/quiz/</td><td>200</td><td>无报错（有 1 条 info 日志）</td><td>无溢出</td><td>40,491 口径虚高；33 业务域</td></tr>
+  <tr><td>/scene/</td><td>200</td><td>无报错</td><td><b>客户类型/业务阶段选择器宽 481 / 784px，body overflow-x:hidden，租户等选项不可见也不可滑</b></td><td>「831 词条总数」与全库 6,413 无对照说明</td></tr>
+  <tr><td>/assessment/</td><td>200</td><td>无报错</td><td>引导抽屉超出视口（可关闭）</td><td>正常</td></tr>
+  <tr><td>/academy/</td><td>200</td><td>无报错</td><td>无溢出</td><td>外部推荐课 23 门「开放中」实为 0 门；55 个业务域 vs 全站 37 域</td></tr>
+  <tr><td>/academy/core-courses/</td><td>200</td><td>无报错</td><td>无溢出</td><td>家装 4 门标题/简介错位；特殊居住未接入专属课</td></tr>
+  <tr><td>/academy/practice/</td><td>200</td><td>无报错</td><td>无溢出</td><td>正常（有岗位权重提示）</td></tr>
+  <tr><td>/academy/exam/</td><td>200</td><td>无报错；日志「qbank 拉取成功: 180 题」「EXAM_DB 合并完成，总题数 240」</td><td>顶栏操作区超出（462px）</td><td>正常</td></tr>
+  <tr><td>/academy/match/</td><td>200</td><td>无报错</td><td>顶栏操作区超出</td><td>空态「还没有能力数据」+ 六步引导（可接受）</td></tr>
+  <tr><td>/academy/profile/</td><td>200</td><td>无报错</td><td><b>登记信息表 680–822px，右侧列被裁且不能横向滚动</b>；未登记状态下仍显示「复核还有 1096 天」</td><td>口径提示词混排（未登记 / 倒计时）</td></tr>
+  <tr><td>/academy/ext-courses/</td><td>200</td><td>无报错</td><td>无溢出</td><td><b>0 门课程</b>，与 meta「23 门」冲突</td></tr>
+  <tr><td>/evidence/</td><td>200</td><td>无报错</td><td>无溢出</td><td>缺 id 空态（从工作台进入才可用）</td></tr>
+  <tr><td>/evidence-package/</td><td>200</td><td>无报错</td><td>无溢出</td><td>缺参数空态；<code>?q=学区房</code> 可正常生成 10 条 / 12 处引用，只有「打印」「保存为 HTML」</td></tr>
+  <tr><td>/trust-package/</td><td>200</td><td>无报错</td><td>无溢出</td><td><b>默认模拟数据未标注</b>：82/45/30/60 → 信任综合分 58；顾问「望京南·李姐 信任分 92」写死；「预约」按钮弹「预约功能开发中」</td></tr>
+  <tr><td>/entry/</td><td>200</td><td>无报错</td><td>主按钮右移 403px</td><td>缺 id 空态正常；带 id 时暴露套话与「暂无引证」冲突</td></tr>
+  <tr><td>/search/ /dictionary/</td><td>200</td><td>无报错</td><td>正常</td><td>正常（词典 6,413 与接口一致）</td></tr>
+  <tr><td>/reports/</td><td>200</td><td>无报错</td><td>未测</td><td>公开可访问，但页内明确「仅本机草稿、不得作为正式客户报告」——边界写得清楚</td></tr>
+  <tr><td>/dashboard/ /management/ /okr /s1-report/ /agent-assessment/</td><td>302</td><td>—</td><td>—</td><td><b>服务端 302 到 /gate/，静态 index.html 也 308 回 /gate/，未发现绕过</b>（通过项）</td></tr>
+  <tr><td>/baidu_verify_codeva-8VhZ6pqDmC.html</td><td>308→404</td><td>—</td><td>—</td><td><b>断链</b>：重定向到无扩展名路径后 404，百度站点校验失效</td></tr>
+</table>
+
+<div class="grid2">
+  <div class="card">
+    <h3>通过项（未被文档点名但值得记录）</h3>
+    <ul>
+      <li>词条口径 6,413 / 37 域 在首页、知识首页、词典、atlas、接口五处一致。</li>
+      <li>内部后台服务端闸门有效，静态 HTML 直连不能绕过。</li>
+      <li>30+ 页面渲染无 JS 报错、无资源 404（除百度校验文件）。</li>
+      <li>证据包导出页可用（关键词命中 10 条 / 12 处引用），且带边界声明。</li>
+      <li>sitemap 37 条 URL 无 404（7 条 301/302，见缺陷 P2-4）。</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>未覆盖 / 建议下一轮</h3>
+    <ul>
+      <li>微信小程序端（fs-mini-program）本轮未测。</li>
+      <li>真实测评 → 考核 → 画像 → 人岗匹配全链路（依赖本地存储状态与登录），仅做页面级抽验。</li>
+      <li>19 条疑似伪案号需到裁判文书网逐条比对，本轮只做编号规律判断。</li>
+      <li>支付/留资链路（/purchase/、/partner/）未做提交测试，避免产生脏数据。</li>
+    </ul>
+  </div>
+</div>
+
+<h2>五、缺陷清单（按 P0 / P1 / P2）</h2>
+
+<div class="card">
+  <h3><span class="tag t-p0">P0-1</span> 题库 40,491 含 27,320 条重复行，对外数字不可用</h3>
+  <div class="kv">
+    <b>现象</b><span>页面、truth.json、运行时三处都显示 40,491，但同一题在 7 个角色题库文件中重复计数；唯一 id 13,171、唯一题干 15,176；86.3% 题干为模板族（最大一族 16,024 题）。</span>
+    <b>复现</b><span>① 打开 https://fengsheng.tech/knowledge/quiz/ ，页头显示「40,491 总题数」；② 控制台输出「[quiz] 已加载 16 个文件，合计 40491 题」；③ 下载 <code>/data/v3/quiz_*.json</code> 统计 id：40,491 行 / 13,171 唯一。</span>
+    <b>影响</b><span>对客/对投资人说「4 万题库」，现场任一技术方抽样即可拆穿；同时误导「学练考评」的覆盖度判断。文档已把它列为「一个假数字足以推翻全部叙事」。</span>
+    <b>定位线索</b><span><code>scripts/build_truth.py</code> 按文件 <code>total_questions</code> 直接累加（未做跨文件去重）；<code>data/truth.json</code> → <code>summary.quiz_total_questions</code> / <code>quiz.*.total</code>；页面 <code>knowledge/quiz/index.html</code> 的 <code>ALL_QUIZ_FILES</code> 与 <code>renderAll()</code>。</span>
+    <b>修复方向</b><span>口径拆成三列：文件题次（40,491）/ 唯一题号 / 唯一题干；对外只讲后两者。build_truth.py 增加跨文件 id+stem 去重，并把「角色复制」标注为「同一题多角色复用」而不是新题。若短期不能去重，先改文案为「40,491 题次（去重后 13,171 题）」。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p0">P0-2</span> 话术声称「查过法规」，245 条词条无任何引证</h3>
+  <div class="kv">
+    <b>现象</b><span>442 条词条的消费者话术含「我查过相关法规/标准，您放心」；其中 271 条无 legalRef、245 条 legalRef/dataRef/caseRef/source_url 全空。词条页同一屏 A 区说「查过法规」，E 区写「暂无引证信息」。</span>
+    <b>复现</b><span>打开 https://fengsheng.tech/entry/?id=ABIL-AZ-001 ，看 FABE 卡片 A 与 E 两栏；或对 data/entries.json 过滤 <code>cp</code> 含「我查过相关法规」且 <code>legalRef</code> 为空。</span>
+    <b>影响</b><span>这是「每句话敢点开看依据」叙事的直接反例；对消费者构成「已核验」的误导性陈述，属合规敞口（与文档 3.3 节「须收口的一处」同类）。</span>
+    <b>定位线索</b><span><code>data/entries.json</code> 的 <code>cp</code> / <code>consumerBenefit</code> 字段由模板批量生成；<code>entry/index.html</code> FABE 渲染未做「有引证才出这句话」的约束。</span>
+    <b>修复方向</b><span>话术生成器加硬约束：无 legalRef/dataRef/caseRef 时禁用「查过法规/标准」句式，改为中性表述（如「这条的通行做法是…，依据待补」）；页面渲染层再加一道兜底：E 区为空则 A 区不出现「查过」字样。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p0">P0-3</span> 19 条判例使用规律性伪案号，且全库几无「案例参考」标注</h3>
+  <div class="kv">
+    <b>现象</b><span>court 级 881 条中，29 条正文含案号；OWN-CASE-RNT-001~010（10 条）与 OWN-CASE-VAL 系列（9 条）共 19 条使用 1234/2345/3456/6789 这类连号案号，却署真实法院名与「中国裁判文书网」来源。全库仅 9 条含「案例参考」字样。</span>
+    <b>复现</b><span>打开 <code>/entry/?id=OWN-CASE-RNT-001</code>（判例「租客拖欠租金 6 个月…」）；dataSource 为「北京市海淀区人民法院(2024)京0108民初3456号」；用正则 <code>[（(](19|20)\d{2}[）)]…号</code> 扫 court 词条得 29 条。</span>
+    <b>影响</b><span>对外一旦被要求提供案号核验，19 条即无法自证；比「没有案号」更伤信任。文档 P1 第 10 条要求「补真案号或全库标案例参考」，目前两者都未做。</span>
+    <b>定位线索</b><span><code>data/entries.json</code>：OWN-CASE-RNT-*、OWN-CASE-VAL-*、AFT-GOV-MED-002、AFT-GOV-JZ-001；<code>knowledge/atlas/index.html:958</code>（8 例/23 例硬编码）。</span>
+    <b>修复方向</b><span>① 19 条先降级为「典型案例改写」，去掉案号或替换为「内部案例编号」；② 全库 CASE 增加统一标注位（页面上打「案例参考」徽章）；③ atlas 的 8/23 改读 <code>/api/stats/evidence</code> 的 <code>court_with_case</code> / <code>real_case_total</code>。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p1">P1-1</span> openapi.json 200 假通；/knowledge/api/ 与 /api/scene 均 404</h3>
+  <div class="kv">
+    <b>现象</b><span><code>/openapi.json</code> 返回 200 + <code>text/html</code>（首页）；<code>/api/openapi.json</code> 404；<code>/knowledge/api/</code> 404；知识底座声明可调用的 <code>GET /api/scene</code> 返回 <code>{"error":"Not found"}</code>。</span>
+    <b>复现</b><span><code>curl -sSI https://fengsheng.tech/openapi.json</code>；<code>curl -sS -H "Origin: https://fengsheng.tech" https://fengsheng.tech/api/scene</code>。</span>
+    <b>影响</b><span>第三方接入第一步失败；与页面「API 开放公测筹备中」并列，属对外承诺与事实不符。</span>
+    <b>定位线索</b><span><code>_worker.js</code> 未注册 <code>/openapi.json</code> 路由，落入 SPA 兜底；<code>/api/scene</code> 在 <code>AUTH_REQUIRED_API_PREFIXES</code> 中有前缀但无 <code>handleScene</code> 精确路由（实际为 /api/scene/detail、/api/scene/entries）。</span>
+    <b>修复方向</b><span>二选一：下线该入口；或补一个真实 OpenAPI 3.1 JSON（内容至少覆盖 7 个端点），并把 /api/scene 改为实际路由或从端点表删除。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p1">P1-2</span> 知识底座同一屏数字自相矛盾（914/2,727、8/23）</h3>
+  <div class="kv">
+    <b>现象</b><span>同一屏：条形图 915 / 2,771（来自 truth.json/接口），下方文字「industry 914 / derived 2,727」；判例文字「已补真实案号 8 例（全库 23 例）」，接口为 10 / 25。</span>
+    <b>复现</b><span>打开 <code>/knowledge/atlas/</code> 滚到「B 卡 · 内容质量抽检」；对照 <code>GET /api/stats/evidence</code>。</span>
+    <b>影响</b><span>「元数据完整 ≠ 内容正确——几个数就分开说几个数」这句自我要求，被同屏两个数打破；周检与对客演示最容易被抓。</span>
+    <b>定位线索</b><span><code>knowledge/atlas/index.html:958-959</code> 为硬编码文本，未接 <code>data-truth</code>。</span>
+    <b>修复方向</b><span>这两行改为 <code>data-truth</code> 绑定或运行时注入；truth.json 增补 case_with_number / real_case_total 字段，避免第二处数字。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p1">P1-3</span> 外部推荐课「23 门 · 开放中」，实际 0 门</h3>
+  <div class="kv">
+    <b>现象</b><span>学习中心卡片 23 门 + 开放中；ext-courses 页 meta 写 23 门；页内 0 张课程卡，只有「正在精选·敬请期待」。</span>
+    <b>复现</b><span>打开 <code>/academy/</code> 滚到「学习体系」→ 第 4 张卡；点进去看空态。</span>
+    <b>影响</b><span>与「双轨学习少一轨」对应；属主动可见的过度承诺，比隐藏更难解释。</span>
+    <b>定位线索</b><span><code>academy/index.html:722-727</code>（23 门 / 开放中）；<code>academy/ext-courses/index.html:7</code>（meta）。</span>
+    <b>修复方向</b><span>三处同时改：卡片数字去掉或显示「筹备中」；meta 去掉 23 门；保留空态但把「开放中」换成「内测中」。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p1">P1-4</span> 岗位路由：特殊居住无专属课；家装 4 门课标题与简介错位</h3>
+  <div class="kv">
+    <b>现象</b><span>SPECIAL 域明示「本页尚未接入 SPECIAL 专属课程」，7 门硬技能全为交易课程；DECOR 域 7 门中 4 门标题与简介不匹配（户型诊断↔品牌获客、方案呈现↔客户画像、透明报价↔全案设计、合同解读↔方案呈现）。</span>
+    <b>复现</b><span><code>/academy/core-courses/?domain=SPECIAL</code> 与 <code>?domain=DECOR</code>，读「如实说明」与 7 张课程卡的标题/简介。</span>
+    <b>影响</b><span>与 12-14 学习成长检查结论一致（家装/特殊居住闭环不通）；错位内容会让学员按「户型诊断」点进去听获客课。</span>
+    <b>定位线索</b><span><code>academy/core-courses/index.html:718-733</code>：<code>decorNames</code>（新维度名）与 <code>decorDescs</code>（旧课程简介）按同一 index 配对；<code>js/domain-config.js</code> DECOR 维度已更新，简介数组未同步。</span>
+    <b>修复方向</b><span>短期把 decorDescs 按新维度重写或直接隐藏简介；中期 SPECIAL 专属课上线前，领域切换器对 SPECIAL 明示「内容筹备中」并回落到交易课，不要再让用户以为有专属课表。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p1">P1-5</span> 三处移动端 390px 内容被裁且不可滑动</h3>
+  <div class="kv">
+    <b>现象</b><span>① /scene/ 客户类型选择器宽 481px、业务阶段宽 784px，<code>overflow-x:hidden</code>，租户等选项既看不见也滑不到；② /academy/profile/ 登记信息表 680–822px，右侧列被裁；③ /workspace/ body 394px，右侧「师傅」面板与浮层文案被裁、与左侧文字重叠。</span>
+    <b>复现</b><span>Chrome DevTools 390×844 打开上述三页；或读 <code>#clientTypeOptions</code> 的 scrollWidth(481) 与 clientWidth(481)、body overflow-x:hidden。</span>
+    <b>影响</b><span>移动端为主要使用场景；场景导航选不到「租户」等于丢一个客户类型入口，画像表右列不可读。</span>
+    <b>定位线索</b><span><code>scene/index.html:49-55</code>（<code>.selector-options{display:flex}</code> 无 wrap/overflow）；<code>academy/profile/index.html</code> 表格无横向滚动容器；<code>workspace/index.html</code> 移动端栅格与浮层定位。</span>
+    <b>修复方向</b><span>选择器组加 <code>flex-wrap:wrap</code> 或独立 <code>overflow-x:auto</code> 容器（不要依赖 body 隐藏）；表格包一层 <code>overflow-x:auto</code> 容器并保留首列吸附；工作台移动端改单列，浮层改为文档流内提示。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p1">P1-6</span> 消费者结论 1,289 条模板套话，且 cp 字段有 1,411 个碎片</h3>
+  <div class="kv">
+    <b>现象</b><span>11 个 consumerBenefit 模板覆盖 1,289 条（20.1%），单句最高重复 500 次；cp 字段存在 1,411 个长度 ≤2 的碎片（「。」「，」「误」「区」），分布在 26 条词条；词条页把同一条话术渲染成「2 个 chip + 1 段正文」，一句话出现三遍。</span>
+    <b>复现</b><span>统计 data/entries.json 的 consumerBenefit 归一化频次；或打开 ABIL-AZ-001 看 A/B 两栏。</span>
+    <b>影响</b><span>报告里最需要「有物」的一段最空；碎片说明入库脚本存在按字符切分的 bug。</span>
+    <b>定位线索</b><span><code>data/entries.json</code> 生成链路（cp 数组）；<code>scripts/validate_intake.py:312</code> 只校验「过短」未校验「碎片/重复」。</span>
+    <b>修复方向</b><span>入库校验增加：单条话术长度下限、全库重复率阈值、碎片正则；模板类词条单独打标，页面显示时对模板话术降权或折叠。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p2">P2-1</span> 静态兜底数字未接接口，关 JS 出现「0 道」与旧值</h3>
+  <div class="kv">
+    <b>现象</b><span>题库页关 JS 显示「从 0 道真实词条派生题」；atlas 显示 215 / 914 / 2,727；首页 6,413、学习中心 240 为写死值。</span>
+    <b>复现</b><span>Chrome 关闭 JavaScript 后访问对应页面。</span>
+    <b>影响</b><span>爬虫/无障碍/弱网首屏看到的是旧值或 0。</span>
+    <b>定位线索</b><span><code>knowledge/quiz/index.html:739</code>、<code>knowledge/atlas/index.html:739/861/958-959</code>、<code>index.html</code> 静态段、<code>academy/index.html:736</code>。</span>
+    <b>修复方向</b><span>兜底值改成与 truth.json 同一构建产物（构建时注入），不要手写；题库页兜底从 0 改为「—」或上次构建值。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p2">P2-2</span> 题库域数三处不一致：33 / 55 / 37</h3>
+  <div class="kv">
+    <b>现象</b><span>题库页「33 业务域」，学习中心「55 个业务域 · 12 个角色标签」，知识库/接口「37 域」。</span>
+    <b>影响</b><span>同一站三个域数，用户无法判断哪个是知识体系口径。</span>
+    <b>定位线索</b><span>题库域数来自题目 entry_domain 去重（33）；学习中心来自题库标签统计（55）；接口 37 为词条域。</span>
+    <b>修复方向</b><span>统一命名为「知识域 37 / 题库覆盖域 33 / 题库标签 55」，并在各自位置加限定词，避免裸写「业务域」。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p2">P2-3</span> 百度站点校验文件 308 → 404</h3>
+  <div class="kv">
+    <b>现象</b><span><code>/baidu_verify_codeva-8VhZ6pqDmC.html</code> 308 重定向到无扩展名路径后 404。</span>
+    <b>复现</b><span><code>curl -sSIL https://fengsheng.tech/baidu_verify_codeva-8VhZ6pqDmC.html</code>，最终 404。</span>
+    <b>影响</b><span>百度站长平台校验失败，影响收录。</span>
+    <b>定位线索</b><span><code>_redirects</code> 的 .html 去扩展名规则命中该文件；仓库该文件存在且已跟踪。</span>
+    <b>修复方向</b><span>在 _redirects 给该路径加白名单（保留 .html 原样返回 200 正文）。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p2">P2-4</span> sitemap 收录 7 条重定向 URL</h3>
+  <div class="kv">
+    <b>现象</b><span>37 条 sitemap URL 中，/wotu/broker、/wotu/lease、/assessment/、/breeder/、/reply/、/s1-report/、/agent-assessment/ 返回 301/302。</span>
+    <b>影响</b><span>sitemap 应只列最终 200 地址，否则浪费抓取配额。</span>
+    <b>修复方向</b><span>改为最终地址（补尾斜杠或目标路径），或对 301 目标做 canonical。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p2">P2-5</span> 信任包展示模拟数据与虚构顾问，未标注演示</h3>
+  <div class="kv">
+    <b>现象</b><span>默认值 82/45/30/60 算出「信任综合分 58/100」；「望京南·李姐 · 7 年销冠 · 学区房成交 62% · 信任分 92」写死；「预约」按钮 <code>alert('预约功能开发中')</code>。</span>
+    <b>复现</b><span>打开 <code>/trust-package/</code>（无 localStorage 状态）。</span>
+    <b>影响</b><span>对外页出现不可核验的个人业绩与分数，属信誉风险；与团队「未接后端的空壳功能先隐藏」教训冲突。</span>
+    <b>定位线索</b><span><code>trust-package/index.html:225-228</code>、<code>:273-300</code>（注释「基于模拟数据，后续接测评 API」）。</span>
+    <b>修复方向</b><span>页面顶部加「演示数据」标识，或先下线顾问卡与预约按钮；分数未接测评前不给绝对分值。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p2">P2-6</span> 工作台「资产运营 / 后市场」页签可点但无响应</h3>
+  <div class="kv">
+    <b>现象</b><span>页签带「即将」标签，点击后 active 仍是交易服务，无 toast、无提示（仅 console.info「P2 即将，暂不可用」）。</span>
+    <b>复现</b><span><code>/workspace/</code> 点击「🔑 资产运营」。</span>
+    <b>影响</b><span>用户以为卡住；属「按钮无响应」类体验缺陷。</span>
+    <b>定位线索</b><span><code>workspace/index.html:1820-1821</code>、<code>:3602</code>。</span>
+    <b>修复方向</b><span>点击弹一行 toast「该领域筹备中，预计上线时间…」，或整块置灰不可点。</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3><span class="tag t-p2">P2-7</span> 多组页面内容完全重复（SEO/维护成本）</h3>
+  <div class="kv">
+    <b>现象</b><span>/breeder/ 与 /academy/ 同为 67,266 字节；/care-test/ 与 /assessment/ 同为 132,303；/reply/ 与 /decoder/ 同为 44,367；/skills/ 与 /toolkit/ 同为 22,185；/design-prototype/ 与 v2.1 同为 20,894。</span>
+    <b>影响</b><span>重复内容分散权重；改一处漏一处。</span>
+    <b>修复方向</b><span>保留一个 canonical，另一个 301；或加 <code>rel=canonical</code>。</span>
+  </div>
+</div>
+
+<h2>六、文档判定汇总</h2>
+<table>
+  <tr><th style="width:16%">判定</th><th>条目</th></tr>
+  <tr>
+    <td><span class="tag t-p0">仍成立</span></td>
+    <td>接口假通（openapi.json 返 HTML、/knowledge/api/ 404，另发现 /api/scene 404）；消费者结论模板套话（单句 500 次精确命中，且新增「话术无引证」P0）；空占位（外部推荐课 0 门、资产运营/后市场无专属内容、承诺卡 0 页面）；静态兜底数字写死；岗位路由（特殊居住未接入、家装标题简介错位）；判例真案号仅 10 条（接口口径一致）但页面写 8/23 且存在 19 条伪案号。</td>
+  </tr>
+  <tr>
+    <td><span class="tag t-p1">表述不准确</span></td>
+    <td>题库口径「页面 40,491 / 线上 215 / 运行时 14,401」三项已过时：215 是关 JS 的静态兜底，14,401 是经纪人单角色池，页面与运行时现在都是 40,491。问题实质变为「40,491 含 3 倍重复」。建议文档改为「文件题次 40,491 / 唯一题 13,171」。</td>
+  </tr>
+  <tr>
+    <td><span class="tag t-p2">已修复 / 不成立</span></td>
+    <td>本轮未发现文档所述问题中「已完全修复」的项；仅两处已缓解：truth.json 已是可解析真 JSON（构建脚本已排除未跟踪文件）；词条口径 6,413/37 五处一致。</td>
+  </tr>
+</table>
+
+<h2>七、证据附录</h2>
+<div class="card">
+  <h3>7.1 可直接复跑的命令</h3>
+<pre><span class="c"># 接口口径</span>
+curl -sS -H "Origin: https://fengsheng.tech" https://fengsheng.tech/api/knowledge-stats | jq '.total_entries,.total_domains'
+curl -sS -H "Origin: https://fengsheng.tech" https://fengsheng.tech/api/stats/evidence | jq '{court,court_with_case,real_case_total,pending_review}'
+
+<span class="c"># 假通</span>
+curl -sSI https://fengsheng.tech/openapi.json | grep -i content-type
+curl -sS  -H "Origin: https://fengsheng.tech" https://fengsheng.tech/api/scene
+curl -sSI https://fengsheng.tech/knowledge/api/ | head -3
+
+<span class="c"># 题库去重（下载 16 个文件后）</span>
+python3 - &lt;&lt;'PY'
+import json,glob
+rows=[q for p in glob.glob('quiz_*.json') for q in json.load(open(p))['questions']]
+print(len(rows), len({q['id'] for q in rows}), len({q['question'] for q in rows}))
+PY
+
+<span class="c"># 断链</span>
+curl -sSIL https://fengsheng.tech/baidu_verify_codeva-8VhZ6pqDmC.html | grep -E "HTTP|location"
+</pre>
+</div>
+
+<div class="card">
+  <h3>7.2 截图证据</h3>
+  <figure class="fig">
+    <img src="assets/quiz-desktop.png" alt="题库页 40,491">
+    <figcaption>题库页（1440px）：页头「40,491 总题数 / 16 题库文件 / 33 业务域」，模块卡按域展示 5710、5120… 等题数；这些计数均含跨角色重复题。</figcaption>
+  </figure>
+  <figure class="fig">
+    <img src="assets/atlas-authority.png" alt="知识底座判例与权威分布">
+    <figcaption>知识底座「内容质量抽检」：判例 881 条、真实案号 8 例（全库 23 例）、industry 914 / derived 2,727——与接口 10/25、915/2,771 不一致；右侧端点表列出 GET /api/scene（实际 404）。</figcaption>
+  </figure>
+  <figure class="fig">
+    <img src="assets/academy-plans.png" alt="学习中心卡片与题库全景">
+    <figcaption>学习中心：外部推荐课「23 门 · 开放中」（实际 0 门）；题库全景「40,491 道 · 16 个题库 · 55 个业务域」（与知识库 37 域、题库页 33 域并列出现）。</figcaption>
+  </figure>
+  <figure class="fig">
+    <img src="assets/ext-courses-empty.png" alt="外部推荐课空态">
+    <figcaption>外部推荐课页：0 张课程卡，仅「正在精选 · 敬请期待」，但页面 meta 描述为「23 门站外优质课程」。</figcaption>
+  </figure>
+  <figure class="fig">
+    <img src="assets/scene-mobile390.png" alt="场景导航 390px 裁切">
+    <figcaption>场景导航 390px：客户类型行 481px、业务阶段行 784px，body overflow-x:hidden，「租户」及右侧阶段不可见、不可滑动。</figcaption>
+  </figure>
+  <figure class="fig">
+    <img src="assets/profile-mobile390.png" alt="能力画像 390px 表格裁切">
+    <figcaption>能力画像 390px：登记信息表实际 680–822px，右侧列被裁切且无横向滚动；未登记状态同时显示「复核还有 1096 天」。</figcaption>
+  </figure>
+  <figure class="fig">
+    <img src="assets/workspace-mobile390.png" alt="工作台 390px 裁切与浮层重叠">
+    <figcaption>工作台 390px：右侧「师傅」面板被右边缘裁切，「收起高级区」浮层压住「客户服务全流程」文字；「资产运营 即将」页签可见。</figcaption>
+  </figure>
+  <figure class="fig">
+    <img src="assets/entry-templated.png" alt="词条详情套话">
+    <figcaption>词条 ABIL-AZ-001：A 优势为「我查过相关法规/标准，您放心」，E 证据为「暂无引证信息」，同一张卡自相矛盾。</figcaption>
+  </figure>
+</div>
+
+<footer>
+  测试报告由 Li生哥团队测试工程师产出 · 2026-12-14 · 只读核验，未修改代码、数据与部署配置。<br>
+  数据口径以线上接口为准：/api/entries 6,413 条、/api/knowledge-stats 37 域、/api/stats/evidence court 881 / court_with_case 10。
+</footer>
+
+</div>
+</body>
+</html>
