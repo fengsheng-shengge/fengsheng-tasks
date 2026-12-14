@@ -245,15 +245,41 @@ test('工作台欢迎摘要不把未测维度补成次弱 50 分', (t) => {
   assert.doesNotMatch(summary, /需求洞察 50分/);
 });
 
-test('ASSET/AFTER 无测评配置时明确暂停，不请求交易题库、不静默开测', (t) => {
+test('ASSET/AFTER 允许体验测评：复用交易通用题库，但明确不计分、不写画像、不参与等级晋升', (t) => {
   for (const domain of ['ASSET', 'AFTER']) {
     const ctx = setup(t, `?domain=${domain}&position=${domain === 'ASSET' ? 'PM' : 'REPAIR'}`);
     const w = ctx.window;
-    const notice = w.document.getElementById('unsupported-domain-notice');
-    assert.ok(notice, `${domain} 应显示未建设提示`);
-    assert.match(notice.textContent, /暂未建设|暂未开放/);
-    assert.match(notice.textContent, /不会自动切换为交易测评|未自动切换为交易测评/);
-    assert.equal(w.document.querySelector('.start-btn').disabled, true);
-    assert.equal(ctx.quizRequests.some((url) => url.includes('quiz.json') || url.includes('quiz_decor.json')), false);
+
+    assert.equal(w.DOMAIN_EXPERIENCE_ONLY, true, `${domain} 应走体验模式`);
+    assert.equal(w.DOMAIN_TEST_SUPPORTED, true, `${domain} 应允许开测，不断闭环`);
+    assert.equal(w.DOMAIN_CONFIGS[domain], w.DOMAIN_CONFIGS.TRANSACTION, `${domain} 体验复用交易题库配置`);
+
+    // 首屏显著标注：通用题库、非岗位专属、不计分
+    ctx.answerFirstDim(4);
+    w.updateIntro();
+    const notice = w.document.getElementById('care-fallback-notice');
+    assert.ok(notice, `${domain} 应显示体验提示`);
+    assert.match(notice.textContent, /通用题库/);
+    assert.match(notice.textContent, /非岗位专属/);
+    assert.match(notice.textContent, /不计分/);
+    assert.match(notice.textContent, /不写能力画像/);
+    assert.match(notice.textContent, /不参与等级晋升/);
+    assert.equal(w.document.querySelector('.start-btn').disabled, false, `${domain} 应可开始测评`);
+
+    // 结果页：明确提示不计分，且不落任何成绩
+    w.showReport();
+    const reportNotice = w.document.getElementById('report-experience-notice');
+    assert.equal(reportNotice.style.display, 'block', `${domain} 结果页应显示体验提示`);
+    assert.match(reportNotice.textContent, /不计分/);
+    assert.match(reportNotice.textContent, /不写能力画像/);
+    assert.match(reportNotice.textContent, /fs_exam_results/);
+    assert.match(w.document.getElementById('report-grade').textContent, /不参与等级晋升/);
+    assert.equal(w.localStorage.getItem('fs_care_profile'), null, `${domain} 不得写能力画像`);
+    assert.equal(w.localStorage.getItem('fs_care_history'), null, `${domain} 不得写测评历史`);
+    assert.equal(ctx.careSubmissions.length, 0, `${domain} 不得把成绩传给 Person`);
+    assert.equal(w.document.getElementById('breeder-btn').style.display, 'none', `${domain} 不得提供同步结果入口`);
+    // 体验模式确实复用交易题库（而不是静默切换到别的领域题库）
+    assert.equal(ctx.quizRequests.some((url) => url.includes('quiz.json')), true, `${domain} 应加载交易通用题库`);
+    assert.equal(ctx.quizRequests.some((url) => url.includes('quiz_decor.json')), false, `${domain} 不应加载家装题库`);
   }
 });

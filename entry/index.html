@@ -420,9 +420,16 @@ body.has-bottom-bar{padding-bottom:70px}
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => document.querySelectorAll(sel);
 
-  // Get entry ID from URL
+  // Get entry ID from URL：支持 /entry/?id=xxx 与 /entry/xxx 两种深链
+  function resolveEntryId() {
+    const params = new URLSearchParams(window.location.search);
+    const qid = params.get('id');
+    if (qid) return qid;
+    const m = window.location.pathname.match(/^\/entry\/([^/]+)\/?$/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
   const params = new URLSearchParams(window.location.search);
-  const entryId = params.get('id');
+  const entryId = resolveEntryId();
 
   // ============================
   // Render skeleton -> real content
@@ -967,7 +974,10 @@ body.has-bottom-bar{padding-bottom:70px}
 
   function getEntryId() {
     var params = new URLSearchParams(window.location.search);
-    return params.get('id') || '';
+    var qid = params.get('id');
+    if (qid) return qid;
+    var m = window.location.pathname.match(/^\/entry\/([^/]+)\/?$/);
+    return m ? decodeURIComponent(m[1]) : '';
   }
 
   // Initialize
