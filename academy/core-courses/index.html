@@ -692,6 +692,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 })();
 </script>
 
+<script src="/academy/context-links.js"></script>
 <script type="module">
 import {
   resolvePositionId,
@@ -863,22 +864,8 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
   }
 
   function syncInternalLinks() {
-    document.querySelectorAll('a[href^="/"]:not([data-domain])').forEach((link) => {
-      try {
-        const url = new URL(link.getAttribute('href'), location.href);
-        const isCourseCard = link.classList.contains('card') && grid.contains(link);
-        if (domain === DEFAULT_DOMAIN && !selected) url.searchParams.delete('domain');
-        else url.searchParams.set('domain', domain);
-        if (isCourseCard) {
-          if (selected) url.searchParams.set('position', selected);
-          else url.searchParams.delete('position');
-          url.searchParams.delete('role');
-        }
-        link.setAttribute('href', url.pathname + url.search + url.hash);
-      } catch (e) {
-        // 原始 href 已存在且有效；上下文同步失败时保留原链接。
-      }
-    });
+    // 所有学习链接使用同一上下文；领域切换与岗位切换按钮由共享模块跳过。
+    window.AcademyContext.syncLinks(document, { domain, position: selected });
   }
 
   function renderDomainControls() {

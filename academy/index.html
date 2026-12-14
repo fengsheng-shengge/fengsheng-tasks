@@ -610,6 +610,7 @@ button,select{font:inherit}
 </script>
 
 <!-- 🆕 Domain 切换器核心逻辑：所有环节 URL 动态带 ?domain=DECOR -->
+<script src="/academy/context-links.js"></script>
 <script>
 (function(){
   var DEFAULT_DOMAIN = 'TRANSACTION';
@@ -653,7 +654,6 @@ button,select{font:inherit}
   var params = new URLSearchParams(location.search);
   var requestedDomain = params.get('domain') || DEFAULT_DOMAIN;
   var CURRENT_DOMAIN = DOMAIN_LABELS[requestedDomain] ? requestedDomain : DEFAULT_DOMAIN;
-  var CURRENT_POSITION = params.get('position') || params.get('role') || '';
   // truth-loader 内联块在独立 IIFE 中读取该全局变量；只同步 domain，不改变其题库映射。
   window.CURRENT_DOMAIN = CURRENT_DOMAIN;
   window.switchDomain = function(d){ params.set('domain', d); params.delete('position'); params.delete('role'); location.search = params.toString(); };
@@ -662,16 +662,9 @@ button,select{font:inherit}
       var el = document.getElementById('ds-' + key);
       if (el) el.classList.toggle('active', el.id === 'ds-' + ({TRANSACTION:'tr', ASSET:'asset', DECOR:'decor', AFTER:'after', SPECIAL:'special'}[CURRENT_DOMAIN]));
     });
-    var links = document.querySelectorAll('.loop-strip a, .tc-step .tc-go, .plans a, .hero-ctas a, .academy-modes a');
-    links.forEach(function(a){
-      var href = a.getAttribute('href');
-      if(!href || href.startsWith('#') || href.indexOf('?domain=') !== -1) return;
-      if(CURRENT_DOMAIN === DEFAULT_DOMAIN && !CURRENT_POSITION) return;
-      var extra = '';
-      if (href.indexOf('?domain=') === -1) extra += (href.indexOf('?') === -1 ? '?' : '&') + 'domain=' + CURRENT_DOMAIN;
-      // 六环入口（含“测”）保留岗位定位，避免按等权而非岗位权重计算
-      if (CURRENT_POSITION && href.indexOf('position=') === -1) extra += (href.indexOf('?') === -1 && !extra ? '?' : '&') + 'position=' + encodeURIComponent(CURRENT_POSITION);
-      if (extra) a.setAttribute('href', href + extra);
+    window.AcademyContext.syncLinks(document, {
+      domain: CURRENT_DOMAIN,
+      position: params.get('position') || params.get('role') || ''
     });
     var info = DOMAIN_LABELS[CURRENT_DOMAIN];
     var h1 = document.querySelector('.academy-hero h1');
@@ -1177,25 +1170,6 @@ button,select{font:inherit}
 
 })();
 
-</script>
-<script>
-/* 全链路上下文：页面内 /academy 与 /care-test 链接自动继承 domain/position */
-(function(){
-  try {
-    var p = new URLSearchParams(location.search);
-    var d = p.get('domain'), pos = p.get('position');
-    if (!d && !pos) return;
-    document.querySelectorAll('a[href^="/academy/"], a[href^="/care-test/"]').forEach(function(a){
-      var h = a.getAttribute('href');
-      if (!h || h.indexOf('#') === 0 || h.indexOf('domain=') !== -1) return;
-      if (!/^\/(academy|care-test)\//.test(h)) return;
-      var u = new URL(h, location.origin);
-      if (d) u.searchParams.set('domain', d);
-      if (pos) u.searchParams.set('position', pos);
-      a.setAttribute('href', u.pathname + u.search);
-    });
-  } catch(e) {}
-})();
 </script>
 </body>
 </html>

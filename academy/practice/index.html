@@ -266,6 +266,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 
 <div class="footer-note">© 2026 fengsheng.tech</div>
 
+<script src="/academy/context-links.js"></script>
 <script>
 // ============================================================
 //  场景练习 · 完整 script
@@ -275,7 +276,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 //  P3 进度: 练习进度条 + 已练标记
 // ============================================================
 
-var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0, choices: [] };
+var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0, choices: [], resultSubmitted: false };
 
 // ===== 硬技能 8 场景（客户服务时间线 DIM-1~7）=====
 var HARD_SCENES = [
@@ -1329,31 +1330,47 @@ function render() {
       } else {
         html += '</div></div>';
       }
+    } else if (state.turnIdx < turns.length && turns[state.turnIdx].speaker) {
+      html += '</div></div>';
+      var spokenTurn = state.turnIdx;
+      setTimeout(function() {
+        if (state.sceneId === scene.id && state.turnIdx === spokenTurn && !state.feedbackShown) nextTurn();
+      }, 500);
     } else {
       html += '</div></div>';
-      setTimeout(function() { nextTurn(); }, 500);
     }
 
     if (state.turnIdx >= turns.length) {
-      try {
-        var done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-        var finalScore = state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100;
-        done[scene.id] = {
-          timestamp: new Date().toISOString(),
-          score: finalScore,
-          correct: state.goodCount,
-          total: state.choiceCount
-        };
-        localStorage.setItem('fs_practice_done', JSON.stringify(done));
-      } catch(e) {}
+      if (!state.resultSubmitted) {
+        state.resultSubmitted = true;
+        var choiceTurnCount = 0;
+        for (var turnIndex = 0; turnIndex < turns.length; turnIndex++) {
+          if (turns[turnIndex].choices) choiceTurnCount++;
+        }
+        var practiceCompleted = choiceTurnCount > 0 && state.choiceCount === choiceTurnCount;
+        if (practiceCompleted) {
+          var practiceScore = Math.round(state.goodCount / state.choiceCount * 100);
+          try {
+            var done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
+            if (!done[scene.id]) {
+              done[scene.id] = {
+                timestamp: new Date().toISOString(),
+                score: practiceScore,
+                correct: state.goodCount,
+                total: state.choiceCount
+              };
+              localStorage.setItem('fs_practice_done', JSON.stringify(done));
+            }
+          } catch(e) {}
 
-      // 新架构：Person 聚合层
-      if (window.Person) {
-        try {
-          var _score = state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100;
-          var _p = new window.Person();
-          _p.submitPractice(scene.id, _score);
-        } catch(e2) {}
+          // 新架构：Person 聚合层。只有实际完成全部选择回合才允许结算。
+          if (window.Person) {
+            try {
+              var _p = new window.Person();
+              _p.submitPractice(scene.id, practiceScore);
+            } catch(e2) {}
+          }
+        }
       }
 
   var resultScore = state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100;
@@ -1398,33 +1415,43 @@ function render() {
 
   root.innerHTML = html;
   bindPracticeControls();
+  window.AcademyContext.syncLinks(document, {
+    domain: CURRENT_DOMAIN_PRACTICE,
+    position: CURRENT_JOB_PRACTICE
+  });
   var cb = document.getElementById('chat-body');
   if (cb) cb.scrollTop = cb.scrollHeight;
 }
 
 function enterScene(id) {
   state.sceneId = id; state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false;
-  state.goodCount = 0; state.choiceCount = 0; state.choices = [];
+  state.goodCount = 0; state.choiceCount = 0; state.choices = []; state.resultSubmitted = false;
   render();
 }
 function chooseOption(i) {
-  state.stepIdx = i; state.feedbackShown = true;
+  if (state.feedbackShown || state.turnIdx < 0) return;
   var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
   var scene = ALL_SCENES.find(function(s){ return s.id === state.sceneId; });
-  if (scene && scene.turns[state.turnIdx] && scene.turns[state.turnIdx].choices && scene.turns[state.turnIdx].choices[i]) {
-    var choice = scene.turns[state.turnIdx].choices[i];
-    state.choiceCount++;
-    if (choice.feedback === 'good') state.goodCount++;
-    state.choices[state.turnIdx] = { idx: i, text: choice.text, feedback: choice.feedback, fbText: choice.fbText };
-  }
+  var turn = scene && scene.turns[state.turnIdx];
+  var choice = turn && turn.choices && turn.choices[i];
+  if (!choice) return;
+  state.stepIdx = i; state.feedbackShown = true;
+  state.choiceCount++;
+  if (choice.feedback === 'good') state.goodCount++;
+  state.choices[state.turnIdx] = { idx: i, text: choice.text, feedback: choice.feedback, fbText: choice.fbText };
   render();
 }
 function nextTurn() {
+  var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
+  var scene = ALL_SCENES.find(function(s){ return s.id === state.sceneId; });
+  if (!scene || state.turnIdx >= scene.turns.length) return;
+  var turn = scene.turns[state.turnIdx];
+  if (turn.choices && !state.feedbackShown) return;
   state.turnIdx++; state.stepIdx = 0; state.feedbackShown = false; render();
 }
 function resetScene() {
   state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false;
-  state.goodCount = 0; state.choiceCount = 0; state.choices = [];
+  state.goodCount = 0; state.choiceCount = 0; state.choices = []; state.resultSubmitted = false;
   render();
 }
 function backToList() { state.sceneId = null; render(); }

@@ -95,6 +95,9 @@ import { buildRolePaths } from '/academy/role-paths.mjs';
     actions.innerHTML = links.map((link) => (
       '<a href="' + esc(link.href) + '" class="tc-go' + (link.primary ? '' : ' secondary') + '" style="text-decoration:none">' + esc(link.label) + ' →</a>'
     )).join('');
+    if (window.AcademyContext) {
+      window.AcademyContext.syncLinks(document, { domain, position: selected });
+    }
   }
 
   function selectPosition(pid) {
