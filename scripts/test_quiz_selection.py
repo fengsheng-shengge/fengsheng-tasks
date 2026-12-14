@@ -564,6 +564,29 @@ class TestRealFileIntegrity(unittest.TestCase):
         """16 个题库文件都能被加载"""
         self.assertGreaterEqual(len(self.all_qs), 40000, "题库总数异常偏少")
 
+    def test_legacy_questions_have_resolvable_entry_metadata(self):
+        """旧版手写题也必须能追溯到真实词条，且域/类型与主库一致。"""
+        with open(os.path.join(BASE, 'data', 'entries.json'), encoding='utf-8') as f:
+            entries = json.load(f)
+        entries_by_id = {entry['id']: entry for entry in entries}
+
+        for fname in ('quiz.json', 'quiz_decor.json'):
+            with open(os.path.join(BASE, 'data', 'v3', fname), encoding='utf-8') as f:
+                questions = json.load(f)['questions']
+            for idx, q in enumerate(questions):
+                where = f'{fname}#{idx}'
+                for field in ('entry_id', 'entry_domain', 'entry_type', 'standard_ref'):
+                    self.assertIsInstance(q.get(field), str, f'{where} 缺字符串字段 {field}')
+                    self.assertTrue(q[field].strip(), f'{where} 的 {field} 不能为空')
+                entry = entries_by_id.get(q['entry_id'])
+                self.assertIsNotNone(entry, f'{where} 指向不存在的词条 {q["entry_id"]}')
+                self.assertEqual(q['entry_domain'], entry.get('domain'),
+                                 f'{where} 的 entry_domain 与主库不一致')
+                self.assertEqual(q['entry_type'], entry.get('entryType'),
+                                 f'{where} 的 entry_type 与主库不一致')
+                self.assertIn(q.get('entry_match'), {'cap_skill', 'semantic', 'dimension'},
+                              f'{where} 缺少可审计的 entry_match')
+
 
 # ================================================================
 # 汇总运行

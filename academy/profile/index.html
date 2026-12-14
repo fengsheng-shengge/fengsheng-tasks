@@ -187,8 +187,74 @@ a{text-decoration:none;color:inherit}
   .profile-header{grid-template-columns:auto 1fr}
   .ph-right{grid-column:1 / -1;text-align:center;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.2)}
 }
+
+/* 学习画像 · 风声 VI 收敛：仅调整展示，不改变评价逻辑 */
+:root{--fs-ink:#1a1a1a;--fs-red:#c46a3a;--fs-green:#3d5a3e;--fs-orange:#f5a623;--fs-paper:#f7f4ef;--fs-line:#e8e4d9;--fs-muted:#555}
+body{background:var(--fs-paper);color:var(--fs-ink)}
+.fs-top-nav{background:var(--fs-paper);border-color:var(--fs-line)}
+.fs-top-mark,.ds-tab.active{background:var(--fs-green)}
+.fs-top-name,.fs-top-links a:hover,.fs-top-links a.active,.pg-h,.synthesis-box h3,.level-path h3,.radar-box .r-title,.dim-table h4,.review-timeline h3,.review-tags h3{color:var(--fs-green)}
+.domain-switcher{background:transparent;border:1px solid var(--fs-line);border-radius:8px}
+.ds-tab{border-radius:6px;color:var(--fs-muted)}
+.ds-tab.active{color:#fff;box-shadow:none}
+.loop-strip{border-radius:8px;border-color:var(--fs-line)}
+.loop-strip a.hl{background:#f1eee7;color:var(--fs-green)}
+.pg-h{font-size:30px;letter-spacing:-.4px}
+.pg-sub,.sb-sub,.radar-box .r-sub,.review-tags .rt-sub{color:var(--fs-muted)}
+.profile-header{background:var(--fs-green);border-radius:8px}
+.profile-header::before{display:none}
+.ph-avatar,.ph-badge,.ph-level-badge,.ph-btn{border-radius:8px}
+.ph-badge.gold,.ph-badge.silver,.ph-badge.bronze{background:#f1eee7;color:var(--fs-ink)}
+.ph-btn.primary{color:var(--fs-green)}
+.synthesis-box,.level-path,.radar-box,.dim-table,.review-timeline,.review-tags,.empty-state,.design-basis summary{border:1px solid var(--fs-line);border-radius:8px}
+.level-path,.design-basis-body,.ai-usage-box{background:#fff!important;border:1px solid var(--fs-line)!important;border-radius:8px!important}
+.level-path h3{color:var(--fs-green)}
+.level-step,.src-item,.rt-card,.position-career-bar{border-radius:8px}
+.level-step.current{border-left-color:var(--fs-red);background:var(--fs-paper)}
+.level-step:first-child,.rt-card.earned{border-left-color:var(--fs-green)}
+.level-arrow{color:var(--fs-red)}
+.position-career-bar{background:var(--fs-paper);border-color:var(--fs-line)}
+.position-career-bar .pc-label,.pc-btn:hover,.ls-keydim{color:var(--fs-green)}
+.pc-btn{border-color:var(--fs-line);border-radius:8px;color:var(--fs-muted)}
+.pc-btn.active{background:var(--fs-green);border-color:var(--fs-green);color:#fff}
+.pc-hint,.ls-keydim .kd-gap,.dim-row .d-score.weak,.tl-item .tl-score.warn,.rt-card.locked .rtc-count{color:#a9572d}
+.ls-keydims{border-top-color:var(--fs-line)}
+.dim-row .d-fill.strong,.dim-row .d-fill.medium,.dim-row .d-fill.weak{background:var(--fs-green)}
+.dim-row .d-fill.medium{background:var(--fs-red)}
+.dim-row .d-fill.weak{background:#a9572d}
+.dim-row .d-score.strong,.tl-item .tl-score.good,.rt-card .rtc-count,.ls-keydim .kd-ok{color:var(--fs-green)}
+.dim-row .d-action a{color:var(--fs-green)}
+.src-item{background:var(--fs-paper);border-top-color:var(--fs-green);transition:none}
+.src-item:hover,.rt-card:hover{transform:none}
+.src-item.s2{border-top-color:var(--fs-red)}
+.src-item.s3,.src-item.s4,.src-item.s5{border-top-color:var(--fs-green)}
+.src-item .si-num{color:var(--fs-green)}
+.src-item .si-weight{color:var(--fs-green);background:#fff;border-radius:4px}
+.rt-card{background:var(--fs-paper);border-left-color:var(--fs-red)}
+.rt-card:hover{background:#f1eee7}
+.ce-box{background:var(--fs-ink);border-radius:8px}
+.ce-bar-fill{background:var(--fs-red)}
+.footer-note a{color:var(--fs-green)}
+.ai-tools-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media(max-width:720px){
+  .fs-top-nav{padding:10px 16px;gap:10px}
+  .fs-top-actions{width:100%;flex-wrap:wrap}
+  .domain-switcher{width:100%;overflow-x:auto}
+  .ds-tab{flex:0 0 auto;padding:6px 10px}
+  .loop-strip{overflow-x:auto}
+  .loop-strip a{flex:1 0 76px;min-height:52px}
+  .pg{padding:0 16px}
+  .pg-h{font-size:26px}
+  .basis-row{grid-template-columns:1fr!important}
+  .design-basis-body{overflow-x:auto}
+  .design-basis-body table{min-width:680px}
+  .ai-tools-grid{grid-template-columns:1fr}
+  .dim-row{grid-template-columns:74px 1fr 42px;gap:8px}
+  .dim-row .d-action{grid-column:1/-1;text-align:left}
+}
 </style>
 <script src="/js/domain-config.js"></script>
+<script src="/academy/exam-results.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -286,37 +352,39 @@ a{text-decoration:none;color:inherit}
   <div class="fs-top-actions">
     <div class="domain-switcher" id="domain-switcher">
       <span class="ds-label">领域</span>
-      <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">🏠 交易</a>
-      <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">🛠 家装</a>
-      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">🌿 特殊</a>
+      <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">交易</a>
+      <a class="ds-tab ds-asset" onclick="switchDomain('ASSET')" id="ds-asset">资产</a>
+      <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">家装</a>
+      <a class="ds-tab ds-after" onclick="switchDomain('AFTER')" id="ds-after">后市场</a>
+      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
     </div>
-    <span class="fs-top-city">📍 全国</span>
-    <span class="fs-top-avatar">👤</span>
+    <span class="fs-top-city"> 全国</span>
+    <span class="fs-top-avatar">席</span>
   </div>
 </nav>
 
 <div class="loop-strip">
-  <a href="/care-test/">📋<span class="ls-name">测</span>测评</a>
-  <a href="/academy/core-courses/">📖<span class="ls-name">学</span>核心课</a>
-  <a href="/academy/practice/">🎭<span class="ls-name">练</span>场景</a>
-  <a href="/academy/exam/">📝<span class="ls-name">考</span>考核</a>
-  <a class="hl" href="/academy/profile/">📊<span class="ls-name">评</span>画像</a>
-  <a href="/academy/match/">🎯<span class="ls-name">配</span>岗位</a>
+  <a href="/care-test/"><span class="ls-name">测</span>测评</a>
+  <a href="/academy/core-courses/"><span class="ls-name">学</span>核心课</a>
+  <a href="/academy/practice/"><span class="ls-name">练</span>场景</a>
+  <a href="/academy/exam/"><span class="ls-name">考</span>考核</a>
+  <a class="hl" href="/academy/profile/"><span class="ls-name">评</span>画像</a>
+  <a href="/academy/match/"><span class="ls-name">配</span>岗位</a>
 </div>
 
 <div class="pg">
-  <h1 class="pg-h">📊 能力画像 · 综合评价</h1>
+  <h1 class="pg-h"> 能力画像 · 综合评价</h1>
   <p class="pg-sub">不止答题——五源合成评价体系：<b>知识掌握度 + 场景应对力 + 案例分析力 + 服务伦理 + 持续学习</b>。
   <br>按人社部房地产经纪专业人员级别映射（协理 / 经纪人 / 高级经纪人），3 年登记复核周期，时间维度复核轨迹。</p>
 
-  <!-- 📐 评价体系设计依据 -->
+  <!--  评价体系设计依据 -->
   <details class="design-basis" style="margin-bottom:20px">
     <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#1a3d24;padding:10px 14px;background:#fff;border:1px solid #e8e4da;border-radius:10px">
-      📐 评价体系设计依据 · 点击展开 / 收起
+       评价体系设计依据 · 点击展开 / 收起
     </summary>
     <div class="design-basis-body" style="margin-top:12px;padding:20px 24px;background:linear-gradient(135deg,#fdf9ef,#fff);border:1px solid #e8d9b0;border-radius:14px;font-size:12px;line-height:1.8">
 
-      <h4 style="font-size:13px;color:#8a7040;margin:0 0 10px;font-weight:700">🎯 为什么是这五层？</h4>
+      <h4 style="font-size:13px;color:#8a7040;margin:0 0 10px;font-weight:700"> 为什么是这五层？</h4>
 
       <p style="margin:0 0 14px">
         本评价体系基于三个权威框架叠加设计，确保<b>对客户负责 + 行业对齐 + 可验证可追溯</b>：
@@ -324,21 +392,21 @@ a{text-decoration:none;color:inherit}
 
       <div class="basis-row" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px">
         <div style="background:#fff;padding:10px 12px;border-radius:8px;border:1px solid #e8e4da">
-          <div style="font-size:11px;font-weight:700;color:#1a3d24;margin-bottom:4px">🌍 WorldSkills WSOS</div>
+          <div style="font-size:11px;font-weight:700;color:#1a3d24;margin-bottom:4px"> WorldSkills WSOS</div>
           <div style="font-size:10.5px;color:#555;line-height:1.5">
             国际技能竞赛职业标准<br>
             Specialist / Technical / Generic 三层 + 行业建议 weighting（权重分配）
           </div>
         </div>
         <div style="background:#fff;padding:10px 12px;border-radius:8px;border:1px solid #e8e4da">
-          <div style="font-size:11px;font-weight:700;color:#1a3d24;margin-bottom:4px">🏛️ 人社部考试模式</div>
+          <div style="font-size:11px;font-weight:700;color:#1a3d24;margin-bottom:4px"> 人社部考试模式</div>
           <div style="font-size:10.5px;color:#555;line-height:1.5">
             房地产经纪专业人员<br>
             理论考试 + 操作考试 + 综合评审（高级）三考试模式
           </div>
         </div>
         <div style="background:#fff;padding:10px 12px;border-radius:8px;border:1px solid #e8e4da">
-          <div style="font-size:11px;font-weight:700;color:#1a3d24;margin-bottom:4px">🌱 风声价值观</div>
+          <div style="font-size:11px;font-weight:700;color:#1a3d24;margin-bottom:4px"> 风声价值观</div>
           <div style="font-size:10.5px;color:#555;line-height:1.5">
             循证 · 合规 · 客户利益优先<br>
             服务伦理红线一票否决 · 评价必须可验证
@@ -346,7 +414,7 @@ a{text-decoration:none;color:inherit}
         </div>
       </div>
 
-      <h4 style="font-size:13px;color:#8a7040;margin:14px 0 10px;font-weight:700">📐 五层权重与评分方式</h4>
+      <h4 style="font-size:13px;color:#8a7040;margin:14px 0 10px;font-weight:700"> 五层权重与评分方式</h4>
 
       <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:14px">
         <thead>
@@ -362,7 +430,7 @@ a{text-decoration:none;color:inherit}
         <tbody>
           <tr>
             <td style="padding:6px 8px;border:1px solid #e8e4da;font-weight:700;color:#1a3d24">Layer 1</td>
-            <td style="padding:6px 8px;border:1px solid #e8e4da">📚 专业知识</td>
+            <td style="padding:6px 8px;border:1px solid #e8e4da"> 专业知识</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da;text-align:center;font-weight:700">25%</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da">measurement（客观可测）</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da">exam 硬7维答题分</td>
@@ -370,7 +438,7 @@ a{text-decoration:none;color:inherit}
           </tr>
           <tr style="background:#fffaf0">
             <td style="padding:6px 8px;border:1px solid #e8e4da;font-weight:700;color:#1a3d24">Layer 2</td>
-            <td style="padding:6px 8px;border:1px solid #e8e4da">🛠️ 操作技能 + 🤖 AI 工具使用</td>
+            <td style="padding:6px 8px;border:1px solid #e8e4da"> 操作技能 +  AI 工具使用</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da;text-align:center;font-weight:700;color:#8a7040">40% ↑</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da">measurement（客观可测）</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da">care-test × 40% + practice × 30% + AI使用率 × 30%</td>
@@ -378,7 +446,7 @@ a{text-decoration:none;color:inherit}
           </tr>
           <tr>
             <td style="padding:6px 8px;border:1px solid #e8e4da;font-weight:700;color:#1a3d24">Layer 3</td>
-            <td style="padding:6px 8px;border:1px solid #e8e4da">💞 通用技能</td>
+            <td style="padding:6px 8px;border:1px solid #e8e4da"> 通用技能</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da;text-align:center;font-weight:700">25%</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da">judgement（主观可验证）</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da">软5维平均分</td>
@@ -386,7 +454,7 @@ a{text-decoration:none;color:inherit}
           </tr>
           <tr>
             <td style="padding:6px 8px;border:1px solid #e8e4da;font-weight:700;color:#1a3d24">Layer 4</td>
-            <td style="padding:6px 8px;border:1px solid #e8e4da">🧩 案例分析</td>
+            <td style="padding:6px 8px;border:1px solid #e8e4da"> 案例分析</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da;text-align:center;font-weight:700">10%</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da">judgement（高级专属）</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da">硬方案+履约（临时）· 预留开放题/LLM</td>
@@ -394,7 +462,7 @@ a{text-decoration:none;color:inherit}
           </tr>
           <tr style="background:#fffaf0">
             <td style="padding:6px 8px;border:1px solid #e8e4da;font-weight:700;color:#8a7040">Layer 5</td>
-            <td style="padding:6px 8px;border:1px solid #e8e4da">📖 持续学习</td>
+            <td style="padding:6px 8px;border:1px solid #e8e4da"> 持续学习</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da;text-align:center;font-weight:700;color:#c9a962">门槛</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da">门槛条件（不参与加权）</td>
             <td style="padding:6px 8px;border:1px solid #e8e4da">课程完成率 + 继续教育学时</td>
@@ -403,14 +471,14 @@ a{text-decoration:none;color:inherit}
         </tbody>
       </table>
 
-      <h4 style="font-size:13px;color:#8a7040;margin:14px 0 10px;font-weight:700">⚖️ 综合分公式 + 红线机制</h4>
+      <h4 style="font-size:13px;color:#8a7040;margin:14px 0 10px;font-weight:700"> 综合分公式 + 红线机制</h4>
 
       <div style="background:#1a3d24;color:#fdf9ef;padding:12px 16px;border-radius:10px;font-family:monospace;font-size:12px;margin-bottom:10px;line-height:1.8">
         <div>综合分 = Layer1×0.25 + Layer2×0.40 + Layer3×0.25 + Layer4×0.10</div>
-        <div style="color:#c9a962;margin-top:8px">🚨 红线：if SOFT-4 职业素养 < 50 → 综合分 = min(综合分, 50)  （一票否决）</div>
+        <div style="color:#c9a962;margin-top:8px"> 红线：if SOFT-4 职业素养 < 50 → 综合分 = min(综合分, 50)  （一票否决）</div>
       </div>
 
-      <h4 style="font-size:13px;color:#8a7040;margin:14px 0 10px;font-weight:700">📚 术语解释</h4>
+      <h4 style="font-size:13px;color:#8a7040;margin:14px 0 10px;font-weight:700"> 术语解释</h4>
       <ul style="margin:0;padding-left:18px;font-size:11px;color:#555;line-height:1.8">
         <li><b>measurement（客观可测）</b>：可通过标准化考试/场景完成度直接量化，不同考官评分一致</li>
         <li><b>judgement（主观可验证）</b>：需要专业判断，但可通过 peer review / 真实行为验证</li>
@@ -418,7 +486,7 @@ a{text-decoration:none;color:inherit}
         <li><b>红线否决</b>：服务伦理是不可逾越的底线——SOFT-4 < 50 即使其他维度满分，综合分也封顶 50</li>
       </ul>
 
-      <h4 style="font-size:13px;color:#8a7040;margin:14px 0 10px;font-weight:700">🔍 当前局限（已知）</h4>
+      <h4 style="font-size:13px;color:#8a7040;margin:14px 0 10px;font-weight:700"> 当前局限（已知）</h4>
       <ul style="margin:0;padding-left:18px;font-size:11px;color:#555;line-height:1.8">
         <li>Layer 4 案例分析用硬方案+履约两个维度平均分临时替代，不是真实案例评审。<b>预留方案</b>：exam 加开放题（用户写决策理由）+ LLM 批改 + 真实业绩数据接入</li>
         <li>Layer 2 场景应对力只看"完成率"不看"质量"——用户乱选一通也算完成。<b>预留</b>：practice 存每轮选择正确率</li>
@@ -434,14 +502,14 @@ a{text-decoration:none;color:inherit}
 
   <!-- 评价五源合成 -->
   <div class="synthesis-box">
-    <h3>🧬 评价五源合成（对客户负责的综合评价）</h3>
+    <h3> 评价五源合成（对客户负责的综合评价）</h3>
     <div class="sb-sub">不止答题——从 5 个维度评估经纪人能否真的帮到客户</div>
     <div class="five-src" id="five-src-here"></div>
   </div>
 
-  <!-- 🤖 AI 工具使用（Layer 2 Technical Skill 的 30%）-->
+  <!--  AI 工具使用（Layer 2 Technical Skill 的 30%）-->
   <div class="ai-usage-box" style="background:linear-gradient(135deg,#f0f5f2,#fff);border:1px solid #d0ddd5;border-radius:14px;padding:20px 24px;margin-bottom:20px">
-    <h3 style="font-size:15px;font-weight:700;color:#1a3d24;margin-bottom:4px">🤖 AI 工具使用 · 数字员工能力（Layer 2 · 30%）</h3>
+    <h3 style="font-size:15px;font-weight:700;color:#1a3d24;margin-bottom:4px"> AI 工具使用 · 数字员工能力（Layer 2 · 30%）</h3>
     <div style="font-size:11.5px;color:#888;margin-bottom:12px">
       风声 9 个 AI 工具（decoder / workspace / toolkit / curation / knowledge / ai-advisor / agent-academy / agent-assessment / assessment）的使用频率 + 业务维度覆盖度 · 已嵌入 Technical Skill 计算
     </div>
@@ -450,9 +518,9 @@ a{text-decoration:none;color:inherit}
 
   <!-- 级别晋升路径（人社对齐 + D2 岗位关键能力线）-->
   <div class="level-path">
-    <h3>🪜 级别晋升路径 · 对齐人社部房地产经纪专业人员</h3>
+    <h3> 级别晋升路径 · 对齐人社部房地产经纪专业人员</h3>
     <div class="position-career-bar" id="position-career-selector">
-      <span class="pc-label">💼 岗位关键能力线加载中…</span>
+      <span class="pc-label"> 岗位关键能力线加载中…</span>
     </div>
     <div class="level-steps" id="level-path-here"></div>
     <div id="position-career-note" style="font-size:10.5px;color:#999;line-height:1.7;margin-top:10px"></div>
@@ -461,12 +529,12 @@ a{text-decoration:none;color:inherit}
   <!-- 双轨雷达 -->
   <div class="radar-wrap">
     <div class="radar-box">
-      <div class="r-title">🛠️ 硬技能 · 7 维</div>
+      <div class="r-title"> 硬技能 · 7 维</div>
       <div class="r-sub">客户服务全流程</div>
       <svg id="radar-hard" class="radar-svg" viewBox="0 0 380 380" xmlns="http://www.w3.org/2000/svg"></svg>
     </div>
     <div class="radar-box">
-      <div class="r-title">💡 软技能 · 5 维</div>
+      <div class="r-title"> 软技能 · 5 维</div>
       <div class="r-sub">贯穿所有场景的底色</div>
       <svg id="radar-soft" class="radar-svg" viewBox="0 0 380 380" xmlns="http://www.w3.org/2000/svg"></svg>
     </div>
@@ -474,17 +542,17 @@ a{text-decoration:none;color:inherit}
 
   <!-- 维度详情表 -->
   <div class="dim-table">
-    <h4>🛠️ 硬技能 7 维详情</h4>
+    <h4> 硬技能 7 维详情</h4>
     <div id="dim-hard-table"></div>
   </div>
   <div class="dim-table">
-    <h4>💡 软技能 5 维详情</h4>
+    <h4> 软技能 5 维详情</h4>
     <div id="dim-soft-table"></div>
   </div>
 
   <!-- 复核轨迹（时间维度）-->
   <div class="review-timeline">
-    <h3>📅 复核轨迹 · 时间维度
+    <h3> 复核轨迹 · 时间维度
       <span class="rt-count" id="rt-count"></span>
     </h3>
     <div id="review-timeline-here"></div>
@@ -492,7 +560,7 @@ a{text-decoration:none;color:inherit}
 
   <!-- 多人复核能力标签 -->
   <div class="review-tags">
-    <h3>👥 多人复核能力标签 · 可被多人认证</h3>
+    <h3> 多人复核能力标签 · 可被多人认证</h3>
     <div class="rt-sub">在对应维度被 ≥ 3 位同事/上级复核认可，即可获得标签。标签越多 = 信任链越长。</div>
     <div class="rt-grid" id="review-tags-here"></div>
   </div>
@@ -500,7 +568,7 @@ a{text-decoration:none;color:inherit}
   <!-- 继续教育学时 -->
   <div class="ce-box">
     <div>
-      <h4>📚 继续教育学时 · 对接人社 3 年登记要求</h4>
+      <h4> 继续教育学时 · 对接人社 3 年登记要求</h4>
       <p>登记有效期 3 年，续期需满足继续教育学时要求。当前周期还有 <b id="ce-days-left">—</b> 天到期。</p>
       <div class="ce-bar-bg"><div class="ce-bar-fill" id="ce-bar" style="width:0%"></div></div>
     </div>
@@ -519,7 +587,8 @@ a{text-decoration:none;color:inherit}
 <script>
 // 领域感知初始化（TRANSACTION / DECOR）
 var __pp = new URLSearchParams(location.search);
-var CURRENT_DOMAIN = __pp.get('domain') || 'TRANSACTION';
+var CURRENT_DOMAIN = ['TRANSACTION','ASSET','DECOR','AFTER','SPECIAL'].indexOf(__pp.get('domain')) >= 0
+  ? __pp.get('domain') : 'TRANSACTION';
 
 // ========== 维度定义（新架构：从 DOMAIN_CONFIG 统一读取 ==========
 var _cfg = window.DOMAIN_CONFIG || {};
@@ -529,30 +598,30 @@ var CONFIG_HARD_DIMS = HARD_DIMS.slice();  // domain-config 原始名称，用�
 var HARD_CODES = {};
 var HARD_ICONS = {};
 _dims.forEach(function(d){ HARD_CODES[d.name] = d.id; });
-_dims.forEach(function(d){ HARD_ICONS[d.name] = d.emoji; });
+_dims.forEach(function(d){ HARD_ICONS[d.name] = ''; });
 
 var SOFT_DIMS = ['共情能力','判断能力','责任担当','职业素养','服务意识'];
 var SOFT_CODES = {'共情能力':'SOFT-1','判断能力':'SOFT-2','责任担当':'SOFT-3','职业素养':'SOFT-4','服务意识':'SOFT-5'};
-var SOFT_ICONS = {'共情能力':'💞','判断能力':'⚖️','责任担当':'🛡️','职业素养':'📜','服务意识':'🌱'};
+var SOFT_ICONS = {'共情能力':'','判断能力':'','责任担当':'','职业素养':'','服务意识':''};
 
 // ========== 人社级别映射（世赛 WSOS 分层权重 + 人社三考试模式）==========
 // 世赛 WSOS 三层权重：Specialist 25% + Technical 40% + Generic 25% + Case 10%
 // 人社三考试：理论（Layer1）+ 操作（Layer2）+ 综合评审（Layer4）
 // 持续学习：门槛条件，不参与加权
 var LEVELS = [
-  { key:'entry',   name:'入门经纪人',  hrss:'协理',         emoji:'🟢',
+  { key:'entry',   name:'入门经纪人',  hrss:'协理',         emoji:'L1',
     // 综合分 ≥ 55 + 红线不否决 + 学时 ≥ 30h
     criteria:'综合分 ≥ 55 · 红线不否决 · 学时 ≥ 30h',
     formula:'Layer1×0.25 + Layer2×0.40 + Layer3×0.25 + Layer4×0.10' },
-  { key:'assist',  name:'合格经纪人',  hrss:'经纪人',       emoji:'🟡',
+  { key:'assist',  name:'合格经纪人',  hrss:'经纪人',       emoji:'L2',
     // 综合分 ≥ 70 + Specialist ≥ 70 + Technical ≥ 65 + Generic ≥ 65 + 伦理 ≥ 65 + 学时 ≥ 60h
     criteria:'综合 ≥70 · 理论≥70 · 操作≥65 · 通用≥65 · 伦理≥65 · 学时≥60h',
     formula:'Layer1×0.25 + Layer2×0.40 + Layer3×0.25 + Layer4×0.10' },
-  { key:'senior',  name:'高级经纪人',  hrss:'高级经纪人',   emoji:'🟠',
+  { key:'senior',  name:'高级经纪人',  hrss:'高级经纪人',   emoji:'L3',
     // 合格 + Case Analysis ≥ 60 + 复核 ≥ 3 次 + 场景 ≥ 20 + 学时 ≥ 90h
     criteria:'合格 + 案例≥60 · 复核≥3 · 场景≥20 · 学时≥90h（人社综合评审）',
     formula:'Layer1×0.25 + Layer2×0.40 + Layer3×0.25 + Layer4×0.10' },
-  { key:'mentor',  name:'金牌导师',    hrss:'行业专家',     emoji:'🔴',
+  { key:'mentor',  name:'金牌导师',    hrss:'行业专家',     emoji:'L4',
     // 高级 + Case Analysis ≥ 80 + 复核 ≥ 5 次 + 带新人 ≥ 3
     criteria:'高级 + 案例≥80 · 复核≥5 · 带新人≥3',
     formula:'Layer1×0.25 + Layer2×0.40 + Layer3×0.25 + Layer4×0.10' },
@@ -582,7 +651,10 @@ var POSITION_LOADED = false;
 var LAST_PROFILE_VIEW = null;
 var POSITION_LEVEL_LINES = { entry:55, assist:65, senior:70, mentor:80 };
 
-function positionRecord(){ return CURRENT_POSITION ? POSITION_DATA[CURRENT_POSITION] : null; }
+function positionRecord(){
+  if(!CURRENT_POSITION) return null;
+  return POSITION_DATA[CURRENT_DOMAIN + ':' + CURRENT_POSITION] || POSITION_DATA[CURRENT_POSITION] || null;
+}
 
 function dimNameCandidates(code){
   var idx = Number(String(code).replace('DIM-','')) - 1;
@@ -668,7 +740,8 @@ function loadPositionCareer(){
             names[code]=x.dim_name||'';
           });
           var rec={ position_id:p.position_id, position_name:p.position_name, domain:dk, weights:weights, dim_names:names };
-          POSITION_DATA[p.position_id]=rec;
+          POSITION_DATA[dk + ':' + p.position_id]=rec;
+          if(!POSITION_DATA[p.position_id]) POSITION_DATA[p.position_id]=rec;
           return rec;
         });
         POSITION_BY_DOMAIN[dk]=list;
@@ -682,7 +755,7 @@ function loadPositionCareer(){
     })
     .catch(function(){
       var box=document.getElementById('position-career-selector');
-      if(box) box.innerHTML='<span class="pc-label">💼 岗位权重暂未加载，正式级别路径仍可查看</span>';
+      if(box) box.innerHTML='<span class="pc-label"> 岗位权重暂未加载，正式级别路径仍可查看</span>';
       if(!LAST_PROFILE_VIEW) render();
     });
 }
@@ -696,7 +769,7 @@ function applyPositionDimNames(){
                (AUTH_DIM_NAMES[CURRENT_DOMAIN] || {})[code] ||
                CONFIG_HARD_DIMS[i] || oldName;
     newCodes[name] = code;
-    newIcons[name] = HARD_ICONS[oldName] || HARD_ICONS[name] || '📐';
+    newIcons[name] = HARD_ICONS[oldName] || HARD_ICONS[name] || '';
     return name;
   });
   HARD_CODES = newCodes;
@@ -708,10 +781,10 @@ function renderPositionSelector(){
   if(!box) return;
   var list=POSITION_BY_DOMAIN[CURRENT_DOMAIN] || [];
   if(!list.length){
-    box.innerHTML='<span class="pc-label">💼 当前 domain 暂未配置岗位，仅显示通用级别路径</span>';
+    box.innerHTML='<span class="pc-label"> 当前 domain 暂未配置岗位，仅显示通用级别路径</span>';
     return;
   }
-  var html='<span class="pc-label">💼 岗位关键能力线</span>';
+  var html='<span class="pc-label"> 岗位关键能力线</span>';
   html += '<button class="pc-btn' + (CURRENT_POSITION?'':' active') + '" onclick="selectProfilePosition(\'\')">通用（不选岗位）</button>';
   html += list.map(function(p){
     return '<button class="pc-btn' + (CURRENT_POSITION===p.position_id?' active':'') + '" onclick="selectProfilePosition(\'' + p.position_id + '\')">' + p.position_name + '</button>';
@@ -767,7 +840,7 @@ function renderPositionNote(hard){
   var scoreTxt=ws
     ? '当前已测维度的岗位加权适配分 <b>' + ws.score + '</b>（覆盖岗位权重 ' + Math.round(ws.coverage*100) + '%）'
     : '当前还没有可计算的岗位维度成绩，先完成测评或场景练习';
-  note.innerHTML='📌 ' + scoreTxt + '。关键维度建议线：入门 55 / 独立 65 / 资深 70 / 导师 80，仅用于岗位学习路径；<b>正式定级仍以人社/WSOS 综合条件、学时、复核与场景门槛为准</b>。';
+  note.innerHTML=scoreTxt + '。关键维度建议线：入门 55 / 独立 65 / 资深 70 / 导师 80，仅用于岗位学习路径；<b>正式定级仍以人社/WSOS 综合条件、学时、复核与场景门槛为准</b>。';
 }
 
 var _person = (window.Person && typeof window.Person === 'function') ? new window.Person() : null;
@@ -793,6 +866,7 @@ function loadAllData() {
   var care = null, examResults = {}, history = [], practiceDone = [], courseProgress = {}, reviewTags = {}, aiUsage = {};
   try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch(e) {}
   try { examResults = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch(e) {}
+  if (window.ExamResultsStore) examResults = window.ExamResultsStore.selectForDomain(examResults, CURRENT_DOMAIN);
   try { history = JSON.parse(localStorage.getItem('fs_care_history')) || []; } catch(e) {}
   try { practiceDoneRaw = JSON.parse(localStorage.getItem('fs_practice_done')) || {}; } catch(e) {}
   try { practiceDoneArr = JSON.parse(localStorage.getItem('fs_practice_done_arr')) || []; } catch(e) {}
@@ -807,21 +881,20 @@ function loadAllData() {
   // ===== Person 增强：用统一聚合层覆盖硬技能数据（与旧 loadAllData 结构兼容）=====
   if (_person && _cfg.getDims) {
     var _ap2 = _person.getAbilityProfile();
+    var _personExams = (_person.data && _person.data.exams && _person.data.exams[CURRENT_DOMAIN]) || {};
+    var _personCare = (_person.data && _person.data.careTest && _person.data.careTest.scores) || null;
     _ap2.forEach(function(p) {
-      // Person 对无数据维度也返回 0；没有任何来源证据时不得覆盖 care-test/exam 的真实成绩
-      var b = p.breakdown || {};
-      var hasEvidence = [b.baseline, b.exam, b.practice].some(function(x){ return Number(x) > 0; });
-      if (!hasEvidence) return;
-      if (!care) care = {};
-      if (!care.dim_scores) care.dim_scores = {};
-      // Person 的 score 是加权综合（baseline*0.3 + exam*0.4 + practice*0.3），覆盖旧 care-test
-      care.dim_scores[p.dimName] = p.score;
-      // examResults 也用 Person 综合分覆盖，让 computeHardScores 取 max 后还是 Person 的分
-      examResults[p.dimId] = { pct: p.score };
-      // 若 domain-config 与权威维度名不同（如 DECOR），同步到权威名称，避免按 DIM 编码丢分
-      var _authName = (AUTH_DIM_NAMES[CURRENT_DOMAIN] || {})[p.dimId];
-      if(_authName) care.dim_scores[_authName] = p.score;
+      // 注意：p.score 是 baseline/exam/practice 的加权综合，不能当作考试原始分。
+      // 只有 Person 中真实存在当前领域测评记录时，才用它补旧 care-test；否则不得伪造 40 分基线。
+      if (_personCare && _personCare[p.dimId] != null) {
+        if (!care) care = {};
+        if (!care.dim_scores) care.dim_scores = {};
+        care.dim_scores[p.dimName] = _personCare[p.dimId];
+        var _authName = (AUTH_DIM_NAMES[CURRENT_DOMAIN] || {})[p.dimId];
+        if (_authName) care.dim_scores[_authName] = _personCare[p.dimId];
+      }
     });
+    if (window.ExamResultsStore) examResults = window.ExamResultsStore.mergePersonBest(examResults, _personExams, CURRENT_DOMAIN);
     // 软技能无 Person 聚合，保留 examResults 里原有的 SOFT-x 键（由旧 localStorage 填）
   }
 
@@ -1082,6 +1155,19 @@ function computeLevel(hard, soft, d, fs) {
   };
 }
 
+function syncAcademyContextLinks() {
+  document.querySelectorAll('a[href^="/academy/core-courses/"],a[href^="/academy/practice/"],a[href^="/academy/exam/"]').forEach(function(a){
+    var href = a.getAttribute('href');
+    if (!href) return;
+    var url = new URL(href, location.origin);
+    if (url.pathname.indexOf('/academy/') !== 0) return;
+    url.searchParams.set('domain', CURRENT_DOMAIN);
+    if (CURRENT_POSITION) url.searchParams.set('position', CURRENT_POSITION);
+    else url.searchParams.delete('position');
+    a.setAttribute('href', url.pathname + url.search);
+  });
+}
+
 // ========== 主渲染 ==========
 function render() {
   var d = loadAllData();
@@ -1121,16 +1207,17 @@ function render() {
 
   // ====== 继续教育学时 ======
   renderCE(d);
+  syncAcademyContextLinks();
 }
 
 function renderFiveSources(fs) {
   var root = document.getElementById('five-src-here');
   var items = [
-    { n: fs.specialist, icon:'📚', name:'专业知识', sub:'理论考试', src:fs.layer1_src, hint:fs.layer1_hint, weight:fs.weights.specialist, layer:'Layer 1' },
-    { n: fs.technical,  icon:'🛠️', name:'操作技能', sub:'业务操作', src:fs.layer2_src, hint:fs.layer2_hint, weight:fs.weights.technical, layer:'Layer 2' },
-    { n: fs.generic,    icon:'💞', name:'通用技能', sub:'态度/价值观', src:fs.layer3_src, hint:fs.layer3_hint, weight:fs.weights.generic, layer:'Layer 3' },
-    { n: fs.case_analysis, icon:'🧩', name:'案例分析', sub:'综合评审', src:fs.layer4_src, hint:fs.layer4_hint, weight:fs.weights.case_analysis, layer:'Layer 4' },
-    { n: fs.learning_pct, icon:'📖', name:'持续学习', sub:'继续教育学时', src:fs.layer5_src, hint:fs.layer5_hint, weight:'门槛', layer:'Layer 5' },
+    { n: fs.specialist, icon:'', name:'专业知识', sub:'理论考试', src:fs.layer1_src, hint:fs.layer1_hint, weight:fs.weights.specialist, layer:'Layer 1' },
+    { n: fs.technical,  icon:'', name:'操作技能', sub:'业务操作', src:fs.layer2_src, hint:fs.layer2_hint, weight:fs.weights.technical, layer:'Layer 2' },
+    { n: fs.generic,    icon:'', name:'通用技能', sub:'态度/价值观', src:fs.layer3_src, hint:fs.layer3_hint, weight:fs.weights.generic, layer:'Layer 3' },
+    { n: fs.case_analysis, icon:'', name:'案例分析', sub:'综合评审', src:fs.layer4_src, hint:fs.layer4_hint, weight:fs.weights.case_analysis, layer:'Layer 4' },
+    { n: fs.learning_pct, icon:'', name:'持续学习', sub:'继续教育学时', src:fs.layer5_src, hint:fs.layer5_hint, weight:'门槛', layer:'Layer 5' },
   ];
   var html = items.map(function(it, i){
     var cls = 'src-item s' + (i+1);
@@ -1145,7 +1232,7 @@ function renderFiveSources(fs) {
       '<div class="si-name">' + it.name + '</div>' +
       '<div class="si-desc">' + it.sub + '</div>' +
       weightHtml +
-      '<div class="si-source">📌 ' + it.src + '</div>' +
+      '<div class="si-source"> ' + it.src + '</div>' +
       '<div style="font-size:8.5px;color:#aaa;margin-top:4px;line-height:1.4">' + it.hint + '</div>' +
     '</div>';
   }).join('');
@@ -1160,7 +1247,7 @@ function renderHeader(fs, lv, d) {
   var ethicsAlert = '';
   if (fs.ethics_veto) {
     ethicsAlert = '<div style="background:#c25636;color:#fff;border-radius:8px;padding:8px 14px;font-size:12px;font-weight:700;margin-bottom:10px">' +
-      '🚨 <b>红线否决</b>：职业素养（SOFT-4）分数 ' + fs.ethics + ' < 50，综合分封顶 50。' +
+      ' <b>红线否决</b>：职业素养（SOFT-4）分数 ' + fs.ethics + ' < 50，综合分封顶 50。' +
       '这一票否决项直接影响级别认定——先去补职业素养课程和考核。</div>';
   }
 
@@ -1174,10 +1261,10 @@ function renderHeader(fs, lv, d) {
     (daysLeft < 30 ? '复核截止仅剩 ' + daysLeft + ' 天' :
       '下一次 3 年登记复核还有 ' + daysLeft + ' 天');
 
-  var formulaNote = '<div style="font-size:10.5px;opacity:.75;margin-top:4px">📐 世赛 WSOS 加权：Layer1×25% + Layer2×40% + Layer3×25% + Layer4×10%</div>';
+  var formulaNote = '<div style="font-size:10.5px;opacity:.75;margin-top:4px"> 世赛 WSOS 加权：Layer1×25% + Layer2×40% + Layer3×25% + Layer4×10%</div>';
 
   var posRec = positionRecord();
-  var positionBadge = posRec ? '<span class="ph-badge" style="background:rgba(201,169,98,.28)">💼 ' + posRec.position_name + '</span>' : '';
+  var positionBadge = posRec ? '<span class="ph-badge" style="background:rgba(201,169,98,.28)"> ' + posRec.position_name + '</span>' : '';
   var careHref = '/care-test/?domain=' + encodeURIComponent(CURRENT_DOMAIN) + (posRec ? '&position=' + encodeURIComponent(posRec.position_id) : '');
 
   // 无数据时显示"未登记"状态，不伪造入门经纪人
@@ -1186,7 +1273,7 @@ function renderHeader(fs, lv, d) {
     nameBadge = levelDef.emoji + ' ' + levelDef.name;
     titleText = '对齐人社部 · ' + levelDef.hrss + ' 级别 · 世赛 WSOS 加权评价';
   } else {
-    nameBadge = '🪪 未登记';
+    nameBadge = '未登记';
     titleText = '完成测评 + 考核 + 场景练习后自动定级 · 先从 care-test 开始';
   }
 
@@ -1198,15 +1285,15 @@ function renderHeader(fs, lv, d) {
       '<div class="ph-title">' + titleText + '</div>' +
       '<div class="ph-badges">' +
         positionBadge +
-        '<span class="ph-badge">📚 理论 ' + (fs.specialist != null ? fs.specialist : '—') + '</span>' +
-        '<span class="ph-badge">🛠️ 操作 ' + (fs.technical != null ? fs.technical : '—') + '</span>' +
-        '<span class="ph-badge">💞 通用 ' + (fs.generic != null ? fs.generic : '—') + '</span>' +
-        '<span class="ph-badge" style="' + (fs.ethics_veto ? 'background:#c25636' : '') + '">📜 伦理 ' + (fs.ethics != null ? fs.ethics : '—') + (fs.ethics_veto ? ' ⚠️' : '') + '</span>' +
+        '<span class="ph-badge"> 理论 ' + (fs.specialist != null ? fs.specialist : '—') + '</span>' +
+        '<span class="ph-badge"> 操作 ' + (fs.technical != null ? fs.technical : '—') + '</span>' +
+        '<span class="ph-badge"> 通用 ' + (fs.generic != null ? fs.generic : '—') + '</span>' +
+        '<span class="ph-badge" style="' + (fs.ethics_veto ? 'background:#c25636' : '') + '"> 伦理 ' + (fs.ethics != null ? fs.ethics : '—') + (fs.ethics_veto ? ' 注意：' : '') + '</span>' +
       '</div>' +
       formulaNote +
       '<div class="ph-actions">' +
-        '<a class="ph-btn primary" href="' + (levelDef ? '#level-path-here' : careHref) + '">' + (levelDef ? '🎓 查看晋升路径' : '📋 立即测评定级') + '</a>' +
-        '<a class="ph-btn" href="/academy/exam/">📝 去考核</a>' +
+        '<a class="ph-btn primary" href="' + (levelDef ? '#level-path-here' : careHref) + '">' + (levelDef ? ' 查看晋升路径' : ' 立即测评定级') + '</a>' +
+        '<a class="ph-btn" href="/academy/exam/"> 去考核</a>' +
       '</div>' +
     '</div>' +
     '<div class="ph-right">' +
@@ -1235,38 +1322,38 @@ function renderLevelPath(lv, fs, hard) {
       '<div class="ls-hrss">人社：' + l.hrss + '</div>' +
       '<div class="ls-criteria">';
     // 逐行展示条件 + 当前状态
-    stepHtml += '<div>📐 ' + l.formula + '</div>';
+    stepHtml += '<div> ' + l.formula + '</div>';
     stepHtml += '<div style="margin-top:4px">' + l.criteria + '</div>';
     // 当前分数参考
     if (lv.overall != null) {
       stepHtml += '<div style="margin-top:8px;font-size:10px;color:#555;border-top:1px dashed #e8e4da;padding-top:6px">' +
         '<b>当前：</b>综合 ' + lv.overall +
-        ' · 📚' + (lv.specialist!=null?lv.specialist:'—') +
-        ' · 🛠️' + (lv.technical!=null?lv.technical:'—') +
-        ' · 💞' + (lv.generic!=null?lv.generic:'—') +
-        (lv.case_analysis!=null?' · 🧩'+lv.case_analysis:'') +
-        ' · 📜' + (lv.ethicsScore!=null?lv.ethicsScore:'—') +
-        (lv.ethicsVeto?' <span style="color:#c25636">⚠️否决</span>':'') +
+        ' · ' + (lv.specialist!=null?lv.specialist:'—') +
+        ' · ' + (lv.technical!=null?lv.technical:'—') +
+        ' · ' + (lv.generic!=null?lv.generic:'—') +
+        (lv.case_analysis!=null?' · '+lv.case_analysis:'') +
+        ' · ' + (lv.ethicsScore!=null?lv.ethicsScore:'—') +
+        (lv.ethicsVeto?' <span style="color:#c25636">注意：否决</span>':'') +
         ' · 学时 ' + lv.ceHours + 'h / 90h' +
       '</div>';
     }
     if (rec && hard) {
       var suggestLine = POSITION_LEVEL_LINES[l.key] || 65;
-      stepHtml += '<div class="ls-keydims"><div style="color:#8a7040;font-weight:700;margin-bottom:2px">🎯 岗位 TOP3 · 建议线 ' + suggestLine + '</div>';
+      stepHtml += '<div class="ls-keydims"><div style="color:#8a7040;font-weight:700;margin-bottom:2px"> 岗位 TOP3 · 建议线 ' + suggestLine + '</div>';
       positionTopDims(rec, 3).forEach(function(dim){
         var score = hardScoreByCode(hard, dim.code);
         var right;
         if (score == null) right = '<span style="color:#999">未测</span>';
-        else if (score >= suggestLine) right = '<span class="kd-ok">' + score + ' ✓</span>';
+        else if (score >= suggestLine) right = '<span class="kd-ok">' + score + ' 达标</span>';
         else right = '<span class="kd-gap">' + score + '（差 ' + (suggestLine-score) + '）</span>';
         stepHtml += '<div class="ls-keydim"><span>' + dim.name + ' · ' + Math.round(dim.weight*100) + '%</span>' + right + '</div>';
       });
       stepHtml += '</div>';
     }
     stepHtml += '</div>';
-    if (achieved) stepHtml += '<div class="ls-achieved">✅ 已达成</div>';
-    else if (isCurrent) stepHtml += '<div class="ls-gap">🎯 当前阶段</div>';
-    else stepHtml += '<div class="ls-gap">🔒 未达</div>';
+    if (achieved) stepHtml += '<div class="ls-achieved"> 已达成</div>';
+    else if (isCurrent) stepHtml += '<div class="ls-gap"> 当前阶段</div>';
+    else stepHtml += '<div class="ls-gap"> 未达</div>';
     stepHtml += '</div>';
     html += stepHtml;
     if (i < LEVELS.length - 1) html += '<div class="level-arrow">→</div>';
@@ -1311,8 +1398,8 @@ function renderAIUsage(fs) {
     'agent-academy':'AI 学院', 'agent-assessment':'AI 评估', assessment:'能力测评'
   };
   var TOOL_ICONS = {
-    decoder:'🌬️', workspace:'💼', toolkit:'🧰', curation:'🎯', knowledge:'📚',
-    'ai-advisor':'🤖', 'agent-academy':'🎓', 'agent-assessment':'📝', assessment:'📋'
+    decoder:'', workspace:'', toolkit:'', curation:'', knowledge:'',
+    'ai-advisor':'', 'agent-academy':'', 'agent-assessment':'', assessment:''
   };
   var TOOL_URLS = {
     decoder:'/decoder/', workspace:'/workspace/', toolkit:'/toolkit/',
@@ -1323,7 +1410,7 @@ function renderAIUsage(fs) {
   var toolsHtml = '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">';
   ai.tools.forEach(function(t){
     var name = TOOL_NAMES[t.key] || t.key;
-    var icon = TOOL_ICONS[t.key] || '🔧';
+    var icon = TOOL_ICONS[t.key] || '';
     var url = TOOL_URLS[t.key] || '#';
     var used = t.uses > 0;
     var dimsStr = t.dims.slice(0,3).join(' ') + (t.dims.length > 3 ? '...' : '');
@@ -1342,7 +1429,7 @@ function renderAIUsage(fs) {
 
   // 提示语
   var tipHtml = '<div style="margin-top:12px;padding:10px 14px;background:#fdf9ef;border-radius:8px;font-size:11px;color:#8a7040;line-height:1.6">' +
-    '💡 <b>怎么提升 AI 工具使用率？</b> 每次使用风声 AI 工具时，系统自动记录使用次数 + 覆盖的业务维度。AI 工具已嵌入 Layer 2 Technical Skill（30% 权重）——' +
+    ' <b>怎么提升 AI 工具使用率？</b> 每次使用风声 AI 工具时，系统自动记录使用次数 + 覆盖的业务维度。AI 工具已嵌入 Layer 2 Technical Skill（30% 权重）——' +
     '用 decoder 解码客户原话 → 覆盖 DIM-2/SOFT-1；用 toolkit 生成谈判策略 → 覆盖 DIM-4；用 curation 制作朋友圈内容 → 覆盖 DIM-1。' +
   '</div>';
 
@@ -1412,27 +1499,27 @@ function renderReviewTimeline(d) {
 
   // care-test history
   (d.history || []).forEach(function(h){
-    items.push({ time: h.timestamp || h.date || Date.now(), event: '📋 能力测评', score: h.total || h.overall || '—', src: 'care-test', good: true });
+    items.push({ time: h.timestamp || h.date || Date.now(), event: ' 能力测评', score: h.total || h.overall || '—', src: 'care-test', good: true });
   });
 
   // exam results
   Object.keys(d.exam || {}).forEach(function(k){
     var e = d.exam[k];
     if (e && e.timestamp) {
-      items.push({ time: e.timestamp, event: '📝 ' + k + ' 考核', score: e.pct + '%', src: 'exam', good: e.pct >= 80 });
+      items.push({ time: e.timestamp, event: ' ' + k + ' 考核', score: e.pct + '%', src: 'exam', good: e.pct >= 80 });
     }
   });
 
   // practice
   (d.practice || []).forEach(function(p){
-    if (p.timestamp) items.push({ time: p.timestamp, event: '🎭 ' + (p.sceneName || '场景练习'), score: '完成', src: 'practice', good: true });
+    if (p.timestamp) items.push({ time: p.timestamp, event: ' ' + (p.sceneName || '场景练习'), score: '完成', src: 'practice', good: true });
   });
 
   // review tags (多人复核)
   Object.keys(d.reviews || {}).forEach(function(tagKey){
     Object.keys(d.reviews[tagKey]).forEach(function(person){
       var rv = d.reviews[tagKey][person];
-      if (rv.time) items.push({ time: rv.time, event: '👥 ' + person + ' 复核「' + tagKey + '」', score: rv.score + '%', src: 'peer', good: rv.score >= 80 });
+      if (rv.time) items.push({ time: rv.time, event: ' ' + person + ' 复核「' + tagKey + '」', score: rv.score + '%', src: 'peer', good: rv.score >= 80 });
     });
   });
 
@@ -1457,12 +1544,12 @@ function renderReviewTimeline(d) {
 
 // 多人复核能力标签
 var REVIEW_TAGS = [
-  { key:'negotiation-review', name:'谈判复核员', icon:'🤝', desc:'对带看谈判有独立判断能力', minScores:{'DIM-4':75}, minPeers:3 },
-  { key:'ethics-review',     name:'伦理监察员', icon:'📜', desc:'能识别红线问题并制止',     minScores:{'SOFT-4':80}, minPeers:3 },
-  { key:'empathy-coach',     name:'共情教练',   icon:'💞', desc:'能帮同事提升客户共情',     minScores:{'SOFT-1':75}, minPeers:3 },
-  { key:'solution-review',   name:'方案评审员', icon:'📐', desc:'能审阅专业方案的合理性',   minScores:{'DIM-3':75}, minPeers:3 },
-  { key:'lead-review',       name:'获客导师',   icon:'📣', desc:'能指导新人获客触达',       minScores:{'DIM-1':70}, minPeers:3 },
-  { key:'senior-reviewer',   name:'高级复核员', icon:'⭐', desc:'硬 7 维每维 ≥ 70',         minScores:{'DIM-1':70,'DIM-2':70,'DIM-3':70,'DIM-4':70,'DIM-5':70,'DIM-6':70,'DIM-7':70}, minPeers:5 },
+  { key:'negotiation-review', name:'谈判复核员', icon:'', desc:'对带看谈判有独立判断能力', minScores:{'DIM-4':75}, minPeers:3 },
+  { key:'ethics-review',     name:'伦理监察员', icon:'', desc:'能识别红线问题并制止',     minScores:{'SOFT-4':80}, minPeers:3 },
+  { key:'empathy-coach',     name:'共情教练',   icon:'', desc:'能帮同事提升客户共情',     minScores:{'SOFT-1':75}, minPeers:3 },
+  { key:'solution-review',   name:'方案评审员', icon:'', desc:'能审阅专业方案的合理性',   minScores:{'DIM-3':75}, minPeers:3 },
+  { key:'lead-review',       name:'获客导师',   icon:'', desc:'能指导新人获客触达',       minScores:{'DIM-1':70}, minPeers:3 },
+  { key:'senior-reviewer',   name:'高级复核员', icon:'', desc:'硬 7 维每维 ≥ 70',         minScores:{'DIM-1':70,'DIM-2':70,'DIM-3':70,'DIM-4':70,'DIM-5':70,'DIM-6':70,'DIM-7':70}, minPeers:5 },
 ];
 
 function renderReviewTags(d) {
@@ -1487,9 +1574,9 @@ function renderReviewTags(d) {
     var earned = dimPass && peersPass;
 
     var cardCls = earned ? 'rt-card earned' : (dimPass ? 'rt-card' : 'rt-card locked');
-    var countText = earned ? '✅ 已获得' :
-      (dimPass ? '👥 还需 ' + (tag.minPeers - peerCount) + ' 位同事复核' :
-        '📉 硬技能未达标');
+    var countText = earned ? ' 已获得' :
+      (dimPass ? ' 还需 ' + (tag.minPeers - peerCount) + ' 位同事复核' :
+        ' 硬技能未达标');
 
     return '<div class="' + cardCls + '" onclick="earnTagDemo(\'' + tag.key + '\')">' +
       '<div class="rtc-icon">' + tag.icon + '</div>' +
@@ -1537,13 +1624,21 @@ loadPositionCareer();
 <script>
 (function(){
   var params = new URLSearchParams(location.search);
-  var CURRENT_DOMAIN = params.get('domain') || 'TRANSACTION';
-  window.switchDomain = function(d){ params.set('domain', d); location.search = params.toString(); };
+  var CURRENT_DOMAIN = ['TRANSACTION','ASSET','DECOR','AFTER','SPECIAL'].indexOf(params.get('domain')) >= 0
+    ? params.get('domain') : 'TRANSACTION';
+  window.switchDomain = function(d){
+    if(['TRANSACTION','ASSET','DECOR','AFTER','SPECIAL'].indexOf(d) < 0) return;
+    params.set('domain', d);
+    params.delete('position');
+    params.delete('role');
+    location.search = params.toString();
+  };
   window.applyDomain = function(){
-    var t=document.getElementById('ds-tr'), d=document.getElementById('ds-decor');
-    if(t) t.classList.toggle('active', CURRENT_DOMAIN==='TRANSACTION');
-    if(d) d.classList.toggle('active', CURRENT_DOMAIN==='DECOR');
-    var s=document.getElementById('ds-special'); if(s) s.classList.toggle('active', CURRENT_DOMAIN==='SPECIAL');
+    var ids={TRANSACTION:'tr',ASSET:'asset',DECOR:'decor',AFTER:'after',SPECIAL:'special'};
+    Object.keys(ids).forEach(function(domain){
+      var el=document.getElementById('ds-'+ids[domain]);
+      if(el) el.classList.toggle('active', CURRENT_DOMAIN===domain);
+    });
     var DEFAULT='TRANSACTION';
     var links=document.querySelectorAll('a[href^="/"]');
     links.forEach(function(a){
