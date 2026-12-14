@@ -745,14 +745,41 @@ var CURRENT_DOMAIN_PRACTICE = (new URLSearchParams(location.search)).get('domain
 // SPECIAL 域暂用 TRANSACTION 场景做 fallback（待生产 SPECIAL_HARD_SCENES / SOFT_SCENES_SPECIAL）
 var _isSPECIAL = CURRENT_DOMAIN_PRACTICE === 'SPECIAL';
 var _practiceParams = new URLSearchParams(location.search);
-var CURRENT_JOB_PRACTICE = _practiceParams.get('role') || _practiceParams.get('position') || '';
+var CURRENT_JOB_PRACTICE = _practiceParams.get('position') || _practiceParams.get('role') || '';
 var HARD_SCENES_DOMAIN = CURRENT_DOMAIN_PRACTICE === 'DECOR' ? DECOR_HARD_SCENES : HARD_SCENES;
 
-// ===== 岗位权重缓存（异步 fetch dimensions_multi.json，场景按岗位权重动态排序）=====
+// ===== 岗位权重与共享学习上下文（D4/D6）=====
 var POSITION_WEIGHTS = {};  // { 'DESIGNER': { 'DIM-3': 0.25, ... } }
+var practiceRoleLearning = null;
+try {
+  import('/academy/role-learning.mjs').then(function(mod) {
+    practiceRoleLearning = mod;
+    resolvePracticePosition();
+    render();
+  }).catch(function() { /* 共享模块失败时保留通用练习 */ });
+} catch (e) { /* 旧浏览器保留通用练习 */ }
+
+function resolvePracticePosition() {
+  if (!practiceRoleLearning || !Object.keys(POSITION_WEIGHTS).length) return;
+  var storage = null;
+  try { storage = window.localStorage; } catch (e) {}
+  var stored = { care: null, domainMemory: '', workspace: '' };
+  if (storage) {
+    try { stored = practiceRoleLearning.readPositionStorage(storage, CURRENT_DOMAIN_PRACTICE); } catch (e) {}
+  }
+  CURRENT_JOB_PRACTICE = practiceRoleLearning.resolvePositionId({
+    list: Object.keys(POSITION_WEIGHTS),
+    domain: CURRENT_DOMAIN_PRACTICE,
+    urlPosition: _practiceParams.get('position') || _practiceParams.get('role') || '',
+    care: stored.care,
+    domainMemory: stored.domainMemory,
+    workspace: stored.workspace
+  });
+}
+
 (function fetchPositionWeights() {
   fetch('/data/v3/dimensions_multi.json')
-    .then(function(r){ return r.json(); })
+    .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(function(data){
       var domain = (data.domains || {})[CURRENT_DOMAIN_PRACTICE];
       if (!domain || !domain.positions) return;
@@ -763,6 +790,7 @@ var POSITION_WEIGHTS = {};  // { 'DESIGNER': { 'DIM-3': 0.25, ... } }
         map[pos.position_id] = dimMap;
       });
       POSITION_WEIGHTS = map;
+      resolvePracticePosition();
       // 触发重排
       if (typeof render === 'function') render();
     })
@@ -823,8 +851,53 @@ function getPracticeProfileScores() {
 
 // 从 scene 字符串提取 DIM-x / SOFT-x
 function sceneDim(sceneStr) {
-  var m = sceneStr && sceneStr.match(/(DIM-\d|SOFT-\d)/);
+  if (typeof sceneStr !== 'string') return null;
+  var m = sceneStr.match(/(DIM-\d|SOFT-\d)/);
   return m ? m[1] : null;
+}
+
+function sortPracticeScenes(list, isSoft) {
+  var hasRole = !isSoft && !!CURRENT_JOB_PRACTICE && !!POSITION_WEIGHTS[CURRENT_JOB_PRACTICE];
+  if (practiceRoleLearning) {
+    return practiceRoleLearning.rankPracticeScenes(list, {
+      weights: hasRole ? POSITION_WEIGHTS[CURRENT_JOB_PRACTICE] : null,
+      scores: getPracticeProfileScores()
+    });
+  }
+  var scores = getPracticeProfileScores();
+  var hasProfile = Object.keys(scores).length > 0;
+  return list.slice().sort(function(a, b) {
+    if (hasRole) {
+      var ra = sceneRoleWeight(a.scene), rb = sceneRoleWeight(b.scene);
+      if (ra !== rb) return rb - ra;
+    }
+    if (hasProfile) {
+      var sa = scores[sceneDim(a.scene)] != null ? scores[sceneDim(a.scene)] : 999;
+      var sb = scores[sceneDim(b.scene)] != null ? scores[sceneDim(b.scene)] : 999;
+      if (sa !== sb) return sa - sb;
+    }
+    return 0;
+  });
+}
+
+function practiceContextHref(path, dim) {
+  if (practiceRoleLearning) {
+    return practiceRoleLearning.buildAcademyHref(path, CURRENT_DOMAIN_PRACTICE, CURRENT_JOB_PRACTICE, { dim: dim || '' });
+  }
+  var params = new URLSearchParams();
+  if (CURRENT_DOMAIN_PRACTICE) params.set('domain', CURRENT_DOMAIN_PRACTICE);
+  if (CURRENT_JOB_PRACTICE) params.set('position', CURRENT_JOB_PRACTICE);
+  if (dim) params.set('dim', dim);
+  var query = params.toString();
+  return path + (query ? '?' + query : '');
+}
+
+function practiceExamHref(scene) {
+  return practiceContextHref('/academy/exam/', sceneDim(scene && scene.scene));
+}
+
+function practiceProfileHref() {
+  return practiceContextHref('/academy/profile/', '');
 }
 
 function render() {
@@ -843,29 +916,9 @@ function render() {
     var totalAll = hardList.length + SOFT_SCENES_DOMAIN.length;
     var pct = totalDone > 0 ? Math.round(totalDone / totalAll * 100) : 0;
 
-    // 按岗位权重降序 × 画像弱项升序（权重最高/画像最弱的排前）
-    var sortedHard = hardList.slice();
-    var sortedSoft = SOFT_SCENES_DOMAIN.slice();
-    var hasRole = !!CURRENT_JOB_PRACTICE && Object.keys(POSITION_WEIGHTS).length > 0;
-    sortedHard.sort(function(a,b){
-      // 先按岗位权重降序
-      var ra = sceneRoleWeight(a.scene), rb = sceneRoleWeight(b.scene);
-      if (hasRole && ra !== rb) return rb - ra;
-      // 再按画像弱项升序（分数低的排前）
-      if (hasProfile) {
-        var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
-        var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
-        if (sa !== sb) return sa - sb;
-      }
-      return 0;
-    });
-    sortedSoft.sort(function(a,b){
-      // 软技能按画像弱项排
-      if (!hasProfile) return 0;
-      var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
-      var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
-      return sa - sb;
-    });
+    // 硬技能：岗位权重降序 × 画像弱项升序；软技能只按画像弱项。
+    var sortedHard = sortPracticeScenes(hardList, false);
+    var sortedSoft = sortPracticeScenes(SOFT_SCENES_DOMAIN, true);
 
     // 弱项提示
     var weakCount = 0;
@@ -1014,12 +1067,12 @@ function render() {
       html += '<div class="feedback" style="margin-top:20px">' +
         '<div class="fback-title">🏁 场景结局 <span style="font-size:10px;background:#e8f4ec;color:#2d5a3d;padding:2px 8px;border-radius:10px;margin-left:8px">✓ 已解锁徽章</span></div>' +
         '<div class="fback-body">' + scene.endMsg + '</div>' +
-        '<div style="background:#fdf9ef;border:1px solid #e8d9b0;border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:#8a7040">💡 <b>闭环提醒</b>：练完不算——去 <a href="/academy/exam/" style="color:#8a7040;font-weight:700">岗位考核</a> 考对应维度，考过 80 分才进能力画像</div>' +
+        '<div style="background:#fdf9ef;border:1px solid #e8d9b0;border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:#8a7040">💡 <b>闭环提醒</b>：练完不算——去 <a href="' + practiceExamHref(scene) + '" style="color:#8a7040;font-weight:700">岗位考核</a> 考对应维度，考过 80 分才进能力画像</div>' +
         '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">' +
-          '<a href="/academy/exam/" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:#c9a962;color:#fff;font-weight:700;text-decoration:none">📝 去考核 →</a>' +
+          '<a href="' + practiceExamHref(scene) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:#c9a962;color:#fff;font-weight:700;text-decoration:none">📝 去考核 →</a>' +
           '<button onclick="resetScene()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:#1a3d24;color:#fff">🔄 重玩这个</button>' +
           '<button onclick="backToList()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid #e8e4da;background:#fff;cursor:pointer;color:#1a3d24">🎭 选下一个</button>' +
-          '<a href="/academy/profile/" style="display:inline-block;background:#fff;color:#8a7040;font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid #e8e4da;text-decoration:none">🏆 看画像</a>' +
+          '<a href="' + practiceProfileHref() + '" style="display:inline-block;background:#fff;color:#8a7040;font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid #e8e4da;text-decoration:none">🏆 看画像</a>' +
         '</div>' +
       '</div>';
     }
