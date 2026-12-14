@@ -5234,12 +5234,22 @@ export default {
       }
     }
 
+    // 词条深链 /entry/<id>：内部改写到 /entry/?id=<id>，保证静态托管也能命中词条页
+    let assetRequest = request;
+    const entryDeepMatch = decodedPath.match(/^\/entry\/([A-Za-z0-9._-]+)\/?$/);
+    if (entryDeepMatch) {
+      const entryUrl = new URL(request.url);
+      entryUrl.pathname = '/entry/';
+      entryUrl.searchParams.set('id', entryDeepMatch[1]);
+      assetRequest = new Request(entryUrl.toString(), request);
+    }
+
     // All other requests → static assets (with security headers)
     let assetResp;
     try {
       // Promise.race: timeout for ASSETS binding (internal, not HTTP fetch)
       assetResp = await Promise.race([
-        env.ASSETS.fetch(request),
+        env.ASSETS.fetch(assetRequest),
         new Promise((_, reject) => setTimeout(() => reject(new Error('ASSETS_TIMEOUT')), 15_000)),
       ]);
     } catch (e) {
@@ -5305,7 +5315,9 @@ export default {
         '/knowledge/atlas', '/knowledge/atlas/',
       ]);
       const normalized = path.endsWith('/') ? path.slice(0, -1) : path;
-      if (!KNOWN_ROUTES.has(path) && !KNOWN_ROUTES.has(normalized) && !KNOWN_ROUTES.has(normalized + '/')) {
+      // 词条深链 /entry/<id> 与 /entry/<id>/ 均放行（页面会从 pathname 解析 id）
+      const isEntryDeepLink = /^\/entry\/[A-Za-z0-9._-]+\/?$/.test(decodedPath);
+      if (!isEntryDeepLink && !KNOWN_ROUTES.has(path) && !KNOWN_ROUTES.has(normalized) && !KNOWN_ROUTES.has(normalized + '/')) {
         return notFoundResponse();
       }
     }

@@ -338,6 +338,15 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
   /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
 </style>
 
+<style>
+/* 390px 移动端：顶部导航不横向溢出 */
+@media (max-width: 640px) {
+  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:12px; overflow-x:clip; }
+  .fs-top-links { display:none !important; }
+  .fs-top-actions { margin-left:auto; min-width:0; flex:1 1 0%; overflow-x:auto; scrollbar-width:none; }
+  .fs-top-logo { flex:0 0 auto; }
+}
+</style>
 </head>
 <body>
 
@@ -376,7 +385,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 <div class="pg">
   <h1 class="pg-h"> 能力画像 · 综合评价</h1>
   <p class="pg-sub">不止答题——五源合成评价体系：<b>知识掌握度 + 场景应对力 + 案例分析力 + 服务伦理 + 持续学习</b>。
-  <br>按人社部房地产经纪专业人员级别映射（协理 / 经纪人 / 高级经纪人），3 年登记复核周期，时间维度复核轨迹。</p>
+  <br>交易服务按人社部房地产经纪专业人员级别映射（协理 / 经纪人 / 高级经纪人）；家装 / 特殊居住 / 资产 / 后市场使用行业通用层级（非人社职业资格映射）。3 年登记复核周期，时间维度复核轨迹。</p>
 
   <!--  评价体系设计依据 -->
   <details class="design-basis" style="margin-bottom:20px">
@@ -400,7 +409,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
           </div>
         </div>
         <div style="background:#fff;padding:10px 12px;border-radius:8px;border:1px solid #e8e4da">
-          <div style="font-size:11px;font-weight:700;color:#1a3d24;margin-bottom:4px"> 人社部考试模式</div>
+          <div id="mode-title" style="font-size:11px;font-weight:700;color:#1a3d24;margin-bottom:4px"> 人社部考试模式</div>
           <div style="font-size:10.5px;color:#555;line-height:1.5">
             房地产经纪专业人员<br>
             理论考试 + 操作考试 + 综合评审（高级）三考试模式
@@ -425,7 +434,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
             <th style="padding:6px 8px;border:1px solid #e8e4da;text-align:center">权重</th>
             <th style="padding:6px 8px;border:1px solid #e8e4da;text-align:left">评分方式</th>
             <th style="padding:6px 8px;border:1px solid #e8e4da;text-align:left">数据源</th>
-            <th style="padding:6px 8px;border:1px solid #e8e4da;text-align:left">人社映射</th>
+            <th id="hrss-map-th" style="padding:6px 8px;border:1px solid #e8e4da;text-align:left">人社映射</th>
           </tr>
         </thead>
         <tbody>
@@ -490,7 +499,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
       <h4 style="font-size:13px;color:#8a7040;margin:14px 0 10px;font-weight:700"> 当前局限（已知）</h4>
       <ul style="margin:0;padding-left:18px;font-size:11px;color:#555;line-height:1.8">
         <li>Layer 4 案例分析用硬方案+履约两个维度平均分临时替代，不是真实案例评审。<b>预留方案</b>：exam 加开放题（用户写决策理由）+ LLM 批改 + 真实业绩数据接入</li>
-        <li>Layer 2 场景应对力只看"完成率"不看"质量"——用户乱选一通也算完成。<b>预留</b>：practice 存每轮选择正确率</li>
+        <li>Layer 2 场景应对力 = 完成率 50% + 练习正确率 50%（场景结局写入每轮选择得分，乱选不再等同满分）。</li>
         <li>红线否决只有答题分验证，没有真实红线事件记录。<b>预留</b>：peer review 红线记录（如"被同事举报承诺最低折扣"）</li>
         <li>权重统一 25/40/25/10，未按行业/角色差异化。<b>预留</b>：豪宅经纪人 → Technical 权重更高；租赁经纪人 → Generic 权重更高</li>
       </ul>
@@ -519,7 +528,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 
   <!-- 级别晋升路径（人社对齐 + D2 岗位关键能力线）-->
   <div class="level-path">
-    <h3> 级别晋升路径 · 对齐人社部房地产经纪专业人员</h3>
+    <h3> 级别晋升路径 · 交易服务对齐人社部房地产经纪专业人员，其他领域为行业通用层级</h3>
     <div class="position-career-bar" id="position-career-selector">
       <span class="pc-label"> 岗位关键能力线加载中…</span>
     </div>
@@ -569,7 +578,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
   <!-- 继续教育学时 -->
   <div class="ce-box">
     <div>
-      <h4> 继续教育学时 · 对接人社 3 年登记要求</h4>
+      <h4> 继续教育学时 · 交易服务对接人社 3 年登记要求；其他领域按同一 90h 学习标准</h4>
       <p>登记有效期 3 年，续期需满足继续教育学时要求。当前周期还有 <b id="ce-days-left">—</b> 天到期。</p>
       <div class="ce-bar-bg"><div class="ce-bar-fill" id="ce-bar" style="width:0%"></div></div>
     </div>
@@ -581,8 +590,8 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 </div>
 
 <div class="footer-note">
-  评价体系参考 <a href="https://www.mohrss.gov.cn/xxgk2020/fdzdgknr/zcfg/gfxwj/rcrs/202405/t20240531_519363.html" target="_blank">人社部「房地产经纪专业人员职业资格制度暂行规定」</a>
-  · 3 级别（协理/经纪人/高级）· 3 年登记周期 · 继续教育要求
+  交易服务参考 <a href="https://www.mohrss.gov.cn/xxgk2020/fdzdgknr/zcfg/gfxwj/rcrs/202405/t20240531_519363.html" target="_blank">人社部「房地产经纪专业人员职业资格制度暂行规定」</a>
+  · 其他领域采用行业通用层级 · 统一 90h 学习标准 · 3 年复核周期
 </div>
 
 <script>
@@ -620,7 +629,7 @@ var LEVELS = [
     formula:'Layer1×0.25 + Layer2×0.40 + Layer3×0.25 + Layer4×0.10' },
   { key:'senior',  name:'高级经纪人',  hrss:'高级经纪人',   emoji:'L3',
     // 合格 + Case Analysis ≥ 60 + 复核 ≥ 3 次 + 场景 ≥ 20 + 学时 ≥ 90h
-    criteria:'合格 + 案例≥60 · 复核≥3 · 场景≥20 · 学时≥90h（人社综合评审）',
+    criteria:'合格 + 案例≥60 · 复核≥3 · 当前领域场景全覆盖 · 学时≥90h（人社综合评审）',
     formula:'Layer1×0.25 + Layer2×0.40 + Layer3×0.25 + Layer4×0.10' },
   { key:'mentor',  name:'金牌导师',    hrss:'行业专家',     emoji:'L4',
     // 高级 + Case Analysis ≥ 80 + 复核 ≥ 5 次 + 带新人 ≥ 3
@@ -651,6 +660,40 @@ var AUTH_DIM_NAMES = {};   // { DOMAIN: { 'DIM-1':'品牌获客', ... } } 来自
 var POSITION_LOADED = false;
 var LAST_PROFILE_VIEW = null;
 var POSITION_LEVEL_LINES = { entry:55, assist:65, senior:70, mentor:80 };
+
+// 各领域实际可练场景总数（与 academy/practice/index.html 的 HARD_SCENES/SOFT_SCENES 保持一致）
+// 家装 6 硬 + 10 软 = 16；其余领域使用 8 硬 + 10 软 = 18（含通用交易场景回退）
+var PRACTICE_TOTALS = { TRANSACTION:18, DECOR:16, ASSET:18, AFTER:18, SPECIAL:18 };
+function practiceTotalForDomain(domain){
+  return PRACTICE_TOTALS[domain] || 18;
+}
+// 场景 id 的领域归属：家装场景统一 decor- 前缀；交易及回退领域使用通用场景
+function practiceIdInDomain(id, domain){
+  var isDecor = String(id || '').indexOf('decor-') === 0;
+  return domain === 'DECOR' ? isDecor : !isDecor;
+}
+function countPracticeForDomain(raw, arr, domain){
+  var ids = {};
+  var list = Array.isArray(arr) ? arr : [];
+  if (list.length) {
+    list.forEach(function(x){
+      var id = typeof x === 'string' ? x : (x && (x.sceneId || x.scene_id || x.id)) || '';
+      if (id && practiceIdInDomain(id, domain)) ids[id] = 1;
+    });
+  } else {
+    Object.keys(raw || {}).forEach(function(id){
+      if (practiceIdInDomain(id, domain)) ids[id] = 1;
+    });
+  }
+  return Object.keys(ids).length;
+}
+// 学时单一口径：课程 3h + 考核 3h + 场景 2h
+function calcCEHours(d){
+  var courses = (d && d.courses) || {};
+  var exams = (d && d.exam) || {};
+  var doneCourses = Object.keys(courses).filter(function(k){ return courses[k] && courses[k].completed; }).length;
+  return doneCourses * 3 + Object.keys(exams).length * 3 + ((d && d.practiceCount) || 0) * 2;
+}
 
 function positionRecord(){
   if(!CURRENT_POSITION) return null;
@@ -865,16 +908,27 @@ if (_person && _cfg.getDims) {
 // ========== 数据源加载（旧 localStorage 手动聚合 + Person 增强覆盖）==========
 function loadAllData() {
   var care = null, examResults = {}, history = [], practiceDone = [], courseProgress = {}, reviewTags = {}, aiUsage = {};
+  var practiceDoneRaw = {}, practiceDoneArr = [];
   try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch(e) {}
   try { examResults = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch(e) {}
   if (window.ExamResultsStore) examResults = window.ExamResultsStore.selectForDomain(examResults, CURRENT_DOMAIN);
   try { history = JSON.parse(localStorage.getItem('fs_care_history')) || []; } catch(e) {}
   try { practiceDoneRaw = JSON.parse(localStorage.getItem('fs_practice_done')) || {}; } catch(e) {}
   try { practiceDoneArr = JSON.parse(localStorage.getItem('fs_practice_done_arr')) || []; } catch(e) {}
-  // fs_practice_done 存的是对象 {sceneId: timestamp}，取 keys 数量
-  var practiceDoneCount = Array.isArray(practiceDoneArr) && practiceDoneArr.length > 0
-    ? practiceDoneArr.length
-    : (practiceDoneRaw && typeof practiceDoneRaw === 'object' ? Object.keys(practiceDoneRaw).length : 0);
+  // fs_practice_done / fs_practice_done_arr 可能混有其它领域，按当前领域场景 id 过滤
+  var practiceDoneCount = countPracticeForDomain(practiceDoneRaw, practiceDoneArr, CURRENT_DOMAIN);
+  // 练习质量：新版记录带 score（好做法/总选择），旧记录无分数则忽略
+  var practiceScores = [];
+  if (practiceDoneRaw && typeof practiceDoneRaw === 'object' && !Array.isArray(practiceDoneRaw)) {
+    Object.keys(practiceDoneRaw).forEach(function(id){
+      if (!practiceIdInDomain(id, CURRENT_DOMAIN)) return;
+      var v = practiceDoneRaw[id];
+      if (v && typeof v.score === 'number') practiceScores.push(v.score);
+    });
+  }
+  var practiceAvg = practiceScores.length
+    ? Math.round(practiceScores.reduce(function(a,b){ return a+b; }, 0) / practiceScores.length)
+    : null;
   try { courseProgress = JSON.parse(localStorage.getItem('fs_course_progress')) || {}; } catch(e) {}
   try { reviewTags = JSON.parse(localStorage.getItem('fs_review_tags')) || {}; } catch(e) {}
   try { aiUsage = JSON.parse(localStorage.getItem('fs_ai_tool_usage')) || {}; } catch(e) {}
@@ -899,7 +953,7 @@ function loadAllData() {
     // 软技能无 Person 聚合，保留 examResults 里原有的 SOFT-x 键（由旧 localStorage 填）
   }
 
-  return { care:care, exam:examResults, history:history, practiceCount:practiceDoneCount, courses:courseProgress, reviews:reviewTags, ai_usage:aiUsage };
+  return { care:care, exam:examResults, history:history, practiceCount:practiceDoneCount, practiceAvg:practiceAvg, courses:courseProgress, reviews:reviewTags, ai_usage:aiUsage };
 }
 
 // ========== 硬技能 7 维分数（care-test + exam 取 max）==========
@@ -971,9 +1025,11 @@ function computeFiveSources(d, hard, soft) {
   // AI 工具使用嵌入：风声 AI 工具（decoder/workspace/toolkit/curation/knowledge/ai-advisor 等）使用覆盖率
   var careHardVals = HARD_DIMS.map(function(n){ return hard[n]; }).filter(function(v){ return v != null; });
   var careHardAvg = careHardVals.length > 0 ? careHardVals.reduce(function(a,b){return a+b},0)/careHardVals.length : null;
-  var practiceTotal = 18; // practice/index.html 硬编码 HARD_SCENES + SOFT_SCENES 共 18 个（硬 8 + 软 10）
+  var practiceTotal = practiceTotalForDomain(CURRENT_DOMAIN); // 交易 18 / 家装 16 / 其他回退 18
   var practiceDone = d.practiceCount || 0;
   var practicePct = Math.round(Math.min(100, practiceDone / practiceTotal * 100));
+  // 有练习质量分时，与完成率各占 50%，避免“乱选一通也算完成”
+  if (d.practiceAvg != null) practicePct = Math.round((practicePct + d.practiceAvg) / 2);
 
   // --- AI 工具使用率 ---
   // 风声 9 个 AI 工具：decoder/workspace/toolkit/curation/knowledge/ai-advisor/agent-academy/agent-assessment/assessment
@@ -1005,7 +1061,7 @@ function computeFiveSources(d, hard, soft) {
     }
   }
   var src2Max = practiceTotal;
-  var src2Hint = 'care-test ≥ 65 + 场景 ≥ 9 + AI 工具覆盖 ≥ 5 个（权重 40% · 占比最高）';
+  var src2Hint = 'care-test ≥ 65 + 场景 ' + practiceDone + '/' + practiceTotal + (d.practiceAvg != null ? '（正确率 ' + d.practiceAvg + '%）' : '') + ' + AI 工具覆盖 ≥ 5 个（权重 40% · 占比最高）';
   var src2Src = '操作技能 + AI 工具使用（客观可测）· 对应人社《经纪业务操作》';
 
   // AI 工具使用详情（供渲染用）
@@ -1057,7 +1113,9 @@ function computeFiveSources(d, hard, soft) {
   var totalCourses = 12;
   var doneCourses = Object.keys(d.courses || {}).filter(function(k){ return d.courses[k] && d.courses[k].completed; }).length;
   var src5Pct = Math.round(Math.min(100, doneCourses / totalCourses * 100));
-  var ceHours = doneCourses * 2 + (Object.keys(d.exam || {}).length) * 3 + practiceDone; // demo：课程×2+考核×3+场景×1
+  // demo 学时口径：课程 3h（含章节练习）+ 考核 3h（含错题复盘）+ 场景 2h（含逐选项复盘）
+  // 满配（12 课 + 12 考 + 当前领域全部场景）可达到 90h 门槛，避免学时永远不够
+  var ceHours = calcCEHours(d);
   var src5Hint = '3 年 ≥ 90 学时（人社登记要求）· 当前 ' + ceHours + 'h / 90h';
   var src5Src = '继续教育学时 · 人社 3 年登记门槛 · 不参与加权';
 
@@ -1108,7 +1166,7 @@ function computeLevel(hard, soft, d, fs) {
   var ethicsScore = soft['职业素养'];
   var ethicsVeto = ethicsScore != null && ethicsScore < 50;
   var reviewCount = (d.history || []).length + (d.reviews ? Object.values(d.reviews).reduce(function(a,b){ return a + (b.count||0); }, 0) : 0);
-  var practiceCount = (d.practice || []).length;
+  var practiceCount = d.practiceCount || 0;
   var ceHours = fs.ce_hours || 0;
 
   var level = null;
@@ -1127,9 +1185,10 @@ function computeLevel(hard, soft, d, fs) {
       level = 'assist';
 
       // --- 高级经纪人（人社高级经纪人）---
-      // 合格 + Case Analysis ≥ 60 + 复核 ≥ 3 次 + 场景 ≥ 20 + 学时 ≥ 90h
+      // 合格 + Case Analysis ≥ 60 + 复核 ≥ 3 次 + 当前领域场景全覆盖 + 学时 ≥ 90h
+      // 门槛取当前领域实际场景总数（交易 18 / 家装 16），避免「场景≥20」永不可达
       if (fs.case_analysis != null && fs.case_analysis >= 60 &&
-          reviewCount >= 3 && practiceCount >= 20 && ceHours >= 90) {
+          reviewCount >= 3 && practiceCount >= practiceTotalForDomain(CURRENT_DOMAIN) && ceHours >= 90) {
         level = 'senior';
 
         // --- 金牌导师（行业专家）---
@@ -1191,8 +1250,8 @@ function render() {
   renderRadar('radar-soft', soft, SOFT_DIMS, SOFT_ICONS, '#8a7040', 'rgba(138,112,64,.22)');
 
   // ====== 维度表 ======
-  renderDimTable('dim-hard-table', hard, HARD_DIMS, HARD_CODES);
-  renderDimTable('dim-soft-table', soft, SOFT_DIMS, SOFT_CODES);
+  renderDimTable('dim-hard-table', hard, HARD_DIMS, HARD_CODES, d);
+  renderDimTable('dim-soft-table', soft, SOFT_DIMS, SOFT_CODES, d);
 
   // ====== 复核轨迹 ======
   renderReviewTimeline(d);
@@ -1203,6 +1262,12 @@ function render() {
   // ====== 继续教育学时 ======
   renderCE(d);
   syncAcademyContextLinks();
+  // P2：非交易领域不再展示“人社映射”静态口径
+  var _isTx = CURRENT_DOMAIN === 'TRANSACTION';
+  var _hrssTh = document.getElementById('hrss-map-th');
+  if (_hrssTh) _hrssTh.textContent = _isTx ? '人社映射' : '行业层级';
+  var _mode = document.getElementById('mode-title');
+  if (_mode) _mode.textContent = _isTx ? ' 人社部考试模式' : ' 行业通用评价模式';
 }
 
 function renderFiveSources(fs) {
@@ -1288,7 +1353,7 @@ function renderHeader(fs, lv, d) {
       formulaNote +
       '<div class="ph-actions">' +
         '<a class="ph-btn primary" href="' + (levelDef ? '#level-path-here' : careHref) + '">' + (levelDef ? ' 查看晋升路径' : ' 立即测评定级') + '</a>' +
-        '<a class="ph-btn" href="/academy/exam/"> 去考核</a>' +
+        '<a class="ph-btn" href="/academy/exam/?domain=' + encodeURIComponent(CURRENT_DOMAIN) + (CURRENT_POSITION ? '&position=' + encodeURIComponent(CURRENT_POSITION) : '') + '"> 去考核</a>' +
       '</div>' +
     '</div>' +
     '<div class="ph-right">' +
@@ -1319,6 +1384,23 @@ function renderLevelPath(lv, fs, hard) {
     // 逐行展示条件 + 当前状态
     stepHtml += '<div> ' + l.formula + '</div>';
     stepHtml += '<div style="margin-top:4px">' + l.criteria + '</div>';
+    // 下一级还差什么：给出可核对的实时缺口
+    var curIdx = lv.level ? LEVELS.findIndex(function(x){ return x.key === lv.level; }) : -1;
+    if (i === curIdx + 1) {
+      var gapParts = [];
+      if (l.key === 'senior') {
+        gapParts.push('场景 ' + (lv.practiceCount||0) + '/' + practiceTotalForDomain(CURRENT_DOMAIN));
+        gapParts.push('复核 ' + (lv.reviewCount||0) + '/3');
+        gapParts.push('学时 ' + (lv.ceHours||0) + 'h/90h');
+        gapParts.push('案例 ' + (lv.case_analysis!=null?lv.case_analysis:'—') + '/60');
+      } else if (l.key === 'mentor') {
+        gapParts.push('复核 ' + (lv.reviewCount||0) + '/5');
+        gapParts.push('案例 ' + (lv.case_analysis!=null?lv.case_analysis:'—') + '/80');
+      }
+      if (gapParts.length) {
+        stepHtml += '<div style="margin-top:6px;font-size:10.5px;color:#8a7040;background:#fdf9ef;border:1px dashed #e8e4da;border-radius:6px;padding:5px 8px">距下一级：' + gapParts.join(' · ') + '</div>';
+      }
+    }
     // 当前分数参考
     if (lv.overall != null) {
       stepHtml += '<div style="margin-top:8px;font-size:10px;color:#555;border-top:1px dashed #e8e4da;padding-top:6px">' +
@@ -1467,7 +1549,7 @@ function renderRadar(svgId, scores, dimOrder, dimIcons, strokeColor, fillColor) 
   svg.innerHTML = rings + axes + area + measured.join('') + labels + coverage;
 }
 
-function renderDimTable(rootId, scores, dims, codes) {
+function renderDimTable(rootId, scores, dims, codes, d) {
   var root = document.getElementById(rootId);
   var html = dims.map(function(n){
     var s = scores[n];
@@ -1480,14 +1562,18 @@ function renderDimTable(rootId, scores, dims, codes) {
       var _bd = window.breakdowns[code];
       _tip = ' title="baseline=' + (_bd.baseline!=null?_bd.baseline:'—') +
              ' · exam=' + (_bd.exam!=null?_bd.exam:'—') +
-             ' · practice=' + (_bd.practice!=null?_bd.practice:'—') +
+             ' · practice=' + (d && d.practiceCount!=null?d.practiceCount:'—') +
              ' (Person 加权)"';
     }
+    var _cq = new URLSearchParams();
+    _cq.set('dim', code);
+    if (CURRENT_DOMAIN) _cq.set('domain', CURRENT_DOMAIN);
+    if (CURRENT_POSITION) _cq.set('position', CURRENT_POSITION);
     return '<div class="dim-row">' +
       '<div class="d-name"' + _tip + '>' + n + '</div>' +
       '<div class="d-bar"><div class="d-fill ' + cls + '" style="width:' + s + '%"></div></div>' +
       '<div class="d-score ' + cls + '">' + s + '</div>' +
-      '<div class="d-action"><a href="/academy/core-courses/learn/?dim=' + code + '">补→</a></div>' +
+      '<div class="d-action"><a href="/academy/core-courses/learn/?' + _cq.toString() + '">补→</a></div>' +
     '</div>';
   }).join('');
   root.innerHTML = html || '<div class="empty-state">暂无数据 · 先去测评一次</div>';
@@ -1511,10 +1597,17 @@ function renderReviewTimeline(d) {
     }
   });
 
-  // practice
-  (d.practice || []).forEach(function(p){
-    if (p.timestamp) items.push({ time: p.timestamp, event: ' ' + (p.sceneName || '场景练习'), score: '完成', src: 'practice', good: true });
-  });
+  // practice：fs_practice_done = { sceneId: {timestamp, score} }（兼容旧版纯时间戳）
+  try {
+    var pd = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
+    Object.keys(pd || {}).forEach(function(id){
+      var v = pd[id];
+      var ts = (v && v.timestamp) ? v.timestamp : v;
+      var ms = new Date(ts).getTime();
+      var score = (v && typeof v.score === 'number') ? (v.score + '%') : '完成';
+      items.push({ time: isNaN(ms) ? Date.now() : ms, event: ' 🎭 场景练习 · ' + id, score: score, src: 'practice', good: !v || typeof v.score !== 'number' || v.score >= 80 });
+    });
+  } catch(e) {}
 
   // review tags (多人复核)
   Object.keys(d.reviews || {}).forEach(function(tagKey){
@@ -1601,11 +1694,8 @@ function earnTagDemo(tagKey) {
 }
 
 function renderCE(d) {
-  // demo 级：继续教育 = course_progress × 2 学时/门 + exam × 3 学时/维 + practice × 1 学时/场景
-  var courseHours = Object.keys(d.courses || {}).filter(function(k){ return d.courses[k] && d.courses[k].completed; }).length * 2;
-  var examHours = Object.keys(d.exam || {}).length * 3;
-  var practiceHours = (d.practice || []).length;
-  var totalHours = courseHours + examHours + practiceHours;
+  // 与画像页统一：课程 3h/门 + 考核 3h/维 + 场景 2h/个
+  var totalHours = calcCEHours(d);
   var required = 90; // 3 年至少 90 学时（demo 值）
   var pct = Math.min(100, Math.round(totalHours / required * 100));
 
@@ -1659,6 +1749,25 @@ loadPositionCareer();
 (function(){
   function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
   fsTrackSafe('pageview', { path: location.pathname });
+})();
+</script>
+<script>
+/* 全链路上下文：页面内 /academy 与 /care-test 链接自动继承 domain/position */
+(function(){
+  try {
+    var p = new URLSearchParams(location.search);
+    var d = p.get('domain'), pos = p.get('position');
+    if (!d && !pos) return;
+    document.querySelectorAll('a[href^="/academy/"], a[href^="/care-test/"]').forEach(function(a){
+      var h = a.getAttribute('href');
+      if (!h || h.indexOf('#') === 0 || h.indexOf('domain=') !== -1) return;
+      if (!/^\/(academy|care-test)\//.test(h)) return;
+      var u = new URL(h, location.origin);
+      if (d) u.searchParams.set('domain', d);
+      if (pos) u.searchParams.set('position', pos);
+      a.setAttribute('href', u.pathname + u.search);
+    });
+  } catch(e) {}
 })();
 </script>
 </body>

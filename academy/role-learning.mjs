@@ -56,16 +56,22 @@ export function topWeightDims(weights, limit = 3) {
 }
 
 /**
- * 硬技能课程按岗位权重降序；同权重保持原始顺序。
- * 无权重或课程无 dim 时保持原顺序，且不修改入参数组。
+ * 硬技能课程排序：画像弱项（<70）优先，其次按岗位权重降序；同条件保持原始顺序。
+ * 画像缺省时退化为纯岗位权重排序，不修改入参数组。
  */
-export function rankCourses(courses, weights) {
+export function rankCourses(courses, weights, scores) {
   const list = Array.isArray(courses) ? courses : [];
+  const scoreMap = scores && typeof scores === 'object' ? scores : {};
+  const isWeak = (dim) => typeof scoreMap[dim] === 'number' && scoreMap[dim] < 70;
   return list
     .map((course, index) => ({ course, index }))
     .sort((a, b) => {
-      const wa = Number(weights && weights[a.course.dim]) || 0;
-      const wb = Number(weights && weights[b.course.dim]) || 0;
+      const dimA = a.course.dim, dimB = b.course.dim;
+      const weakA = isWeak(dimA), weakB = isWeak(dimB);
+      if (weakA !== weakB) return weakA ? -1 : 1;
+      if (weakA && weakB && scoreMap[dimA] !== scoreMap[dimB]) return scoreMap[dimA] - scoreMap[dimB];
+      const wa = Number(weights && weights[dimA]) || 0;
+      const wb = Number(weights && weights[dimB]) || 0;
       if (wb !== wa) return wb - wa;
       return a.index - b.index;
     })
