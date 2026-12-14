@@ -1088,6 +1088,25 @@ async function getMergedExamDB(capPerDim) {
 
 // 考试状态
 var currentExam = null;  // { dim, idx, answers: [selected], answers: [selected], startTime }
+var examRoleLearning = null;
+var examPracticeCatalog = null;
+
+try {
+  Promise.all([
+    import('/academy/role-learning.mjs'),
+    import('/academy/practice/practice-scene-catalog.mjs')
+  ]).then(function(mods) {
+    examRoleLearning = mods[0];
+    examPracticeCatalog = mods[1].PRACTICE_SCENE_CATALOG;
+  }).catch(function() { /* 回练入口不可用时不影响考试 */ });
+} catch (e) {}
+
+function practiceRetryHref(dim, positionId) {
+  if (!examRoleLearning || !examPracticeCatalog || !dim) return '';
+  var rows = examPracticeCatalog[CURRENT_DOMAIN] || examPracticeCatalog.TRANSACTION || [];
+  if (!rows.some(function(row) { return row[1] === dim; })) return '';
+  return examRoleLearning.buildAcademyHref('/academy/practice/', CURRENT_DOMAIN, positionId || EXAM_POSITION, { dim: dim });
+}
 var reviewMode = false;
 
 // ========== 渲染 ==========
@@ -1526,6 +1545,18 @@ function submitExam() {
     } catch(e) { /* 忽略 */ }
   }
 
+  // 未过 80 时提供对应维度回练；岗位卷选本次最低维度，并列保持 DIM 顺序。
+  var retryDim = currentExam.dim;
+  if (isRolePaper && pct < 80) {
+    var failedDims = Object.keys(dimStats).filter(function(dim) {
+      return dimStats[dim].total > 0 && dimStats[dim].pct != null;
+    }).sort(function(a, b) {
+      return dimStats[a].pct - dimStats[b].pct || DIM_ORDER.indexOf(a) - DIM_ORDER.indexOf(b);
+    });
+    retryDim = failedDims[0] || currentExam.dim;
+  }
+  var practiceRetry = pct < 80 ? practiceRetryHref(retryDim, currentExam._positionId || EXAM_POSITION) : '';
+
   // 结果渲染
   var reviewHtml = '';
   if (wrongs.length > 0) {
@@ -1561,6 +1592,9 @@ function submitExam() {
   document.getElementById('em-foot').innerHTML =
     '<button onclick="exportWrong(\'json\')" class="em-btn em-btn-secondary" style="border:1px solid #e8e4da;background:#fff;color:#1a3d24">📥 导出错题 JSON</button>' +
     '<button onclick="exportWrong(\'csv\')" class="em-btn em-btn-secondary" style="border:1px solid #e8e4da;background:#fff;color:#1a3d24">📥 导出错题 CSV</button>' +
+    (practiceRetry
+      ? '<a class="em-btn em-btn-primary" href="' + examEsc(practiceRetry) + '" style="text-decoration:none;display:inline-block">🎯 ' + (isRolePaper ? '回最低维度练' : '回这个维度练') + '</a>'
+      : '') +
     (isRolePaper
       ? ''
       : '<a class="em-btn em-btn-secondary" href="/academy/core-courses/learn/?id=' + currentExam.dim.split('-')[1] + '" style="text-decoration:none;display:inline-block">📖 回去学这门课</a>') +

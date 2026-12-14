@@ -229,7 +229,63 @@ a{text-decoration:none;color:inherit}
 //  P3 进度: 练习进度条 + 已练标记
 // ============================================================
 
-var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0 };
+var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0, savedAttempt: false };
+var practiceJournal = null;
+var practiceCatalog = null;
+var practiceSaveError = false;
+
+try {
+  Promise.all([
+    import('/academy/practice/practice-journal.mjs'),
+    import('/academy/practice/practice-scene-catalog.mjs')
+  ]).then(function(mods) {
+    practiceJournal = mods[0];
+    practiceCatalog = mods[1];
+    render();
+  }).catch(function() { /* 存储不可用时仍可练习，旧完成标记继续工作 */ });
+} catch (e) { /* 旧浏览器保留基础练习 */ }
+
+function resetAttemptState() {
+  var counter = practiceJournal ? practiceJournal.createAttemptCounter() : { goodCount: 0, choiceCount: 0 };
+  state.goodCount = counter.goodCount;
+  state.choiceCount = counter.choiceCount;
+  state.savedAttempt = false;
+  practiceSaveError = false;
+}
+
+function readLegacyPracticeDone() {
+  try { return JSON.parse(localStorage.getItem('fs_practice_done') || '{}') || {}; }
+  catch (e) { return {}; }
+}
+
+function currentPracticeScene() {
+  var all = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
+  return all.find(function(s) { return s.id === state.sceneId; }) || null;
+}
+
+function getPracticeProgress() {
+  var ids = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN).map(function(s) { return s.id; });
+  var legacy = readLegacyPracticeDone();
+  if (practiceJournal && practiceCatalog) {
+    var raw = null;
+    try { raw = localStorage.getItem(practiceJournal.PRACTICE_JOURNAL_KEY); } catch (e) {}
+    var merged = practiceJournal.mergeLegacyPracticeDone(raw, legacy, CURRENT_DOMAIN_PRACTICE, ids);
+    var summary = practiceJournal.practiceDomainSummary(merged, CURRENT_DOMAIN_PRACTICE, ids);
+    return { summary: summary, records: summary.records.map(function(r) { return [r.sceneId, r]; }) };
+  }
+  var legacyIds = ids.filter(function(id) { return legacy[id]; });
+  return {
+    summary: {
+      total: ids.length,
+      completed: legacyIds.length,
+      attempts: 0,
+      averageBestScore: null
+    },
+    records: legacyIds.map(function(id) {
+      return [id, { sceneId: id, bestScore: null, legacyDone: true }];
+    })
+  };
+}
 
 // ===== 硬技能 8 场景（客户服务时间线 DIM-1~7）=====
 var HARD_SCENES = [
@@ -903,8 +959,9 @@ function practiceProfileHref() {
 function render() {
   var root = document.getElementById('root');
   var html = '';
+  var progress = getPracticeProgress();
   var doneMap = {};
-  try { doneMap = JSON.parse(localStorage.getItem('fs_practice_done') || '{}'); } catch(e) {}
+  progress.records.forEach(function(entry) { doneMap[entry[0]] = entry[1]; });
   var profileScores = getPracticeProfileScores();
   var hasProfile = Object.keys(profileScores).length > 0;
 
@@ -912,8 +969,8 @@ function render() {
     var hardList = HARD_SCENES_DOMAIN;
     var hardDone = hardList.filter(function(s){ return doneMap[s.id]; }).length;
     var softDone = SOFT_SCENES_DOMAIN.filter(function(s){ return doneMap[s.id]; }).length;
-    var totalDone = hardDone + softDone;
-    var totalAll = hardList.length + SOFT_SCENES_DOMAIN.length;
+    var totalDone = progress.summary.completed;
+    var totalAll = progress.summary.total;
     var pct = totalDone > 0 ? Math.round(totalDone / totalAll * 100) : 0;
 
     // 硬技能：岗位权重降序 × 画像弱项升序；软技能只按画像弱项。
@@ -946,7 +1003,10 @@ function render() {
         '<div style="background:#f0ece2;border-radius:6px;height:8px;overflow:hidden">' +
           '<div style="background:linear-gradient(90deg,#2d5a3d,#4a8c5f);height:100%;border-radius:6px;width:' + pct + '%"></div>' +
         '</div>' +
-        '<div style="font-size:11px;color:#888;margin-top:6px">硬技能 ' + hardDone + '/' + hardList.length + ' · 软技能 ' + softDone + '/' + SOFT_SCENES_DOMAIN.length + '</div>' +
+        '<div style="font-size:11px;color:#888;margin-top:6px">硬技能 ' + hardDone + '/' + hardList.length + ' · 软技能 ' + softDone + '/' + SOFT_SCENES_DOMAIN.length +
+          (progress.summary.attempts > 0 ? ' · 累计训练 ' + progress.summary.attempts + ' 次' : '') +
+          (progress.summary.averageBestScore != null ? ' · 平均最佳 ' + progress.summary.averageBestScore + '%' : '') +
+        '</div>' +
       '</div>';
     }
 
@@ -957,7 +1017,7 @@ function render() {
         var dimCode = sceneDim(s.scene);
         var pScore = dimCode && profileScores[dimCode] != null ? profileScores[dimCode] : null;
         var isWeak = pScore != null && pScore < 70;
-        var badge = done ? '✓ 已练' : (isWeak ? '⚠️ 弱项' : '');
+        var badge = done ? ('✓ 已练' + (Number.isInteger(done.bestScore) ? ' · 最佳 ' + done.bestScore + '%' : '')) : (isWeak ? '⚠️ 弱项' : '');
         var badgeBg = done ? '#2d5a3d' : '#c25636';
         return '<div class="p-card' + (done ? ' active' : '') + (isWeak && !done ? ' is-weak' : '') + '" onclick="enterScene(\'' + s.id + '\')">' +
           '<div style="display:flex;justify-content:space-between;align-items:flex-start">' +
@@ -976,7 +1036,7 @@ function render() {
         var dimCode = sceneDim(s.scene);
         var pScore = dimCode && profileScores[dimCode] != null ? profileScores[dimCode] : null;
         var isWeak = pScore != null && pScore < 70;
-        var badge = done ? '✓ 已练' : (isWeak ? '⚠️ 弱项' : '');
+        var badge = done ? ('✓ 已练' + (Number.isInteger(done.bestScore) ? ' · 最佳 ' + done.bestScore + '%' : '')) : (isWeak ? '⚠️ 弱项' : '');
         var badgeBg = done ? '#8a7040' : '#c25636';
         return '<div class="p-card soft' + (done ? ' active' : '') + (isWeak && !done ? ' is-weak' : '') + '" onclick="enterScene(\'' + s.id + '\')">' +
           '<div style="display:flex;justify-content:space-between;align-items:flex-start">' +
@@ -1041,33 +1101,69 @@ function render() {
       } else {
         html += '</div></div>';
       }
+    } else if (state.turnIdx < turns.length) {
+      html += '</div></div>';
+      var autoTurn = state.turnIdx;
+      setTimeout(function() {
+        if (state.sceneId === scene.id && state.turnIdx === autoTurn && !state.feedbackShown) nextTurn();
+      }, 500);
     } else {
       html += '</div></div>';
-      setTimeout(function() { nextTurn(); }, 500);
     }
 
     if (state.turnIdx >= turns.length) {
-      try {
-        var done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-        if (!done[scene.id]) {
-          done[scene.id] = { timestamp: new Date().toISOString() };
-          localStorage.setItem('fs_practice_done', JSON.stringify(done));
-        }
-      } catch(e) {}
+      var attemptScore = practiceJournal
+        ? practiceJournal.practiceAttemptScore(state)
+        : (state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : null);
+      var previousRecord = doneMap[scene.id] || null;
+      var bestScore = previousRecord && Number.isInteger(previousRecord.bestScore) ? previousRecord.bestScore : null;
+      if (attemptScore != null && (bestScore == null || attemptScore > bestScore)) bestScore = attemptScore;
 
-      // 新架构：Person 聚合层
-      if (window.Person) {
+      if (!state.savedAttempt && attemptScore != null) {
+        state.savedAttempt = true;
         try {
-          var _score = state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100;
-          var _p = new window.Person();
-          _p.submitPractice(scene.id, _score);
-        } catch(e2) {}
+          var done = readLegacyPracticeDone();
+          if (!done[scene.id]) {
+            done[scene.id] = { timestamp: new Date().toISOString() };
+            localStorage.setItem('fs_practice_done', JSON.stringify(done));
+          }
+          if (practiceJournal) {
+            var storedRaw = localStorage.getItem(practiceJournal.PRACTICE_JOURNAL_KEY);
+            var nextJournal = practiceJournal.recordPracticeAttempt(storedRaw, {
+              domain: CURRENT_DOMAIN_PRACTICE,
+              sceneId: scene.id,
+              dim: sceneDim(scene.scene),
+              score: attemptScore
+            });
+            localStorage.setItem(practiceJournal.PRACTICE_JOURNAL_KEY, JSON.stringify(nextJournal));
+          }
+        } catch (storageError) {
+          practiceSaveError = true;
+        }
       }
 
+      var improvements = [];
+      scene.turns.forEach(function(turn) {
+        if (!turn.choices) return;
+        turn.choices.forEach(function(choice) {
+          if (choice.feedback !== 'good' && choice.fbText && improvements.indexOf(choice.fbText) < 0) {
+            improvements.push(choice.fbText);
+          }
+        });
+      });
+
       html += '<div class="feedback" style="margin-top:20px">' +
-        '<div class="fback-title">🏁 场景结局 <span style="font-size:10px;background:#e8f4ec;color:#2d5a3d;padding:2px 8px;border-radius:10px;margin-left:8px">✓ 已解锁徽章</span></div>' +
+        '<div class="fback-title">🏁 场景结局 <span style="font-size:10px;background:#e8f4ec;color:#2d5a3d;padding:2px 8px;border-radius:10px;margin-left:8px">✓ 已完成训练</span></div>' +
         '<div class="fback-body">' + scene.endMsg + '</div>' +
-        '<div style="background:#fdf9ef;border:1px solid #e8d9b0;border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:#8a7040">💡 <b>闭环提醒</b>：练完不算——去 <a href="' + practiceExamHref(scene) + '" style="color:#8a7040;font-weight:700">岗位考核</a> 考对应维度，考过 80 分才进能力画像</div>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' +
+          '<span style="font-size:12px;background:#f7f5f0;border-radius:8px;padding:6px 10px">本次选择 ' + state.choiceCount + ' 次 · 好做法 ' + state.goodCount + ' 次</span>' +
+          '<span style="font-size:12px;background:#e8f3eb;color:#2d5a3d;border-radius:8px;padding:6px 10px">本次正确率 ' + (attemptScore == null ? '—' : attemptScore + '%') + '</span>' +
+          '<span style="font-size:12px;background:#fdf9ef;color:#8a7040;border-radius:8px;padding:6px 10px">历史最佳 ' + (bestScore == null ? '首次记录' : bestScore + '%') + '</span>' +
+        '</div>' +
+        (improvements.length ? '<details style="margin-top:12px;font-size:12.5px;color:#6b6b6b"><summary style="cursor:pointer;color:#8a7040;font-weight:700">查看本场景可改进点（' + improvements.length + '）</summary><ul style="margin:8px 0 0 18px;line-height:1.8">' +
+          improvements.map(function(text) { return '<li>' + text + '</li>'; }).join('') + '</ul></details>' : '') +
+        (practiceSaveError ? '<div style="margin-top:10px;font-size:12px;color:#c25636">本机存储不可用，本次训练结果未保存；你仍可继续练习。</div>' : '') +
+        '<div style="background:#fdf9ef;border:1px solid #e8d9b0;border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:#8a7040">💡 <b>闭环提醒</b>：练习记录用于巩固，不直接折算能力分——去 <a href="' + practiceExamHref(scene) + '" style="color:#8a7040;font-weight:700">岗位考核</a> 考对应维度，考过 80 分才进能力画像</div>' +
         '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">' +
           '<a href="' + practiceExamHref(scene) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:#c9a962;color:#fff;font-weight:700;text-decoration:none">📝 去考核 →</a>' +
           '<button onclick="resetScene()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:#1a3d24;color:#fff">🔄 重玩这个</button>' +
@@ -1085,24 +1181,31 @@ function render() {
 
 function enterScene(id) {
   state.sceneId = id; state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false;
-  state.goodCount = 0; state.choiceCount = 0;
+  resetAttemptState();
   render();
 }
 function chooseOption(i) {
+  if (state.feedbackShown) return;
+  var scene = currentPracticeScene();
+  var turn = scene && scene.turns[state.turnIdx];
+  if (!turn || !turn.choices || !turn.choices[i]) return;
   state.stepIdx = i; state.feedbackShown = true;
-  var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
-  var scene = ALL_SCENES.find(function(s){ return s.id === state.sceneId; });
-  if (scene && scene.turns[state.turnIdx] && scene.turns[state.turnIdx].choices && scene.turns[state.turnIdx].choices[i]) {
+  if (practiceJournal) {
+    practiceJournal.recordPracticeChoice(state, turn.choices[i].feedback);
+  } else {
     state.choiceCount++;
-    if (scene.turns[state.turnIdx].choices[i].feedback === 'good') state.goodCount++;
+    if (turn.choices[i].feedback === 'good') state.goodCount++;
   }
   render();
 }
 function nextTurn() {
+  if (state.turnIdx >= (currentPracticeScene() || { turns: [] }).turns.length) return;
   state.turnIdx++; state.stepIdx = 0; state.feedbackShown = false; render();
 }
 function resetScene() {
-  state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false; render();
+  state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false;
+  resetAttemptState();
+  render();
 }
 function backToList() { state.sceneId = null; render(); }
 
@@ -1114,14 +1217,17 @@ function backToList() { state.sceneId = null; render(); }
   if (sceneId) {
     var all = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
     for (var i = 0; i < all.length; i++) {
-      if (all[i].id === sceneId) { state.sceneId = sceneId; break; }
+      if (all[i].id === sceneId) { state.sceneId = sceneId; resetAttemptState(); break; }
     }
   }
   if (!state.sceneId && dim) {
+    if (!/^DIM-[1-7]$/.test(dim) && !/^SOFT-[1-5]$/.test(dim)) dim = '';
     var all2 = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
     for (var j = 0; j < all2.length; j++) {
-      if (all2[j].scene && all2[j].scene.indexOf(dim) >= 0) {
-        state.sceneId = all2[j].id; break;
+      if (dim && sceneDim(all2[j].scene) === dim) {
+        state.sceneId = all2[j].id;
+        resetAttemptState();
+        break;
       }
     }
   }
