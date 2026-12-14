@@ -307,7 +307,7 @@ var COURSES = {
     dim: 'SOFT-3', name: '责任担当', totalMin: 18,
     desc: '客户漏交税、算错首付、踩坑——你选择提醒还是装没看见？',
     chapters: [
-      {title:'"不关我事"的代价', type:'risk', entryId:'OWN-COMP-003', summary:'经纪人的责任边界：哪些是你的事，哪些不是', points:['客户漏交税/算错首付 → 你有义务提醒','合同条款客户没看 → 你有义务解释','客户做了错误决策 → 你有义务给出专业意见','装没看见 → 出事了客户找你']},
+      {title:'"不关我事"的代价', type:'risk', entryId:'CAR-COMPLY-016', summary:'经纪人的责任边界：哪些是你的事，哪些不是', points:['客户漏交税/算错首付 → 你有义务提醒','合同条款客户没看 → 你有义务解释','客户做了错误决策 → 你有义务给出专业意见','装没看见 → 出事了客户找你']},
       {title:'利益冲突下的选择', type:'case', summary:'当你的佣金和客户利益冲突时', points:['高佣金房源 vs 适合客户的房源 → 选适合的','催单成交 vs 让客户想清楚 → 让客户想清楚','隐瞒瑕疵 vs 如实告知 → 如实告知'], ext:[{platform:'新浪财经',title:'以诚立身：从"金牌经纪人"到"社区好邻居"',url:'https://finance.sina.com.cn/jjxw/2026-02-10/doc-inhmfysy1846770.shtml',why:'年轻人首付刚好够时，劝他别买单价偏高房源的良知时刻'}]},
       {title:'成交后的责任延续', type:'proc', summary:'签单不是终点，是服务的新起点', points:['网签/资金监管节点提醒','过户材料清单确认','交房交接陪同','入住后 1 周回访']},
       {title:'客户踩坑后的补救', type:'proc', summary:'客户因为没听你的建议踩了坑，怎么办', points:['不指责，先共情','帮分析问题 + 给出补救方案','下次更坚定地给出专业意见','维护长期信任比一单佣金重要']},
@@ -318,7 +318,7 @@ var COURSES = {
     dim: 'SOFT-4', name: '职业素养', totalMin: 25,
     desc: '不做阴阳合同、不编造房源、不承诺"最低折扣"——职业红线不能碰。',
     chapters: [
-      {title:'阴阳合同的法律后果', type:'law', entryId:'LAW-001', summary:'签低价合同避税？轻则罚款，重则吊销执照', points:['税务机关查处 → 补税 + 滞纳金 + 罚款','阴阳合同纠纷 → 法院不支持','经纪公司连带责任','吊销营业执照 + 个人征信污点'], ext:[{platform:'澎湃新闻',title:'看房后另选中介成交算不算"跳单"？',url:'https://app.xinhuanet.com/news/article.html?articleId=20260827a1eefa194baa430db24d16e080cf7b6e',why:'民法典 965 条跳单认定三要件解读'}]},
+      {title:'阴阳合同的法律后果', type:'law', entryId:'SNG-DUAL-001', summary:'签低价合同避税？轻则罚款，重则吊销执照', points:['税务机关查处 → 补税 + 滞纳金 + 罚款','阴阳合同纠纷 → 法院不支持','经纪公司连带责任','吊销营业执照 + 个人征信污点'], ext:[{platform:'澎湃新闻',title:'看房后另选中介成交算不算"跳单"？',url:'https://app.xinhuanet.com/news/article.html?articleId=20260827a1eefa194baa430db24d16e080cf7b6e',why:'民法典 965 条跳单认定三要件解读'}]},
       {title:'房源信息发布的合规红线', type:'std', entryId:'CAR-COMP-012', summary:'哪些话不能说，哪些图不能发', points:['不得发布虚假房源（实际不存在/已成交）','不得隐瞒重大瑕疵（漏水/违建/抵押）','不得贬低同行/竞品小区','不得使用违禁词（最便宜/最低价/包赚）'], ext:[{platform:'B站',title:'揭秘二手房套路："有人出价没卖"的谎言',url:'https://www.bilibili.com/video/BV1zFFTziEkZ/',why:'行业乱象拆解 → 合规反面教材'},{platform:'法治网',title:'雇人假装看房疯狂砍价？警惕"压价戏码"',url:'http://m.legaldaily.com.cn/index/content/2025-09/24/content_9262493.htm',why:'中介招募演员假装买房可能涉嫌民事欺诈'}]},
       {title:'不承诺"最低折扣"的话术', type:'script', summary:'客户要求"你给我最低折扣"怎么回', points:['"我能帮你争取到最优惠的条件，但不承诺是最低的"','"价格是市场决定的，我帮你做的是让每一分钱都花在刀刃上"','"我可以给你分析同小区成交记录，你自己判断"']},
       {title:'客户让你隐瞒信息怎么办', type:'case', summary:'业主让你隐瞒房屋瑕疵，怎么办', points:['拒绝 → 这是你的职业底线','解释：隐瞒会签阴阳合同，法律风险极大','建议：如实告知但帮业主做价值提升方案','实在不行 → 不接这个单']},
@@ -355,12 +355,23 @@ function findCourseIdByDim(dim) {
   }
   return null;
 }
+// 只允许合法领域/岗位枚举进入页面与链接，避免 URL 参数注入 innerHTML
+var VALID_DOMAINS = { TRANSACTION:1, DECOR:1, ASSET:1, AFTER:1, SPECIAL:1 };
+var VALID_POSITIONS = { BROKER:1, NEW_HOME:1, LEASE:1, PM:1, LANDLORD:1, DESIGNER:1, PM_DECOR:1, CRAFTSMAN:1, REPAIR:1, CLEANER:1, ELDER:1, TRAVEL:1, COMMERCIAL:1 };
+function safeContextDomain(value) {
+  var v = String(value || '').toUpperCase();
+  return VALID_DOMAINS[v] ? v : '';
+}
+function safeContextPosition(value) {
+  var v = String(value || '').toUpperCase();
+  return VALID_POSITIONS[v] ? v : '';
+}
 // D4：保留学习岗位上下文；只追加参数，不改变课程内容与进度存储
 function learningContextQuery(extra) {
   var p = new URLSearchParams(location.search);
   var q = new URLSearchParams();
-  var domain = p.get('domain');
-  var position = p.get('position') || p.get('role');
+  var domain = safeContextDomain(p.get('domain'));
+  var position = safeContextPosition(p.get('position') || p.get('role'));
   if (domain) q.set('domain', domain);
   if (position) q.set('position', position);
   if (extra) Object.keys(extra).forEach(function(k){ if (extra[k]) q.set(k, extra[k]); });
@@ -399,7 +410,7 @@ function render() {
       '<div class="no-course">课程不存在 · <a href="/academy/core-courses/' + learningContextQuery() + '">查看全部 12 门课 →</a></div>';
     return;
   }
-  var _ctxDomain = String(new URLSearchParams(location.search).get('domain') || '').toUpperCase();
+  var _ctxDomain = safeContextDomain(new URLSearchParams(location.search).get('domain'));
   var course = COURSES[id];
   if (_ctxDomain === 'DECOR' && id >= 1 && id <= 7) {
     var _decorNames = ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具'];
@@ -418,7 +429,7 @@ function render() {
   var pct = Math.round(done.length / course.chapters.length * 100);
   var ctxParams = new URLSearchParams(location.search);
   var ctxDomain = _ctxDomain;
-  var ctxPosition = ctxParams.get('position') || '';
+  var ctxPosition = safeContextPosition(ctxParams.get('position') || ctxParams.get('role'));
   var genericNotice = '';
   if (ctxDomain && ctxDomain !== 'TRANSACTION') {
     var domainName = ({DECOR:'家装服务',ASSET:'资产运营',AFTER:'后市场服务',SPECIAL:'特殊居住'})[ctxDomain] || ctxDomain;

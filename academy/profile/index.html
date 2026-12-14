@@ -666,6 +666,33 @@ var PRACTICE_TOTALS = { TRANSACTION:18, DECOR:16, ASSET:18, AFTER:18, SPECIAL:18
 function practiceTotalForDomain(domain){
   return PRACTICE_TOTALS[domain] || 18;
 }
+// 场景 id 的领域归属：家装场景统一 decor- 前缀；交易及回退领域使用通用场景
+function practiceIdInDomain(id, domain){
+  var isDecor = String(id || '').indexOf('decor-') === 0;
+  return domain === 'DECOR' ? isDecor : !isDecor;
+}
+function countPracticeForDomain(raw, arr, domain){
+  var ids = {};
+  var list = Array.isArray(arr) ? arr : [];
+  if (list.length) {
+    list.forEach(function(x){
+      var id = typeof x === 'string' ? x : (x && (x.sceneId || x.scene_id || x.id)) || '';
+      if (id && practiceIdInDomain(id, domain)) ids[id] = 1;
+    });
+  } else {
+    Object.keys(raw || {}).forEach(function(id){
+      if (practiceIdInDomain(id, domain)) ids[id] = 1;
+    });
+  }
+  return Object.keys(ids).length;
+}
+// 学时单一口径：课程 3h + 考核 3h + 场景 2h
+function calcCEHours(d){
+  var courses = (d && d.courses) || {};
+  var exams = (d && d.exam) || {};
+  var doneCourses = Object.keys(courses).filter(function(k){ return courses[k] && courses[k].completed; }).length;
+  return doneCourses * 3 + Object.keys(exams).length * 3 + ((d && d.practiceCount) || 0) * 2;
+}
 
 function positionRecord(){
   if(!CURRENT_POSITION) return null;
@@ -887,14 +914,13 @@ function loadAllData() {
   try { history = JSON.parse(localStorage.getItem('fs_care_history')) || []; } catch(e) {}
   try { practiceDoneRaw = JSON.parse(localStorage.getItem('fs_practice_done')) || {}; } catch(e) {}
   try { practiceDoneArr = JSON.parse(localStorage.getItem('fs_practice_done_arr')) || []; } catch(e) {}
-  // fs_practice_done 存的是对象 {sceneId: timestamp|{timestamp,score}}，取 keys 数量
-  var practiceDoneCount = Array.isArray(practiceDoneArr) && practiceDoneArr.length > 0
-    ? practiceDoneArr.length
-    : (practiceDoneRaw && typeof practiceDoneRaw === 'object' ? Object.keys(practiceDoneRaw).length : 0);
+  // fs_practice_done / fs_practice_done_arr 可能混有其它领域，按当前领域场景 id 过滤
+  var practiceDoneCount = countPracticeForDomain(practiceDoneRaw, practiceDoneArr, CURRENT_DOMAIN);
   // 练习质量：新版记录带 score（好做法/总选择），旧记录无分数则忽略
   var practiceScores = [];
   if (practiceDoneRaw && typeof practiceDoneRaw === 'object' && !Array.isArray(practiceDoneRaw)) {
     Object.keys(practiceDoneRaw).forEach(function(id){
+      if (!practiceIdInDomain(id, CURRENT_DOMAIN)) return;
       var v = practiceDoneRaw[id];
       if (v && typeof v.score === 'number') practiceScores.push(v.score);
     });
@@ -1088,7 +1114,7 @@ function computeFiveSources(d, hard, soft) {
   var src5Pct = Math.round(Math.min(100, doneCourses / totalCourses * 100));
   // demo 学时口径：课程 3h（含章节练习）+ 考核 3h（含错题复盘）+ 场景 2h（含逐选项复盘）
   // 满配（12 课 + 12 考 + 当前领域全部场景）可达到 90h 门槛，避免学时永远不够
-  var ceHours = doneCourses * 3 + (Object.keys(d.exam || {}).length) * 3 + practiceDone * 2;
+  var ceHours = calcCEHours(d);
   var src5Hint = '3 年 ≥ 90 学时（人社登记要求）· 当前 ' + ceHours + 'h / 90h';
   var src5Src = '继续教育学时 · 人社 3 年登记门槛 · 不参与加权';
 
@@ -1667,11 +1693,8 @@ function earnTagDemo(tagKey) {
 }
 
 function renderCE(d) {
-  // demo 级：继续教育 = course_progress × 2 学时/门 + exam × 3 学时/维 + practice × 1 学时/场景
-  var courseHours = Object.keys(d.courses || {}).filter(function(k){ return d.courses[k] && d.courses[k].completed; }).length * 2;
-  var examHours = Object.keys(d.exam || {}).length * 3;
-  var practiceHours = d.practiceCount || 0;
-  var totalHours = courseHours + examHours + practiceHours;
+  // 与画像页统一：课程 3h/门 + 考核 3h/维 + 场景 2h/个
+  var totalHours = calcCEHours(d);
   var required = 90; // 3 年至少 90 学时（demo 值）
   var pct = Math.min(100, Math.round(totalHours / required * 100));
 
