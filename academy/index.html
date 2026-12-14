@@ -601,6 +601,7 @@ button,select{font:inherit}
 </script>
 
 <!-- 🆕 Domain 切换器核心逻辑：所有环节 URL 动态带 ?domain=DECOR -->
+<script src="/academy/context-links.js"></script>
 <script>
 (function(){
   var DEFAULT_DOMAIN = 'TRANSACTION';
@@ -652,12 +653,9 @@ button,select{font:inherit}
       var el = document.getElementById('ds-' + key);
       if (el) el.classList.toggle('active', el.id === 'ds-' + ({TRANSACTION:'tr', ASSET:'asset', DECOR:'decor', AFTER:'after', SPECIAL:'special'}[CURRENT_DOMAIN]));
     });
-    var links = document.querySelectorAll('.loop-strip a, .tc-step .tc-go, .plans a, .hero-ctas a, .academy-modes a');
-    links.forEach(function(a){
-      var href = a.getAttribute('href');
-      if(!href || href.startsWith('#') || href.indexOf('?domain=') !== -1) return;
-      if(CURRENT_DOMAIN === DEFAULT_DOMAIN) return;
-      a.setAttribute('href', href + (href.indexOf('?') === -1 ? '?' : '&') + 'domain=' + CURRENT_DOMAIN);
+    window.AcademyContext.syncLinks(document, {
+      domain: CURRENT_DOMAIN,
+      position: params.get('position') || params.get('role') || ''
     });
     var info = DOMAIN_LABELS[CURRENT_DOMAIN];
     var h1 = document.querySelector('.academy-hero h1');
