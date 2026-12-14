@@ -255,6 +255,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 </style>
 <script src="/js/domain-config.js"></script>
 <script src="/academy/exam-results.js"></script>
+<script src="/academy/context-links.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -1156,15 +1157,9 @@ function computeLevel(hard, soft, d, fs) {
 }
 
 function syncAcademyContextLinks() {
-  document.querySelectorAll('a[href^="/academy/core-courses/"],a[href^="/academy/practice/"],a[href^="/academy/exam/"]').forEach(function(a){
-    var href = a.getAttribute('href');
-    if (!href) return;
-    var url = new URL(href, location.origin);
-    if (url.pathname.indexOf('/academy/') !== 0) return;
-    url.searchParams.set('domain', CURRENT_DOMAIN);
-    if (CURRENT_POSITION) url.searchParams.set('position', CURRENT_POSITION);
-    else url.searchParams.delete('position');
-    a.setAttribute('href', url.pathname + url.search);
+  window.AcademyContext.syncLinks(document, {
+    domain: CURRENT_DOMAIN,
+    position: CURRENT_POSITION
   });
 }
 
