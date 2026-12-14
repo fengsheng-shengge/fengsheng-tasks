@@ -25,9 +25,10 @@
     var domain = context && context.domain;
     var position = context && context.position;
     if (url.pathname === '/care-test/' || url.pathname === '/care-test/index.html') {
-      if (domain === 'DECOR' || domain === 'SPECIAL') url.searchParams.set('domain', domain);
+      if (domain) url.searchParams.set('domain', domain);
       else url.searchParams.delete('domain');
-      url.searchParams.delete('position');
+      if (position) url.searchParams.set('position', position);
+      else url.searchParams.delete('position');
       url.searchParams.delete('role');
       return url.pathname + url.search + url.hash;
     }

@@ -86,26 +86,26 @@ test('只同步学习中心内部导航，不覆盖领域切换和显式岗位�
   assert.equal(dom.window.document.getElementById('domain-switch').getAttribute('href'), '/academy/core-courses/?domain=ASSET');
   assert.equal(dom.window.document.getElementById('position-switch').getAttribute('href'), '/academy/exam/?domain=AFTER&position=CLEANER');
   assert.equal(dom.window.document.getElementById('preserved').getAttribute('href'), '/academy/exam/?domain=SPECIAL&position=COMMERCIAL');
-  assert.equal(dom.window.document.getElementById('care').getAttribute('href'), '/care-test/');
+  assert.equal(dom.window.document.getElementById('care').getAttribute('href'), '/care-test/?domain=AFTER&position=REPAIR');
   assert.equal(dom.window.document.getElementById('external').getAttribute('href'), 'https://example.com/academy/exam/');
   assert.equal(dom.window.document.getElementById('other').getAttribute('href'), '/knowledge/');
 });
 
-test('能力测评仅同步已支持的领域，避免把维修岗位带入交易测评', () => {
+test('能力测评保留已支持领域的岗位上下文，未建设领域由测评页明确拦截', () => {
   const { withContext } = loadHelper();
   const base = 'https://fengsheng.tech/academy/core-courses/';
-  assert.equal(
-    withContext('/care-test/', base, { domain: 'DECOR', position: 'PM_DECOR' }),
-    '/care-test/?domain=DECOR'
-  );
-  assert.equal(
-    withContext('/care-test/', base, { domain: 'SPECIAL', position: 'ELDER' }),
-    '/care-test/?domain=SPECIAL'
-  );
-  assert.equal(
-    withContext('/care-test/', base, { domain: 'AFTER', position: 'REPAIR' }),
-    '/care-test/'
-  );
+  for (const [domain, position] of [
+    ['TRANSACTION', 'BROKER'],
+    ['DECOR', 'PM_DECOR'],
+    ['SPECIAL', 'ELDER'],
+    ['ASSET', 'PM'],
+    ['AFTER', 'REPAIR'],
+  ]) {
+    const target = new URL(withContext('/care-test/', base, { domain, position }), base);
+    assert.equal(target.searchParams.get('domain'), domain, `${domain} 不得静默回退交易测评`);
+    assert.equal(target.searchParams.get('position'), position, `${position} 岗位不得丢失`);
+    assert.equal(target.searchParams.has('role'), false, '客户角色筛选不得跨页误传');
+  }
 });
 
 test('六个学习页面都接入共享导航同步', () => {
