@@ -1,0 +1,293 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+
+import {
+  ACADEMY_DOMAINS,
+  EXAM_BANK_DOMAINS,
+  buildAcademyHref,
+  buildRolePaths,
+  buildPracticeRecommendations,
+  sceneDim,
+  positionKey,
+} from '../academy/role-paths.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '..');
+const authority = JSON.parse(readFileSync(resolve(root, 'data/v3/dimensions_multi.json'), 'utf8'));
+
+function syntheticAuthority(positions, domain = 'ASSET') {
+  return {
+    domains: {
+      [domain]: {
+        domain_name: '测试领域',
+        positions,
+      },
+    },
+  };
+}
+
+function position(id, dimensions) {
+  return {
+    position_id: id,
+    position_name: id,
+    dimensions: dimensions.map(([dim, weight]) => ({
+      dim_id: String(dim).replace(/^DIM-/, ''),
+      weight,
+    })),
+  };
+}
+const practiceHtml = readFileSync(resolve(root, 'academy/practice/index.html'), 'utf8');
+const indexHtml = readFileSync(resolve(root, 'academy/index.html'), 'utf8');
+const courseHtml = readFileSync(resolve(root, 'academy/core-courses/index.html'), 'utf8');
+const examHtml = readFileSync(resolve(root, 'academy/exam/index.html'), 'utf8');
+
+const scenes = [
+  { id: 'acquisition', domain: 'TRANSACTION', dim: 'DIM-1' },
+  { id: 'negotiation', domain: 'TRANSACTION', dim: 'DIM-4' },
+  { id: 'decor-design', domain: 'DECOR', dim: 'DIM-3' },
+  { id: 'decor-handoff', domain: 'DECOR', dim: 'DIM-6' },
+];
+
+test('权威配置：5 个领域共 13 个领域岗位组合，权重完整且和为 1', () => {
+  const expected = {
+    TRANSACTION: ['BROKER', 'NEW_HOME', 'LEASE'],
+    ASSET: ['PM', 'LANDLORD'],
+    DECOR: ['DESIGNER', 'PM_DECOR', 'CRAFTSMAN'],
+    AFTER: ['REPAIR', 'CLEANER'],
+    SPECIAL: ['ELDER', 'TRAVEL', 'COMMERCIAL'],
+  };
+  const paths = buildRolePaths(authority);
+  assert.equal(paths.length, 13);
+  assert.deepEqual(Object.fromEntries(Object.entries(expected).map(([domain, ids]) => [
+    domain,
+    paths.filter((p) => p.domain === domain).map((p) => p.position_id),
+  ])), expected);
+
+  const uniqueKeys = new Set(paths.map((p) => positionKey(p.domain, p.position_id)));
+  assert.equal(uniqueKeys.size, 13, '跨领域复用岗位 ID 时必须用 domain:position 唯一键');
+  paths.forEach((p) => {
+    assert.equal(p.dimensions.length, 7, p.key);
+    assert.ok(Math.abs(p.dimensions.reduce((sum, d) => sum + d.weight, 0) - 1) < 1e-9, p.key);
+    assert.deepEqual(p.topDims, p.dimensions.slice(0, 3).map((d) => d.dim), p.key);
+    assert.ok(p.courseHref.includes(`domain=${p.domain}`), p.key);
+    assert.ok(p.courseHref.includes(`position=${p.position_id}`), p.key);
+    assert.ok(p.practiceHref.includes(`domain=${p.domain}`), p.key);
+    assert.ok(p.examHref.includes(`domain=${p.domain}`), p.key);
+    assert.ok(p.examHref.includes(`position=${p.position_id}`), p.key);
+    assert.equal(p.hasLocalExamBank, p.domain === 'TRANSACTION' || p.domain === 'DECOR');
+    assert.equal(p.hasLocalPractice, p.domain === 'TRANSACTION' || p.domain === 'DECOR');
+  });
+});
+
+test('positionKey 使用领域命名空间，避免跨领域同名岗位冲突', () => {
+  assert.equal(positionKey('TRANSACTION', 'LEASE'), 'TRANSACTION:LEASE');
+  assert.equal(positionKey('ASSET', 'LEASE'), 'ASSET:LEASE');
+  assert.notEqual(positionKey('TRANSACTION', 'LEASE'), positionKey('ASSET', 'LEASE'));
+});
+
+test('buildAcademyHref 按需保留和省略上下文参数，并编码特殊字符', () => {
+  assert.equal(buildAcademyHref('/academy/practice/', 'AFTER', 'REPAIR'), '/academy/practice/?domain=AFTER&position=REPAIR');
+  assert.equal(buildAcademyHref('/academy/exam/', 'SPECIAL'), '/academy/exam/?domain=SPECIAL');
+  assert.equal(buildAcademyHref('/academy/'), '/academy/');
+  assert.equal(buildAcademyHref('/academy/', 'A&B', 'P 1'), '/academy/?domain=A%26B&position=P+1');
+});
+
+test('领域常量覆盖五个学院领域，考核题库映射明确区分本地与通用回退', () => {
+  assert.deepEqual(ACADEMY_DOMAINS.map((d) => d.id), ['TRANSACTION', 'ASSET', 'DECOR', 'AFTER', 'SPECIAL']);
+  assert.deepEqual(EXAM_BANK_DOMAINS, {
+    TRANSACTION: 'TRANSACTION',
+    ASSET: 'TRANSACTION',
+    DECOR: 'DECOR',
+    AFTER: 'TRANSACTION',
+    SPECIAL: 'TRANSACTION',
+  });
+});
+
+test('buildRolePaths 排序、TOP3、名称缺省值和链接均来自岗位配置', () => {
+  const input = syntheticAuthority([
+    position('LEASE', [['DIM-2', 0.2], ['DIM-1', 0.4], ['DIM-3', 0.4], ['DIM-4', 0]]),
+  ]);
+  input.domains.ASSET.domain_name = '资产运营测试';
+  input.domains.ASSET.positions[0].dimensions[1].dim_name = '获客测试名';
+  const [role] = buildRolePaths(input);
+
+  assert.equal(role.key, 'ASSET:LEASE');
+  assert.equal(role.domainName, '资产运营测试');
+  assert.deepEqual(role.dimensions.map((d) => d.dim), ['DIM-1', 'DIM-3', 'DIM-2', 'DIM-4']);
+  assert.deepEqual(role.topDims, ['DIM-1', 'DIM-3', 'DIM-2']);
+  assert.equal(role.names['DIM-1'], '获客测试名');
+  assert.equal(role.names['DIM-3'], 'DIM-3', '缺少名称时使用维度编码');
+  assert.equal(role.weights['DIM-4'], 0);
+  assert.equal(role.examBankDomain, 'TRANSACTION');
+  assert.equal(role.hasLocalExamBank, false);
+  assert.equal(role.hasLocalPractice, false);
+  assert.equal(role.courseHref, '/academy/core-courses/?domain=ASSET&position=LEASE');
+  assert.equal(role.practiceHref, '/academy/practice/?domain=ASSET&position=LEASE');
+  assert.equal(role.examHref, '/academy/exam/?domain=ASSET&position=LEASE');
+});
+
+test('buildRolePaths 跳过未配置领域和非数组岗位，缺少 domains 时明确报错', () => {
+  const input = {
+    domains: {
+      ASSET: { positions: null },
+      DECOR: {},
+      AFTER: { positions: [position('REPAIR', [['DIM-1', 1]])] },
+    },
+  };
+  const paths = buildRolePaths(input);
+  assert.equal(paths.length, 1);
+  assert.equal(paths[0].key, 'AFTER:REPAIR');
+  assert.throws(() => buildRolePaths(null), /缺少岗位权威配置 domains/);
+  assert.throws(() => buildRolePaths({}), /缺少岗位权威配置 domains/);
+});
+
+test('sceneDim 优先校验直接 dim，并只接受场景开头的 DIM-1~7', () => {
+  assert.equal(sceneDim({ dim: 'DIM-7', scene: 'DIM-1 不应被读取' }), 'DIM-7');
+  assert.equal(sceneDim({ dim: 'DIM-9', scene: 'DIM-2 回退解析' }), 'DIM-2');
+  assert.equal(sceneDim({ dim: 'SOFT-1', scene: 'SOFT-1 共情' }), '');
+  assert.equal(sceneDim({ scene: '前置说明 DIM-3 全案设计' }), '');
+  assert.equal(sceneDim({ scene: 'DIM-3全案设计' }), '', '编号后缺少边界时不做宽松猜测');
+  assert.equal(sceneDim(null), '');
+  assert.equal(sceneDim(undefined), '');
+});
+
+test('练习推荐：同领域同维度优先，不足时明确缺口，不跨领域凑数', () => {
+  const designer = buildRolePaths(authority).find((p) => p.key === 'DECOR:DESIGNER');
+  const recs = buildPracticeRecommendations(designer, scenes, 3);
+  assert.deepEqual(recs.items.map((s) => s.id), ['decor-design', 'decor-handoff']);
+  assert.ok(recs.missingDims.includes('DIM-2'));
+  assert.ok(recs.missingDims.includes('DIM-5'));
+  assert.equal(recs.items.some((s) => s.id === 'acquisition'), false);
+
+  const broker = buildRolePaths(authority).find((p) => p.key === 'TRANSACTION:BROKER');
+  const brokerRecs = buildPracticeRecommendations(broker, scenes, 3);
+  assert.deepEqual(brokerRecs.items.map((s) => s.id), ['negotiation', 'acquisition']);
+  assert.equal(brokerRecs.matchedDimensions.has('DIM-4'), true);
+  assert.equal(brokerRecs.matchedDimensions.has('DIM-1'), true);
+  assert.equal(brokerRecs.missingDims.includes('DIM-2'), true);
+
+  // 缺口统计也必须排除其他领域场景，不能因跨领域数据而误报“已覆盖”。
+  const assetRole = {
+    domain: 'ASSET',
+    weights: { 'DIM-2': 0.4, 'DIM-5': 0.6 },
+    dimensions: [{ dim: 'DIM-2', weight: 0.4 }, { dim: 'DIM-5', weight: 0.6 }],
+  };
+  const assetRecs = buildPracticeRecommendations(assetRole, [
+    { id: 'transaction-need', domain: 'TRANSACTION', dim: 'DIM-2' },
+    { id: 'transaction-fulfil', domain: 'TRANSACTION', dim: 'DIM-5' },
+  ]);
+  assert.equal(assetRecs.items.length, 0);
+  assert.deepEqual(assetRecs.missingDims.sort(), ['DIM-2', 'DIM-5']);
+
+  // 无 domain 的历史通用场景可推荐用于临时练习，但不算 ASSET 本地覆盖。
+  const fallbackRecs = buildPracticeRecommendations(assetRole, [
+    { id: 'generic-need', dim: 'DIM-2' },
+    { id: 'generic-fulfil', dim: 'DIM-5' },
+  ]);
+  assert.equal(fallbackRecs.items.length, 2);
+  assert.equal(fallbackRecs.usingGenericFallback, true);
+  assert.deepEqual(fallbackRecs.missingDims.sort(), ['DIM-2', 'DIM-5']);
+});
+
+test('练习推荐：同权重保持原始顺序，每维最多 2 个，limit 在截断前完成限额', () => {
+  const role = {
+    domain: 'TRANSACTION',
+    weights: { 'DIM-1': 0.5, 'DIM-2': 0.5 },
+    dimensions: [{ dim: 'DIM-1', weight: 0.5 }, { dim: 'DIM-2', weight: 0.5 }],
+  };
+  const input = [
+    { id: 'dim1-first', domain: 'TRANSACTION', dim: 'DIM-1' },
+    { id: 'dim2-first', domain: 'TRANSACTION', dim: 'DIM-2' },
+    { id: 'dim1-second', domain: 'TRANSACTION', dim: 'DIM-1' },
+    { id: 'dim1-third', domain: 'TRANSACTION', dim: 'DIM-1' },
+    { id: 'dim2-second', domain: 'TRANSACTION', dim: 'DIM-2' },
+  ];
+
+  assert.deepEqual(buildPracticeRecommendations(role, input, 10).items.map((s) => s.id), [
+    'dim1-first', 'dim2-first', 'dim1-second', 'dim2-second',
+  ]);
+  assert.deepEqual(buildPracticeRecommendations(role, input, 3).items.map((s) => s.id), [
+    'dim1-first', 'dim2-first', 'dim1-second',
+  ]);
+  assert.deepEqual(buildPracticeRecommendations(role, input, 0).items, []);
+  assert.deepEqual(buildPracticeRecommendations(role, input, -1).items, []);
+});
+
+test('练习推荐：无角色、空场景和未知维度安全返回空结果，不修改输入', () => {
+  const empty = buildPracticeRecommendations(null, scenes);
+  assert.deepEqual(empty.items, []);
+  assert.deepEqual(empty.missingDims, []);
+  assert.equal(empty.matchedDimensions.size, 0);
+  assert.equal(empty.usingGenericFallback, false);
+
+  const role = {
+    domain: 'DECOR',
+    weights: { 'DIM-3': 1 },
+    dimensions: [{ dim: 'DIM-3', weight: 1 }],
+  };
+  const input = [
+    { id: 'soft', domain: 'DECOR', scene: 'SOFT-1 共情' },
+    { id: 'other-dim', domain: 'DECOR', dim: 'DIM-9' },
+    { id: 'wrong-domain', domain: 'TRANSACTION', dim: 'DIM-3' },
+  ];
+  const snapshot = structuredClone(input);
+  const recs = buildPracticeRecommendations(role, input);
+  assert.deepEqual(recs.items, []);
+  assert.deepEqual(recs.missingDims, ['DIM-3']);
+  assert.equal(recs.usingGenericFallback, false);
+  assert.deepEqual(input, snapshot, '推荐排序和附加字段不得修改原场景');
+
+  const noScenes = buildPracticeRecommendations(role, []);
+  assert.deepEqual(noScenes.items, []);
+  assert.deepEqual(noScenes.missingDims, ['DIM-3']);
+});
+
+test('练习推荐：同一维度和权重下，本领域场景排在无领域通用场景之前', () => {
+  const role = {
+    domain: 'ASSET',
+    weights: { 'DIM-2': 1 },
+    dimensions: [{ dim: 'DIM-2', weight: 1 }],
+  };
+  const input = [
+    { id: 'generic-first', dim: 'DIM-2' },
+    { id: 'local-second', domain: 'ASSET', dim: 'DIM-2' },
+  ];
+  const recs = buildPracticeRecommendations(role, input, 1);
+  assert.deepEqual(recs.items.map((s) => s.id), ['local-second']);
+  assert.equal(recs.usingGenericFallback, false, '已有本领域场景时不显示纯通用回退提示');
+
+  const weighted = buildPracticeRecommendations({
+    domain: 'ASSET',
+    weights: { 'DIM-1': 0.6, 'DIM-2': 0.4 },
+    dimensions: [{ dim: 'DIM-1', weight: 0.6 }, { dim: 'DIM-2', weight: 0.4 }],
+  }, [
+    { id: 'generic-high-weight', dim: 'DIM-1' },
+    { id: 'local-low-weight', domain: 'ASSET', dim: 'DIM-2' },
+  ], 2);
+  assert.deepEqual(weighted.items.map((s) => s.id), ['generic-high-weight', 'local-low-weight'], '权重优先于领域来源');
+});
+
+test('场景维度解析只接受 DIM-1~7，不把 SOFT 或其他编号误当硬技能', () => {
+  assert.equal(sceneDim({ scene: 'DIM-3 全案设计' }), 'DIM-3');
+  assert.equal(sceneDim({ scene: 'DIM-4 带看谈判' }), 'DIM-4');
+  assert.equal(sceneDim({ scene: 'SOFT-1 共情能力' }), '');
+  assert.equal(sceneDim({ scene: 'DIM-8 不存在' }), '');
+});
+
+test('页面接入共享岗位路径，而不是继续只列三个领域', () => {
+  for (const [file, html] of [
+    ['academy/index.html', indexHtml],
+    ['academy/core-courses/index.html', courseHtml],
+    ['academy/practice/index.html', practiceHtml],
+    ['academy/exam/index.html', examHtml],
+  ]) {
+    assert.match(html, /dimensions_multi\.json|role-learning\.mjs|role-paths\.mjs/, `${file} 应读取权威岗位配置或共享岗位逻辑`);
+  }
+  assert.match(indexHtml, /ds-asset/);
+  assert.match(indexHtml, /ds-after/);
+  assert.match(practiceHtml, /practice-position-buttons/);
+  assert.match(practiceHtml, /practice-role-recommendations/);
+});
