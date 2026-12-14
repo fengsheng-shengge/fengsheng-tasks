@@ -597,12 +597,18 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
   try { examR = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch(e) {}
   var DOM = (new URLSearchParams(location.search).get('domain') || 'TRANSACTION').toUpperCase();
   var HARD_NAMES = DOM === 'DECOR'
-    ? ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具']
+    ? ['户型诊断','方案呈现','透明报价','合同解读','施工管理','验收标准','数字化工具']
     : ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'];
+  // care-test 目前仍以旧七维名写入 DECOR dim_scores，展示用新名、读取时兼容旧键
+  var CARE_LEGACY_NAMES = DOM === 'DECOR'
+    ? ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具']
+    : null;
   var SOFT_NAMES = ['共情能力','判断能力','责任担当','职业素养','服务意识'];
   for (var i = 0; i < 7; i++) {
     var code = 'DIM-' + (i+1), name = HARD_NAMES[i];
-    var cs = care && care.dim_scores ? care.dim_scores[name] : null;
+    var cs = care && care.dim_scores
+      ? (care.dim_scores[name] != null ? care.dim_scores[name] : (CARE_LEGACY_NAMES ? care.dim_scores[CARE_LEGACY_NAMES[i]] : null))
+      : null;
     var es = examR[code] ? examR[code].pct : null;
     if (cs != null && es != null) scores[code] = Math.max(cs, es);
     else if (cs != null) scores[code] = cs;
@@ -820,13 +826,16 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
     return ACADEMY_DOMAINS.find((item) => item.id === domain) || ACADEMY_DOMAINS[0];
   }
 
-  // care-test 写入 dim_scores 时使用的维度名（与家装考试/题库口径一致）
+  // care-test 写入 dim_scores 时使用的维度名（展示口径已更新为新七维；读取时兼容旧键）
   var CARE_DIM_NAMES = {
     TRANSACTION: ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'],
-    DECOR: ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具'],
+    DECOR: ['户型诊断','方案呈现','透明报价','合同解读','施工管理','验收标准','数字化工具'],
     ASSET: ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'],
     AFTER: ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'],
     SPECIAL: ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同']
+  };
+  var CARE_LEGACY_DIM_NAMES = {
+    DECOR: ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具']
   };
 
   // 读取当前领域画像分：care-test + 考试取较高值，用于弱项课程前移
@@ -835,11 +844,14 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
     try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch (e) {}
     try { examR = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch (e) {}
     const names = CARE_DIM_NAMES[domain] || CARE_DIM_NAMES.TRANSACTION;
+    const legacyNames = CARE_LEGACY_DIM_NAMES[domain] || null;
     const scores = {};
     for (let i = 0; i < 7; i++) {
       const code = 'DIM-' + (i + 1);
       const name = names[i];
-      const cs = care && care.dim_scores && name ? care.dim_scores[name] : null;
+      const cs = care && care.dim_scores && name
+        ? (care.dim_scores[name] != null ? care.dim_scores[name] : (legacyNames ? care.dim_scores[legacyNames[i]] : null))
+        : null;
       const es = examR[code] ? examR[code].pct : null;
       if (cs != null && es != null) scores[code] = Math.max(cs, es);
       else if (cs != null) scores[code] = cs;

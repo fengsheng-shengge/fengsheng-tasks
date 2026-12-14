@@ -4719,6 +4719,20 @@ export default {
       });
     }
 
+    // Layer 0.1: 百度站点校验文件（审计 #370 B1）
+    // 必须早于 Layer 3/4 的恶意 UA 与 AI Scraper 拦截：Baiduspider 命中 /Baiduspider/i 会被 403，
+    // 而 robots.txt 对 Baiduspider 是 Allow，两者矛盾。该文件是纯静态 token，无需经过 UA 规则。
+    if (path === '/baidu_verify_codeva-8VhZ6pqDmC.html') {
+      return new Response('ce3ca0b009d08bad33686494aec23474', {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    }
+
     // Layer 0.5: API paths bypass UA/bot detection
     const isAPIPath = path.startsWith('/api/') || path.startsWith('/mentor-api/');
     const isIpDesignApi = path === '/ip-design' && (request.method === 'POST' || request.method === 'OPTIONS');
@@ -4726,6 +4740,13 @@ export default {
     // Layer 0.6: Host header validation — prevent DNS rebinding
     if (!validateHostHeader(request)) {
       return new Response('Invalid Host', { status: 400, headers: { 'Content-Type': 'text/plain' } });
+    }
+
+    // OpenAPI 机读规范（审计 #370 B2）
+    // 必须早于 Layer 3/4 UA 拦截：python-requests / PostmanRuntime / Go-http-client / axios /
+    // node-fetch / okhttp 等非浏览器 UA 命中 AI Scraper 规则会 403，导致规范不可机读。
+    if (path === '/openapi.json' || path === '/api/openapi.json') {
+      return jsonResponse(buildOpenApiSpec(), 200, { 'Cache-Control': 'public, max-age=300' });
     }
 
     // Layer 0.7: Degraded mode — if too many errors, serve minimal responses
@@ -4829,28 +4850,10 @@ export default {
       }
     }
 
-    // OpenAPI 机读规范（审计 2026-12-14 P1-1：此前落入 SPA 兜底，返回首页 HTML）
-    if (path === '/openapi.json' || path === '/api/openapi.json') {
-      return jsonResponse(buildOpenApiSpec(), 200, { 'Cache-Control': 'public, max-age=300' });
-    }
-
     // 知识底座 API 入口（审计 P1-1：/knowledge/api/ 此前 404）
     // 收敛到 atlas 页的「开放数据 · API」区块，避免出现第二个规范页。
     if (path === '/knowledge/api' || path === '/knowledge/api/') {
       return Response.redirect('https://fengsheng.tech/knowledge/atlas/#api-open', 301);
-    }
-
-    // 百度站点校验文件（审计 P2-3：Pages 的 pretty URL 会把 .html 308 成无扩展名路径后 404）
-    // 直接由 Worker 返回正文，避免进入静态资源重定向链。
-    if (path === '/baidu_verify_codeva-8VhZ6pqDmC.html') {
-      return new Response('ce3ca0b009d08bad33686494aec23474', {
-        status: 200,
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'public, max-age=3600',
-          'Access-Control-Allow-Origin': '*',
-        },
-      });
     }
 
     // Orphaned pages redirect
