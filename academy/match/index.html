@@ -190,6 +190,7 @@ a{text-decoration:none;color:inherit}
 .footer-note a{color:#1a3d24;font-weight:600}
 </style>
 <script src="/js/domain-config.js"></script>
+<script src="/academy/context-links.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -1004,6 +1005,7 @@ function showRoleDetail(roleKey) {
   body += '</div>';
   document.getElementById('role-detail-body').innerHTML = body;
   document.getElementById('role-overlay').classList.add('show');
+  if (typeof window.syncMatchContextLinks === 'function') window.syncMatchContextLinks();
 }
 function closeRoleDetail() { document.getElementById('role-overlay').classList.remove('show'); }
 
@@ -1030,21 +1032,20 @@ function closeRoleDetail() { document.getElementById('role-overlay').classList.r
     params.delete('role');
     location.search = params.toString();
   };
+  window.syncMatchContextLinks = function(){
+    var currentParams = new URLSearchParams(location.search);
+    window.AcademyContext.syncLinks(document, {
+      domain: CURRENT_DOMAIN,
+      position: currentParams.get('position') || currentParams.get('role') || ''
+    });
+  };
   window.applyDomain = function(){
     var ids={TRANSACTION:'tr',ASSET:'asset',DECOR:'decor',AFTER:'after',SPECIAL:'special'};
     Object.keys(ids).forEach(function(domain){
       var el=document.getElementById('ds-'+ids[domain]);
       if(el) el.classList.toggle('active', CURRENT_DOMAIN===domain);
     });
-    var DEFAULT='TRANSACTION';
-    var links=document.querySelectorAll('a[href^="/"]');
-    links.forEach(function(a){
-      var href=a.getAttribute('href');
-      if(!href||href.indexOf('?domain=')!==-1)return;
-      if(CURRENT_DOMAIN===DEFAULT)return;
-      if(href.indexOf('?')===-1)a.setAttribute('href',href+'?domain='+CURRENT_DOMAIN);
-      else a.setAttribute('href',href+'&domain='+CURRENT_DOMAIN);
-    });
+    window.syncMatchContextLinks();
     // 副标题按 domain 换词
     var sub = document.getElementById('matchPgSub');
     if(sub){

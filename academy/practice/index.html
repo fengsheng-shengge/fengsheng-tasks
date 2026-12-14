@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>风声聚匠星云 · 场景练习</title>
-<meta name="description" content="18 个真实场景对话模拟 · 硬技能 8 场景覆盖 DIM-1~7 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
+<meta name="description" content="按领域 16–18 个真实场景对话模拟 · 交易硬技能 8 / 家装硬技能 6 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
 <link rel="icon" href="/favicon.png" type="image/png">
 <style>
 :root{
@@ -116,7 +116,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 
   <link rel="canonical" href="https://fengsheng.tech/academy/practice/">
   <meta property="og:title" content="场景练习 · 经纪人话术对话模拟 | 风声聚匠星云">
-  <meta property="og:description" content="18 个真实场景对话模拟 · 硬技能 8 场景覆盖 DIM-1~7 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
+  <meta property="og:description" content="按领域 16–18 个真实场景对话模拟 · 交易硬技能 8 / 家装硬技能 6 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
   <meta property="og:image" content="https://fengsheng.tech/og-image.png">
   <meta property="og:url" content="https://fengsheng.tech/academy/practice/">
   <meta property="og:type" content="website">
@@ -124,14 +124,14 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
   <meta property="og:locale" content="zh_CN">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="场景练习 · 经纪人话术对话模拟 | 风声聚匠星云">
-  <meta name="twitter:description" content="18 个真实场景对话模拟 · 硬技能 8 场景覆盖 DIM-1~7 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
+  <meta name="twitter:description" content="按领域 16–18 个真实场景对话模拟 · 交易硬技能 8 / 家装硬技能 6 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
   <meta name="twitter:image" content="https://fengsheng.tech/og-image.png">
   <script type="application/ld+json">
   {
     "@context":"https://schema.org",
     "@type":"WebPage",
     "name":"场景练习 · 经纪人话术对话模拟 | 风声聚匠星云",
-    "description":"18 个真实场景对话模拟 · 硬技能 8 场景覆盖 DIM-1~7 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观",
+    "description":"按领域 16–18 个真实场景对话模拟 · 交易硬技能 8 / 家装硬技能 6 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观",
     "url":"https://fengsheng.tech/academy/practice/",
     "inLanguage":"zh-CN",
     "isPartOf":{
@@ -230,6 +230,15 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
   /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
 </style>
 
+<style>
+/* 390px 移动端：顶部导航不横向溢出 */
+@media (max-width: 640px) {
+  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:12px; overflow-x:clip; }
+  .fs-top-links { display:none !important; }
+  .fs-top-actions { margin-left:auto; min-width:0; flex:1 1 0%; overflow-x:auto; scrollbar-width:none; }
+  .fs-top-logo { flex:0 0 auto; }
+}
+</style>
 </head>
 <body>
 
@@ -257,6 +266,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 
 <div class="footer-note">© 2026 fengsheng.tech</div>
 
+<script src="/academy/context-links.js"></script>
 <script>
 // ============================================================
 //  场景练习 · 完整 script
@@ -266,7 +276,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 //  P3 进度: 练习进度条 + 已练标记
 // ============================================================
 
-var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0 };
+var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0, choices: [], resultSubmitted: false };
 
 // ===== 硬技能 8 场景（客户服务时间线 DIM-1~7）=====
 var HARD_SCENES = [
@@ -824,6 +834,17 @@ function practiceRoleRecord() {
   }) || null;
 }
 
+// #355：共享学习模块（场景排序 + 带 dim 的深链）。模块不可用时整页退回下面内联实现。
+// 岗位解析链路仍以 resolveStoredPracticePosition 为唯一入口（URL > 测评 > 域记忆 > 工作台 > 首位），
+// 不在页面层再做一套 resolvePositionId，避免刷新后岗位跳变。
+var practiceRoleLearning = null;
+try {
+  import('/academy/role-learning.mjs').then(function(mod) {
+    practiceRoleLearning = mod;
+    if (typeof render === 'function') render();
+  }).catch(function() { /* 保留内联排序与裸链 */ });
+} catch (e) { /* 旧浏览器保留内联实现 */ }
+
 // 场景 -> 当前岗位权重值（匹配 dim 编号到岗位权重）
 function sceneRoleWeight(scene) {
   if (!CURRENT_JOB_PRACTICE || !POSITION_WEIGHTS[CURRENT_JOB_PRACTICE]) return 0;
@@ -843,11 +864,34 @@ function validPracticePosition(list, positionId) {
   return !!positionId && list.some(function(role){ return role.position_id === positionId; });
 }
 
+// 旧分享链接里的岗位参数（旧 posKey / 大写 / 小写别名）归一化到规范 position_id。
+// 只做取值归一，不改变解析优先级：URL > 测评 > 域记忆 > 工作台 > 首位。
+var LEGACY_PRACTICE_POSITION_ALIASES = {
+  DSGN: 'DESIGNER',
+  MGR: 'PM_DECOR',
+  PROJ_MGR: 'PM_DECOR',
+  TRADES: 'CRAFTSMAN',
+  NEWHOME: 'NEW_HOME',
+  AGENT: 'BROKER'
+};
+
+function normalizePracticePositionId(value, list) {
+  var raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw) return '';
+  var upper = raw.toUpperCase();
+  var candidates = [raw, upper, LEGACY_PRACTICE_POSITION_ALIASES[upper] || ''];
+  for (var i = 0; i < candidates.length; i++) {
+    if (validPracticePosition(list, candidates[i])) return candidates[i];
+  }
+  return '';
+}
+
 function resolveStoredPracticePosition(domain, list, includeUrl) {
   if (includeUrl) {
     var currentParams = new URLSearchParams(location.search);
-    var requested = currentParams.get('position') || currentParams.get('role') || '';
-    if (validPracticePosition(list, requested)) return requested;
+    var requested = normalizePracticePositionId(
+      currentParams.get('position') || currentParams.get('role') || '', list);
+    if (requested) return requested;
   }
 
   var care = null;
@@ -856,9 +900,9 @@ function resolveStoredPracticePosition(domain, list, includeUrl) {
     ? (care.position_id || care.positionId || '')
     : '';
   var candidates = [
-    carePosition,
-    readPracticeStorage('fs_care_position_' + domain),
-    readPracticeStorage('fs_workspace_position')
+    normalizePracticePositionId(carePosition, list),
+    normalizePracticePositionId(readPracticeStorage('fs_care_position_' + domain), list),
+    normalizePracticePositionId(readPracticeStorage('fs_workspace_position'), list)
   ];
   for (var i = 0; i < candidates.length; i++) {
     if (validPracticePosition(list, candidates[i])) return candidates[i];
@@ -1024,8 +1068,53 @@ function getPracticeProfileScores() {
 
 // 从 scene 字符串提取 DIM-x / SOFT-x（保留原有画像弱项排序口径）。
 function sceneDim(sceneStr) {
-  var m = sceneStr && sceneStr.match(/(DIM-\d|SOFT-\d)/);
+  if (typeof sceneStr !== 'string') return null;
+  var m = sceneStr.match(/(DIM-\d|SOFT-\d)/);
   return m ? m[1] : null;
+}
+
+function sortPracticeScenes(list, isSoft) {
+  var hasRole = !isSoft && !!CURRENT_JOB_PRACTICE && !!POSITION_WEIGHTS[CURRENT_JOB_PRACTICE];
+  if (practiceRoleLearning) {
+    return practiceRoleLearning.rankPracticeScenes(list, {
+      weights: hasRole ? POSITION_WEIGHTS[CURRENT_JOB_PRACTICE] : null,
+      scores: getPracticeProfileScores()
+    });
+  }
+  var scores = getPracticeProfileScores();
+  var hasProfile = Object.keys(scores).length > 0;
+  return list.slice().sort(function(a, b) {
+    if (hasRole) {
+      var ra = sceneRoleWeight(a.scene), rb = sceneRoleWeight(b.scene);
+      if (ra !== rb) return rb - ra;
+    }
+    if (hasProfile) {
+      var sa = scores[sceneDim(a.scene)] != null ? scores[sceneDim(a.scene)] : 999;
+      var sb = scores[sceneDim(b.scene)] != null ? scores[sceneDim(b.scene)] : 999;
+      if (sa !== sb) return sa - sb;
+    }
+    return 0;
+  });
+}
+
+function practiceContextHref(path, dim) {
+  if (practiceRoleLearning) {
+    return practiceRoleLearning.buildAcademyHref(path, CURRENT_DOMAIN_PRACTICE, CURRENT_JOB_PRACTICE, { dim: dim || '' });
+  }
+  var params = new URLSearchParams();
+  if (CURRENT_DOMAIN_PRACTICE) params.set('domain', CURRENT_DOMAIN_PRACTICE);
+  if (CURRENT_JOB_PRACTICE) params.set('position', CURRENT_JOB_PRACTICE);
+  if (dim) params.set('dim', dim);
+  var query = params.toString();
+  return path + (query ? '?' + query : '');
+}
+
+function practiceExamHref(scene) {
+  return practiceContextHref('/academy/exam/', sceneDim(scene && scene.scene));
+}
+
+function practiceProfileHref() {
+  return practiceContextHref('/academy/profile/', '');
 }
 
 function practiceFallbackNoticeHtml() {
@@ -1088,7 +1177,8 @@ function practiceRecommendationsHtml() {
         id: scene.id,
         name: scene.name,
         scene: scene.scene,
-        dim: sceneDim(scene.scene) || ''
+        dim: sceneDim(scene.scene) || '',
+        domain: CURRENT_DOMAIN_PRACTICE
       };
     });
     var result = PRACTICE_API.buildPracticeRecommendations(PRACTICE_ROLE, hardScenes, 3);
@@ -1161,29 +1251,9 @@ function render() {
     var totalAll = hardList.length + SOFT_SCENES_DOMAIN.length;
     var pct = totalDone > 0 ? Math.round(totalDone / totalAll * 100) : 0;
 
-    // 按岗位权重降序 × 画像弱项升序（权重最高/画像最弱的排前）
-    var sortedHard = hardList.slice();
-    var sortedSoft = SOFT_SCENES_DOMAIN.slice();
-    var hasRole = !!CURRENT_JOB_PRACTICE && Object.keys(POSITION_WEIGHTS).length > 0;
-    sortedHard.sort(function(a,b){
-      // 先按岗位权重降序
-      var ra = sceneRoleWeight(a.scene), rb = sceneRoleWeight(b.scene);
-      if (hasRole && ra !== rb) return rb - ra;
-      // 再按画像弱项升序（分数低的排前）
-      if (hasProfile) {
-        var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
-        var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
-        if (sa !== sb) return sa - sb;
-      }
-      return 0;
-    });
-    sortedSoft.sort(function(a,b){
-      // 软技能按画像弱项排
-      if (!hasProfile) return 0;
-      var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
-      var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
-      return sa - sb;
-    });
+    // 硬技能：岗位权重降序 × 画像弱项升序；软技能只按画像弱项。
+    var sortedHard = sortPracticeScenes(hardList, false);
+    var sortedSoft = sortPracticeScenes(SOFT_SCENES_DOMAIN, true);
 
     // 弱项提示
     var weakCount = 0;
@@ -1309,69 +1379,129 @@ function render() {
       } else {
         html += '</div></div>';
       }
+    } else if (state.turnIdx < turns.length && turns[state.turnIdx].speaker) {
+      html += '</div></div>';
+      var spokenTurn = state.turnIdx;
+      setTimeout(function() {
+        if (state.sceneId === scene.id && state.turnIdx === spokenTurn && !state.feedbackShown) nextTurn();
+      }, 500);
     } else {
       html += '</div></div>';
-      setTimeout(function() { nextTurn(); }, 500);
     }
 
     if (state.turnIdx >= turns.length) {
-      try {
-        var done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-        if (!done[scene.id]) {
-          done[scene.id] = { timestamp: new Date().toISOString() };
-          localStorage.setItem('fs_practice_done', JSON.stringify(done));
+      if (!state.resultSubmitted) {
+        state.resultSubmitted = true;
+        var choiceTurnCount = 0;
+        for (var turnIndex = 0; turnIndex < turns.length; turnIndex++) {
+          if (turns[turnIndex].choices) choiceTurnCount++;
         }
-      } catch(e) {}
+        var practiceCompleted = choiceTurnCount > 0 && state.choiceCount === choiceTurnCount;
+        if (practiceCompleted) {
+          var practiceScore = Math.round(state.goodCount / state.choiceCount * 100);
+          try {
+            var done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
+            if (!done[scene.id]) {
+              done[scene.id] = {
+                timestamp: new Date().toISOString(),
+                score: practiceScore,
+                correct: state.goodCount,
+                total: state.choiceCount
+              };
+              localStorage.setItem('fs_practice_done', JSON.stringify(done));
+            }
+          } catch(e) {}
 
-      // 新架构：Person 聚合层
-      if (window.Person) {
-        try {
-          var _score = state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100;
-          var _p = new window.Person();
-          _p.submitPractice(scene.id, _score);
-        } catch(e2) {}
+          // 新架构：Person 聚合层。只有实际完成全部选择回合才允许结算。
+          if (window.Person) {
+            try {
+              var _p = new window.Person();
+              _p.submitPractice(scene.id, practiceScore);
+            } catch(e2) {}
+          }
+        }
       }
 
-      html += '<div class="feedback" style="margin-top:20px">' +
-        '<div class="fback-title">🏁 场景结局 <span style="font-size:10px;background:var(--fs-line);color:var(--fs-green);padding:2px 8px;border-radius:8px;margin-left:8px">✓ 已解锁徽章</span></div>' +
-        '<div class="fback-body">' + scene.endMsg + '</div>' +
-        '<div style="background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:var(--fs-green)">💡 <b>闭环提醒</b>：练完不算——去 <a href="/academy/exam/" style="color:var(--fs-green);font-weight:700">岗位考核</a> 考对应维度，考过 80 分才进能力画像</div>' +
-        '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">' +
-          '<a href="/academy/exam/" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-clay);color:var(--fs-paper);font-weight:700;text-decoration:none">📝 去考核 →</a>' +
-          '<button onclick="resetScene()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-green);color:var(--fs-paper)">🔄 重玩这个</button>' +
-          '<button onclick="backToList()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);background:var(--fs-paper);cursor:pointer;color:var(--fs-green)">🎭 选下一个</button>' +
-          '<a href="/academy/profile/" style="display:inline-block;background:var(--fs-paper);color:var(--fs-green);font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);text-decoration:none">🏆 看画像</a>' +
-        '</div>' +
+    var resultScore = state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100;
+    var resultBadge = resultScore >= 80
+      ? '<span style="font-size:10px;background:var(--fs-green);color:var(--fs-paper);padding:2px 8px;border-radius:8px;margin-left:8px">🏅 已解锁达标徽章</span>'
+      : '<span style="font-size:10px;background:var(--fs-line);color:var(--fs-green);padding:2px 8px;border-radius:8px;margin-left:8px">完成记录 · 80 分解锁徽章</span>';
+    var reviewRows = '';
+    (scene.turns || []).forEach(function(t, ti){
+      if (!t.choices) return;
+      var picked = state.choices[ti];
+      if (!picked) {
+        reviewRows += '<div style="font-size:12px;color:var(--fs-muted);padding:4px 0">第 ' + (ti+1) + ' 轮：未作答</div>';
+        return;
+      }
+      var ok = picked.feedback === 'good';
+      reviewRows += '<div style="border-left:3px solid ' + (ok ? '#3d5a3e' : '#c46a3a') + ';padding:5px 9px;margin:5px 0;background:var(--fs-paper);border-radius:0 6px 6px 0">' +
+        '<div style="font-size:11.5px;color:' + (ok ? '#3d5a3e' : '#c46a3a') + ';font-weight:700">第 ' + (ti+1) + ' 轮 · ' + (ok ? '✅ 好做法' : '⚠️ 可以改进') + '</div>' +
+        '<div style="font-size:12px;color:var(--fs-ink);margin-top:2px">你的选择：' + picked.text + '</div>' +
+        '<div style="font-size:11.5px;color:var(--fs-muted);margin-top:2px">复盘：' + picked.fbText + '</div>' +
       '</div>';
+    });
+
+    html += '<div class="feedback" style="margin-top:20px">' +
+      '<div class="fback-title">🏁 场景结局 ' + resultBadge + '</div>' +
+      '<div class="fback-body">' + scene.endMsg + '</div>' +
+      '<div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px">' +
+        '<div style="font-size:12px;color:var(--fs-muted)">本次得分 <b style="font-size:20px;color:var(--fs-green);margin-left:4px">' + resultScore + '</b>/100</div>' +
+        '<div style="font-size:12px;color:var(--fs-muted)">正确率 <b style="color:var(--fs-green);margin-left:4px">' + state.goodCount + '/' + state.choiceCount + '</b>（' + resultScore + '%）</div>' +
+        '<div style="font-size:12px;color:var(--fs-muted)">已写入画像（Person 场景应对力）</div>' +
+      '</div>' +
+      (reviewRows ? '<div style="margin-top:10px"><div style="font-size:12px;font-weight:700;color:var(--fs-green);margin-bottom:4px">📝 逐选项复盘</div>' + reviewRows + '</div>' : '') +
+      '<div style="background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:var(--fs-green)">💡 <b>闭环提醒</b>：练完不算——去 <a href="' + practiceExamHref(scene) + '" style="color:var(--fs-green);font-weight:700">岗位考核</a> 考对应维度，考过 80 分才进能力画像</div>' +
+          '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">' +
+            '<a href="' + practiceExamHref(scene) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-clay);color:var(--fs-paper);font-weight:700;text-decoration:none">📝 去考核 →</a>' +
+            '<button onclick="resetScene()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-green);color:var(--fs-paper)">🔄 重玩这个</button>' +
+            '<button onclick="backToList()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);background:var(--fs-paper);cursor:pointer;color:var(--fs-green)">🎭 选下一个</button>' +
+            '<a href="' + practiceProfileHref() + '" style="display:inline-block;background:var(--fs-paper);color:var(--fs-green);font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);text-decoration:none">🏆 看画像</a>' +
+          '</div>' +
+        '</div>';
     }
   }
 
   root.innerHTML = html;
   bindPracticeControls();
+  window.AcademyContext.syncLinks(document, {
+    domain: CURRENT_DOMAIN_PRACTICE,
+    position: CURRENT_JOB_PRACTICE
+  });
   var cb = document.getElementById('chat-body');
   if (cb) cb.scrollTop = cb.scrollHeight;
 }
 
 function enterScene(id) {
   state.sceneId = id; state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false;
-  state.goodCount = 0; state.choiceCount = 0;
+  state.goodCount = 0; state.choiceCount = 0; state.choices = []; state.resultSubmitted = false;
   render();
 }
 function chooseOption(i) {
-  state.stepIdx = i; state.feedbackShown = true;
+  if (state.feedbackShown || state.turnIdx < 0) return;
   var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
   var scene = ALL_SCENES.find(function(s){ return s.id === state.sceneId; });
-  if (scene && scene.turns[state.turnIdx] && scene.turns[state.turnIdx].choices && scene.turns[state.turnIdx].choices[i]) {
-    state.choiceCount++;
-    if (scene.turns[state.turnIdx].choices[i].feedback === 'good') state.goodCount++;
-  }
+  var turn = scene && scene.turns[state.turnIdx];
+  var choice = turn && turn.choices && turn.choices[i];
+  if (!choice) return;
+  state.stepIdx = i; state.feedbackShown = true;
+  state.choiceCount++;
+  if (choice.feedback === 'good') state.goodCount++;
+  state.choices[state.turnIdx] = { idx: i, text: choice.text, feedback: choice.feedback, fbText: choice.fbText };
   render();
 }
 function nextTurn() {
+  var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
+  var scene = ALL_SCENES.find(function(s){ return s.id === state.sceneId; });
+  if (!scene || state.turnIdx >= scene.turns.length) return;
+  var turn = scene.turns[state.turnIdx];
+  if (turn.choices && !state.feedbackShown) return;
   state.turnIdx++; state.stepIdx = 0; state.feedbackShown = false; render();
 }
 function resetScene() {
-  state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false; render();
+  state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false;
+  state.goodCount = 0; state.choiceCount = 0; state.choices = []; state.resultSubmitted = false;
+  render();
 }
 function backToList() { state.sceneId = null; render(); }
 
@@ -1418,6 +1548,25 @@ window.initPracticeRolePaths({ buildRolePaths, buildPracticeRecommendations });
 (function(){
   function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
   fsTrackSafe('pageview', { path: location.pathname });
+})();
+</script>
+<script>
+/* 全链路上下文：页面内 /academy 与 /care-test 链接自动继承 domain/position */
+(function(){
+  try {
+    var p = new URLSearchParams(location.search);
+    var d = p.get('domain'), pos = p.get('position');
+    if (!d && !pos) return;
+    document.querySelectorAll('a[href^="/academy/"], a[href^="/care-test/"]').forEach(function(a){
+      var h = a.getAttribute('href');
+      if (!h || h.indexOf('#') === 0 || h.indexOf('domain=') !== -1) return;
+      if (!/^\/(academy|care-test)\//.test(h)) return;
+      var u = new URL(h, location.origin);
+      if (d) u.searchParams.set('domain', d);
+      if (pos) u.searchParams.set('position', pos);
+      a.setAttribute('href', u.pathname + u.search);
+    });
+  } catch(e) {}
 })();
 </script>
 </body>

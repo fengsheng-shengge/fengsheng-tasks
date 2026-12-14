@@ -339,6 +339,15 @@ button,select{font:inherit}
   /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
 </style>
 
+<style>
+/* 390px 移动端：顶部导航不横向溢出 */
+@media (max-width: 640px) {
+  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:12px; overflow-x:clip; }
+  .fs-top-links { display:none !important; }
+  .fs-top-actions { margin-left:auto; min-width:0; flex:1 1 0%; overflow-x:auto; scrollbar-width:none; }
+  .fs-top-logo { flex:0 0 auto; }
+}
+</style>
 </head>
 <body>
 
@@ -373,7 +382,7 @@ button,select{font:inherit}
     <p class="hero-sub">按岗位能力权重安排学习重点，在真实场景中反复练习，用岗位考核检验成长。<br><b>考过线才回写能力画像</b>，没考过就回炉再练。</p>
     <div class="hero-ctas">
       <a href="#academy-role-entry" class="btn-primary">进入我的岗位路径</a>
-      <a href="/care-test/" class="btn-secondary">先测能力短板 · 约 20 分钟</a>
+      <a href="/care-test/" class="btn-secondary">先测能力短板 · <span id="heroTestMin">60</span> 分钟</a>
     </div>
     <div class="hero-trust">5 个服务领域 · 13 个领域岗位组合 · 硬 7 维 + 软 5 维 · <span id="academyQuizCount">240</span> 道考试题库</div>
   </div>
@@ -440,7 +449,7 @@ button,select{font:inherit}
       <div class="tc-step tc-now">
         <div class="tc-num">1</div>
         <div class="tc-body">
-          <div class="tc-title">测能力短板 · <span id="tcTestQs">35</span> 题约 20 分钟</div>
+          <div class="tc-title">测能力短板 · <span id="tcTestQs">180</span> 题约 <span id="tcTestMin">60</span> 分钟</div>
           <div class="tc-output"><b>产出</b>：<span id="tcTestDims">七</span>维能力分数 + 最弱 2 个维度 + 推荐学习路径</div>
         </div>
         <a href="/care-test/" class="tc-go">立即测评 →</a>
@@ -601,40 +610,41 @@ button,select{font:inherit}
 </script>
 
 <!-- 🆕 Domain 切换器核心逻辑：所有环节 URL 动态带 ?domain=DECOR -->
+<script src="/academy/context-links.js"></script>
 <script>
 (function(){
   var DEFAULT_DOMAIN = 'TRANSACTION';
   var DOMAIN_LABELS = {
     ASSET: {
-      label: '资产运营', dims: 7, scenes: 18, exam_qs: 180, role: '资管经理·租赁管家',
+      label: '资产运营', dims: 7, scenes: 18, exam_qs: 240, test_qs: 180, test_min: 60, role: '资管经理·租赁管家',
       timeline_sub: '资管经理与租赁管家按岗位权重，从需求、方案、履约等短板切入',
       courses_desc: '暂用通用交易课程，按资产运营岗位权重排序；本页尚未接入资产运营专属课程。',
       scene_desc: '暂用通用交易场景做沟通与判断练习，非资产运营岗位专属场景。',
       exam_desc: '暂用通用交易题库，按资产运营岗位权重组卷；非岗位专属题库。'
     },
     AFTER: {
-      label: '后市场服务', dims: 7, scenes: 18, exam_qs: 180, role: '维修师傅·家政保洁',
+      label: '后市场服务', dims: 7, scenes: 18, exam_qs: 240, test_qs: 180, test_min: 60, role: '维修师傅·家政保洁',
       timeline_sub: '维修师傅与家政保洁按岗位权重，从履约、方案与服务维度切入',
       courses_desc: '暂用通用交易课程，按后市场岗位权重排序；本页尚未接入维修、保洁专属课程。',
       scene_desc: '暂用通用交易场景做服务沟通练习，非维修或保洁岗位专属场景。',
       exam_desc: '暂用通用交易题库，按后市场岗位权重组卷；非岗位专属题库。'
     },
     TRANSACTION: {
-      label: '交易服务', dims: 7, scenes: 18, exam_qs: 120, role: '经纪人',
+      label: '交易服务', dims: 7, scenes: 18, exam_qs: 240, test_qs: 180, test_min: 60, role: '经纪人',
       timeline_sub: '新经纪人按下方顺序走一遍，老经纪人从任意步切入均可',
       courses_desc: '获客触达 / 需求洞察 / 专业方案 / 带看谈判 / 交易履约 / 售后复购 / 数字化协同。测出短板补哪门。',
       scene_desc: '模拟交易场景的真实对话——买家压价怎么回、独家委托怎么签、异议怎么拆。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     },
     DECOR: {
-      label: '家装服务', dims: 7, scenes: 6, exam_qs: 35, role: '设计师·工长·项目经理',
+      label: '家装服务', dims: 7, scenes: 16, exam_qs: 120, test_qs: 35, test_min: 12, role: '设计师·工长·项目经理',
       timeline_sub: '设计师/工长/项目经理按下方顺序走一遍，从短板维度切入',
       courses_desc: '品牌获客 / 住户画像 / 全案设计 / 方案呈现 / 施工交底 / 交付兑现 / 数字化工具。测出短板补哪门。',
       scene_desc: '模拟家装场景的真实对话——报价比隔壁贵 2 万怎么回、承重墙能不能砸怎么说、软装硬装先后怎么排。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     },
     SPECIAL: {
-      label: '特殊居住', dims: 7, scenes: 4, exam_qs: 30, role: '适老顾问·旅居顾问·商业地产',
+      label: '特殊居住', dims: 7, scenes: 18, exam_qs: 240, test_qs: 180, test_min: 60, role: '适老顾问·旅居顾问·商业地产',
       timeline_sub: '适老顾问/旅居顾问按下方顺序走一遍，从短板维度切入',
       courses_desc: '获客触达 / 需求洞察（老人身体评估/旅居动机识别） / 专业方案（适老化改造/旅居目的地匹配） / 带看谈判 / 交易履约（合规风控） / 售后复购 / 数字化协同。测出短板补哪门。',
       scene_desc: '模拟特殊居住场景的真实对话——老人身体评估有哪些维度怎么聊、家属意见不一致怎么协调、适老化改造方案怎么报价。练完给评分和话术复盘。',
@@ -652,12 +662,9 @@ button,select{font:inherit}
       var el = document.getElementById('ds-' + key);
       if (el) el.classList.toggle('active', el.id === 'ds-' + ({TRANSACTION:'tr', ASSET:'asset', DECOR:'decor', AFTER:'after', SPECIAL:'special'}[CURRENT_DOMAIN]));
     });
-    var links = document.querySelectorAll('.loop-strip a, .tc-step .tc-go, .plans a, .hero-ctas a, .academy-modes a');
-    links.forEach(function(a){
-      var href = a.getAttribute('href');
-      if(!href || href.startsWith('#') || href.indexOf('?domain=') !== -1) return;
-      if(CURRENT_DOMAIN === DEFAULT_DOMAIN) return;
-      a.setAttribute('href', href + (href.indexOf('?') === -1 ? '?' : '&') + 'domain=' + CURRENT_DOMAIN);
+    window.AcademyContext.syncLinks(document, {
+      domain: CURRENT_DOMAIN,
+      position: params.get('position') || params.get('role') || ''
     });
     var info = DOMAIN_LABELS[CURRENT_DOMAIN];
     var h1 = document.querySelector('.academy-hero h1');
@@ -681,6 +688,9 @@ button,select{font:inherit}
     var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
     _('tcSub',          function(e){ e.textContent = info.timeline_sub; });
     _('tcSceneCount',   function(e){ e.textContent = info.scenes; });
+    _('tcTestQs',       function(e){ e.textContent = info.test_qs || 180; });
+    _('tcTestMin',      function(e){ e.textContent = info.test_min || 60; });
+    _('heroTestMin',    function(e){ e.textContent = info.test_min || 60; });
     _('academyQuizCount2', function(e){ e.textContent = info.exam_qs; });
     _('pcSceneCount',   function(e){ e.innerHTML = info.scenes + '<small>个</small>'; });
     _('pcCoursesDesc',  function(e){ e.textContent = info.courses_desc; });
@@ -723,10 +733,10 @@ button,select{font:inherit}
     </a>
     <a class="plan-card" href="/academy/ext-courses/">
       <div class="pc-icon">EXTERNAL</div>
-      <div class="pc-count">23<small>门</small></div>
+      <div class="pc-count">0<small>门</small></div>
       <div class="pc-name">外部推荐课</div>
-      <div class="pc-desc">站外优质课程按维度精选——本站不重复造课，只做筛选和匹配。</div>
-      <span class="pc-tag">开放中</span>
+      <div class="pc-desc">站外优质课程按维度精选——本站不重复造课，只做筛选和匹配。当前首批正在精选，已上架 0 门。</div>
+      <span class="pc-tag">精选中</span>
     </a>
   </div>
 </div>

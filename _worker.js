@@ -690,7 +690,7 @@ const ERROR_THRESHOLD = 20;        // 20 errors/min → degraded
 let _degradedMode = false;
 let _degradedUntil = 0;
 const DEGRADED_DURATION_MS = 60_000; // 1 min degraded
-const _startTime = Date.now(); // Worker cold-start timestamp
+let _startTime = 0; // 本 isolate 首次请求时间（0 = 尚未初始化）；Worker 无进程级启动时间
 
 function recordError() {
   const now = Date.now();
@@ -2462,11 +2462,16 @@ async function handleStatsHealth(request, env) {
 // Enhanced heartbeat: comprehensive health check for external monitoring
 async function handleHeartbeat(request, env, ctx) {
   const now = new Date().toISOString();
+  // Worker 没有进程级 uptime，唯一真实可用的运行时长是当前 isolate 的存活时间。
+  // 冷启动标记缺失/无效时以本次请求为起点；绝不用 Date.now()/1000 充数
+  // （那是指时间戳，监控会把它读成十几年的运行时长）。
+  if (!(_startTime > 0)) _startTime = Date.now();
+  const uptimeSeconds = Math.max(0, (Date.now() - _startTime) / 1000);
   const checks = {
     status: 'ok',
     version: 'v20260804-1930',
     timestamp: now,
-    uptime_seconds: (Date.now() - _startTime) / 1000,
+    uptime_seconds: uptimeSeconds,
     circuit_breaker: _d1CircuitOpen ? 'open' : 'closed',
     degraded_mode: _degradedMode,
     checks: {}
@@ -5229,12 +5234,22 @@ export default {
       }
     }
 
+    // 词条深链 /entry/<id>：内部改写到 /entry/?id=<id>，保证静态托管也能命中词条页
+    let assetRequest = request;
+    const entryDeepMatch = decodedPath.match(/^\/entry\/([A-Za-z0-9._-]+)\/?$/);
+    if (entryDeepMatch) {
+      const entryUrl = new URL(request.url);
+      entryUrl.pathname = '/entry/';
+      entryUrl.searchParams.set('id', entryDeepMatch[1]);
+      assetRequest = new Request(entryUrl.toString(), request);
+    }
+
     // All other requests → static assets (with security headers)
     let assetResp;
     try {
       // Promise.race: timeout for ASSETS binding (internal, not HTTP fetch)
       assetResp = await Promise.race([
-        env.ASSETS.fetch(request),
+        env.ASSETS.fetch(assetRequest),
         new Promise((_, reject) => setTimeout(() => reject(new Error('ASSETS_TIMEOUT')), 15_000)),
       ]);
     } catch (e) {
@@ -5300,7 +5315,9 @@ export default {
         '/knowledge/atlas', '/knowledge/atlas/',
       ]);
       const normalized = path.endsWith('/') ? path.slice(0, -1) : path;
-      if (!KNOWN_ROUTES.has(path) && !KNOWN_ROUTES.has(normalized) && !KNOWN_ROUTES.has(normalized + '/')) {
+      // 词条深链 /entry/<id> 与 /entry/<id>/ 均放行（页面会从 pathname 解析 id）
+      const isEntryDeepLink = /^\/entry\/[A-Za-z0-9._-]+\/?$/.test(decodedPath);
+      if (!isEntryDeepLink && !KNOWN_ROUTES.has(path) && !KNOWN_ROUTES.has(normalized) && !KNOWN_ROUTES.has(normalized + '/')) {
         return notFoundResponse();
       }
     }
