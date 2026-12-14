@@ -1144,7 +1144,8 @@ function processUrlParams(){
     var filtered = QUESTIONS.filter(function(q){ return q.dim === dimName; });
     QUESTIONS = filtered.slice(0, 5);
     if(introTitle){
-      introTitle.textContent = cfg.domain_label + ' · ' + dimName + ' 专项测评';
+      var titleDomainLabel = DOMAIN_EXPERIENCE_ONLY ? (experienceDomainLabel() || cfg.domain_label) : cfg.domain_label;
+      introTitle.textContent = titleDomainLabel + ' · ' + dimName + ' 专项测评';
     }
     if(introSub){
       introSub.textContent = '5 道真实情景题 · 2 分钟出结果 · 测完告诉你短板在哪';
