@@ -255,6 +255,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 </style>
 <script src="/js/domain-config.js"></script>
 <script src="/academy/exam-results.js"></script>
+<script src="/academy/context-links.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -1156,15 +1157,9 @@ function computeLevel(hard, soft, d, fs) {
 }
 
 function syncAcademyContextLinks() {
-  document.querySelectorAll('a[href^="/academy/core-courses/"],a[href^="/academy/practice/"],a[href^="/academy/exam/"]').forEach(function(a){
-    var href = a.getAttribute('href');
-    if (!href) return;
-    var url = new URL(href, location.origin);
-    if (url.pathname.indexOf('/academy/') !== 0) return;
-    url.searchParams.set('domain', CURRENT_DOMAIN);
-    if (CURRENT_POSITION) url.searchParams.set('position', CURRENT_POSITION);
-    else url.searchParams.delete('position');
-    a.setAttribute('href', url.pathname + url.search);
+  window.AcademyContext.syncLinks(document, {
+    domain: CURRENT_DOMAIN,
+    position: CURRENT_POSITION
   });
 }
 
@@ -1445,25 +1440,31 @@ function renderRadar(svgId, scores, dimOrder, dimIcons, strokeColor, fillColor) 
   [0.25, 0.5, 0.75, 1.0].forEach(function(r){
     rings += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (R*r) + '" fill="none" stroke="#e8e4da" stroke-width="1"/>';
   });
-  var axes = '', labels = '', points = [];
+  var axes = '', labels = '', points = [], measured = [];
   for (var i = 0; i < n; i++) {
     var angle = (-90 + i * (360/n)) * Math.PI / 180;
     var ax = cx + R * Math.cos(angle), ay = cy + R * Math.sin(angle);
     axes += '<line x1="' + cx + '" y1="' + cy + '" x2="' + ax + '" y2="' + ay + '" stroke="#e8e4da" stroke-width="1"/>';
-    var s = scores[dimOrder[i]] || 50;
-    var pr = Math.max(12, R * (s/100));
-    points.push((cx + pr * Math.cos(angle)) + ',' + (cy + pr * Math.sin(angle)));
+    var s = scores[dimOrder[i]];
+    if (s != null && isFinite(s)) {
+      var pr = R * Math.max(0, Math.min(100, Number(s))) / 100;
+      var px = cx + pr * Math.cos(angle), py = cy + pr * Math.sin(angle);
+      points.push((cx + pr * Math.cos(angle)) + ',' + (cy + pr * Math.sin(angle)));
+      measured.push('<circle class="radar-data-point" data-dim="' + dimOrder[i] + '" cx="' + px + '" cy="' + py + '" r="4" fill="#8a7040" stroke="#fff" stroke-width="1.5"><title>' + dimOrder[i] + '：' + s + ' 分</title></circle>');
+    }
     var labelR = R + 28;
     var lx = cx + labelR * Math.cos(angle), ly = cy + labelR * Math.sin(angle);
     var cosA = Math.cos(angle);
     var anchor = Math.abs(cosA) < 0.15 ? 'middle' : (cosA > 0 ? 'start' : 'end');
-    labels += '<text x="' + lx + '" y="' + ly + '" text-anchor="' + anchor + '" font-size="10.5" fill="#1a3d24" font-weight="700" dominant-baseline="middle">' +
+    labels += '<text class="radar-axis-label" x="' + lx + '" y="' + ly + '" text-anchor="' + anchor + '" font-size="10.5" fill="#1a3d24" font-weight="700" dominant-baseline="middle">' +
       (dimIcons[dimOrder[i]]||'') + ' ' + dimOrder[i] + '</text>';
   }
-  svg.innerHTML = rings + axes +
-    '<polygon points="' + points.join(' ') + '" fill="' + fillColor + '" stroke="' + strokeColor + '" stroke-width="2"/>' +
-    points.map(function(p){ var xy=p.split(','); return '<circle cx="'+xy[0]+'" cy="'+xy[1]+'" r="4" fill="#8a7040" stroke="#fff" stroke-width="1.5"/>'; }).join('') +
-    labels;
+  var area = points.length >= 3
+    ? '<polygon class="radar-data-area" points="' + points.join(' ') + '" fill="' + fillColor + '" stroke="' + strokeColor + '" stroke-width="2"/>'
+    : '';
+  var coverage = '<text x="' + cx + '" y="' + (cy + R + 22) + '" text-anchor="middle" font-size="11" fill="#8a7040">' +
+    (points.length ? '实测 ' + points.length + '/' + n + ' 维；未测维度不绘制' : '暂无测评/考核数据') + '</text>';
+  svg.innerHTML = rings + axes + area + measured.join('') + labels + coverage;
 }
 
 function renderDimTable(rootId, scores, dims, codes) {

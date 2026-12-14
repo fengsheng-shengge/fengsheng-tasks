@@ -351,6 +351,7 @@ a{text-decoration:none;color:inherit}
 <div class="footer-note"><br>© 2026 fengsheng.tech · <span data-truth-badge></span></div>
 
 <script src="/academy/exam-results.js"></script>
+<script src="/academy/context-links.js"></script>
 <script src="/tracker.js" defer></script>
 <script>
 function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
@@ -882,6 +883,13 @@ function renderExamDomainSelect() {
   select.onchange = function(){ switchExamDomain(select.value); };
 }
 
+function syncExamContextLinks() {
+  window.AcademyContext.syncLinks(document, {
+    domain: CURRENT_DOMAIN,
+    position: EXAM_POSITION
+  });
+}
+
 function syncExamPositionUrl() {
   try {
     var url = new URL(location.href);
@@ -890,6 +898,7 @@ function syncExamPositionUrl() {
     else url.searchParams.delete('position');
     history.replaceState({}, '', url.toString());
   } catch(e){}
+  syncExamContextLinks();
 }
 
 function loadExamPositions() {
@@ -1702,6 +1711,7 @@ function submitExam() {
       : '<a class="em-btn em-btn-secondary" href="/academy/core-courses/learn/?id=' + currentExam.dim.split('-')[1] + '" style="text-decoration:none;display:inline-block">📖 回去学这门课</a>') +
     '<button class="em-btn em-btn-secondary" onclick="retakeExam()">🔄 重考</button>' +
     '<button class="em-btn em-btn-primary" onclick="closeExam()">完成 →</button>';
+  window.AcademyContext.syncLinks(document, { domain: examDomain, position: examPositionId });
 }
 
 function rolePaperDimHtml(dimStats) {
@@ -1812,15 +1822,7 @@ loadExamPositions();
       var el=document.getElementById('ds-'+ids[key]);
       if(el) el.classList.toggle('active', domain===key);
     });
-    var DEFAULT='TRANSACTION';
-    var links=document.querySelectorAll('a[href^="/"]');
-    links.forEach(function(a){
-      var href=a.getAttribute('href');
-      if(!href||href.indexOf('?domain=')!==-1)return;
-      if(CURRENT_DOMAIN===DEFAULT)return;
-      if(href.indexOf('?')===-1)a.setAttribute('href',href+'?domain='+CURRENT_DOMAIN);
-      else a.setAttribute('href',href+'&domain='+CURRENT_DOMAIN);
-    });
+    syncExamContextLinks();
     var h1=document.querySelector('h1');
     if(h1){ var old=h1.textContent.replace(/^[交易家装].*?服务.*?中心.*?/, ''); 
            h1.textContent=(CURRENT_DOMAIN==='DECOR'?'家装服务':CURRENT_DOMAIN==='SPECIAL'?'特殊居住':'交易服务')+' · '+h1.textContent.split('· ')[1]||h1.textContent; }

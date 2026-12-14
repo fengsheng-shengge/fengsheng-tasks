@@ -5166,18 +5166,18 @@
       var timeText = daysAgo === 0 ? '今天' : (daysAgo === 1 ? '昨天' : (daysAgo + ' 天前'));
 
       var avg = profile.avg;
-      var sortedDims = Object.keys(avg).sort(function(a,b){ return avg[a] - avg[b]; });
+      var sortedDims = Object.keys(avg).filter(function(d){ return avg[d] != null && isFinite(avg[d]); }).sort(function(a,b){ return avg[a] - avg[b]; });
       var weakest = sortedDims[0];
       var weakestScore = avg[weakest];
-      var secondDim = sortedDims[1] || '需求洞察';
-      var secondScore = avg[secondDim] || 50;
+      var secondDim = sortedDims[1];
+      var secondScore = secondDim ? avg[secondDim] : null;
 
       var modeText = profile.mode === 'focused' ? '专项' : '完整 7 维';
 
       document.getElementById('wb-title').textContent = '👋 上次 ' + timeText + ' 做了' + modeText + '测评 · 综合 ' + profile.total + ' 分';
       document.getElementById('wb-summary').innerHTML =
         '🔧 最弱：<strong style="color:#c0392b;">' + weakest + ' ' + weakestScore + '分</strong>' +
-        '　·　次弱：<strong style="color:#e67e22;">' + secondDim + ' ' + secondScore + '分</strong>' +
+        (secondDim ? '　·　次弱：<strong style="color:#e67e22;">' + secondDim + ' ' + secondScore + '分</strong>' : '　·　本次仅实测 ' + sortedDims.length + ' 个维度') +
         '<br>' +
         '👉 <a href="#" onclick="document.querySelector(\'.search-input\').value=\'' + getKeyword(weakest) + '\';document.querySelector(\'.search-btn\').click();return false;" style="color:#1a3d24;font-weight:600;text-decoration:none;">搜"' + weakest + '"的话术 →</a>' +
         '　·　' +
