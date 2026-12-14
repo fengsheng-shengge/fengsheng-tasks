@@ -52,11 +52,15 @@ test('ETHICS 四素养', () => {
   assert(domainConfig.includes("resp"), '缺 担责');
 });
 
-test('ROLES DECOR 含 4 岗位', () => {
+test('ROLES DECOR 含 3 岗位（工长已按权威口径删除）', () => {
+  // 依据：data/v3/dimensions_multi.json 的 DECOR 只有 DESIGNER / PM_DECOR / CRAFTSMAN 三岗，
+  // 2026-12-14 风声定案「家装统一三岗」→ 工长（R-foreman / posKey=PROJ）整条删除，不再补回。
+  const authority = JSON.parse(fs.readFileSync(path.join(ROOT,'data/v3/dimensions_multi.json'),'utf8'));
+  assert.equal(authority.domains.DECOR.positions.length, 3, '权威 DECOR 应为 3 岗');
   assert(domainConfig.includes("R-design"), '缺 全案设计师');
   assert(domainConfig.includes("R-project"), '缺 项目经理');
-  assert(domainConfig.includes("R-foreman"), '缺 工长');
   assert(domainConfig.includes("R-trades"), '缺 技术工人');
+  assert(!domainConfig.includes("R-foreman"), '不应再有工长 R-foreman（已删除）');
 });
 
 // ====== Layer 3: person.js ======

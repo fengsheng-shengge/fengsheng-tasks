@@ -100,7 +100,6 @@
         posKey:'DESIGNER' },
       { id:'R-project', name:'项目经理',   icon:'📋', primaryDims:['DIM-4','DIM-5','DIM-6','DIM-7'],
         posKey:'PM_DECOR' },
-      { id:'R-foreman', name:'工长',       icon:'🔧', primaryDims:['DIM-5','DIM-6','DIM-7'] },
       { id:'R-trades',  name:'技术工人',   icon:'⚒️', primaryDims:['DIM-5','DIM-7'],
         posKey:'CRAFTSMAN' },
     ],
