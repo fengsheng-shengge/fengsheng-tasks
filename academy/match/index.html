@@ -287,26 +287,28 @@ a{text-decoration:none;color:inherit}
   <div class="fs-top-actions">
     <div class="domain-switcher" id="domain-switcher">
       <span class="ds-label">领域</span>
-      <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">🏠 交易</a>
-      <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">🛠 家装</a>
-      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">🌿 特殊</a>
+      <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">交易</a>
+      <a class="ds-tab ds-asset" onclick="switchDomain('ASSET')" id="ds-asset">资产</a>
+      <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">家装</a>
+      <a class="ds-tab ds-after" onclick="switchDomain('AFTER')" id="ds-after">后市场</a>
+      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
     </div>
-    <span class="fs-top-city">📍 全国</span>
-    <span class="fs-top-avatar">👤</span>
+    <span class="fs-top-city">全国</span>
+    <span class="fs-top-avatar">席</span>
   </div>
 </nav>
 
 <div class="loop-strip">
-  <a href="/care-test/">📋<span class="ls-name">测</span>能力测评</a>
-  <a href="/academy/core-courses/">📖<span class="ls-name">学</span>核心课</a>
-  <a href="/academy/practice/">🎭<span class="ls-name">练</span>场景</a>
-  <a href="/academy/exam/">📝<span class="ls-name">考</span>考核</a>
-  <a href="/academy/profile/">📊<span class="ls-name">评</span>画像</a>
-  <a class="hl" href="/academy/match/">🎯<span class="ls-name">配</span>岗位</a>
+  <a href="/care-test/"><span class="ls-name">测</span>能力测评</a>
+  <a href="/academy/core-courses/"><span class="ls-name">学</span>核心课</a>
+  <a href="/academy/practice/"><span class="ls-name">练</span>场景</a>
+  <a href="/academy/exam/"><span class="ls-name">考</span>考核</a>
+  <a href="/academy/profile/"><span class="ls-name">评</span>画像</a>
+  <a class="hl" href="/academy/match/"><span class="ls-name">配</span>岗位</a>
 </div>
 
 <div class="pg">
-  <h1 class="pg-h">🎯 人岗匹配</h1>
+  <h1 class="pg-h">人岗匹配</h1>
   <p class="pg-sub" id="matchPgSub">让经纪人的能力被看见，让合适的人被找到。<br>
     <span style="color:#888">学练考评积累的能力成果 → 展示为可验证的能力证明 → 匹配岗位 / 被机构发现</span>
   </p>
@@ -401,12 +403,14 @@ a{text-decoration:none;color:inherit}
 <script>
 // 领域感知初始化（TRANSACTION / DECOR）
 var __mp = new URLSearchParams(location.search);
-var CURRENT_DOMAIN = __mp.get('domain') || 'TRANSACTION';
+var CURRENT_DOMAIN = ['TRANSACTION','ASSET','DECOR','AFTER','SPECIAL'].indexOf(__mp.get('domain')) >= 0
+  ? __mp.get('domain') : 'TRANSACTION';
+var MATCH_FALLBACK_DOMAINS = ['ASSET','AFTER'];
 
 // ======== 维度定义（硬 7 + 软 5，双轨模型）========
 var _cfg = window.DOMAIN_CONFIG;
-var HARD_DIMS  = (_cfg && _cfg.getDims) ? _cfg.getDims().map(function(d){ return d.name; }) : ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'];
-var HARD_ICONS = (_cfg && _cfg.getDims) ? _cfg.getDims().map(function(d){ return d.emoji; }) : ['📣','👁️','📐','🤝','📋','🔄','🤖'];
+var HARD_DIMS  = (_cfg && _cfg.getDims) ? _cfg.getDims(CURRENT_DOMAIN).map(function(d){ return d.name; }) : ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'];
+var HARD_ICONS = (_cfg && _cfg.getDims) ? _cfg.getDims(CURRENT_DOMAIN).map(function(d){ return d.emoji; }) : ['📣','👁️','📐','🤝','📋','🔄','🤖'];
 var SOFT_DIMS = ['共情力','判断力','担当心','职业素养','服务意识'];
 var ALL_DIMS = HARD_DIMS.concat(SOFT_DIMS);
 
@@ -1017,13 +1021,21 @@ function closeRoleDetail() { document.getElementById('role-overlay').classList.r
 <script>
 (function(){
   var params = new URLSearchParams(location.search);
-  var CURRENT_DOMAIN = params.get('domain') || 'TRANSACTION';
-  window.switchDomain = function(d){ params.set('domain', d); location.search = params.toString(); };
+  var CURRENT_DOMAIN = ['TRANSACTION','ASSET','DECOR','AFTER','SPECIAL'].indexOf(params.get('domain')) >= 0
+    ? params.get('domain') : 'TRANSACTION';
+  window.switchDomain = function(d){
+    if(['TRANSACTION','ASSET','DECOR','AFTER','SPECIAL'].indexOf(d) < 0) return;
+    params.set('domain', d);
+    params.delete('position');
+    params.delete('role');
+    location.search = params.toString();
+  };
   window.applyDomain = function(){
-    var t=document.getElementById('ds-tr'), d=document.getElementById('ds-decor');
-    if(t) t.classList.toggle('active', CURRENT_DOMAIN==='TRANSACTION');
-    if(d) d.classList.toggle('active', CURRENT_DOMAIN==='DECOR');
-    var s=document.getElementById('ds-special'); if(s) s.classList.toggle('active', CURRENT_DOMAIN==='SPECIAL');
+    var ids={TRANSACTION:'tr',ASSET:'asset',DECOR:'decor',AFTER:'after',SPECIAL:'special'};
+    Object.keys(ids).forEach(function(domain){
+      var el=document.getElementById('ds-'+ids[domain]);
+      if(el) el.classList.toggle('active', CURRENT_DOMAIN===domain);
+    });
     var DEFAULT='TRANSACTION';
     var links=document.querySelectorAll('a[href^="/"]');
     links.forEach(function(a){
@@ -1036,8 +1048,10 @@ function closeRoleDetail() { document.getElementById('role-overlay').classList.r
     // 副标题按 domain 换词
     var sub = document.getElementById('matchPgSub');
     if(sub){
-      var subText = (CURRENT_DOMAIN==='DECOR' ? '让设计师/工长/项目经理的能力被看见' : CURRENT_DOMAIN==='SPECIAL' ? '让适老/旅居/商业地产顾问的能力被看见' : '让经纪人的能力被看见');
-      sub.innerHTML = subText + '，让合适的项目/岗位找上门。<br><span style="color:#888">学练考评积累的能力成果 → 展示为可验证的能力证明 → 匹配岗位 / 被机构发现</span>';
+      var subText = (CURRENT_DOMAIN==='DECOR' ? '让设计师/工长/项目经理的能力被看见' : CURRENT_DOMAIN==='SPECIAL' ? '让适老/旅居/商业地产顾问的能力被看见' : CURRENT_DOMAIN==='ASSET' ? '让资产运营与租赁服务者的能力被看见' : CURRENT_DOMAIN==='AFTER' ? '让维修与家政保洁服务者的能力被看见' : '让经纪人的能力被看见');
+      var fallback = MATCH_FALLBACK_DOMAINS.indexOf(CURRENT_DOMAIN) >= 0
+        ? '<br><span style="color:#a9572d">当前暂用通用交易岗位模型与能力证明，非本领域专属匹配结果。</span>' : '';
+      sub.innerHTML = subText + '，让合适的项目/岗位找上门。<br><span style="color:#888">学练考评积累的能力成果 → 展示为可验证的能力证明 → 匹配岗位 / 被机构发现</span>' + fallback;
     }
   };
   applyDomain();
