@@ -78,11 +78,41 @@ export function rankCourses(courses, weights, scores) {
     .map((x) => x.course);
 }
 
+export function rankPracticeScenes(scenes, ctx = {}) {
+  const list = Array.isArray(scenes) ? scenes : [];
+  const weights = ctx.weights && typeof ctx.weights === 'object' ? ctx.weights : null;
+  const scores = ctx.scores && typeof ctx.scores === 'object' ? ctx.scores : {};
+  const hasRole = !!weights && Object.keys(weights).length > 0;
+  const hasProfile = Object.keys(scores).length > 0;
+  const dimOf = (scene) => {
+    const match = String(scene && scene.scene || '').match(/(?:DIM|SOFT)-\d+/);
+    return match ? match[0] : '';
+  };
+  const scoreOf = (scene) => {
+    const dim = dimOf(scene);
+    return dim && scores[dim] != null ? Number(scores[dim]) : 999;
+  };
+  return list.map((scene, index) => ({ scene, index, dim: dimOf(scene) })).sort((a, b) => {
+    if (hasRole) {
+      const wa = Number(weights[a.dim]) || 0;
+      const wb = Number(weights[b.dim]) || 0;
+      if (wb !== wa) return wb - wa;
+    }
+    if (hasProfile) {
+      const sa = scoreOf(a.scene);
+      const sb = scoreOf(b.scene);
+      if (sa !== sb) return sa - sb;
+    }
+    return a.index - b.index;
+  }).map((item) => item.scene);
+}
+
 export function buildAcademyHref(path, domain, positionId, options = {}) {
   const params = new URLSearchParams();
   if (domain) params.set('domain', domain);
   if (positionId) params.set('position', positionId);
   if (options.focus) params.set('focus', String(options.focus));
+  if (options.dim) params.set('dim', String(options.dim));
   const query = params.toString();
   return path + (query ? '?' + query : '');
 }
