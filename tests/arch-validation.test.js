@@ -8,11 +8,10 @@ const vm = require('vm');
 const assert = require('assert');
 
 const ROOT = path.resolve(__dirname, '..');
+// 词条总数以 data/truth.json（接口/主库同步口径）为准，防止页面静态兜底数字再漂移
+const ENTRY_TOTAL = JSON.parse(fs.readFileSync(path.join(ROOT,'data/truth.json'),'utf8'))
+  .summary.entries_total.toLocaleString('en-US');
 let PASSED = 0, FAILED = 0;
-
-// 数字口径一律从 truth.json 现读，不写死（truth 会随数据生产持续刷新）
-const truth = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'truth.json'), 'utf8'));
-const fmtInt = n => Number(n).toLocaleString('en-US');
 
 function test(name, fn) {
   try {
@@ -202,25 +201,8 @@ check('workspace/index.html', [
   { label: '无 0% 覆盖率', pattern: '链接覆盖率', neg: true },
   { label: '红线 innerHTML 修复', pattern: 'redEl.innerHTML' },
   { label: '展开更多 toggle', pattern: '展开更多' },
+  { label: `有全库 ${ENTRY_TOTAL} 条`, pattern: `${ENTRY_TOTAL} 条` },
 ]);
-
-// 全库词条数口径以 truth.json 为准：静态值仅作 fallback，但必须已接入 truth-loader 由接口校正
-test('workspace/index.html: 全库词条数与 truth.json 对齐', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'workspace/index.html'), 'utf8');
-  const loaderJS = fs.readFileSync(path.join(ROOT, 'assets/truth-loader.js'), 'utf8');
-  const expected = fmtInt(truth.summary.entries_total);
-  const m = html.match(/id="kbEntryCountLabel"[^>]*>\s*([\d,]+)\s*条/);
-  assert(m, '未找到 kbEntryCountLabel 全库词条标签');
-  const shown = m[1];
-  const wired = html.includes('data-truth-loader-inline') && loaderJS.includes("'kbEntryCountLabel'");
-  // 按数值比对（页面兜底文案可写 6413 也可写 6,413，千分位不是口径）
-  const shownNum = Number(shown.replace(/,/g, ''));
-  assert(shownNum === Number(truth.summary.entries_total) || wired,
-    `静态值 ${shown} 与 truth.json 的 ${expected} 不一致，且页面未接入 truth-loader 校正`);
-  if (shownNum !== Number(truth.summary.entries_total)) {
-    console.log(`     ↪ 静态 fallback ${shown} ≠ truth ${expected}，运行时由 truth-loader 校正`);
-  }
-});
 
 check('care-test/index.html', [
   { label: '引入 domain-config.js', pattern: '/js/domain-config.js' },
