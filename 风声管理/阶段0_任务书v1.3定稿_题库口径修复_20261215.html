@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>阶段 0 任务书 v1.2.1-r2 定稿 · 题库口径修复 + 测试环境方案 · 2026-12-15</title>
+<title>阶段 0 任务书 v1.3 定稿（全部锁定）· 题库口径修复 + 测试环境 + T12 重开 · 2026-12-15</title>
 <style>
 :root{--ink:#15211a;--body:#3d4a41;--muted:#6b7a70;--line:#e2e7e0;--brand:#1a3d24;--brand2:#2d5a3d;--gold:#b08a3e;--bg:#f7f6f1;--card:#fff;--p0:#b3261e;--p0bg:#fdecea;--p1:#9a5b00;--p1bg:#fff4e0;--p2:#4a5560;--p2bg:#eef1f3;--ok:#1e7a3c;--okbg:#e8f5ec}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -69,7 +69,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="wrap">
 <aside>
   <div class="logo">风声 · 任务书 v1.2 草案</div>
-  <div class="sub">题库口径修复 + 测试环境方案<br>2026-12-15 · 定稿 v1.2.1 · 按 A 锁定</div>
+  <div class="sub">题库口径修复 + 测试环境方案<br>2026-12-15 · 定稿 v1.3 · 全部锁定</div>
   <nav>
     <div class="navsec">评估</div>
     <a href="#s0">0 · 依据与证据边界</a>
@@ -89,24 +89,24 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
     <a href="#s3">3 · 其余遗留分级</a>
     <a href="#s4">4 · 优先级（已锁定 A）</a>
     <a href="#s5">5 · 测试环境方案</a>
-    <a href="#s6">6 · 待补清单与鉴权台账</a>
-    <a class="lv2" href="#s6-1">6.1 三项鉴权口径</a>
+    <a href="#s6">6 · 待补清单与锁定状态</a>
+    <a class="lv2" href="#s6-1">6.1 三项鉴权口径（已锁定）</a>
   </nav>
 </aside>
 
 <main>
 <div class="hero">
-  <div class="kicker">FENGSHENG · PHASE 0 · v1.2 DRAFT</div>
+  <div class="kicker">FENGSHENG · PHASE 0 · v1.3 FINAL</div>
   <h1>题库口径修复与<br>12-15 复测影响评估</h1>
-  <p>基于 12-15 线上回归报告（<span class="mono">main@512ae52</span>，PR #370 A/B 批 + P2）做变更影响评估，并给出任务书 v1.2 <b>定稿</b>：新增 T11–T13、扩展 T09，其余遗留分三级处置。<b>本稿不写代码、不部署</b>；生哥已授权<b>按 A 定稿</b>（+2 人日、10 → 12 个工作日、一次发布）。v1.2.1-r2：openapi 核查单已出，<b>T12 由“关闭”改为 P1 重开</b>（19 项问题，排 #380 后与 T06–T09 同批）。</p>
+  <p>基于 12-15 线上回归报告（<span class="mono">main@512ae52</span>，PR #370 A/B 批 + P2）的变更影响评估与任务书。<b>v1.3 为锁定定稿</b>：生哥确认按最优方案推进——测试环境 <b>A+B（C 保底）</b>、<b>T12 P1 重开并进本批</b>、<b>A-1~A-3 按“现状即口径”锁定</b>、周期锁 <b>12 个工作日到 12-31 不跨元旦</b>。本稿不写代码、不部署。</p>
   <div class="meta">
-    <span>定稿 v1.2.1-r2 · 2026-12-15</span>
-    <span>优先级 A 已锁定 · 单次发布</span>
+    <span>定稿 v1.3 · 2026-12-15</span>
+    <span>全部锁定 · 单次发布</span>
     <span>T11/T13/T09 12-16 起 · T12 待 #380</span>
     <span>前置 #377 已满足 · c670984</span>
     <span>题库四口径 · 40,491 / 15,176 / 215 / 240</span>
-    <span>T12 P1 重开 · 19 项 · +2 人日</span>
-    <span>待生哥 4 项：preview · 口令 · T12 重开 · 3 鉴权口径</span>
+    <span>测试 A+B · C 保底</span>
+    <span>待生哥仅 2 项：门禁口令 · 10:07 sha</span>
   </div>
 </div>
 
@@ -125,7 +125,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td>E2</td><td><code>scripts/build_truth.py:19-50</code> 的 <code>filter_published_quiz_files</code> / <code>list_published_quiz_files</code>，注释原文「本地生成但未提交的题库不能计入对外数字」</td><td>仓内读取</td><td><b>校验已存在，但只按 git 跟踪判断</b>——“已提交”被当成“线上可用”，缺“已部署可加载/被真实消费”这一层</td></tr>
 <tr><td>E3</td><td><code>git ls-files "data/v3/quiz*.json"</code> 输出 16 行，16 个文件全部已跟踪</td><td>仓内命令 + 测试原始件</td><td><b>16/16 线上 HTTP 200 且 JSON 可解析，合计 40,491</b>——不是“未提交”，也不是“加载不了”；问题在“页面实际消费”和“跨文件重复”两层</td></tr>
 <tr><td>E4</td><td>题库文件体积：<code>quiz_generated.json</code> 12.57MB、<code>quiz_newhome.json</code> 9.31MB、<code>quiz_lease.json</code> 3.70MB、<code>quiz_highorder.json</code> 3.64MB、<code>quiz_commercial.json</code> 3.06MB，16 个合计约 53MB</td><td>仓内 <code>ls -la</code></td><td>大文件在移动端/弱网下加载失败概率高，“能不能加载”与“文件在不在”是两件事</td></tr>
-<tr><td>E5</td><td><b>openapi 核查单（基线 <code>c670984</code>）</b>：<code>/openapi.json</code> 与 <code>/api/openapi.json</code> 线上均 200，且与 main 源码<b>逐字节一致</b>；12-15 的“200 返 HTML”<b>不可复现</b>，原因是<b>部署滞后于代码</b>（无路由时被 SPA 兜底返 <code>index.html</code>），UA 分支已排除。核查另发现 <b>19 项问题：文档错 11 / 实现错 5 / 鉴权口径待拍板 3</b>；<code>layer</code>（dao/fa/shu/qi）<b>零声明却在 5 个端点返回</b>；<code>/api/scene</code> 不存在，真实入口是<b>未声明</b>的 <code>/api/scene/detail</code></td><td>核查单 + 只读比对</td><td><b>推翻“假通”结论，但不等于没问题</b>：T12 由“关闭”改为 <b>P1 重开</b>，19 项逐条修；见 2.4 与 6.1</td></tr>
+<tr><td>E5</td><td><b>openapi 核查单（基线 <code>c670984</code>）</b>：<code>/openapi.json</code> 与 <code>/api/openapi.json</code> 线上均 200，且与 main 源码<b>逐字节一致</b>；12-15 的“200 返 HTML”<b>不可复现</b>，原因是<b>部署滞后于代码</b>（无路由时被 SPA 兜底返 <code>index.html</code>），UA 分支已排除。核查另发现 <b>19 项问题：文档错 11 / 实现错 5 / 鉴权口径 3</b>（生哥已锁定“现状即口径”）；<code>layer</code>（dao/fa/shu/qi）<b>零声明却在 5 个端点返回</b>；<code>/api/scene</code> 不存在，真实入口是<b>未声明</b>的 <code>/api/scene/detail</code></td><td>核查单 + 只读比对</td><td><b>推翻“假通”结论，但不等于没问题</b>：T12 由“关闭”改为 <b>P1 重开</b>，19 项逐条修；见 2.4 与 6.1</td></tr>
 <tr><td>E9</td><td>去重<b>三轴已完整复现</b>（脚本 <code>scripts/audit_quiz_duplicates.py</code>，#377 引入，实测四值）：<b>40,491</b>（文件合计）/ <b>15,176</b>（唯一题干）/ <b>15,252</b>（内容指纹：标准化题干 + 排序选项 + 答案，不含 entry_id）/ <b>15,253</b>（题干 × entry_id，原串不拆 <code>+</code>）。差额 76 来自 22 个题干各有多份指纹；+1 来自 entry_id 复合串顺序不同</td><td>测试原始件 + 脚本实测</td><td><b>T11 去重口径 = 15,176（唯一题干）</b>；15,252 / 15,253 仅作<b>审计指标</b>，不进页面、不作对外口径；I-5 升级为可复算</td></tr>
 <tr><td>E10</td><td>10:05 #377 合入后 truth：<code>derived 2,790</code> / <code>court 862</code>；<code>512ae52</code> 时为 <code>2,771</code> / <code>881</code></td><td>测试原始件</td><td><b>核对以 10:07 后或指定 commit 的 sha 为准</b>；T11 重生成 truth 不得让 derived/court 回退到旧值</td></tr>
 <tr><td>E11</td><td>#370 已把 <code>sitemap.xml</code> 由 37 条改为 <b>31 条且保留了 <code>/gate/</code></b>；部署 id 取不到，12-15 <b>至少两次上线</b></td><td>测试原始件</td><td>这是「P2 未达成」的直接原因；T07 的基线从“37 → 35”改判为“31 条再排”，且必须删 <code>/gate/</code></td></tr>
@@ -289,12 +289,12 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </div>
 
 <div class="task" id="t12">
-<div class="th"><span class="tid">T12</span><h3 style="font-size:18px">openapi 声明与实现一致性</h3><span class="chip p1">P1</span><span class="chip half">重开 · 待生哥确认</span><span class="chip neutral">2 人日</span><span class="chip p1">依赖 #380</span></div>
+<div class="th"><span class="tid">T12</span><h3 style="font-size:18px">openapi 声明与实现一致性</h3><span class="chip p1">P1</span><span class="chip ok">重开 · 已锁定</span><span class="chip neutral">2 人日</span><span class="chip p1">依赖 #380</span></div>
 <div class="tb">
 <h4><span class="dot"></span>问题现状（核查单已出）</h4>
 <p class="mini">基线 <code>main c670984</code>：<code>/openapi.json</code> 与 <code>/api/openapi.json</code> <b>线上均 200，且与 main 源码逐字节一致</b>；12-15 “200 返 HTML”<b>不可复现</b>——原因是<b>部署滞后于代码</b>，无路由时被 SPA 兜底返回 <code>index.html</code>；UA 分支已排除（不是爬虫分支导致）。</p>
 <div class="callout warn">
-<p><b>但“不是假通”不等于“没问题”：</b>核查单共 <b>19 项</b>——<b>文档错 11 项</b>（声明与实现不符）、<b>实现错 5 项</b>（返回结构与声明不一致或字段缺失）、<b>鉴权口径待拍板 3 项</b>。其中两处最典型：<code>layer</code>（dao/fa/shu/qi）<b>零声明却在 5 个端点返回</b>；<code>/api/scene</code> <b>不存在</b>，真实入口是<b>未声明</b>的 <code>/api/scene/detail</code>。</p>
+<p><b>但“不是假通”不等于“没问题”：</b>核查单共 <b>19 项</b>——<b>文档错 11 项</b>（声明与实现不符）、<b>实现错 5 项</b>（返回结构与声明不一致或字段缺失）、<b>鉴权口径 3 项</b>（已锁定“现状即口径”，只补文档不改行为）。其中两处最典型：<code>layer</code>（dao/fa/shu/qi）<b>零声明却在 5 个端点返回</b>；<code>/api/scene</code> <b>不存在</b>，真实入口是<b>未声明</b>的 <code>/api/scene/detail</code>。</p>
 </div>
 <h4><span class="dot"></span>任务拆分</h4>
 <div class="tblwrap"><table>
@@ -304,7 +304,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td><b>T12-b</b></td><td>实现错（返回与声明不符、字段缺失、状态码不一致）</td><td>5</td><td>0.5</td><td>改 <code>_worker.js</code> 响应或降级为“显式 experimental”；<b>不新增对外接口</b></td></tr>
 <tr><td><b>T12-c</b></td><td><code>layer</code> 字段（dao/fa/shu/qi）</td><td>5 端点</td><td>含于 a/b</td><td><b>默认补声明</b>（已在 5 个端点返回，移除会破坏调用方）；若生哥要求移除，另开单</td></tr>
 <tr><td><b>T12-d</b></td><td><code>/api/scene/detail</code> 未声明；<code>/api/scene</code> 不存在</td><td>2</td><td>含于 a</td><td>补声明 <code>/api/scene/detail</code>；文档中若出现 <code>/api/scene</code> 一律删除并注明真实入口</td></tr>
-<tr><td><b>T12-e</b></td><td>鉴权口径 3 项</td><td>3</td><td><b>0</b></td><td><b>不擅自定</b>，进 6.1 待拍板台账；拍板后另估（约 +0.5 人日）</td></tr>
+<tr><td><b>T12-e</b></td><td>鉴权口径 3 项</td><td>3</td><td><b>0</b></td><td><b>已锁定“现状即口径”</b>：只补文档、标 <code>experimental</code>、不改行为（6.1）；后续若改行为另估 +0.5 人日</td></tr>
 <tr><td><b>T12-f</b></td><td>一致性校验脚本 + 回归</td><td>—</td><td>0.5</td><td><code>scripts/check_openapi.mjs</code>：文档每条 path 有路由、每个对外路由有声明或显式标 experimental；<b>接入 CI</b></td></tr>
 </tbody></table></div>
 <p class="mini"><b>合计 2.0 人日</b>（文档 1.0 + 实现 0.5 + 校验 0.5），不含 3 项鉴权口径拍板后的增量。</p>
@@ -365,7 +365,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td>C7</td><td><b>保留 PR-4′ 不变式：Σ 文件题量 = 40,491</b></td><td>40,491 不被替换、不被删除，作为 <code>quiz_files_total</code> 独立字段保留（内部合计口径）；页面一律不得渲染它</td></tr>
 <tr><td>C9</td><td><b>D5 不得在生产做写入测试</b></td><td>目前没有 preview 环境，deploy 只在 main push 触发；生产仅做只读验证（GET / <code>curl -I</code> / 无 Cookie 看 302）。写入型用例（留资、D1/KV 落库）必须在方案 A 或 B 环境执行，或按 5.1 降级并标注</td></tr>
 <tr><td>C10</td><td><b>口令与预发布地址不入库、不写文档</b></td><td>门禁口令由生哥经安全渠道单发执行人；文档、PR、群聊、代码注释中一律不得出现口令值或预览地址</td></tr>
-<tr><td>C11</td><td><b>T12 依赖 #380，且与 T06–T09 同批</b></td><td>#380 未合并则 T12 不开工、不进本批；T12 的 3 项鉴权口径<b>不得由开发自定</b>，全部进 6.1 拍板台账，未拍板前按“现状即口径”标注 experimental，不改行为</td></tr>
+<tr><td>C11</td><td><b>T12 依赖 #380，且与 T06–T09 同批</b></td><td>#380 未合并则 T12 不开工、不进本批；3 项鉴权口径<b>已锁定为“现状即口径”</b>（6.1）——只补文档、标 <code>experimental</code>、<b>不改鉴权行为</b></td></tr>
 </tbody></table></div>
 <p class="mini"><b>C8 已于 v1.2.1 删除：</b>测试补丁 PR 不存在——<code>8f773ef</code> 已把 <code>6368条</code> 改为 <code>6,413 条专业词条</code> 并配 <code>ENTRY_TOTAL</code> 断言，且含于 <code>c670984</code>；当前在开的 PR 只改测试断言、不碰页面。T13 无前置，按 D3 起，编号留空不重排以免引用错位。</p>
 
@@ -388,7 +388,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tbody>
 <tr><td><b>T07</b></td><td>sitemap 37 条 → 删 6 增 4 = <b>35 条</b></td><td>以 <b>#370 后的 31 条</b>为基线重新排：<b>必须删掉 <code>/gate/</code></b>（口令页仍在 sitemap 是 P2 未达成的直接原因），补 <code>/about/</code> / <code>/knowledge/atlas/</code> / <code>/knowledge/quiz/</code> / <code>/survey/</code>，最终条数以脚本实测为准（预计 30–34），<b>不再对外承诺 35</b></td><td>E11：#370 已把 sitemap 改为 31 条且保留 <code>/gate/</code></td></tr>
 <tr><td><b>T09</b></td><td>断言只管词条数（6,413）</td><td>扩展为四类：词条数、题量四口径、页面禁用内部数字、<b>derived / court 不回退</b></td><td>E9 / E10：新增去重口径与证据口径回退风险</td></tr>
-<tr><td><b>T12</b></td><td>P1，先核查再开发</td><td><b>P1 重开（待生哥确认）</b>：19 项逐条修（文档 11 / 实现 5 / 鉴权 3），2 人日，排 #380 后与 T06–T09 同批</td><td>核查单证实“不是假通但确有 19 项不符”（E5）</td></tr>
+<tr><td><b>T12</b></td><td>P1，先核查再开发</td><td><b>P1 重开（已锁定）</b>：19 项逐条修（文档 11 / 实现 5 / 鉴权 3），2 人日，排 #380 后与 T06–T09 同批</td><td>核查单证实“不是假通但确有 19 项不符”（E5）</td></tr>
 </tbody></table></div>
 </section>
 
@@ -402,7 +402,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td>题库 40,491 被当对外数字</td><td><span class="chip p0">并入阶段 0</span></td><td>T11</td><td>直接违背“单一事实源”。处置不是删掉 40,491，而是降级为内部合计字段 <code>quiz_files_total</code>，另立 215 / 240 对外字段</td></tr>
 <tr><td>考核 240 与自测 215 未区分</td><td><span class="chip p0">并入阶段 0</span></td><td>T13</td><td>与 T11 同批，改文案即可，不动流程与答案键</td></tr>
 <tr><td>quiz 派生题数仍挂「—」</td><td><span class="chip p0">并入阶段 0</span></td><td>T13</td><td>同属“数字要么真、要么说明”，成本极低</td></tr>
-<tr><td>openapi 声明与实现不符</td><td><span class="chip p1">并入阶段 0</span></td><td>T12</td><td>核查单 19 项（文档 11 / 实现 5 / 鉴权 3）；P1 重开待生哥确认，2 人日，排 #380 后与 T06–T09 同批</td></tr>
+<tr><td>openapi 声明与实现不符</td><td><span class="chip p1">并入阶段 0</span></td><td>T12</td><td>核查单 19 项（文档 11 / 实现 5 / 鉴权 3）；<b>P1 重开已锁定</b>，2 人日，排 #380 后与 T06–T09 同批</td></tr>
 <tr><td>外部推荐课仍 0 门</td><td><span class="chip p2">暂缓</span></td><td>—</td><td>页面已标注“正在精选·敬请期待”，不虚标、不误导；等有真实课程再开，不占用阶段 0</td></tr>
 <tr><td>资产 / 后市场为通用交易内容占位</td><td><span class="chip p1">单独排期</span></td><td>阶段 2 内容线</td><td>属内容生产（词条 + 场景），量大且不阻断收费；阶段 0 只做“标注占位”避免误导</td></tr>
 <tr><td>买卖租赁域名脏值未归一</td><td><span class="chip p0">单独排期（高优先）</span></td><td>与 D-02 字典冻结合并</td><td>必须改 <code>domains/</code>（只读区 + PR review），且与 12-15/12-16 冻结窗口冲突，硬塞进阶段 0 会撞车</td></tr>
@@ -424,7 +424,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tbody>
 <tr><td><b>方案</b></td><td><b>A</b>：T11 + T13 + T09 扩展并入阶段 0，作为第一批（D1–D3）；<b>T12（P1 重开，2 人日）排 #380 后与 T06–T09 同批</b>，不占第一批关键路径</td></tr>
 <tr><td><b>增量工期</b></td><td><b>+4 人日</b>：T11 2 人日、T13 1 人日、T09 扩展 0.5 人日（并行折算为 +2）＋ <b>T12 2 人日</b>（文档 1.0 / 实现 0.5 / 校验 0.5）</td></tr>
-<tr><td><b>总周期</b></td><td><b>并行人力：12 个工作日不变</b>（2026-12-16 → 12-31，T12 在 D6–D8 窗口与 T06–T09 同批）；<b>同一人力：14 个工作日</b>（跨元旦顺延至 <b>2027-01-05</b>）。<b>推荐并行</b>，避免跨节</td></tr>
+<tr><td><b>总周期</b></td><td><b>已锁定 12 个工作日</b>：2026-12-16 → <b>2026-12-31（D12 上线），不跨元旦</b>。T12 走并行人力，落在 D6–D8 窗口与 T06–T09 同批；<b>不采用“同一人力 14 天顺延至 2027-01-05”方案</b></td></tr>
 <tr><td><b>发布次数</b></td><td><b>一次</b>，锁死。不拆热修、不中途发版；<b>T13 无前置（D3 起），不存在测试类顺延</b>；唯一可能顺延项是 10:07 后 sha 未确认（I-4 基准未定，T11 不合并）</td></tr>
 <tr><td><b>质量门</b></td><td>17 条回归全绿 + 四口径一致 + derived/court 不回退 + <b>T12 若进本批则 19 项逐条勾选且 <code>check_openapi</code> 通过</b>，才允许上线</td></tr>
 <tr><td><b>作废项</b></td><td>B（两次发布）、C（含 T12 提前开发）均不再评估；T12 已改为 <b>P1 重开待确认</b>，不再按“关闭”处理</td></tr>
@@ -464,7 +464,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </tbody></table></div>
 
 <div class="callout gold">
-<p><b>推荐：A + B 组合，C 保底。</b>只读类回归（10 条中的 8 条：302、无 Cookie、sitemap、UA、页面数字、分享链接、noindex、301 落点）走 A；两条写入型（留资落库、超额提交）走 B。<b>不建议只靠 C</b>——那样门禁与留资只能靠代码评审，验收单上会出现“未做端到端验证”。</p>
+<p><b>已锁定（生哥 12-15）：A + B 组合，C 保底。</b>只读类回归（10 条中的 8 条：302、无 Cookie、sitemap、UA、页面数字、分享链接、noindex、301 落点）走 <b>A（Pages preview）</b>；两条写入型（留资落库、超额提交）走 <b>B（本地 wrangler + D1/KV stub）</b>；<b>C 仅作 A/B 不可用时的保底</b>。preview 的 D1/KV <b>必须分离或只读</b>，不满足不开；权限由<b>小鱼儿 / 开发</b>开通。</p>
 </div>
 
 <h3>5.1 若三者都不可用（现实兜底）</h3>
@@ -480,7 +480,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="tblwrap"><table>
 <thead><tr><th style="width:120px">原口径（v1.1）</th><th>新口径（r4）</th></tr></thead>
 <tbody>
-<tr><td>D5「预发布环境可用」，验收在预发布全量执行</td><td><b>D5 改为「只读验证通过」</b>：A 方案可用则在 preview 跑只读 8 条；A 不可用则在生产做只读 8 条（C）。<b>写入型 2 条不在 D5 承诺范围</b>，改由 B 方案在 D5–D6 执行，或按 5.1 降级标注</td></tr>
+<tr><td>D5「预发布环境可用」，验收在预发布全量执行</td><td><b>D5 = 「preview 只读 8 条通过」+「本地 B 写入 2 条通过」</b>：只读走 A，写入走 B；B 未搭好则按 5.1 降级并标红。A 不可用时只读退到 C（生产只读双点比对），仍须完成 8 条</td></tr>
 <tr><td>D6 第一轮回归全量</td><td>D6 = 只读 8 条回归 + 写入 2 条（B 环境）；写入未跑通则不阻断只读项，但在验收单标红</td></tr>
 <tr><td>D9 发布前全量回归</td><td>D9 = 17 条全量；其中 R14（构建探测）与 R17（弱网）可在本地/B 环境完成，不依赖生产</td></tr>
 </tbody></table></div>
@@ -489,8 +489,8 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="tblwrap"><table>
 <thead><tr><th style="width:190px">事项</th><th style="width:130px">决策人</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td>是否开启 Pages preview deployments</td><td>生哥（L3，涉及 Cloudflare 项目权限）</td><td>开启后每次分支推送生成预览 URL；需同时决定 preview 的 D1/KV 绑定方式（只读 or 独立）</td></tr>
-<tr><td>preview 的 D1/KV 是否分离</td><td>生哥 + 运维</td><td><b>不做分离就不得开启</b>：预览写入会打到生产库</td></tr>
+<tr><td>是否开启 Pages preview deployments</td><td><b>已锁定开启</b>（生哥 12-15）</td><td>权限由小鱼儿 / 开发开通；开启后每次分支推送生成预览 URL，只用于只读 8 条</td></tr>
+<tr><td>preview 的 D1/KV 是否分离</td><td><b>已锁定：必须分离或只读</b></td><td><b>不做分离就不得开启</b>：预览写入会打到生产库；绑定方式由小鱼儿 / 开发执行并留记录</td></tr>
 <tr><td>门禁口令分发</td><td>生哥</td><td>安全渠道单发执行人；文档与代码中不出现口令值（C10）</td></tr>
 <tr><td>本地 B 环境搭建</td><td>前端 B / 测试</td><td>0.5–1 人日，需 wrangler 与本地 D1 迁移；可在 D1–D2 并行准备</td></tr>
 </tbody></table></div>
@@ -502,27 +502,28 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 
 <section id="s6">
 <h2><span class="num">06</span>待补清单与口径声明</h2>
-<p class="lede">待补 1 项（sha）；待生哥 3 项（preview 权限与 D1/KV、门禁口令、<b>T12 是否重开</b>）；另 3 项鉴权口径进拍板台账（见 6.1）。</p>
+<p class="lede"><b>生哥确认按最优方案推进后，待补只剩 2 项</b>：门禁口令（安全渠道单发）、10:07 后 sha（I-4 基准）。preview 权限与 D1/KV 绑定已锁定、T12 重开已锁定、A-1~A-3 鉴权口径已锁定。</p>
 <div class="tblwrap"><table>
 <thead><tr><th style="width:52px">#</th><th style="width:300px">事项</th><th>用途 / 影响</th><th style="width:90px">状态</th></tr></thead>
 <tbody>
 <tr><td>1</td><td>复测原始件（16 文件逐条加载结果、三轴去重、derived/court、sitemap 31 条）</td><td>已据此修正 E3/E5、新增 E9–E11；T11 判据改为“页面消费 + 去重”，去重三轴已由脚本复现</td><td><span class="chip ok">已到手</span></td></tr>
 <tr><td>2</td><td>openapi 核查单（两入口 200 与源码一致、19 项明细、3 项鉴权口径）</td><td>“返 HTML”确认为部署滞后 + SPA 兜底；19 项转入 T12，3 项鉴权进 6.1 台账</td><td><span class="chip ok">已到手</span></td></tr>
 <tr><td>3</td><td><b>10:07 后或指定 commit 的 sha</b>（derived 2,790 / court 862；部署 id 取不到，12-15 至少两次上线）</td><td>确定 T11 分支基线与 I-4 断言基准；未确认前 T11 不合并</td><td><span class="chip p1">待补</span></td></tr>
-<tr><td>4</td><td><b>Pages preview 权限 + preview 的 D1/KV 绑定方式；门禁口令（安全渠道）</b></td><td>决定测试走 A 还是降级 C；口令由生哥单发执行人，不入库不写文档（C10）</td><td><span class="chip p0">待生哥</span></td></tr>
-<tr><td>5</td><td><b>T12 是否重开</b>（P1、2 人日、#380 后与 T06–T09 同批）</td><td>开发建议重开并已给出拆分；不确认则 T12 维持“记录不改”，19 项问题留档</td><td><span class="chip p0">待生哥</span></td></tr>
+<tr><td>4</td><td><b>门禁口令</b>（安全渠道单发执行人）</td><td>只用于“正确口令 → 200”与回跳验证；不入库、不写文档、不进群（C10）</td><td><span class="chip p0">待生哥</span></td></tr>
+<tr><td>5</td><td>Pages preview 权限 + preview 的 D1/KV 绑定</td><td><b>已锁定：开启 preview、D1/KV 必须分离或只读；权限由小鱼儿 / 开发开通</b></td><td><span class="chip ok">已锁定</span></td></tr>
+<tr><td>6</td><td>T12 是否重开</td><td><b>已锁定：P1 重开，2 人日，#380 后与 T06–T09 同批，5 条验收不变</b></td><td><span class="chip ok">已锁定</span></td></tr>
 </tbody></table></div>
 
-<h3 id="s6-1">6.1 三项鉴权口径（进拍板台账，不替生哥拍板）</h3>
-<p class="mini">核查单把这 3 项列为“待拍板”，开发<b>不得自行定</b>（C11）。未拍板前一律按“现状即口径”处理：只补文档说明，<b>不改鉴权行为</b>，并标 <code>experimental</code>。</p>
+<h3 id="s6-1">6.1 三项鉴权口径（已锁定：现状即口径）</h3>
+<p class="mini">生哥 12-15 锁定：A-1~A-3 <b>按“现状即口径”执行</b>——<b>只补文档、标 <code>experimental</code>、不改鉴权行为</b>；后续若要改行为，另估 <b>+0.5 人日</b>，不在本批。</p>
 <div class="tblwrap"><table>
-<thead><tr><th style="width:64px">编号</th><th style="width:270px">待定问题（以核查单原文为准）</th><th style="width:230px">选项</th><th>不拍板的后果</th></tr></thead>
+<thead><tr><th style="width:64px">编号</th><th style="width:250px">问题（明细以核查单原文为准）</th><th style="width:300px">锁定执行口径</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td><b>A-1</b></td><td>对外接口是否需要鉴权（同源判定之外是否要求 <code>Bearer</code>）</td><td>① 维持现状（同源免鉴权）② 全部要求 Token ③ 只读公开 / 写入鉴权</td><td>文档只能写“按现状”，第三方接入方无法判断能否直连</td></tr>
-<tr><td><b>A-2</b></td><td><code>/api/scene/detail</code> 是否对外</td><td>① 对外公开并声明 ② 仅内部 + 门禁 ③ 下线</td><td>补了声明却可能暴露内部接口；不补则文档继续缺项</td></tr>
-<tr><td><b>A-3</b></td><td><code>layer</code>（dao/fa/shu/qi）返回是否保留</td><td>① 补声明并保留 ② 保留但不对外声明 ③ 移除</td><td>五个端点字段口径悬空，二次开发易误用</td></tr>
+<tr><td><b>A-1</b></td><td>对外接口是否需鉴权（同源之外是否要 <code>Bearer</code>）</td><td><b>维持现状</b>：同源免鉴权不动；文档明确写“同源直连可用、跨源需 Token”</td><td>行为 0 改动；改行为另估 +0.5 人日</td></tr>
+<tr><td><b>A-2</b></td><td><code>/api/scene/detail</code> 是否对外</td><td><b>补声明并标 <code>experimental</code></b>；文档删除不存在的 <code>/api/scene</code></td><td>不加门禁、不下线，对外状态维持现状</td></tr>
+<tr><td><b>A-3</b></td><td><code>layer</code>（dao/fa/shu/qi）是否保留</td><td><b>补声明并保留返回</b>，写明取值域</td><td>5 端点行为不变，仅消除“未声明字段”</td></tr>
 </tbody></table></div>
-<p class="mini"><b>说明：</b>三项的明细条目以 openapi 核查单原文为准，本文只做归类与影响面；<b>拍板后若改变行为，另估约 +0.5 人日</b>，不并入本次 2 人日。</p>
+<p class="mini"><b>判定原则：</b>本批一切“改不改行为”的问题一律<b>不改行为</b>，只在文档侧描述现状；避免在阶段 0 引入行为变更带来的回归面。</p>
 
 <div class="callout">
 <p><b>口径声明：</b>词条 6,413 条 / 37 域 / 可验证 95.6%（接口实测）；题库<b>四口径</b>——<code>quiz_files_total</code> 40,491（文件合计，内部）、<code>quiz_unique_total</code> 15,176（跨文件去重，内部，待算式确认）、<code>self_test_total</code> 215（页面实际消费，对外）、<code>exam_cap</code> 240（考核上限，对外），四者不得互相替代。本稿为<b>定稿 v1.2</b>，未改任何代码，未部署。</p>
@@ -530,9 +531,10 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </section>
 
 <footer>
-风声 · 阶段 0 任务书 v1.2.1-r2 <b>定稿</b> · 2026-12-15 · 依据 12-15 复测原始件 + openapi 核查单 + 仓内与线上只读实测<br>
-v1.2.1-r2 修订：① openapi 核查单推翻“假通”结论——两入口 200 且与 main 逐字节一致，“返 HTML”系部署滞后被 SPA 兜底，UA 分支已排除；② <b>T12 由“关闭”改为 P1 重开</b>，19 项（文档 11 / 实现 5 / 鉴权 3）、2 人日、排 #380 后与 T06–T09 同批；③ <code>layer</code> 默认补声明、<code>/api/scene/detail</code> 补声明并清除 <code>/api/scene</code>；④ 3 项鉴权口径单列 6.1 进拍板台账，未拍板前不改鉴权行为（C11）<br>
-本稿不含密钥与口令 · 数据以接口实测为准 · 可交开发执行（A 已锁定，T12 待确认重开）
+风声 · 阶段 0 任务书 <b>v1.3 定稿（全部锁定）</b> · 2026-12-15 · 依据 12-15 复测原始件 + openapi 核查单 + 仓内与线上只读实测<br>
+v1.3 锁定：① 测试环境 <b>A+B、C 保底</b>（preview 只读 8 条 / 本地 wrangler 写入 2 条），preview 的 D1/KV 必须分离或只读，权限由小鱼儿 / 开发开通；② <b>T12 P1 重开</b> 2 人日、依赖 #380、与 T06–T09 同批、5 条验收不变；③ <b>A-1~A-3 按“现状即口径”</b>——只补文档、标 experimental、不改鉴权行为，改行为另估 +0.5 人日；④ 周期锁 <b>12 个工作日到 12-31，不跨元旦</b><br>
+仍待生哥 2 项：门禁口令（安全渠道）· 10:07 后 sha（I-4 基准）<br>
+本稿不含密钥与口令 · 数据以接口实测为准 · 可交开发执行
 </footer>
 </main>
 </div>
