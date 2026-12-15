@@ -247,7 +247,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   <div class="head">
     <div class="tag"><span style="display:inline-block;width:6px;height:6px;background:var(--p);border-radius:50%"></span> 掌握度自测</div>
     <h1>知识库 · 按业务模块测评</h1>
-    <p>从 <b id="statTotal">—</b> 道真实词条派生题中检验掌握度，错题可一键反查词条温习。</p>
+    <p><b data-truth="summary.quiz_files_count">16</b> 个题库 · <b data-truth="summary.quiz_files_total" data-format="int">40,491</b> 题（题库文件合计）；去重后 <b data-truth="summary.quiz_unique_total" data-format="int">15,176</b> 道唯一题干。错题可一键反查词条温习。</p>
   </div>
 
   <!-- 头部统计 -->
@@ -424,45 +424,28 @@ function loadAllQuizzes(){
 
 /* 2. 渲染头部统计 + 筛选器 + 模块卡片 */
 function renderAll(){
-  var total = allQuestions.length;
-  document.getElementById('statTotal').textContent = total.toLocaleString();
-  // 头部统计
-  var roles = {};
+  // B 口径：题量数字必须带限定词；care-test 自测口径不在本页出现。
   var domains = {};
   allQuestions.forEach(function(q){
-    (q.roles || []).forEach(function(r){ roles[r] = (roles[r]||0)+1; });
     if (q.entry_domain) domains[q.entry_domain] = (domains[q.entry_domain]||0)+1;
   });
-  // TOP 岗位/域 分布
-  var topRoles = Object.entries(roles).sort(function(a,b){return b[1]-a[1]}).slice(0,4);
-  var topDoms = Object.entries(domains).sort(function(a,b){return b[1]-a[1]}).slice(0,3);
-  var roleLabelMap = {buyer:'买家',seller:'卖家',renter:'租客',landlord:'房东',enterprise:'企业',elder:'老人',family:'家庭',traveler:'旅居',designer:'设计师',pm_decor:'项目经理',craftsman:'工匠'};
-  var stats = document.getElementById('quizStats');
-  stats.innerHTML =
-    '<div class="quiz-stat"><b>'+total.toLocaleString()+'</b>总题数</div>' +
-    '<div class="quiz-stat"><b>'+Object.keys(quizCache).length+'</b>题库文件</div>' +
-    '<div class="quiz-stat"><b>'+Object.keys(domains).length+'</b>个题库覆盖域</div>' +
-    '<div class="quiz-stat"><b>'+Object.keys(roles).length+'</b>角色标签</div>' +
-    '<div class="quiz-stat" style="background:rgba(55,95,147,.08)">🏆 岗位TOP：' + topRoles.map(function(r){ return (roleLabelMap[r[0]]||r[0])+' '+r[1].toLocaleString(); }).join(' · ') + '</div>' +
-    '<div class="quiz-stat" style="background:rgba(87,138,97,.08)">📦 域TOP：' + topDoms.map(function(d){ return d[0]+' '+d[1].toLocaleString(); }).join(' · ') + '</div>';
-
-  // 填充 domain 下拉
+  // 运行期只保留 16 库与两个内部口径（文件合计 / 唯一题干），不再展示覆盖域/角色标签等额外数字
+  // 填充 domain 下拉（只列域名，不带题量）
   var domSel = document.getElementById('domainSelect');
   Object.keys(domains).sort().forEach(function(d){
-    var o = document.createElement('option'); o.value = d; o.textContent = d + ' (' + domains[d] + ')';
+    var o = document.createElement('option'); o.value = d; o.textContent = d;
     domSel.appendChild(o);
   });
 
-  // 模块卡片（按 domain 聚合）
+  // 模块卡片（按 domain 聚合，不显示题量）
   var el = document.getElementById('moduleList'); el.innerHTML = '';
   var sortedDomains = Object.keys(domains).sort(function(a,b){ return domains[b] - domains[a]; });
   var icons = { '签约前':'📋','签约中':'✍️','签约后':'✅','租房':'🏠','业主出售':'🏡','装修装饰':'🔨','纠纷处理':'⚖️','风险识别':'🛡️','学区教育':'🏫','能力测评':'📊','特殊居住':'👵','其他':'📚' };
   sortedDomains.forEach(function(d, i){
     var icon = icons[d] || '📄';
-    var cnt = domains[d];
     var div = document.createElement('div');
     div.className = 'module-card';
-    div.innerHTML = '<div class="m-icon">'+icon+'</div><div class="m-name">'+d+'</div><div class="m-count">'+cnt+' 题</div>';
+    div.innerHTML = '<div class="m-icon">'+icon+'</div><div class="m-name">'+d+'</div>';
     div.onclick = function(){ startDomainQuiz(d); };
     el.appendChild(div);
   });
@@ -491,10 +474,11 @@ function updateFilterPreview(){
     btn.textContent = '⚠ 无匹配题';
     btn.disabled = true;
   } else if (pool.length < count){
-    btn.textContent = '🎲 抽 ' + pool.length + ' 题（不足 ' + count + '）';
+    btn.textContent = '🎲 抽 ' + pool.length + ' 题（题池不足）';
     btn.disabled = false;
   } else {
-    btn.textContent = '🎲 抽 ' + count + ' 题（候选 ' + pool.length + '）';
+    // 不展示候选题量：内部题库行数不上页面。
+    btn.textContent = '🎲 抽 ' + count + ' 题';
     btn.disabled = false;
   }
 }
@@ -748,7 +732,7 @@ loadAllQuizzes()
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
+ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：

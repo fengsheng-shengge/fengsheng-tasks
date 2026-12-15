@@ -1904,7 +1904,7 @@
     <!-- ===== 🆕 价值引导区（经纪人打开 5 秒看懂） ===== -->
     <div class="value-intro" id="value-intro">
       <h1 class="vi-title">这个站就干一件事：<span class="vi-highlight">你陪客户到哪一步了？点一下，我告诉你下一步该干啥</span></h1>
-      <p class="vi-sub">不用背话术，不用瞎摸索。选阶段 → 看 3 个引导问题 → 模拟客户练一把 → 5 分钟小测</p>
+      <p class="vi-sub">不用背话术，不用瞎摸索。选阶段 → 看 3 个引导问题 → 模拟客户练一把 → 5 分钟小测（当前岗位可练 <span id="ws-quiz-count">—</span> 题）</p>
       <div class="vi-actions">
         <a class="vi-btn vi-btn-primary" href="/care-test/">🎯 5 分钟出你的「丢单预警」</a>
         <span class="vi-or">或</span>
@@ -3042,6 +3042,15 @@
         .catch(function(){ return null; });
     }
     function quizCount(d) { return d && Array.isArray(d.questions) ? d.questions.length : 0; }
+    // 刷新「当前岗位可练 X 题」：题库就绪/岗位切换后都走这里，避免只写一次
+    function refreshPositionQuizCount(role){
+      var q = quizCache[role];
+      if(!q) return;
+      var n = quizCount(q.base) + quizCount(q.high);
+      var el = document.getElementById("ws-quiz-count");
+      if(n && el) el.textContent = n.toLocaleString();
+      if(typeof initGrowthBar === "function") initGrowthBar();
+    }
     function loadQuizForRole(role) {
       if(quizCache[role]) return Promise.resolve(quizCache[role]);
       var map = ROLE_QUIZ_MAP[role] || { base: "quiz_generated.json", high: "quiz_highorder.json" };
@@ -3752,18 +3761,14 @@
           if(t && t.summary && t.summary.entries_total){
             var lbl = document.getElementById("kbEntryCountLabel");
             if(lbl) lbl.textContent = t.summary.entries_total.toLocaleString() + "条专业词条";
-            // 更新页面上"每阶段 5 分钟小测"为真实题库数
-            var quizTotal = (t.summary.quiz_total_questions || 0).toLocaleString();
-            if(quizTotal){
-              document.querySelectorAll('*').forEach(function(el){
-                if(el.childNodes.length === 1 && el.childNodes[0].nodeType === 3){
-                  var txt = el.textContent;
-                  if(txt && txt.indexOf('每阶段 5 分钟小测') >= 0){
-                    el.textContent = txt.replace('每阶段 5 分钟小测', quizTotal + ' 道题 · 动态抽题');
-                  }
-                }
-              });
-            }
+            // B 口径：只显示「当前岗位可练 X 题」（运行时按岗位题库算），不出现全局题库总量。
+            var quizJob = (typeof loadQuizForRole === "function")
+              ? loadQuizForRole(role).catch(function(){ return null; })
+              : Promise.resolve(null);
+            return quizJob.then(function(quiz){
+              // 题库到位后：刷新「当前岗位可练 X 题」与成长条文案
+              if(quiz) refreshPositionQuizCount(role);
+            });
           } else {
             return fetch("/api/knowledge-stats").then(r => r.ok ? r.json() : null);
           }
@@ -3934,6 +3939,10 @@
       var pid = positionId || "BROKER";
       var system = POSITION_TIMELINE[pid];
       currentPosition = pid;  // ← 同步全局，Evidence 区能取到正确岗位
+      // 岗位切换后按新岗位题库刷新「当前岗位可练 X 题」
+      if(typeof loadQuizForRole === "function"){
+        loadQuizForRole(pid).then(function(){ refreshPositionQuizCount(pid); }).catch(function(){});
+      }
 
       // 先更新 consumer-filter chips（三模块统一入口）
       updateConsumerFilterByRole(pid);
@@ -5299,11 +5308,14 @@
 
     // 渲染路径（哪些步骤完成了）
     const pathEl = document.getElementById('gb-path');
+    // B 口径：微测步骤只显示「当前岗位可练 X 题」，运行时按当前岗位题库计算
+    const positionQuiz = quizCache[currentPosition] || quizCache['BROKER'];
+    const positionQuizTotal = positionQuiz ? (quizCount(positionQuiz.base) + quizCount(positionQuiz.high)) : 0;
     const steps = [
       { done: hasTest,              label: '✅ 测评',           next: !hasTest,            link: '/care-test/', sub: '完成能力测评知道短板' },
       { done: sceneCount > 0,       label: '🤖 练场景',         next: hasTest && sceneCount === 0, link: '/ai-advisor/', sub: '模拟客户练 SOP' },
       { done: courseCount > 0,      label: '📖 学知识',         next: hasTest && sceneCount > 0 && courseCount === 0, link: '/knowledge/', sub: '按阶段补知识底座' },
-      { done: examCount > 0,        label: '🎯 过微测',         next: false,               link: '/knowledge/quiz/', sub: '每阶段 5 分钟小测' },
+      { done: examCount > 0,        label: '🎯 过微测',         next: false,               link: '/knowledge/quiz/', sub: positionQuizTotal ? ('当前岗位可练 ' + positionQuizTotal.toLocaleString() + ' 题') : '每阶段 5 分钟小测' },
     ];
     let pathHTML = '';
     steps.forEach((s, i) => {
@@ -5682,7 +5694,7 @@
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
+ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
