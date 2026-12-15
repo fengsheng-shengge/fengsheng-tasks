@@ -4,12 +4,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>风声聚匠星云 · 能力画像测评</title>
 <meta property="og:title" content="服务者能力画像测评 · 风声聚匠星云">
-<meta property="og:description" content="7 维硬技能 + 5 维软技能 · care-test 自测 215 题（约 70 分钟），测出真实水平与断点，完全免费。">
+<meta property="og:description" content="7 维硬技能 + 5 维软技能 · care-test 自测题库共 215 题（交易 180 / 家装 35），按所选领域本次出题，测出真实水平与断点，完全免费。">
 <meta property="og:image" content="https://fengsheng.tech/og-image.png">
 <meta property="og:url" content="https://fengsheng.tech/care-test/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="7 维硬技能 + 5 维软技能 · care-test 自测可练 215 题（约 70 分钟），切换交易服务/家装服务/特殊居住，测出真实优势与断点，附缺口分析与工具推荐。完全免费。">
+<meta name="description" content="7 维硬技能 + 5 维软技能 · care-test 自测题库共 215 题（交易 180 / 家装 35，多域相加），按所选领域本次出题，测出真实优势与断点，附缺口分析与工具推荐。完全免费。">
 <meta name="keywords" content="服务者能力测评,居住服务能力画像,家装能力测评,经纪人能力测评,测学练考评">
 <link rel="canonical" href="https://fengsheng.tech/care-test/">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"服务者能力画像测评","url":"https://fengsheng.tech/care-test/","applicationCategory":"EducationApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"description":"7 维度测出居住服务者能力画像：按 domain 切换题库（交易/家装），完全免费"}</script>
@@ -272,7 +272,7 @@
   <div class="intro-header">
     <h1 id="intro-title">服务者能力<br>画像测评</h1>
     <div id="unsupported-domain-notice" role="alert" style="display:none;max-width:680px;margin:16px auto 0;padding:14px 18px;border:1px solid #e0d3b3;border-radius:10px;background:#fffbf3;color:#6b5a34;font-size:13px;line-height:1.7;text-align:left"></div>
-    <p style="opacity:.9">7 个维度 · care-test 自测可练 <span id="intro-question-count" data-truth="summary.self_test_total" data-format="int">215</span> 题 · <span id="intro-time-count">按题量估算</span><br>按 domain 切换题库 · 完全免费</p>
+    <p style="opacity:.9">7 个维度 · care-test 自测题库共 <span id="intro-total-count" data-truth="summary.self_test_total" data-format="int">215</span> 题 · 本次 <span id="intro-question-count">—</span> 题 · <span id="intro-time-count">按题量估算</span><br>按 domain 切换题库 · 多域相加才到题库合计 · 完全免费</p>
     <!-- ★ Issue 1 修复：首屏快速开始按钮 -->
     <div style="text-align:center;margin:20px 0 6px;">
       <button id="start-test-top" onclick="scrollToTest()" style="background:#1a3d24;color:#fff;border:none;padding:14px 42px;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 4px 15px rgba(26,61,36,0.35);transition:all .2s;">开始测评 →</button>
@@ -281,7 +281,7 @@
 
   <!-- ========== 为什么要测 / 测完能干啥 / 有啥帮助 ========== -->
   <div style="background:linear-gradient(135deg,#fdf9ef,#fffbf3);border:1px solid #e8e4da;border-radius:12px;padding:14px 16px;margin-bottom:16px">
-    <div style="font-size:12px;color:#8a7040;font-weight:700;margin-bottom:10px;letter-spacing:1px">💡 先看一眼 · 你为什么要花这 70 分钟</div>
+    <div style="font-size:12px;color:#8a7040;font-weight:700;margin-bottom:10px;letter-spacing:1px">💡 先看一眼 · 你为什么要做这次测评</div>
     <div style="display:flex;flex-direction:column;gap:8px">
       <div style="display:flex;gap:8px;font-size:13px;color:#555">
         <span style="color:#2d5a3d;font-weight:700;flex-shrink:0">① 测完你会看到</span>
@@ -469,7 +469,7 @@
 
 <script>
 // ============================================================
-//  服务者能力画像测评 - 核心数据（7 硬 + 5 软，统一 care-test 自测 215 题口径）
+//  服务者能力画像测评 - 核心数据（7 硬 + 5 软，题库合计与本次题量分离）
 // ============================================================
 
 // 每个 domain 的维度配置（名字/颜色/图标/id→名映射 + 解决方案 + 改善建议 + 报告跳转）
@@ -697,6 +697,8 @@ var DOMAIN_CONFIGS = {
 
 // 默认：交易域
 var CURRENT_DOMAIN = 'TRANSACTION';
+var SELECTED_DOMAINS = ['TRANSACTION'];  // 本次参与出题的领域（多域相加，全选才等于题库合计）
+var SELF_TEST_TOTAL = 215;               // care-test 自测题库合计（交易 180 + 家装 35），只作题库总量
 var REQUESTED_DOMAIN = 'TRANSACTION';
 var DOMAIN_TEST_SUPPORTED = false;
 var DOMAIN_EXPERIENCE_ONLY = false;
@@ -879,6 +881,13 @@ function convertQuiz(rawQuestions){
 (function boot(){
   var params = new URLSearchParams(window.location.search);
   var domainParam = (params.get('domain') || 'TRANSACTION').toUpperCase();
+  // 跨域合计：?domains=TRANSACTION,DECOR（care-test 自测全选才是题库合计）；单域仍走原路径
+  var domainList = (params.get('domains') || domainParam).split(',')
+    .map(function(s){ return s.trim().toUpperCase(); })
+    .filter(Boolean);
+  var uniqDomains = [];
+  domainList.forEach(function(d){ if(uniqDomains.indexOf(d) < 0) uniqDomains.push(d); });
+  domainParam = uniqDomains[0];
   REQUESTED_DOMAIN = domainParam;
   DOMAIN_TEST_SUPPORTED = !!DOMAIN_CONFIGS[domainParam];
   DOMAIN_EXPERIENCE_ONLY = false;
@@ -909,6 +918,7 @@ function convertQuiz(rawQuestions){
     }
   }
   CURRENT_DOMAIN = domainParam;
+  SELECTED_DOMAINS = uniqDomains;
 
   // 切换维度配置
   var cfg = DOMAIN_CONFIGS[CURRENT_DOMAIN];
@@ -931,6 +941,34 @@ function convertQuiz(rawQuestions){
 
   // D1：加载该 domain 的服务岗位与权威权重（与工作台 1:1）
   loadPositionWeights();
+
+  // 多域：按题库路径去重后合并（SPECIAL 与 TRANSACTION 共用 quiz.json，不重复计）
+  if(uniqDomains.length > 1){
+    var paths = [];
+    uniqDomains.forEach(function(d){
+      var p = (DOMAIN_CONFIGS[d] || DOMAIN_CONFIGS.TRANSACTION).quiz_path;
+      if(paths.indexOf(p) < 0) paths.push(p);
+    });
+    Promise.all(paths.map(function(p){
+      return fetch(p)
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .catch(function(){ return null; });
+    })).then(function(results){
+      var merged = [];
+      results.forEach(function(data, idx){
+        if(!data || !data.questions) return;
+        convertQuiz(data.questions).forEach(function(q){
+          q.id = q.id + idx * 100000; // 跨库 id 去重，避免作答串题
+          merged.push(q);
+        });
+      });
+      if(!merged.length) return;
+      quizDataRaw = results[0];
+      QUESTIONS = merged;
+      processUrlParams();
+    });
+    return;
+  }
 
   fetch(cfg.quiz_path)
     .then(function(r){ return r.ok ? r.json() : null; })
@@ -956,6 +994,13 @@ function convertQuiz(rawQuestions){
 function updateIntro(){
   var cfg = DOMAIN_CONFIGS[CURRENT_DOMAIN];
   var displayLabel = DOMAIN_EXPERIENCE_ONLY ? (experienceDomainLabel() || cfg.domain_label) + ' · 体验' : cfg.domain_label;
+  // 多域：标题标明组合范围（本次 N 题由合并后的题库决定）
+  if(SELECTED_DOMAINS.length > 1){
+    displayLabel = SELECTED_DOMAINS.map(function(d){
+      var c = DOMAIN_CONFIGS[d] || DOMAIN_CONFIGS.TRANSACTION;
+      return c.domain_label;
+    }).join(' + ') + ' · 多域组合';
+  }
   // 动态更新 intro h1（页面大标题）
   var introH1 = document.querySelector('#page-intro .intro-header h1');
   if(introH1){
@@ -983,7 +1028,9 @@ function updateIntro(){
     introTitle.textContent = displayLabel + ' · 能力画像测评';
   }
   if(introSub){
-    introSub.textContent = '7 维硬技能' + (CURRENT_DOMAIN === 'DECOR' ? '' : ' + 5 维软技能') + ' · care-test 自测可练 215 题 · 约 70 分钟 · 完全免费';
+    var _n = currentRunCount();
+    introSub.textContent = '7 维硬技能' + (CURRENT_DOMAIN === 'DECOR' ? '' : ' + 5 维软技能')
+      + ' · care-test 自测题库共 ' + SELF_TEST_TOTAL + ' 题 · 本次 ' + _n + ' 题 · ' + durationText(_n) + ' · 完全免费';
   }
   updateIntroStats();
 
@@ -991,12 +1038,13 @@ function updateIntro(){
   var oldNotice = document.getElementById('care-fallback-notice');
   if (oldNotice) oldNotice.remove();
   var noticeText = '';
+  var runN = currentRunCount();
   if (DOMAIN_EXPERIENCE_ONLY) {
-    noticeText = '⚠️ 体验模式：当前领域暂无专属测评题库，本次使用交易服务通用题库（非岗位专属，属 care-test 自测 215 题的一部分）；结果不计分、不写能力画像、不参与等级晋升。';
+    noticeText = '⚠️ 体验模式：当前领域暂无专属测评题库，本次使用交易服务通用题库（非岗位专属，本次 ' + runN + ' 题）；结果不计分、不写能力画像、不参与等级晋升。';
   } else if (CURRENT_DOMAIN === 'SPECIAL') {
-    noticeText = '⚠️ 当前领域暂无专属测评题库，本次使用交易服务通用题库（非岗位专属，属 care-test 自测 215 题的一部分）；结果仅作通用能力参考，不代表该岗位专属测评。';
+    noticeText = '⚠️ 当前领域暂无专属测评题库，本次使用交易服务通用题库（非岗位专属，本次 ' + runN + ' 题）；结果仅作通用能力参考，不代表该岗位专属测评。';
   } else if (CURRENT_DOMAIN === 'DECOR') {
-    noticeText = 'ℹ️ 家装测评当前为 7 维硬技能题，暂无软技能题；报告只输出 7 个硬技能维度。';
+    noticeText = 'ℹ️ 家装测评本次为 7 维硬技能 ' + runN + ' 题，暂无软技能题；报告只输出 7 个硬技能维度。';
   }
   if (noticeText) {
     var introHeader = document.querySelector('#page-intro .intro-header');
@@ -1167,8 +1215,9 @@ var weakDimsGlobal = [];  // 保存最弱维度，供培养助理按钮使用
 var quizSet = [];         // 每次开测时选项顺序随机打乱后的题目集（防止"选第一个总对"）
 
 function buildQuizSet(){
-  // 1. 先打乱题目整体顺序（让每次重测题号不同）
-  var shuffledQ = QUESTIONS.slice();
+  // 1. 先打乱本次题集整体顺序（用 quizSet 保留角色过滤结果，否则过滤会被全量覆盖）
+  var base = (quizSet && quizSet.length) ? quizSet : QUESTIONS;
+  var shuffledQ = base.slice();
   for (var i = shuffledQ.length - 1; i > 0; i--) {
     var j = Math.floor(Math.random() * (i + 1));
     var t = shuffledQ[i]; shuffledQ[i] = shuffledQ[j]; shuffledQ[j] = t;
@@ -1226,16 +1275,31 @@ function selectRole(btn, role) {
   updateIntroStats();
 }
 
+// 本次实际题量：按当前 role 过滤后的题目数（与 startQuiz 的 quizSet 同源）
+function currentRunCount() {
+  var qs = QUESTIONS || [];
+  if (!qs.length) return 0;
+  try {
+    if (CURRENT_ROLE && CURRENT_ROLE !== 'all') {
+      var filtered = filterQuestionsByRole(qs, CURRENT_ROLE);
+      if (filtered.length >= 20) return filtered.length;
+    }
+  } catch (e) {}
+  return qs.length;
+}
+
+// 时长按本次题量折算：每题 20 秒，180 题≈60 分钟，35 题≈12 分钟
+function durationText(n) {
+  if (!n) return '按题量估算';
+  return '约 ' + Math.max(3, Math.round(n * 20 / 60)) + ' 分钟';
+}
+
 // ★ Issue 2 修复：根据 CURRENT_DOMAIN + CURRENT_ROLE 计算并更新 hero/底部显示
 function updateIntroStats() {
-  var minutes = 70; // care-test 自测 215 题按每题 20 秒估算约 72 分钟，对外统一说 70 分钟左右
-  // B 口径：care-test 只显示「care-test 自测可练 215 题」，不展示按 domain 的裸题量。
-  var selfTestEl = document.getElementById('intro-question-count');
-  var selfTestNum = (selfTestEl && /\d/.test(selfTestEl.textContent))
-    ? selfTestEl.textContent.replace(/[^\d,]/g, '')
-    : '215';
-  var qText = 'care-test 自测可练 ' + selfTestNum + ' 题';
-  var tText = minutes ? ('约 ' + minutes + ' 分钟') : '按题量估算';
+  var n = currentRunCount();
+  // 跨域合计口径：题库总量只作合计，本次按实际出题数 N
+  var qText = 'care-test 自测题库共 ' + SELF_TEST_TOTAL + ' 题 · 本次 ' + n + ' 题';
+  var tText = durationText(n);
   var domainNote = CURRENT_DOMAIN === 'DECOR'
     ? '家装 7 维硬技能 · 当前无软技能题'
     : (CURRENT_DOMAIN === 'TRANSACTION' ? '硬技能 7 维 + 软技能 5 维'
@@ -1248,7 +1312,7 @@ function updateIntroStats() {
   // hero 顶部（Issue 1 里已加 id）
   var qEl = document.getElementById('intro-question-count');
   var tEl = document.getElementById('intro-time-count');
-  if (qEl) qEl.textContent = selfTestNum;
+  if (qEl) qEl.textContent = String(n);
   if (tEl) tEl.textContent = stats.time;
   // 底部"测评说明"footer 静态文案（原 intro-body 底部）
   var footers = document.querySelectorAll('[data-intro-footer-time]');
@@ -1275,7 +1339,7 @@ function startQuiz() {
   answers = {};
   // v2：按角色过滤题目
   var filtered = filterQuestionsByRole(QUESTIONS, CURRENT_ROLE);
-  // 按角色过滤后的全量题目（care-test 自测 215 题口径，不对外暴露分组题量）
+  // 按角色过滤后的全量题目（本次题量 N 以此为准）
   quizSet = filtered.slice();
   // 每次开测打乱选项顺序
   buildQuizSet();
@@ -1289,14 +1353,13 @@ function startQuiz() {
 // ============================================================
 function renderQuestion() {
   var q = quizSet[currentQ] || QUESTIONS[currentQ];
-  var totalQ = QUESTIONS.length;
-  // 对外统一 care-test 自测 215 题口径；进度条仍按本次实际题量推进
-  var selfTestTotal = 215;
+  // 进度按本次实际题量（quizSet.length），不硬编码题库合计
+  var totalQ = quizSet.length || QUESTIONS.length || 0;
   document.getElementById('q-title').textContent = '第 ' + (currentQ + 1) + ' 题';
   document.getElementById('q-subtitle').textContent = q.subtitle;
-  document.getElementById('q-counter').textContent = '第 ' + (currentQ + 1) + ' 题 / 共 ' + selfTestTotal + ' 题';
+  document.getElementById('q-counter').textContent = '第 ' + (currentQ + 1) + ' 题 / 共 ' + totalQ + ' 题';
 
-  var pct = ((currentQ) / totalQ) * 100;
+  var pct = totalQ ? ((currentQ) / totalQ) * 100 : 0;
   document.getElementById('progress-fill').style.width = pct + '%';
 
   var optsHtml = '';
@@ -2201,7 +2264,7 @@ window.addEventListener('beforeunload', function() {
   </div>
   <div class="fs-guide-body">
     <h4>这是什么</h4>
-    <p><b>服务者能力画像测评</b>，care-test 自测可练 215 题（交易 12 维 / 家装 7 维硬技能），约 70 分钟，测出你在客户全生命周期各环节的真实能力水平（硬技能 × 软技能 双轨雷达）。</p>
+    <p><b>服务者能力画像测评</b>，care-test 自测题库共 215 题：交易 180 题（约 60 分钟）、家装 35 题（约 12 分钟），多域相加才到题库合计；本次按所选领域出题，测出你在客户全生命周期各环节的真实能力水平（硬技能 × 软技能 双轨雷达）。</p>
 
     <h4>能帮你解决什么</h4>
     <p>凭感觉干，不知道自己弱在哪——测完立刻给出：
