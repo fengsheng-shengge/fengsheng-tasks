@@ -245,6 +245,59 @@ test('工作台欢迎摘要不把未测维度补成次弱 50 分', (t) => {
   assert.doesNotMatch(summary, /需求洞察 50分/);
 });
 
+test('测评后推荐保留领域、岗位和 DIM，不把家装/特殊领域导回旧页面', (t) => {
+  const ctx = setup(t, '?domain=DECOR&position=DESIGNER&dim=DIM-1');
+  const w = ctx.window;
+  w.CURRENT_POSITION = 'DESIGNER';
+  w.DIM_TO_ID = { 品牌获客: 1 };
+  w.CARETEST_DIM_NAMES = { 'DIM-1': '品牌获客' };
+  ctx.answerDim('品牌获客', 3);
+  w.showReport();
+
+  const links = [...w.document.querySelectorAll('#next-step-grid a[href]')].map((a) => a.getAttribute('href'));
+  assert.ok(links.length >= 2);
+  for (const href of links) {
+    const url = new URL(href, 'https://fengsheng.tech/');
+    if (url.pathname.startsWith('/academy/') || url.pathname === '/care-test/') {
+      assert.equal(url.searchParams.get('domain'), 'DECOR', href);
+      assert.equal(url.searchParams.get('position'), 'DESIGNER', href);
+    }
+  }
+  const practice = links.find((href) => href.includes('/academy/practice/'));
+  const course = links.find((href) => href.includes('/academy/core-courses/'));
+  const profile = links.find((href) => href.includes('/academy/profile/'));
+  assert.ok(practice, '应推荐学院场景练习');
+  assert.equal(new URL(practice, 'https://x.test').searchParams.get('dim'), 'DIM-1');
+  assert.ok(course, '应推荐学院核心课');
+  assert.equal(new URL(course, 'https://x.test').searchParams.get('dim'), 'DIM-1');
+  assert.equal(new URL(course, 'https://x.test').searchParams.get('focus'), '1');
+  assert.ok(profile);
+
+  w.CURRENT_DOMAIN = 'SPECIAL';
+  w.CURRENT_POSITION = 'ELDER';
+  assert.doesNotMatch(w.buildNextStepLink('/academy/core-courses/', '需求洞察'), /DIM-undefined/);
+  w.DIM_TO_ID = { 需求洞察: 2 };
+  assert.match(w.buildNextStepLink('/academy/core-courses/', '需求洞察'), /domain=SPECIAL&position=ELDER&dim=DIM-2/);
+});
+
+test('考试结果推荐 URL 由真实函数生成并保留当前考试上下文', () => {
+  const examHtml = readFileSync(resolve(root, 'academy/exam/index.html'), 'utf8');
+  const match = examHtml.match(/function buildExamResultLinks[\s\S]*?\n}/);
+  assert.ok(match, '应抽取真实结果链接函数');
+  const factory = new Function('CURRENT_DOMAIN', 'EXAM_POSITION', 'location', match[0] + '\nreturn buildExamResultLinks;');
+  const build = factory('DECOR', 'DESIGNER', { href: 'https://fengsheng.tech/academy/exam/' });
+  const links = build('DIM-3');
+  for (const key of ['practice', 'care', 'courses', 'profile', 'learn']) {
+    const url = new URL(links[key], 'https://fengsheng.tech');
+    assert.equal(url.searchParams.get('domain'), 'DECOR', key);
+    assert.equal(url.searchParams.get('position'), 'DESIGNER', key);
+  }
+  assert.equal(new URL(links.practice, 'https://x.test').searchParams.get('dim'), 'DIM-3');
+  assert.equal(new URL(links.courses, 'https://x.test').searchParams.get('dim'), 'DIM-3');
+  assert.match(links.learn, /id=3/);
+  assert.equal(new URL(links.learn, 'https://x.test').searchParams.get('dim'), 'DIM-3');
+});
+
 test('ASSET/AFTER 无测评配置时明确暂停，不请求交易题库、不静默开测', (t) => {
   for (const domain of ['ASSET', 'AFTER']) {
     const ctx = setup(t, `?domain=${domain}&position=${domain === 'ASSET' ? 'PM' : 'REPAIR'}`);

@@ -31,6 +31,25 @@ test('同一维度的不同领域成绩分别保存，顶层兼容字段不破�
   assert.equal(store.selectForDomain(all, 'AFTER')['DIM-2'].pct, 66);
 });
 
+test('弱项推荐按领域和 DIM 编码汇总，不把其他领域高分当本域成绩', () => {
+  const all = {
+    'DIM-1': { pct: 100, domain: 'DECOR', by_domain: { DECOR: { pct: 100 }, AFTER: { pct: 55 } } },
+    'DIM-2': { pct: 80, domain: 'TRANSACTION', by_domain: { TRANSACTION: { pct: 80 } } },
+    'SOFT-1': { pct: 40, domain: 'AFTER', by_domain: { AFTER: { pct: 40 } } }
+  };
+  const care = { domain: 'DECOR', dim_scores: { 获客触达: 30, 品牌获客: 35 }, soft_dim_scores: { 共情能力: 45 } };
+  const scores = store.profileScores(all, care, 'DECOR', [
+    ['获客触达', '品牌获客'], ['需求洞察']
+  ], [['共情能力', '共情力']]);
+  assert.equal(scores['DIM-1'], 100, '同维考试与测评取最高真实分');
+  assert.equal(scores['DIM-2'], undefined);
+  assert.equal(scores['SOFT-1'], 45, 'DECOR 测评的软技能属于当前领域，AFTER 考试不得覆盖成 40');
+
+  const after = store.profileScores(all, care, 'AFTER', [['获客触达']], [['共情能力']]);
+  assert.equal(after['DIM-1'], 55);
+  assert.equal(after['SOFT-1'], 40, 'AFTER 只使用本域考试 40，不借用 DECOR 测评 45');
+});
+
 test('Person 只合并考试原始 best，不用加权综合分覆盖 fs_exam_results', () => {
   const selected = { 'DIM-1': { pct: 100, domain: 'AFTER' }, 'DIM-2': { pct: 60 } };
   const personExams = {

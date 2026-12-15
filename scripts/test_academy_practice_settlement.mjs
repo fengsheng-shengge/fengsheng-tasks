@@ -36,8 +36,14 @@ function setup(t) {
   };
   window.clearTimeout = () => {};
   window.AcademyContext = { syncLinks() {} };
+  window.LearningRecords = (() => {
+    const module = { exports: {} };
+    const code = readFileSync(resolve(root, 'academy/learning-records.js'), 'utf8');
+    new Function('module', 'exports', 'globalThis', code)(module, module.exports, window);
+    return module.exports;
+  })();
   window.Person = function PersonStub() {
-    this.submitPractice = (sceneId, score) => submissions.push({ sceneId, score });
+    this.submitPractice = (sceneId, score, domain) => submissions.push({ sceneId, score, domain });
   };
 
   const code = inlineScripts(html).find((script) => script.includes('function chooseOption'));
@@ -104,7 +110,7 @@ test('同一回合重复选择不重复计数，结局重复渲染只提交一�
 
   ctx.window.nextTurn();
   assert.equal(ctx.state.turnIdx, 2);
-  assert.deepEqual(ctx.submissions, [{ sceneId: 'contract-signing', score: 100 }]);
+  assert.deepEqual(ctx.submissions, [{ sceneId: 'contract-signing', score: 100, domain: 'TRANSACTION' }]);
   assert.ok(ctx.doneMap()['contract-signing'], '真实答完后才记录完成');
 
   ctx.window.render();
@@ -131,6 +137,6 @@ test('重玩清空上一轮计数和提交状态，坏结局成绩按本轮重�
 
   assert.equal(ctx.state.choiceCount, 1);
   assert.equal(ctx.state.goodCount, 0);
-  assert.deepEqual(ctx.submissions.at(-1), { sceneId: 'contract-signing', score: 0 });
+  assert.deepEqual(ctx.submissions.at(-1), { sceneId: 'contract-signing', score: 0, domain: 'TRANSACTION' });
   assert.equal(ctx.submissions.length, 2, '重玩是新一轮，可再提交一次');
 });

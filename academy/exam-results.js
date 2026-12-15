@@ -39,6 +39,49 @@
     return selected;
   }
 
+  function careForDomain(value, domain) {
+    if (!isRecord(value)) return null;
+    var wanted = domain || 'TRANSACTION';
+    if (value.domain) return value.domain === wanted ? value : null;
+    // 旧无 domain 测评只兼容交易领域，不能证明其他领域能力。
+    return wanted === 'TRANSACTION' ? value : null;
+  }
+
+  function profileScores(allExamResults, care, domain, hardNames, softNames) {
+    var wanted = domain || 'TRANSACTION';
+    var exams = selectForDomain(allExamResults, wanted);
+    var currentCare = careForDomain(care, wanted);
+    var scores = {};
+    function maxRecord(target, values) {
+      var numbers = values.filter(function (value) {
+        return value != null && isFinite(value);
+      }).map(Number);
+      if (numbers.length) scores[target] = Math.max.apply(null, numbers);
+    }
+    (hardNames || []).forEach(function (entry, index) {
+      var names = Array.isArray(entry) ? entry : [entry];
+      var code = 'DIM-' + (index + 1);
+      var values = [exams[code] && exams[code].pct];
+      names.forEach(function (name) {
+        if (currentCare && currentCare.dim_scores) values.push(currentCare.dim_scores[name]);
+      });
+      maxRecord(code, values);
+    });
+    (softNames || []).forEach(function (entry, index) {
+      var names = Array.isArray(entry) ? entry : [entry];
+      var code = 'SOFT-' + (index + 1);
+      var values = [exams[code] && exams[code].pct];
+      names.forEach(function (name) {
+        if (currentCare) {
+          if (currentCare.soft_dim_scores) values.push(currentCare.soft_dim_scores[name]);
+          if (currentCare.soft_scores) values.push(currentCare.soft_scores[name]);
+        }
+      });
+      maxRecord(code, values);
+    });
+    return scores;
+  }
+
   function mergePersonBest(selected, personExams, domain) {
     var next = Object.assign({}, selected || {});
     if (!isRecord(personExams)) return next;
@@ -79,6 +122,8 @@
     LEGACY_DOMAIN: LEGACY_DOMAIN,
     recordForDomain: recordForDomain,
     selectForDomain: selectForDomain,
+    careForDomain: careForDomain,
+    profileScores: profileScores,
     mergePersonBest: mergePersonBest,
     writeResult: writeResult,
   };

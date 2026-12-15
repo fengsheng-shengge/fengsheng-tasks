@@ -848,10 +848,11 @@ function readExamStorage(key) {
 function resolveExamPosition(list) {
   var care = null;
   try { care = JSON.parse(localStorage.getItem('fs_care_profile') || 'null'); } catch(e) {}
+  if (window.ExamResultsStore) care = ExamResultsStore.careForDomain(care, CURRENT_DOMAIN);
   var candidates = [
     __dp.get('position') || '',
     readExamStorage('fs_care_position_' + CURRENT_DOMAIN),
-    care && (!care.domain || care.domain === CURRENT_DOMAIN) ? (care.position_id || care.positionId || '') : '',
+    care ? (care.position_id || care.positionId || '') : '',
     readExamStorage('fs_workspace_position')
   ];
   for (var i=0;i<candidates.length;i++) {
@@ -1335,8 +1336,11 @@ function getProfileScores() {
   // 返回 { 'DIM-1': 65, 'SOFT-1': 70, ... } 各维度分数（care-test + exam 取 max）
   var scores = {};
   var care = null, examR = {};
+  var scoreDomain = typeof CURRENT_DOMAIN !== 'undefined' ? CURRENT_DOMAIN : 'TRANSACTION';
   try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch(e) {}
-  examR = loadDomainResults(typeof CURRENT_DOMAIN !== 'undefined' ? CURRENT_DOMAIN : 'TRANSACTION');
+  if (window.ExamResultsStore) care = ExamResultsStore.careForDomain(care, scoreDomain);
+  else if (care && care.domain && care.domain !== scoreDomain) care = null;
+  examR = loadDomainResults(scoreDomain);
   var HARD_NAMES = (typeof CURRENT_DOMAIN !== 'undefined' && CURRENT_DOMAIN === 'DECOR') ?
     (typeof HARD_NAMES_DECOR !== 'undefined' ? HARD_NAMES_DECOR : ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具']) :
     ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'];
@@ -1592,6 +1596,31 @@ function nextQuestion() {
 
 // ========== 结果页 ==========
 
+function buildExamResultLinks(dim, domain, positionId) {
+  var targetDomain = domain || CURRENT_DOMAIN;
+  var targetPosition = positionId == null ? EXAM_POSITION : positionId;
+  var code = /^(DIM|SOFT)-\d+$/.test(dim || '') ? dim : '';
+  var number = code ? Number(code.split('-')[1]) : 0;
+  var courseId = code ? (code.indexOf('SOFT-') === 0 ? 7 + number : number) : '';
+  function href(path, withDim, extra) {
+    var url = new URL(path, location.href);
+    url.searchParams.set('domain', targetDomain);
+    if (targetPosition) url.searchParams.set('position', targetPosition);
+    else url.searchParams.delete('position');
+    if (withDim && code) url.searchParams.set('dim', code);
+    if (extra) Object.keys(extra).forEach(function(key) { url.searchParams.set(key, extra[key]); });
+    url.searchParams.delete('role');
+    return url.pathname + url.search + url.hash;
+  }
+  return {
+    practice: href('/academy/practice/', true),
+    care: href('/care-test/', false),
+    courses: href('/academy/core-courses/', true, code && code.indexOf('DIM-') === 0 ? { focus: '1' } : null),
+    profile: href('/academy/profile/', false),
+    learn: courseId ? href('/academy/core-courses/learn/?id=' + courseId, true) : href('/academy/core-courses/', true)
+  };
+}
+
 function submitExam() {
   if (!currentExam) return;
   var total = currentExam._total;
@@ -1671,7 +1700,14 @@ function submitExam() {
     } catch(e) { /* 忽略 */ }
   }
 
-  // 结果渲染
+  // 结果渲染：所有推荐链接显式保留本次考试的 domain/position/dim。
+  var resultDim = currentExam.dim;
+  if (isRolePaper) {
+    var scoredDims = Object.keys(dimStats).filter(function(dim) { return dimStats[dim].total > 0; });
+    scoredDims.sort(function(a, b) { return dimStats[a].pct - dimStats[b].pct; });
+    resultDim = scoredDims[0] || '';
+  }
+  var resultLinks = buildExamResultLinks(resultDim, examDomain, examPositionId);
   var reviewHtml = '';
   if (wrongs.length > 0) {
     reviewHtml = '<div class="em-review"><div style="font-weight:600;color:#3d5a3e;margin-bottom:8px">❌ 错题回顾（' + wrongs.length + ' 题）</div>';
@@ -1694,21 +1730,19 @@ function submitExam() {
       (isRolePaper ? rolePaperDimHtml(dimStats) : '') +
       '<div class="er-desc">' +
         (pct >= 80 ? '💪 ' + db.name + '维度掌握扎实 · 继续保持！' :
-         pct >= 65 ? '👍 ' + db.name + '整体合格 · 错题回顾后去 <a href="/academy/practice/" style="color:#3d5a3e;font-weight:600">场景练习</a> 补短板' :
-         pct >= 50 ? '📚 ' + db.name + '需要补强 · 建议先做 <a href="/care-test/" style="color:#3d5a3e;font-weight:600">能力测评</a> 定位弱项 · 再去 <a href="/academy/core-courses/" style="color:#3d5a3e;font-weight:600">核心课</a> 补门' :
-         '🔴 ' + db.name + '基础薄弱 · 建议先做 <a href="/care-test/" style="color:#3d5a3e;font-weight:600">能力测评</a> 全面定位 · 再去 <a href="/academy/core-courses/" style="color:#3d5a3e;font-weight:600">核心课</a> 系统学习') +
+         pct >= 65 ? '👍 ' + db.name + '整体合格 · 错题回顾后去 <a href="' + resultLinks.practice + '" style="color:#3d5a3e;font-weight:600">场景练习</a> 补短板' :
+         pct >= 50 ? '📚 ' + db.name + '需要补强 · 建议先做 <a href="' + resultLinks.care + '" style="color:#3d5a3e;font-weight:600">能力测评</a> 定位弱项 · 再去 <a href="' + resultLinks.courses + '" style="color:#3d5a3e;font-weight:600">核心课</a> 补门' :
+         '🔴 ' + db.name + '基础薄弱 · 建议先做 <a href="' + resultLinks.care + '" style="color:#3d5a3e;font-weight:600">能力测评</a> 全面定位 · 再去 <a href="' + resultLinks.courses + '" style="color:#3d5a3e;font-weight:600">核心课</a> 系统学习') +
       '</div>' +
       (isRolePaper
-        ? '<div class="er-saved">✅ 整卷成绩已单独保存 · 各维度按实际题量回写最佳成绩，不覆盖更高的专项成绩 · <a href="/academy/profile/?domain=' + encodeURIComponent(examDomain) + '&position=' + encodeURIComponent(examPositionId) + '" style="color:#3d5a3e;font-weight:700">查看岗位画像</a></div>'
-        : '<div class="er-saved">✅ 分数已保存 · 同步到 <a href="/academy/profile/" style="color:#3d5a3e;font-weight:700">能力画像</a></div>') +
+        ? '<div class="er-saved">✅ 整卷成绩已单独保存 · 各维度按实际题量回写最佳成绩，不覆盖更高的专项成绩 · <a href="' + resultLinks.profile + '" style="color:#3d5a3e;font-weight:700">查看岗位学习画像</a></div>'
+        : '<div class="er-saved">✅ 分数已保存 · 同步到 <a href="' + resultLinks.profile + '" style="color:#3d5a3e;font-weight:700">学习能力画像</a></div>') +
     '</div>' + reviewHtml;
 
   document.getElementById('em-foot').innerHTML =
     '<button onclick="exportWrong(\'json\')" class="em-btn em-btn-secondary" style="border:1px solid #e8e4d9;background:#f7f4ef;color:#3d5a3e">📥 导出错题 JSON</button>' +
     '<button onclick="exportWrong(\'csv\')" class="em-btn em-btn-secondary" style="border:1px solid #e8e4d9;background:#f7f4ef;color:#3d5a3e">📥 导出错题 CSV</button>' +
-    (isRolePaper
-      ? ''
-      : '<a class="em-btn em-btn-secondary" href="/academy/core-courses/learn/?id=' + currentExam.dim.split('-')[1] + '" style="text-decoration:none;display:inline-block">📖 回去学这门课</a>') +
+    '<a class="em-btn em-btn-secondary" href="' + resultLinks.learn + '" style="text-decoration:none;display:inline-block">📖 回去学这门课</a>' +
     '<button class="em-btn em-btn-secondary" onclick="retakeExam()">🔄 重考</button>' +
     '<button class="em-btn em-btn-primary" onclick="closeExam()">完成 →</button>';
   window.AcademyContext.syncLinks(document, { domain: examDomain, position: examPositionId });

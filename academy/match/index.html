@@ -190,6 +190,8 @@ a{text-decoration:none;color:inherit}
 .footer-note a{color:#1a3d24;font-weight:600}
 </style>
 <script src="/js/domain-config.js"></script>
+<script src="/academy/exam-results.js"></script>
+<script src="/academy/match-score.js"></script>
 <script src="/academy/context-links.js"></script>
 <script src="/js/person.js"></script>
 
@@ -346,7 +348,7 @@ a{text-decoration:none;color:inherit}
       <div>
         <h3>🏢 机构用人入口</h3>
         <p>发布用人需求 → 设维度权重 → 系统匹配最合适的经纪人候选人<br>
-        经纪人的能力证明（双轨雷达 / 认证徽章 / 场景练习记录）可直接阅览</p>
+        学习能力摘要（双轨雷达 / 考试成绩徽章，非证书 / 场景练习记录）可直接阅览</p>
       </div>
       <button onclick="toggleJdForm()">📝 发布需求</button>
     </div>
@@ -412,8 +414,12 @@ var MATCH_FALLBACK_DOMAINS = ['ASSET','AFTER'];
 var _cfg = window.DOMAIN_CONFIG;
 var HARD_DIMS  = (_cfg && _cfg.getDims) ? _cfg.getDims(CURRENT_DOMAIN).map(function(d){ return d.name; }) : ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'];
 var HARD_ICONS = (_cfg && _cfg.getDims) ? _cfg.getDims(CURRENT_DOMAIN).map(function(d){ return d.emoji; }) : ['📣','👁️','📐','🤝','📋','🔄','🤖'];
-var SOFT_DIMS = ['共情力','判断力','担当心','职业素养','服务意识'];
+var SOFT_DIMS = ['共情能力','判断能力','责任担当','职业素养','服务意识'];
+var SOFT_SHORT_NAMES = ['共情力','判断力','担当心','职业素养','服务意识'];
+var HARD_ALIASES = HARD_DIMS.map(function(name){ return [name]; });
 var ALL_DIMS = HARD_DIMS.concat(SOFT_DIMS);
+var ROLE_MODEL_SOURCE = 'generic-reference';
+var ROLE_MODEL_NOTE = '当前使用通用参考模型；岗位硬技能权重与软技能权重均非权威岗位配置。';
 
 // 岗位类型定义（硬 7 维权重）
 var ROLES = (CURRENT_DOMAIN === 'DECOR') ? [
@@ -523,39 +529,82 @@ var ROLES = (CURRENT_DOMAIN === 'DECOR') ? [
 // ======== 数据源加载 ========
 function loadScores() {
   var hardScores = {}, softScores = {};
-  var care = null, examResults = {}, softResults = {};
+  var care = null, allExamResults = {}, examResults = {}, legacySoft = {};
   try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch(e) {}
-  try { examResults = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch(e) {}
-  try { softResults = JSON.parse(localStorage.getItem('fs_soft_exam_results')) || {}; } catch(e) {}
+  try { allExamResults = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch(e) {}
+  try { legacySoft = JSON.parse(localStorage.getItem('fs_soft_exam_results')) || {}; } catch(e) {}
+  if (window.ExamResultsStore) {
+    examResults = ExamResultsStore.selectForDomain(allExamResults, CURRENT_DOMAIN);
+  } else {
+    Object.keys(allExamResults).forEach(function(key) {
+      var row = allExamResults[key];
+      if (!row || !row.by_domain) {
+        if (!row || !row.domain || row.domain === CURRENT_DOMAIN) examResults[key] = row;
+      } else if (row.by_domain[CURRENT_DOMAIN] || row.by_domain._legacy) {
+        examResults[key] = row.by_domain[CURRENT_DOMAIN] || row.by_domain._legacy;
+      }
+    });
+  }
+  // 无领域旧测评只能兼容 TRANSACTION；其他领域不得串用。
+  if (window.ExamResultsStore) care = ExamResultsStore.careForDomain(care, CURRENT_DOMAIN);
 
-  // 硬 7 维：care + exam 取 max
+  // 硬 7 维：同一 DIM 编码的岗位别名 + 当前领域考试，仅汇总真实值。
   for (var i = 0; i < 7; i++) {
     var name = HARD_DIMS[i];
-    var cs = care && care.dim_scores ? care.dim_scores[name] : null;
     var dimKey = 'DIM-' + (i+1);
+    var aliases = HARD_ALIASES[i].slice();
+    ROLES.forEach(function(role) {
+      var roleName = role.dimNames && role.dimNames[i];
+      if (roleName && aliases.indexOf(roleName) < 0) aliases.push(roleName);
+    });
+    var careValues = aliases.map(function(alias) {
+      return care && care.dim_scores ? care.dim_scores[alias] : null;
+    }).filter(function(v) { return v != null && isFinite(v); });
     var es = examResults[dimKey] ? examResults[dimKey].pct : null;
-    if (cs != null && es != null) hardScores[name] = Math.max(cs, es);
-    else if (cs != null) hardScores[name] = cs;
-    else if (es != null) hardScores[name] = es;
-    else hardScores[name] = null;
+    var values = careValues.slice();
+    if (es != null && isFinite(es)) values.push(es);
+    var value = values.length ? Math.max.apply(null, values) : null;
+    aliases.forEach(function(alias) { hardScores[alias] = value; });
+    hardScores[name] = value;
   }
 
-  // 软 5 维：care.soft_scores + softExam 取 max
-  var softCare = care && care.soft_scores ? care.soft_scores : null;
+  // 软 5 维：测评软技能 + 学院 SOFT 考试 + 旧软技能存储，统一名称后取 max。
+  var softCare = care && (care.soft_scores || care.soft_dim_scores) || null;
+  var softAliases = [
+    ['共情能力', '共情力', '客户共情'], ['判断能力', '判断力', '风险判断'],
+    ['责任担当', '担当心', '责任心', '责任担当'], ['职业素养', '职业底线'],
+    ['服务意识', '口碑服务']
+  ];
   for (var j = 0; j < 5; j++) {
     var sname = SOFT_DIMS[j];
-    var scs = softCare ? softCare[sname] : null;
+    var aliases = softAliases[j] || [sname];
+    var values = [];
+    aliases.forEach(function(alias) {
+      if (softCare && softCare[alias] != null) values.push(softCare[alias]);
+      var oldRecord = legacySoft[alias];
+      if (oldRecord && window.ExamResultsStore) oldRecord = ExamResultsStore.recordForDomain(oldRecord, CURRENT_DOMAIN);
+      else if (oldRecord && oldRecord.domain && oldRecord.domain !== CURRENT_DOMAIN) oldRecord = null;
+      if (oldRecord && oldRecord.pct != null) values.push(oldRecord.pct);
+    });
     var skey = 'SOFT-' + (j+1);
-    var ses = softResults[skey] ? softResults[skey].pct : null;
-    if (scs != null && ses != null) softScores[sname] = Math.max(scs, ses);
-    else if (scs != null) softScores[sname] = scs;
-    else if (ses != null) softScores[sname] = ses;
-    else softScores[sname] = null;
+    if (examResults[skey] && examResults[skey].pct != null) values.push(examResults[skey].pct);
+    softScores[sname] = values.length ? Math.max.apply(null, values) : null;
+    softScores[SOFT_SHORT_NAMES[j]] = softScores[sname];
   }
 
-  var hasHard = Object.values(hardScores).some(function(v){ return v != null; });
-  var hasSoft = Object.values(softScores).some(function(v){ return v != null; });
-  return { hard: hardScores, soft: softScores, hasData: hasHard || hasSoft };
+  var hasHard = Object.keys(hardScores).some(function(key){ return hardScores[key] != null; });
+  var hasSoft = SOFT_DIMS.some(function(key){ return softScores[key] != null; });
+  return {
+    hard: hardScores,
+    soft: softScores,
+    hardNames: HARD_DIMS,
+    hardAliases: HARD_ALIASES,
+    softNames: SOFT_DIMS,
+    examResults: examResults,
+    domain: CURRENT_DOMAIN,
+    careDomain: care ? (care.domain || 'TRANSACTION') : null,
+    hasData: hasHard || hasSoft
+  };
 }
 
 // ======== 能力证明渲染 ========
@@ -577,24 +626,26 @@ function renderAgentProof(info) {
   var hardTotal = 0, hardN = 0, softTotal = 0, softN = 0;
   HARD_DIMS.forEach(function(n){ if (info.hard[n] != null) { hardTotal += info.hard[n]; hardN++; } });
   SOFT_DIMS.forEach(function(n){ if (info.soft[n] != null) { softTotal += info.soft[n]; softN++; } });
-  var hardAvg = hardN > 0 ? Math.round(hardTotal/hardN) : 0;
-  var softAvg = softN > 0 ? Math.round(softTotal/softN) : 0;
+  var hardAvg = hardN > 0 ? Math.round(hardTotal/hardN) : null;
+  var softAvg = softN > 0 ? Math.round(softTotal/softN) : null;
 
-  // 认证徽章（exam ≥ 80 = gold，≥ 70 = silver）
+  // 考试成绩徽章仅为学习反馈，不是职业资格或正式证书。
   var certs = [];
   HARD_DIMS.forEach(function(n,i){
-    var s = info.hard[n];
     var dimKey = 'DIM-' + (i+1);
-    if (s != null) {
-      var examCert = (localStorage.getItem('fs_exam_results') || '{}');
-      try { var er = JSON.parse(examCert); if (er[dimKey] && er[dimKey].pct >= 80) certs.push({label:dimKey+' 🥇',cls:'gold'}); else if (er[dimKey] && er[dimKey].pct >= 70) certs.push({label:dimKey+' 🥈',cls:'silver'}); } catch(e) {}
+    var examRecord = info.examResults && info.examResults[dimKey];
+    var examScore = examRecord && examRecord.pct;
+    if (examScore != null && isFinite(examScore)) {
+      if (examScore >= 80) certs.push({label:dimKey+' 🥇',cls:'gold'});
+      else if (examScore >= 70) certs.push({label:dimKey+' 🥈',cls:'silver'});
     }
   });
 
   var html = '<div class="agent-proof">' +
-    '<h2>🧑‍💼 我的能力证明' +
-      '<span>硬技能 ' + hardAvg + ' 分 · 软技能 ' + softAvg + ' 分 · 双轨雷达</span></h2>' +
-    '<div class="ap-meta">数据来源：能力测评 + 岗位考核 · 自动累积 · 可分享给机构雇主</div>' +
+    '<h2>🧑‍💼 我的学习能力摘要' +
+      '<span>硬技能 ' + (hardAvg == null ? '暂无实测' : hardAvg + ' 分（' + hardN + '/7）') +
+      ' · 软技能 ' + (softAvg == null ? '暂无实测' : softAvg + ' 分（' + softN + '/5）') + '</span></h2>' +
+    '<div class="ap-meta">数据来源：本机同领域能力测评 + 学院考试 · 未测维度显示“-”而非 0 · 学习成长参考，非职业资格认定</div>' +
     '<div class="ap-body">' +
       '<div class="rail-block hard"><h3>🛠️ 硬技能 · 7 维</h3>' +
         '<div class="rail-dims">' + HARD_DIMS.map(function(n){
@@ -611,27 +662,96 @@ function renderAgentProof(info) {
             '<span class="rr-num">' + (s != null ? s : '-') + '</span></div>';
         }).join('') + '</div></div>' +
     '</div>' +
+    '<div style="font-size:11px;opacity:.8;margin-top:12px;font-weight:700">考试成绩徽章（非证书）</div>' +
     (certs.length > 0 ? '<div class="certs-row">' + certs.map(function(c){ return '<span class="cert-badge ' + c.cls + '">' + c.label + '</span>'; }).join('') + '</div>' :
-      '<div style="font-size:11px;opacity:.7;margin-top:10px">💡 完成考核 ≥ 80 分可获金色认证徽章，机构雇主可直接筛选</div>') +
+      '<div style="font-size:11px;opacity:.7;margin-top:6px">当前领域暂无 70 分以上的单维考试成绩；徽章仅表示本次学习成绩，不代表职业资格。</div>') +
   '</div>';
   root.innerHTML = html;
 }
 
 // ======== 岗位匹配渲染 ========
+function scoreRole(role, info) {
+  if (window.MatchScore) return MatchScore.score(role, info);
+  // 模块加载失败时也不能把未测来源补 0；仍按已有来源归一化。
+  var fallback = { hardWeights: role.hardWeights, softWeights: role.softWeights };
+  var hardValues = [], softValues = [];
+  HARD_DIMS.forEach(function(n, i) {
+    var value = info.hard[n];
+    if (value != null && isFinite(value)) hardValues.push({ value: value, weight: role.hardWeights[i] });
+  });
+  SOFT_DIMS.forEach(function(n, i) {
+    var value = info.soft[n];
+    if (value != null && isFinite(value)) softValues.push({ value: value, weight: role.softWeights[i] });
+  });
+  function avg(items) {
+    var weight = items.reduce(function(sum, item) { return sum + item.weight; }, 0);
+    return weight > 0 ? items.reduce(function(sum, item) { return sum + item.value * item.weight; }, 0) / weight : null;
+  }
+  var hardPct = avg(hardValues), softPct = avg(softValues);
+  var parts = [];
+  if (hardPct != null) parts.push({ score: hardPct, weight: 0.6 });
+  if (softPct != null) parts.push({ score: softPct, weight: 0.4 });
+  var match = parts.length ? parts.reduce(function(sum, p) { return sum + p.score * p.weight; }, 0) /
+    parts.reduce(function(sum, p) { return sum + p.weight; }, 0) : null;
+  return {
+    matchPct: match == null ? null : Math.round(match),
+    hardPct: hardPct == null ? null : Math.round(hardPct),
+    softPct: softPct == null ? null : Math.round(softPct),
+    coverage: 0,
+    hardMeasured: hardValues.length,
+    softMeasured: softValues.length,
+    weightSource: 'generic',
+    softWeightSource: 'equal-reference'
+  };
+}
+
 function computeRoleScore(role, info) {
-  var hTotal = 0, hwSum = 0;
-  for (var i = 0; i < 7; i++) {
-    var s = info.hard[HARD_DIMS[i]];
-    if (s != null) { hTotal += s * role.hardWeights[i]; hwSum += role.hardWeights[i]; }
-  }
-  var sTotal = 0, swSum = 0;
-  for (var j = 0; j < 5; j++) {
-    var ss = info.soft[SOFT_DIMS[j]];
-    if (ss != null) { sTotal += ss * role.softWeights[j]; swSum += role.softWeights[j]; }
-  }
-  var hPct = hwSum > 0 ? hTotal / hwSum : 0;
-  var sPct = swSum > 0 ? sTotal / swSum : 0;
-  return Math.round(hPct * 0.6 + sPct * 0.4); // 硬6:软4
+  var result = scoreRole(role, info);
+  return result.matchPct == null ? 0 : result.matchPct;
+}
+
+function coverageText(detail) {
+  return '实测覆盖 ' + Math.round((detail.coverage || 0) * 100) + '%' +
+    '（硬 ' + detail.hardMeasured + '/7 · 软 ' + detail.softMeasured + '/5）';
+}
+
+function roleContextHref(path, role, dim, extra) {
+  var url = new URL(path, location.href);
+  url.searchParams.set('domain', CURRENT_DOMAIN);
+  if (role && role.key) url.searchParams.set('position', role.key);
+  if (dim) url.searchParams.set('dim', dim);
+  if (extra) Object.keys(extra).forEach(function(key) { url.searchParams.set(key, extra[key]); });
+  return url.pathname + url.search + url.hash;
+}
+
+function applyRoleModel(roles, source, note) {
+  if (!Array.isArray(roles) || !roles.length) return false;
+  ROLES = roles;
+  ROLE_MODEL_SOURCE = source || 'generic-reference';
+  ROLE_MODEL_NOTE = note || ROLE_MODEL_NOTE;
+  HARD_ALIASES = HARD_DIMS.map(function(name, index) {
+    var aliases = [name];
+    ROLES.forEach(function(role) {
+      var roleName = role.dimNames && role.dimNames[index];
+      if (roleName && aliases.indexOf(roleName) < 0) aliases.push(roleName);
+    });
+    return aliases;
+  });
+  return true;
+}
+
+function loadAuthoritativeRoles() {
+  if (!window.MatchScore || !fetch) return;
+  fetch('/data/v3/dimensions_multi.json')
+    .then(function(response) { return response.ok ? response.json() : null; })
+    .then(function(config) {
+      var roles = MatchScore.rolesFromConfig(config, CURRENT_DOMAIN);
+      if (!applyRoleModel(roles, 'authoritative-hard', '硬技能权重来自权威岗位配置；软技能暂用等权参考，非岗位专属权重。')) return;
+      CURRENT_INFO = loadScores();
+      renderMatchCards(CURRENT_INFO);
+      if (typeof window.applyDomain === 'function') window.applyDomain();
+    })
+    .catch(function() { /* 保留通用参考模型并明确标注 */ });
 }
 
 function renderMatchCards(info) {
@@ -642,20 +762,27 @@ function renderMatchCards(info) {
   }
 
   var roleScores = ROLES.map(function(r){
-    return { role: r, matchPct: computeRoleScore(r, info) };
+    var detail = scoreRole(r, info);
+    return { role: r, detail: detail, matchPct: detail.matchPct == null ? 0 : detail.matchPct };
   }).sort(function(a,b){ return b.matchPct - a.matchPct; });
 
-  var html = '';
+  var html = '<div class="source-note" style="font-size:12px;color:#666;background:#fff;border:1px solid #e8e4da;border-radius:8px;padding:10px 12px;margin-bottom:12px">' +
+    (ROLE_MODEL_SOURCE === 'authoritative-hard' ? '硬技能使用当前领域权威岗位权重；' : '岗位配置未加载，以下为通用参考模型；') +
+    '软技能均为 5 维等权参考。匹配分只按已测来源计算，覆盖率单独展示；未测维度不计 0，也不代表已达标。' +
+    (MATCH_FALLBACK_DOMAINS.indexOf(CURRENT_DOMAIN) >= 0 ? '<br><b>该领域暂无独立测评/课程内容，当前成绩主要来自通用考核与学习记录，不声称岗位专属测评。</b>' : '') +
+    '</div>';
   roleScores.forEach(function(rs, idx) {
     var role = rs.role;
     var isTop = idx === 0;
+    var rankLabel = rs.detail.matchPct == null ? '待实测' : (idx === 0 ? '🏆 当前样本较匹配' : (idx === 1 ? '🥈 次匹配' : (idx === 2 ? '🥉 备选' : '')));
     html += '<div class="match-card' + (isTop ? ' top' : '') + '" style="cursor:pointer" onclick="showRoleDetail(\'' + role.key + '\')">' +
-      '<div class="rank">' + (idx === 0 ? '🏆 最匹配' : (idx === 1 ? '🥈 次匹配' : (idx === 2 ? '🥉 备选' : ''))) + '</div>' +
+      '<div class="rank">' + rankLabel + '</div>' +
       '<div class="role-name">' + role.icon + ' ' + role.name + '</div>' +
       '<div class="role-desc">' + role.desc + '</div>' +
-      '<div class="score-row"><span class="sr-label">匹配度</span>' +
+      '<div class="score-row"><span class="sr-label">已测成绩匹配度</span>' +
         '<div class="sr-bar"><div class="sr-fill" style="width:' + rs.matchPct + '%"></div></div>' +
-        '<span class="sr-num">' + rs.matchPct + '%</span></div>';
+        '<span class="sr-num">' + (rs.detail.matchPct == null ? '暂无实测' : rs.matchPct + '%') + '</span></div>' +
+      '<div class="match-coverage" style="font-size:11px;color:#777;margin:-6px 0 10px">' + coverageText(rs.detail) + '</div>';
 
     // 硬 7 维 + 软 5 维简化雷达
     html += '<div class="dim-radar" style="display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin:12px 0">' +
@@ -675,12 +802,14 @@ function renderMatchCards(info) {
           '<div style="height:3px;background:#e8e4da;border-radius:2px;margin-top:2px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:#8a7040"></div></div></div>';
       }).join('') + '</div>';
 
-    // 标签
+    // 标签：岗位权重高不等于用户优势，只有实测高分才标为优势。
     html += '<div class="tags">';
-    if (isTop) html += '<span class="tag-s">✅ 你的优势方向</span>';
+    if (isTop && rs.detail.coverage >= 0.6) html += '<span class="tag-s">✅ 当前已测成绩中较匹配</span>';
+    else if (isTop) html += '<span class="tag-s">当前样本下优先了解（证据不足）</span>';
     role.strongHard.forEach(function(di){
-      if (info.hard[HARD_DIMS[di]] != null)
-        html += '<span class="tag-s">💪 ' + HARD_DIMS[di] + ' ' + info.hard[HARD_DIMS[di]] + '</span>';
+      var value = info.hard[HARD_DIMS[di]];
+      if (value != null && value >= 75)
+        html += '<span class="tag-s">💪 ' + HARD_DIMS[di] + ' ' + value + '</span>';
     });
     role.weakHardFix.forEach(function(di){
       if (info.hard[HARD_DIMS[di]] != null && info.hard[HARD_DIMS[di]] < 65)
@@ -711,25 +840,22 @@ function updateJDWeight(i, v) { customJDWeights[i] = parseInt(v); renderJDWeight
 function computeCustomJD() {
   var info = loadScores();
   if (!info.hasData) { alert('先走完 测→学→练→考→评 五步再来配哦～'); return; }
-  var hTotal = 0, hwSum = 0;
-  for (var i = 0; i < 7; i++) {
-    var s = info.hard[HARD_DIMS[i]];
-    if (s != null) { hTotal += s * customJDWeights[i]; hwSum += customJDWeights[i]; }
-  }
-  var hPct = hwSum > 0 ? Math.round(hTotal / hwSum) : 0;
-  // 软技能默认等权（自定义 JD 暂不支持软权重设置，后续扩展）
-  var sTotal = 0, sN = 0;
-  SOFT_DIMS.forEach(function(n){ if (info.soft[n] != null) { sTotal += info.soft[n]; sN++; } });
-  var sPct = sN > 0 ? Math.round(sTotal/sN) : 0;
-  var total = Math.round(hPct * 0.6 + sPct * 0.4);
+  var jdRole = { hardWeights: customJDWeights, softWeights: [0.2,0.2,0.2,0.2,0.2] };
+  var result = scoreRole(jdRole, info);
+  var total = result.matchPct;
+  var hPct = result.hardPct;
+  var sPct = result.softPct;
 
   document.getElementById('custom-jd-result').innerHTML =
     '<div class="match-card top" style="text-align:center">' +
-      '<div style="font-size:36px;font-weight:800;color:#c9a962">' + total + '%</div>' +
-      '<div style="font-size:13px;color:#666">自定义 JD 匹配度</div>' +
-      '<div style="font-size:12px;color:#888;margin-top:8px">' +
-        '硬技能匹配 ' + hPct + '% · 软技能匹配 ' + sPct + '%' +
+      '<div style="font-size:36px;font-weight:800;color:#c9a962">' + (total == null ? '—' : total + '%') + '</div>' +
+      '<div style="font-size:13px;color:#666">自定义 JD 匹配度（仅按已测维度计算）</div>' +
+      '<div style="font-size:12px;color:#666;margin-top:8px">' +
+        '硬技能匹配 ' + (hPct == null ? '暂无实测' : hPct + '%') +
+        ' · 软技能匹配 ' + (sPct == null ? '暂无实测' : sPct + '%') +
       '</div>' +
+      '<div style="font-size:12px;color:#888;margin-top:8px">' + coverageText(result) +
+        '。未测维度不计 0，但也不代表已达标；软技能采用等权参考。</div>' +
     '</div>';
 }
 
@@ -962,9 +1088,12 @@ function showRoleDetail(roleKey) {
   var role = ROLES.find(function(r){ return r.key === roleKey; });
   if (!role) return;
   var info = CURRENT_INFO || loadScores();
-  var matchPct = computeRoleScore(role, info);
+  var detail = scoreRole(role, info);
+  var matchPct = detail.matchPct;
   var body = '<div class="rd-hdr"><h3>' + role.icon + ' ' + role.name + '</h3><p>' + role.desc + '</p>' +
-    '<span class="rd-match">匹配度 ' + matchPct + '%</span></div>';
+    '<span class="rd-match">匹配度 ' + (matchPct == null ? '暂无实测' : matchPct + '%') + '</span>' +
+    '<p style="font-size:12px;color:#666;margin-top:8px">' + coverageText(detail) +
+    '；未测维度不计 0，也不代表已达标。软技能为等权参考。</p></div>';
   body += '<div class="rd-body">';
   body += '<div class="rd-section"><h4>📊 硬技能差距 vs 岗位要求</h4>';
   body += '<div class="rd-gaps">';
@@ -992,15 +1121,15 @@ function showRoleDetail(roleKey) {
   role.weakHardFix.forEach(function(di){
     var s = info.hard[HARD_DIMS[di]];
     if (s != null && s < 65)
-      steps.push('<li><a href="/academy/core-courses/learn/?id=' + (di+1) + '">' + HARD_DIMS[di] + '核心课</a>（当前 ' + s + ' 分）→ 考 ≥ 70</li>');
+      steps.push('<li><a href="' + roleContextHref('/academy/core-courses/learn/?id=' + (di+1), role, 'DIM-' + (di+1)) + '">' + HARD_DIMS[di] + '核心课</a>（当前 ' + s + ' 分）→ 考 ≥ 70</li>');
   });
-  if (steps.length === 0) steps.push('<li>当前各硬技能 ≥ 65 分，建议弱项提升到 75+</li>');
-  steps.push('<li>去 <a href="/academy/practice/">场景练习</a> 练对话 → 把知识变反应</li>');
-  steps.push('<li>去 <a href="/academy/exam/">岗位考核</a> → 分数回写 <a href="/academy/profile/">画像</a></li>');
+  if (steps.length === 0) steps.push('<li>先补齐未测维度，再根据真实弱项安排学习；已测低分维度优先提升。</li>');
+  steps.push('<li><a href="' + roleContextHref('/academy/practice/', role) + '">场景练习</a> → 把知识变反应</li>');
+  steps.push('<li><a href="' + roleContextHref('/academy/exam/', role) + '">按岗位权重抽题的综合卷或通用单维考试</a> → 分数回写 <a href="' + roleContextHref('/academy/profile/', role) + '">学习画像</a></li>');
   body += steps.join('') + '</ol></div></div>';
   body += '<div class="rd-section"><h4>🎯 立即开始</h4>' +
-    '<a href="/academy/core-courses/" style="display:inline-block;background:#1a3d24;color:#fff;font-size:13px;font-weight:700;padding:10px 20px;border-radius:8px;margin-right:8px;text-decoration:none">📖 开始学</a>' +
-    '<a href="/academy/profile/" style="display:inline-block;background:#fdf9ef;color:#8a7040;font-size:13px;font-weight:600;padding:10px 20px;border-radius:8px;border:1px solid #e8e4da;text-decoration:none">📊 看画像</a>' +
+    '<a href="' + roleContextHref('/academy/core-courses/', role, null, { focus: '1' }) + '" style="display:inline-block;background:#1a3d24;color:#fff;font-size:13px;font-weight:700;padding:10px 20px;border-radius:8px;margin-right:8px;text-decoration:none">📖 学岗位重点</a>' +
+    '<a href="' + roleContextHref('/academy/profile/', role) + '" style="display:inline-block;background:#fdf9ef;color:#8a7040;font-size:13px;font-weight:600;padding:10px 20px;border-radius:8px;border:1px solid #e8e4da;text-decoration:none">📊 看画像</a>' +
   '</div>';
   body += '</div>';
   document.getElementById('role-detail-body').innerHTML = body;
@@ -1018,6 +1147,7 @@ function closeRoleDetail() { document.getElementById('role-overlay').classList.r
   loadAgentPool();
   renderJDList();
   renderPool();
+  loadAuthoritativeRoles();
 })();
 </script>
 <script>

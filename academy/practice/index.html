@@ -258,6 +258,8 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 <div class="footer-note">© 2026 fengsheng.tech</div>
 
 <script src="/academy/context-links.js"></script>
+<script src="/academy/exam-results.js"></script>
+<script src="/academy/learning-records.js"></script>
 <script>
 // ============================================================
 //  场景练习 · 完整 script
@@ -853,9 +855,8 @@ function resolveStoredPracticePosition(domain, list, includeUrl) {
 
   var care = null;
   try { care = JSON.parse(localStorage.getItem('fs_care_profile') || 'null'); } catch (e) {}
-  var carePosition = care && (!care.domain || care.domain === domain)
-    ? (care.position_id || care.positionId || '')
-    : '';
+  if (window.ExamResultsStore) care = ExamResultsStore.careForDomain(care, domain);
+  var carePosition = care ? (care.position_id || care.positionId || '') : '';
   var candidates = [
     carePosition,
     readPracticeStorage('fs_care_position_' + domain),
@@ -998,35 +999,42 @@ updatePracticeLabels();
 
 // ===== 画像分数读取（用于弱项推荐排序）=====
 function getPracticeProfileScores() {
-  var scores = {};
-  var care = null, examR = {};
+  var care = null, allExamR = {};
   try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch(e) {}
-  try { examR = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch(e) {}
-  var HARD_NAMES = ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'];
-  var SOFT_NAMES = ['共情能力','判断能力','责任担当','职业素养','服务意识'];
-  for (var i = 0; i < 7; i++) {
-    var code = 'DIM-' + (i+1), name = HARD_NAMES[i];
-    var cs = care && care.dim_scores ? care.dim_scores[name] : null;
-    var es = examR[code] ? examR[code].pct : null;
-    if (cs != null && es != null) scores[code] = Math.max(cs, es);
-    else if (cs != null) scores[code] = cs;
-    else if (es != null) scores[code] = es;
+  try { allExamR = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch(e) {}
+  var cfg = window.DOMAIN_CONFIG;
+  var dims = cfg && cfg.getDims ? cfg.getDims(CURRENT_DOMAIN_PRACTICE) : [];
+  var hardNames = [
+    ['获客触达', '品牌获客'], ['需求洞察', '住户画像'], ['专业方案', '全案设计'],
+    ['带看谈判', '方案呈现'], ['交易履约', '施工交底'], ['售后复购', '交付兑现'],
+    ['数字化协同', '数字化工具']
+  ];
+  dims.forEach(function(dim, index) {
+    if (dim && dim.name && hardNames[index].indexOf(dim.name) < 0) hardNames[index].push(dim.name);
+  });
+  var softNames = [
+    ['共情能力', '共情力'], ['判断能力', '判断力'], ['责任担当', '担当心', '责任心'],
+    ['职业素养'], ['服务意识']
+  ];
+  if (window.ExamResultsStore) {
+    return ExamResultsStore.profileScores(allExamR, care, CURRENT_DOMAIN_PRACTICE, hardNames, softNames);
   }
-  for (var j = 0; j < 5; j++) {
-    var scode = 'SOFT-' + (j+1), sname = SOFT_NAMES[j];
-    var scs = care && care.soft_dim_scores ? care.soft_dim_scores[sname] : null;
-    var ses = examR[scode] ? examR[scode].pct : null;
-    if (scs != null && ses != null) scores[scode] = Math.max(scs, ses);
-    else if (scs != null) scores[scode] = scs;
-    else if (ses != null) scores[scode] = ses;
-  }
-  return scores;
+  return {};
 }
 
 // 从 scene 字符串提取 DIM-x / SOFT-x（保留原有画像弱项排序口径）。
 function sceneDim(sceneStr) {
   var m = sceneStr && sceneStr.match(/(DIM-\d|SOFT-\d)/);
   return m ? m[1] : null;
+}
+
+function practiceContextHref(path, scene) {
+  var url = new URL(path, location.href);
+  url.searchParams.set('domain', CURRENT_DOMAIN_PRACTICE);
+  if (CURRENT_JOB_PRACTICE) url.searchParams.set('position', CURRENT_JOB_PRACTICE);
+  var dim = scene && sceneDim(scene.scene);
+  if (dim && dim.indexOf('DIM-') === 0) url.searchParams.set('dim', dim);
+  return url.pathname + url.search;
 }
 
 function practiceFallbackNoticeHtml() {
@@ -1151,13 +1159,18 @@ function render() {
   var html = '';
   var doneMap = {};
   try { doneMap = JSON.parse(localStorage.getItem('fs_practice_done') || '{}'); } catch(e) {}
+  var practiceSummary = window.LearningRecords
+    ? LearningRecords.practiceSummary(doneMap, CURRENT_DOMAIN_PRACTICE)
+    : { sceneIds: [] };
+  var doneIds = {};
+  practiceSummary.sceneIds.forEach(function(id) { doneIds[id] = true; });
   var profileScores = getPracticeProfileScores();
   var hasProfile = Object.keys(profileScores).length > 0;
 
   if (!state.sceneId) {
     var hardList = HARD_SCENES_DOMAIN;
-    var hardDone = hardList.filter(function(s){ return doneMap[s.id]; }).length;
-    var softDone = SOFT_SCENES_DOMAIN.filter(function(s){ return doneMap[s.id]; }).length;
+    var hardDone = hardList.filter(function(s){ return doneIds[s.id]; }).length;
+    var softDone = SOFT_SCENES_DOMAIN.filter(function(s){ return doneIds[s.id]; }).length;
     var totalDone = hardDone + softDone;
     var totalAll = hardList.length + SOFT_SCENES_DOMAIN.length;
     var pct = totalDone > 0 ? Math.round(totalDone / totalAll * 100) : 0;
@@ -1221,7 +1234,7 @@ function render() {
     html += '<div class="grid">' +
       '<div class="p-grid-label">📐 专业硬技能 · ' + (CURRENT_DOMAIN_PRACTICE === 'DECOR' ? '家装服务 6 场景（报价/效果图/交底/软装/验收）' : '客户服务时间线（' + hardList.length + ' 场景，覆盖 DIM-1~7）') + '</div>' +
       sortedHard.map(function(s) {
-        var done = doneMap[s.id];
+        var done = doneIds[s.id];
         var dimCode = sceneDim(s.scene);
         var pScore = dimCode && profileScores[dimCode] != null ? profileScores[dimCode] : null;
         var isWeak = pScore != null && pScore < 70;
@@ -1240,7 +1253,7 @@ function render() {
       }).join('') +
       '<div class="p-grid-label">💞 软技能 · 价值观与判断（' + SOFT_SCENES_DOMAIN.length + ' 场景，共情/判断/担当/素养/服务各 2 个可反复练）</div>' +
       sortedSoft.map(function(s) {
-        var done = doneMap[s.id];
+        var done = doneIds[s.id];
         var dimCode = sceneDim(s.scene);
         var pScore = dimCode && profileScores[dimCode] != null ? profileScores[dimCode] : null;
         var isWeak = pScore != null && pScore < 70;
@@ -1331,10 +1344,17 @@ function render() {
         if (practiceCompleted) {
           var practiceScore = Math.round(state.goodCount / state.choiceCount * 100);
           try {
-            var done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-            if (!done[scene.id]) {
-              done[scene.id] = { timestamp: new Date().toISOString(), score: practiceScore };
-              localStorage.setItem('fs_practice_done', JSON.stringify(done));
+            if (window.LearningRecords) {
+              LearningRecords.markPracticeDone(localStorage, scene.id, practiceScore, {
+                domain: CURRENT_DOMAIN_PRACTICE,
+                position: CURRENT_JOB_PRACTICE
+              });
+            } else {
+              var done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
+              if (!done[scene.id]) {
+                done[scene.id] = { timestamp: new Date().toISOString(), score: practiceScore, domain: CURRENT_DOMAIN_PRACTICE, position: CURRENT_JOB_PRACTICE };
+                localStorage.setItem('fs_practice_done', JSON.stringify(done));
+              }
             }
           } catch(e) {}
 
@@ -1342,7 +1362,7 @@ function render() {
           if (window.Person) {
             try {
               var _p = new window.Person();
-              _p.submitPractice(scene.id, practiceScore);
+              _p.submitPractice(scene.id, practiceScore, CURRENT_DOMAIN_PRACTICE);
             } catch(e2) {}
           }
         }
@@ -1351,12 +1371,12 @@ function render() {
       html += '<div class="feedback" style="margin-top:20px">' +
         '<div class="fback-title">🏁 场景结局 <span style="font-size:10px;background:var(--fs-line);color:var(--fs-green);padding:2px 8px;border-radius:8px;margin-left:8px">✓ 已解锁徽章</span></div>' +
         '<div class="fback-body">' + scene.endMsg + '</div>' +
-        '<div style="background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:var(--fs-green)">💡 <b>闭环提醒</b>：练完不算——去 <a href="/academy/exam/" style="color:var(--fs-green);font-weight:700">岗位考核</a> 考对应维度，考过 80 分才进能力画像</div>' +
+        '<div style="background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:var(--fs-green)">💡 <b>闭环提醒</b>：练习与考试分别记录——去 <a href="' + practiceContextHref('/academy/exam/', scene) + '" style="color:var(--fs-green);font-weight:700">按岗位权重抽题的综合卷或通用单维考试</a> 检验对应维度；成绩如实进入学习画像，不设“必须 80 分才记录”的门槛</div>' +
         '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">' +
-          '<a href="/academy/exam/" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-clay);color:var(--fs-paper);font-weight:700;text-decoration:none">📝 去考核 →</a>' +
+          '<a href="' + practiceContextHref('/academy/exam/', scene) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-clay);color:var(--fs-paper);font-weight:700;text-decoration:none">📝 去考核 →</a>' +
           '<button onclick="resetScene()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-green);color:var(--fs-paper)">🔄 重玩这个</button>' +
           '<button onclick="backToList()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);background:var(--fs-paper);cursor:pointer;color:var(--fs-green)">🎭 选下一个</button>' +
-          '<a href="/academy/profile/" style="display:inline-block;background:var(--fs-paper);color:var(--fs-green);font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);text-decoration:none">🏆 看画像</a>' +
+          '<a href="' + practiceContextHref('/academy/profile/') + '" style="display:inline-block;background:var(--fs-paper);color:var(--fs-green);font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);text-decoration:none">📊 看学习画像</a>' +
         '</div>' +
       '</div>';
     }

@@ -32,7 +32,8 @@ export function resolvePositionId(ctx) {
   const care = ctx.care;
   const candidates = [
     normalizePositionId(ctx.urlPosition),
-    care && (!care.domain || care.domain === domain) ? normalizePositionId(care.position_id || care.positionId) : '',
+    care && (care.domain ? care.domain === domain : domain === 'TRANSACTION')
+      ? normalizePositionId(care.position_id || care.positionId) : '',
     normalizePositionId(ctx.domainMemory),
     normalizePositionId(ctx.workspace),
   ];

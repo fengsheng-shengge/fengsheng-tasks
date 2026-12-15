@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '..');
+const html = readFileSync(resolve(root, 'academy/profile/index.html'), 'utf8');
+const records = await import('../academy/learning-records.js').then(() => null).catch(() => null);
+
+function inline(marker) {
+  const code = [...html.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map((m) => m[1]).find((body) => body.includes(marker));
+  assert.ok(code, `找到脚本 ${marker}`);
+  return code;
+}
+
+function setup(t, progress, options = {}) {
+  const ids = [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+  const dom = new JSDOM('<!doctype html><body>' + ids.map((id) => `<div id="${id}"></div>`).join('') + '</body>', {
+    url: 'https://fengsheng.tech/academy/profile/?domain=TRANSACTION&position=BROKER',
+    runScripts: 'outside-only',
+    pretendToBeVisual: true
+  });
+  t.after(() => dom.window.close());
+  dom.window.fetch = () => new Promise(() => {});
+  dom.window.AcademyContext = { syncLinks() {} };
+  dom.window.LearningRecords = requireRecords();
+  dom.window.ExamResultsStore = require('../academy/exam-results.js');
+  dom.window.localStorage.setItem('fs_course_progress', JSON.stringify(progress));
+  if (options.person) {
+    dom.window.eval(readFileSync(resolve(root, 'js/person.js'), 'utf8'));
+    dom.window.localStorage.setItem('fs_person_v2', JSON.stringify(options.person));
+  }
+  dom.window.eval(readFileSync(resolve(root, 'js/domain-config.js'), 'utf8'));
+  dom.window.eval(inline('function loadAllData'));
+  return dom.window;
+}
+
+function requireRecords() {
+  // createRequire 在 ESM 测试中加载 UMD 模块。
+  return globalThis.__learningRecords || (globalThis.__learningRecords = (() => {
+    const module = { exports: {} };
+    const code = readFileSync(resolve(root, 'academy/learning-records.js'), 'utf8');
+    new Function('module', 'exports', 'globalThis', code)(module, module.exports, globalThis);
+    return module.exports;
+  })());
+}
+
+const hard = { 获客触达: 90, 需求洞察: 85, 专业方案: 80, 带看谈判: 75, 交易履约: 70, 售后复购: 65, 数字化协同: 60 };
+const soft = { 共情能力: 80, 判断能力: 80, 责任担当: 80, 职业素养: 80, 服务意识: 80 };
+
+test('画像课程完成率使用章节数组，不再只识别 completed 对象', (t) => {
+  const w = setup(t, { 'DIM-1': [0, 1, 2, 3, 4], 'DIM-2': [0] });
+  const d = w.loadAllData();
+  const fs = w.computeFiveSources(d, hard, soft);
+  assert.equal(fs.completed_courses, 1);
+  assert.equal(fs.total_courses, 12);
+  assert.equal(fs.learning_pct, Math.round(1 / 12 * 100));
+  assert.equal(fs.ce_hours, null, '没有外部继续教育学时登记时不得估算');
+  assert.equal(fs.ce_registered, false);
+  assert.match(fs.layer5_hint, /待登记|未登记/);
+});
+
+test('等级使用真实练习数，测评历史不能冒充导师复核，估算学时不再卡住成长等级', (t) => {
+  const w = setup(t, {});
+  w.localStorage.setItem('fs_practice_done', JSON.stringify({
+    a: { domain: 'TRANSACTION', score: 80 },
+    b: { domain: 'TRANSACTION', score: 90 },
+    c: { domain: 'DECOR', score: 100 }
+  }));
+  w.localStorage.setItem('fs_ai_tool_usage', JSON.stringify(Object.fromEntries(
+    ['decoder', 'workspace', 'toolkit', 'curation', 'knowledge', 'ai-advisor', 'agent-academy', 'agent-assessment', 'assessment']
+      .map((key) => [key, { uses: 1, dims: ['DIM-1', 'DIM-2', 'DIM-3', 'DIM-4', 'DIM-5', 'DIM-6', 'DIM-7'] }])
+  )));
+  for (let i = 1; i <= 7; i++) {
+    w.localStorage.setItem('fs_exam_results', JSON.stringify({
+      ...JSON.parse(w.localStorage.getItem('fs_exam_results') || '{}'),
+      ['DIM-' + i]: { pct: 90, domain: 'TRANSACTION', by_domain: { TRANSACTION: { pct: 90 } } }
+    }));
+  }
+  const strongHard = Object.fromEntries(Object.keys(hard).map((name) => [name, 100]));
+  const d = w.loadAllData();
+  const fs = w.computeFiveSources(d, strongHard, soft);
+  const level = w.computeLevel(strongHard, soft, d, fs);
+  assert.equal(d.practiceCount, 2);
+  assert.equal(level.practiceCount, 2);
+  assert.equal(level.reviewCount, 0, '测评历史不是导师/同事复核');
+  assert.equal(level.ceHours, null);
+  assert.equal(level.ceRegistered, false);
+  assert.equal(level.level, 'assist', '达到课程外的成长分数条件即可到合格；不得被虚构学时门槛阻断');
+  assert.match(level.levelLabel, /成长等级/);
+  assert.doesNotMatch(level.levelLabel, /人社经纪人/);
+});
+
+test('真实外部学时登记才参与正式核验，且不会由考试或练习自动累加', (t) => {
+  const w = setup(t, {});
+  w.localStorage.setItem('fs_ce_registry', JSON.stringify({ totalHours: 30, verified: true, source: 'test-registry' }));
+  const d = w.loadAllData();
+  const fs = w.computeFiveSources(d, hard, soft);
+  const level = w.computeLevel(hard, soft, d, fs);
+  assert.equal(fs.ce_hours, 30);
+  assert.equal(fs.ce_registered, true);
+  assert.equal(level.ceRegistered, true);
+});
+
+test('Person 只回填当前领域测评，旧全局 careTest 与其他领域不进入画像', (t) => {
+  const person = {
+    careTest: { ts: 1, scores: { 'DIM-1': 99 } },
+    careTests: { by_domain: { DECOR: { ts: 2, scores: { 'DIM-1': 44 } } } },
+    exams: {}, practices: {}, snapshots: []
+  };
+  const w = setup(t, {}, { person });
+  w.localStorage.setItem('fs_care_profile', JSON.stringify({
+    domain: 'DECOR', dim_scores: { 获客触达: 66, 户型诊断: 66 }
+  }));
+  w.eval('var _person = new window.Person();');
+  const d = w.loadAllData();
+  assert.equal(d.care, null);
+
+  person.careTests.by_domain.TRANSACTION = { ts: 3, scores: { 'DIM-1': 81 } };
+  w.localStorage.setItem('fs_person_v2', JSON.stringify(person));
+  w.eval('_person = new window.Person();');
+  const current = w.loadAllData();
+  assert.equal(current.care.dim_scores['获客触达'], 81);
+  assert.equal(current.care.dim_scores['户型诊断'], undefined);
+});

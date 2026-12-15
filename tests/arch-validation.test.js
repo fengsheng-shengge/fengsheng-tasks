@@ -30,19 +30,29 @@ test('DOMAINS 含 TRANSACTION + DECOR', () => {
   assert(domainConfig.includes("DECOR:"), '缺 DECOR');
 });
 
-test('DECOR 7 硬技能维度', () => {
-  assert(domainConfig.includes("品牌获客"), '缺 品牌获客');
-  assert(domainConfig.includes("住户画像"), '缺 住户画像');
-  assert(domainConfig.includes("全案设计"), '缺 全案设计');
-  assert(domainConfig.includes("方案呈现"), '缺 方案呈现');
-  assert(domainConfig.includes("施工交底"), '缺 施工交底');
-  assert(domainConfig.includes("交付兑现"), '缺 交付兑现');
-  assert(domainConfig.includes("数字化工具"), '缺 数字化工具');
+test('DECOR 7 硬技能维度兼容权威名称与旧页面别名', () => {
+  const authority = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/v3/dimensions_multi.json'), 'utf8'));
+  const names = authority.domains.DECOR.positions[0].dimensions.map(d => d.dim_name);
+  names.forEach(name => assert(domainConfig.includes(name), `缺权威维度或别名：${name}`));
+  ['户型诊断', '透明报价', '合同解读', '施工管理', '验收标准'].forEach(name => {
+    assert(domainConfig.includes(name), `旧页面名称应继续兼容：${name}`);
+  });
 });
 
-test('DECOR 维度有 eth 素养映射 + weight 权重', () => {
-  assert(domainConfig.includes("eth:'profe'"), '缺 eth 映射');
-  assert(domainConfig.includes("weight:0.20"), '全案设计 weight 应为 0.20');
+test('DECOR 每个维度有 eth 素养映射和合法权重；岗位权重以权威 JSON 为准', () => {
+  const decorBlock = domainConfig.slice(domainConfig.indexOf('DECOR: ['), domainConfig.indexOf('SPECIAL: ['));
+  const dims = decorBlock.match(/\{ id:'DIM-\d'[\s\S]*?\},/g) || [];
+  assert.strictEqual(dims.length, 7);
+  dims.forEach((dim, i) => {
+    assert(dim.includes("eth:'"), `DIM-${i + 1} 缺 eth`);
+    const weight = Number((dim.match(/weight:([\d.]+)/) || [])[1]);
+    assert(weight > 0, `DIM-${i + 1} 缺 weight`);
+  });
+  const authority = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/v3/dimensions_multi.json'), 'utf8'));
+  authority.domains.DECOR.positions.forEach(position => {
+    const sum = position.dimensions.reduce((total, dim) => total + Number(dim.weight), 0);
+    assert(Math.abs(sum - 1) < 1e-9, `${position.position_id} 权重和应为 1`);
+  });
 });
 
 test('ETHICS 四素养', () => {
@@ -71,10 +81,12 @@ test('Person 类存在 + submitCareTest/submitExam/submitPractice', () => {
   assert(personJS.includes('getWeakDims'), '缺 getWeakDims');
 });
 
-test('加权聚合公式 baseline×0.3 + exam×0.4 + practice×0.3', () => {
-  assert(personJS.includes('baseline * 0.3'), 'baseline 权重不是 0.3');
-  assert(personJS.includes('exam * 0.4'), 'exam 权重不是 0.4');
-  assert(personJS.includes('practice * 0.3'), 'practice 权重不是 0.3');
+test('加权聚合沿用 0.3/0.4/0.3，并只对已测来源归一化', () => {
+  assert(personJS.includes('{ value: baseline, weight: 0.3 }'), 'baseline 权重不是 0.3');
+  assert(personJS.includes('{ value: exam, weight: 0.4 }'), 'exam 权重不是 0.4');
+  assert(personJS.includes('{ value: practice, weight: 0.3 }'), 'practice 权重不是 0.3');
+  assert(personJS.includes('sources.length'), '无实测来源时不得补 0');
+  assert(personJS.includes('weightSum'), '已测来源应按权重归一化');
 });
 
 test('LS_KEY = fs_person_v2 + V1 迁移逻辑', () => {
@@ -108,7 +120,10 @@ test('模拟 DECOR 域 care-test → exam → practice 后能力画像正确', (
   profile = p.getAbilityProfile();
   assert(profile.length === 7, `应为 7 个维度，实际 ${profile.length}`);
   dim3 = profile.find(d => d.dimId === 'DIM-3');
-  assert(dim3.dimName === '全案设计', `DIM-3 名称应为 全案设计，实际 ${dim3.dimName}`);
+  const decorDim = ctx.DOMAIN_CONFIG.getDimById('DIM-3', 'DECOR');
+  assert(['透明报价', '全案设计'].includes(dim3.dimName), `DIM-3 应保留家装语义，实际 ${dim3.dimName}`);
+  assert.strictEqual(decorDim.id, 'DIM-3');
+  assert(ctx.DOMAIN_CONFIG.resolveDimId('全案设计', 'DECOR') === 'DIM-3', '权威名称应能解析到 DIM-3');
   // 公式: 80*0.3 + 90*0.4 + 82*0.3 = 24 + 36 + 24.6 = 84.6 → Math.round = 85
   assert(Math.abs(dim3.score - 85) <= 1, `DIM-3 应为 ~85 分，实际 ${dim3.score}`);
 });
@@ -177,7 +192,7 @@ check('workspace/index.html', [
   { label: '无 0% 覆盖率', pattern: '链接覆盖率', neg: true },
   { label: '红线 innerHTML 修复', pattern: 'redEl.innerHTML' },
   { label: '展开更多 toggle', pattern: '展开更多' },
-  { label: '有全库 6,143 条', pattern: '6,143 条' },
+  { label: '知识词条数由真实数据接口更新，不依赖过期硬编码', pattern: 't.summary.entries_total' },
 ]);
 
 check('care-test/index.html', [

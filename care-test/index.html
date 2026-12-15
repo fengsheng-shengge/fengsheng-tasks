@@ -723,6 +723,7 @@ var POSITION_BY_DOMAIN = {};  // { TRANSACTION: [record...], DECOR: [...], SPECI
 
 function getDimCodeByName(dimName, fallbackIndex){
   var id = DIM_TO_ID && DIM_TO_ID[dimName];
+  if (!id && fallbackIndex == null) return null;
   return 'DIM-' + (id || fallbackIndex);
 }
 
@@ -1958,6 +1959,25 @@ function showCareTestDetail(idx) {
   box.innerHTML = html;
 }
 
+function buildNextStepLink(path, dim, extra) {
+  var url = new URL(path, location.href);
+  if (url.pathname.indexOf('/academy/') === 0 || url.pathname === '/care-test/') {
+    url.searchParams.set('domain', CURRENT_DOMAIN);
+    if (CURRENT_POSITION) url.searchParams.set('position', CURRENT_POSITION);
+    else url.searchParams.delete('position');
+    if (dim) {
+      var code = getDimCodeByName(dim);
+      if (code) url.searchParams.set('dim', code);
+    }
+    if (extra) Object.keys(extra).forEach(function(key) {
+      if (extra[key] == null) url.searchParams.delete(key);
+      else url.searchParams.set(key, extra[key]);
+    });
+    url.searchParams.delete('role');
+  }
+  return url.pathname + url.search + url.hash;
+}
+
 function renderNextSteps(avg, lowest, secondLowest){
   var grid = document.getElementById('next-step-grid');
   if(!grid) return;
@@ -1979,12 +1999,12 @@ function renderNextSteps(avg, lowest, secondLowest){
     var score = avg[dim];
     var color = score < 50 ? '#e74c3c' : (score < 70 ? '#f39c12' : '#2ecc71');
 
-    // 🎭 去练场景（DECOR → home-design/；TRANSACTION → academy/practice/）
+    // 🎭 统一进入学院场景练习，并保留领域、岗位与 DIM 上下文。
     cards.push({
       emoji: emoji + '🎭',
       title: dim + ' · 去练场景',
-      desc: CURRENT_DOMAIN === 'DECOR' ? '家装真实场景模拟：全案设计/报价/交底/验收' : '模拟真实客户对话，练这个维度的实战',
-      href: act.practice_href,
+      desc: CURRENT_DOMAIN === 'DECOR' ? '家装通用场景练习：设计沟通/报价/交底/验收' : '模拟真实客户对话，练这个维度的实战',
+      href: buildNextStepLink('/academy/practice/', dim),
       color: color
     });
 
@@ -1998,23 +2018,21 @@ function renderNextSteps(avg, lowest, secondLowest){
     });
   }
 
-  // 如果只有 2 个卡，补 📚 去学 + ✅ 去看画像
-  if(cards.length < 4){
-    cards.push({
-      emoji: '📚',
-      title: CURRENT_DOMAIN === 'DECOR' ? '看家装 SOP' : '去学核心课',
-      desc: dims[0] + ' · 系统补强',
-      href: act.courses_href,
-      color: '#1a3d24'
-    });
-    cards.push({
-      emoji: '📊',
-      title: '查看能力画像',
-      desc: '7 维雷达图 · 综合分 · 历史趋势',
-      href: act.profile_href,
-      color: '#c9a962'
-    });
-  }
+  // 每个弱项都给对应核心课与画像入口，不再只在只有两张卡时补通用链接。
+  cards.push({
+    emoji: '📚',
+    title: dims[0] + ' · 去学核心课',
+    desc: '按岗位权重优先学习；课程正文是否岗位专属以课程页说明为准',
+    href: buildNextStepLink('/academy/core-courses/', dims[0], { focus: CURRENT_POSITION ? '1' : null }),
+    color: '#1a3d24'
+  });
+  cards.push({
+    emoji: '📊',
+    title: '查看学习能力画像',
+    desc: '只统计同领域实测成绩 · 学习成长参考',
+    href: buildNextStepLink('/academy/profile/'),
+    color: '#c9a962'
+  });
 
   grid.innerHTML = cards.map(function(c){
     return '<a href="' + c.href + '" target="_blank" style="display:flex;gap:10px;padding:14px;background:#fafaf7;border:1px solid #e8e4da;border-radius:10px;text-decoration:none;transition:all 0.15s;" onmouseover="this.style.borderColor=\''+c.color+'\';this.style.background=\'#fff\'" onmouseout="this.style.borderColor=\'#e8e4da\';this.style.background=\'#fafaf7\'">' +

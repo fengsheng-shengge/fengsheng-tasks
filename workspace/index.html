@@ -1635,6 +1635,8 @@
 </style>
 <script src="/js/domain-config.js"></script>
 <script src="/js/person.js"></script>
+<script src="/academy/exam-results.js"></script>
+<script src="/academy/learning-records.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1890,8 +1892,8 @@
       </div>
     </div>
 
-    <!-- 🆕 v3.4：成长进度总览条（页面最顶部，用户第一眼看到） -->
-    <div class="growth-bar" id="growth-bar">
+    <!-- 学习成长进度：仅统计本机真实学习记录，不代表职业资格或机构定级 -->
+    <div class="growth-bar" id="growth-bar" title="学习成长参考，非职业资格或机构定级">
       <div class="gb-left">
         <div class="gb-user">
           <span class="gb-avatar">👤</span>
@@ -5156,6 +5158,10 @@
 
       var profile;
       try { profile = JSON.parse(raw); } catch(e) { return; }
+      var growthParams = new URLSearchParams(location.search);
+      var growthDomain = growthParams.get('domain') || localStorage.getItem('fs_workspace_domain') || 'TRANSACTION';
+      if (profile.domain && profile.domain !== growthDomain) return;
+      if (!profile.domain && growthDomain !== 'TRANSACTION') return;
       if(!profile.avg || !profile.weakest_dim) return;
 
       var daysAgo = 0;
@@ -5211,26 +5217,89 @@
   ];
   const LEVEL_ICON = { L1: '🥉', L2: '🥈', L3: '🥇', L4: '⭐', L5: '💎' };
 
+  function getWorkspaceGrowthContext() {
+    const params = new URLSearchParams(location.search);
+    const domainIds = ['TRANSACTION', 'ASSET', 'DECOR', 'AFTER', 'SPECIAL'];
+    const domain = domainIds.includes(params.get('domain'))
+      ? params.get('domain')
+      : (localStorage.getItem('fs_workspace_domain') || 'TRANSACTION');
+    const position = params.get('position') || params.get('role') ||
+      localStorage.getItem('fs_workspace_position') || '';
+    const query = new URLSearchParams({ domain: domain });
+    if (position) query.set('position', position);
+    return { domain: domain, position: position, query: query.toString() };
+  }
+
+  function getWorkspaceGrowthStats() {
+    const ctx = getWorkspaceGrowthContext();
+    const profile = JSON.parse(localStorage.getItem('fs_care_profile') || 'null');
+    const currentCare = window.ExamResultsStore
+      ? ExamResultsStore.careForDomain(profile, ctx.domain)
+      : profile;
+    const avgValues = currentCare && currentCare.avg
+      ? Object.values(currentCare.avg).filter((v) => v != null && isFinite(v))
+      : [];
+    const avgScore = avgValues.length
+      ? Math.round(avgValues.reduce((sum, v) => sum + Number(v), 0) / avgValues.length)
+      : null;
+
+    let academy;
+    if (window.LearningRecords) {
+      academy = LearningRecords.academySummary(
+        localStorage,
+        ctx.domain,
+        window.ExamResultsStore ? ExamResultsStore.selectForDomain : null
+      );
+    } else {
+      academy = { courses: { chaptersDone: 0, completedCount: 0 }, practice: { count: 0 }, examCount: 0 };
+    }
+    const legacyScenes = parseInt(localStorage.getItem('fs_scene_count') || '0', 10);
+    const knowledgeQuizCount = parseInt(localStorage.getItem('fs_exam_count') || '0', 10);
+    return {
+      domain: ctx.domain,
+      position: ctx.position,
+      avgScore: avgScore,
+      hasTest: avgScore != null,
+      chapterCount: academy.courses.chaptersDone,
+      totalChapters: academy.courses.totalChapters || 58,
+      completedCourseCount: academy.courses.completedCount,
+      // 旧 ai-advisor 场景没有领域字段，只作为通用练习次数；学院练习按领域精确统计。
+      sceneCount: academy.practice.count + (ctx.domain === 'TRANSACTION' && !academy.practice.count ? legacyScenes : 0),
+      academyExamCount: academy.examCount,
+      hardExamCount: academy.hardExamCount || 0,
+      knowledgeQuizCount: knowledgeQuizCount
+    };
+  }
+
+  function academyGrowthHref(path, dim) {
+    const ctx = getWorkspaceGrowthContext();
+    const url = new URL(path, location.href);
+    url.searchParams.set('domain', ctx.domain);
+    if (ctx.position) url.searchParams.set('position', ctx.position);
+    if (dim) url.searchParams.set('dim', dim);
+    return url.pathname + url.search;
+  }
+
   function initGrowthBar() {
     const bar = document.getElementById('growth-bar');
     if (!bar) return;
 
-    // 读 localStorage 数据
-    const profile = JSON.parse(localStorage.getItem('fs_care_profile') || 'null');
-    const sceneCount = parseInt(localStorage.getItem('fs_scene_count') || '0');
-    const courseCount = parseInt(localStorage.getItem('fs_learn_progress') || '0');
-    const examCount = parseInt(localStorage.getItem('fs_exam_count') || '0');
-    const domain = localStorage.getItem('fs_workspace_domain') || 'TRANSACTION';
+    const stats = getWorkspaceGrowthStats();
+    const sceneCount = stats.sceneCount;
+    // 等级门槛沿用“完成课程数”，章节学习量在进度与说明中单独展示。
+    const courseCount = stats.completedCourseCount;
+    const examCount = stats.academyExamCount;
+    const domain = stats.domain;
+    const pos = stats.position;
 
     // 读岗位
-    const pos = localStorage.getItem('fs_workspace_position') || 'BROKER';
     const domainNames = { TRANSACTION:'交易服务', ASSET:'资产运营', DECOR:'家装服务', AFTER:'后市场服务', SPECIAL:'特殊居住' };
-    const posNames = { BROKER:'买卖经纪人', NEW_HOME:'新房顾问', LEASE:'租赁管家', PM:'资管经理', DESIGNER:'设计师' };
-    document.getElementById('gb-domain-tag').textContent = (domainNames[domain] || domain) + ' · ' + (posNames[pos] || pos);
+    const posNames = { BROKER:'买卖经纪人', NEW_HOME:'新房顾问', LEASE:'租赁管家', PM:'资管经理', LANDLORD:'租赁管家', PM_DECOR:'家装项目经理', DESIGNER:'室内设计师', CRAFTSMAN:'安装师傅', REPAIR:'维修师傅', CLEANER:'家政保洁', ELDER:'适老顾问', TRAVEL:'旅居顾问', COMMERCIAL:'商业地产顾问' };
+    document.getElementById('gb-domain-tag').textContent = (domainNames[domain] || domain) + (pos ? ' · ' + (posNames[pos] || pos) : ' · 未选岗位');
 
-    // 计算当前等级
-    const hasTest = profile && profile.avg && Object.keys(profile.avg).length > 0;
-    const avgScore = hasTest ? Math.round(Object.values(profile.avg).reduce((s,v)=>s+v,0) / Object.values(profile.avg).length) : 0;
+    // 计算当前等级；没有实测均分时不按 0 分处理。
+    const hasTest = stats.hasTest;
+    const avgScore = stats.avgScore == null ? 0 : stats.avgScore;
 
     let currentLevelIdx = 0;
     for (let i = LEVELS.length - 1; i >= 0; i--) {
@@ -5245,7 +5314,8 @@
 
     // 渲染等级徽章
     const badge = document.getElementById('gb-level-badge');
-    badge.textContent = (LEVEL_ICON[currentLevel.id] || '🥉') + ' ' + currentLevel.name;
+    badge.textContent = (LEVEL_ICON[currentLevel.id] || '🥉') + ' ' + currentLevel.name + ' · 成长参考';
+    badge.title = '仅依据本机学习与实测记录，不代表职业资格或机构定级';
     badge.dataset.level = currentLevel.id;
 
     // 计算进度
@@ -5271,10 +5341,10 @@
     // 渲染路径（哪些步骤完成了）
     const pathEl = document.getElementById('gb-path');
     const steps = [
-      { done: hasTest,              label: '✅ 测评',           next: !hasTest,            link: '/care-test/', sub: '完成能力测评知道短板' },
-      { done: sceneCount > 0,       label: '🤖 练场景',         next: hasTest && sceneCount === 0, link: '/ai-advisor/', sub: '模拟客户练 SOP' },
-      { done: courseCount > 0,      label: '📖 学知识',         next: hasTest && sceneCount > 0 && courseCount === 0, link: '/knowledge/', sub: '按阶段补知识底座' },
-      { done: examCount > 0,        label: '🎯 过微测',         next: false,               link: '/knowledge/quiz/', sub: '每阶段 5 分钟小测' },
+      { done: hasTest,              label: '✅ 测评',           next: !hasTest,            link: academyGrowthHref('/care-test/'), sub: '完成同领域能力测评，未测维度不计 0' },
+      { done: sceneCount > 0,       label: '🎭 练场景',         next: hasTest && sceneCount === 0, link: academyGrowthHref('/academy/practice/'), sub: '完成学院场景练习并保存领域记录' },
+      { done: stats.chapterCount > 0, label: '📚 学课程 ' + stats.chapterCount + '/' + stats.totalChapters, next: hasTest && sceneCount > 0 && stats.chapterCount === 0, link: academyGrowthHref('/academy/core-courses/'), sub: '已学 ' + stats.chapterCount + '/' + stats.totalChapters + ' 章 · 完整学完 ' + courseCount + ' 门' },
+      { done: examCount > 0,        label: '🎯 学院考核 ' + examCount + ' 维', next: false, link: academyGrowthHref('/academy/exam/'), sub: '本域学院考试 ' + examCount + ' 个维度；知识刷题另计 ' + stats.knowledgeQuizCount + ' 次' },
     ];
     let pathHTML = '';
     steps.forEach((s, i) => {
@@ -5286,13 +5356,20 @@
     });
     pathEl.innerHTML = pathHTML;
 
-    // 下一步推荐（找到第一个没完成的）
-    const nextStep = steps.find(s => !s.done && (s.next || s.label.includes('测评'))) || steps[0];
+    // 下一步推荐：优先第一个未完成步骤；全部有记录时引导继续参加学院考核。
+    const nextStep = steps.find(s => !s.done) || steps[3];
     const itemEl = document.getElementById('gb-next-item');
     const subEl = document.getElementById('gb-next-sub');
     itemEl.textContent = nextStep.label.replace(/^[✅🎭📚🎯]\s*/, '') + ' →';
     itemEl.onclick = () => { if (nextStep.link && nextStep.link !== '#') window.location.href = nextStep.link; else alert(nextStep.sub); };
-    subEl.textContent = hasTest ? ('测评均分 ' + avgScore + ' · ' + nextStep.sub) : nextStep.sub;
+    var scorePrefix = hasTest ? ('测评均分 ' + avgScore + ' · ') : '暂无实测测评均分 · ';
+    if (steps.every(function(step) { return step.done; })) {
+      subEl.textContent = scorePrefix + '已学 ' + stats.chapterCount + '/' + stats.totalChapters +
+        ' 章 · 完整学完 ' + courseCount + ' 门 · 本域学院考试 ' + examCount +
+        ' 个维度 · 知识刷题 ' + stats.knowledgeQuizCount + ' 次；可继续补强弱项';
+    } else {
+      subEl.textContent = scorePrefix + nextStep.sub;
+    }
   }
   /* ===== 场景卡 toggle + 知识底座异步加载 ===== */
   const _loadedKbCards = new Set();
@@ -5566,7 +5643,10 @@
   setTimeout(function(){
     var hasAssessment = false;
     try {
-      for(var j=0; j<localStorage.length; j++){
+      var growthStats = getWorkspaceGrowthStats();
+      hasAssessment = growthStats.hasTest || growthStats.chapterCount > 0 ||
+        growthStats.sceneCount > 0 || growthStats.academyExamCount > 0;
+      for(var j=0; !hasAssessment && j<localStorage.length; j++){
         var k = localStorage.key(j) || '';
         if(k.indexOf('assessment') >= 0 || k.indexOf('care_test') >= 0 || k.indexOf('ability') >= 0 || k.indexOf('fs_dim_scores') >= 0){
           hasAssessment = true; break;
@@ -5586,7 +5666,7 @@
       var nextLabel = document.querySelector('.gb-next-label');
       if(nextLabel) { nextLabel.textContent = '🎯 第一步：'; nextLabel.style.color = 'var(--gold)'; }
       var nextItem = document.getElementById('gb-next-item');
-      if(nextItem) { nextItem.innerHTML = '<a href="/care-test/" style="color:var(--gold);text-decoration:none">做 5 分钟测评 · 找你的薄弱项</a>'; }
+      if(nextItem) { nextItem.innerHTML = '<a href="' + academyGrowthHref('/care-test/') + '" style="color:var(--gold);text-decoration:none">做能力测评 · 找你的薄弱项</a>'; }
       var nextSub = document.getElementById('gb-next-sub');
       if(nextSub) nextSub.textContent = '测完自动生成能力画像 → 切到对应阶段练';
     }

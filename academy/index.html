@@ -500,20 +500,35 @@ button,select{font:inherit}
 </div>
 
 <!-- ====== 学习记录栏（动态读取 localStorage） ====== -->
+<script src="/academy/exam-results.js"></script>
+<script src="/academy/learning-records.js"></script>
 <div id="my-record-bar" style="max-width:1136px;margin:20px auto 0;padding:14px 18px;background:#fff;border:1px solid #e8e4d9;border-radius:8px;display:none;align-items:center;gap:16px;flex-wrap:wrap;"></div>
 
 <script>
 (function(){
   try {
     var bar = document.getElementById('my-record-bar');
-    if (!bar) return;
-    var care = JSON.parse(localStorage.getItem('fs_care_profile') || 'null');
-    var examResults = JSON.parse(localStorage.getItem('fs_exam_results') || '{}');
-    var history = JSON.parse(localStorage.getItem('fs_care_history') || '[]');
-    if (!care && Object.keys(examResults).length === 0 && history.length === 0) return;
+    if (!bar || !window.LearningRecords) return;
+    var params = new URLSearchParams(location.search);
+    var requestedDomain = params.get('domain') || 'TRANSACTION';
+    var domain = ['TRANSACTION','DECOR','SPECIAL','ASSET','AFTER'].indexOf(requestedDomain) >= 0 ? requestedDomain : 'TRANSACTION';
+    var careRaw = JSON.parse(localStorage.getItem('fs_care_profile') || 'null');
+    var care = window.ExamResultsStore
+      ? ExamResultsStore.careForDomain(careRaw, domain)
+      : (careRaw && (!careRaw.domain || careRaw.domain === domain) ? careRaw : null);
+    var allHistory = JSON.parse(localStorage.getItem('fs_care_history') || '[]');
+    var history = Array.isArray(allHistory) ? allHistory.filter(function(h){
+      return h && (h.domain ? h.domain === domain : domain === 'TRANSACTION');
+    }) : [];
+    var summary = LearningRecords.academySummary(
+      localStorage,
+      domain,
+      window.ExamResultsStore ? ExamResultsStore.selectForDomain : null
+    );
+    if (!care && history.length === 0 && summary.courses.chaptersDone === 0 && summary.practice.count === 0 && summary.examDims.length === 0) return;
 
     var html = '';
-    if (care && care.total) {
+    if (care && care.total != null) {
       html += '<div style="font-size:13px;color:#666">上次测评 <b style="font-size:20px;color:#8a7040">' + care.total + '</b> 分';
       if (care.timestamp) {
         var d = new Date(care.timestamp);
@@ -526,9 +541,17 @@ button,select{font:inherit}
         (history.length >= 2 ? (history[history.length-1].total >= history[history.length-2].total ? '上升' : '下降') : '—') +
       '</div>';
     }
-    var examDims = Object.keys(examResults);
-    if (examDims.length > 0) {
-      html += '<div style="font-size:11px;color:#888">已考核 ' + examDims.length + '/7 维度</div>';
+    if (summary.courses.chaptersDone > 0) {
+      html += '<div style="font-size:11px;color:#888">课程章节 ' + summary.courses.chaptersDone + '/' + summary.courses.totalChapters + ' · 完整学完 ' + summary.courses.completedCount + ' 门</div>';
+    }
+    if (summary.practice.count > 0) {
+      html += '<div style="font-size:11px;color:#888">本域已练 ' + summary.practice.count + ' 个场景</div>';
+    }
+    if (summary.hardExamCount > 0) {
+      html += '<div style="font-size:11px;color:#888">专业考核 ' + summary.hardExamCount + '/7 维度</div>';
+    }
+    if (summary.examDims.length > summary.hardExamCount) {
+      html += '<div style="font-size:11px;color:#888">软技能考核 ' + (summary.examDims.length - summary.hardExamCount) + '/5 维</div>';
     }
     html += '<a href="/academy/profile/" style="margin-left:auto;padding:6px 14px;background:#3d5a3e;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600">查看完整画像 →</a>';
     bar.style.display = 'flex';
@@ -541,16 +564,24 @@ button,select{font:inherit}
 <script>
 (function(){
   try {
+    var params = new URLSearchParams(location.search);
+    var domain = params.get('domain') || 'TRANSACTION';
     var care = JSON.parse(localStorage.getItem('fs_care_profile') || 'null');
-    var examResults = JSON.parse(localStorage.getItem('fs_exam_results') || '{}');
+    if (window.ExamResultsStore) care = ExamResultsStore.careForDomain(care, domain);
+    else if (care && care.domain && care.domain !== domain) care = null;
     var history = JSON.parse(localStorage.getItem('fs_care_history') || '[]');
+    var summary = window.LearningRecords ? LearningRecords.academySummary(
+      localStorage,
+      domain,
+      window.ExamResultsStore ? ExamResultsStore.selectForDomain : null
+    ) : { hardExamCount: 0 };
 
     // 没做过测评 → Step 1 高亮
     // 做过测评没考核 → Step 2-3 高亮
     // 考过了 → Step 4-5 高亮
     var stepIndex = 0; // 默认 Step 1 高亮
     if (care || history.length > 0) stepIndex = 3; // 测评过了，高亮 Step 4
-    if (Object.keys(examResults).length >= 3) stepIndex = 5; // 考过了，高亮 Step 6
+    if (summary.hardExamCount >= 3) stepIndex = 5; // 至少 3 个本域专业维度有成绩
 
     var steps = document.querySelectorAll('.tc-step');
     steps.forEach(function(s, i){
@@ -565,19 +596,28 @@ button,select{font:inherit}
 // loop-strip 动态渲染：根据 localStorage 完成状态加 ✓ 标记
 (function(){
   try {
+    var params = new URLSearchParams(location.search);
+    var domain = params.get('domain') || 'TRANSACTION';
     var care = JSON.parse(localStorage.getItem('fs_care_profile') || 'null');
+    if (window.ExamResultsStore) care = ExamResultsStore.careForDomain(care, domain);
+    else if (care && care.domain && care.domain !== domain) care = null;
     var careHist = JSON.parse(localStorage.getItem('fs_care_history') || '[]');
-    var exam = JSON.parse(localStorage.getItem('fs_exam_results') || '{}');
-    var practice = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-    var courses = JSON.parse(localStorage.getItem('fs_course_progress') || '{}');
+    var domainHistory = careHist.filter(function(h){
+      return h && (h.domain ? h.domain === domain : domain === 'TRANSACTION');
+    });
+    var summary = window.LearningRecords ? LearningRecords.academySummary(
+      localStorage,
+      domain,
+      window.ExamResultsStore ? ExamResultsStore.selectForDomain : null
+    ) : { courses: { completedCount: 0 }, practice: { count: 0 }, examined: false, examDims: [] };
 
     var isDone = {
-      test: !!(care || careHist.length > 0),
-      learn: Object.keys(courses).length > 0,
-      practice: Object.keys(practice).length > 0,
-      exam: Object.keys(exam).length > 0,
-      profile: !!(care || Object.keys(exam).length > 0),
-      match: !!(care || Object.keys(exam).length > 0),
+      test: !!(care || domainHistory.length > 0),
+      learn: summary.courses.completedCount > 0,
+      practice: summary.practice.count > 0,
+      exam: summary.examined,
+      profile: !!(care || summary.examDims.length > 0),
+      match: !!(care || summary.examDims.length > 0),
     };
 
     document.querySelectorAll('.loop-step').forEach(function(step){
