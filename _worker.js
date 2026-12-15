@@ -5383,16 +5383,27 @@ export default {
       '/dashboard', '/dashboard/',
       '/agent-assessment', '/agent-assessment/',
       '/management', '/management/',
-      '/okr', '/okr/',
+      // 2026-12-15 T05：演示态内部页纳入门禁（管理者看板 / 设计原型，含子页）
+      '/dashboard-manager',
+      '/design-prototype',
+      '/design-prototype-v2.1',
       // 2026-11-25 移除 standard 的门禁：它是面向公众的产品页（能力标准对外公开）
       // '/standard', '/standard/',
       // 2026-11-24 移除 quality-test/survey 的门禁：它们是面向公众的产品页（canonical+og 完整），
       // reply/skills 等公共页面都引用了 survey，用户点进去会被 gate 墙挡住 → "进不去"
       // '/quality-test', '/quality-test/',
-      '/s1-report', '/s1-report/',
+      // 2026-12-15 T04 移除 s1-report 的门禁：对外体验版页面（只保留体验额度，不出现价格）
+      // '/s1-report', '/s1-report/',
+      // 2026-12-15 T05 移除 /okr：该页已下线（死路径），不再登记门禁
       // '/survey', '/survey/',
     ]);
-    if (PROTECTED_PAGES.has(decodedPath)) {
+    // 目录前缀门禁：子页（如 /design-prototype/ai-advisor.html）同样需要口令
+    // v2.1 目录含「.」，不会被 SPA 兜底 404 拦住，必须显式列前缀，否则可绕过门禁
+    const PROTECTED_PREFIXES = ['/dashboard-manager/', '/design-prototype/', '/design-prototype-v2.1/'];
+    const isProtectedPath = PROTECTED_PAGES.has(decodedPath)
+      || PROTECTED_PAGES.has(decodedPath.endsWith('/') ? decodedPath : `${decodedPath}/`)
+      || PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));
+    if (isProtectedPath) {
       const cookieHeader = request.headers.get('Cookie') || '';
       const gm = cookieHeader.match(/(?:^|;\s*)fs_internal=([^;]+)/);
       let gateOk = false;
@@ -5460,7 +5471,7 @@ export default {
         '/mentor', '/partner', '/privacy', '/purchase', '/quality-test', '/reply',
         '/s1-report', '/scene', '/search', '/shuowenjiedao', '/skills', '/standard', '/survey',
         '/terms', '/showing-report', '/dict', '/decode', '/workspace/',
-        '/agreement', '/okr', '/docs', '/toolkit', '/knowledge/quiz',
+        '/agreement', '/docs', '/toolkit', '/knowledge/quiz',
         '/knowledge/quiz/', '/toolkit/methodology', '/toolkit/methodology/',
         '/gate', '/gate/',
         '/breeder/', '/care-test/', '/about/', '/agent-academy/', '/curation/', '/dashboard-manager/', '/purchase/', '/toolkit/',
@@ -5500,7 +5511,12 @@ export default {
     const viResp = isHtml && !path.startsWith('/fs-mini-program/')
       ? await applyFsVi(assetResp, path)
       : assetResp;
-    return applySecurityHeaders(viResp, isHtml);
+    const finalResp = applySecurityHeaders(viResp, isHtml);
+    // 演示态/内部页：即使通过口令也禁止被搜索引擎收录
+    if (isProtectedPath) {
+      finalResp.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+    }
+    return finalResp;
 
     // ===== CRASH SHIELD: Catch unhandled errors =====
     } catch (err) {
