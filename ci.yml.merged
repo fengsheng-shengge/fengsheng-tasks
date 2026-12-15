@@ -1,0 +1,264 @@
+name: CI - 代码质量检查
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  lint:
+    name: HTML & JS Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check HTML files for common issues
+        run: |
+          echo "=== 检查 1: 所有 HTML 文件存在 ==="
+          for page in index breeder care-test quality-test assessment knowledge reply shuowenjiedao privacy about dashboard; do
+            if [ -f "$page.html" ]; then
+              echo "  ✓ $page.html 存在"
+            elif [ -f "$page/index.html" ]; then
+              echo "  ✓ $page/index.html 存在"
+            else
+              echo "  ✗ $page.html / $page/index.html 缺失！"
+              exit 1
+            fi
+          done
+
+      - name: Check critical security headers in _headers
+        run: |
+          echo "=== 检查 2: _headers 安全头 ==="
+          if grep -q "Content-Security-Policy" ./_headers; then
+            echo "  ✓ Content-Security-Policy (CSP) 存在"
+          else
+            echo "  ✗ Content-Security-Policy (CSP) 缺失！"
+            exit 1
+          fi
+          if grep -q "Strict-Transport-Security" ./_headers; then
+            echo "  ✓ Strict-Transport-Security (HSTS) 存在"
+          else
+            echo "  ✗ Strict-Transport-Security (HSTS) 缺失！"
+            exit 1
+          fi
+          if grep -q "X-Content-Type-Options" ./_headers; then
+            echo "  ✓ X-Content-Type-Options (nosniff) 存在"
+          else
+            echo "  ✗ X-Content-Type-Options (nosniff) 缺失！"
+            exit 1
+          fi
+          if grep -q "X-Frame-Options" ./_headers; then
+            echo "  ✓ X-Frame-Options (DENY) 存在"
+          else
+            echo "  ✗ X-Frame-Options (DENY) 缺失！"
+            exit 1
+          fi
+          if grep -q "Referrer-Policy" ./_headers; then
+            echo "  ✓ Referrer-Policy 存在"
+          else
+            echo "  ✗ Referrer-Policy 缺失！"
+            exit 1
+          fi
+
+      - name: Check sitemap.xml completeness
+        run: |
+          echo "=== 检查 5: sitemap.xml 完整性 ==="
+          COUNT=$(grep -c '<loc>' sitemap.xml)
+          if [ "$COUNT" -ge 10 ]; then
+            echo "  ✓ sitemap 含 $COUNT 个 URL"
+          else
+            echo "  ✗ sitemap 仅含 $COUNT 个 URL，期望 >= 10"
+            exit 1
+          fi
+
+      - name: Check _redirects file exists
+        run: |
+          echo "=== 检查 6: _redirects 路由配置 ==="
+          if [ -f "_redirects" ]; then
+            echo "  ✓ _redirects 存在"
+            echo "  包含 $(wc -l < _redirects) 条路由规则"
+          else
+            echo "  ✗ _redirects 缺失！"
+            exit 1
+          fi
+
+      - name: Check robots.txt blocks AI crawlers
+        run: |
+          echo "=== 检查 7: robots.txt AI 爬虫禁止 ==="
+          for bot in GPTBot ClaudeBot; do
+            if grep -q "User-agent: $bot" robots.txt && grep -A1 "User-agent: $bot" robots.txt | grep -q "Disallow: /"; then
+              echo "  ✓ $bot 已禁止"
+            else
+              echo "  ✗ $bot 未正确配置"
+              exit 1
+            fi
+          done
+
+      - name: Check tracker.js has fs_uid
+        run: |
+          echo "=== 检查 8: tracker.js 匿名 UID ==="
+          if grep -q 'fs_uid' tracker.js; then
+            echo "  ✓ fs_uid 匿名标识存在"
+          else
+            echo "  ✗ tracker.js 缺少 fs_uid"
+            exit 1
+          fi
+
+      - name: Check all workflow YAML files are valid
+        run: |
+          echo "=== 检查 11: 全部 Actions workflow YAML 合法性 ==="
+          # 背景：2026-11-05 发现 memory-solidify.yml / daily-health-check.yml
+          # 的块标量里有写在第 0 列的内容（heredoc 正文 / 多行字符串），
+          # 会提前结束 YAML 块标量 → 整个文件非法 →
+          # GitHub 建一个 0 job 的失败 run 并把名字登记成文件路径，
+          # 表现为「每次 push 必红」。这里加一道闸门防复发。
+          BAD=$(python3 - <<'PY'
+          import glob, sys, yaml
+          bad = []
+          for f in sorted(glob.glob('.github/workflows/*.yml') + glob.glob('.github/workflows/*.yaml')):
+              try:
+                  yaml.safe_load(open(f, encoding='utf-8'))
+              except Exception as e:
+                  bad.append('%s → %s' % (f, str(e).split('\n')[0]))
+          for b in bad:
+              print(b)
+          sys.exit(1 if bad else 0)
+          PY
+          )
+          if [ -n "$BAD" ]; then
+            echo "  ✗ 存在非法 YAML 的 workflow："
+            echo "$BAD"
+            exit 1
+          fi
+          echo "  ✓ 全部 workflow YAML 合法"
+
+      - name: Check no hardcoded secrets
+        run: |
+          echo "=== 检查 10: 无硬编码密钥（高置信度规则）==="
+          # 旧规则把含 token 的 CSS class / 中文文案 / 压缩 bundle 都误判为密钥，
+          # 已改为 scripts/check_hardcoded_secrets.js：
+          #   - 已知密钥前缀（ghp_/sk-/AKIA/AIza 等）
+          #   - 敏感变量名 + 高随机度字符串
+          # 先跑内置正反样本，防止规则本身失效（漏报/误报）。
+          node scripts/check_hardcoded_secrets.js --self-test
+          node scripts/check_hardcoded_secrets.js
+
+  html-valid:
+    name: HTML Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install htmlhint
+        run: npm install -g htmlhint 2>/dev/null || pip install htmlhint 2>/dev/null || true
+      - name: Run HTMLHint
+        run: |
+          if command -v htmlhint &>/dev/null; then
+            htmlhint "*.html" || true
+          else
+            echo "跳过：htmlhint 未安装"
+          fi
+
+  js-lint:
+    name: JS Syntax Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check JS syntax with Node
+        run: |
+          if [ -f tracker.js ]; then
+            node --check tracker.js && echo "  ✓ tracker.js 语法正确" || echo "  ✗ tracker.js 有语法错误"
+          fi
+
+  data-contract:
+    name: 数据契约（主库 vs 域分片）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          # 反例测试里要回放 a5451a8 的真实漂移，需要完整历史
+          fetch-depth: 0
+
+      - name: 数据契约校验
+        run: python3 scripts/check_data_contract.py
+
+      - name: 漂移反例自测（有漂移必失败 / 干净必通过）
+        run: python3 scripts/test_data_contract_drift.py
+
+  data-rebuild:
+    name: 四链重建幂等回归
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: 重建不得吞分片独有数据（标签/manifest 元数据/换行）+ 二次重建零 diff
+        run: python3 scripts/test_rebuild_all_idempotent.py
+
+  mp-failover:
+    name: 小程序后端地址 failover 单测
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run failover unit test
+        run: |
+          echo "=== 检查 11: 小程序后端地址 failover ==="
+          node fs-mini-program/tests/failover.test.mjs
+
+  claims-audit:
+    name: 对外宣称合规（claim-whitelist）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 宣称合规校验
+        run: |
+          echo "=== 检查 12: 对外宣称白名单（data/claim-whitelist.json） ==="
+          node --check scripts/check-claims.mjs
+          node scripts/check-claims.mjs --self-test
+          node scripts/check-claims.mjs
+
+  ci-result:
+    name: CI Summary
+    needs: [lint, html-valid, js-lint, data-contract, data-rebuild, mp-failover, claims-audit]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: CI Result
+        env:
+          # 把各 job 的真实结论带进汇总步骤，任一非 success 即让汇总失败
+          R_LINT: ${{ needs.lint.result }}
+          R_HTML_VALID: ${{ needs['html-valid'].result }}
+          R_JS_LINT: ${{ needs['js-lint'].result }}
+          R_DATA_CONTRACT: ${{ needs['data-contract'].result }}
+          R_DATA_REBUILD: ${{ needs['data-rebuild'].result }}
+          R_MP_FAILOVER: ${{ needs['mp-failover'].result }}
+          R_CLAIMS_AUDIT: ${{ needs['claims-audit'].result }}
+        run: |
+          echo "=== 汇总各检查项结论 ==="
+          failed=""
+          for pair in \
+            "lint:$R_LINT" \
+            "html-valid:$R_HTML_VALID" \
+            "js-lint:$R_JS_LINT" \
+            "data-contract:$R_DATA_CONTRACT" \
+            "data-rebuild:$R_DATA_REBUILD" \
+            "mp-failover:$R_MP_FAILOVER" \
+            "claims-audit:$R_CLAIMS_AUDIT"; do
+            name="${pair%%:*}"
+            result="${pair#*:}"
+            case "$result" in
+              success) echo "  ✅ $name: $result" ;;
+              skipped) echo "  ⏭️ $name: $result（按规则跳过，不计失败）" ;;
+              *) echo "  ❌ $name: $result"; failed="$failed $name" ;;
+            esac
+          done
+          if [ -n "$failed" ]; then
+            echo ""
+            echo "❌ CI 未通过，失败项：$failed"
+            exit 1
+          fi
+          echo ""
+          echo "## ✅ CI 检查完成"
+          echo "所有检查项均通过，代码已就绪可部署。"
