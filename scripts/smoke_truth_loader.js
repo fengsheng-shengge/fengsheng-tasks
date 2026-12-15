@@ -14,6 +14,16 @@ const loaderPath = path.join(BASE, 'assets', 'truth-loader.js');
 const truth = JSON.parse(fs.readFileSync(truthPath, 'utf-8'));
 const loaderCode = fs.readFileSync(loaderPath, 'utf-8');
 
+// 期望值一律从 truth.json 现读，避免把数字写死在断言里（truth 会持续刷新）
+const fmtInt = n => Number(n).toLocaleString('en-US');
+const EXPECT = {
+  entries:    fmtInt(truth.summary.entries_total),
+  quizTotal:  fmtInt(truth.summary.quiz_total_questions),
+  domains:    fmtInt(truth.summary.domains_count),
+  // 无 domain 参数时 academyQuizCount 映射 summary.exam_transaction_max_questions（见 truth-loader LEGACY_MAP）
+  academyQuiz: fmtInt(truth.summary.exam_transaction_max_questions),
+};
+
 console.log('================================================');
 console.log('🚀 truth-loader 运行时烟雾测试（真实 jsdom + HTTP mock）');
 console.log('================================================');
@@ -124,25 +134,26 @@ server.listen(PORT, '127.0.0.1', async () => {
     const kbLabel = doc.getElementById('kbEntryCountLabel');
     const badge = doc.querySelector('[data-truth-badge]');
 
-    console.log(`  data-truth summary.entries_total     → "${entryAfter.textContent}"  (期望 6,368)`);
-    console.log(`  data-truth summary.quiz_total        → "${quizAfter.textContent}"  (期望 40,491)`);
-    console.log(`  data-truth summary.domains_count     → "${domAfter.textContent}"  (期望 37)`);
-    console.log(`  legacy dictStatNum                   → "${dictStat.textContent}"  (期望 6,368)`);
-    console.log(`  legacy quizStatNum                   → "${quizStat.textContent}"  (期望 40,491)`);
-    console.log(`  legacy academyQuizCount              → "${academy.textContent}"  (期望 40,491)`);
-    console.log(`  legacy dictDomainStatNum             → "${domStat.textContent}"  (期望 37)`);
-    console.log(`  legacy kbEntryCountLabel             → "${kbLabel.textContent}"  (期望 6,368)`);
+    console.log(`  data-truth summary.entries_total     → "${entryAfter.textContent}"  (期望 ${EXPECT.entries})`);
+    console.log(`  data-truth summary.quiz_total        → "${quizAfter.textContent}"  (期望 ${EXPECT.quizTotal})`);
+    console.log(`  data-truth summary.domains_count     → "${domAfter.textContent}"  (期望 ${EXPECT.domains})`);
+    console.log(`  legacy dictStatNum                   → "${dictStat.textContent}"  (期望 ${EXPECT.entries})`);
+    console.log(`  legacy quizStatNum                   → "${quizStat.textContent}"  (期望 ${EXPECT.quizTotal})`);
+    console.log(`  legacy academyQuizCount              → "${academy.textContent}"  (期望 ${EXPECT.academyQuiz})`);
+    console.log(`  legacy dictDomainStatNum             → "${domStat.textContent}"  (期望 ${EXPECT.domains})`);
+    console.log(`  legacy kbEntryCountLabel             → "${kbLabel.textContent}"  (期望 ${EXPECT.entries})`);
     console.log(`  data-truth-badge                     → "${badge.innerHTML}"`);
 
     // 断言
     const checks = [
-      ['entries_total 千分位', entryAfter.textContent.trim() === '6,368'],
-      ['quiz_total 千分位',    quizAfter.textContent.trim() === '40,491'],
-      ['domains_count 原样',   domAfter.textContent.trim() === '37'],
-      ['legacy dictStatNum',   dictStat.textContent.trim() === '6,368'],
-      ['legacy quizStatNum',   quizStat.textContent.trim() === '40,491'],
-      ['legacy academy',       academy.textContent.trim() === '40,491'],
-      ['legacy domStatNum',    domStat.textContent.trim() === '37'],
+      ['entries_total 千分位', entryAfter.textContent.trim() === EXPECT.entries],
+      ['quiz_total 千分位',    quizAfter.textContent.trim() === EXPECT.quizTotal],
+      ['domains_count 原样',   domAfter.textContent.trim() === EXPECT.domains],
+      ['legacy dictStatNum',   dictStat.textContent.trim() === EXPECT.entries],
+      ['legacy quizStatNum',   quizStat.textContent.trim() === EXPECT.quizTotal],
+      ['legacy academy',       academy.textContent.trim() === EXPECT.academyQuiz],
+      ['legacy domStatNum',    domStat.textContent.trim() === EXPECT.domains],
+      ['legacy kbEntryCountLabel', kbLabel.textContent.trim() === EXPECT.entries],
       ['freshness badge 日期', badge.innerHTML.includes(truth.meta.generated_at)],
     ];
 

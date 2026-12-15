@@ -4,10 +4,15 @@
  */
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const assert = require('assert');
 
 const ROOT = path.resolve(__dirname, '..');
 let PASSED = 0, FAILED = 0;
+
+// 数字口径一律从 truth.json 现读，不写死（truth 会随数据生产持续刷新）
+const truth = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'truth.json'), 'utf8'));
+const fmtInt = n => Number(n).toLocaleString('en-US');
 
 function test(name, fn) {
   try {
@@ -25,24 +30,42 @@ function test(name, fn) {
 console.log('\n========== Layer 1: domain-config.js ==========');
 const domainConfig = fs.readFileSync(path.join(ROOT,'js/domain-config.js'),'utf8');
 
+// 在隔离沙箱里真跑一遍 domain-config.js，断言直接读它导出的实际配置对象（不再比对写死的维度名/权重）
+const cfgSandbox = { location: { search: '' }, URLSearchParams, console };
+vm.createContext(cfgSandbox);
+vm.runInContext(domainConfig, cfgSandbox, { filename: 'js/domain-config.js' });
+const DC = cfgSandbox.DOMAIN_CONFIG;
+
 test('DOMAINS 含 TRANSACTION + DECOR', () => {
-  assert(domainConfig.includes("TRANSACTION:"), '缺 TRANSACTION');
-  assert(domainConfig.includes("DECOR:"), '缺 DECOR');
+  assert(DC.DOMAINS.TRANSACTION, '缺 TRANSACTION 域');
+  assert(DC.DOMAINS.DECOR, '缺 DECOR 域');
 });
 
 test('DECOR 7 硬技能维度', () => {
-  assert(domainConfig.includes("品牌获客"), '缺 品牌获客');
-  assert(domainConfig.includes("住户画像"), '缺 住户画像');
-  assert(domainConfig.includes("全案设计"), '缺 全案设计');
-  assert(domainConfig.includes("方案呈现"), '缺 方案呈现');
-  assert(domainConfig.includes("施工交底"), '缺 施工交底');
-  assert(domainConfig.includes("交付兑现"), '缺 交付兑现');
-  assert(domainConfig.includes("数字化工具"), '缺 数字化工具');
+  const dims = DC.DIMENSIONS.DECOR;
+  assert(Array.isArray(dims), '缺 DIMENSIONS.DECOR');
+  assert(dims.length === 7, `DECOR 应为 7 个硬技能维度，实际 ${dims.length}`);
+  const ids = dims.map(d => d.id);
+  assert(new Set(ids).size === 7, `维度 id 有重复: ${ids.join(',')}`);
+  dims.forEach((d, i) => {
+    assert(d.id === `DIM-${i + 1}`, `维度 id 顺序错位: 第 ${i + 1} 个是 ${d.id}`);
+    assert(d.name && d.name.trim(), `${d.id} 缺维度名`);
+    assert(Array.isArray(d.aliases) && d.aliases.length > 0, `${d.id} 缺 aliases 别名`);
+  });
+  const names = dims.map(d => d.name);
+  assert(new Set(names).size === names.length, `维度名重复: ${names.join(',')}`);
 });
 
 test('DECOR 维度有 eth 素养映射 + weight 权重', () => {
-  assert(domainConfig.includes("eth:'profe'"), '缺 eth 映射');
-  assert(domainConfig.includes("weight:0.20"), '全案设计 weight 应为 0.20');
+  const ethIds = DC.ETHICS.map(e => e.id);
+  const dims = DC.DIMENSIONS.DECOR;
+  let weightSum = 0;
+  dims.forEach(d => {
+    assert(ethIds.includes(d.eth), `${d.name} 的 eth='${d.eth}' 不在 ETHICS 素养里`);
+    assert(typeof d.weight === 'number' && d.weight > 0, `${d.name} weight 非法: ${d.weight}`);
+    weightSum += d.weight;
+  });
+  assert(Math.abs(weightSum - 1) < 1e-9, `DECOR 七维权重合计应为 1，实际 ${weightSum}`);
 });
 
 test('ETHICS 四素养', () => {
@@ -108,7 +131,9 @@ test('模拟 DECOR 域 care-test → exam → practice 后能力画像正确', (
   profile = p.getAbilityProfile();
   assert(profile.length === 7, `应为 7 个维度，实际 ${profile.length}`);
   dim3 = profile.find(d => d.dimId === 'DIM-3');
-  assert(dim3.dimName === '全案设计', `DIM-3 名称应为 全案设计，实际 ${dim3.dimName}`);
+  // 维度名以 domain-config.js 配置为准（DECOR 语义已更新为家装真实场景）
+  const dim3Name = DC.DIMENSIONS.DECOR.find(d => d.id === 'DIM-3').name;
+  assert(dim3.dimName === dim3Name, `DIM-3 名称应为 ${dim3Name}，实际 ${dim3.dimName}`);
   // 公式: 80*0.3 + 90*0.4 + 82*0.3 = 24 + 36 + 24.6 = 84.6 → Math.round = 85
   assert(Math.abs(dim3.score - 85) <= 1, `DIM-3 应为 ~85 分，实际 ${dim3.score}`);
 });
@@ -177,8 +202,23 @@ check('workspace/index.html', [
   { label: '无 0% 覆盖率', pattern: '链接覆盖率', neg: true },
   { label: '红线 innerHTML 修复', pattern: 'redEl.innerHTML' },
   { label: '展开更多 toggle', pattern: '展开更多' },
-  { label: '有全库 6,143 条', pattern: '6,143 条' },
 ]);
+
+// 全库词条数口径以 truth.json 为准：静态值仅作 fallback，但必须已接入 truth-loader 由接口校正
+test('workspace/index.html: 全库词条数与 truth.json 对齐', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'workspace/index.html'), 'utf8');
+  const loaderJS = fs.readFileSync(path.join(ROOT, 'assets/truth-loader.js'), 'utf8');
+  const expected = fmtInt(truth.summary.entries_total);
+  const m = html.match(/id="kbEntryCountLabel"[^>]*>\s*([\d,]+)\s*条/);
+  assert(m, '未找到 kbEntryCountLabel 全库词条标签');
+  const shown = m[1];
+  const wired = html.includes('data-truth-loader-inline') && loaderJS.includes("'kbEntryCountLabel'");
+  assert(shown === expected || wired,
+    `静态值 ${shown} 与 truth.json 的 ${expected} 不一致，且页面未接入 truth-loader 校正`);
+  if (shown !== expected) {
+    console.log(`     ↪ 静态 fallback ${shown} ≠ truth ${expected}，运行时由 truth-loader 校正`);
+  }
+});
 
 check('care-test/index.html', [
   { label: '引入 domain-config.js', pattern: '/js/domain-config.js' },
