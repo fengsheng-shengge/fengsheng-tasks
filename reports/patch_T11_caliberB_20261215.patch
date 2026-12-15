@@ -1,0 +1,717 @@
+diff --git a/about/index.html b/about/index.html
+index 5328b4f..8c9342e 100644
+--- a/about/index.html
++++ b/about/index.html
+@@ -190,7 +190,7 @@ li { font-size: 15px; color: #555; margin-bottom: 6px; }
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/academy/exam/index.html b/academy/exam/index.html
+index 1fd36bb..49c2d54 100644
+--- a/academy/exam/index.html
++++ b/academy/exam/index.html
+@@ -1914,7 +1914,7 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/academy/index.html b/academy/index.html
+index 2aab55c..a0c0b29 100644
+--- a/academy/index.html
++++ b/academy/index.html
+@@ -927,7 +927,7 @@ button,select{font:inherit}
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/agent-academy/index.html b/agent-academy/index.html
+index 1c8c799..706c09d 100644
+--- a/agent-academy/index.html
++++ b/agent-academy/index.html
+@@ -497,7 +497,7 @@ a{color:var(--p);text-decoration:none}
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/assets/truth-loader.js b/assets/truth-loader.js
+index 90eb1fc..e7079fc 100644
+--- a/assets/truth-loader.js
++++ b/assets/truth-loader.js
+@@ -8,7 +8,7 @@
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/care-test/index.html b/care-test/index.html
+index 3b8ef23..ab85cc5 100644
+--- a/care-test/index.html
++++ b/care-test/index.html
+@@ -272,7 +272,7 @@
+   <div class="intro-header">
+     <h1 id="intro-title">服务者能力<br>画像测评</h1>
+     <div id="unsupported-domain-notice" role="alert" style="display:none;max-width:680px;margin:16px auto 0;padding:14px 18px;border:1px solid #e0d3b3;border-radius:10px;background:#fffbf3;color:#6b5a34;font-size:13px;line-height:1.7;text-align:left"></div>
+-    <p style="opacity:.9">7 个维度 · <span id="intro-question-count">题库加载中</span> · <span id="intro-time-count">按题量估算</span><br>按 domain 切换题库 · 完全免费</p>
++    <p style="opacity:.9">7 个维度 · care-test 自测可练 <span id="intro-question-count" data-truth="summary.self_test_total" data-format="int">215</span> 题 · <span id="intro-time-count">按题量估算</span><br>按 domain 切换题库 · 完全免费</p>
+     <!-- ★ Issue 1 修复：首屏快速开始按钮 -->
+     <div style="text-align:center;margin:20px 0 6px;">
+       <button id="start-test-top" onclick="scrollToTest()" style="background:#1a3d24;color:#fff;border:none;padding:14px 42px;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 4px 15px rgba(26,61,36,0.35);transition:all .2s;">开始测评 →</button>
+@@ -1237,7 +1237,12 @@ function updateIntroStats() {
+   } catch (e) {}
+   if (!effectiveQ) effectiveQ = totalQ;
+   var minutes = effectiveQ ? Math.max(3, Math.round(effectiveQ * 20 / 60)) : 0;
+-  var qText = effectiveQ ? (effectiveQ + ' 题') : '题库加载中';
++  // B 口径：care-test 只显示「care-test 自测可练 215 题」，不展示按 domain 的裸题量。
++  var selfTestEl = document.getElementById('intro-question-count');
++  var selfTestNum = (selfTestEl && /\d/.test(selfTestEl.textContent))
++    ? selfTestEl.textContent.replace(/[^\d,]/g, '')
++    : '215';
++  var qText = 'care-test 自测可练 ' + selfTestNum + ' 题';
+   var tText = minutes ? ('约 ' + minutes + ' 分钟') : '按题量估算';
+   var domainNote = CURRENT_DOMAIN === 'DECOR'
+     ? '家装 7 维硬技能 · 当前无软技能题'
+@@ -1251,7 +1256,7 @@ function updateIntroStats() {
+   // hero 顶部（Issue 1 里已加 id）
+   var qEl = document.getElementById('intro-question-count');
+   var tEl = document.getElementById('intro-time-count');
+-  if (qEl) qEl.textContent = stats.qCount;
++  if (qEl) qEl.textContent = selfTestNum;
+   if (tEl) tEl.textContent = stats.time;
+   // 底部"测评说明"footer 静态文案（原 intro-body 底部）
+   var footers = document.querySelectorAll('[data-intro-footer-time]');
+@@ -2245,7 +2250,7 @@ window.addEventListener('beforeunload', function() {
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/data/truth.json b/data/truth.json
+index 67189ee..d81b363 100644
+--- a/data/truth.json
++++ b/data/truth.json
+@@ -416,6 +416,24 @@
+       "风险识别": 6,
+       "场景剧本": 6
+     },
++    "knowledge_quiz_total": 40491,
++    "knowledge_quiz_unique": 15176,
++    "top_roles": [
++      {
++        "role": "buyer",
++        "questions": 29171
++      },
++      {
++        "role": "seller",
++        "questions": 25513
++      }
++    ],
++    "top_domains": [
++      {
++        "domain": "资产持有与运营",
++        "questions": 5710
++      }
++    ],
+     "caliber": {
+       "quiz_files_total": 40491,
+       "quiz_unique_total": 15176,
+@@ -678,6 +696,24 @@
+     "quiz_unique_total": 15176,
+     "self_test_total": 215,
+     "exam_cap": 240,
++    "knowledge_quiz_total": 40491,
++    "knowledge_quiz_unique": 15176,
++    "quiz_top_roles": [
++      {
++        "role": "buyer",
++        "questions": 29171
++      },
++      {
++        "role": "seller",
++        "questions": 25513
++      }
++    ],
++    "quiz_top_domains": [
++      {
++        "domain": "资产持有与运营",
++        "questions": 5710
++      }
++    ],
+     "exam_transaction_core_questions": 120,
+     "exam_transaction_max_questions": 240,
+     "exam_decor_questions": 120,
+diff --git a/dictionary/index.html b/dictionary/index.html
+index ab21b04..8b510b1 100644
+--- a/dictionary/index.html
++++ b/dictionary/index.html
+@@ -1033,7 +1033,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/index.html b/index.html
+index 0bdbe66..aedcbc3 100644
+--- a/index.html
++++ b/index.html
+@@ -808,7 +808,7 @@ html.light {
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/knowledge/atlas/index.html b/knowledge/atlas/index.html
+index b0d90af..15ac152 100644
+--- a/knowledge/atlas/index.html
++++ b/knowledge/atlas/index.html
+@@ -736,11 +736,13 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
+     <a class="stat" href="#pillars"><div class="stat-num">9</div><div class="stat-label">服务行业</div></a>
+     <a class="stat" href="/knowledge/"><div class="stat-num" id="dictDomainStatNum">37</div><div class="stat-label">知识域</div></a>
+     <a class="stat" href="/knowledge/#trust"><div class="stat-num">100%</div><div class="stat-label">近期核验</div></a>
+-    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">215</div><div class="stat-label">自测题</div></a>
++    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">40,491</div><div class="stat-label">题库文件合计</div></a>
+   </div>
+ 
+-  <!-- 题库速览（动态渲染自 truth.json） -->
++  <!-- 题库速览（动态渲染自 truth.json；每个数字必须带口径限定词） -->
+   <div class="quiz-overview" id="quizOverview" style="display:none;margin-top:14px;padding:14px 18px;border-radius:14px;background:linear-gradient(135deg,rgba(26,61,36,.04),rgba(201,169,98,.06));border:1px solid rgba(26,61,36,.08);display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:12.5px;">
++    <div id="qoCalibers" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
++    <span style="opacity:.35">·</span>
+     <div id="qoRoles" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
+     <span style="opacity:.35">·</span>
+     <div id="qoDomains" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
+@@ -858,7 +860,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
+     <div class="kb-how-grid">
+       <div class="kb-how-card"><div class="kb-how-emoji">💼</div><div class="kb-how-title">服务者</div><div class="kb-how-desc">遇到卡点 → 搜索关键词 → 看正反话术 + 红线禁忌</div><a href="/knowledge/?q=" class="kb-how-link">开始查 →</a></div>
+       <div class="kb-how-card"><div class="kb-how-emoji">🚨</div><div class="kb-how-title">消费者</div><div class="kb-how-desc">想避坑 → 看 severity=hard 的红线词条 → 提前做功课</div><a href="/knowledge/?q=避坑" class="kb-how-link">避坑指南 →</a></div>
+-      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → <span id="quizHowNum">215</span> 题自测 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
++      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → care-test 自测 <span id="quizHowNum">215</span> 题 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
+       <div class="kb-how-card"><div class="kb-how-emoji">🔌</div><div class="kb-how-title">开发者</div><div class="kb-how-desc">API 直接调用 → /api/entries + /api/search/v2</div><a href="#api-open" class="kb-how-link">开放能力 →</a></div>
+     </div>
+   </div>
+@@ -3444,8 +3446,8 @@ async function loadEvidenceStats(){
+         bar('authBarData','data',mx,a);
+         bar('authBarDerived','derived',mx,a);
+         console.log('✅ authority 统计已从 truth.json 校正:', total,'条 · authority',JSON.stringify(a));
+-        // 页面自测口径（215）：内部题库行数不上页面
+-        set('quizStatNum',(truth.summary.self_test_total||0).toLocaleString());
++        // B 口径：题库速览只展示 40,491（题库文件合计）；215 只用于 care-test 自测
++        set('quizStatNum',(truth.summary.quiz_files_total||0).toLocaleString());
+         set('quizHowNum',(truth.summary.self_test_total||0).toLocaleString());
+         // 工程规模数字（从 truth.summary 统一口径覆盖）
+         set('kbWordCount',Math.round((truth.summary.word_count_estimate||0)/10000));
+@@ -3509,39 +3511,45 @@ loadCityArch();     // 北京样板城市知识架构
+   }
+ loadEvidenceStats(); // 证据统计接口驱动（authority 分布/治理指标）
+ 
+-// 🆕 题库速览：fetch truth.json 渲染岗位/域 TOP 分布
++// 🆕 题库速览：fetch truth.json 渲染「带口径限定词」的题量（不展示裸数/未定义派生数）
+ (function(){
+   var labelMap = { buyer:'买家', seller:'卖家', renter:'租客', landlord:'房东', enterprise:'企业', elder:'老人', family:'家庭', traveler:'旅居' };
++  function chip(text, color, bg){
++    return '<span style="padding:2px 10px;border-radius:10px;background:' + bg + ';color:' + color + ';font-size:11px">' + text + '</span>';
++  }
+   fetch('/data/truth.json?_=' + Date.now())
+     .then(function(r){ return r.ok ? r.json() : null; })
+     .then(function(t){
+-      if(!t || !t.quiz) return;
+-      var roles = t.quiz.roles_distribution || {};
+-      var domains = t.quiz.domains_distribution || {};
+-      var total = t.summary && t.summary.quiz_total_questions || 0;
+-
+-      // 岗位 TOP 4
++      if(!t || !t.summary) return;
++      var s = t.summary;
++      // 有定义的口径：题库文件合计 / 唯一题干 / 岗位 TOP 题量 / 该域题量 / care-test 自测 / 考核上限
++      var calEl = document.getElementById('qoCalibers');
++      if(calEl){
++        var html = '<span style="font-weight:700;color:#1a3d24">📚 题库</span>';
++        html += chip('题库文件合计 ' + (s.knowledge_quiz_total||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
++        html += chip('唯一题干 ' + (s.knowledge_quiz_unique||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
++        html += chip('care-test 自测 ' + (s.self_test_total||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
++        html += chip('考核上限 ' + (s.exam_cap||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
++        calEl.innerHTML = html;
++      }
++      // 岗位 TOP 题量（题次口径：同题可命中多个 consumer 标签）
+       var roleEl = document.getElementById('qoRoles');
+       if(roleEl){
+-        var topR = Object.keys(roles).sort(function(a,b){ return roles[b]-roles[a]; }).slice(0,4);
+-        var html = '<span style="font-weight:700;color:#1a3d24">🏆 岗位</span>';
+-        topR.forEach(function(r){
+-          var pct = total ? Math.round(roles[r]/total*100) : 0;
+-          html += '<span style="padding:2px 10px;border-radius:10px;background:rgba(26,61,36,.08);color:#1a3d24;font-size:11px">' + (labelMap[r]||r) + ' ' + roles[r].toLocaleString() + ' (' + pct + '%)</span>';
+-        });
+-        roleEl.innerHTML = html;
++        var roles = s.quiz_top_roles || [];
++        roleEl.innerHTML = '<span style="font-weight:700;color:#8a7040">🏆 岗位 TOP 题量</span>' +
++          roles.map(function(r){
++            return chip((labelMap[r.role]||r.role) + ' ' + Number(r.questions).toLocaleString(), '#8a7040', 'rgba(201,169,98,.12)');
++          }).join('');
+       }
+-      // 域 TOP 3
++      // 该域题量
+       var domEl = document.getElementById('qoDomains');
+       if(domEl){
+-        var topD = Object.keys(domains).sort(function(a,b){ return domains[b]-domains[a]; }).slice(0,3);
+-        var html = '<span style="font-weight:700;color:#8a7040">📦 域</span>';
+-        topD.forEach(function(d){
+-          html += '<span style="padding:2px 10px;border-radius:10px;background:rgba(201,169,98,.12);color:#8a7040;font-size:11px">' + d + ' ' + domains[d].toLocaleString() + '</span>';
+-        });
+-        domEl.innerHTML = html;
++        var doms = s.quiz_top_domains || [];
++        domEl.innerHTML = '<span style="font-weight:700;color:#8a7040">📦 该域题量</span>' +
++          doms.map(function(d){
++            return chip(d.domain + ' ' + Number(d.questions).toLocaleString(), '#8a7040', 'rgba(201,169,98,.12)');
++          }).join('');
+       }
+-      // 显示模块
+       var overview = document.getElementById('quizOverview');
+       if(overview) overview.style.display = 'flex';
+     })
+@@ -3707,7 +3715,7 @@ function locateDomain(domainCode){
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -3819,7 +3827,7 @@ function locateDomain(domainCode){
+     var LEGACY_MAP = {
+       'dictStatNum':          'summary.entries_total',
+       'dictDomainStatNum':    'summary.domains_count',
+-      'quizStatNum':          'summary.self_test_total',
++      'quizStatNum':          'summary.quiz_files_total',
+       'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+diff --git a/knowledge/index.html b/knowledge/index.html
+index bc57ebf..6a0ba47 100644
+--- a/knowledge/index.html
++++ b/knowledge/index.html
+@@ -56,7 +56,7 @@
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/knowledge/quiz/index.html b/knowledge/quiz/index.html
+index 401ad72..d1b3d84 100644
+--- a/knowledge/quiz/index.html
++++ b/knowledge/quiz/index.html
+@@ -247,7 +247,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
+   <div class="head">
+     <div class="tag"><span style="display:inline-block;width:6px;height:6px;background:var(--p);border-radius:50%"></span> 掌握度自测</div>
+     <h1>知识库 · 按业务模块测评</h1>
+-    <p>从 <b id="statTotal" data-truth="summary.self_test_total" data-format="int">215</b> 道自测题中检验掌握度，错题可一键反查词条温习。</p>
++    <p><b data-truth="summary.quiz_files_count">16</b> 个题库 · <b data-truth="summary.quiz_files_total" data-format="int">40,491</b> 题（题库文件合计）；去重后 <b data-truth="summary.quiz_unique_total" data-format="int">15,176</b> 道唯一题干。错题可一键反查词条温习。</p>
+   </div>
+ 
+   <!-- 头部统计 -->
+@@ -424,7 +424,7 @@ function loadAllQuizzes(){
+ 
+ /* 2. 渲染头部统计 + 筛选器 + 模块卡片 */
+ function renderAll(){
+-  // 对外只渲染页面自测口径（215）；内部题库行数/去重数不上页面。
++  // B 口径：题量数字必须带限定词；care-test 自测口径不在本页出现。
+   var roles = {};
+   var domains = {};
+   allQuestions.forEach(function(q){
+@@ -439,8 +439,8 @@ function renderAll(){
+   stats.innerHTML =
+     '<div class="quiz-stat"><b>'+Object.keys(domains).length+'</b>个题库覆盖域</div>' +
+     '<div class="quiz-stat"><b>'+Object.keys(roles).length+'</b>角色标签</div>' +
+-    '<div class="quiz-stat" style="background:rgba(55,95,147,.08)">🏆 岗位TOP：' + topRoles.map(function(r){ return (roleLabelMap[r[0]]||r[0])+' '+r[1].toLocaleString(); }).join(' · ') + '</div>' +
+-    '<div class="quiz-stat" style="background:rgba(87,138,97,.08)">📦 域TOP：' + topDoms.map(function(d){ return d[0]+' '+d[1].toLocaleString(); }).join(' · ') + '</div>';
++    '<div class="quiz-stat" style="background:rgba(55,95,147,.08)">🏆 岗位 TOP 题量：' + topRoles.map(function(r){ return (roleLabelMap[r[0]]||r[0])+' '+r[1].toLocaleString(); }).join(' · ') + '</div>' +
++    '<div class="quiz-stat" style="background:rgba(87,138,97,.08)">📦 该域题量：' + topDoms.map(function(d){ return d[0]+' '+d[1].toLocaleString(); }).join(' · ') + '</div>';
+ 
+   // 填充 domain 下拉
+   var domSel = document.getElementById('domainSelect');
+@@ -745,7 +745,7 @@ loadAllQuizzes()
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/scene/index.html b/scene/index.html
+index 35d23d1..a18cfba 100644
+--- a/scene/index.html
++++ b/scene/index.html
+@@ -905,7 +905,7 @@ function escapeHtml(str) {
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/scripts/build_truth.py b/scripts/build_truth.py
+index 83e51c7..46d6517 100644
+--- a/scripts/build_truth.py
++++ b/scripts/build_truth.py
+@@ -492,6 +492,17 @@ def build_truth_with_loadable(probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
+     truth['quiz']['roles_distribution'] = dict(sorted(quiz_roles.items(), key=lambda x:-x[1]))
+     truth['quiz']['domains_distribution'] = dict(sorted(quiz_domains.items(), key=lambda x:-x[1]))
+ 
++    # 3c. B 口径字段契约（T13 会消费）：题库全景总量 / 唯一题干 / 岗位 TOP / 域题量
++    # knowledge_quiz_total 是“题库文件合计”，禁止把 215 映射到题库全景。
++    top_roles = [{'role': role, 'questions': count}
++                 for role, count in sorted(quiz_roles.items(), key=lambda x: -x[1])[:2]]
++    top_domains = [{'domain': domain, 'questions': count}
++                   for domain, count in sorted(quiz_domains.items(), key=lambda x: -x[1])[:1]]
++    truth['quiz']['knowledge_quiz_total'] = truth['quiz']['total_questions']
++    truth['quiz']['knowledge_quiz_unique'] = loadable['caliber']['quiz_unique_total']
++    truth['quiz']['top_roles'] = top_roles
++    truth['quiz']['top_domains'] = top_domains
++
+     # 3b. 学院岗位考试题库（独立口径，不能和知识自测题相加/混用）
+     truth['exam'] = build_exam_metrics(BASE)
+     exam_cap = truth['exam']['transaction_max_questions']
+@@ -541,6 +552,11 @@ def build_truth_with_loadable(probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
+         'quiz_unique_total': truth['quiz']['caliber']['quiz_unique_total'],
+         'self_test_total': truth['quiz']['caliber']['self_test_total'],
+         'exam_cap': truth['quiz']['caliber']['exam_cap'],
++        # B 口径：题库全景契约（T13 用 #qeTotal→knowledge_quiz_total、新增 #qeUnique）
++        'knowledge_quiz_total': truth['quiz']['knowledge_quiz_total'],
++        'knowledge_quiz_unique': truth['quiz']['knowledge_quiz_unique'],
++        'quiz_top_roles': truth['quiz']['top_roles'],
++        'quiz_top_domains': truth['quiz']['top_domains'],
+         'exam_transaction_core_questions': truth['exam']['transaction_core_questions'],
+         'exam_transaction_max_questions': truth['exam']['transaction_max_questions'],
+         'exam_decor_questions': truth['exam']['decor_questions'],
+@@ -638,7 +654,8 @@ def main(argv=None):
+             'truth_summary': {
+                 k: truth['summary'][k] for k in
+                 ('quiz_files_total', 'quiz_unique_total', 'self_test_total',
+-                 'exam_cap', 'quiz_total_questions', 'quiz_files_count')
++                 'exam_cap', 'knowledge_quiz_total', 'knowledge_quiz_unique',
++                 'quiz_total_questions', 'quiz_files_count')
+             },
+             'authority_counts': truth['summary']['authority_counts'],
+             'exam': {
+diff --git a/scripts/check-truth.mjs b/scripts/check-truth.mjs
+index 34b668e..65386fa 100644
+--- a/scripts/check-truth.mjs
++++ b/scripts/check-truth.mjs
+@@ -48,9 +48,20 @@ const PAGES = [
+   'care-test/index.html',
+ ];
+ 
+-// 内部口径：不得出现在上述五页（含 meta/og/JSON-LD）
+-const FORBIDDEN_TOKENS = ['40,491', '40491', '15,176', '15176'];
+-const FORBIDDEN_VALUES = new Set([40491, 15176]);
++// B 口径：题量数字必须带限定词；裸数一律判失败
++const CALIBER_QUALIFIERS = {
++  '40,491': ['题库文件合计'], '40491': ['题库文件合计'],
++  '15,176': ['唯一题干'], '15176': ['唯一题干'],
++  '29,171': ['岗位 TOP'], '29171': ['岗位 TOP'],
++  '25,513': ['岗位 TOP'], '25513': ['岗位 TOP'],
++  '5,710': ['该域题量', '域题量'], '5710': ['该域题量', '域题量'],
++  '215': ['care-test 自测'],
++  '240': ['考核上限'],
++};
++const NUMBER_RE = new RegExp(
++  `(?<![\\d.,])(${Object.keys(CALIBER_QUALIFIERS)
++    .sort((a, b) => b.length - a.length)
++    .join('|')})(?![\\d.,]|px)`, 'g');
+ 
+ // 四口径期望值（产品口径，不随文件变化而自动放行）
+ const EXPECTED = {
+@@ -120,43 +131,67 @@ function tagAttributes(html, attr) {
+   return values;
+ }
+ 
+-function scanPage(page, truth) {
++/** 把注释/注释型代码块替换为等长空白（保留换行，行号不漂移）。 */
++function blankPreservingLines(html, re) {
++  return html.replace(re, (m) => m.replace(/[^\n]/g, ' '));
++}
++
++/** 待扫描文本：去掉 HTML 注释、JS/CSS 块注释、SVG（viewBox 的 240 不是题量）。 */
++function scannableText(html) {
++  let text = blankPreservingLines(html, /<!--[\s\S]*?-->/g);
++  text = blankPreservingLines(text, /\/\*[\s\S]*?\*\//g);
++  text = blankPreservingLines(text, /<svg\b[\s\S]*?<\/svg>/gi);
++  return text;
++}
++
++function lineOf(text, index) {
++  return text.slice(0, index).split('\n').length;
++}
++
++function scanPage(page) {
+   const file = path.join(BASE, page);
+   if (!fs.existsSync(file)) {
+     fail(`页面不存在：${page}`);
+     return;
+   }
+-  const html = fs.readFileSync(file, 'utf-8');
+-
+-  // 1) 禁止数扫描（正文 + meta + og + JSON-LD 共用同一份 HTML）
+-  const lines = html.split('\n');
+-  lines.forEach((line, i) => {
+-    for (const token of FORBIDDEN_TOKENS) {
+-      if (line.includes(token)) {
+-        fail(`${page}:${i + 1} 出现内部口径 ${token}（禁止上页面/meta/og/JSON-LD）`);
+-      }
+-    }
+-  });
++  const text = scannableText(fs.readFileSync(file, 'utf-8'));
+ 
+-  // 2) data-truth 路径解析后不能命中内部口径
+-  //    只在真实标记中检查：剔除 <!-- --> 注释与 <script> 内联块，
+-  //    避免把 inliner 源码 JSDoc 里的示例 span 误判成页面渲染。
+-  const markup = html
+-    .replace(/<!--[\s\S]*?-->/g, '')
+-    .replace(/<script\b[\s\S]*?<\/script>/gi, '');
+-  for (const p of tagAttributes(markup, 'data-truth')) {
+-    const value = getAtPath(truth, p);
+-    if (typeof value === 'number' && FORBIDDEN_VALUES.has(value)) {
+-      fail(`${page} 的 data-truth="${p}" 解析为内部口径 ${value}`);
++  // 1) 每个题量数字必须带口径限定词（±80 字上下文）
++  NUMBER_RE.lastIndex = 0;
++  let m;
++  while ((m = NUMBER_RE.exec(text)) !== null) {
++    const num = m[1];
++    const quals = CALIBER_QUALIFIERS[num] || [];
++    const ctx = text.slice(Math.max(0, m.index - 160), m.index + m[0].length + 160);
++    if (!quals.some((q) => ctx.includes(q))) {
++      fail(`${page}:${lineOf(text, m.index)} 裸题量 ${num}（缺少限定词：${quals.join(' / ')}）`);
+     }
+   }
+ 
+-  // 3) head 区（meta/og/JSON-LD）单独复扫，避免整页扫描被注释干扰
+-  const headEnd = html.search(/<\/head>/i);
+-  if (headEnd > 0) {
+-    const head = html.slice(0, headEnd);
+-    for (const token of FORBIDDEN_TOKENS) {
+-      if (head.includes(token)) fail(`${page} <head> 出现内部口径 ${token}`);
++  // 2) knowledge/quiz 不出现 215（215 只属于 care-test 自测）
++  if (page === 'knowledge/quiz/index.html'
++      && /(?<![\d.,])215(?![\d.,]|px)/.test(text)) {
++    fail('knowledge/quiz 不得出现 215（215 只属于 care-test 自测）');
++  }
++
++  // 3) atlas 题库速览：六个口径限定词齐全；不出现未定义占比
++  if (page === 'knowledge/atlas/index.html') {
++    const required = ['题库文件合计', '唯一题干', '岗位 TOP 题量', '该域题量', 'care-test 自测', '考核上限'];
++    for (const label of required) {
++      if (!text.includes(label)) fail(`atlas 缺少口径限定词：${label}`);
++    }
++    const start = text.indexOf("getElementById('qoCalibers')");
++    const end = start >= 0 ? text.indexOf('catch(function(){});', start) : -1;
++    const chunk = start >= 0 ? text.slice(start, end > 0 ? end : start + 6000) : '';
++    if (!chunk) {
++      fail('atlas 未找到题库速览渲染逻辑（qoCalibers）');
++    } else {
++      if (/%|pct|percent/i.test(chunk)) {
++        fail('atlas 题库速览出现未定义占比（必须带分母与口径，或下线）');
++      }
++      if (!chunk.includes('quiz_top_roles') || !chunk.includes('quiz_top_domains')) {
++        fail('atlas 题库速览未使用 truth 的岗位/域题量字段');
++      }
+     }
+   }
+ }
+@@ -247,6 +282,17 @@ function main() {
+     'build_truth 单次运行': fresh && fresh.exam && fresh.exam.cap,
+   }, EXPECTED.exam_cap, 'I-3 exam_cap');
+ 
++  // ── B 口径字段契约：knowledge_quiz_total / unique + 岗位 TOP / 域题量 ──
++  checkAllEqual({
++    'truth.quiz.knowledge_quiz_total': truth.quiz && truth.quiz.knowledge_quiz_total,
++    'truth.summary.knowledge_quiz_total': summary.knowledge_quiz_total,
++  }, EXPECTED.quiz_files_total, 'B knowledge_quiz_total');
++  checkAllEqual({
++    'truth.quiz.knowledge_quiz_unique': truth.quiz && truth.quiz.knowledge_quiz_unique,
++    'truth.summary.knowledge_quiz_unique': summary.knowledge_quiz_unique,
++  }, EXPECTED.quiz_unique_total, 'B knowledge_quiz_unique');
++  assertTopContract(truth);
++
+   // ── I-4：derived / court 不回退 ─────────────────────────────
+   const authority = summary.authority_counts || {};
+   for (const [key, floor] of Object.entries(AUTHORITY_FLOOR)) {
+@@ -286,7 +332,7 @@ function main() {
+   }
+ 
+   // ── 五页禁数 + data-truth 解析校验 ──────────────────────────
+-  for (const page of PAGES) scanPage(page, truth);
++  for (const page of PAGES) scanPage(page);
+ 
+   // 自测页必须真实消费题库（否则 215 是空口径）
+   const selfTestFiles = loadableSummary.self_test_files || [];
+@@ -309,12 +355,42 @@ function checkAllEqual(sources, expected, label) {
+   }
+ }
+ 
++/** 岗位 TOP / 域题量口径：truth.quiz 与 summary 必须一致，且等于分布排序后的前 N。 */
++function assertTopContract(truth) {
++  const quiz = truth.quiz || {};
++  const summary = truth.summary || {};
++  const topRoles = quiz.top_roles || [];
++  const topDomains = quiz.top_domains || [];
++  if (JSON.stringify(topRoles) !== JSON.stringify(summary.quiz_top_roles || [])) {
++    fail('岗位 TOP 题量口径不一致：quiz.top_roles != summary.quiz_top_roles');
++  }
++  if (JSON.stringify(topDomains) !== JSON.stringify(summary.quiz_top_domains || [])) {
++    fail('域题量口径不一致：quiz.top_domains != summary.quiz_top_domains');
++  }
++  const expectedRoles = Object.entries(quiz.roles_distribution || {})
++    .sort((a, b) => b[1] - a[1]).slice(0, topRoles.length)
++    .map(([role, questions]) => ({ role, questions }));
++  if (JSON.stringify(topRoles) !== JSON.stringify(expectedRoles)) {
++    fail(`岗位 TOP 题量未按 roles_distribution 取前 ${topRoles.length}：${JSON.stringify(topRoles)}`);
++  }
++  const expectedDomains = Object.entries(quiz.domains_distribution || {})
++    .sort((a, b) => b[1] - a[1]).slice(0, topDomains.length)
++    .map(([domain, questions]) => ({ domain, questions }));
++  if (JSON.stringify(topDomains) !== JSON.stringify(expectedDomains)) {
++    fail(`域题量未按 domains_distribution 取前 ${topDomains.length}：${JSON.stringify(topDomains)}`);
++  }
++}
++
+ function printTable({ filesTotalSources, audit, truth, loadableSummary }) {
+   console.log('\n[四口径]');
+   console.log(`  quiz_files_total   : ${truth.summary.quiz_files_total}  (内部，PR-4′)`);
+   console.log(`  quiz_unique_total  : ${truth.summary.quiz_unique_total}  (内部，唯一题干)`);
+   console.log(`  self_test_total    : ${truth.summary.self_test_total}  (页面自测)`);
+   console.log(`  exam_cap           : ${truth.summary.exam_cap}  (页面考核)`);
++  console.log(`  knowledge_quiz_total : ${truth.summary.knowledge_quiz_total}  (题库文件合计，T13 题库全景)`);
++  console.log(`  knowledge_quiz_unique: ${truth.summary.knowledge_quiz_unique}  (唯一题干)`);
++  console.log(`  岗位 TOP 题量        : ${JSON.stringify(truth.summary.quiz_top_roles)}`);
++  console.log(`  该域题量             : ${JSON.stringify(truth.summary.quiz_top_domains)}`);
+   console.log('\n[I-1 行数来源]');
+   for (const [name, value] of Object.entries(filesTotalSources)) {
+     console.log(`  ${name.padEnd(34)}: ${value}`);
+diff --git a/toolkit/index.html b/toolkit/index.html
+index c1a306c..18b5c84 100644
+--- a/toolkit/index.html
++++ b/toolkit/index.html
+@@ -250,7 +250,7 @@ footer{text-align:center;padding:28px 16px 32px;font-size:12px;color:var(--muted
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/workspace/index.html b/workspace/index.html
+index cf933c7..48baa58 100644
+--- a/workspace/index.html
++++ b/workspace/index.html
+@@ -1904,7 +1904,7 @@
+     <!-- ===== 🆕 价值引导区（经纪人打开 5 秒看懂） ===== -->
+     <div class="value-intro" id="value-intro">
+       <h1 class="vi-title">这个站就干一件事：<span class="vi-highlight">你陪客户到哪一步了？点一下，我告诉你下一步该干啥</span></h1>
+-      <p class="vi-sub">不用背话术，不用瞎摸索。选阶段 → 看 3 个引导问题 → 模拟客户练一把 → 5 分钟小测</p>
++      <p class="vi-sub">不用背话术，不用瞎摸索。选阶段 → 看 3 个引导问题 → 模拟客户练一把 → 5 分钟小测（当前岗位可练 <span id="ws-quiz-count">—</span> 题）</p>
+       <div class="vi-actions">
+         <a class="vi-btn vi-btn-primary" href="/care-test/">🎯 5 分钟出你的「丢单预警」</a>
+         <span class="vi-or">或</span>
+@@ -3752,19 +3752,17 @@
+           if(t && t.summary && t.summary.entries_total){
+             var lbl = document.getElementById("kbEntryCountLabel");
+             if(lbl) lbl.textContent = t.summary.entries_total.toLocaleString() + "条专业词条";
+-            // 更新页面上"每阶段 5 分钟小测"为页面自测口径（215）
+-            // 内部题库行数不上页面。
+-            var quizTotal = (t.summary.self_test_total || 0).toLocaleString();
+-            if(quizTotal){
+-              document.querySelectorAll('*').forEach(function(el){
+-                if(el.childNodes.length === 1 && el.childNodes[0].nodeType === 3){
+-                  var txt = el.textContent;
+-                  if(txt && txt.indexOf('每阶段 5 分钟小测') >= 0){
+-                    el.textContent = txt.replace('每阶段 5 分钟小测', quizTotal + ' 道题 · 动态抽题');
+-                  }
+-                }
+-              });
+-            }
++            // B 口径：只显示「当前岗位可练 X 题」（运行时按岗位题库算），不出现全局题库总量。
++            var quizJob = (typeof loadQuizForRole === "function")
++              ? loadQuizForRole(role).catch(function(){ return null; })
++              : Promise.resolve(null);
++            return quizJob.then(function(quiz){
++              // 题库到位后：刷新「当前岗位可练 X 题」与成长条文案
++              var perRole = quiz ? (quizCount(quiz.base) + quizCount(quiz.high)) : 0;
++              var wsCount = document.getElementById('ws-quiz-count');
++              if(perRole && wsCount) wsCount.textContent = perRole.toLocaleString();
++              if(quiz && typeof initGrowthBar === "function") initGrowthBar();
++            });
+           } else {
+             return fetch("/api/knowledge-stats").then(r => r.ok ? r.json() : null);
+           }
+@@ -5300,11 +5298,14 @@
+ 
+     // 渲染路径（哪些步骤完成了）
+     const pathEl = document.getElementById('gb-path');
++    // B 口径：微测步骤只显示「当前岗位可练 X 题」，运行时按当前岗位题库计算
++    const positionQuiz = quizCache[currentPosition] || quizCache['BROKER'];
++    const positionQuizTotal = positionQuiz ? (quizCount(positionQuiz.base) + quizCount(positionQuiz.high)) : 0;
+     const steps = [
+       { done: hasTest,              label: '✅ 测评',           next: !hasTest,            link: '/care-test/', sub: '完成能力测评知道短板' },
+       { done: sceneCount > 0,       label: '🤖 练场景',         next: hasTest && sceneCount === 0, link: '/ai-advisor/', sub: '模拟客户练 SOP' },
+       { done: courseCount > 0,      label: '📖 学知识',         next: hasTest && sceneCount > 0 && courseCount === 0, link: '/knowledge/', sub: '按阶段补知识底座' },
+-      { done: examCount > 0,        label: '🎯 过微测',         next: false,               link: '/knowledge/quiz/', sub: '每阶段 5 分钟小测' },
++      { done: examCount > 0,        label: '🎯 过微测',         next: false,               link: '/knowledge/quiz/', sub: positionQuizTotal ? ('当前岗位可练 ' + positionQuizTotal.toLocaleString() + ' 题') : '每阶段 5 分钟小测' },
+     ];
+     let pathHTML = '';
+     steps.forEach((s, i) => {
+@@ -5683,7 +5684,7 @@
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+diff --git a/wotu/index.html b/wotu/index.html
+index 9e40cb9..07fbdbd 100644
+--- a/wotu/index.html
++++ b/wotu/index.html
+@@ -894,7 +894,7 @@
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
++ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
