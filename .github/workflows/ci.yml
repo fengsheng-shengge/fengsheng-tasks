@@ -197,9 +197,20 @@ jobs:
           echo "=== 检查 11: 小程序后端地址 failover ==="
           node fs-mini-program/tests/failover.test.mjs
 
+  claims-audit:
+    name: 对外宣称合规（claim-whitelist）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 宣称合规校验
+        run: |
+          echo "=== 检查 12: 对外宣称白名单（data/claim-whitelist.json） ==="
+          node --check scripts/check-claims.mjs
+          node scripts/check-claims.mjs
+
   ci-result:
     name: CI Summary
-    needs: [lint, html-valid, js-lint, data-contract, mp-failover]
+    needs: [lint, html-valid, js-lint, data-contract, mp-failover, claims-audit]
     runs-on: ubuntu-latest
     if: always()
     steps:

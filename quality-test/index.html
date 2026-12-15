@@ -139,6 +139,22 @@
   .share-guide-bubble h4 { font-size: 15px; color: #333; margin-bottom: 6px; }
   .share-guide-bubble p { font-size: 13px; color: #666; line-height: 1.5; }
 
+  /* 分享前确认弹窗（T03：明确告知链接里只有昵称与门店） */
+  .share-confirm-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 9999; display: none; align-items: center; justify-content: center; padding: 20px; }
+  .share-confirm-mask.show { display: flex; }
+  .share-confirm-card { background: #fff; border-radius: 16px; max-width: 360px; width: 100%; padding: 22px; box-shadow: 0 12px 40px rgba(0,0,0,0.25); }
+  .share-confirm-card h3 { font-size: 16px; color: #1a3d24; margin-bottom: 10px; }
+  .share-confirm-card p { font-size: 13px; color: #555; line-height: 1.6; margin-bottom: 8px; }
+  .share-confirm-card .sc-row { font-size: 13px; color: #333; background: #f4f7f3; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; line-height: 1.7; }
+  .share-confirm-card .sc-safe { font-size: 12px; color: #2e7d32; background: #e8f5e9; border-radius: 8px; padding: 9px 12px; line-height: 1.6; margin-bottom: 14px; }
+  .share-confirm-btns { display: flex; gap: 8px; }
+  .share-confirm-btns button { flex: 1; padding: 11px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; border: 2px solid #1a3d24; background: #fff; color: #1a3d24; }
+  .share-confirm-btns button.primary { background: linear-gradient(135deg, #1a3d24, #2d5a3d); color: #fff; }
+
+  /* 旧链提示（含 phone/wechat 的历史链接） */
+  .legacy-notice { display: none; background: #fff8e1; border: 1px solid #ffe0a3; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 12.5px; color: #8a6d2f; line-height: 1.6; }
+  .legacy-notice.show { display: block; }
+
   /* ========== 身份识别 & 使用统计 ========== */
   .remember-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; margin-bottom: 6px; font-size: 13px; color: #555; cursor: pointer; }
   .remember-row input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
@@ -288,25 +304,25 @@
     </div>
 
       <div class="form-group">
-        <label class="form-label">你的名字 *</label>
-        <input type="text" class="form-input" id="setup-name" placeholder="例如：张经理 / 李姐" maxlength="10">
+        <label class="form-label">你的昵称 *（最多 8 字）</label>
+        <input type="text" class="form-input" id="setup-name" placeholder="例如：张经理 / 王顾问" maxlength="8">
       </div>
       <div class="form-group">
-        <label class="form-label">手机号 *</label>
-        <input type="tel" class="form-input" id="setup-phone" placeholder="客户可以直接拨打">
+        <label class="form-label">手机号 *（仅保存在本机，不写入分享链接）</label>
+        <input type="tel" class="form-input" id="setup-phone" placeholder="仅用于你自己识别身份">
       </div>
       <div class="form-group">
-        <label class="form-label">微信号</label>
-        <input type="text" class="form-input" id="setup-wechat" placeholder="方便客户加微信">
-        <div class="form-hint">客户可复制微信号添加</div>
+        <label class="form-label">微信号（仅保存在本机，不写入分享链接）</label>
+        <input type="text" class="form-input" id="setup-wechat" placeholder="选填">
+        <div class="form-hint">链接里不会出现手机号和微信号</div>
       </div>
       <div class="form-group">
-        <label class="form-label">一句话介绍</label>
-        <input type="text" class="form-input" id="setup-bio" placeholder="例如："从业8年，服务过200+家庭"" maxlength="30">
+        <label class="form-label">一句话介绍（仅保存在本机）</label>
+        <input type="text" class="form-input" id="setup-bio" placeholder="例如：从业8年，服务过200+家庭" maxlength="30">
       </div>
       <div class="form-group">
-        <label class="form-label">门店名称</label>
-        <input type="text" class="form-input" id="setup-company" placeholder="增加信任背书">
+        <label class="form-label">门店名称（选填，会写进分享链接）</label>
+        <input type="text" class="form-input" id="setup-company" placeholder="例如：望京南门店" maxlength="20">
       </div>
 
       <!-- 记住我 -->
@@ -314,7 +330,7 @@
         <input type="checkbox" id="remember-me" checked> 记住我的身份（下次自动填充）
       </label>
 
-      <button class="start-btn" style="margin-top:8px;border-radius:12px;padding:15px;font-size:16px;" onclick="generateShareLink()">
+      <button class="start-btn" style="margin-top:8px;border-radius:12px;padding:15px;font-size:16px;" onclick="openShareConfirm()">
         🔗 生成我的专属分享链接
       </button>
 
@@ -334,10 +350,10 @@
           <p>
             ① 复制上面的链接<br>
             ② 发到微信群、朋友圈、或直接发给客户<br>
-            ③ 客户点开就能答题，完成后报告自动带你的联系卡<br><br>
+            ③ 客户点开就能答题，完成后报告带你的昵称与门店<br><br>
             ✅ 微信、QQ、短信、任何平台都能发<br>
-            ✅ 每个客户的报告都有你的联系方式<br>
-            ✅ 客户答完后可以直接打电话给你
+            ✅ 链接里只有昵称和门店，手机号/微信号留在你自己手机上<br>
+            ✅ 客户想知道更多，会通过你发链接的渠道找你
           </p>
         </div>
       </div>
@@ -363,6 +379,9 @@
       </div>
     </div>
     <div class="entry-body">
+      <div class="legacy-notice" id="legacy-notice">
+        ⚠️ 这是一个旧版分享链接，其中携带的手机号 / 微信号已被忽略（不再显示给任何人）。请让分享人用新版页面重新生成链接，以获得完整的测评报告体验。
+      </div>
       <button class="start-btn" onclick="startAssessment()">开始测评 →</button>
       <p class="entry-info">共 <span>6+2</span> 题 · 约 <span>1</span> 分钟 · 免费</p>
       <div style="margin-top:20px;background:#f8f9ff;border-radius:12px;padding:14px;">
@@ -489,13 +508,11 @@
         <div class="agent-avatar" id="agent-avatar-text">?</div>
         <div class="agent-name" id="display-agent-name">--</div>
         <div class="agent-title" id="display-agent-bio"></div>
-        <div class="agent-info-row" id="display-phone-row"><span class="agent-info-icon">📱</span><span id="display-phone"></span></div>
-        <div class="agent-info-row" id="display-wechat-row" style="display:none"><span class="agent-info-icon">💬</span><span>微信：<span id="display-wechat"></span></span></div>
         <div class="agent-info-row" id="display-company-row" style="display:none"><span class="agent-info-icon">🏢</span><span id="display-company"></span></div>
       </div>
-      <div class="cta-box">
+      <div class="cta-box" id="cta-box">
         <p>🎯 想看看符合你标准的房子吗？</p>
-        <a class="cta-btn" href="#" id="cta-call-btn">立即咨询 →</a>
+        <p style="font-size:12px;color:#8a6d2f;font-weight:400;">请通过把这份测评发给你的渠道，联系为你安排测评的顾问</p>
       </div>
       <button class="restart-btn" onclick="restart()">🔄 重新测评</button>
       <button class="restart-btn" style="border-color:#1a3d24;color:#1a3d24;margin-top:8px;" onclick="shareReport()">📤 转发这份报告</button>
@@ -506,6 +523,20 @@
 
 <!-- Toast -->
 <div class="share-success-toast" id="toast"></div>
+
+<!-- 分享前确认（T03）：让分享人看清链接里只有昵称与门店 -->
+<div class="share-confirm-mask" id="share-confirm">
+  <div class="share-confirm-card">
+    <h3>确认要分享的内容</h3>
+    <p>链接里只会带上这两项，客户点开就能看到：</p>
+    <div class="sc-row" id="sc-preview"></div>
+    <div class="sc-safe">🔒 手机号、微信号、一句话介绍只存在你自己的手机里，不会出现在链接中，也不会传给客户。</div>
+    <div class="share-confirm-btns">
+      <button type="button" onclick="closeShareConfirm()">再改改</button>
+      <button type="button" class="primary" onclick="confirmGenerate()">确认生成链接</button>
+    </div>
+  </div>
+</div>
 
 <script>
 // ============ 6道精简题（每维1题）+ 场景+红线 ============
@@ -555,25 +586,36 @@ const SCENARIO_WEIGHTS={
   single:{安全:0.8,健康:1.0,整洁:1.2,温暖:0.8,美观:1.2,惬意:1.3},
 };
 
-// ============ URL 参数解析 ============
+// ============ URL 参数解析（T03：分享链接只带昵称 n 与门店 c，不带任何 PII） ============
+const LEGACY_PII_PARAMS=['agent','phone','wechat','bio','company'];
 function getAgentFromURL(){
   const p=new URLSearchParams(window.location.search);
+  const legacy=LEGACY_PII_PARAMS.some(k=>p.has(k));
   return {
-    name:p.get('agent')||'',phone:p.get('phone')||'',
-    wechat:p.get('wechat')||'',bio:p.get('bio')||'',
-    company:p.get('company')||'',
+    name:p.get('n')||'',
+    store:p.get('c')||'',
+    // 旧链：phone/wechat/bio/company 一律忽略，仅提示重新生成
+    legacy:legacy&&!p.get('n'),
   };
 }
 function hasAgentParams(){
   const p=new URLSearchParams(window.location.search);
-  return !!p.get('agent')&&!!p.get('phone');
+  return !!p.get('n');
+}
+function hasLegacyPII(){
+  const p=new URLSearchParams(window.location.search);
+  return LEGACY_PII_PARAMS.some(k=>p.has(k));
 }
 
 // ============ 页面初始化 ============
 (function init(){
   if(hasAgentParams()){
-    // 有参数 = 客户模式 → 显示客户入口页
+    // 新版参数 = 客户模式 → 显示客户入口页
     window.agentInfo=getAgentFromURL();
+    showClientEntry();
+  }else if(hasLegacyPII()){
+    // 旧链（含 phone/wechat 等）：忽略 PII，仍可测评，但提示重新生成
+    window.agentInfo={name:'',store:'',legacy:true};
     showClientEntry();
   }else{
     // 无参数 = 经纪人模式 → 显示设置页
@@ -586,10 +628,34 @@ function showBrokerSetup(){
   document.getElementById('page-setup').classList.remove('hidden');
 }
 
+// ============ 分享前确认弹窗 ============
+function openShareConfirm(){
+  const name=document.getElementById('setup-name').value.trim();
+  const phone=document.getElementById('setup-phone').value.trim();
+  if(!name){ showToast('请填写你的昵称'); return; }
+  if(name.length>8){ showToast('昵称最多 8 个字'); return; }
+  if(!phone){ showToast('请填写手机号（仅本地保存）'); return; }
+  if(!/^1[3-9]\d{9}$/.test(phone)){ showToast('手机号格式不正确（11 位手机号）'); return; }
+  const company=document.getElementById('setup-company').value.trim();
+  document.getElementById('sc-preview').innerHTML=
+    `昵称：<b>${escapeHtml(name)}</b><br>门店：<b>${company?escapeHtml(company):'（未填，链接里不出现）'}</b>`;
+  document.getElementById('share-confirm').classList.add('show');
+}
+function closeShareConfirm(){
+  document.getElementById('share-confirm').classList.remove('show');
+}
+function confirmGenerate(){
+  closeShareConfirm();
+  generateShareLink();
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 function generateShareLink(){
   const name=document.getElementById('setup-name').value.trim();
   const phone=document.getElementById('setup-phone').value.trim();
-  if(!name){ showToast('请填写你的名字'); return; }
+  if(!name){ showToast('请填写你的昵称'); return; }
   if(!phone){ showToast('请填写手机号'); return; }
   if(!/^1[3-9]\d{9}$/.test(phone)){ showToast('手机号格式不正确（11 位手机号）'); return; }
 
@@ -601,20 +667,16 @@ function generateShareLink(){
   const bio=document.getElementById('setup-bio').value.trim();
   const company=document.getElementById('setup-company').value.trim();
 
-  // 构建当前URL作为基础，加上参数
+  // 构建当前URL作为基础，加上参数（只带昵称 n 与门店 c）
   let baseUrl=window.location.href.split('?')[0];
-  // 如果是file://协议，保持原样；如果是http，使用当前域名
   const params=new URLSearchParams();
-  params.set('agent',name);
-  params.set('phone',phone);
-  if(wechat) params.set('wechat',wechat);
-  if(bio) params.set('bio',bio);
-  if(company) params.set('company',company);
+  params.set('n',name.slice(0,8));
+  if(company) params.set('c',company);
 
   const shareUrl=baseUrl+'?'+params.toString();
 
-  // 保存到全局供后续报告使用
-  window.agentInfo={name,phone,wechat,bio,company};
+  // 本地身份（含手机号/微信）只留在本机，不进入链接
+  window.agentInfo={name,store:company,phone,wechat,bio,company};
 
   // 显示结果
   document.getElementById('share-url-text').textContent=shareUrl;
@@ -647,16 +709,17 @@ function previewAsClient(){
 
 // ============ 客户模式 ============
 function showClientEntry(){
-  const a=window.agentInfo;
+  const a=window.agentInfo||{};
   // 客户视角：隐藏经纪人设置表单
   document.getElementById('page-setup').classList.add('hidden');
   document.getElementById('page-entry').classList.remove('hidden');
-  document.getElementById('entry-avatar').textContent=a.name.charAt(0);
-  document.getElementById('entry-from-text').textContent=
-    `${a.name} 邀请你做一次品质居住测评`;
-  if(a.company){
-    document.getElementById('entry-from-text').textContent+=` · ${a.company}`;
+  const label=a.name||'顾问';
+  document.getElementById('entry-avatar').textContent=a.name?a.name.charAt(0):'风';
+  document.getElementById('entry-from-text').textContent=`${label} 邀请你做一次品质居住测评`;
+  if(a.store){
+    document.getElementById('entry-from-text').textContent+=` · ${a.store}`;
   }
+  document.getElementById('legacy-notice').classList.toggle('show',!!a.legacy);
 }
 
 function startAssessment(){
@@ -860,20 +923,17 @@ function showReport(){
   sugDiv.innerHTML+=`<div class="sug-item"><div class="sug-icon" style="background:#1a3d24">✅</div>`+
     `<div class="sug-text"><b>确认优势维度 · ${highDim[0]}（${highDim[1]}分）</b><br>看房时重点感受这个维度，不要妥协。</div></div>`;
 
-  // 经纪人联系卡（从URL参数读取）
+  // 顾问卡（T03：链接里只有昵称与门店，不显示手机号/微信）
   if(a&&a.name){
     document.getElementById('agent-avatar-text').textContent=a.name.charAt(0).toUpperCase();
     document.getElementById('display-agent-name').textContent=a.name;
-    document.getElementById('display-agent-bio').textContent=a.bio||'专业房产顾问';
-    document.getElementById('display-phone').textContent=a.phone;
-    document.getElementById('display-phone-row').style.display='flex';
-    if(a.wechat){ document.getElementById('display-wechat').textContent=a.wechat; document.getElementById('display-wechat-row').style.display='flex'; }
-    else{ document.getElementById('display-wechat-row').style.display='none'; }
-    if(a.company){ document.getElementById('display-company').textContent=a.company; document.getElementById('display-company-row').style.display='flex'; }
+    document.getElementById('display-agent-bio').textContent=a.bio||'居住品质测评顾问';
+    if(a.store||a.company){ document.getElementById('display-company').textContent=a.store||a.company; document.getElementById('display-company-row').style.display='flex'; }
     else{ document.getElementById('display-company-row').style.display='none'; }
-    document.getElementById('cta-call-btn').href=`tel:${a.phone}`;
+    document.getElementById('agent-contact').style.display='block';
+    document.getElementById('cta-box').style.display='block';
   } else {
-    // 无经纪人信息时隐藏联系卡
+    // 旧链或无名片信息：隐藏卡片，仅保留说明
     document.getElementById('agent-contact').style.display='none';
     document.getElementById('cta-box').style.display='none';
   }
@@ -1023,15 +1083,15 @@ generateShareLink=function(){
   const name=document.getElementById('setup-name').value.trim();
   const phone=document.getElementById('setup-phone').value.trim();
   const company=document.getElementById('setup-company').value.trim();
-  if(!name||!phone||!company){ showToast('请填写名字、手机号和门店名称'); return; }
+  if(!name||!phone){ showToast('请填写昵称和手机号（手机号仅本地保存）'); return; }
   const remember=document.getElementById('remember-me')?.checked;
   if(remember){
     saveIdentity({name,phone,wechat:document.getElementById('setup-wechat').value.trim(),bio:document.getElementById('setup-bio').value.trim(),company,remember});
   }
   // 调用原始逻辑（不重复执行，直接跳转）
   _origGen.call(this);
-  // 追踪事件
-  trackEvent('link_generated',{name,phone,company});
+  // 追踪事件（只统计链接生成，不上报手机号本身）
+  trackEvent('link_generated',{name,store:company});
 };
 
 
@@ -1041,10 +1101,9 @@ generateShareLink=function(){
 const _origShowReport=showReport;
 showReport=function(){
   _origShowReport.call(this);
-  // 如果有 agent 参数，说明是经纪人分享的链接，追踪完成事件
+  // 有 n 参数 = 来自分享链接，追踪完成事件（只记昵称，不记手机号）
   if(hasAgentParams()){
-    const p=new URLSearchParams(window.location.search);
-    trackEvent('assessment_completed',{agentPhone:p.get('phone'),scenario:currentScenario});
+    trackEvent('assessment_completed',{agent:window.agentInfo?.name||'',store:window.agentInfo?.store||'',scenario:currentScenario});
   }
 };
 
