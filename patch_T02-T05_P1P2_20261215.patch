@@ -1,0 +1,517 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index b46e357..1995041 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -206,6 +206,7 @@ jobs:
+         run: |
+           echo "=== 检查 12: 对外宣称白名单（data/claim-whitelist.json） ==="
+           node --check scripts/check-claims.mjs
++          node scripts/check-claims.mjs --self-test
+           node scripts/check-claims.mjs
+ 
+   ci-result:
+@@ -215,6 +216,37 @@ jobs:
+     if: always()
+     steps:
+       - name: CI Result
++        env:
++          # 把各 job 的真实结论带进汇总步骤，任一非 success 即让汇总失败
++          R_LINT: ${{ needs.lint.result }}
++          R_HTML_VALID: ${{ needs['html-valid'].result }}
++          R_JS_LINT: ${{ needs['js-lint'].result }}
++          R_DATA_CONTRACT: ${{ needs['data-contract'].result }}
++          R_MP_FAILOVER: ${{ needs['mp-failover'].result }}
++          R_CLAIMS_AUDIT: ${{ needs['claims-audit'].result }}
+         run: |
++          echo "=== 汇总各检查项结论 ==="
++          failed=""
++          for pair in \
++            "lint:$R_LINT" \
++            "html-valid:$R_HTML_VALID" \
++            "js-lint:$R_JS_LINT" \
++            "data-contract:$R_DATA_CONTRACT" \
++            "mp-failover:$R_MP_FAILOVER" \
++            "claims-audit:$R_CLAIMS_AUDIT"; do
++            name="${pair%%:*}"
++            result="${pair#*:}"
++            case "$result" in
++              success) echo "  ✅ $name: $result" ;;
++              skipped) echo "  ⏭️ $name: $result（按规则跳过，不计失败）" ;;
++              *) echo "  ❌ $name: $result"; failed="$failed $name" ;;
++            esac
++          done
++          if [ -n "$failed" ]; then
++            echo ""
++            echo "❌ CI 未通过，失败项：$failed"
++            exit 1
++          fi
++          echo ""
+           echo "## ✅ CI 检查完成"
+-          echo "所有检查项均通过，代码已就绪可部署。"
+\ No newline at end of file
++          echo "所有检查项均通过，代码已就绪可部署。"
+diff --git a/_headers b/_headers
+index 76f5a7e..1bbfd8a 100755
+--- a/_headers
++++ b/_headers
+@@ -89,6 +89,9 @@
+ /design-prototype/*
+   X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
+ 
++/design-prototype-v2.1/*
++  X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
++
+ /survey/*
+   X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
+ 
+diff --git a/_worker.js b/_worker.js
+index 8a5e751..c7947e0 100644
+--- a/_worker.js
++++ b/_worker.js
+@@ -5386,6 +5386,7 @@ export default {
+       // 2026-12-15 T05：演示态内部页纳入门禁（管理者看板 / 设计原型，含子页）
+       '/dashboard-manager',
+       '/design-prototype',
++      '/design-prototype-v2.1',
+       // 2026-11-25 移除 standard 的门禁：它是面向公众的产品页（能力标准对外公开）
+       // '/standard', '/standard/',
+       // 2026-11-24 移除 quality-test/survey 的门禁：它们是面向公众的产品页（canonical+og 完整），
+@@ -5397,7 +5398,8 @@ export default {
+       // '/survey', '/survey/',
+     ]);
+     // 目录前缀门禁：子页（如 /design-prototype/ai-advisor.html）同样需要口令
+-    const PROTECTED_PREFIXES = ['/dashboard-manager/', '/design-prototype/'];
++    // v2.1 目录含「.」，不会被 SPA 兜底 404 拦住，必须显式列前缀，否则可绕过门禁
++    const PROTECTED_PREFIXES = ['/dashboard-manager/', '/design-prototype/', '/design-prototype-v2.1/'];
+     const isProtectedPath = PROTECTED_PAGES.has(decodedPath)
+       || PROTECTED_PAGES.has(decodedPath.endsWith('/') ? decodedPath : `${decodedPath}/`)
+       || PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));
+diff --git a/ai-advisor/index.html b/ai-advisor/index.html
+index bed981e..3102377 100644
+--- a/ai-advisor/index.html
++++ b/ai-advisor/index.html
+@@ -295,7 +295,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+     <div class="trust-badge">🔒 可追溯</div>
+   </div>
+   <div class="chat-body" id="chat-body">
+-    <div class="msg ai">您好！我是模拟陪练，复刻了风声望京南店示例人物 A的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
++    <div class="msg ai">您好！我是模拟陪练，复刻了风声望京南店示例人物 A 的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
+     <div class="quick-menu">
+       <button onclick="sendQ('我想找学区房，预算 650 万')">🏫 学区房 650 万</button>
+       <button onclick="sendQ('二手房税费怎么算？')">💰 税费计算</button>
+diff --git a/data/claim-whitelist.json b/data/claim-whitelist.json
+index 8048498..4a93c73 100644
+--- a/data/claim-whitelist.json
++++ b/data/claim-whitelist.json
+@@ -1,8 +1,8 @@
+ {
+-  "version": "1.0",
++  "version": "1.1",
+   "updated": "2026-12-15",
+   "owner": "阶段0 地基合规 · T02",
+-  "purpose": "对外宣称白名单：页面只能使用本文件登记的措辞；命中禁用模式即视为合规事故（check-claims.mjs 拦截）。",
++  "purpose": "对外宣称白名单：页面只能使用本文件登记的措辞；命中禁用模式即视为合规事故（check-claims.mjs 拦截）。白名单为排他制——宣称只允许出现在 allowed_pages，出现在其它页面同样失败。",
+   "canonical_claims": {
+     "six_dim_standard": {
+       "id": "CLAIM-SIX-DIM-STANDARD",
+@@ -23,13 +23,50 @@
+     }
+   },
+   "banned_patterns": [
+-    { "pattern": "清华大学", "reason": "未获授权的机构背书" },
+-    { "pattern": "清华建筑学院", "reason": "未获授权的机构背书" },
+-    { "pattern": "清华 × 贝壳", "reason": "未获授权的机构联合背书" },
+-    { "pattern": "清华×贝壳", "reason": "未获授权的机构联合背书" },
+-    { "pattern": "贝壳研究院", "reason": "未获授权的机构背书" },
+-    { "pattern": "联合验证", "reason": "暗示第三方验证，实际为自研" },
+-    { "pattern": "李姐", "reason": "真实个人指向的虚构案例，统一改为示例人物 A" }
++    {
++      "pattern": "清华",
++      "reason": "未获授权的机构背书（覆盖清华大学 / 清华建筑学院 / 清华×贝壳 等变体）"
++    },
++    {
++      "pattern": "贝壳研究院",
++      "reason": "未获授权的机构背书"
++    },
++    {
++      "pattern": "贝壳教育中心",
++      "reason": "未获授权的机构名义（冒用第三方合作方身份）"
++    },
++    {
++      "pattern": "贝壳大学",
++      "reason": "未获授权的机构名义"
++    },
++    {
++      "pattern": "联合验证",
++      "reason": "暗示第三方验证，实际为自研"
++    },
++    {
++      "pattern": "联合认证",
++      "reason": "暗示第三方认证，实际为自研"
++    },
++    {
++      "pattern": "联合发布",
++      "reason": "暗示第三方联合发布，实际为自研"
++    },
++    {
++      "pattern": "联合背书",
++      "reason": "暗示第三方背书，实际无第三方"
++    },
++    {
++      "pattern": "联合研究",
++      "reason": "暗示与第三方联合研究，实际为自研"
++    },
++    {
++      "pattern": "权威认证",
++      "reason": "无授权认证主体"
++    },
++    {
++      "pattern": "李姐",
++      "reason": "真实个人指向的虚构案例，统一改为示例人物 A"
++    }
+   ],
+   "placeholder_alerts": [
+     "预约功能开发中",
+@@ -61,5 +98,10 @@
+       "小马丫交接区",
+       "知识底座生产"
+     ]
++  },
++  "normalization": {
++    "ignore_case": true,
++    "ignore_whitespace": true,
++    "note": "比对前统一转小写并剔除全部空白（含全角空格），避免「清华 × 贝壳 / 清华×贝壳 / 清华 X 贝壳」这类变体绕过"
+   }
+ }
+diff --git a/design-prototype-v2.1/ai-advisor.html b/design-prototype-v2.1/ai-advisor.html
+index ad88af8..2396849 100644
+--- a/design-prototype-v2.1/ai-advisor.html
++++ b/design-prototype-v2.1/ai-advisor.html
+@@ -128,7 +128,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+     <div class="trust-badge">🔒 可追溯</div>
+   </div>
+   <div class="chat-body" id="chat-body">
+-    <div class="msg ai">您好！我是 AI 顾问，复刻了风声望京南店示例人物 A的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
++    <div class="msg ai">您好！我是 AI 顾问，复刻了风声望京南店示例人物 A 的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
+     <div class="quick-menu">
+       <button onclick="sendQ('我想找学区房，预算 650 万')">🏫 学区房 650 万</button>
+       <button onclick="sendQ('二手房税费怎么算？')">💰 税费计算</button>
+diff --git a/design-prototype-v2.1/sales-champion.html b/design-prototype-v2.1/sales-champion.html
+index 3e774a5..42c18d1 100644
+--- a/design-prototype-v2.1/sales-champion.html
++++ b/design-prototype-v2.1/sales-champion.html
+@@ -91,7 +91,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ 
+ <!-- Hero -->
+ <div class="hero">
+-  <div class="avatar">李</div>
++  <div class="avatar">A</div>
+   <div class="who">
+     <h1>🏆 销冠示范库 · 望京南店 · 示例人物 A</h1>
+     <p>7 年门店销冠 · 学区房占比 62% · 累计成交 68 套。<br>每个真实场景 → "示例人物 A怎么做" → SOP 动作追溯 → CAP-SKILL 编号 → AI 对话回放。<br><b>你跟她的差距，就是你该练的地方。</b></p>
+diff --git a/design-prototype/ai-advisor.html b/design-prototype/ai-advisor.html
+index ad88af8..2396849 100644
+--- a/design-prototype/ai-advisor.html
++++ b/design-prototype/ai-advisor.html
+@@ -128,7 +128,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+     <div class="trust-badge">🔒 可追溯</div>
+   </div>
+   <div class="chat-body" id="chat-body">
+-    <div class="msg ai">您好！我是 AI 顾问，复刻了风声望京南店示例人物 A的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
++    <div class="msg ai">您好！我是 AI 顾问，复刻了风声望京南店示例人物 A 的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
+     <div class="quick-menu">
+       <button onclick="sendQ('我想找学区房，预算 650 万')">🏫 学区房 650 万</button>
+       <button onclick="sendQ('二手房税费怎么算？')">💰 税费计算</button>
+diff --git a/design-prototype/index.html b/design-prototype/index.html
+index 9165d5c..5f00d48 100644
+--- a/design-prototype/index.html
++++ b/design-prototype/index.html
+@@ -4,7 +4,7 @@
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>【演示】风声智囊团 × 门店智能接待 · 产品设计 v2.1 · 总览矩阵</title>
+-<link rel="canonical" href="https://fengsheng.tech/design-prototype-v2.1/">
++<link rel="canonical" href="https://fengsheng.tech/design-prototype/">
+ <style>
+ :root{--ink:#1a3d24;--gold:#c9a962;--bg:#f7f5f0;--card:#fff;--line:#e8e3d8;--ink-soft:#5c6d62;--ok:#2d7a4a;--ai-blue:#4a6fa5;--danger:#b85c38}
+ *{margin:0;padding:0;box-sizing:border-box}
+diff --git a/design-prototype/sales-champion.html b/design-prototype/sales-champion.html
+index 3e774a5..42c18d1 100644
+--- a/design-prototype/sales-champion.html
++++ b/design-prototype/sales-champion.html
+@@ -91,7 +91,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ 
+ <!-- Hero -->
+ <div class="hero">
+-  <div class="avatar">李</div>
++  <div class="avatar">A</div>
+   <div class="who">
+     <h1>🏆 销冠示范库 · 望京南店 · 示例人物 A</h1>
+     <p>7 年门店销冠 · 学区房占比 62% · 累计成交 68 套。<br>每个真实场景 → "示例人物 A怎么做" → SOP 动作追溯 → CAP-SKILL 编号 → AI 对话回放。<br><b>你跟她的差距，就是你该练的地方。</b></p>
+diff --git a/quality-test/index.html b/quality-test/index.html
+index c770586..084227b 100644
+--- a/quality-test/index.html
++++ b/quality-test/index.html
+@@ -293,7 +293,7 @@
+   <div class="broker-setup" id="page-setup">
+     <div class="setup-header">
+       <h1>🏠 风声聚匠星云·六维品质测评</h1>
+-      <p>填写你的信息，生成专属分享链接<br>发给客户，1分钟出报告，自动带你的联系方式</p>
++      <p>填写你的信息，生成专属分享链接<br>发给客户，1分钟出报告，自动带你的昵称与门店</p>
+     </div>
+     <div class="setup-body">
+     <!-- 欢迎回来横幅（身份已记住时显示） -->
+diff --git a/sales-champion/index.html b/sales-champion/index.html
+index 7b7c0f6..20ddae1 100644
+--- a/sales-champion/index.html
++++ b/sales-champion/index.html
+@@ -211,7 +211,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ 
+ <!-- Hero -->
+ <div class="hero">
+-  <div class="avatar">李</div>
++  <div class="avatar">A</div>
+   <div class="who">
+     <h1>🏆 销冠示范库 · 望京南店 · 示例人物 A</h1>
+     <p>7 年门店销冠 · 学区房占比 62% · 累计成交 68 套。<br>每个真实场景 → "示例人物 A怎么做" → SOP 动作追溯 → CAP-SKILL 编号 → 对话回放。<br><b>你跟她的差距，就是你该练的地方。</b></p>
+diff --git a/scripts/check-claims.mjs b/scripts/check-claims.mjs
+index a4bedad..36354cb 100644
+--- a/scripts/check-claims.mjs
++++ b/scripts/check-claims.mjs
+@@ -1,14 +1,14 @@
+ #!/usr/bin/env node
+ /**
+- * check-claims.mjs — 对外宣称合规闸门（T02）
++ * check-claims.mjs — 对外宣称合规闸门（T02 · v1.1）
+  *
+  * 依据 data/claim-whitelist.json：
+- *   1. 全站 HTML 不得命中 banned_patterns（第三方背书 / 真实个人指向的虚构案例）
+- *   2. 演示页必须有「演示数据」可见角标 + title 前缀【演示】
+- *   3. 不得残留 alert 类「开发中」占位按钮
+- *   4. 白名单宣称文本必须真实出现在其 allowed_pages 中（防止改回旧口径后悄悄消失）
++ *   1. 全站 HTML 不得命中 banned_patterns（大小写 / 空白归一化后比对，防变体绕过）
++ *   2. 白名单宣称是排他的：只允许出现在 allowed_pages；出现任何未授权页面即失败
++ *   3. 演示页必须有「演示数据」可见角标 + title 前缀【演示】
++ *   4. 不得残留 alert 类「开发中」占位按钮
+  *
+- * 用法：node scripts/check-claims.mjs [--root <dir>]
++ * 用法：node scripts/check-claims.mjs [--root <dir>] [--self-test]
+  * 退出码：0 合规 / 1 违规
+  */
+ import { readFileSync, readdirSync, statSync } from 'node:fs';
+@@ -16,8 +16,93 @@ import path from 'node:path';
+ 
+ const args = process.argv.slice(2);
+ let ROOT = process.cwd();
++let SELF_TEST = false;
+ for (let i = 0; i < args.length; i++) {
+   if (args[i] === '--root' && args[i + 1]) ROOT = path.resolve(args[i + 1]);
++  if (args[i] === '--self-test') SELF_TEST = true;
++}
++
++const NORMALIZE = { ignoreCase: true, ignoreWhitespace: true };
++
++function normalize(input) {
++  let s = String(input);
++  if (NORMALIZE.ignoreWhitespace) s = s.replace(/[\s\u3000]+/g, '');
++  if (NORMALIZE.ignoreCase) s = s.toLowerCase();
++  return s;
++}
++
++/**
++ * 核心审计逻辑：纯函数，便于 --self-test 用正反样本验证规则本身没失效。
++ * @param {{rel:string,text:string}[]} files
++ * @param {object} manifest
++ * @returns {string[]} failures
++ */
++function audit(files, manifest) {
++  const failures = [];
++  const relSet = new Map(files.map(f => [f.rel, f]));
++  const normFiles = files.map(f => ({ rel: f.rel, norm: normalize(f.text) }));
++
++  // 1) 禁用模式（归一化比对）
++  for (const item of manifest.banned_patterns || []) {
++    const pattern = normalize(item.pattern);
++    if (!pattern) continue;
++    for (const f of normFiles) {
++      if (!f.norm.includes(pattern)) continue;
++      const raw = relSet.get(f.rel).text;
++      const lines = [];
++      raw.split('\n').forEach((line, idx) => {
++        if (normalize(line).includes(pattern)) lines.push(idx + 1);
++      });
++      failures.push(`禁用措辞「${item.pattern}」（${item.reason}）出现在 ${f.rel}:${lines.slice(0, 5).join(',')}`);
++    }
++  }
++
++  // 2) 白名单宣称：排他制
++  for (const [key, claim] of Object.entries(manifest.canonical_claims || {})) {
++    if (!claim.text) {
++      failures.push(`白名单 ${key} 缺少 text 字段`);
++      continue;
++    }
++    const needle = normalize(claim.text);
++    const allowed = new Set((claim.allowed_pages || []).map(p => p.split(path.sep).join('/')));
++    const hits = normFiles.filter(f => f.norm.includes(needle)).map(f => f.rel);
++    if (hits.length === 0) {
++      failures.push(`白名单宣称 ${claim.id} 未出现在任何 allowed_pages：${[...allowed].join(', ')}`);
++      continue;
++    }
++    for (const rel of hits) {
++      if (!allowed.has(rel)) {
++        failures.push(`白名单宣称 ${claim.id} 出现在未授权页面：${rel}（仅允许 ${[...allowed].join(', ')}）`);
++      }
++    }
++  }
++
++  // 3) 演示页角标
++  const demo = manifest.demo_requirements || {};
++  for (const rel of demo.pages || []) {
++    const f = relSet.get(rel);
++    if (!f) {
++      failures.push(`演示页清单登记了不存在的文件：${rel}`);
++      continue;
++    }
++    const title = (f.text.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '';
++    if (!title.includes(demo.title_prefix)) {
++      failures.push(`${rel} 缺少 title 前缀「${demo.title_prefix}」`);
++    }
++    if (!f.text.includes(demo.badge_marker)) {
++      failures.push(`${rel} 缺少演示角标（${demo.badge_marker}）`);
++    } else if (!f.text.includes(demo.badge_text)) {
++      failures.push(`${rel} 演示角标未写明「${demo.badge_text}」`);
++    }
++  }
++
++  // 4) alert 类「开发中」占位
++  for (const phrase of manifest.placeholder_alerts || []) {
++    for (const f of files) {
++      if (f.text.includes(phrase)) failures.push(`残留「开发中」占位文案「${phrase}」：${f.rel}`);
++    }
++  }
++  return failures;
+ }
+ 
+ const manifestPath = path.join(ROOT, 'data/claim-whitelist.json');
+@@ -28,6 +113,12 @@ try {
+   console.error(`✗ 无法读取白名单 ${path.relative(ROOT, manifestPath)}: ${err.message}`);
+   process.exit(1);
+ }
++const baseFailures = audit([], { ...manifest, canonical_claims: {}, demo_requirements: {}, placeholder_alerts: [] });
++if (baseFailures.length) {
++  console.error('✗ 白名单结构异常：');
++  for (const f of baseFailures) console.error(`  - ${f}`);
++  process.exit(1);
++}
+ 
+ const EXCLUDE_DIRS = new Set(manifest.scan?.exclude_dirs || []);
+ const INCLUDE_SUFFIX = manifest.scan?.include_suffix || '.html';
+@@ -52,67 +143,53 @@ function walk(dir, out = []) {
+   return out;
+ }
+ 
+-const files = walk(ROOT).map(abs => ({
+-  abs,
+-  rel: path.relative(ROOT, abs).split(path.sep).join('/'),
+-  text: readFileSync(abs, 'utf8'),
+-}));
+-
+-const failures = [];
+-const relSet = new Map(files.map(f => [f.rel, f]));
+-
+-// 1) 禁用模式
+-for (const { pattern, reason } of manifest.banned_patterns || []) {
+-  for (const f of files) {
+-    if (!f.text.includes(pattern)) continue;
+-    const lines = [];
+-    f.text.split('\n').forEach((line, idx) => {
+-      if (line.includes(pattern)) lines.push(idx + 1);
+-    });
+-    failures.push(`禁用措辞「${pattern}」（${reason}）出现在 ${f.rel}:${lines.slice(0, 5).join(',')}`);
+-  }
+-}
+-
+-// 2) 演示页角标
+-const demo = manifest.demo_requirements || {};
+-for (const rel of demo.pages || []) {
+-  const f = relSet.get(rel);
+-  if (!f) {
+-    failures.push(`演示页清单登记了不存在的文件：${rel}`);
+-    continue;
++if (SELF_TEST) {
++  // 规则自检：正样本必通过、反样本必失败，防止规则被改坏后静默放行
++  const good = [{ rel: 'shuowenjiedao/index.html', text: '<title>【演示】x</title><div id="fs-demo-badge">演示数据</div>风声聚匠星云 · 品质居住六维标准（自研 v1.0）' }];
++  const badVariants = [
++    '清华大学建筑学院 × 贝壳研究院 联合验证',
++    '清华 × 贝壳 联合认证',
++    '清华X贝壳联合发布',
++    '贝壳教育中心 · 新居住人才培养',
++    '联合  研究',
++  ];
++  const demoManifest = {
++    banned_patterns: manifest.banned_patterns || [],
++    canonical_claims: { only: { id: 'T', text: '风声聚匠星云 · 品质居住六维标准（自研 v1.0）', allowed_pages: ['shuowenjiedao/index.html'] } },
++    demo_requirements: { pages: [], title_prefix: '【演示】', badge_marker: 'fs-demo-badge', badge_text: '演示数据' },
++    placeholder_alerts: [],
++  };
++  let ok = true;
++  if (audit(good, demoManifest).length !== 0) {
++    console.error('✗ 自检失败：正样本被误判为违规');
++    ok = false;
+   }
+-  const title = (f.text.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '';
+-  if (!title.includes(demo.title_prefix)) {
+-    failures.push(`${rel} 缺少 title 前缀「${demo.title_prefix}」`);
+-  }
+-  if (!f.text.includes(demo.badge_marker)) {
+-    failures.push(`${rel} 缺少演示角标（${demo.badge_marker}）`);
+-  } else if (!f.text.includes(demo.badge_text)) {
+-    failures.push(`${rel} 演示角标未写明「${demo.badge_text}」`);
++  for (const v of badVariants) {
++    const sample = [{ rel: 'some/page.html', text: `${v} 风声聚匠星云 · 品质居住六维标准（自研 v1.0）` }];
++    if (audit(sample, demoManifest).length === 0) {
++      console.error(`✗ 自检失败：变体未被拦截 → ${v}`);
++      ok = false;
++    }
+   }
+-}
+-
+-// 3) alert 类「开发中」占位
+-for (const phrase of manifest.placeholder_alerts || []) {
+-  for (const f of files) {
+-    if (f.text.includes(phrase)) failures.push(`残留「开发中」占位文案「${phrase}」：${f.rel}`);
++  // 排他性自检：宣称出现在未授权页面必须失败
++  const leaked = [{ rel: 'about/index.html', text: '风声聚匠星云 · 品质居住六维标准（自研 v1.0）' }];
++  if (!audit(leaked, demoManifest).some(f => f.includes('未授权页面'))) {
++    console.error('✗ 自检失败：白名单排他性未生效');
++    ok = false;
+   }
++  if (!ok) process.exit(1);
++  console.log('✅ 自检通过（变体拦截 + 排他性生效）');
++  process.exit(0);
+ }
+ 
+-// 4) 白名单宣称必须落地
+-for (const [key, claim] of Object.entries(manifest.canonical_claims || {})) {
+-  if (!claim.text) {
+-    failures.push(`白名单 ${key} 缺少 text 字段`);
+-    continue;
+-  }
+-  const hit = (claim.allowed_pages || []).some(rel => relSet.get(rel)?.text.includes(claim.text));
+-  if (!hit) {
+-    failures.push(`白名单宣称 ${claim.id} 未出现在任何 allowed_pages：${(claim.allowed_pages || []).join(', ')}`);
+-  }
+-}
++const files = walk(ROOT).map(abs => ({
++  rel: path.relative(ROOT, abs).split(path.sep).join('/'),
++  text: readFileSync(abs, 'utf8'),
++}));
+ 
+-const claimCount = Object.keys(manifest.canonical_claims || {}).length;
+-console.log(`扫描 HTML：${files.length} 个文件 · 白名单宣称 ${claimCount} 条 · 禁用模式 ${(manifest.banned_patterns || []).length} 条 · 演示页 ${(demo.pages || []).length} 个`);
++const failures = audit(files, manifest);
++const demo = manifest.demo_requirements || {};
++console.log(`扫描 HTML：${files.length} 个文件 · 白名单宣称 ${Object.keys(manifest.canonical_claims || {}).length} 条（排他） · 禁用模式 ${(manifest.banned_patterns || []).length} 条 · 演示页 ${(demo.pages || []).length} 个`);
+ 
+ if (failures.length) {
+   console.error(`\n✗ 宣称合规检查失败（${failures.length} 项）：`);
