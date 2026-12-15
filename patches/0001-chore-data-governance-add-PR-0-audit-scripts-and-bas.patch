@@ -1,0 +1,741 @@
+From b6d726de81184d3095eb42103150e5ef5fe6d252 Mon Sep 17 00:00:00 2001
+From: fengsheng-dev <dev@fengsheng.tech>
+Date: Tue, 15 Dec 2026 09:39:09 +0800
+Subject: [PATCH] chore(data-governance): add PR-0 audit scripts and baselines
+
+- audit_data_trust.py: 19 fake case IDs x 29-file matrix, B12 fields, 285/202 quiz refs, truth/atlas
+- check_ae_consistency.py: R1 old 134/308 vs new 99/343, 60+12 migration lists, R2 28, R3 258
+- audit_quiz_duplicates.py: 12 quiz metrics (40491 rows, 15176 stems, 15252 fps, 3021 file:id groups)
+- audit_quiz_domains.py: rebuilt 36-key domain view (decor 2360, portrait 1688, sum 40491)
+
+No data changes; plan v1.4 PR-0.
+---
+ scripts/audit_data_trust.py      | 288 +++++++++++++++++++++++++++++++
+ scripts/audit_quiz_domains.py    | 105 +++++++++++
+ scripts/audit_quiz_duplicates.py | 149 ++++++++++++++++
+ scripts/check_ae_consistency.py  | 153 ++++++++++++++++
+ 4 files changed, 695 insertions(+)
+ create mode 100644 scripts/audit_data_trust.py
+ create mode 100644 scripts/audit_quiz_domains.py
+ create mode 100644 scripts/audit_quiz_duplicates.py
+ create mode 100644 scripts/check_ae_consistency.py
+
+diff --git a/scripts/audit_data_trust.py b/scripts/audit_data_trust.py
+new file mode 100644
+index 0000000..b980e0c
+--- /dev/null
++++ b/scripts/audit_data_trust.py
+@@ -0,0 +1,288 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""伪案号数据信任审计：19 条词条的文件矩阵 / B12 全字段 / 题库引用 / truth 与 atlas。
++
++对应《风声知识底座_数据层三项治理方案 v1.4》§2：
++
++- 19 条规律性伪案号（OWN-CASE-RNT-001~010、OWN-CASE-VAL-001~003/005~010）
++- 全仓 31 个 JSON 命中，剔除 2 个非内容文件后为 29 个
++- 285 道引用题，其中 202 道题干/选项/解析含「法院」
++- truth.entries.authority_coverage: court 881 / derived 2771
++- knowledge/atlas/index.html 硬编码 881 / 2,727 / 914 / 23 例
++
++用法：
++    python3 scripts/audit_data_trust.py
++    python3 scripts/audit_data_trust.py --json reports/data_trust_baseline.json
++"""
++import argparse
++import json
++import os
++import re
++
++BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++ENTRIES = os.path.join(BASE, 'data', 'entries.json')
++TRUTH = os.path.join(BASE, 'data', 'truth.json')
++ATLAS = os.path.join(BASE, 'knowledge', 'atlas', 'index.html')
++QUIZ_GLOB_DIR = os.path.join(BASE, 'data', 'v3')
++
++TARGET_IDS = ['OWN-CASE-RNT-%03d' % i for i in range(1, 11)] + \
++             ['OWN-CASE-VAL-%03d' % i for i in (1, 2, 3, 5, 6, 7, 8, 9, 10)]
++
++# 方案 §2.3 / 附录 E-1：31 个原始命中中剔除的 2 个非内容文件
++EXCLUDED_FILES = {
++    'content-supply/data/authority.json',
++    '小马丫交接区/旅居E批T4T6_20261204/trav_T4T6_batch_E_20261204.json',
++}
++
++SENSITIVE = re.compile(r"判例|胜诉|败诉|被判|驳回|起诉|法院|判决|案号|民初|民终|行初|行罚|判令|判赔|诉请")
++IGNORED_PREFIXES = ('deliverables/', 'reports/', 'patches/', '.github/')
++B12_FIELDS = ['name', 'alias', 'consumerBenefit', 'cp', 'consumerQ', 'ola',
++              'simpleAnswer', 'ownerCard', 'ownerQ', 'detail',
++              'dataSource', 'source', 'source_raw']
++
++TARGET_SOURCE = '风声案例库·匿名化改编'
++TARGET_SOURCE_RAW = '示例'
++TARGET_CAVEAT = '本词条为匿名化示例，非真实判例/处罚决定，不得作为诉讼或对外承诺依据。'
++ALLOWED_PHRASES = [
++    '【示例·非真实判例】',
++    '【示例·非真实行政处罚】',
++    '匿名化示例（非真实判例；原型为房屋租赁常见纠纷）',
++    '匿名化示例（非真实判例；原型为房产交易与持有常见纠纷）',
++    '匿名化示例（非真实行政处罚；原型为群租查处情形）',
++    TARGET_CAVEAT,
++]
++
++# 附录 E-1 的分类（按方案 8 类）
++CATEGORY_RULES = [
++    ('题库', re.compile(r'^data/v3/quiz.*\.json$')),
++    ('完整词条', re.compile(r'^(data/entries\.json|data/domains/|data/v3/split/shards/CASE\.json$|content-supply/updates/preview/|知识底座生产/)')),
++    ('精简词条', re.compile(r'^(data/v3/entries\.json|data/v3/evidence_entries\.json|fs-mini-program/src/data/entries\.json)$')),
++    ('案例库', re.compile(r'(^data/case_library\.json$|fs-mini-program/src/data/case_library\.json$)')),
++    ('索引', re.compile(r'^(data/v3/split/index\.json|fs-mini-program/src/data/kb/index\.json)$')),
++    ('authority 元数据', re.compile(r'^fs-mini-program/src/data/kb/d34\.json$')),
++    ('分片', re.compile(r'^data/v3/split/shards/(LAW|PROC|RISK)\.json$')),
++    ('工具/场景/搜索', re.compile(r'(broker_toolkit|scene_cards|search_aliases)\.json$')),
++]
++
++
++def flatten(value):
++    if isinstance(value, list):
++        return ' '.join(str(v) for v in value)
++    if isinstance(value, dict):
++        return ' '.join(flatten(v) for v in value.values())
++    return str(value or '')
++
++
++def category_of(rel):
++    for name, rx in CATEGORY_RULES:
++        if rx.search(rel):
++            return name
++    return '未分类'
++
++
++def scan_json_files():
++    hits = []
++    for root, dirs, files in os.walk(BASE):
++        dirs[:] = [d for d in dirs if d not in ('.git', 'node_modules', '__pycache__',
++                                                'dist', 'build', '.wrangler', '.tmp', 'cache')]
++        for fn in files:
++            if not fn.endswith('.json'):
++                continue
++            path = os.path.join(root, fn)
++            rel = os.path.relpath(path, BASE).replace('\\', '/')
++            if rel.startswith(IGNORED_PREFIXES):
++                continue
++            try:
++                text = open(path, encoding='utf-8').read()
++            except (OSError, UnicodeDecodeError):
++                continue
++            matched = [i for i in TARGET_IDS if i in text]
++            if matched:
++                hits.append({
++                    'path': rel,
++                    'category': category_of(rel),
++                    'occurrences': sum(text.count(i) for i in TARGET_IDS),
++                    'ids': len(matched),
++                })
++    hits.sort(key=lambda h: h['path'])
++    effective = [h for h in hits if h['path'] not in EXCLUDED_FILES]
++    return hits, effective
++
++
++def strip_allowed(text):
++    """去掉示例化要求的否定式声明（非真实判例/行政处罚/标准免责），
++    这些短语是治理目标态的一部分，不计为敏感叙词。"""
++    for phrase in ALLOWED_PHRASES:
++        text = text.replace(phrase, '')
++    return text
++
++
++def scan_fields(entries_by_id):
++    field_result = {}
++    for field in B12_FIELDS:
++        sensitive_hits = []
++        noncompliant = []
++        for eid in TARGET_IDS:
++            entry = entries_by_id[eid]
++            value = entry.get(field)
++            text = flatten(value)
++            if SENSITIVE.search(strip_allowed(text)):
++                sensitive_hits.append(eid)
++            if field == 'dataSource':
++                ok = text.startswith('匿名化示例')
++            elif field == 'source':
++                ok = text == TARGET_SOURCE
++            elif field == 'source_raw':
++                ok = text == TARGET_SOURCE_RAW
++            elif field == 'name':
++                ok = text.startswith('【示例】')
++            elif field == 'detail':
++                ok = text.startswith('【示例·非真实判例】') or text.startswith('【示例·非真实行政处罚】')
++            else:
++                ok = not SENSITIVE.search(strip_allowed(text))
++            if not ok:
++                noncompliant.append(eid)
++        field_result[field] = {
++            'sensitive_hits': len(sensitive_hits),
++            'sensitive_ids': sensitive_hits,
++            'noncompliant': len(noncompliant),
++            'noncompliant_ids': noncompliant,
++        }
++    caveat_bad = [eid for eid in TARGET_IDS
++                  if flatten(entries_by_id[eid].get('caveat')).strip() != TARGET_CAVEAT]
++    field_result['caveat'] = {
++        'sensitive_hits': 0,
++        'noncompliant': len(caveat_bad),
++        'noncompliant_ids': caveat_bad,
++        'standard': TARGET_CAVEAT,
++    }
++    authority_bad = [eid for eid in TARGET_IDS
++                     if (entries_by_id[eid].get('authority') or '') != 'derived']
++    field_result['authority'] = {
++        'sensitive_hits': 0,
++        'noncompliant': len(authority_bad),
++        'noncompliant_ids': authority_bad,
++        'target': 'derived',
++    }
++    return field_result
++
++
++def scan_quizzes():
++    ids = set(TARGET_IDS)
++    total = 0
++    with_court = 0
++    by_file = {}
++    court_ids = []
++    for fn in sorted(os.listdir(QUIZ_GLOB_DIR)):
++        if not (fn.startswith('quiz') and fn.endswith('.json')):
++            continue
++        path = os.path.join(QUIZ_GLOB_DIR, fn)
++        data = json.load(open(path, encoding='utf-8'))
++        selected = [q for q in data.get('questions', []) if q.get('entry_id') in ids]
++        if not selected:
++            continue
++        by_file[fn] = len(selected)
++        total += len(selected)
++        for q in selected:
++            blob = flatten([q.get('question'), q.get('options'), q.get('explanation')])
++            if '法院' in blob:
++                with_court += 1
++                court_ids.append('%s:%s' % (fn, q.get('id')))
++    return {'referencing_questions': total, 'with_court': with_court,
++            'by_file': by_file, 'with_court_refs': court_ids}
++
++
++def scan_atlas():
++    if not os.path.exists(ATLAS):
++        return {}
++    patterns = {
++        '881': re.compile(r'881'),
++        '2727': re.compile(r'2[,，]?727'),
++        '914': re.compile(r'914'),
++        '23例': re.compile(r'23\s*例'),
++    }
++    found = {k: [] for k in patterns}
++    for no, line in enumerate(open(ATLAS, encoding='utf-8'), 1):
++        for key, rx in patterns.items():
++            if rx.search(line):
++                found[key].append(no)
++    return {k: {'count': len(v), 'lines': v} for k, v in found.items()}
++
++
++def main():
++    parser = argparse.ArgumentParser(description='伪案号数据信任审计')
++    parser.add_argument('--json', dest='json_path', help='把结果写入指定 JSON 文件')
++    args = parser.parse_args()
++
++    entries = json.load(open(ENTRIES, encoding='utf-8'))
++    entries_by_id = {e['id']: e for e in entries}
++    missing = [i for i in TARGET_IDS if i not in entries_by_id]
++    if missing:
++        raise SystemExit('缺少目标词条: %s' % ', '.join(missing))
++
++    hits, effective = scan_json_files()
++    field_result = scan_fields(entries_by_id)
++    quiz = scan_quizzes()
++
++    truth = json.load(open(TRUTH, encoding='utf-8'))
++    authority = truth['entries']['authority_coverage']
++    court_no_case_ref = sum(
++        1 for e in entries
++        if e.get('authority') == 'court' and e.get('source') == '中国裁判文书网'
++        and not flatten(e.get('caseRef')).strip()
++    )
++
++    result = {
++        'source': 'data/entries.json',
++        'entries_total': len(entries),
++        'target_ids': TARGET_IDS,
++        'files': {
++            'raw_hits': len(hits),
++            'excluded': sorted(EXCLUDED_FILES & {h['path'] for h in hits}),
++            'effective_count': len(effective),
++            'matrix': effective,
++            'by_category': {},
++        },
++        'fields': field_result,
++        'quiz': quiz,
++        'truth': {
++            'court': authority.get('court'),
++            'derived': authority.get('derived'),
++            'official': authority.get('official'),
++            'industry': authority.get('industry'),
++            'data': authority.get('data'),
++            'unknown': authority.get('unknown'),
++        },
++        'court_source_no_case_ref': court_no_case_ref,
++        'atlas': scan_atlas(),
++    }
++    for h in effective:
++        result['files']['by_category'][h['category']] = \
++            result['files']['by_category'].get(h['category'], 0) + 1
++
++    print('19 条目标词条            : %d' % len(TARGET_IDS))
++    print('JSON 原始命中 / 剔除 / 有效: %d / %d / %d'
++          % (len(hits), len(hits) - len(effective), len(effective)))
++    print('按类别                   : %s' % json.dumps(result['files']['by_category'], ensure_ascii=False))
++    print('--- B12 全字段（敏感词命中 / 与目标态不符）---')
++    for field in B12_FIELDS + ['caveat', 'authority']:
++        item = field_result[field]
++        print('%-16s %3d / %3d' % (field, item['sensitive_hits'], item['noncompliant']))
++    print('--- 题库 ---')
++    print('引用题 %d，其中含「法院」%d' % (quiz['referencing_questions'], quiz['with_court']))
++    print('--- truth / atlas ---')
++    print('truth: court=%s derived=%s' % (authority.get('court'), authority.get('derived')))
++    print('court+中国裁判文书网+caseRef空: %d' % court_no_case_ref)
++    print('atlas: %s' % json.dumps({k: v['lines'] for k, v in result['atlas'].items()}, ensure_ascii=False))
++
++    if args.json_path:
++        out = args.json_path if os.path.isabs(args.json_path) else os.path.join(BASE, args.json_path)
++        os.makedirs(os.path.dirname(out), exist_ok=True)
++        with open(out, 'w', encoding='utf-8') as f:
++            json.dump(result, f, ensure_ascii=False, indent=2)
++            f.write('\n')
++        print('JSON 已写入: %s' % out)
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/scripts/audit_quiz_domains.py b/scripts/audit_quiz_domains.py
+new file mode 100644
+index 0000000..b50febe
+--- /dev/null
++++ b/scripts/audit_quiz_domains.py
+@@ -0,0 +1,105 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""题库分域视图审计：重建 36 键 / 家装 2,360 / 画像 1,688 基线，并与 truth 旧值对账。
++
++对应方案 v1.4 §4.3 与 R-2：
++
++- 逐域原始行：按 entry_domain → dim_name → dim_code 取值，合计 40,491
++- 逐域唯一题干：同域内空白归一后的 question 唯一值
++- truth.quiz.domains_distribution 的 55 键 / 家装 2,345 / 画像 1,488 标为旧值
++- 不变式：Σ 分域原始行 = 题库行数 40,491，且逐域等于重算值
++
++用法：
++    python3 scripts/audit_quiz_domains.py
++    python3 scripts/audit_quiz_domains.py --json reports/quiz_domains_baseline.json
++"""
++import argparse
++import glob
++import json
++import os
++import re
++from collections import Counter, defaultdict
++
++BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++QUIZ_FILES = sorted(glob.glob(os.path.join(BASE, 'data', 'v3', 'quiz*.json')))
++TRUTH = os.path.join(BASE, 'data', 'truth.json')
++
++
++def norm(text):
++    return re.sub(r'\s+', ' ', str(text or '')).strip()
++
++
++def rebuild():
++    rows = Counter()
++    stems = defaultdict(set)
++    total = 0
++    for path in QUIZ_FILES:
++        data = json.load(open(path, encoding='utf-8'))
++        for q in data.get('questions', []):
++            total += 1
++            domain = q.get('entry_domain') or q.get('dim_name') or q.get('dim_code') or ''
++            if not domain:
++                continue
++            rows[domain] += 1
++            stems[domain].add(norm(q.get('question')))
++    return {
++        'rows_total': total,
++        'domain_count': len(rows),
++        'domain_rows': dict(sorted(rows.items(), key=lambda x: -x[1])),
++        'domain_unique_stems': {k: len(stems[k]) for k in rows},
++        'sum_domain_rows': sum(rows.values()),
++    }
++
++
++def main():
++    parser = argparse.ArgumentParser(description='题库分域视图审计')
++    parser.add_argument('--json', dest='json_path', help='把结果写入指定 JSON 文件')
++    args = parser.parse_args()
++
++    rebuilt = rebuild()
++    truth = json.load(open(TRUTH, encoding='utf-8'))
++    current = truth.get('quiz', {}).get('domains_distribution', {})
++
++    print('重算：%d 键 / Σ %d / 行数 %d'
++          % (rebuilt['domain_count'], rebuilt['sum_domain_rows'], rebuilt['rows_total']))
++    print('家装服务 %d（唯一题干 %d）、能力画像 %d（唯一题干 %d）'
++          % (rebuilt['domain_rows'].get('家装服务', 0),
++             rebuilt['domain_unique_stems'].get('家装服务', 0),
++             rebuilt['domain_rows'].get('能力画像', 0),
++             rebuilt['domain_unique_stems'].get('能力画像', 0)))
++    print('truth 旧值：%d 键 / 家装 %s / 画像 %s / Σ %d'
++          % (len(current), current.get('家装服务'), current.get('能力画像'), sum(current.values())))
++
++    diff = []
++    for key in sorted(set(current) | set(rebuilt['domain_rows'])):
++        old = current.get(key)
++        new = rebuilt['domain_rows'].get(key)
++        if old != new:
++            diff.append({'domain': key, 'truth_old': old, 'rebuild_new': new})
++    for item in diff[:20]:
++        print('  diff %-14s truth=%-6s rebuild=%s'
++              % (item['domain'], item['truth_old'], item['rebuild_new']))
++
++    invariant_ok = (rebuilt['sum_domain_rows'] == rebuilt['rows_total'] == 40491)
++    print('不变式 Σ分域=%d，题库行数=%d，40,491 校验：%s'
++          % (rebuilt['sum_domain_rows'], rebuilt['rows_total'], 'PASS' if invariant_ok else 'FAIL'))
++
++    if args.json_path:
++        out = args.json_path if os.path.isabs(args.json_path) else os.path.join(BASE, args.json_path)
++        os.makedirs(os.path.dirname(out), exist_ok=True)
++        payload = dict(rebuilt)
++        payload['truth_old'] = {
++            'domain_count': len(current),
++            'domain_rows': current,
++            'sum': sum(current.values()),
++        }
++        payload['diff'] = diff
++        payload['invariant_ok'] = invariant_ok
++        with open(out, 'w', encoding='utf-8') as f:
++            json.dump(payload, f, ensure_ascii=False, indent=2)
++            f.write('\n')
++        print('JSON 已写入: %s' % out)
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/scripts/audit_quiz_duplicates.py b/scripts/audit_quiz_duplicates.py
+new file mode 100644
+index 0000000..47de102
+--- /dev/null
++++ b/scripts/audit_quiz_duplicates.py
+@@ -0,0 +1,149 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""题库三轴口径与键缺陷审计：输出方案 §4.1 的 12 个指标。
++
++指标定义（方案 v1.4 §4.1 / §4.2）：
++- 行数 = 16 个 data/v3/quiz*.json 的 questions 合计
++- 唯一题干 = 空白归一后的 question 唯一值
++- 内容指纹 = sha1(norm(stem) + '|' + sorted(norm(options)) + '|' + norm(answer_text))
++- 题干×entry_id = (norm(stem), entry_id) 唯一值
++- file:id 重复组 / 富余行 / 最大重复度
++- 索引差异 = 同题干下出现多个 correct 索引的题干组数
++- 选项重排 = 索引不同但答案文本相同的题干组数
++- 真答案冲突 = 答案文本不同的题干组数（记录涉及行数）
++
++用法：
++    python3 scripts/audit_quiz_duplicates.py
++    python3 scripts/audit_quiz_duplicates.py --json reports/quiz_duplicates_baseline.json
++"""
++import argparse
++import glob
++import hashlib
++import json
++import os
++import re
++from collections import Counter, defaultdict
++
++BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++QUIZ_FILES = sorted(glob.glob(os.path.join(BASE, 'data', 'v3', 'quiz*.json')))
++
++
++def norm(text):
++    return re.sub(r'\s+', ' ', str(text or '')).strip()
++
++
++def load_rows():
++    rows = []
++    per_file = {}
++    for path in QUIZ_FILES:
++        name = os.path.basename(path)
++        data = json.load(open(path, encoding='utf-8'))
++        questions = data.get('questions', [])
++        per_file[name] = len(questions)
++        for q in questions:
++            options = q.get('options') or []
++            correct = q.get('correct')
++            answer = ''
++            if isinstance(correct, int) and 0 <= correct < len(options):
++                answer = options[correct]
++            rows.append({
++                'file': name,
++                'id': q.get('id'),
++                'stem': norm(q.get('question')),
++                'options': tuple(norm(o) for o in options),
++                'correct': correct,
++                'answer': norm(answer),
++                'entry_id': q.get('entry_id'),
++            })
++    return rows, per_file
++
++
++def analyze():
++    rows, per_file = load_rows()
++    stems = {r['stem'] for r in rows}
++    fingerprints = {
++        hashlib.sha1(
++            (r['stem'] + '|' + '|'.join(sorted(r['options'])) + '|' + r['answer']).encode('utf-8')
++        ).hexdigest()
++        for r in rows
++    }
++    stem_entry = {(r['stem'], r['entry_id']) for r in rows}
++
++    file_id = Counter((r['file'], r['id']) for r in rows)
++    duplicate_groups = [k for k, v in file_id.items() if v > 1]
++    surplus = sum(v - 1 for v in file_id.values() if v > 1)
++
++    grouped = defaultdict(list)
++    for r in rows:
++        grouped[r['stem']].append(r)
++    index_diff = [stem for stem, group in grouped.items()
++                  if len({r['correct'] for r in group}) > 1]
++    reorder, conflict = [], []
++    for stem in index_diff:
++        group = grouped[stem]
++        if len({r['answer'] for r in group}) > 1:
++            conflict.append((stem, group))
++        else:
++            reorder.append((stem, group))
++
++    return {
++        'files': per_file,
++        'files_count': len(per_file),
++        'rows': len(rows),
++        'unique_stems': len(stems),
++        'content_fingerprints': len(fingerprints),
++        'stem_entry_pairs': len(stem_entry),
++        'duplicate_rows_by_stem': len(rows) - len(stems),
++        'duplicate_rows_by_fp': len(rows) - len(fingerprints),
++        'file_id_groups': len(duplicate_groups),
++        'file_id_surplus_rows': surplus,
++        'file_id_max_duplication': max(file_id.values()) if file_id else 0,
++        'index_diff_groups': len(index_diff),
++        'reorder_groups': len(reorder),
++        'conflict_groups': len(conflict),
++        'conflict_rows': sum(len(g) for _, g in conflict),
++        'conflict_samples': [
++            {'stem': stem[:60],
++             'answers': sorted({r['answer'][:40] for r in group}),
++             'rows': len(group)}
++            for stem, group in conflict[:5]
++        ],
++    }
++
++
++def main():
++    parser = argparse.ArgumentParser(description='题库三轴口径与键缺陷审计')
++    parser.add_argument('--json', dest='json_path', help='把结果写入指定 JSON 文件')
++    args = parser.parse_args()
++
++    result = analyze()
++    labels = [
++        ('files_count', '题库文件数'),
++        ('rows', '行数'),
++        ('unique_stems', '唯一题干'),
++        ('content_fingerprints', '内容指纹'),
++        ('stem_entry_pairs', '题干×entry_id'),
++        ('duplicate_rows_by_stem', '题干重复行'),
++        ('duplicate_rows_by_fp', '内容指纹重复行'),
++        ('file_id_groups', 'file:id 重复组'),
++        ('file_id_surplus_rows', 'file:id 富余行'),
++        ('file_id_max_duplication', '最大重复度'),
++        ('index_diff_groups', '索引差异（题干组）'),
++        ('reorder_groups', '选项重排（题干组）'),
++        ('conflict_groups', '真答案冲突（题干组）'),
++        ('conflict_rows', '真答案冲突（涉及行）'),
++    ]
++    for key, label in labels:
++        print('%-24s: %s' % (label, result[key]))
++
++    if args.json_path:
++        out = args.json_path if os.path.isabs(args.json_path) else os.path.join(BASE, args.json_path)
++        os.makedirs(os.path.dirname(out), exist_ok=True)
++        with open(out, 'w', encoding='utf-8') as f:
++            json.dump(result, f, ensure_ascii=False, indent=2)
++            f.write('\n')
++        print('JSON 已写入: %s' % out)
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/scripts/check_ae_consistency.py b/scripts/check_ae_consistency.py
+new file mode 100644
+index 0000000..698455c
+--- /dev/null
++++ b/scripts/check_ae_consistency.py
+@@ -0,0 +1,153 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++"""A/E 栏一致性审计：R1 双口径 / R2 / R3 基线。
++
++对应《风声知识底座_数据层三项治理方案 v1.4》§3：
++
++- R1 旧口径：442 条「我查过」话术中 134 通过 / 308 未过
++- R1 新口径：99 通过 / 343 未过
++- 迁移矩阵：旧通过→新通过 74、旧通过→新未过 60、旧未过→新通过 25、旧未过→新未过 12
++- R2：28 条数据断言但 dataRef 为空
++- R3：258 条含「法院/判决/判例」但 caseRef 为空（warn-only，待人工校准）
++
++旧正则按方案 §3.3 描述复原：仅认 `第N条`（含中文数字）、GB/JGJ/DB/T/、令号、〔年份〕，
++不认 `GB/T`、条号范围、多段条号、数字前空格、示范文本、BTHF 编号；应用 GENERIC 过滤，
++不应用 BOILER 过滤（BOILER 是 v1.2 新正则新增）。该复原可精确复现 134/308 与附录 B-2 的 37 条集合。
++
++用法：
++    python3 scripts/check_ae_consistency.py
++    python3 scripts/check_ae_consistency.py --json reports/ae_consistency_baseline.json
++"""
++import argparse
++import json
++import os
++import re
++
++BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++ENTRIES = os.path.join(BASE, 'data', 'entries.json')
++
++# 旧口径（复原）
++OLD_SPECIFIC = re.compile(
++    r"第[0-9一二三四五六七八九十百千]+条"
++    r"|GB[ /]?\d+|JGJ[ /]?\d*|DB\d+|T/[A-Z]{2,}\s*\d*"
++    r"|令第\s*\d+\s*号|〔\d{4}〕"
++)
++# 新口径（方案 §3.6 原文）
++NEW_SPECIFIC = re.compile(
++    r"第\s*\d+(?:[.．]\d+)?(?:\s*[/、,，]\s*\d+(?:[.．]\d+)?)*"
++    r"\s*(?:[-–—~至]\s*\d+)?\s*条"
++    r"|第\s*\d+(?:[.．]\d+)+\s*[节条]"
++    r"|GB(?:/T)?\s*\d+|QB/T\s*\d+|JGJ(?:/T)?\s*\d*|DB\d+(?:/T)?|T/[A-Z]{2,}\s*\d*"
++    r"|令第\s*\d+\s*号|〔\d{4}〕|示范文本|BTHF-\d{4}-\d+"
++    r"|(?:民初|民终|行初|行罚)\d+号"
++)
++GENERIC = re.compile(r"相关规定|相关政策|相关法规|相关法律|等规定|法律法规|司法判例参考|具体请以|地方规定|监管相关规定|行业通用惯例")
++BOILER = re.compile(r"等建设部规章|等建筑规范|等规定")
++
++R2 = re.compile(r"数据|统计|占比|均价|成交量|市场规模|增长率")
++R3 = re.compile(r"法院|判决|判例")
++
++
++def flatten(value):
++    if isinstance(value, list):
++        return ' '.join(str(v) for v in value)
++    if isinstance(value, dict):
++        return ' '.join(flatten(v) for v in value.values())
++    return str(value or '')
++
++
++def legal_ref_old(text):
++    text = ' '.join(text.split())
++    return bool(OLD_SPECIFIC.search(text)) and not GENERIC.search(text)
++
++
++def legal_ref_new(text):
++    text = ' '.join(text.split())
++    return bool(NEW_SPECIFIC.search(text)) and not GENERIC.search(text) and not BOILER.search(text)
++
++
++def main():
++    parser = argparse.ArgumentParser(description='A/E 栏一致性审计（R1/R2/R3 基线）')
++    parser.add_argument('--json', dest='json_path', help='把结果写入指定 JSON 文件')
++    args = parser.parse_args()
++
++    entries = json.load(open(ENTRIES, encoding='utf-8'))
++
++    talked = [e for e in entries if '我查过' in flatten(e.get('cp'))]
++    legal_empty = [e for e in talked if not flatten(e.get('legalRef')).strip()]
++    three_empty = [
++        e for e in legal_empty
++        if not flatten(e.get('dataRef')).strip() and not flatten(e.get('caseRef')).strip()
++    ]
++    has_ref = [e for e in legal_empty if e not in three_empty]
++
++    old_pass, old_fail, new_pass, new_fail = [], [], [], []
++    matrix = {'old_pass_new_pass': [], 'old_pass_new_fail': [],
++              'old_fail_new_pass': [], 'old_fail_new_fail': []}
++    for e in talked:
++        lr = flatten(e.get('legalRef'))
++        old_ok, new_ok = legal_ref_old(lr), legal_ref_new(lr)
++        (old_pass if old_ok else old_fail).append(e)
++        (new_pass if new_ok else new_fail).append(e)
++        key = 'old_%s_new_%s' % ('pass' if old_ok else 'fail', 'pass' if new_ok else 'fail')
++        matrix[key].append(e)
++
++    r2 = [e for e in entries
++          if R2.search(flatten(e.get('cp'))) and not flatten(e.get('dataRef')).strip()]
++    r3 = [e for e in entries
++          if R3.search(flatten(e.get('cp'))) and not flatten(e.get('caseRef')).strip()]
++
++    # 非空 legalRef 的迁移（方案 §3.3 的 74/60/25/12）
++    nonempty_matrix = {
++        'old_pass_new_pass': [e['id'] for e in matrix['old_pass_new_pass'] if flatten(e.get('legalRef')).strip()],
++        'old_pass_new_fail': [e['id'] for e in matrix['old_pass_new_fail'] if flatten(e.get('legalRef')).strip()],
++        'old_fail_new_pass': [e['id'] for e in matrix['old_fail_new_pass'] if flatten(e.get('legalRef')).strip()],
++        'old_fail_new_fail': [e['id'] for e in matrix['old_fail_new_fail'] if flatten(e.get('legalRef')).strip()],
++    }
++
++    def rows(items):
++        return [{'id': e['id'], 'domain': e.get('domain', '?'),
++                 'entryType': e.get('entryType', ''),
++                 'legalRef': flatten(e.get('legalRef'))} for e in items]
++
++    result = {
++        'source': 'data/entries.json',
++        'entries_total': len(entries),
++        'r1': {
++            'talked_total': len(talked),
++            'old': {'pass': len(old_pass), 'fail': len(old_fail)},
++            'new': {'pass': len(new_pass), 'fail': len(new_fail)},
++            'legal_ref_empty': len(legal_empty),
++            'three_empty': len(three_empty),
++            'has_data_or_case_ref': len(has_ref),
++            'nonempty_migration': {k: {'count': len(v), 'ids': v} for k, v in nonempty_matrix.items()},
++            'old_fail_still_fail': rows([e for e in matrix['old_fail_new_fail'] if flatten(e.get('legalRef')).strip()]),
++            'old_pass_to_new_fail': rows([e for e in matrix['old_pass_new_fail'] if flatten(e.get('legalRef')).strip()]),
++        },
++        'r2': {'count': len(r2), 'ids': [e['id'] for e in r2]},
++        'r3': {'count': len(r3), 'ids': [e['id'] for e in r3], 'mode': 'warn-only（误报约 96%，待 200 条人工标注）'},
++    }
++
++    print('entries_total            : %d' % len(entries))
++    print('「我查过」话术            : %d' % len(talked))
++    print('legalRef 为空            : %d（其中三栏全空 %d，有 dataRef/caseRef %d）'
++          % (len(legal_empty), len(three_empty), len(has_ref)))
++    print('R1 旧口径                : %d 通过 / %d 未过' % (len(old_pass), len(old_fail)))
++    print('R1 新口径                : %d 通过 / %d 未过' % (len(new_pass), len(new_fail)))
++    print('非空迁移（旧→新）        : 通过→通过 %d / 通过→未过 %d / 未过→通过 %d / 未过→未过 %d'
++          % (len(nonempty_matrix['old_pass_new_pass']), len(nonempty_matrix['old_pass_new_fail']),
++             len(nonempty_matrix['old_fail_new_pass']), len(nonempty_matrix['old_fail_new_fail'])))
++    print('R2（数据断言无 dataRef） : %d' % len(r2))
++    print('R3（法院/判决无 caseRef）: %d（warn-only）' % len(r3))
++
++    if args.json_path:
++        out = args.json_path if os.path.isabs(args.json_path) else os.path.join(BASE, args.json_path)
++        os.makedirs(os.path.dirname(out), exist_ok=True)
++        with open(out, 'w', encoding='utf-8') as f:
++            json.dump(result, f, ensure_ascii=False, indent=2)
++            f.write('\n')
++        print('JSON 已写入: %s' % out)
++
++
++if __name__ == '__main__':
++    main()
