@@ -7,6 +7,9 @@ const path = require('path');
 const assert = require('assert');
 
 const ROOT = path.resolve(__dirname, '..');
+// 词条总数以 data/truth.json（接口/主库同步口径）为准，防止页面静态兜底数字再漂移
+const ENTRY_TOTAL = JSON.parse(fs.readFileSync(path.join(ROOT,'data/truth.json'),'utf8'))
+  .summary.entries_total.toLocaleString('en-US');
 let PASSED = 0, FAILED = 0;
 
 function test(name, fn) {
@@ -177,7 +180,7 @@ check('workspace/index.html', [
   { label: '无 0% 覆盖率', pattern: '链接覆盖率', neg: true },
   { label: '红线 innerHTML 修复', pattern: 'redEl.innerHTML' },
   { label: '展开更多 toggle', pattern: '展开更多' },
-  { label: '有全库 6,143 条', pattern: '6,143 条' },
+  { label: `有全库 ${ENTRY_TOTAL} 条`, pattern: `${ENTRY_TOTAL} 条` },
 ]);
 
 check('care-test/index.html', [
