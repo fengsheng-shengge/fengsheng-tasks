@@ -3002,7 +3002,7 @@
         });
         bindStageControls();   // 阶段 Tab + 类型筛选
         bindSearch();          // 搜索
-        selectStage(currentStage);  // 触发初始渲染
+        selectStage(currentStage, false, true);  // 触发初始渲染（首屏不自动滚动）
         // bindAdvanceCards();        // 进阶区卡片交互（advance-card DOM 已移除）
         // parseAdvanceMarkdown();    // 进阶卡 markdown 渲染（advance-card-desc DOM 已移除）
       })
@@ -3548,7 +3548,7 @@
       return filtered;
     }
 
-    function selectStage(stageKey, suppressRender){
+    function selectStage(stageKey, suppressRender, suppressScroll){
       currentStage = stageKey;
       syncStageTabHighlight();
       syncJourneyTimelineHighlight(); // 🆕 Timeline 也同步高亮
@@ -3561,10 +3561,11 @@
       }
       // 🆕 切阶段后如果在 compact 模式，把 layered-section 滚到 viewport 中部
       // 让 Timeline（已高亮的阶段）和解决方案同时可见，避免"点了还得滚"
+      // suppressScroll：首屏初始化/深链恢复阶段时不滚动，避免加载后自动跳走
       try {
         var main = document.querySelector(".main");
         var ls = document.getElementById("layered-section");
-        if(main && main.classList.contains("compact") && ls){
+        if(!suppressScroll && main && main.classList.contains("compact") && ls){
           var rect = ls.getBoundingClientRect();
           var target = window.scrollY + rect.top - 20;
           window.scrollTo({ top: target, behavior: "smooth" });
@@ -3827,7 +3828,7 @@
       if(stageSel && stage){
         if([...stageSel.options].some(function(o){ return o.value === stage; })){
           stageSel.value = stage;
-          if(typeof selectStage === "function") selectStage(stage);
+          if(typeof selectStage === "function") selectStage(stage, false, true);
         }
       }
 
