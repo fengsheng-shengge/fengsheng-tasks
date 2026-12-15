@@ -48,9 +48,20 @@ const PAGES = [
   'care-test/index.html',
 ];
 
-// 内部口径：不得出现在上述五页（含 meta/og/JSON-LD）
-const FORBIDDEN_TOKENS = ['40,491', '40491', '15,176', '15176'];
-const FORBIDDEN_VALUES = new Set([40491, 15176]);
+// B 口径：题量数字必须带限定词；裸数一律判失败
+const CALIBER_QUALIFIERS = {
+  '40,491': ['题库文件合计'], '40491': ['题库文件合计'],
+  '15,176': ['唯一题干'], '15176': ['唯一题干'],
+  '215': ['care-test 自测'],
+  '240': ['考核上限'],
+};
+
+// 已下线的派生题量：任何页面都不应再出现（没有定义就不上页面）
+const OFFLINE_DERIVED = ['29,171', '29171', '25,513', '25513', '5,710', '5710'];
+const NUMBER_RE = new RegExp(
+  `(?<![\\d.,])(${Object.keys(CALIBER_QUALIFIERS)
+    .sort((a, b) => b.length - a.length)
+    .join('|')})(?![\\d.,]|px)`, 'g');
 
 // 四口径期望值（产品口径，不随文件变化而自动放行）
 const EXPECTED = {
@@ -120,44 +131,77 @@ function tagAttributes(html, attr) {
   return values;
 }
 
-function scanPage(page, truth) {
+/** 把注释/注释型代码块替换为等长空白（保留换行，行号不漂移）。 */
+function blankPreservingLines(html, re) {
+  return html.replace(re, (m) => m.replace(/[^\n]/g, ' '));
+}
+
+/** 待扫描文本：去掉 HTML 注释、JS/CSS 块注释、SVG（viewBox 的 240 不是题量）。 */
+function scannableText(html) {
+  let text = blankPreservingLines(html, /<!--[\s\S]*?-->/g);
+  text = blankPreservingLines(text, /\/\*[\s\S]*?\*\//g);
+  text = blankPreservingLines(text, /<svg\b[\s\S]*?<\/svg>/gi);
+  return text;
+}
+
+function lineOf(text, index) {
+  return text.slice(0, index).split('\n').length;
+}
+
+function scanPage(page) {
   const file = path.join(BASE, page);
   if (!fs.existsSync(file)) {
     fail(`页面不存在：${page}`);
     return;
   }
-  const html = fs.readFileSync(file, 'utf-8');
+  const text = scannableText(fs.readFileSync(file, 'utf-8'));
 
-  // 1) 禁止数扫描（正文 + meta + og + JSON-LD 共用同一份 HTML）
-  const lines = html.split('\n');
-  lines.forEach((line, i) => {
-    for (const token of FORBIDDEN_TOKENS) {
-      if (line.includes(token)) {
-        fail(`${page}:${i + 1} 出现内部口径 ${token}（禁止上页面/meta/og/JSON-LD）`);
-      }
-    }
-  });
-
-  // 2) data-truth 路径解析后不能命中内部口径
-  //    只在真实标记中检查：剔除 <!-- --> 注释与 <script> 内联块，
-  //    避免把 inliner 源码 JSDoc 里的示例 span 误判成页面渲染。
-  const markup = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<script\b[\s\S]*?<\/script>/gi, '');
-  for (const p of tagAttributes(markup, 'data-truth')) {
-    const value = getAtPath(truth, p);
-    if (typeof value === 'number' && FORBIDDEN_VALUES.has(value)) {
-      fail(`${page} 的 data-truth="${p}" 解析为内部口径 ${value}`);
+  // 1) 每个题量数字必须带口径限定词（±80 字上下文）
+  NUMBER_RE.lastIndex = 0;
+  let m;
+  while ((m = NUMBER_RE.exec(text)) !== null) {
+    const num = m[1];
+    const quals = CALIBER_QUALIFIERS[num] || [];
+    const ctx = text.slice(Math.max(0, m.index - 160), m.index + m[0].length + 160);
+    if (!quals.some((q) => ctx.includes(q))) {
+      fail(`${page}:${lineOf(text, m.index)} 裸题量 ${num}（缺少限定词：${quals.join(' / ')}）`);
     }
   }
 
-  // 3) head 区（meta/og/JSON-LD）单独复扫，避免整页扫描被注释干扰
-  const headEnd = html.search(/<\/head>/i);
-  if (headEnd > 0) {
-    const head = html.slice(0, headEnd);
-    for (const token of FORBIDDEN_TOKENS) {
-      if (head.includes(token)) fail(`${page} <head> 出现内部口径 ${token}`);
+  // 2) knowledge/quiz 不出现 215（215 只属于 care-test 自测）
+  if (page === 'knowledge/quiz/index.html'
+      && /(?<![\d.,])215(?![\d.,]|px)/.test(text)) {
+    fail('knowledge/quiz 不得出现 215（215 只属于 care-test 自测）');
+  }
+
+  // 3) atlas 题库速览：四个口径限定词齐全；不出现未定义占比/派生数
+  if (page === 'knowledge/atlas/index.html') {
+    const required = ['题库文件合计', '唯一题干', 'care-test 自测', '考核上限'];
+    for (const label of required) {
+      if (!text.includes(label)) fail(`atlas 缺少口径限定词：${label}`);
     }
+    const start = text.indexOf("getElementById('qoCalibers')");
+    const end = start >= 0 ? text.indexOf('catch(function(){});', start) : -1;
+    const chunk = start >= 0 ? text.slice(start, end > 0 ? end : start + 6000) : '';
+    if (!chunk) {
+      fail('atlas 未找到题库速览渲染逻辑（qoCalibers）');
+    } else {
+      if (/%|pct|percent/i.test(chunk)) {
+        fail('atlas 题库速览出现未定义占比（必须带分母与口径，或下线）');
+      }
+      for (const key of ['knowledge_quiz_total', 'knowledge_quiz_unique', 'self_test_total', 'exam_cap']) {
+        if (!chunk.includes(key)) fail(`atlas 题库速览未使用 truth 字段：${key}`);
+      }
+      if (/quiz_top_roles|quiz_top_domains|岗位 TOP|域题量/.test(chunk)) {
+        fail('atlas 题库速览不得展示岗位 TOP / 域题量（已下线）');
+      }
+    }
+  }
+
+  // 4) 已下线派生数：五页均不得出现
+  for (const num of OFFLINE_DERIVED) {
+    const re = new RegExp(`(?<![\\d.,])${num.replace(/[.,]/g, '[.,]?')}(?![\\d.,]|px)`);
+    if (re.test(text)) fail(`${page} 出现已下线派生题量 ${num}（没有定义，不得上页面）`);
   }
 }
 
@@ -247,6 +291,22 @@ function main() {
     'build_truth 单次运行': fresh && fresh.exam && fresh.exam.cap,
   }, EXPECTED.exam_cap, 'I-3 exam_cap');
 
+  // ── B 口径字段契约：knowledge_quiz_total / unique ────────────
+  checkAllEqual({
+    'truth.quiz.knowledge_quiz_total': truth.quiz && truth.quiz.knowledge_quiz_total,
+    'truth.summary.knowledge_quiz_total': summary.knowledge_quiz_total,
+  }, EXPECTED.quiz_files_total, 'B knowledge_quiz_total');
+  checkAllEqual({
+    'truth.quiz.knowledge_quiz_unique': truth.quiz && truth.quiz.knowledge_quiz_unique,
+    'truth.summary.knowledge_quiz_unique': summary.knowledge_quiz_unique,
+  }, EXPECTED.quiz_unique_total, 'B knowledge_quiz_unique');
+  if (truth.quiz && ('top_roles' in truth.quiz || 'top_domains' in truth.quiz)) {
+    fail('truth.quiz 仍含已下线的 top_roles/top_domains');
+  }
+  if ('quiz_top_roles' in summary || 'quiz_top_domains' in summary) {
+    fail('truth.summary 仍含已下线的 quiz_top_roles/quiz_top_domains');
+  }
+
   // ── I-4：derived / court 不回退 ─────────────────────────────
   const authority = summary.authority_counts || {};
   for (const [key, floor] of Object.entries(AUTHORITY_FLOOR)) {
@@ -286,7 +346,7 @@ function main() {
   }
 
   // ── 五页禁数 + data-truth 解析校验 ──────────────────────────
-  for (const page of PAGES) scanPage(page, truth);
+  for (const page of PAGES) scanPage(page);
 
   // 自测页必须真实消费题库（否则 215 是空口径）
   const selfTestFiles = loadableSummary.self_test_files || [];
@@ -315,6 +375,8 @@ function printTable({ filesTotalSources, audit, truth, loadableSummary }) {
   console.log(`  quiz_unique_total  : ${truth.summary.quiz_unique_total}  (内部，唯一题干)`);
   console.log(`  self_test_total    : ${truth.summary.self_test_total}  (页面自测)`);
   console.log(`  exam_cap           : ${truth.summary.exam_cap}  (页面考核)`);
+  console.log(`  knowledge_quiz_total : ${truth.summary.knowledge_quiz_total}  (题库文件合计，T13 题库全景)`);
+  console.log(`  knowledge_quiz_unique: ${truth.summary.knowledge_quiz_unique}  (唯一题干)`);
   console.log('\n[I-1 行数来源]');
   for (const [name, value] of Object.entries(filesTotalSources)) {
     console.log(`  ${name.padEnd(34)}: ${value}`);
