@@ -166,6 +166,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td><b>PR-3a（#377）· 前置</b></td><td>—</td><td><span class="chip ok">已满足</span> 已于 2026-12-15 合入，merge commit <code>c6709847c7e9229b2faca6005a2f9b62b28e2cd1</code>，main = <code>c670984</code>。T11 从该 commit 开分支；court/derived 改动已进基线，无需再避让</td></tr>
 <tr><td>PR #370（学习成长 A/B 批 + P2）</td><td>—</td><td><span class="chip ok">已合入</span> merge commit <code>512ae52a472d6d29c6612ff19e21eb75b1775fad</code>（即复测基线）。T11 以 <code>c670984</code> 为父提交，天然包含 #370 + #377 全部改动</td></tr>
 <tr><td>阶段 0 T09（口径断言）</td><td>—</td><td><b>同一脚本、同一 CI job</b>：T09 管词条数，T11 管题量；不另起第二套断言</td></tr>
+<tr><td><b>测试补丁 PR（改 <code>workspace:2231</code> 兜底数字）</b></td><td>—</td><td><span class="chip p1">在途 · PR 号待补</span> 与 T13 同改 <code>workspace/index.html</code> → <b>T13 必须等该 PR 合入后再落</b>（C8）；T11 不受影响，可按原计划从 <code>c670984</code> 开分支</td></tr>
 <tr><td>T07（sitemap）、T05（门禁）</td><td>—</td><td>无直接冲突；但 T11 若改 truth 字段名，须在 T07 重新生成 sitemap 前完成，避免页面数字与提交口径错位</td></tr>
 <tr><td>12-14 学习成长 5 个 P0（含考试答案键错位、家装/特殊居住测后跳出）</td><td>—</td><td>与 T13（240/215 分开展示）相邻但不同问题；建议 T13 只改“数字与标签”，不碰答案键与流程</td></tr>
 </tbody></table></div>
@@ -186,7 +187,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <h2><span class="num">02</span>任务书 v1.2 变更（新增 T11–T13，扩展 T09）</h2>
 <p class="lede">编号接续 v1.1，不改动 T01–T10 原有内容。每项只给一个验收要点，测试照此建 case；口径唯一，不留分支。</p>
 
-<h3 id="s2-0">2.0 字段契约（三字段 + 两条不变量）· r2 新增</h3>
+<h3 id="s2-0">2.0 字段契约（三字段 + 三条不变量）· 开发硬约束</h3>
 <p class="lede">核心原则：<b>不删 40,491，也不让它当对外数字</b>。40,491 保留为「本地文件合计」的内部口径字段，另立「自测可用 215」与「考核上限 240」两个对外字段，页面只渲染后两者。</p>
 
 <div class="tblwrap"><table>
@@ -239,7 +240,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <li>构建失败策略：探测失败的文件不计入并在构建日志告警；连续两次失败阻断构建（防静默降级）。</li>
 </ol>
 <h4><span class="dot"></span>落点与前置</h4>
-<p class="mini"><b>分支基线：必须等 PR-3a（#377）合入后从新 main 开分支</b>（#377 改 <code>data/truth.json</code> 的 court/derived，同文件并行必冲突）；<code>truth.json</code> 与 <code>build_truth.py</code> 均从最新 main 取，不用本地 34f391c 快照。</p>
+<p class="mini"><b>分支基线（前置已满足）：</b>从 <code>main c670984</code>（#377 merge <code>c6709847</code>）开分支，该基线已含 #370（<code>512ae52a</code>）与 #377 的 court/derived 改动；<code>truth.json</code> 与 <code>build_truth.py</code> 均从该 commit 取，不用本地 34f391c 快照。T11 自身不再等待任何前置，<b>等生哥选 A/B/C 后即可开工</b>。</p>
 <p class="mini">代码落点：<code>scripts/build_truth.py:19-50</code>（判定）、<code>:205-250</code>（汇总与 summary 映射）、<code>data/truth.json</code>、新增 <code>data/quiz_loadable.json</code>、<code>docs/</code> 口径表；探测逻辑复用 <code>scripts/smoke_test_worker.mjs</code> 的请求封装。<b>页面切换（五个消费页）与本 PR 同批</b>（C6），不拆两次。</p>
 <h4><span class="dot"></span>唯一验收要点</h4>
 <p class="mini"><b>三字段同时成立：<code>quiz_files_total</code>=40,491（且 Σ 文件题量等于它）、<code>self_test_total</code>=215（等于线上真实可加载题量）、<code>exam_cap</code>=240</b>；人为把一个白名单外题库文件放回目录，构建不计入且告警；连续两次探测失败构建失败。<b>页面侧只渲染后两者，40,491 不得出现在任何页面</b>。</p>
@@ -265,7 +266,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </div>
 
 <div class="task" id="t13">
-<div class="th"><span class="tid">T13</span><h3 style="font-size:18px">考核上限与自测可用分开标注</h3><span class="chip p0">P0</span><span class="chip neutral">展示口径</span><span class="chip neutral">1 人日</span></div>
+<div class="th"><span class="tid">T13</span><h3 style="font-size:18px">考核上限与自测可用分开标注</h3><span class="chip p0">P0</span><span class="chip neutral">展示口径</span><span class="chip neutral">1 人日</span><span class="chip p1">等测试补丁 PR</span></div>
 <div class="tb">
 <h4><span class="dot"></span>问题现状</h4>
 <ul class="mini">
@@ -281,7 +282,8 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <li>同步检查 meta description / og / JSON-LD：确认不含 40,491，避免内部口径漏进搜索结果。</li>
 </ol>
 <h4><span class="dot"></span>落点</h4>
-<p class="mini"><code>knowledge/quiz/index.html:250,442,751</code>（<code>data-truth</code> 改为 <code>summary.self_test_total</code>）、<code>knowledge/atlas/index.html:1053-1065</code> 及首屏题量卡、<code>workspace/index.html:3003-3025</code> 题库卡、<code>academy/exam/index.html:265</code>、<code>care-test/index.html:708</code>；与 T11 同 PR（C6）。</p>
+<p class="mini"><code>knowledge/quiz/index.html:250,442,751</code>（<code>data-truth</code> 改为 <code>summary.self_test_total</code>）、<code>knowledge/atlas/index.html:1053-1065</code> 及首屏题量卡、<code>workspace/index.html:3003-3025</code> 题库卡 <b>与 <code>:2231</code> 兜底数字</b>、<code>academy/exam/index.html:265</code>、<code>care-test/index.html:708</code>；与 T11 同批（C6）。</p>
+<p class="mini"><b>前置（C8）：</b>T13 改 <code>workspace/index.html</code>，测试补丁 PR 也在改同一文件（<code>:2231</code> 兜底数字），<b>必须等该 PR 合入后再落</b>；PR 号待补，合入后在本文档回填并确认 D3 起始日。若该 PR 提前合入，T13 可直接接在 T11 之后，无需等 D3。</p>
 <h4><span class="dot"></span>唯一验收要点</h4>
 <p class="mini">五页只出现 <b>215 / 240</b> 两个对外数字且各带限定词；<b>全站 grep「40,491」「40491」在页面、meta、og、JSON-LD 中出现 0 次</b>（<code>docs/</code> 与构建脚本除外）；<code>—</code> 占位清零；五页读数与 truth 新字段一致且互不矛盾。</p>
 </div>
@@ -297,7 +299,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </div>
 </div>
 
-<h3 id="s2-2">2.1 发布约束（v1.1 三条 + 本期新增四条）</h3>
+<h3 id="s2-2">2.1 发布约束（v1.1 三条 + 本期新增五条）</h3>
 <div class="tblwrap"><table>
 <thead><tr><th style="width:56px">编号</th><th style="width:250px">约束</th><th>原因</th></tr></thead>
 <tbody>
@@ -305,6 +307,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td>C5</td><td><b>T11 与 PR-3a（#377）串行，禁并行</b></td><td>#377 改 <code>data/truth.json</code> 的 court/derived，T11 也改 truth；并行必冲突。T11 从 #377 合入后的新 main 开分支，排期顺延量 = #377 合入日</td></tr>
 <tr><td>C6</td><td><b>T11 新增三字段 → 读取方同批</b></td><td><code>self_test_total</code> / <code>exam_cap</code> / <code>quiz_files_total</code> 与五个消费页、<code>check-truth</code> 必须在同一 PR 内对齐；禁止“数据先上、页面后改”（12-07 根因）</td></tr>
 <tr><td>C7</td><td><b>保留 PR-4′ 不变式：Σ 文件题量 = 40,491</b></td><td>40,491 不被替换、不被删除，作为 <code>quiz_files_total</code> 独立字段保留（内部合计口径）；页面一律不得渲染它</td></tr>
+<tr><td>C8</td><td><b>T13 等测试补丁 PR 合入（PR 号待补）</b></td><td>该 PR 改 <code>workspace/index.html:2231</code> 的兜底数字，与 T13 同文件 → T13 必须在其合入后再落，避免同文件冲突。<b>T11 → T13 的先后不变</b>：T11 先落（D1–D2），T13 等条件满足后紧随</td></tr>
 </tbody></table></div>
 
 <h3>2.2 回归用例补充（R13–R18，接 7.2 的 12 条）</h3>
@@ -351,25 +354,25 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="tblwrap"><table>
 <thead><tr><th style="width:70px">选项</th><th style="width:250px">做法</th><th style="width:110px">发布次数</th><th style="width:90px">增量工期</th><th>风险</th></tr></thead>
 <tbody>
-<tr><td><b>A</b><br><span class="chip ok">建议</span></td><td>T11 + T13 + T09 扩展并入阶段 0 第一批；<b>D1 以 #377 合入为起点</b>，T11 三字段 + 五页同批，T12 待核查后再定</td><td>1 次</td><td>+2 人日<br><span class="mini">另加 #377 顺延</span></td><td>阶段 0 由 10 天变为约 12 天 + #377 顺延；只回归一次，口径一次到位</td></tr>
-<tr><td><b>B</b></td><td>T11 在 #377 合入后立即单独发（三字段 + 五页同批），T13 随阶段 0</td><td>2 次</td><td>+2.5 人日<br><span class="mini">另加 #377 顺延</span></td><td>止血更快，但<b>“立即”实际要等 #377</b>，优势已被压缩；仍要跑两轮回归</td></tr>
-<tr><td><b>C</b></td><td>T11 + T12 + T13 全并入阶段 0，T12 也排开发</td><td>1 次</td><td>+3 人日<br><span class="mini">另加 #377 顺延</span></td><td>openapi 若误判白花 0.5 人日；接口声明改动影响面最大</td></tr>
+<tr><td><b>A</b><br><span class="chip ok">建议</span></td><td>T11 + T13 + T09 扩展并入阶段 0 第一批；<b>D1 以 #377 合入为起点</b>，T11 三字段 + 五页同批，T12 待核查后再定</td><td>1 次</td><td>+2 人日<br><span class="mini">另加 T13 等待测试补丁 PR</span></td><td>阶段 0 由 10 天变为约 12 天 + #377 顺延；只回归一次，口径一次到位</td></tr>
+<tr><td><b>B</b></td><td>T11 在 #377 合入后立即单独发（三字段 + 五页同批），T13 随阶段 0</td><td>2 次</td><td>+2.5 人日<br><span class="mini">另加 T13 等待测试补丁 PR</span></td><td>止血更快，但<b>“立即”实际要等 #377</b>，优势已被压缩；仍要跑两轮回归</td></tr>
+<tr><td><b>C</b></td><td>T11 + T12 + T13 全并入阶段 0，T12 也排开发</td><td>1 次</td><td>+3 人日<br><span class="mini">另加 T13 等待测试补丁 PR</span></td><td>openapi 若误判白花 0.5 人日；接口声明改动影响面最大</td></tr>
 </tbody></table></div>
 
 <div class="callout gold">
-<p><b>我的判断（供参考，不代替决策）：</b>倾向 A。理由四条：① 题库口径是“数字错”，不是“功能缺”，与阶段 0 的 T09 同源，拆开发反而制造两套口径；② 阶段 0 尚未开工，把 T11 放第一批不挤占原 10 天；③ <b>r2 三条硬约束后 B 的“当天止血”已失效</b>——T11 本身要等 #377 合入，B 与 A 的起跑线被拉平，只剩“多发一次版、多跑一轮回归”的差别；④ 40,491 作为内部合计字段保留后，页面口径一次就能定死，不需要留过渡状态。</p>
+<p><b>我的判断（供参考，不代替决策）：</b>倾向 A。理由四条：① 题库口径是“数字错”，不是“功能缺”，与阶段 0 的 T09 同源，拆开发反而制造两套口径；② 阶段 0 尚未开工，把 T11 放第一批不挤占原 10 天；③ <b>#377 已于 12-15 合入、T13 还要等测试补丁 PR</b>，B 原本的“当天止血”彻底不成立——起跑线被拉平，只剩“多发一次版、多跑一轮回归”的差别；④ 40,491 作为内部合计字段保留后，页面口径一次就能定死，不需要留过渡状态。</p>
 </div>
 
 <div class="tblwrap"><table>
-<thead><tr><th style="width:170px">若选 A，阶段 0 排期怎么变</th><th>调整</th></tr></thead>
+<thead><tr><th style="width:190px">节点（日期已回填）</th><th>调整</th></tr></thead>
 <tbody>
-<tr><td><b>D0（前置 · 阻塞项）</b></td><td><b>等 PR-3a（#377）合入</b>；T11 从新 main 开分支。<b>#377 不合，#377 之后的全部排期不启动</b>；D0 期间的并行工作只有 T03（纯前端）与 T08（Worker UA 名单）</td></tr>
-<tr><td>D1–D2</td><td>T11：五条判定 + 三字段 + 两条不变量 + 五页同批切换；与 T03 并行</td></tr>
-<tr><td>D3</td><td>T13 展示口径（五页标签 + <code>—</code> 补齐 + meta 排查），与 T02 并行</td></tr>
-<tr><td>D3 末</td><td>T09 扩展断言接入（含 I-1/I-2/I-3 与“页面禁用 40,491”），与 T07 解耦</td></tr>
-<tr><td>D4–D5</td><td>原 T04 / T05 不受影响，仍同批</td></tr>
-<tr><td>D6 / D9</td><td>回归增加 R13–R15b（R17 可延后），共 17 条</td></tr>
-<tr><td>总周期</td><td>10 个工作日（T01–T10）+ 2 人日（T11/T13/T09 扩展）+ <b>#377 顺延量</b>；顺延量在 #377 合入当日回填</td></tr>
+<tr><td><b>D0 · 2026-12-15（周二）</b><br><span class="chip ok">已完成</span></td><td><b>PR-3a（#377）已合入</b>：merge <code>c6709847c7e9229b2faca6005a2f9b62b28e2cd1</code>，main = <code>c670984</code>；<b>T11 从该 commit 开分支</b>。同基线已含 #370（merge <code>512ae52a472d6d29c6612ff19e21eb75b1775fad</code>，即复测基线）</td></tr>
+<tr><td>D1 · 12-16（周三）– D2 · 12-17（周四）</td><td>T11：五条判定 + 三字段 + 两条不变量 + 五页同批切换；与 T03 并行</td></tr>
+<tr><td>D3 · 12-18（周五）</td><td>T09 扩展断言接入（含 I-1/I-2/I-3 与“页面禁用 40,491”），与 T07 解耦。<b>T13 起点 = 测试补丁 PR 合入日</b>（PR 号待补，最早 12-18）</td></tr>
+<tr><td>D4 · 12-21（周一）– D5 · 12-22（周二）</td><td>原 T04 / T05 不受影响，仍同批；T13 若已在 12-18 解锁，与 T04/T05 并行落地（T11 → T13 先后不变）</td></tr>
+<tr><td>D6 · 12-23（周三）/ D9 · 12-28（周一）</td><td>回归增加 R13–R15b（R17 可延后），共 17 条</td></tr>
+<tr><td>D10 · 12-29（周二）</td><td>上线窗口（需生哥批准）；阶段 0 关闭</td></tr>
+<tr><td>总周期</td><td>10 个工作日：12-16 → 12-29；T11 / T13 / T09 扩展合计 +2 人日已内嵌；<b>#377 顺延 0 天</b>；T13 如被测试补丁 PR 拖延，按该 PR 合入日顺延并回填本文档</td></tr>
 </tbody></table></div>
 </section>
 
@@ -381,19 +384,19 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tbody>
 <tr><td>1</td><td>复测控制台的完整报错原文（含 16 文件加载的逐条结果）</td><td>确认“只能加载 215”是 404、超时还是 JSON 解析失败，决定 T11 判定阈值</td><td><span class="chip p0">必需</span></td></tr>
 <tr><td>2</td><td>openapi 那条的请求 URL + 响应头 + 响应体前 200 字节</td><td>与我探到的合法 JSON 对照，判断是否误判（T12 是否要做）</td><td><span class="chip p0">必需</span></td></tr>
-<tr><td>3</td><td><b>#370 与 #377 的文件清单</b>（找小鱼儿从 checks / PR 页面拉；测试侧可能也留有记录）</td><td>确认与 T11/T13 的重叠范围，确定 T11 分支基线（#377 合入后的新 main）</td><td><span class="chip p1">重要</span></td></tr>
-<tr><td>4</td><td><b>最新 main 的 <code>data/truth.json</code> 与 <code>scripts/build_truth.py</code></b>（#377 合入后再取一次）</td><td>本地快照不同步（E7，HEAD=34f391c），且 #377 会改 truth 的 court/derived；行号与字段以最新 main 为准</td><td><span class="chip p1">重要</span></td></tr>
+<tr><td>3</td><td><b>#370 / #377 文件清单</b>（小鱼儿在拉，拿到后补进本节）＋ <b>测试补丁 PR 号</b>（改 <code>workspace:2231</code>，未给号）</td><td>确认与 T11/T13 的重叠范围；测试补丁 PR 号决定 T13 的起始日</td><td><span class="chip p1">重要</span></td></tr>
+<tr><td>4</td><td><b><code>main c670984</code> 的 <code>data/truth.json</code> 与 <code>scripts/build_truth.py</code></b></td><td>本地快照不同步（E7，HEAD=34f391c）；T11 分支基线即此 commit，行号与字段以它为准</td><td><span class="chip p1">重要</span></td></tr>
 <tr><td>5</td><td>12-15 的部署记录（构建时间、缓存版本）</td><td>区分“代码没上”与“CDN 缓存旧版”两类问题</td><td><span class="chip p2">次要</span></td></tr>
 </tbody></table></div>
 
 <div class="callout">
-<p><b>口径声明：</b>词条 6,413 条 / 37 域 / 可验证 95.6%（接口实测）；题库三口径——<code>quiz_files_total</code> 40,491（本地文件合计，内部）、<code>self_test_total</code> 215（线上可加载自测）、<code>exam_cap</code> 240（考核上限），三者不得互相替代。本稿为草案 r2，未改任何代码，未部署。</p>
+<p><b>口径声明：</b>词条 6,413 条 / 37 域 / 可验证 95.6%（接口实测）；题库三口径——<code>quiz_files_total</code> 40,491（本地文件合计，内部）、<code>self_test_total</code> 215（线上可加载自测）、<code>exam_cap</code> 240（考核上限），三者不得互相替代。本稿为草案 r3，未改任何代码，未部署。</p>
 </div>
 </section>
 
 <footer>
-风声 · 阶段 0 任务书 v1.2 草案 r2 · 2026-12-15 · 依据 12-15 复测摘要 + 仓内与线上只读实测<br>
-r2 变更：T11 排在 PR-3a #377 之后并顺延排期；新增三字段契约（40,491 保留为内部合计）+ C5/C6/C7；#370 清单改由小鱼儿从 checks/PR 页面拉取<br>
+风声 · 阶段 0 任务书 v1.2 草案 r3 · 2026-12-15 · 依据 12-15 复测摘要 + 仓内与线上只读实测<br>
+r3 变更：D0 回填 #377 合入（merge c6709847，main c670984）与 #370 合入（512ae52a），前置标为已满足；排期改为日期制（D1 12-16 → D10 12-29，#377 顺延 0 天）；新增 C8「T13 等测试补丁 PR 合入（PR 号待补）」并保持 T11 → T13 先后<br>
 本稿不含密钥与口令 · 数据以接口实测为准 · 待生哥选定 A/B/C 后出定稿
 </footer>
 </main>
