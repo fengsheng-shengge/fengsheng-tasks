@@ -3752,8 +3752,9 @@
           if(t && t.summary && t.summary.entries_total){
             var lbl = document.getElementById("kbEntryCountLabel");
             if(lbl) lbl.textContent = t.summary.entries_total.toLocaleString() + "条专业词条";
-            // 更新页面上"每阶段 5 分钟小测"为真实题库数
-            var quizTotal = (t.summary.quiz_total_questions || 0).toLocaleString();
+            // 更新页面上"每阶段 5 分钟小测"为页面自测口径（215）
+            // 内部题库行数不上页面。
+            var quizTotal = (t.summary.self_test_total || 0).toLocaleString();
             if(quizTotal){
               document.querySelectorAll('*').forEach(function(el){
                 if(el.childNodes.length === 1 && el.childNodes[0].nodeType === 3){
