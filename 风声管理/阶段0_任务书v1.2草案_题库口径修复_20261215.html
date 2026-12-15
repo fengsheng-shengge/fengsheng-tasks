@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>阶段 0 任务书 v1.2 草案 r2 · 题库口径修复与 12-15 复测影响评估 · 2026-12-15</title>
+<title>阶段 0 任务书 v1.2 草案 r3 · 题库口径修复与 12-15 复测影响评估 · 2026-12-15</title>
 <style>
 :root{--ink:#15211a;--body:#3d4a41;--muted:#6b7a70;--line:#e2e7e0;--brand:#1a3d24;--brand2:#2d5a3d;--gold:#b08a3e;--bg:#f7f6f1;--card:#fff;--p0:#b3261e;--p0bg:#fdecea;--p1:#9a5b00;--p1bg:#fff4e0;--p2:#4a5560;--p2bg:#eef1f3;--ok:#1e7a3c;--okbg:#e8f5ec}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -69,7 +69,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="wrap">
 <aside>
   <div class="logo">风声 · 任务书 v1.2 草案</div>
-  <div class="sub">题库口径修复 + 12-15 复测影响评估<br>2026-12-15 · 草案 r2 · 待选 A/B/C</div>
+  <div class="sub">题库口径修复 + 12-15 复测影响评估<br>2026-12-15 · 草案 r3 · 前置 #377 已满足</div>
   <nav>
     <div class="navsec">评估</div>
     <a href="#s0">0 · 依据与证据边界</a>
@@ -96,13 +96,13 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="hero">
   <div class="kicker">FENGSHENG · PHASE 0 · v1.2 DRAFT</div>
   <h1>题库口径修复与<br>12-15 复测影响评估</h1>
-  <p>基于 12-15 线上回归报告（<span class="mono">main@512ae52</span>，PR #370 A/B 批 + P2）做变更影响评估，并给出任务书 v1.2 草案：新增 T11–T13、扩展 T09，其余遗留分三级处置。<b>本稿不写代码、不部署</b>；r2 已并入开发三条硬约束（T11 排在 PR-3a #377 之后、三字段契约、源文件从最新 main 取），待生哥选定 A/B/C 后出定稿。</p>
+  <p>基于 12-15 线上回归报告（<span class="mono">main@512ae52</span>，PR #370 A/B 批 + P2）做变更影响评估，并给出任务书 v1.2 草案：新增 T11–T13、扩展 T09，其余遗留分三级处置。<b>本稿不写代码、不部署</b>；r3 已回填 #377 合入事实与日期化排期（D0 已完成），T11 从 <span class="mono">main c670984</span> 开分支，待生哥选定 A/B/C 后出定稿。</p>
   <div class="meta">
-    <span>草案 v1.2-draft r2 · 2026-12-15</span>
+    <span>草案 v1.2-draft r3 · 2026-12-15</span>
     <span>新增 3 项 / 扩展 1 项 / 分级 9 项遗留</span>
-    <span>T11 依赖 PR-3a #377 合入</span>
+    <span><b>前置 #377 已满足</b> · c670984</span>
     <span>40,491 保留为内部合计字段</span>
-    <span>证据 8 条（含线上只读探测）</span>
+    <span>D1 起 2026-12-16 · D10 2026-12-29</span>
     <span>待生哥选 A / B / C 后出定稿</span>
   </div>
 </div>
@@ -163,8 +163,8 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tbody>
 <tr><td><code>data/entries.json</code>、<code>domains/</code></td><td><span class="chip " style="background:#e8f5ec;color:#1e7a3c">未触碰</span></td><td>题库口径修复只改 truth 生成与判定，不重算词条、不动分片</td></tr>
 <tr><td><code>data/truth.json</code></td><td>生成物（非只读区）</td><td>仍需走 PR + review-approved；改动必须与读取方同批（12-07 事故教训）</td></tr>
-<tr><td><b>PR-3a（#377）· 硬前置</b></td><td>—</td><td><b>同文件冲突</b>：#377 改 <code>data/truth.json</code> 的 <code>court</code> / <code>derived</code>，T11 也改 truth → <b>必须等 #377 合入后，从新 main 开 T11 分支</b>，禁止并行；排期整体顺延，顺延量取决于 #377 合入日</td></tr>
-<tr><td>PR #370（学习成长 A/B 批 + P2）</td><td>—</td><td>truth 消费页（workspace / knowledge-quiz / exam / atlas）与 #370 重叠，但 #370 不直接改 truth；以 #377 合入后的新 main 为基线即可避开，若 #370 仍在途则让 #370 rebase</td></tr>
+<tr><td><b>PR-3a（#377）· 前置</b></td><td>—</td><td><span class="chip ok">已满足</span> 已于 2026-12-15 合入，merge commit <code>c6709847c7e9229b2faca6005a2f9b62b28e2cd1</code>，main = <code>c670984</code>。T11 从该 commit 开分支；court/derived 改动已进基线，无需再避让</td></tr>
+<tr><td>PR #370（学习成长 A/B 批 + P2）</td><td>—</td><td><span class="chip ok">已合入</span> merge commit <code>512ae52a472d6d29c6612ff19e21eb75b1775fad</code>（即复测基线）。T11 以 <code>c670984</code> 为父提交，天然包含 #370 + #377 全部改动</td></tr>
 <tr><td>阶段 0 T09（口径断言）</td><td>—</td><td><b>同一脚本、同一 CI job</b>：T09 管词条数，T11 管题量；不另起第二套断言</td></tr>
 <tr><td>T07（sitemap）、T05（门禁）</td><td>—</td><td>无直接冲突；但 T11 若改 truth 字段名，须在 T07 重新生成 sitemap 前完成，避免页面数字与提交口径错位</td></tr>
 <tr><td>12-14 学习成长 5 个 P0（含考试答案键错位、家装/特殊居住测后跳出）</td><td>—</td><td>与 T13（240/215 分开展示）相邻但不同问题；建议 T13 只改“数字与标签”，不碰答案键与流程</td></tr>
@@ -174,7 +174,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="tblwrap"><table>
 <thead><tr><th style="width:230px">问题</th><th style="width:100px">可独立热修</th><th>理由与前置条件</th></tr></thead>
 <tbody>
-<tr><td>题库 40,491 口径</td><td><span class="chip p1">有前置</span></td><td>技术上只依赖 build_truth.py + truth.json；但<b>必须等 #377 合入后从新 main 开分支</b>。另因需新增 <code>self_test_total</code> / <code>exam_cap</code> / <code>quiz_files_total</code> 三字段（C6/C7），读取方须同批 → 实际形态为“独立 PR + 五页同批”，不是只改一个数值的单点热修</td></tr>
+<tr><td>题库 40,491 口径</td><td><span class="chip ok">可</span></td><td>前置已解除（#377 于 2026-12-15 合入 <code>c670984</code>），可从该 main 直接开分支。因需新增三字段（C6/C7），形态为「独立 PR + 五页同批」，不是只改一个数值的单点热修</td></tr>
 <tr><td>考核 240 与自测 215 未区分</td><td><span class="chip ok">可</span></td><td>纯前端文案与标签，独立于题库数据；建议与 T11 同批，避免数字一天变两次</td></tr>
 <tr><td>openapi 假通</td><td><span class="chip p1">待核</span></td><td>我这边探到的是合法 JSON，需报告原件（响应体/截图）确认到底哪条路径返 HTML；核实前不排开发</td></tr>
 <tr><td>域名脏值归一</td><td><span class="chip p0">不可</span></td><td>必须改 <code>domains/</code>（只读区，PR + review），且与 12-15/12-16 字典冻结撞车</td></tr>
@@ -222,7 +222,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </div>
 
 <div class="task" id="t11">
-<div class="th"><span class="tid">T11</span><h3 style="font-size:18px">题库口径与“可加载”校验</h3><span class="chip p0">P0</span><span class="chip neutral">数据 / 口径</span><span class="chip neutral">2 人日</span><span class="chip p1">前置 #377</span></div>
+<div class="th"><span class="tid">T11</span><h3 style="font-size:18px">题库口径与“可加载”校验</h3><span class="chip p0">P0</span><span class="chip neutral">数据 / 口径</span><span class="chip neutral">2 人日</span><span class="chip ok">前置已满足</span></div>
 <div class="tb">
 <h4><span class="dot"></span>问题现状</h4>
 <ul class="mini">
