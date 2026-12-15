@@ -84,6 +84,8 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
     <a class="lv2" href="#t12">T12 openapi 声明一致性</a>
     <a class="lv2" href="#t13">T13 考核上限与自测分离</a>
     <a class="lv2" href="#t09x">T09 扩展</a>
+    <a class="lv2" href="#s2-4">T06 / T06b / T07 勘察修订</a>
+    <a class="lv2" href="#t06b">T06b 软 404 拦截</a>
     <a class="lv2" href="#s2-2">发布约束与回归补充</a>
     <div class="navsec">分级</div>
     <a href="#s3">3 · 其余遗留分级</a>
@@ -147,7 +149,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="grid g3">
   <div class="kpi"><div class="n">1 脚本 + 1 产物</div><div class="l">核心改动面</div><div class="s">build_truth.py 补判定 + 重新生成 truth.json；页面多数只是消费者，不用改。</div></div>
   <div class="kpi"><div class="n">0</div><div class="l">触碰只读区</div><div class="s">不动 entries.json / domains/；truth.json 是生成物，但结构若变需读取方同批。</div></div>
-  <div class="kpi"><div class="n">5 页</div><div class="l">受影响的消费页</div><div class="s">atlas / knowledge-quiz / workspace / academy-exam / care-test，均随 truth 自动变化。</div></div>
+  <div class="kpi"><div class="n">6 页</div><div class="l">受影响的消费页</div><div class="s">atlas / knowledge-quiz / workspace / academy / academy-exam / care-test，均随 truth 自动变化。</div></div>
 </div>
 
 <h3 id="s1-1">1.1 涉及文件、接口与页面</h3>
@@ -281,7 +283,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <li><b>判定主判据改为「页面真实消费 + 去重」</b>：16/16 文件 HTTP 200 与 JSON 可解析已由测试原始件证实，保留为基线校验（失败仍阻断），但不再用“能不能下载”区分口径。</li>
 <li>去重复用 <code>scripts/audit_quiz_duplicates.py</code>（#377 引入）一次产出三轴：唯一题干 <b>15,176</b> → 落 <code>knowledge_quiz_unique</code>；内容指纹 15,252 / 题干×entry_id 15,253 → 只写审计产物（<code>data/quiz_audit.json</code> 或构建日志），不进 truth 主口径；构建日志打印“文件合计 / 唯一题干 / 内容指纹 / 题干×entry_id”四值。</li>
 <li>新增可加载清单产物（<code>data/quiz_loadable.json</code>）：记录文件名、题数、字节数、探测时间、是否被页面引用、去重贡献数。</li>
-<li><b>四字段按 2.0 契约落库</b>：<code>knowledge_quiz_total</code>=40,491（内部）、<code>knowledge_quiz_unique</code>=15,176（内部，待算式确认）、<code>self_test_total</code>=215（对外自测）、<code>exam_cap</code>=240（对外考核）；<code>summary</code> 同步映射；旧名保留一版并标 deprecated。</li>
+<li><b>四字段按 2.0 契约落库</b>：<code>knowledge_quiz_total</code>=40,491（题库文件合计）、<code>knowledge_quiz_unique</code>=15,176（去重唯一题干）、<code>self_test_total</code>=215（仅 care-test）、<code>exam_cap</code>=240（仅考核）；<code>summary</code> 同步映射；旧名保留一版并标 deprecated。</li>
 <li>不变量断言写入构建：I-1 Σ 文件题量 = 40,491、I-2 自测 ≤ 文件合计、I-3 考核上限两处一致、<b>I-4 derived/court 不回退</b>（当前基准 derived 2,790 / court 862）、<b>I-5 去重三轴可复算且阻断</b>（40,491 / 15,176 / 15,252 / 15,253 与脚本一致）。</li>
 <li>构建失败策略：探测失败的文件不计入并在构建日志告警；连续两次失败阻断构建（防静默降级）。</li>
 </ol>
@@ -377,7 +379,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </tbody></table></div>
 <p class="mini"><b>C8 已于 v1.2.1 删除：</b>测试补丁 PR 不存在——<code>8f773ef</code> 已把 <code>6368条</code> 改为 <code>6,413 条专业词条</code> 并配 <code>ENTRY_TOTAL</code> 断言，且含于 <code>c670984</code>；当前在开的 PR 只改测试断言、不碰页面。T13 无前置，按 D3 起，编号留空不重排以免引用错位。</p>
 
-<h3>2.2 回归用例补充（R13–R18，接 7.2 的 12 条）</h3>
+<h3>2.2 回归用例补充（R13–R21，接 7.2 的 12 条）</h3>
 <div class="tblwrap"><table>
 <thead><tr><th style="width:52px">编号</th><th style="width:170px">场景</th><th style="width:250px">步骤</th><th>预期</th></tr></thead>
 <tbody>
@@ -391,16 +393,66 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td>R16</td><td>openapi 声明与实现一致</td><td>跑 <code>check_openapi.mjs</code> + 两入口 <code>curl</code></td><td>文档每条 path 有路由（非 SPA 兜底）、每个对外路由有声明或标 experimental；<code>layer</code> 已声明；文档中无 <code>/api/scene</code> 裸路径</td></tr>
 <tr><td>R17</td><td>弱网加载</td><td>3G 限速打开 knowledge-quiz，抽一个角色</td><td>首题可出；失败时给“题库较大，请稍后重试”而非空白（P2 可延后）</td></tr>
 <tr><td>R18</td><td>旧链 301 落点</td><td>访问 <code>/knowledge/api/</code></td><td>301 到图谱页 API 锚点，锚点在目标页真实存在</td></tr>
+<tr><td>R19</td><td>软 404 拦截（T06b）</td><td>抽检 10 条未知 <code>.html</code>（含 <code>/okr.html</code>、<code>/foo.html</code>、<code>/x/y.html</code>）</td><td>全部 <b>404</b>，含 <code>noindex</code>，<b>不是 200 首页</b></td></tr>
+<tr><td>R20</td><td>已知页不误伤（T06b）</td><td>抽检 10 个已知页（<code>/</code>、<code>/knowledge/atlas/</code>、<code>/workspace/</code>、<code>/s1-report/</code> 等）+ <code>/api/*</code></td><td>全部 <b>200</b>；SPA 目录路由与 <code>/api/*</code> 状态码不变</td></tr>
+<tr><td>R21</td><td>404 无跳转链 + survey 公开</td><td><code>curl -I</code> 未知 html；再看 <code>/survey/</code> 响应头与 sitemap</td><td>404 响应<b>无 <code>Location</code></b>；<code>/survey/</code> 无 <code>X-Robots-Tag: noindex</code>、在 sitemap 内</td></tr>
 </tbody></table></div>
 
 <h3>2.3 对 v1.1 既有任务的口径修订（受 12-15 原始件影响）</h3>
 <div class="tblwrap"><table>
 <thead><tr><th style="width:70px">任务</th><th style="width:230px">v1.1 原口径</th><th style="width:300px">v1.2 定稿口径</th><th>修订原因</th></tr></thead>
 <tbody>
-<tr><td><b>T07</b></td><td>sitemap 37 条 → 删 6 增 4 = <b>35 条</b></td><td>以 <b>#370 后的 31 条</b>为基线重新排：<b>必须删掉 <code>/gate/</code></b>（口令页仍在 sitemap 是 P2 未达成的直接原因），补 <code>/about/</code> / <code>/knowledge/atlas/</code> / <code>/knowledge/quiz/</code> / <code>/survey/</code>，最终条数以脚本实测为准（预计 30–34），<b>不再对外承诺 35</b></td><td>E11：#370 已把 sitemap 改为 31 条且保留 <code>/gate/</code></td></tr>
+<tr><td><b>T06</b></td><td>5 个内部页补 noindex（含 <code>okr.html</code>）</td><td><b>降为 4 页</b>：<code>okr.html</code> <b>已由 #380/T05 删除</b>，线上 <code>/okr.html</code> 返回 200 首页（软 404）；策略表覆盖口径由「71 个 HTML」改为「<b>全部实际 HTML 页（当前约 63，脚本统计为准）</b>」；<code>/survey/</code> 按<b>公开页</b>登记 index</td><td>只读勘察：okr 页面已不存在；71 为旧统计基数；survey 已移出门禁属公开页</td></tr>
+<tr><td><b>T06b</b><br><span class="chip p1">新增</span></td><td>—（v1.1 无此项）</td><td><b>新增「软 404 拦截」</b>：P1、0.5 人日、随 T05 同批；未知 <code>.html</code> 返回<b>真 404 + noindex</b>，已知页面 200，<b>SPA 路由与 <code>/api/*</code> 不受影响</b></td><td>实测任何不存在的 <code>.html</code> 都被兜底成 200 首页，制造大量软 404，污染索引</td></tr>
+<tr><td><b>T07</b></td><td>sitemap 37 条 → 删 6 增 4 = <b>35 条</b></td><td>以 <b>#370 后的 31 条</b>为基线重新排：<b>必须删掉 <code>/gate/</code></b>（口令页仍在 sitemap 是 P2 未达成的直接原因），补 <code>/about/</code> / <code>/knowledge/atlas/</code> / <code>/knowledge/quiz/</code> / <code>/survey/</code>，最终条数以脚本实测为准（预计 30–34），<b>不再对外承诺 35</b>；<b>排除清单 6 → 7 条，新增 <code>/sales-champion/</code></b>，且 <b><code>/survey/</code> 必须保留</b></td><td>E11：#370 已把 sitemap 改为 31 条且保留 <code>/gate/</code>；勘察发现 sales-champion 属内部示例页、survey 属公开页</td></tr>
 <tr><td><b>T09</b></td><td>断言只管词条数（6,413）</td><td>扩展为四类：词条数、题量四口径、页面禁用内部数字、<b>derived / court 不回退</b></td><td>E9 / E10：新增去重口径与证据口径回退风险</td></tr>
 <tr><td><b>T12</b></td><td>P1，先核查再开发</td><td><b>P1 重开（已锁定）</b>：19 项逐条修（文档 11 / 实现 5 / 鉴权 3），2 人日，排 #380 后与 T06–T09 同批</td><td>核查单证实“不是假通但确有 19 项不符”（E5）</td></tr>
 </tbody></table></div>
+
+<h3 id="s2-4">2.4 T06 / T06b / T07 只读勘察修订（r4 · 施工以本表为准）</h3>
+<p class="lede">T06–T09 只读勘察出两处事实变化，连带修正 T06 页数、T07 排除清单与 survey 归属，并新增 T06b。<b>与上一轮口径冲突时，一律以本节为准。</b></p>
+<div class="tblwrap"><table>
+<thead><tr><th style="width:78px">任务</th><th style="width:150px">修订项</th><th style="width:330px">新口径</th><th>影响</th></tr></thead>
+<tbody>
+<tr><td><b>T06</b></td><td>页数 5 → <b>4</b></td><td><code>okr.html</code> <b>移出清单</b>——#380/T05 已删除该文件；线上 <code>/okr.html</code> 实际返回 200 首页（软 404），已无页面可标。剩余 4 页：<code>evidence-package/</code>、<code>purchase/</code>、<code>sales-champion/</code>、<code>design-prototype-v2.1/</code></td><td>工时不变（1 人日）；原「okr canonical → /standard/」要求<b>作废</b>，相关验收项删除</td></tr>
+<tr><td><b>T06</b></td><td>策略表覆盖口径</td><td>由「71 个 HTML 页」改为「<b>全部实际 HTML 页（当前约 63，以 <code>find</code> 脚本统计为准）</b>」，覆盖率仍要求 <b>100%</b></td><td>71 是旧基数（含已删页）；断言改「覆盖率 100%」而非「等于 71」</td></tr>
+<tr><td><b>T06</b></td><td><code>/survey/</code> 归属</td><td>按<b>公开页</b>处理：<b>删除 <code>_headers</code> 中 <code>/survey/</code> 的 noindex 段</b>；策略表登记 <b>index</b>；T07 必须<b>保留</b> <code>/survey/</code></td><td>与「已移出门禁的公开页」定位一致；删 noindex 段属 Worker/头部配置改动，随 T05 同批</td></tr>
+<tr><td><b>T06b</b><br><span class="chip p1">新任务</span></td><td>软 404 拦截</td><td><b>P1 · 0.5 人日 · 随 T05 同批</b>。未知 <code>*.html</code> → 真 <b>404 + noindex</b>；已知页面保持 200；<b>SPA 路由（<code>/workspace/</code> 等）与 <code>/api/*</code> 不参与该判定</b></td><td>消除「任何不存在的 .html 都返回 200 首页」的软 404 污染；不动既有页面与深链</td></tr>
+<tr><td><b>T07</b></td><td>排除清单 6 → <b>7</b></td><td>新增 <code>/sales-champion/</code>（内部示例数据页，已 noindex）；清单为 <code>/gate/</code>、<code>/agent-assessment/</code>、<code>/assessment/</code>、<code>/breeder/</code>、<code>/reply/</code>、<code>/academy/ext-courses/</code>、<code>/sales-champion/</code></td><td>验收第 2 条同步改为「不含上述 7 条」；<code>/survey/</code> 仍必须在 sitemap 内</td></tr>
+</tbody></table></div>
+
+<div class="task" id="t06b">
+<div class="th"><span class="tid">T06b</span><h3 style="font-size:18px">软 404 拦截：未知 .html 返回真 404</h3><span class="chip p1">P1</span><span class="chip neutral">SEO / 路由</span><span class="chip neutral">0.5 人日</span><span class="chip p1">随 T05 同批</span></div>
+<div class="tb">
+<h4><span class="dot"></span>问题现状</h4>
+<ul class="mini">
+<li>实测任何不存在的 <code>*.html</code> 路径都被 SPA 兜底返回 <b>200 + 首页内容</b>，搜索引擎视为「大量重复首页」，制造软 404。</li>
+<li><code>okr.html</code> 被删除后访问 <code>/okr.html</code> 正是这一现象：<b>200 首页</b>，而不是 404 或 301。</li>
+</ul>
+<h4><span class="dot"></span>交付物</h4>
+<ol class="mini">
+<li>在静态资源兜底前增加判定：请求路径以 <code>.html</code> 结尾且<b>文件不存在</b> → 返回<b>真 404</b>，响应体为极简 404 页，带 <code>noindex</code>（meta 与 <code>X-Robots-Tag</code> 双写）。</li>
+<li>白名单：<b>只对 <code>.html</code> 后缀生效</b>；目录型 SPA 路由（<code>/workspace/</code>、<code>/knowledge/atlas/</code> 等）与 <code>/api/*</code> 一律走原逻辑，避免误伤前端路由。</li>
+<li>删除页面（如 <code>okr.html</code>）若已有外链，<b>不改 301</b>（本轮不做重定向），只保证返回 404 + noindex。</li>
+</ol>
+<h4><span class="dot"></span>落点</h4>
+<p class="mini"><code>_worker.js</code> 静态资源兜底段（与 T05 门禁、T06 响应头同一改动面，<b>建议同一 PR</b>）；不改任何页面文件；<code>_headers</code> 的 <code>/survey/</code> 段删除同批处理（T06）。</p>
+<h4><span class="dot"></span>唯一验收要点</h4>
+<ol class="mini">
+<li>抽检 <b>10 条未知路径</b>（如 <code>/foo.html</code>、<code>/okr.html</code>、<code>/x/y.html</code>）→ 全部 <b>404</b>，且响应含 <code>noindex</code>，<b>不是 200 首页</b>。</li>
+<li>抽检 <b>10 个已知页</b>（含 <code>/</code>、<code>/knowledge/atlas/</code>、<code>/workspace/</code>、<code>/s1-report/</code>）→ 全部 <b>200</b>（不误伤）。</li>
+<li><b>无跳转链</b>：404 响应不含 <code>Location</code>；<code>/api/*</code> 与 SPA 目录路由状态码不变（回归）。</li>
+</ol>
+<h4><span class="dot"></span>门禁 · SEO · 深链影响</h4>
+<p class="mini"><b>门禁：</b>不影响（门禁仍按 Cookie 判定，与 404 判定独立）。<b>SEO：</b>正向，消除软 404；已删页会从「假 200」变真 404，收录数短期下降属预期。<b>深链：</b>目录型深链全部保持；<b>仅 <code>.html</code> 后缀的已删页由 200 变 404</b>，属纠错而非破坏。</p>
+<h4><span class="dot"></span>依赖与风险</h4>
+<ul class="mini">
+<li><b>依赖：</b>T05 同批（同一段兜底逻辑），否则两次改同一处易冲突。</li>
+<li><b>风险 1：</b>误判目录型路由为 404 → 白名单只认 <code>.html</code> 后缀，并在验收里抽检 10 个已知页。</li>
+<li><b>风险 2：</b>仍有外链指向已删页 → 本轮只给 404 + noindex，301 映射留到后续议题（与 T06 原 okr 决策一致）。</li>
+</ul>
+</div>
+</div>
 </section>
 
 <section id="s3">
@@ -434,10 +486,10 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <thead><tr><th style="width:150px">锁定项</th><th>定稿口径（按此排期，不再讨论）</th></tr></thead>
 <tbody>
 <tr><td><b>方案</b></td><td><b>A</b>：T11 + T13 + T09 扩展并入阶段 0，作为第一批（D1–D3）；<b>T12（P1 重开，2 人日）排 #380 后与 T06–T09 同批</b>，不占第一批关键路径</td></tr>
-<tr><td><b>增量工期</b></td><td><b>+4.5 人日</b>：T11 2.5 人日（含 B 口径改名 0.5）、T13 1.5 人日、T09 扩展 0.5 人日 ＋ <b>T12 2 人日</b>（文档 1.0 / 实现 0.5 / 校验 0.5）</td></tr>
+<tr><td><b>增量工期</b></td><td><b>+5.0 人日</b>：T11 2.5 人日（含 B 口径改名 0.5）、T13 1.5 人日、T09 扩展 0.5 人日 ＋ <b>T12 2 人日</b>（文档 1.0 / 实现 0.5 / 校验 0.5）＋ <b>T06b 0.5 人日</b></td></tr>
 <tr><td><b>总周期</b></td><td><b>已锁定 12 个工作日</b>：2026-12-16 → <b>2026-12-31（D12 上线），不跨元旦</b>。T12 走并行人力，落在 D6–D8 窗口与 T06–T09 同批；<b>不采用“同一人力 14 天顺延至 2027-01-05”方案</b></td></tr>
 <tr><td><b>发布次数</b></td><td><b>一次</b>，锁死。不拆热修、不中途发版；<b>T13 无前置（D3 起），不存在测试类顺延</b>；唯一可能顺延项是 10:07 后 sha 未确认（I-4 基准未定，T11 不合并）</td></tr>
-<tr><td><b>质量门</b></td><td><b>21 条回归</b>全绿 + 四口径一致 + derived/court 不回退 + <b>T12 若进本批则 19 项逐条勾选且 <code>check_openapi</code> 通过</b>，才允许上线</td></tr>
+<tr><td><b>质量门</b></td><td><b>24 条回归</b>全绿 + 四口径一致 + derived/court 不回退 + <b>T12 若进本批则 19 项逐条勾选且 <code>check_openapi</code> 通过</b>，才允许上线</td></tr>
 <tr><td><b>作废项</b></td><td>B（两次发布）、C（含 T12 提前开发）均不再评估；T12 已改为 <b>P1 重开待确认</b>，不再按“关闭”处理</td></tr>
 </tbody></table></div>
 
@@ -452,8 +504,8 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td>D1 · 12-16（周三）– D2 · 12-17（周四）</td><td><b>T11 已完成（12-15 提前完成并自测全过）</b>，本窗口转为合并与随批验证；与 T03 并行。<b>节点前移不改 12-31 上线日</b>，节省的工时用于 T13 与 T09 扩展</td></tr>
 <tr><td>D3 · 12-18（周五）</td><td><b>T13 起（无前置）</b> + T09 扩展断言接入（I-1…I-5，含“页面禁用内部数字”）</td></tr>
 <tr><td>D4 · 12-21 – D5 · 12-22</td><td>T13 收口 + 原 T04 / T05 同批落地；<b>D5 验收 = 只读验证通过</b></td></tr>
-<tr><td>D6 · 12-23 – D8 · 12-25</td><td>T01 / T02 / T06 / T07 / T08 收口；T07 以 #370 后的 31 条为基线重排（见 2.3）。<b>T12（2 人日）在 #380 合并后启动，与 T06–T09 同批</b>——并行人力下料落在此窗口，不占 T11/T13 的关键路径</td></tr>
-<tr><td>D9 · 12-28 – D11 · 12-30</td><td>全量回归 <b>21 条</b> + 写入型用例（B 环境 / 降级标注）+ 修复</td></tr>
+<tr><td>D6 · 12-23 – D8 · 12-25</td><td>T01 / T02 / <b>T06（4 页）/ T06b / T07 / T08</b> 收口；T06b 与 T05 同批落地；T07 以 #370 后的 31 条为基线重排（见 2.3 / 2.4）。<b>T12（2 人日）在 #380 合并后启动，与 T06–T09 同批</b>——并行人力下料落在此窗口，不占 T11/T13 的关键路径</td></tr>
+<tr><td>D9 · 12-28 – D11 · 12-30</td><td>全量回归 <b>24 条</b> + 写入型用例（B 环境 / 降级标注）+ 修复</td></tr>
 <tr><td><b>D12 · 12-31（周四）</b></td><td><b>一次性上线</b>（需生哥批准）+ 验收会 + 阶段 0 关闭</td></tr>
 <tr><td>顺延规则</td><td><b>无测试类顺延</b>（T13 无前置，按 D3 起）；三种情况影响排期：① 预览权限未开 → 只读验收降级到生产只读（C9），<b>不顺延</b>，验收单需标注；② 10:07 后 sha 未确认 → T11 不合并（I-4 基准未定），按 sha 确认日顺延；③ <b>#380 未合并 → T12 不进本批</b>（19 项整体后移，其余任务照发，不拖 T11/T13）</td></tr>
 </tbody></table></div>
@@ -493,7 +545,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tbody>
 <tr><td>D5「预发布环境可用」，验收在预发布全量执行</td><td><b>D5 = 「preview 只读 8 条通过」+「本地 B 写入 2 条通过」</b>：只读走 A，写入走 B；B 未搭好则按 5.1 降级并标红。A 不可用时只读退到 C（生产只读双点比对），仍须完成 8 条</td></tr>
 <tr><td>D6 第一轮回归全量</td><td>D6 = 只读 8 条回归 + 写入 2 条（B 环境）；写入未跑通则不阻断只读项，但在验收单标红</td></tr>
-<tr><td>D9 发布前全量回归</td><td>D9 = <b>21 条</b>全量；其中 R14（构建探测）与 R17（弱网）可在本地/B 环境完成，不依赖生产</td></tr>
+<tr><td>D9 发布前全量回归</td><td>D9 = <b>24 条</b>全量；其中 R14（构建探测）与 R17（弱网）可在本地/B 环境完成，不依赖生产</td></tr>
 </tbody></table></div>
 
 <h3>5.3 依赖与决策点</h3>
@@ -543,7 +595,8 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 
 <footer>
 风声 · 阶段 0 任务书 <b>v1.3-r2 定稿（全部锁定）</b> · 2026-12-15 · 依据 12-15 复测原始件 + openapi 核查单 + 仓内与线上只读实测<br>
-<b>v1.3-r3 修订（B 口径）：</b>① 字段定名 <code>knowledge_quiz_total</code> 40,491（标签「题库文件合计」）与 <code>knowledge_quiz_unique</code> 15,176（标签「去重唯一题干」），<code>self_test_total</code> 215 <b>仅 care-test</b>，<code>exam_cap</code> 240 <b>仅考核</b>；② 页面边界逐页锁定：knowledge/quiz 显示 16 库 / 40,491 / 15,176 并删「从 215 道自测题」，atlas 只留四个带标签数字（29,171 / 25,513 / 5,710 下线），workspace 只显示岗位可练 X，care-test 只显示 215，academy 题库全景 <code>#qeTotal</code>→40,491 且新增 <code>#qeUnique</code>→15,176（同步 <code>truth-loader.js</code>，不映射 215）；③ T13 验收改为「无裸数字」六条，回归 17 → <b>21 条</b>；④ 工时 +4 → <b>+4.5 人日</b>（T11 +0.5 改名、T13 1→1.5），<b>12-31 上线日不动</b><br>
+<b>v1.3-r4 修订（T06–T09 只读勘察）：</b>① T06 移除 <code>okr.html</code>（#380/T05 已删该文件，<code>/okr.html</code> 实为 200 首页＝软 404），页面数 5 → <b>4</b>，原 okr canonical 要求作废；② 策略表覆盖口径改为「全部实际 HTML 页（约 63，脚本统计为准）」，不再写死 71；③ <code>/survey/</code> 按公开页处理：删 <code>_headers</code> noindex 段、策略表登记 index、T07 保留；④ <b>新增 T06b 软 404 拦截</b>（P1、0.5 人日、随 T05 同批）；⑤ T07 排除清单 6 → <b>7</b>（增 <code>/sales-champion/</code>）；⑥ 工时 +4.5 → <b>+5.0 人日</b>，回归 21 → <b>24 条</b>（R19–R21），<b>12-31 上线日不动</b><br>
+<b>v1.3-r3 修订（B 口径）：</b>① 字段定名 <code>knowledge_quiz_total</code> 40,491（标签「题库文件合计」）与 <code>knowledge_quiz_unique</code> 15,176（标签「去重唯一题干」），<code>self_test_total</code> 215 <b>仅 care-test</b>，<code>exam_cap</code> 240 <b>仅考核</b>；② 页面边界逐页锁定：knowledge/quiz 显示 16 库 / 40,491 / 15,176 并删「从 215 道自测题」，atlas 只留四个带标签数字（29,171 / 25,513 / 5,710 下线），workspace 只显示岗位可练 X，care-test 只显示 215，academy 题库全景 <code>#qeTotal</code>→40,491 且新增 <code>#qeUnique</code>→15,176（同步 <code>truth-loader.js</code>，不映射 215）；③ T13 验收改为「无裸数字」六条；④ 工时 +4 → +4.5 人日（T11 +0.5 改名、T13 1→1.5）<br>
 v1.3-r2 修订：T11 完成（四口径自测全过、回填 40,491 CI exit 1）；T13 补 <code>academy/index.html</code>；<code>ci.yml</code>/<code>deploy.yml</code> 的 <code>check-truth</code> step 受 PAT 无 workflow scope 限制，小鱼儿跟进、记为依赖<br>
 v1.3 锁定：测试环境 A+B、C 保底；T12 P1 重开 2 人日依赖 #380；A-1~A-3 现状即口径；周期 12 个工作日到 12-31 不跨元旦<br>
 仍待生哥 2 项：门禁口令（安全渠道）· 10:07 后 sha（I-4 基准）<br>
