@@ -736,7 +736,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
     <a class="stat" href="#pillars"><div class="stat-num">9</div><div class="stat-label">服务行业</div></a>
     <a class="stat" href="/knowledge/"><div class="stat-num" id="dictDomainStatNum">37</div><div class="stat-label">知识域</div></a>
     <a class="stat" href="/knowledge/#trust"><div class="stat-num">100%</div><div class="stat-label">近期核验</div></a>
-    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">40,491</div><div class="stat-label">自测题·<span id="quizStatModules">16</span>个题库</div></a>
+    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">215</div><div class="stat-label">自测题</div></a>
   </div>
 
   <!-- 题库速览（动态渲染自 truth.json） -->
@@ -858,7 +858,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
     <div class="kb-how-grid">
       <div class="kb-how-card"><div class="kb-how-emoji">💼</div><div class="kb-how-title">服务者</div><div class="kb-how-desc">遇到卡点 → 搜索关键词 → 看正反话术 + 红线禁忌</div><a href="/knowledge/?q=" class="kb-how-link">开始查 →</a></div>
       <div class="kb-how-card"><div class="kb-how-emoji">🚨</div><div class="kb-how-title">消费者</div><div class="kb-how-desc">想避坑 → 看 severity=hard 的红线词条 → 提前做功课</div><a href="/knowledge/?q=避坑" class="kb-how-link">避坑指南 →</a></div>
-      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → <span id="quizHowNum">40,491</span> 题自测 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
+      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → <span id="quizHowNum">215</span> 题自测 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
       <div class="kb-how-card"><div class="kb-how-emoji">🔌</div><div class="kb-how-title">开发者</div><div class="kb-how-desc">API 直接调用 → /api/entries + /api/search/v2</div><a href="#api-open" class="kb-how-link">开放能力 →</a></div>
     </div>
   </div>
@@ -3444,10 +3444,9 @@ async function loadEvidenceStats(){
         bar('authBarData','data',mx,a);
         bar('authBarDerived','derived',mx,a);
         console.log('✅ authority 统计已从 truth.json 校正:', total,'条 · authority',JSON.stringify(a));
-        // quiz 总题数（统一口径：truth.summary.quiz_total_questions）
-        set('quizStatNum',(truth.summary.quiz_total_questions||0).toLocaleString());
-        set('quizStatModules',truth.summary.quiz_files_count||'?');
-        set('quizHowNum',(truth.summary.quiz_total_questions||0).toLocaleString());
+        // 页面自测口径（215）：内部题库行数不上页面
+        set('quizStatNum',(truth.summary.self_test_total||0).toLocaleString());
+        set('quizHowNum',(truth.summary.self_test_total||0).toLocaleString());
         // 工程规模数字（从 truth.summary 统一口径覆盖）
         set('kbWordCount',Math.round((truth.summary.word_count_estimate||0)/10000));
         set('kbAvgChars',truth.summary.per_entry_avg_chars||'?');
@@ -3820,9 +3819,8 @@ function locateDomain(domainCode){
     var LEGACY_MAP = {
       'dictStatNum':          'summary.entries_total',
       'dictDomainStatNum':    'summary.domains_count',
-      'quizStatNum':          'summary.quiz_total_questions',
-      'quizStatModules':      'quiz.files_count',
-      'quizHowNum':           'summary.quiz_total_questions',
+      'quizStatNum':          'summary.self_test_total',
+      'quizHowNum':           'summary.self_test_total',
       'heroEntryCount':       'summary.entries_total',
       'heroDomainCount':      'summary.domains_count',
       'kbMetricEntries':      'summary.entries_total',
@@ -3834,7 +3832,7 @@ function locateDomain(domainCode){
       'academyQuizCount2':    'summary.exam_transaction_max_questions',
       'academyQuizBig':       'summary.exam_transaction_max_questions',
       'academyQuizTotal':     'summary.exam_transaction_max_questions',
-      'qeTotal':              'summary.quiz_total_questions',
+      'qeTotal':              'summary.self_test_total',
       'kbEntryCountLabel':    'summary.entries_total',
     };
 
