@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>阶段 0 任务书 v1.3 定稿（全部锁定）· 题库口径修复 + 测试环境 + T12 重开 · 2026-12-15</title>
+<title>阶段 0 任务书 v1.3-r2 定稿（全部锁定 · T11 已完成）· 2026-12-15</title>
 <style>
 :root{--ink:#15211a;--body:#3d4a41;--muted:#6b7a70;--line:#e2e7e0;--brand:#1a3d24;--brand2:#2d5a3d;--gold:#b08a3e;--bg:#f7f6f1;--card:#fff;--p0:#b3261e;--p0bg:#fdecea;--p1:#9a5b00;--p1bg:#fff4e0;--p2:#4a5560;--p2bg:#eef1f3;--ok:#1e7a3c;--okbg:#e8f5ec}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -100,8 +100,9 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
   <h1>题库口径修复与<br>12-15 复测影响评估</h1>
   <p>基于 12-15 线上回归报告（<span class="mono">main@512ae52</span>，PR #370 A/B 批 + P2）的变更影响评估与任务书。<b>v1.3 为锁定定稿</b>：生哥确认按最优方案推进——测试环境 <b>A+B（C 保底）</b>、<b>T12 P1 重开并进本批</b>、<b>A-1~A-3 按“现状即口径”锁定</b>、周期锁 <b>12 个工作日到 12-31 不跨元旦</b>。本稿不写代码、不部署。</p>
   <div class="meta">
-    <span>定稿 v1.3 · 2026-12-15</span>
-    <span>全部锁定 · 单次发布</span>
+    <span>定稿 v1.3-r2 · 2026-12-15</span>
+    <span>T11 已完成 · 12-15 自测全过</span>
+    <span>T13 六页 · 新增 academy/index.html</span>
     <span>T11/T13/T09 12-16 起 · T12 待 #380</span>
     <span>前置 #377 已满足 · c670984</span>
     <span>题库四口径 · 40,491 / 15,176 / 215 / 240</span>
@@ -175,6 +176,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td><b>测试补丁 PR</b></td><td>—</td><td><span class="chip ok">不存在</span> main <code>8f773ef</code> 已把 <code>6368条</code> 改为 <code>6,413 条专业词条</code> 并配 <code>ENTRY_TOTAL</code> 断言，<b>已含于 <code>c670984</code></b>；当前在开的 PR 只改测试断言、不碰页面 → <b>T13 无同文件冲突，无前置</b></td></tr>
 <tr><td><b>#380（openapi 核查单后续修复 PR）</b></td><td>—</td><td><span class="chip p1">依赖 · 未合入</span> T12 的 19 项修复<b>排在 #380 合并之后</b>，并与 T06–T09 同批发布；#380 未合则 T12 不进本批</td></tr>
 <tr><td>T07（sitemap）、T05（门禁）</td><td>—</td><td>无直接冲突；但 T11 若改 truth 字段名，须在 T07 重新生成 sitemap 前完成，避免页面数字与提交口径错位</td></tr>
+<tr><td><b>CI workflow 文件的 <code>check-truth</code> step</b></td><td>—</td><td><span class="chip p1">依赖 · 小鱼儿跟进</span> <code>.github/workflows/ci.yml</code> / <code>deploy.yml</code> 修改受 <b>PAT 无 <code>workflow</code> scope</b> 限制（403）→ 需<b>拆单</b>（执行方本地改）或 <b>admin 权限</b>处理；<b>记为依赖</b>，不阻塞 T11 合并与 T13 展示改造</td></tr>
 <tr><td>12-14 学习成长 5 个 P0（含考试答案键错位、家装/特殊居住测后跳出）</td><td>—</td><td>与 T13（240/215 分开展示）相邻但不同问题；建议 T13 只改“数字与标签”，不碰答案键与流程</td></tr>
 </tbody></table></div>
 
@@ -189,6 +191,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td><code>knowledge/atlas/index.html</code></td><td>#370</td><td>29 / 11</td><td><b>T13 直接改</b>（首屏题量卡 + L1/L2/L3 计数）</td></tr>
 <tr><td><code>knowledge/quiz/index.html</code></td><td>#370</td><td>4 / 4</td><td><b>T13 直接改</b>（<code>data-truth</code> 指向新字段）</td></tr>
 <tr><td><code>academy/exam/index.html</code></td><td>#370</td><td>8 / 8</td><td><b>T13 直接改</b>（考核上限标签）</td></tr>
+<tr><td><code>academy/index.html</code></td><td>—（不在 #370 / #377）</td><td>—</td><td><b>T13 直接改</b>：题库全景直读 <code>summary.quiz_total_questions</code>，会把 40,491 渲染出去；改读 <code>self_test_total</code> 即可，<b>无并行 PR</b></td></tr>
 <tr><td><code>trust-package/index.html</code></td><td>#370</td><td>22 / 10</td><td>与 T02（示例人物/背书替换）重叠，非 T11/T13 范围，但同批发布需注意顺序</td></tr>
 <tr><td><code>_worker.js</code></td><td>#370</td><td>—</td><td>与 T04 / T05 / T08 重叠；T11/T13 不碰 Worker</td></tr>
 <tr><td><code>sitemap.xml</code></td><td>#370</td><td>—</td><td>与 T07 重叠；T07 最后生成，天然以最新 main 为准</td></tr>
@@ -203,7 +206,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="tblwrap"><table>
 <thead><tr><th style="width:230px">问题</th><th style="width:100px">可独立热修</th><th>理由与前置条件</th></tr></thead>
 <tbody>
-<tr><td>题库 40,491 口径</td><td><span class="chip ok">可</span></td><td>前置已解除（#377 于 2026-12-15 合入 <code>c670984</code>），可从该 main 直接开分支。因需新增三字段（C6/C7），形态为「独立 PR + 五页同批」，不是只改一个数值的单点热修</td></tr>
+<tr><td>题库 40,491 口径</td><td><span class="chip ok">可</span></td><td>前置已解除（#377 于 2026-12-15 合入 <code>c670984</code>），可从该 main 直接开分支。因需新增三字段（C6/C7），形态为「独立 PR + 六页同批」，不是只改一个数值的单点热修</td></tr>
 <tr><td>考核 240 与自测 215 未区分</td><td><span class="chip ok">可</span></td><td>纯前端文案与标签，独立于题库数据；建议与 T11 同批，避免数字一天变两次</td></tr>
 <tr><td>openapi 声明与实现不符（19 项）</td><td><span class="chip ok">可</span></td><td>不碰 truth 与门禁，只改文档与少量响应构造；<b>但排在 #380 合并后</b>，且与 T06–T09 同批发布（C11）</td></tr>
 <tr><td>域名脏值归一</td><td><span class="chip p0">不可</span></td><td>必须改 <code>domains/</code>（只读区，PR + review），且与 12-15/12-16 字典冻结撞车</td></tr>
@@ -263,7 +266,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </div>
 
 <div class="task" id="t11">
-<div class="th"><span class="tid">T11</span><h3 style="font-size:18px">题库口径与“可加载”校验</h3><span class="chip p0">P0</span><span class="chip neutral">数据 / 口径</span><span class="chip neutral">2 人日</span><span class="chip ok">前置已满足</span></div>
+<div class="th"><span class="tid">T11</span><h3 style="font-size:18px">题库口径与“可加载”校验</h3><span class="chip p0">P0</span><span class="chip neutral">数据 / 口径</span><span class="chip neutral">2 人日</span><span class="chip ok">前置已满足</span><span class="chip ok">已完成 · 12-15 自测全过</span></div>
 <div class="tb">
 <h4><span class="dot"></span>问题现状</h4>
 <ul class="mini">
@@ -282,9 +285,10 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </ol>
 <h4><span class="dot"></span>落点与前置</h4>
 <p class="mini"><b>分支基线（前置已满足）：</b>从 <code>main c670984</code>（#377 merge <code>c6709847</code>）开分支；<b>核对以 10:07 后或指定 commit 的 sha 为准</b>，确认 derived 2,790 / court 862 已进基线（512ae52 的 2,771 / 881 属旧值）。<code>truth.json</code> 与 <code>build_truth.py</code> 均从该 commit 取，不用本地 34f391c 快照。T11 自身不再等待任何前置，<b>A 已锁定，可开工</b>。</p>
-<p class="mini">代码落点：<code>scripts/build_truth.py:19-50</code>（判定）、<code>:205-250</code>（汇总与 summary 映射）、<code>data/truth.json</code>、新增 <code>data/quiz_loadable.json</code>、<code>docs/</code> 口径表；探测逻辑复用 <code>scripts/smoke_test_worker.mjs</code> 的请求封装。<b>页面切换（五个消费页）与本 PR 同批</b>（C6），不拆两次。</p>
+<p class="mini">代码落点：<code>scripts/build_truth.py:19-50</code>（判定）、<code>:205-250</code>（汇总与 summary 映射）、<code>data/truth.json</code>、新增 <code>data/quiz_loadable.json</code>、<code>docs/</code> 口径表；探测逻辑复用 <code>scripts/smoke_test_worker.mjs</code> 的请求封装。<b>页面切换（六个消费页）与本 PR 同批</b>（C6），不拆两次。</p>
 <h4><span class="dot"></span>唯一验收要点</h4>
 <p class="mini"><b>四口径同时成立：<code>quiz_files_total</code>=40,491（Σ 文件题量）、<code>quiz_unique_total</code>=15,176（唯一题干）、<code>self_test_total</code>=215（页面实际消费）、<code>exam_cap</code>=240</b>；<b>derived / court 不回退</b>（2,790 / 862）；<b>审计三轴 15,176 / 15,252 / 15,253 与 <code>audit_quiz_duplicates.py</code> 一致</b>；人为把白名单外题库文件放回目录，构建不计入且告警；连续两次探测失败构建失败。<b>页面只渲染 215 / 240，40,491 与 15,176 不得出现在任何页面</b>。</p>
+<p class="mini" style="color:#1e7a3c"><b>交付状态（开发 12-15 回报）：已完成并通过自测</b>——四口径一次跑出 40,491 / 15,176 / 215 / 240；I‑1~I‑5 与<b>五页禁数扫描</b>（当时口径；<code>academy/index.html</code> 已补入本批，合并后需补扫第六页）全过；把 truth 的题量回填成 40,491 时 <code>check-truth</code> <b>exit 1</b>。剩余动作只有合并与随批发布。</p>
 </div>
 </div>
 
@@ -338,10 +342,10 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <li>同步检查 meta description / og / JSON-LD：确认不含 40,491，避免内部口径漏进搜索结果。</li>
 </ol>
 <h4><span class="dot"></span>落点</h4>
-<p class="mini"><code>knowledge/quiz/index.html:250,442,751</code>（<code>data-truth</code> 改为 <code>summary.self_test_total</code>）、<code>knowledge/atlas/index.html:1053-1065</code> 及首屏题量卡、<code>workspace/index.html:3003-3025</code> 题库卡 <b>与 <code>:2231</code> 兜底数字</b>、<code>academy/exam/index.html:265</code>、<code>care-test/index.html:708</code>；<b>与 T11 同一次发布</b>（C6），且 T13 自身无前置、按 D3 起（C8 已删除）。</p>
+<p class="mini"><code>knowledge/quiz/index.html:250,442,751</code>（<code>data-truth</code> 改为 <code>summary.self_test_total</code>）、<code>knowledge/atlas/index.html:1053-1065</code> 及首屏题量卡、<code>workspace/index.html:3003-3025</code> 题库卡 <b>与 <code>:2231</code> 兜底数字</b>、<code>academy/exam/index.html:265</code>、<code>care-test/index.html:708</code>、<b><code>academy/index.html</code>（“题库全景”当前直读 <code>summary.quiz_total_questions</code>，会把 40,491 渲染出去——本批一并切到 <code>self_test_total</code>）</b>；<b>与 T11 同一次发布</b>（C6，六页），T13 自身无前置、按 D3 起（C8 已删除）。</p>
 <p class="mini"><b>前置：无。</b>原担心的“测试补丁 PR 改 <code>workspace:2231</code>”实际不存在——<code>8f773ef</code> 已把 <code>6368条</code> 改为 <code>6,413 条专业词条</code> 并配 <code>ENTRY_TOTAL</code> 断言，该改动含于 <code>c670984</code>；当前在开的 PR 只改测试断言、不碰页面。因此 T13 <b>按 D3（12-18）起，无需顺延</b>，本项与 T11 仍是同一次发布（C6/C4）。</p>
 <h4><span class="dot"></span>唯一验收要点</h4>
-<p class="mini">五页只出现 <b>215 / 240</b> 两个对外数字且各带限定词；<b>全站 grep「40,491」「40491」在页面、meta、og、JSON-LD 中出现 0 次</b>（<code>docs/</code> 与构建脚本除外）；<code>—</code> 占位清零；五页读数与 truth 新字段一致且互不矛盾。</p>
+<p class="mini"><b>六页</b>只出现 <b>215 / 240</b> 两个对外数字且各带限定词；<b>全站 grep「40,491」「40491」在页面、meta、og、JSON-LD 中出现 0 次</b>（<code>docs/</code> 与构建脚本除外，<b>含 <code>academy/index.html</code> 题库全景</b>）；<code>—</code> 占位清零；六页读数与 truth 新字段一致且互不矛盾。</p>
 </div>
 </div>
 
@@ -361,7 +365,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tbody>
 <tr><td>C4</td><td><b>T11 先于 T13</b></td><td>先修数据源再改展示，否则 T13 只能对着 40,491 写标签，白做一遍</td></tr>
 <tr><td>C5</td><td><b>T11 与 PR-3a（#377）串行</b><br><span class="chip ok">前置已满足</span></td><td>#377 改 <code>data/truth.json</code> 的 court/derived，与 T11 同文件；<b>已于 2026-12-15 合入 <code>c670984</code></b>，T11 从该 commit 开分支，<b>顺延 0 天</b>，禁并行仍在（不再排后续分支）</td></tr>
-<tr><td>C6</td><td><b>T11 新增四字段 → 读取方同批</b></td><td><code>quiz_files_total</code> / <code>quiz_unique_total</code> / <code>self_test_total</code> / <code>exam_cap</code> 与五个消费页、<code>check-truth</code> 必须在同一 PR 内对齐；禁止“数据先上、页面后改”（12-07 根因）</td></tr>
+<tr><td>C6</td><td><b>T11 新增四字段 → 读取方同批</b></td><td><code>quiz_files_total</code> / <code>quiz_unique_total</code> / <code>self_test_total</code> / <code>exam_cap</code> 与<b>六个消费页</b>（atlas / knowledge-quiz / workspace / academy / academy-exam / care-test）、<code>check-truth</code> 必须在同一 PR 内对齐；禁止“数据先上、页面后改”（12-07 根因）</td></tr>
 <tr><td>C7</td><td><b>保留 PR-4′ 不变式：Σ 文件题量 = 40,491</b></td><td>40,491 不被替换、不被删除，作为 <code>quiz_files_total</code> 独立字段保留（内部合计口径）；页面一律不得渲染它</td></tr>
 <tr><td>C9</td><td><b>D5 不得在生产做写入测试</b></td><td>目前没有 preview 环境，deploy 只在 main push 触发；生产仅做只读验证（GET / <code>curl -I</code> / 无 Cookie 看 302）。写入型用例（留资、D1/KV 落库）必须在方案 A 或 B 环境执行，或按 5.1 降级并标注</td></tr>
 <tr><td>C10</td><td><b>口令与预发布地址不入库、不写文档</b></td><td>门禁口令由生哥经安全渠道单发执行人；文档、PR、群聊、代码注释中一律不得出现口令值或预览地址</td></tr>
@@ -373,7 +377,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="tblwrap"><table>
 <thead><tr><th style="width:52px">编号</th><th style="width:170px">场景</th><th style="width:250px">步骤</th><th>预期</th></tr></thead>
 <tbody>
-<tr><td>R13</td><td>三字段与页面读数</td><td>打开 atlas / knowledge-quiz / workspace / academy-exam / care-test，并查看 truth 原始字段</td><td><code>quiz_files_total</code>=40,491、<code>self_test_total</code>=215、<code>exam_cap</code>=240 三字段并存；五页只显示 215 / 240</td></tr>
+<tr><td>R13</td><td>四字段与页面读数</td><td>打开 atlas / knowledge-quiz / workspace / academy / academy-exam / care-test，并查看 truth 原始字段</td><td><code>quiz_files_total</code>=40,491、<code>self_test_total</code>=215、<code>exam_cap</code>=240 并存；<b>六页只显示 215 / 240</b></td></tr>
 <tr><td>R14</td><td>未部署题库不计入</td><td>本地放入一个未纳入白名单/未部署的题库文件并重跑构建</td><td><code>self_test_total</code> 不变；Σ 文件题量随之变化但 I-1 会拦下并报警；连续两次探测失败则构建失败</td></tr>
 <tr><td>R15</td><td>40,491 不上页面</td><td>全站 grep「40,491」「40491」+ 查看 meta / og / JSON-LD</td><td>页面与 meta 命中 0；仅 <code>docs/</code>、构建脚本、内部报表可见</td></tr>
 <tr><td>R15b</td><td>240 与 215 分离</td><td>查看考核页与自测页的题量标签</td><td>两个数字各自带限定词，无裸数字</td></tr>
@@ -438,7 +442,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <thead><tr><th style="width:200px">节点（按 A · 12 个工作日）</th><th>内容</th></tr></thead>
 <tbody>
 <tr><td><b>D0 · 2026-12-15（周二）</b><br><span class="chip ok">已完成</span></td><td><b>#377 已合入</b>：merge <code>c6709847c7e9229b2faca6005a2f9b62b28e2cd1</code>，main = <code>c670984</code>；同基线含 #370（<code>512ae52a</code>）。<b>T11 从该 commit 开分支</b></td></tr>
-<tr><td>D1 · 12-16（周三）– D2 · 12-17（周四）</td><td>T11：四口径 + 去重 + I-1…I-5 + 五页同批切换；与 T03 并行</td></tr>
+<tr><td>D1 · 12-16（周三）– D2 · 12-17（周四）</td><td><b>T11 已完成（12-15 提前完成并自测全过）</b>，本窗口转为合并与随批验证；与 T03 并行。<b>节点前移不改 12-31 上线日</b>，节省的工时用于 T13 与 T09 扩展</td></tr>
 <tr><td>D3 · 12-18（周五）</td><td><b>T13 起（无前置）</b> + T09 扩展断言接入（I-1…I-5，含“页面禁用内部数字”）</td></tr>
 <tr><td>D4 · 12-21 – D5 · 12-22</td><td>T13 收口 + 原 T04 / T05 同批落地；<b>D5 验收 = 只读验证通过</b></td></tr>
 <tr><td>D6 · 12-23 – D8 · 12-25</td><td>T01 / T02 / T06 / T07 / T08 收口；T07 以 #370 后的 31 条为基线重排（见 2.3）。<b>T12（2 人日）在 #380 合并后启动，与 T06–T09 同批</b>——并行人力下料落在此窗口，不占 T11/T13 的关键路径</td></tr>
@@ -531,8 +535,9 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </section>
 
 <footer>
-风声 · 阶段 0 任务书 <b>v1.3 定稿（全部锁定）</b> · 2026-12-15 · 依据 12-15 复测原始件 + openapi 核查单 + 仓内与线上只读实测<br>
-v1.3 锁定：① 测试环境 <b>A+B、C 保底</b>（preview 只读 8 条 / 本地 wrangler 写入 2 条），preview 的 D1/KV 必须分离或只读，权限由小鱼儿 / 开发开通；② <b>T12 P1 重开</b> 2 人日、依赖 #380、与 T06–T09 同批、5 条验收不变；③ <b>A-1~A-3 按“现状即口径”</b>——只补文档、标 experimental、不改鉴权行为，改行为另估 +0.5 人日；④ 周期锁 <b>12 个工作日到 12-31，不跨元旦</b><br>
+风声 · 阶段 0 任务书 <b>v1.3-r2 定稿（全部锁定）</b> · 2026-12-15 · 依据 12-15 复测原始件 + openapi 核查单 + 仓内与线上只读实测<br>
+<b>v1.3-r2 修订：</b>① T11 <b>已完成</b>（12-15 自测：四口径 40,491 / 15,176 / 215 / 240，I‑1~I‑5 与五页禁数扫描全过，回填 40,491 时 CI exit 1）；② T13 落点新增 <code>academy/index.html</code>（题库全景直读 <code>summary.quiz_total_questions</code>，会把 40,491 渲染出去），<b>C6 五页 → 六页</b>，验收不变（40,491 全站 0 次）；③ <code>ci.yml</code> / <code>deploy.yml</code> 的 <code>check-truth</code> step 因 PAT 无 <code>workflow</code> scope，<b>拆单或 admin 处理，小鱼儿跟进，记为依赖</b><br>
+v1.3 锁定：测试环境 A+B、C 保底；T12 P1 重开 2 人日依赖 #380；A-1~A-3 现状即口径；周期 12 个工作日到 12-31 不跨元旦<br>
 仍待生哥 2 项：门禁口令（安全渠道）· 10:07 后 sha（I-4 基准）<br>
 本稿不含密钥与口令 · 数据以接口实测为准 · 可交开发执行
 </footer>
