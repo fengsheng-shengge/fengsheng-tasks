@@ -28,24 +28,41 @@ function test(name, fn) {
 console.log('\n========== Layer 1: domain-config.js ==========');
 const domainConfig = fs.readFileSync(path.join(ROOT,'js/domain-config.js'),'utf8');
 
+// DECOR 维度名/权重的权威源：data/v3/dimensions_multi.json 的 DESIGNER（域级默认取全案设计师一套）
+const DIM_MULTI = JSON.parse(fs.readFileSync(path.join(ROOT,'data/v3/dimensions_multi.json'),'utf8'));
+const AUTH_DECOR = DIM_MULTI.domains.DECOR.positions.find(p => p.position_id === 'DESIGNER');
+
+// 取出 domain-config.js 里 DIMENSIONS.DECOR 单个维度条目（id 到闭合大括号）
+function decorEntry(dimId) {
+  const block = domainConfig.match(/DECOR:\s*\[([\s\S]*?)\n    \],/);
+  assert(block, '未找到 DIMENSIONS.DECOR');
+  const entry = block[1].match(new RegExp(`\\{ id:'${dimId}'[\\s\\S]*?\\}`));
+  return entry ? entry[0] : '';
+}
+
 test('DOMAINS 含 TRANSACTION + DECOR', () => {
   assert(domainConfig.includes("TRANSACTION:"), '缺 TRANSACTION');
   assert(domainConfig.includes("DECOR:"), '缺 DECOR');
 });
 
-test('DECOR 7 硬技能维度', () => {
-  assert(domainConfig.includes("品牌获客"), '缺 品牌获客');
-  assert(domainConfig.includes("住户画像"), '缺 住户画像');
-  assert(domainConfig.includes("全案设计"), '缺 全案设计');
-  assert(domainConfig.includes("方案呈现"), '缺 方案呈现');
-  assert(domainConfig.includes("施工交底"), '缺 施工交底');
-  assert(domainConfig.includes("交付兑现"), '缺 交付兑现');
-  assert(domainConfig.includes("数字化工具"), '缺 数字化工具');
+test('DECOR 7 硬技能维度对齐 dimensions_multi', () => {
+  assert.equal(AUTH_DECOR.dimensions.length, 7, `权威 DECOR 应为 7 维，实际 ${AUTH_DECOR.dimensions.length}`);
+  AUTH_DECOR.dimensions.forEach(x => {
+    const entry = decorEntry('DIM-' + x.dim_id);
+    assert(entry, `缺 DIM-${x.dim_id}`);
+    assert(entry.includes(`name:'${x.dim_name}'`),
+      `DIM-${x.dim_id} 名称应为 ${x.dim_name}，实际 ${(entry.match(/name:'([^']+)'/) || [])[1]}`);
+  });
 });
 
-test('DECOR 维度有 eth 素养映射 + weight 权重', () => {
-  assert(domainConfig.includes("eth:'profe'"), '缺 eth 映射');
-  assert(domainConfig.includes("weight:0.20"), '全案设计 weight 应为 0.20');
+test('DECOR 维度有 eth 素养映射 + weight 权重对齐 dimensions_multi', () => {
+  AUTH_DECOR.dimensions.forEach(x => {
+    const entry = decorEntry('DIM-' + x.dim_id);
+    assert(entry, `缺 DIM-${x.dim_id}`);
+    assert(/eth:'(profe|empathy|judge|resp)'/.test(entry), `DIM-${x.dim_id} 缺 eth 映射`);
+    assert(entry.includes(`weight:${x.weight.toFixed(2)}`),
+      `${x.dim_name} weight 应为 ${x.weight.toFixed(2)}，实际 ${(entry.match(/weight:([\d.]+)/) || [])[1]}`);
+  });
 });
 
 test('ETHICS 四素养', () => {
@@ -111,7 +128,8 @@ test('模拟 DECOR 域 care-test → exam → practice 后能力画像正确', (
   profile = p.getAbilityProfile();
   assert(profile.length === 7, `应为 7 个维度，实际 ${profile.length}`);
   dim3 = profile.find(d => d.dimId === 'DIM-3');
-  assert(dim3.dimName === '全案设计', `DIM-3 名称应为 全案设计，实际 ${dim3.dimName}`);
+  const dim3Name = AUTH_DECOR.dimensions.find(x => x.dim_id === 3).dim_name;
+  assert(dim3.dimName === dim3Name, `DIM-3 名称应为 ${dim3Name}，实际 ${dim3.dimName}`);
   // 公式: 80*0.3 + 90*0.4 + 82*0.3 = 24 + 36 + 24.6 = 84.6 → Math.round = 85
   assert(Math.abs(dim3.score - 85) <= 1, `DIM-3 应为 ~85 分，实际 ${dim3.score}`);
 });
@@ -181,6 +199,9 @@ check('workspace/index.html', [
   { label: '红线 innerHTML 修复', pattern: 'redEl.innerHTML' },
   { label: '展开更多 toggle', pattern: '展开更多' },
   { label: `有全库 ${ENTRY_TOTAL} 条`, pattern: `${ENTRY_TOTAL} 条` },
+  // V1.4 回归守卫：alias 解析必须按岗位所属域走，写死 TRANSACTION 会让家装岗位的 dim_key 全落空
+  { label: 'alias 解析不写死 TRANSACTION(维度)', pattern: "getDims('TRANSACTION')", neg: true },
+  { label: 'alias 解析不写死 TRANSACTION(别名)', pattern: "getDimByAlias(dim.dim_key, 'TRANSACTION')", neg: true },
 ]);
 
 check('care-test/index.html', [

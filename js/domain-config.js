@@ -6,9 +6,11 @@
  * V1.3 改动:
  * - 每个 DIMENSION 加 aliases 数组，兼容旧页面硬编码维度名
  *   TRANSACTION: ACQUISITION/INSIGHT/SOLUTION/NEGOTIATION/FULFILLMENT/AFTERSALE/DIGITAL
- *   DECOR: DSGN-1~4, PROJ-5~8, SOFT-1~5
+ *   DECOR: ACQUISITION/INSIGHT/SOLUTION/PRESENTATION/FULFILLMENT/HANDOVER/DIGITAL + 旧 DSGN-1~4/PROJ-5~8
  * - 新增 resolveDimId(alias, domain) + getDimByAlias(alias, domain) 工具函数
- * - DECOR 维度名称更新为 home-design 真实语义（户型诊断/方案呈现/透明报价/合同解读/施工管理/验收标准/问题处置）
+ * - DECOR 维度名与权重对齐 data/v3/dimensions_multi.json（域级默认取全案设计师 DESIGNER 那一套，
+ *   项目经理/技术工人的岗位级权重仍以 dimensions_multi.json 为准，页面按 position_id 取）
+ * - V1.4: DECOR 由 home-design 语义（户型诊断/透明报价/…）回到权威口径（品牌获客/住户画像/全案设计/…）
  * 
  * Person.js 按 dim.id (DIM-1~DIM-7) 聚合 → 各页面用 resolveDimId 翻译后消费 → 数据打通
  */
@@ -41,21 +43,23 @@
       { id:'DIM-7', name:'数字化协同', emoji:'🤖', eth:'profe',   weight:0.15,
         aliases:['DIGITAL','数字化','AI','工具','系统协同'] },
     ],
+    // DECOR: 维度名/权重 = data/v3/dimensions_multi.json 的 DESIGNER（室内设计师）一套；
+    //        项目经理 PM_DECOR / 安装师傅 CRAFTSMAN 的岗位级权重由 dimensions_multi.json 各自覆盖，此处只做域级默认。
     DECOR: [
-      { id:'DIM-1', name:'户型诊断',   emoji:'🔍', eth:'judge',   weight:0.12,
-        aliases:['DSGN-1','户型','量房','户型分析','承重墙'] },
-      { id:'DIM-2', name:'方案呈现',   emoji:'🎨', eth:'empathy', weight:0.14,
-        aliases:['DSGN-2','平面','效果图','软装搭配','VR展示'] },
-      { id:'DIM-3', name:'透明报价',   emoji:'💰', eth:'profe',   weight:0.14,
-        aliases:['DSGN-3','报价','分项','三档档次','预算'] },
-      { id:'DIM-4', name:'合同解读',   emoji:'📜', eth:'resp',    weight:0.12,
-        aliases:['DSGN-4','合同','闭口价','增项条款','质保'] },
-      { id:'DIM-5', name:'施工管理',   emoji:'🏗️', eth:'resp',    weight:0.15,
-        aliases:['PROJ-5','施工','工期','材料进场','工种衔接'] },
-      { id:'DIM-6', name:'验收标准',   emoji:'✅', eth:'profe',   weight:0.17,
-        aliases:['PROJ-6','验收','标准','国家规范','世赛标准'] },
-      { id:'DIM-7', name:'数字化工具', emoji:'🤖', eth:'profe',   weight:0.16,
-        aliases:['PROJ-7','PROJ-8','物业','问题处置','数字化','协同工具'] },
+      { id:'DIM-1', name:'品牌获客',   emoji:'📣', eth:'profe',   weight:0.10,
+        aliases:['ACQUISITION','DSGN-1','获客','品牌','案例营销','转介绍'] },
+      { id:'DIM-2', name:'住户画像',   emoji:'👁️', eth:'judge',   weight:0.20,
+        aliases:['INSIGHT','DSGN-2','画像','住户','户型诊断','收纳需求','风格偏好'] },
+      { id:'DIM-3', name:'全案设计',   emoji:'📐', eth:'profe',   weight:0.25,
+        aliases:['SOLUTION','DSGN-3','全案','硬装','软装','材料选型'] },
+      { id:'DIM-4', name:'方案呈现',   emoji:'🎨', eth:'empathy', weight:0.15,
+        aliases:['PRESENTATION','DSGN-4','讲方案','比竞品','答异议'] },
+      { id:'DIM-5', name:'施工交底',   emoji:'🏗️', eth:'resp',    weight:0.15,
+        aliases:['FULFILLMENT','PROJ-5','交底','材料封样','工期','巡检'] },
+      { id:'DIM-6', name:'交付兑现',   emoji:'✅', eth:'resp',    weight:0.10,
+        aliases:['HANDOVER','PROJ-6','交付','验收','质保移交'] },
+      { id:'DIM-7', name:'数字化工具', emoji:'🤖', eth:'profe',   weight:0.05,
+        aliases:['DIGITAL','PROJ-7','PROJ-8','数字化','AI','报价计算器','客户跟进'] },
     ],
     // SPECIAL: 特殊居住，7 维沿用通用框架（与 dimensions_multi.json 对齐）
     SPECIAL: [

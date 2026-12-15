@@ -4881,6 +4881,12 @@
       if(!grid){ console.warn("[init] ability-grid not found, renderPosition ABORT"); return; }
       if(!position || !position.dimensions){ console.warn("[init] position.dimensions missing, renderPosition ABORT"); return; }
 
+      // V1.4: alias 解析按当前岗位所属域走，不再写死 TRANSACTION
+      // （写死 TRANSACTION 时，家装岗位的 ACQUISITION/PRESENTATION/HANDOVER 等 dim_key 全解析不到，
+      //   能力卡会顶着交易服务的维度名、且拿不到 Person 分数）
+      var cfgDomain = (typeof window.DOMAIN_CONFIG !== 'undefined' && window.DOMAIN_CONFIG.DIMENSIONS[domainId])
+        ? domainId : 'TRANSACTION';
+
       // V1.3: Person 数据初始化 + alias 解析
       var person = null;
       var personScores = {}; // cfgDim.id → score
@@ -4888,7 +4894,7 @@
         if (typeof Person !== 'undefined' && typeof window.DOMAIN_CONFIG !== 'undefined') {
           person = new Person();
           var profile = person.getAbilityProfile();
-          var cfgDims = window.DOMAIN_CONFIG.getDims('TRANSACTION');
+          var cfgDims = window.DOMAIN_CONFIG.getDims(cfgDomain);
           cfgDims.forEach(function(cd){
             var m = profile.find(function(p){ return p.dimId === cd.id; });
             if (m) personScores[cd.id] = m.score;
@@ -4903,7 +4909,7 @@
 
         // V1.3: 用 alias 翻译到 SSOT
         var cfgDim = (typeof window.DOMAIN_CONFIG !== 'undefined')
-          ? window.DOMAIN_CONFIG.getDimByAlias(dim.dim_key, 'TRANSACTION') : null;
+          ? window.DOMAIN_CONFIG.getDimByAlias(dim.dim_key, cfgDomain) : null;
         var dimScore = cfgDim ? personScores[cfgDim.id] : null;
 
         var card = document.createElement("div");
