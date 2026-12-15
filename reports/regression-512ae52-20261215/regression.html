@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>线上回归验收报告 · main@512ae52（PR #370 A/B 批 + P2）</title>
+<style>
+  :root{--ink:#1a1a1a;--muted:#5b5b58;--line:#e3ded4;--paper:#fbf9f5;--green:#1a3d24;--gold:#c9a962;--red:#b23a35;--orange:#b3702a;--blue:#2f5d8a}
+  *{box-sizing:border-box}
+  body{margin:0;background:#f3f1ec;color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 20px 80px}
+  header{background:linear-gradient(135deg,#12301b,#1a3d24 55%,#2a5233);color:#f7f4ef;border-radius:16px;padding:34px 32px}
+  header h1{margin:0 0 10px;font-size:26px;letter-spacing:.5px}
+  header .sub{opacity:.85;font-size:13.5px}
+  .meta{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:18px;font-size:12.5px;opacity:.9}
+  .meta b{color:var(--gold);font-weight:700}
+  h2{margin:38px 0 14px;font-size:20px;border-left:5px solid var(--green);padding-left:12px}
+  h3{margin:24px 0 8px;font-size:16px}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13.5px}
+  th,td{padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+  th{background:#f0ece2;font-size:12.5px;letter-spacing:.3px;color:#3d3d3a}
+  tr:last-child td{border-bottom:none}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  code{background:#efece5;padding:1px 5px;border-radius:4px;font-size:12.5px}
+  pre{background:#15251b;color:#e8efe8;padding:14px 16px;border-radius:10px;overflow-x:auto;font-size:12.5px;line-height:1.65;margin:10px 0}
+  .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+  .pass{background:#e3efe4;color:#1a5c2a;border:1px solid #b7d5bd}
+  .fail{background:#fbe6e5;color:var(--red);border:1px solid #efc2bf}
+  .part{background:#fcf0e0;color:var(--orange);border:1px solid #f0d3ad}
+  .na{background:#ececec;color:#555;border:1px solid #d8d8d8}
+  .kv{font-size:13px;color:var(--muted)}
+  ul,ol{margin:8px 0 8px 22px;padding:0}
+  li{margin:4px 0}
+  .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  figure img{width:100%;display:block;border-bottom:1px solid var(--line)}
+  figcaption{padding:8px 10px;font-size:12px;color:var(--muted)}
+  .flag{font-weight:700}
+  .red{color:var(--red)}.org{color:var(--orange)}.grn{color:#1a5c2a}.blu{color:var(--blue)}
+  .callout{border-left:4px solid var(--gold);background:#fdfbf5;padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0;font-size:13.5px}
+  footer{margin-top:46px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>线上回归验收报告 · main <code style="background:rgba(255,255,255,.16);color:#fff">512ae52</code></h1>
+  <div class="sub">PR #370「fix: A/B 代码层审计修复（openapi / atlas / 课名 / 话术 / P2）」· 生产环境 fengsheng.tech 实测</div>
+  <div class="meta">
+    <span>验收时间：<b>2026-12-15 09:36–09:47（Asia/Shanghai）</b></span>
+    <span>验收方式：<b>线上黑盒实测（只读）</b></span>
+    <span>验收人：<b>测试工程师</b></span>
+    <span>结论：<b>可带条件关闭</b></span>
+  </div>
+</header>
+
+<h2>一、结论先行</h2>
+<div class="card">
+  <p style="margin-top:0"><span class="flag grn">本批可以关闭（带条件）。</span>8 个验收项中 <b>5 项通过、3 项部分通过、1 项子项不通过</b>（部分通过项内部各有 1 个待修子项）。<b>未发现阻断级（P0/P1）回归失败</b>：openapi 已回真 JSON、atlas 口径已收敛、家装课名错位已修复、外部推荐课不再虚标、特殊居住复用已如实标注、390px 与控制台均干净。</p>
+  <p>遗留问题集中在 <b>SEO 卫生</b>（sitemap 仍含 noindex 的 <code>/gate/</code>、<code>/entry/</code> 重复无 canonical）与 <b>数据模板化</b>（E 栏 90.8% 词条法条与数据引证重复、利益栏 500 条同句），均不影响本批代码逻辑的正确性，建议<b>先合并关闭本批，再单独开 1 个 P2 修复单 + 3 个数据治理单</b>，不要用这一批继续背。</p>
+  <table style="margin-top:12px">
+    <tr><th style="width:44px">#</th><th style="width:230px">验收项</th><th style="width:96px">结论</th><th>一句话依据</th></tr>
+    <tr><td>1</td><td>/openapi.json 返回真 JSON</td><td><span class="tag pass">通过</span></td><td>200 · <code>application/json</code> · OpenAPI 3.1.0 · 7 个端点；抽查 6 个端点均按契约返回</td></tr>
+    <tr><td>2</td><td>/knowledge/api/ 301 与 scene 接口</td><td><span class="tag pass">通过</span></td><td>301 → <code>/knowledge/atlas/#api-open</code>（目标 200）；<code>/api/scene/entries</code> 200；<code>/api/scene</code> 仍 404 但入口已从文档与全站移除</td></tr>
+    <tr><td>3</td><td>atlas 口径 915 / 2,771 / 40,491</td><td><span class="tag pass">通过</span></td><td>页面渲染值、truth.json、/api/stats/evidence 三处一致；页面全文 914 = 0 次、2,727 = 0 次</td></tr>
+    <tr><td>4</td><td>外部推荐课不再写「23 门·开放中」</td><td><span class="tag pass">通过</span></td><td>现行文案「当前已上架 0 门，绝不虚标数量」＋「正在精选·敬请期待」；全站 grep「23 门/开放中」= 0</td></tr>
+    <tr><td>5</td><td>岗位路由：家装课名/简介、特殊居住复用</td><td><span class="tag pass">通过</span></td><td>DECOR 7 门课名与简介逐门同源对齐；SPECIAL/ASSET 标注「· 通用课」＋来源说明；考试页亦有「暂用通用交易题库，非岗位专属」</td></tr>
+    <tr><td>6</td><td>话术 cp 去重与 A/E 栏一致性</td><td><span class="tag part">部分通过</span></td><td>渲染层去重生效（无碎片、无重复拼接）；数据层仍存 4.8% 重复句、90.8% 词条 E 栏同一依据显示两遍</td></tr>
+    <tr><td>7</td><td>P2 七条</td><td><span class="tag part">部分通过</span></td><td>6 个子项通过；<b class="red">sitemap 仍含 /gate/（不通过）</b>；canonical 覆盖不全（部分通过）；域数三口径未见 33/55（待确认）</td></tr>
+    <tr><td>8</td><td>顺手回归（控制台 / 390px / 口径 / 深链）</td><td><span class="tag part">部分通过</span></td><td>控制台 0 报错、390px 0 溢出、6,413/37 口径未乱、/entry/ 三形式均 200；1 处埋点请求 ERR_ABORTED 待确认</td></tr>
+  </table>
+  <p class="kv" style="margin-bottom:0">统计口径：以「验收项」为单位，1–5 判「通过」、6–8 判「部分通过」；第 7 项内部 7 个子条另在明细中逐条判定（1 条不通过）。</p>
+</div>
+
+<h2>二、验收环境与方法</h2>
+<div class="card">
+  <ul>
+    <li><b>被测版本</b>：GitHub <code>main</code> @ <code>512ae52</code>（Merge PR #370，2026-12-15 09:29 +0800）。仓库按此提交检出核对，未改动任何代码/数据/分支。</li>
+    <li><b>被测环境</b>：生产 <code>https://fengsheng.tech</code>（Cloudflare，<code>x-proxied-by: fengsheng-proxy</code>）。</li>
+    <li><b>方法</b>：<code>curl --http2</code>（响应头 / 状态码 / JSON 体）＋ 无头 Chrome（真实执行 JS，采集渲染值、控制台、390px 溢出）＋ 数据层抽样（<code>/api/entries?limit=10000</code> 全量 6,413 条）。</li>
+    <li><b>只读声明</b>：全程仅 GET/HEAD 请求；未写库、未改文件、未部署、未触发任何写接口。</li>
+    <li><b>判定原则</b>：以线上实测为唯一依据，开发自查结论不作为验收证据；「已验证事实」与「推断」在第六节分开列。</li>
+  </ul>
+</div>
+
+<h2>三、逐项验收明细</h2>
+
+<h3>1. /openapi.json 返回真 JSON —— <span class="tag pass">通过</span></h3>
+<div class="card">
+  <pre>HEAD https://fengsheng.tech/openapi.json
+HTTP/2 200
+content-type: application/json;charset=UTF-8
+cache-control: public, max-age=300
+(body 4,710 bytes, 可解析)</pre>
+  <p>端点清单（OpenAPI 3.1.0，<code>servers</code> 指向生产、声明 <code>bearerAuth</code> + <code>sameOrigin</code> 双安全方案）：</p>
+  <table>
+    <tr><th style="width:210px">路径</th><th style="width:70px">方法</th><th>实测</th></tr>
+    <tr><td><code>/api/knowledge-stats</code></td><td>GET</td><td>200 · total_entries 6413 / total_domains 37</td></tr>
+    <tr><td><code>/api/entries</code></td><td>GET</td><td>200 · total 6413（limit/offset/domain 参数可用）</td></tr>
+    <tr><td><code>/api/entry</code></td><td>GET</td><td>200 命中；<code>id=NOT-EXIST</code> → 404 <code>{"error":"Entry not found"}</code>（合理）</td></tr>
+    <tr><td><code>/api/search/v2</code></td><td>GET</td><td>200 · q=定金 → total 383；单字 q 返回 200 + 提示（合理）</td></tr>
+    <tr><td><code>/api/dictionary</code></td><td>GET</td><td>200 · total 6413 · filters.domains 37 项</td></tr>
+    <tr><td><code>/api/scene/entries</code></td><td>GET</td><td>200（buyer/pre total 1258）；缺参 → 400 并带 <code>hint</code>（合理）</td></tr>
+    <tr><td><code>/api/stats/evidence</code></td><td>GET</td><td>200 · authority industry 915 / derived 2771 / coverage 99.63</td></tr>
+  </table>
+  <p class="kv">缺口（P3，不阻断）：<code>/api/scene/entries</code> 的 <code>layer</code> 参数实际可用（<code>layer=dao</code>），但 spec 未声明；<code>/api/search/v2</code> 的中文 <code>q</code> 未做 URL 编码时返回 400 且响应体为空（属调用方未编码，建议补一句 400 提示）。</p>
+</div>
+
+<h3>2. /knowledge/api/ 301 与 scene 接口 —— <span class="tag pass">通过</span></h3>
+<div class="card">
+  <pre>GET /knowledge/api/            → 301  location: https://fengsheng.tech/knowledge/atlas/#api-open
+GET /knowledge/atlas/#api-open → 200  (text/html) 目标可用
+GET /api/scene/entries?clientType=buyer&stage=pre → 200 total=1258, pageSize=20, totalPages=63
+GET /api/scene/entries（缺参）  → 400 {"error":"clientType and stage are required","hint":"?clientType=buyer&stage=pre"}
+GET /api/scene                 → 404 {"error":"Not found","path":"/api/scene"}</pre>
+  <p>「<code>/api/scene</code> 不再 404 <b>或</b>入口已移除」按后半句判通过，依据：① <code>/openapi.json</code> 端点清单中已无 <code>/api/scene</code>（只保留 <code>/api/scene/entries</code>）；② 首页、知识底座、atlas、词典、学习成长、题库 6 个页面全文扫描 <code>/api/scene"</code> 命中 0；③ 仓库内除 <code>_worker.js</code> 路由注释外无引用。</p>
+  <p class="kv">遗留（P3）：裸路径仍返回 404 纯 JSON，外部脚本若按旧文档直连会踩空。建议加 301 到 <code>/api/scene/entries</code> 或返回带指导的 400，避免“文档已删、接口裸奔”的中间态。</p>
+</div>
+
+<h3>3. atlas 口径 915 / 2,771 / 40,491 —— <span class="tag pass">通过</span></h3>
+<div class="card">
+  <table>
+    <tr><th style="width:220px">观测点</th><th>实测值</th></tr>
+    <tr><td>页面渲染（DOM 真实值）</td><td>authIndustry <b>915</b> · authDerived <b>2,771</b> · qaIndustry <b>915</b> · qaDerived <b>2,771</b> · quizStatNum <b>40,491</b> · quizStatModules 16 · hero 6,413 / 37</td></tr>
+    <tr><td>静态兜底（HTML 源码）</td><td>同屏文字 <b>915</b>、<b>2,771</b>、<b>40,491</b>；条形图与文字由同一份 <code>a</code> 对象写入（同源）</td></tr>
+    <tr><td><code>/data/truth.json</code></td><td>authority_counts industry <b>915</b> / derived <b>2771</b>；quiz_total_questions <b>40491</b></td></tr>
+    <tr><td><code>/api/stats/evidence</code></td><td>industry <b>915</b> / derived <b>2771</b> / authority_coverage 99.63</td></tr>
+    <tr><td>旧值残留扫描（页面全文）</td><td>914 → <b>0 次</b>；2,727 → <b>0 次</b>（仅存在于 JS 注释「审计 2026-12-14 P1-2」说明文字中，不上屏）</td></tr>
+  </table>
+  <p class="kv">遗留（P3）：静态兜底的覆盖率仍写「99.65%（22 条补齐中）」，线上 truth 现值是 99.63%（unknown 24）；JS 正常运行会被覆盖，属“无 JS 兜底值落后一个版本”。</p>
+</div>
+
+<h3>4. 外部推荐课不再虚标 —— <span class="tag pass">通过</span></h3>
+<div class="card">
+  <pre>GET /academy/ext-courses/ → 200（11,506 bytes）
+正文：「🚧 正在精选 · 敬请期待」「当前已上架 0 门，绝不虚标数量」
+全站 grep「23 门 / 23门 / 开放中」→ 0 命中</pre>
+  <p>「0 门」与「正在精选」两种表述同时存在且互相一致，未出现“0 门”与“23 门开放中”并存。</p>
+</div>
+
+<h3>5. 岗位路由：家装课名/简介、特殊居住复用 —— <span class="tag pass">通过</span></h3>
+<div class="card">
+  <p><b>家装（<code>?domain=DECOR</code>）7 门硬技能课名 ↔ 简介逐门对齐</b>（渲染后实测）：</p>
+  <table>
+    <tr><th style="width:150px">维度 · 课名</th><th>简介（首句）</th></tr>
+    <tr><td>DIM-1 户型诊断</td><td>量房与户型分析——承重墙、采光通风、动静分区与动线缺陷…</td></tr>
+    <tr><td>DIM-2 方案呈现</td><td>平面方案 + 效果图 + 材料搭配，把设计意图讲成客户听得懂的生活场景</td></tr>
+    <tr><td>DIM-3 透明报价</td><td>分项报价与三档档次——预算拆解、增项预警、同类对比…</td></tr>
+    <tr><td>DIM-4 合同解读</td><td>闭口价、增项条款、质保责任——签约前把权责边界和风险讲清楚</td></tr>
+    <tr><td>DIM-5 施工管理</td><td>图纸会审、工种衔接、材料进场与工期节点…</td></tr>
+    <tr><td>DIM-6 验收标准</td><td>国标与行业验收规范——隐蔽工程、竣工验收、问题整改…</td></tr>
+    <tr><td>DIM-7 数字化工具</td><td>设计软件、项目管理与客户 CRM 的协同用法…</td></tr>
+  </table>
+  <p>原「7 门里 4 门错位」在线上已不可复现：课名、简介、维度名现在取自同一索引（<code>decorNames[i]</code>/<code>decorDescs[i]</code>），不存在名称与描述跨口径拼接。</p>
+  <p><b>特殊居住 / 资产运营</b>：卡片维度前缀追加「· 通用课」，页面来源说明写明「资产运营当前暂用通用交易课程，非岗位专属——7 门硬技能复用 TRANSACTION 课程…本页尚未接入 SPECIAL 专属课程」。选择岗位后提示仍标注「· 通用课 权重 xx%」，未包装成岗位专属课表。</p>
+  <p><b>考试页</b> <code>/academy/exam/?domain=SPECIAL</code>：出现「说明：特殊居住暂用通用交易题库，非岗位专属；仅按当前领域岗位权重组卷」；ASSET 同款说明；DECOR 走自有题库（120 题）无此说明——三态区分准确。</p>
+  <p class="kv">观察项（P3）：SPECIAL 考试页头部「共 240 题」为交易题库规模，与领域名同屏（已有复用说明兜底）；建议与开发确认该数字是否应按领域显示。</p>
+</div>
+
+<h3>6. 话术 cp 去重与词条页 A/E 一致 —— <span class="tag part">部分通过</span></h3>
+<div class="card">
+  <p><b>已修复（渲染层）</b>：词条页 A 栏对 cp 做「短碎片过滤 + 归一化去重」，数组形态不再同时渲染 chip 与整段正文。抽样页面（<code>/entry/?id=PRE-CONT-001</code>、<code>/entry/?id=OWN-DSP-014</code>）A 栏只出现 1 组 chip、无「。」级碎片、无重复句。</p>
+  <p><b>数据层实测（全量 6,413 条，26,574 条 cp 句）</b>：</p>
+  <table>
+    <tr><th style="width:250px">指标</th><th style="width:150px">实测</th><th>判断</th></tr>
+    <tr><td>cp 句唯一率</td><td>25,841 / 26,574 唯一</td><td>重复实例 <b>4.8%</b>（548 个重复句种）—— 有下降空间但不算失控</td></tr>
+    <tr><td>1–2 字符碎片</td><td><b>0 条</b></td><td class="grn">数据层已无「。」「，」「误」类碎片（26 条 cp 为字符串型，渲染层已避免重复拼接）</td></tr>
+    <tr><td>最高频重复句</td><td>18 / 15 / 12 / 11 次</td><td>集中在通用提醒句（“及时告知业主房屋交易与租住相关关键信息”等），属模板句残留</td></tr>
+    <tr><td>B 栏利益句模板化</td><td>「了解相关知识，做出更明智的决策」<b>500 条</b>（另 127 / 80 / 50 / 50 条同族）</td><td class="org">大面积同句，削弱“一客一策”观感</td></tr>
+    <tr><td>E 栏法条与数据引证重复</td><td>两者均非空 5,868 条中 <b>5,329 条完全相同（90.8%）</b></td><td class="org">同一依据在同屏显示两遍（见截图），属自重复而非矛盾</td></tr>
+  </table>
+  <p><b>A/E 是否仍自相矛盾</b>：抽样 5 条（PRE-CONT-032 网签撤销、LIV-NBR-031 楼道堆物、PRE-QUAL-076 契税、BUY-121 合同条款、OWN-RET-030 隔断出租）＋ 页面实渲染 2 条，A 栏要点均能在 E 栏找到对应法源，<b>未发现“要点说法条不支持”的矛盾</b>；矛盾表现已从“内容冲突”退化为“同一依据重复展示”。</p>
+  <p class="kv">结论：本次渲染层修复有效，数据层模板句与 E 栏重复引证属于数据治理范畴，建议单独立单（见第五节 D-1/D-2）。</p>
+</div>
+
+<h3>7. P2 七条 —— <span class="tag part">部分通过</span>（7 子条：5 通过 / 1 不通过 / 1 部分）</h3>
+<div class="card">
+  <table>
+    <tr><th style="width:40px">#</th><th style="width:250px">子项</th><th style="width:92px">结论</th><th>证据</th></tr>
+    <tr><td>7.1</td><td>题库页关 JS 不再显示「从 0 道」</td><td><span class="tag pass">通过</span></td><td>禁用 JS 渲染后正文为「从 <b>—</b> 道真实词条派生题中检验掌握度」；正则 <code>从\s*0\s*道</code> 未命中（截图 quiz-nojs.png）</td></tr>
+    <tr><td>7.2</td><td>atlas 静态兜底为 915 / 2,771</td><td><span class="tag pass">通过</span></td><td>HTML 源码静态值 915 / 2,771 / 40,491，与 truth、接口三处一致（详见第 3 项）</td></tr>
+    <tr><td>7.3</td><td>域数三口径（37 / 33 / 55）标注合理</td><td><span class="tag part">待确认</span></td><td>16 个线上页面 grep（首页、知识底座、atlas、词典、学习成长、题库、考试、岗位匹配、画像、练习、家装设计、策展、标准、工具箱、证据、质量检测）+ atlas 渲染全文，<b>未出现 33 / 55 的域数文案</b>；业务域统一 37（接口、truth、页面三处一致），另有「9 服务行业」为不同维度且已分别标注。判断：口径已收敛为 37、不存在同屏打架；但「33/55」若属验收要求并列标注，则未见实现，需开发给出处</td></tr>
+    <tr><td>7.4</td><td>百度校验文件 200</td><td><span class="tag pass">通过</span></td><td>200，正文 <code>ce3ca0b009d08bad33686494aec23474</code>；<code>MP_verify_*.txt</code> 同时 200</td></tr>
+    <tr><td>7.5</td><td>sitemap 31 条且无 /gate/ 与重定向</td><td><span class="tag fail">不通过</span></td><td>31 条、31/31 均 200 无重定向 <b>✓</b>；但第 19 条仍是 <code>https://fengsheng.tech/gate/</code>，而该页响应头/HTML 为 <code>robots: noindex,nofollow</code> —— 收录与 noindex 直接冲突（P2，见第四节）</td></tr>
+    <tr><td>7.6</td><td>信任包演示数据有可见标注</td><td><span class="tag pass">通过</span></td><td>首屏「⚠️ 演示数据：本页分数由界面占位算法生成，顾问卡为虚构示例，均未接入真实测评与真实顾问」；顾问卡另标「示例顾问（虚构）」「预约（筹备中）」</td></tr>
+    <tr><td>7.7</td><td>「即将」页签点击有反馈</td><td><span class="tag pass">通过</span></td><td><code>/workspace/</code> 点击「🔑 资产运营 即将」→ toast「🔑 资产运营领域筹备中，暂不可用」（opacity 1，截图 workspace-toast.png）</td></tr>
+    <tr><td>7.8</td><td>重复页 canonical / 301 生效</td><td><span class="tag part">部分通过</span></td><td>10 个 <code>xxx/index.html</code> 重复形式全部 308 永久跳转（<code>/index.html</code>→<code>/</code> 等）✓；但 <code>/entry/index.html</code> 未跳转、且 <code>/</code>、<code>/knowledge/</code>、<code>/knowledge/atlas/</code>、<code>/entry/</code> 均缺 <code>rel=canonical</code>（仅 <code>/academy/</code> 有）</td></tr>
+  </table>
+</div>
+
+<h3>8. 顺手回归 —— <span class="tag part">部分通过</span></h3>
+<div class="card">
+  <table>
+    <tr><th style="width:230px">回归点</th><th style="width:92px">结论</th><th>实测</th></tr>
+    <tr><td>核心页面控制台</td><td><span class="tag pass">通过</span></td><td><code>/</code>、<code>/knowledge/</code>、<code>/academy/</code>、<code>/dictionary/</code>、<code>/workspace/</code>、<code>/knowledge/quiz/</code>、atlas、核心课、词条页、考试页 —— <b>error / pageerror 均为 0</b></td></tr>
+    <tr><td>390px 溢出</td><td><span class="tag pass">通过</span></td><td><code>/</code>、<code>/knowledge/quiz/</code>、<code>/academy/core-courses/?domain=DECOR</code>、<code>/entry/?id=PRE-CONT-001</code>、atlas：<code>scrollWidth == clientWidth == 390</code>，无横向溢出</td></tr>
+    <tr><td>词条 6,413 / 37 域口径</td><td><span class="tag pass">通过</span></td><td><code>/api/entries</code> total 6413、<code>/api/knowledge-stats</code> 6413/37、<code>/api/dictionary</code> 6413/37、atlas 与知识底座页渲染 6,413/37；页面内「6,368」仅存在于 truth-loader 脚本注释示例，不上屏</td></tr>
+    <tr><td>/entry/ 三形式</td><td><span class="tag pass">通过</span></td><td><code>/entry/?id=PRE-CONT-001</code>、<code>/entry/OWN-DSP-014</code>、<code>/entry/index.html?id=OWN-DSP-014</code> 均 200，渲染标题与 FABE 卡片一致（三形式内容等价）</td></tr>
+    <tr><td>埋点请求</td><td><span class="tag part">待确认</span></td><td><code>/workspace/</code> 页面出现 3 次 <code>POST /api/event → net::ERR_ABORTED</code>（beacon 被中断，非 UI 报错）。需确认是页面关闭导致还是埋点被拦截，影响数据统计不影响功能</td></tr>
+  </table>
+</div>
+
+<h2>四、不通过 / 部分通过问题清单</h2>
+
+<div class="card">
+  <h3 style="margin-top:0">B-1 <span class="tag fail">P2 · 不通过</span> sitemap 收录 noindex 的 <code>/gate/</code></h3>
+  <p><b>现象</b>：<code>/sitemap.xml</code> 31 条 URL 中第 19 条为 <code>https://fengsheng.tech/gate/</code>；<code>GET /gate/</code> 返回 200，但页面 <code>&lt;meta name="robots" content="noindex,nofollow"&gt;</code>。搜索引擎侧“提交收录”与“禁止收录”信号互相抵消。</p>
+  <p><b>复现</b>：① <code>curl -s https://fengsheng.tech/sitemap.xml | grep gate</code> → 命中；② <code>curl -s https://fengsheng.tech/gate/ | grep robots</code> → <code>noindex,nofollow</code>。</p>
+  <p><b>影响范围</b>：仅 SEO 卫生（sitemap 质量分、抓取预算），不影响页面功能与用户可见内容。</p>
+  <p><b>定位线索</b>：仓库 <code>sitemap.xml</code> 第 21 行仍保留 <code>&lt;loc&gt;https://fengsheng.tech/gate/&lt;/loc&gt;</code>（main@512ae52 未删除）；本批改动未触及该文件。若删掉 /gate/ 后需维持 31 条，需同步补 1 条真实可收录页（如 <code>/trust-package/</code>、<code>/assessment/</code>）。</p>
+  <p class="kv">建议：随下一个 P2 修复单一起改 <code>sitemap.xml</code>，并复核 <code>/gate/</code> 是否本就该下线（若下线，应 301 到首页并同步从 sitemap 移除）。</p>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">B-2 <span class="tag part">P2 · 部分通过</span> <code>/entry/</code> 重复形态无 canonical / 无跳转</h3>
+  <p><b>现象</b>：<code>/entry/</code>、<code>/entry/index.html</code>、<code>/entry/index.html?id=…</code> 三种形态均 200 且内容相同，均无 <code>rel=canonical</code>；其余页面（<code>/index.html</code>、<code>/knowledge/index.html</code>、<code>/dictionary/index.html</code> 等 10 个）已由平台 308 永久跳转。</p>
+  <p><b>复现</b>：<code>curl -o /dev/null -w '%{http_code}' https://fengsheng.tech/entry/index.html</code> → 200（不是 308）。</p>
+  <p><b>影响范围</b>：词条页重复内容竞争（SEO），不影响功能。</p>
+  <p><b>定位线索</b>：<code>_redirects</code> 无 <code>/entry/</code> 相关规则，<code>/entry/*</code> 由 <code>_worker.js</code> SPA 兜底直接返回 HTML，绕过了平台 pretty-URL 的 308 归一化；页面 HTML 也未写 canonical。</p>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">B-3 <span class="tag part">P2 · 数据</span> 词条 E 栏法条与数据引证 90.8% 完全重复</h3>
+  <p><b>现象</b>：<code>legalRef</code> 与 <code>dataRef</code> 均非空的 5,868 条词条中，5,329 条两字段内容完全相同（90.8%）。词条页 E 栏先渲染法条，再以「数据引证：」重复展示同一句（截图 entry-fabe.png：民法典第 288 条出现两遍）。</p>
+  <p><b>复现</b>：打开 <code>/entry/?id=OWN-DSP-014</code>，看 E 栏；或 <code>curl '/api/entry?id=OWN-DSP-014'</code> 比对 <code>legalRef</code>/<code>dataRef</code>。</p>
+  <p><b>影响范围</b>：全站词条约 5,300 页；削弱“每条带来源”的可信观感，不构成内容错误。</p>
+  <p><b>定位线索</b>：数据生产侧把法条同时写入 <code>dataRef</code>；渲染层 <code>entry/index.html</code> E 栏对两字段独立渲染、未做相同性判断。</p>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">B-4 <span class="tag part">P3 · 数据</span> 利益栏模板句高度集中 &amp; cp 重复句 4.8%</h3>
+  <p><b>现象</b>：<code>consumerBenefit</code> 中「了解相关知识，做出更明智的决策」出现 <b>500 次</b>（另有 127/80/50/50 次同族句）；cp 26,574 句中有 548 个句种重复、重复实例 4.8%（最高 18 次）。</p>
+  <p><b>影响范围</b>：词条“优势/利益”栏读感雷同，属内容质量而非功能缺陷。</p>
+  <p><b>定位线索</b>：<code>consumerBenefit</code> 由生成脚本按类型兜底填充（未按词条个性化）；cp 通用提醒句来自同一模板池。</p>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">B-5 <span class="tag part">P3 · 一致性</span> 静态兜底值落后一版</h3>
+  <p><b>现象</b>：atlas 静态兜底写「99.65%（22 条补齐中）」，线上 truth 现值 99.63%（unknown 24）；无 JS 场景会显示旧值。同类：<code>/api/scene</code> 裸路径仍 404 无引导；<code>/openapi.json</code> 未声明 <code>layer</code> 参数。</p>
+  <p><b>影响范围</b>：仅逃逸/无 JS 场景与文档完备性。</p>
+</div>
+
+<h2>五、建议的剩余问题清单（可直接转工单）</h2>
+<div class="card">
+  <table>
+    <tr><th style="width:54px">编号</th><th style="width:70px">级别</th><th style="width:210px">问题</th><th style="width:150px">归属</th><th>建议动作</th></tr>
+    <tr><td>T-1</td><td>P2</td><td>sitemap 含 noindex 的 <code>/gate/</code></td><td>开发（Web）</td><td>删 <code>/gate/</code> 并补 1 条可收录页保持 31 条；核对 /gate/ 是否下线</td></tr>
+    <tr><td>T-2</td><td>P2</td><td><code>/entry/</code> 与 <code>/entry/index.html</code> 重复无 canonical</td><td>开发（Web）</td><td>页面加 <code>canonical</code>（动态指向 <code>/entry/?id=</code>），或 <code>_redirects</code> 归一化</td></tr>
+    <tr><td>T-3</td><td>P2</td><td>E 栏 legalRef / dataRef 90.8% 重复</td><td>数据（小马丫）+ 渲染</td><td>E 栏渲染前做相同性判断；数据侧停止用法条回填 dataRef</td></tr>
+    <tr><td>T-4</td><td>P3</td><td>利益栏 500 条同句、cp 4.8% 重复</td><td>数据</td><td>按词条个性化重写兜底句，纳入下一批内容治理</td></tr>
+    <tr><td>T-5</td><td>P3</td><td>atlas 静态兜底 99.65%/22 与线上 99.63%/24 不一致</td><td>开发（Web）</td><td>兜底值随 truth 刷新（或在无 JS 时不展示覆盖率）</td></tr>
+    <tr><td>T-6</td><td>P3</td><td><code>/api/scene</code> 裸路径 404 无引导</td><td>开发（Worker）</td><td>返回 301 到 <code>/api/scene/entries</code> 或带 hint 的 400</td></tr>
+    <tr><td>T-7</td><td>P3</td><td>openapi 未声明 <code>layer</code>；search 400 无提示</td><td>开发（Worker）</td><td>补参数定义与 400 响应体</td></tr>
+    <tr><td>T-8</td><td>P3</td><td>域数 33/55 口径未定位</td><td>开发确认</td><td>若为验收要求，请给出处与页面；若已收敛，请书面确认验收口径</td></tr>
+    <tr><td>T-9</td><td>P3</td><td><code>/api/event</code> 3 次 ERR_ABORTED</td><td>开发（埋点）</td><td>确认为页面关闭所致即可关闭</td></tr>
+  </table>
+</div>
+
+<h2>六、已验证事实 / 推断 / 未能验证</h2>
+<div class="card">
+  <h3 style="margin-top:0">已验证事实（有命令输出或截图支撑）</h3>
+  <ul>
+    <li>openapi.json 为真 JSON、7 端点、content-type 正确；6 个端点实测符合契约。</li>
+    <li><code>/knowledge/api/</code> 301 且落地页 200；<code>/api/scene/entries</code> 200 / 缺参 400 带 hint；<code>/api/scene</code> 404 且入口已从文档与全站移除。</li>
+    <li>atlas 上屏数字 915 / 2,771 / 40,491 与 truth、/api/stats/evidence 三处一致；页面全文无 914、无 2,727。</li>
+    <li>外部推荐课「已上架 0 门」；全站无「23 门 / 开放中」。</li>
+    <li>DECOR 7 门课名与简介逐门对应；SPECIAL/ASSET 标注「通用课」并有来源说明；考试页对 SPECIAL/ASSET 有复用说明。</li>
+    <li>题库页禁用 JS 显示「从 — 道」；百度校验 200；信任包演示标注可见；「即将」页签点击有 toast。</li>
+    <li>10 个 <code>index.html</code> 重复形式 308；<code>/entry/index.html</code> 200 无 canonical。</li>
+    <li>核心页面控制台 0 报错；5 个页面 390px 无横向溢出；6,413/37 口径未变；/entry/ 三形式均 200 且内容一致。</li>
+    <li>sitemap 31 条且 31/31 无重定向，但含 /gate/。</li>
+  </ul>
+  <h3>推断（未直接证明，仅供定位）</h3>
+  <ul>
+    <li><code>/entry/index.html</code> 未被 308，最可能因 <code>_worker.js</code> SPA 路由优先于平台 pretty-URL 归一化（未见显式配置，属推断）。</li>
+    <li>「域数 33/55」可能对应内部数据口径（如可用域/场景域），线上未展示，故未验证。</li>
+    <li><code>/api/event</code> ERR_ABORTED 大概率由页面关闭/导航中断 beacon 造成，非服务端拒绝（未见响应码）。</li>
+  </ul>
+  <h3>未能验证（需其它环境或权限）</h3>
+  <ul>
+    <li>GitHub Actions 部署闸门（<code>check_data_contract.py</code>、<code>smoke_test_worker.mjs</code>）本次未在本地重跑——按只读要求不做构建与部署；如需，建议由 CI 日志侧提供。</li>
+    <li>微信小程序端（fs-mini-program）不在本次 Web 回归范围。</li>
+    <li>真实搜索引擎收录结果无法即时验证。</li>
+  </ul>
+</div>
+
+<h2>七、截图证据</h2>
+<div class="card">
+  <div class="shots">
+    <figure><img src="shots/atlas-1440.png" alt="atlas 首屏"><figcaption>atlas 首屏：6,413 / 1200+ / 9 / 37 / 100% / 40,491，同屏无 914/2,727</figcaption></figure>
+    <figure><img src="shots/courses-decor.png" alt="家装核心课"><figcaption>家装核心课：7 门课名与简介同口径对齐</figcaption></figure>
+    <figure><img src="shots/courses-special-pos.png" alt="特殊居住选岗"><figcaption>特殊居住选岗后：维度标「· 通用课」+ 权重，不冒充专属课</figcaption></figure>
+    <figure><img src="shots/exam-SPECIAL.png" alt="特殊居住考试"><figcaption>考试页：「暂用通用交易题库，非岗位专属」</figcaption></figure>
+    <figure><img src="shots/workspace-toast.png" alt="即将页签"><figcaption>工作台「即将」页签点击 → toast 反馈</figcaption></figure>
+    <figure><img src="shots/quiz-nojs.png" alt="题库关JS"><figcaption>题库页禁用 JS：「从 — 道」，非「从 0 道」</figcaption></figure>
+    <figure><img src="shots/entry-fabe.png" alt="词条 FABE"><figcaption>词条 E 栏：同一条民法典依据出现两遍（T-3）</figcaption></figure>
+    <figure><img src="shots/atlas-390.png" alt="atlas 390"><figcaption>atlas 390px：无横向溢出</figcaption></figure>
+    <figure><img src="shots/entry-0.png" alt="词条页"><figcaption>/entry/?id= 形态正常渲染</figcaption></figure>
+    <figure><img src="shots/m-_knowledge_quiz_.png" alt="题库 390"><figcaption>题库页 390px：无横向溢出</figcaption></figure>
+  </div>
+</div>
+
+<h2>八、关闭建议</h2>
+<div class="callout">
+  <b>本批（PR #370）建议带条件关闭</b>：代码层审计修复的 6 个主项在线上均可复现为“已修复”，无 P0/P1 回归失败，未发现新引入的功能故障。<br>
+  <b>关闭条件</b>：① T-1（sitemap /gate/）并入下一个 P2 修复单，并在合并说明中注明本批未覆盖；② T-2、T-3 开独立单排期；③ T-4～T-9 进待办池按周处理。<br>
+  <b>不建议</b>：把 T-1/T-2 继续挂在本批上反复返工——两项都是 sitemap/canonical 类独立改动，与本批代码逻辑无耦合，继续挂会拖住主分支关闭。
+</div>
+
+<footer>
+  报告生成：2026-12-15 · 测试工程师（只读验收）· 被测版本 main@512ae52 · 生产 https://fengsheng.tech<br>
+  证据附件：<code>reports/regression-512ae52-20261215/shots/</code>（12 张截图，均为线上实拍）· 本报告不包含任何写操作记录。
+</footer>
+
+</div>
+</body>
+</html>
