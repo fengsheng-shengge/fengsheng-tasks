@@ -5386,6 +5386,7 @@ export default {
       // 2026-12-15 T05：演示态内部页纳入门禁（管理者看板 / 设计原型，含子页）
       '/dashboard-manager',
       '/design-prototype',
+      '/design-prototype-v2.1',
       // 2026-11-25 移除 standard 的门禁：它是面向公众的产品页（能力标准对外公开）
       // '/standard', '/standard/',
       // 2026-11-24 移除 quality-test/survey 的门禁：它们是面向公众的产品页（canonical+og 完整），
@@ -5397,7 +5398,8 @@ export default {
       // '/survey', '/survey/',
     ]);
     // 目录前缀门禁：子页（如 /design-prototype/ai-advisor.html）同样需要口令
-    const PROTECTED_PREFIXES = ['/dashboard-manager/', '/design-prototype/'];
+    // v2.1 目录含「.」，不会被 SPA 兜底 404 拦住，必须显式列前缀，否则可绕过门禁
+    const PROTECTED_PREFIXES = ['/dashboard-manager/', '/design-prototype/', '/design-prototype-v2.1/'];
     const isProtectedPath = PROTECTED_PAGES.has(decodedPath)
       || PROTECTED_PAGES.has(decodedPath.endsWith('/') ? decodedPath : `${decodedPath}/`)
       || PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));

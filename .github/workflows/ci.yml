@@ -206,6 +206,7 @@ jobs:
         run: |
           echo "=== 检查 12: 对外宣称白名单（data/claim-whitelist.json） ==="
           node --check scripts/check-claims.mjs
+          node scripts/check-claims.mjs --self-test
           node scripts/check-claims.mjs
 
   ci-result:
@@ -215,6 +216,37 @@ jobs:
     if: always()
     steps:
       - name: CI Result
+        env:
+          # 把各 job 的真实结论带进汇总步骤，任一非 success 即让汇总失败
+          R_LINT: ${{ needs.lint.result }}
+          R_HTML_VALID: ${{ needs['html-valid'].result }}
+          R_JS_LINT: ${{ needs['js-lint'].result }}
+          R_DATA_CONTRACT: ${{ needs['data-contract'].result }}
+          R_MP_FAILOVER: ${{ needs['mp-failover'].result }}
+          R_CLAIMS_AUDIT: ${{ needs['claims-audit'].result }}
         run: |
+          echo "=== 汇总各检查项结论 ==="
+          failed=""
+          for pair in \
+            "lint:$R_LINT" \
+            "html-valid:$R_HTML_VALID" \
+            "js-lint:$R_JS_LINT" \
+            "data-contract:$R_DATA_CONTRACT" \
+            "mp-failover:$R_MP_FAILOVER" \
+            "claims-audit:$R_CLAIMS_AUDIT"; do
+            name="${pair%%:*}"
+            result="${pair#*:}"
+            case "$result" in
+              success) echo "  ✅ $name: $result" ;;
+              skipped) echo "  ⏭️ $name: $result（按规则跳过，不计失败）" ;;
+              *) echo "  ❌ $name: $result"; failed="$failed $name" ;;
+            esac
+          done
+          if [ -n "$failed" ]; then
+            echo ""
+            echo "❌ CI 未通过，失败项：$failed"
+            exit 1
+          fi
+          echo ""
           echo "## ✅ CI 检查完成"
           echo "所有检查项均通过，代码已就绪可部署。"

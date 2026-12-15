@@ -1,8 +1,8 @@
 {
-  "version": "1.0",
+  "version": "1.1",
   "updated": "2026-12-15",
   "owner": "阶段0 地基合规 · T02",
-  "purpose": "对外宣称白名单：页面只能使用本文件登记的措辞；命中禁用模式即视为合规事故（check-claims.mjs 拦截）。",
+  "purpose": "对外宣称白名单：页面只能使用本文件登记的措辞；命中禁用模式即视为合规事故（check-claims.mjs 拦截）。白名单为排他制——宣称只允许出现在 allowed_pages，出现在其它页面同样失败。",
   "canonical_claims": {
     "six_dim_standard": {
       "id": "CLAIM-SIX-DIM-STANDARD",
@@ -23,13 +23,50 @@
     }
   },
   "banned_patterns": [
-    { "pattern": "清华大学", "reason": "未获授权的机构背书" },
-    { "pattern": "清华建筑学院", "reason": "未获授权的机构背书" },
-    { "pattern": "清华 × 贝壳", "reason": "未获授权的机构联合背书" },
-    { "pattern": "清华×贝壳", "reason": "未获授权的机构联合背书" },
-    { "pattern": "贝壳研究院", "reason": "未获授权的机构背书" },
-    { "pattern": "联合验证", "reason": "暗示第三方验证，实际为自研" },
-    { "pattern": "李姐", "reason": "真实个人指向的虚构案例，统一改为示例人物 A" }
+    {
+      "pattern": "清华",
+      "reason": "未获授权的机构背书（覆盖清华大学 / 清华建筑学院 / 清华×贝壳 等变体）"
+    },
+    {
+      "pattern": "贝壳研究院",
+      "reason": "未获授权的机构背书"
+    },
+    {
+      "pattern": "贝壳教育中心",
+      "reason": "未获授权的机构名义（冒用第三方合作方身份）"
+    },
+    {
+      "pattern": "贝壳大学",
+      "reason": "未获授权的机构名义"
+    },
+    {
+      "pattern": "联合验证",
+      "reason": "暗示第三方验证，实际为自研"
+    },
+    {
+      "pattern": "联合认证",
+      "reason": "暗示第三方认证，实际为自研"
+    },
+    {
+      "pattern": "联合发布",
+      "reason": "暗示第三方联合发布，实际为自研"
+    },
+    {
+      "pattern": "联合背书",
+      "reason": "暗示第三方背书，实际无第三方"
+    },
+    {
+      "pattern": "联合研究",
+      "reason": "暗示与第三方联合研究，实际为自研"
+    },
+    {
+      "pattern": "权威认证",
+      "reason": "无授权认证主体"
+    },
+    {
+      "pattern": "李姐",
+      "reason": "真实个人指向的虚构案例，统一改为示例人物 A"
+    }
   ],
   "placeholder_alerts": [
     "预约功能开发中",
@@ -61,5 +98,10 @@
       "小马丫交接区",
       "知识底座生产"
     ]
+  },
+  "normalization": {
+    "ignore_case": true,
+    "ignore_whitespace": true,
+    "note": "比对前统一转小写并剔除全部空白（含全角空格），避免「清华 × 贝壳 / 清华×贝壳 / 清华 X 贝壳」这类变体绕过"
   }
 }
