@@ -1,0 +1,1346 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 40edb79..9d0d7d8 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -187,6 +187,9 @@ jobs:
+       - name: 漂移反例自测（有漂移必失败 / 干净必通过）
+         run: python3 scripts/test_data_contract_drift.py
+ 
++      - name: 题库四口径漂移闸（T11：I-1~I-5）
++        run: node scripts/check-truth.mjs
++
+   mp-failover:
+     name: 小程序后端地址 failover 单测
+     runs-on: ubuntu-latest
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 53c76d4..46d075a 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -57,6 +57,9 @@ jobs:
+       - name: 数据契约校验
+         run: python3 scripts/check_data_contract.py
+ 
++      - name: 题库四口径漂移闸（T11：I-1~I-5）
++        run: node scripts/check-truth.mjs
++
+       - name: 采集字典 v1 与入库质量闸回归
+         run: |
+           python3 -m unittest scripts.test_intake_dictionaries -v
+diff --git a/data/quiz_loadable.json b/data/quiz_loadable.json
+new file mode 100644
+index 0000000..5c6f899
+--- /dev/null
++++ b/data/quiz_loadable.json
+@@ -0,0 +1,312 @@
++{
++  "generated_at": "2026-12-15",
++  "generator": "scripts/build_truth.py",
++  "schema_version": 1,
++  "checks": [
++    {
++      "key": "in_deploy_manifest",
++      "label": "部署清单内"
++    },
++    {
++      "key": "http_200",
++      "label": "HTTP 200"
++    },
++    {
++      "key": "bytes_complete",
++      "label": "字节完整"
++    },
++    {
++      "key": "json_parseable",
++      "label": "JSON 可解析"
++    },
++    {
++      "key": "page_consumed",
++      "label": "被页面真实消费"
++    }
++  ],
++  "probe": {
++    "mode": "loopback-http",
++    "attempts": 2,
++    "files_probed": 16
++  },
++  "caliber": {
++    "quiz_files_total": 40491,
++    "quiz_unique_total": 15176,
++    "self_test_total": 215,
++    "exam_cap": 240
++  },
++  "files": {
++    "quiz.json": {
++      "path": "/data/v3/quiz.json",
++      "questions": 180,
++      "consumers": [
++        "academy/exam/index.html",
++        "care-test/index.html",
++        "knowledge/quiz/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_commercial.json": {
++      "path": "/data/v3/quiz_commercial.json",
++      "questions": 2763,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_decor.json": {
++      "path": "/data/v3/quiz_decor.json",
++      "questions": 35,
++      "consumers": [
++        "care-test/index.html",
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_elder.json": {
++      "path": "/data/v3/quiz_elder.json",
++      "questions": 726,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_generated.json": {
++      "path": "/data/v3/quiz_generated.json",
++      "questions": 11474,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_highorder.json": {
++      "path": "/data/v3/quiz_highorder.json",
++      "questions": 2963,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_highorder_broker.json": {
++      "path": "/data/v3/quiz_highorder_broker.json",
++      "questions": 2927,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_highorder_commercial.json": {
++      "path": "/data/v3/quiz_highorder_commercial.json",
++      "questions": 1493,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_highorder_designer.json": {
++      "path": "/data/v3/quiz_highorder_designer.json",
++      "questions": 2024,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_highorder_elder.json": {
++      "path": "/data/v3/quiz_highorder_elder.json",
++      "questions": 329,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_highorder_lease.json": {
++      "path": "/data/v3/quiz_highorder_lease.json",
++      "questions": 1450,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_highorder_new_home.json": {
++      "path": "/data/v3/quiz_highorder_new_home.json",
++      "questions": 1991,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_highorder_travel.json": {
++      "path": "/data/v3/quiz_highorder_travel.json",
++      "questions": 17,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_lease.json": {
++      "path": "/data/v3/quiz_lease.json",
++      "questions": 3337,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_newhome.json": {
++      "path": "/data/v3/quiz_newhome.json",
++      "questions": 8578,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    },
++    "quiz_travel.json": {
++      "path": "/data/v3/quiz_travel.json",
++      "questions": 204,
++      "consumers": [
++        "knowledge/quiz/index.html",
++        "workspace/index.html"
++      ],
++      "checks": {
++        "in_deploy_manifest": true,
++        "http_200": true,
++        "bytes_complete": true,
++        "json_parseable": true,
++        "page_consumed": true
++      },
++      "loadable": true
++    }
++  },
++  "excluded": [],
++  "summary": {
++    "files_total": 16,
++    "files_loadable": 16,
++    "files_excluded": 0,
++    "questions_total": 40491,
++    "questions_loadable": 40491,
++    "self_test_files": [
++      "quiz.json",
++      "quiz_decor.json"
++    ],
++    "self_test_questions": 215,
++    "warnings": []
++  }
++}
+diff --git a/data/truth.json b/data/truth.json
+index d830f6e..67189ee 100644
+--- a/data/truth.json
++++ b/data/truth.json
+@@ -118,7 +118,7 @@
+       "data": 28,
+       "unknown": 24
+     },
+-    "word_count_estimate": 3080899
++    "word_count_estimate": 3081341
+   },
+   "domains": {
+     "files_count": 37,
+@@ -385,9 +385,9 @@
+       "签约后": 3592,
+       "签约中": 3110,
+       "居住中": 2988,
+-      "家装服务": 2345,
++      "家装服务": 2360,
+       "退租出售": 1980,
+-      "能力画像": 1488,
++      "能力画像": 1688,
+       "OWN": 1118,
+       "谈判斡旋": 1065,
+       "客户解码": 1000,
+@@ -408,38 +408,32 @@
+       "市场数据-租赁": 36,
+       "市场数据-头部企业": 24,
+       "市场数据-房贷": 18,
+-      "获客触达": 15,
+-      "需求洞察": 15,
+-      "专业方案": 15,
+-      "带看谈判": 15,
+-      "交易履约": 15,
+-      "售后复购": 15,
+-      "数字化协同": 15,
+-      "共情能力": 15,
+-      "判断能力": 15,
+-      "责任担当": 15,
+-      "职业素养": 15,
+-      "服务意识": 15,
+       "市场数据-宏观": 12,
+       "市场数据-新兴赛道": 12,
+       "标准流程": 12,
+       "合规判断": 12,
+       "市场数据-物业": 6,
+       "风险识别": 6,
+-      "场景剧本": 6,
+-      "品牌获客": 5,
+-      "住户画像": 5,
+-      "全案设计": 5,
+-      "方案呈现": 5,
+-      "施工交底": 5,
+-      "交付兑现": 5,
+-      "数字化工具": 5
++      "场景剧本": 6
++    },
++    "caliber": {
++      "quiz_files_total": 40491,
++      "quiz_unique_total": 15176,
++      "self_test_total": 215,
++      "exam_cap": 240
++    },
++    "loadable": {
++      "source": "data/quiz_loadable.json",
++      "files_loadable": 16,
++      "files_excluded": 0,
++      "warnings": []
+     }
+   },
+   "exam": {
+     "transaction_core_questions": 120,
+     "transaction_max_questions": 240,
+     "decor_questions": 120,
++    "cap": 240,
+     "transaction_dimensions": {
+       "DIM-1": 10,
+       "DIM-2": 10,
+@@ -468,7 +462,7 @@
+       "SOFT-4": 10,
+       "SOFT-5": 10
+     },
+-    "note": "core=页面内嵌精选；max=合并 qbank 后理论上限（按题干去重后可能略低）"
++    "note": "core=页面内嵌精选；max=cap=合并 qbank 后理论上限（按题干去重后可能略低）"
+   },
+   "scene_cards": {
+     "total": 0,
+@@ -680,15 +674,19 @@
+     },
+     "quiz_total_questions": 40491,
+     "quiz_files_count": 16,
++    "quiz_files_total": 40491,
++    "quiz_unique_total": 15176,
++    "self_test_total": 215,
++    "exam_cap": 240,
+     "exam_transaction_core_questions": 120,
+     "exam_transaction_max_questions": 240,
+     "exam_decor_questions": 120,
+     "scene_cards_total": 0,
+-    "word_count_estimate": 3080899,
++    "word_count_estimate": 3081341,
+     "per_entry_avg_chars": 480
+   },
+   "meta": {
+-    "generated_at": "2026-12-13",
++    "generated_at": "2026-12-15",
+     "generator": "scripts/build_truth.py",
+     "version": 1
+   }
+diff --git a/knowledge/atlas/index.html b/knowledge/atlas/index.html
+index 514538e..b0d90af 100644
+--- a/knowledge/atlas/index.html
++++ b/knowledge/atlas/index.html
+@@ -736,7 +736,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
+     <a class="stat" href="#pillars"><div class="stat-num">9</div><div class="stat-label">服务行业</div></a>
+     <a class="stat" href="/knowledge/"><div class="stat-num" id="dictDomainStatNum">37</div><div class="stat-label">知识域</div></a>
+     <a class="stat" href="/knowledge/#trust"><div class="stat-num">100%</div><div class="stat-label">近期核验</div></a>
+-    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">40,491</div><div class="stat-label">自测题·<span id="quizStatModules">16</span>个题库</div></a>
++    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">215</div><div class="stat-label">自测题</div></a>
+   </div>
+ 
+   <!-- 题库速览（动态渲染自 truth.json） -->
+@@ -858,7 +858,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
+     <div class="kb-how-grid">
+       <div class="kb-how-card"><div class="kb-how-emoji">💼</div><div class="kb-how-title">服务者</div><div class="kb-how-desc">遇到卡点 → 搜索关键词 → 看正反话术 + 红线禁忌</div><a href="/knowledge/?q=" class="kb-how-link">开始查 →</a></div>
+       <div class="kb-how-card"><div class="kb-how-emoji">🚨</div><div class="kb-how-title">消费者</div><div class="kb-how-desc">想避坑 → 看 severity=hard 的红线词条 → 提前做功课</div><a href="/knowledge/?q=避坑" class="kb-how-link">避坑指南 →</a></div>
+-      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → <span id="quizHowNum">40,491</span> 题自测 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
++      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → <span id="quizHowNum">215</span> 题自测 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
+       <div class="kb-how-card"><div class="kb-how-emoji">🔌</div><div class="kb-how-title">开发者</div><div class="kb-how-desc">API 直接调用 → /api/entries + /api/search/v2</div><a href="#api-open" class="kb-how-link">开放能力 →</a></div>
+     </div>
+   </div>
+@@ -3444,10 +3444,9 @@ async function loadEvidenceStats(){
+         bar('authBarData','data',mx,a);
+         bar('authBarDerived','derived',mx,a);
+         console.log('✅ authority 统计已从 truth.json 校正:', total,'条 · authority',JSON.stringify(a));
+-        // quiz 总题数（统一口径：truth.summary.quiz_total_questions）
+-        set('quizStatNum',(truth.summary.quiz_total_questions||0).toLocaleString());
+-        set('quizStatModules',truth.summary.quiz_files_count||'?');
+-        set('quizHowNum',(truth.summary.quiz_total_questions||0).toLocaleString());
++        // 页面自测口径（215）：内部题库行数不上页面
++        set('quizStatNum',(truth.summary.self_test_total||0).toLocaleString());
++        set('quizHowNum',(truth.summary.self_test_total||0).toLocaleString());
+         // 工程规模数字（从 truth.summary 统一口径覆盖）
+         set('kbWordCount',Math.round((truth.summary.word_count_estimate||0)/10000));
+         set('kbAvgChars',truth.summary.per_entry_avg_chars||'?');
+@@ -3820,9 +3819,8 @@ function locateDomain(domainCode){
+     var LEGACY_MAP = {
+       'dictStatNum':          'summary.entries_total',
+       'dictDomainStatNum':    'summary.domains_count',
+-      'quizStatNum':          'summary.quiz_total_questions',
+-      'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      'quizStatNum':          'summary.self_test_total',
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -3834,7 +3832,7 @@ function locateDomain(domainCode){
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
++      'qeTotal':              'summary.self_test_total',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
+diff --git a/knowledge/quiz/index.html b/knowledge/quiz/index.html
+index 8d5fffb..401ad72 100644
+--- a/knowledge/quiz/index.html
++++ b/knowledge/quiz/index.html
+@@ -247,7 +247,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
+   <div class="head">
+     <div class="tag"><span style="display:inline-block;width:6px;height:6px;background:var(--p);border-radius:50%"></span> 掌握度自测</div>
+     <h1>知识库 · 按业务模块测评</h1>
+-    <p>从 <b id="statTotal">—</b> 道真实词条派生题中检验掌握度，错题可一键反查词条温习。</p>
++    <p>从 <b id="statTotal" data-truth="summary.self_test_total" data-format="int">215</b> 道自测题中检验掌握度，错题可一键反查词条温习。</p>
+   </div>
+ 
+   <!-- 头部统计 -->
+@@ -424,9 +424,7 @@ function loadAllQuizzes(){
+ 
+ /* 2. 渲染头部统计 + 筛选器 + 模块卡片 */
+ function renderAll(){
+-  var total = allQuestions.length;
+-  document.getElementById('statTotal').textContent = total.toLocaleString();
+-  // 头部统计
++  // 对外只渲染页面自测口径（215）；内部题库行数/去重数不上页面。
+   var roles = {};
+   var domains = {};
+   allQuestions.forEach(function(q){
+@@ -439,8 +437,6 @@ function renderAll(){
+   var roleLabelMap = {buyer:'买家',seller:'卖家',renter:'租客',landlord:'房东',enterprise:'企业',elder:'老人',family:'家庭',traveler:'旅居',designer:'设计师',pm_decor:'项目经理',craftsman:'工匠'};
+   var stats = document.getElementById('quizStats');
+   stats.innerHTML =
+-    '<div class="quiz-stat"><b>'+total.toLocaleString()+'</b>总题数</div>' +
+-    '<div class="quiz-stat"><b>'+Object.keys(quizCache).length+'</b>题库文件</div>' +
+     '<div class="quiz-stat"><b>'+Object.keys(domains).length+'</b>个题库覆盖域</div>' +
+     '<div class="quiz-stat"><b>'+Object.keys(roles).length+'</b>角色标签</div>' +
+     '<div class="quiz-stat" style="background:rgba(55,95,147,.08)">🏆 岗位TOP：' + topRoles.map(function(r){ return (roleLabelMap[r[0]]||r[0])+' '+r[1].toLocaleString(); }).join(' · ') + '</div>' +
+@@ -491,10 +487,11 @@ function updateFilterPreview(){
+     btn.textContent = '⚠ 无匹配题';
+     btn.disabled = true;
+   } else if (pool.length < count){
+-    btn.textContent = '🎲 抽 ' + pool.length + ' 题（不足 ' + count + '）';
++    btn.textContent = '🎲 抽 ' + pool.length + ' 题（题池不足）';
+     btn.disabled = false;
+   } else {
+-    btn.textContent = '🎲 抽 ' + count + ' 题（候选 ' + pool.length + '）';
++    // 不展示候选题量：内部题库行数不上页面。
++    btn.textContent = '🎲 抽 ' + count + ' 题';
+     btn.disabled = false;
+   }
+ }
+diff --git a/scripts/build_truth.py b/scripts/build_truth.py
+index 4ff1619..48d6045 100644
+--- a/scripts/build_truth.py
++++ b/scripts/build_truth.py
+@@ -2,19 +2,60 @@
+ # -*- coding: utf-8 -*-
+ """
+ data/truth.json — 单一事实源（Single Source of Truth）。
++data/quiz_loadable.json — 题库五条可加载判定明细（T11 阶段 0）。
+ 
+ 所有页面涉及的数字口径都从这里 fetch，禁止在 HTML 里硬编码。
+ 每次 entries.json 被修改后，跑 rebuild_all.py → 再跑这个脚本更新 truth.json。
+ 前端 fetch('/data/truth.json') 拿数字自动渲染。
+ 
++题库四口径（同一次探测派生，禁止二次计算）：
++  quiz_files_total  40,491  内部，题库文件行数合计（PR-4′ 不变式 I-1）
++  quiz_unique_total 15,176  内部，唯一题干（与 audit_quiz_duplicates.py 同源）
++  self_test_total      215  外部，页面自测（care-test 实际消费的题库）
++  exam_cap             240  外部，页面考核（academy/exam 单次组卷上限）
++页面/meta/og/JSON-LD 只允许出现 215 / 240。
++
+ 由 scripts/build_truth.py 自动生成。
+ """
+-import json, os, glob, re, subprocess
++import argparse
++import functools
++import glob
++import hashlib
++import http.server
++import json
++import os
++import re
++import subprocess
++import sys
++import threading
++import urllib.request
+ from collections import Counter, defaultdict
+ from datetime import date
+ 
+ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ 
++# ── T11 题库四口径（阶段 0）─────────────────────────────────────────────
++# 外部口径（页面只能出现这两个数）：
++#   self_test_total  215  —— 页面自测：care-test 自测页实际消费的题库
++#   exam_cap         240  —— 页面考核：academy/exam 单次组卷上限
++# 内部口径（不上页面/meta/og/JSON-LD）：
++#   quiz_files_total 40,491 —— data/v3/quiz*.json 行数合计（PR-4′ 不变式 I-1）
++#   quiz_unique_total 15,176 —— 唯一题干（与 audit_quiz_duplicates.py 同源口径）
++QUIZ_CONSUMER_PAGES = (
++    'knowledge/quiz/index.html',
++    'knowledge/atlas/index.html',
++    'workspace/index.html',
++    'academy/exam/index.html',
++    'care-test/index.html',
++)
++SELF_TEST_PAGE = 'care-test/index.html'
++QUIZ_PROBE_ATTEMPTS = 2
++QUIZ_FILES_TOTAL_EXPECTED = 40491
++QUIZ_UNIQUE_TOTAL_EXPECTED = 15176
++SELF_TEST_TOTAL_EXPECTED = 215
++EXAM_CAP_EXPECTED = 240
++AUTHORITY_FLOOR = {'derived': 2790, 'court': 862}
++
+ 
+ def git_tracked_relative_paths(base=BASE):
+     """返回已纳入 git 的文件集合。CI/干净 checkout 中只有这些文件可部署。"""
+@@ -50,6 +91,205 @@ def list_published_quiz_files(base=BASE):
+     return filter_published_quiz_files(all_files, tracked, base)
+ 
+ 
++def norm_question_text(text):
++    """题干归一：与 scripts/audit_quiz_duplicates.py 的 norm() 同源。
++
++    唯一题干口径必须与审计脚本完全一致，否则 CI 会误报「去重三轴漂移」。
++    """
++    return re.sub(r'\s+', ' ', str(text or '')).strip()
++
++
++def quiz_consumers(base=BASE):
++    """扫描五个消费页，返回 {题库文件名: [页面相对路径]}。
++
++    页面里存在两种写法（'/data/v3/quiz_x.json' 与 ALL_QUIZ_FILES 的
++    'quiz_x.json' 字面量），统一按文件名提取，避免漏算“被页面真实消费”。
++    """
++    consumers = {}
++    for page in QUIZ_CONSUMER_PAGES:
++        path = os.path.join(base, page)
++        if not os.path.exists(path):
++            continue
++        html = open(path, encoding='utf-8').read()
++        for name in sorted(set(re.findall(r'(quiz[A-Za-z0-9_\-]*\.json)', html))):
++            consumers.setdefault(name, []).append(page)
++    return consumers
++
++
++class QuizProbeError(RuntimeError):
++    """题库探测连续失败：构建必须失败，不允许带上坏口径继续发版。"""
++
++
++class _QuietStaticHandler(http.server.SimpleHTTPRequestHandler):
++    def log_message(self, *args):  # 静默静态服务日志，保持 CLI 输出干净
++        pass
++
++
++def _start_static_server(base):
++    handler = functools.partial(_QuietStaticHandler, directory=base)
++    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
++    threading.Thread(target=server.serve_forever, daemon=True).start()
++    return server
++
++
++def _probe_once(url, local_bytes, local_sha, timeout=60):
++    """单次探测：HTTP 200 + Content-Type + 字节完整 + JSON 可解析。"""
++    with urllib.request.urlopen(url, timeout=timeout) as resp:
++        status = getattr(resp, 'status', resp.getcode())
++        ctype = (resp.headers.get('Content-Type') or '').lower()
++        body = resp.read()
++    ok_http = status == 200 and 'application/json' in ctype
++    ok_bytes = len(body) == len(local_bytes) and hashlib.sha256(body).hexdigest() == local_sha
++    ok_json = False
++    if ok_bytes:
++        try:
++            ok_json = isinstance(json.loads(body.decode('utf-8')).get('questions'), list)
++        except (ValueError, UnicodeDecodeError):
++            ok_json = False
++    return {
++        'http_200': ok_http,
++        'bytes_complete': ok_bytes,
++        'json_parseable': ok_json,
++    }
++
++
++def probe_quiz_files(base=BASE, probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
++    """对已纳入部署清单的题库执行五条判定。
++
++    判定顺序：部署清单内 → HTTP 200 → 字节完整 → JSON 可解析 → 被页面真实消费。
++    同一文件最多探测 attempts 次；连续失败直接抛 QuizProbeError（构建失败）。
++    """
++    published = list_published_quiz_files(base)
++    consumers = quiz_consumers(base)
++    files, warnings = {}, []
++    stems = set()
++    questions_total = 0
++    server = None
++    try:
++        if probe_url is None:
++            server = _start_static_server(base)
++            probe_url = 'http://127.0.0.1:%d' % server.server_address[1]
++        for path in published:
++            name = os.path.basename(path)
++            local_bytes = open(path, 'rb').read()
++            local_sha = hashlib.sha256(local_bytes).hexdigest()
++            url = '%s/data/v3/%s' % (probe_url.rstrip('/'), name)
++            checks = None
++            last_error = ''
++            for _ in range(max(int(attempts), 1)):
++                try:
++                    checks = _probe_once(url, local_bytes, local_sha)
++                    if all(checks.values()):
++                        break
++                    last_error = '判定未全通过: %s' % checks
++                    checks = None
++                except Exception as exc:  # 网络/IO/解析异常均视为本次探测失败
++                    last_error = '%s: %s' % (type(exc).__name__, exc)
++                    checks = None
++            if checks is None:
++                raise QuizProbeError(
++                    '题库 %s 连续 %d 次探测失败（%s），构建中止' % (name, attempts, last_error))
++            data = json.loads(local_bytes.decode('utf-8'))
++            questions = data.get('questions') or []
++            for q in questions:
++                stems.add(norm_question_text(q.get('question')))
++            consumers_of = sorted(set(consumers.get(name, [])))
++            page_consumed = bool(consumers_of)
++            files[name] = {
++                'path': '/data/v3/' + name,
++                'questions': len(questions),
++                'consumers': consumers_of,
++                'checks': {
++                    'in_deploy_manifest': True,
++                    'http_200': checks['http_200'],
++                    'bytes_complete': checks['bytes_complete'],
++                    'json_parseable': checks['json_parseable'],
++                    'page_consumed': page_consumed,
++                },
++                'loadable': page_consumed,
++            }
++            questions_total += len(questions)
++            if not page_consumed:
++                warnings.append('题库 %s 未被五个消费页引用，不计入页面自测口径' % name)
++    finally:
++        if server is not None:
++            server.shutdown()
++            server.server_close()
++
++    # 未纳入 git（不会随站点部署）的题库：不计入 + 告警
++    published_names = {os.path.basename(p) for p in published}
++    excluded = []
++    for path in sorted(glob.glob(os.path.join(base, 'data', 'v3', 'quiz*.json'))):
++        name = os.path.basename(path)
++        if name in published_names:
++            continue
++        try:
++            questions = len(json.load(open(path, encoding='utf-8')).get('questions') or [])
++        except (ValueError, OSError):
++            questions = None
++        excluded.append({
++            'file': name,
++            'reason': 'not_in_deploy_manifest',
++            'questions': questions,
++        })
++        warnings.append('题库 %s 未纳入部署清单（git 未跟踪），不计入 quiz_files_total' % name)
++
++    return {
++        'files': files,
++        'excluded': excluded,
++        'warnings': warnings,
++        'questions_total': questions_total,
++        'unique_stems': len(stems),
++        'probe_url': probe_url,
++    }
++
++
++def build_quiz_loadable(base=BASE, probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
++    """生成 data/quiz_loadable.json 的内容：五条判定 + 四口径（exam_cap 后补）。"""
++    probe = probe_quiz_files(base, probe_url=probe_url, attempts=attempts)
++    files = probe['files']
++    self_test_files = sorted(
++        name for name, item in files.items() if SELF_TEST_PAGE in item['consumers'])
++    self_test_total = sum(files[name]['questions'] for name in self_test_files)
++    mode = 'http' if probe_url and not probe_url.startswith('http://127.0.0.1') else 'loopback-http'
++    return {
++        'generated_at': str(date.today()),
++        'generator': 'scripts/build_truth.py',
++        'schema_version': 1,
++        'checks': [
++            {'key': 'in_deploy_manifest', 'label': '部署清单内'},
++            {'key': 'http_200', 'label': 'HTTP 200'},
++            {'key': 'bytes_complete', 'label': '字节完整'},
++            {'key': 'json_parseable', 'label': 'JSON 可解析'},
++            {'key': 'page_consumed', 'label': '被页面真实消费'},
++        ],
++        'probe': {
++            'mode': mode,
++            'attempts': attempts,
++            'files_probed': len(files),
++        },
++        'caliber': {
++            'quiz_files_total': probe['questions_total'],
++            'quiz_unique_total': probe['unique_stems'],
++            'self_test_total': self_test_total,
++            'exam_cap': None,  # build_truth_with_loadable() 补齐
++        },
++        'files': files,
++        'excluded': probe['excluded'],
++        'summary': {
++            'files_total': len(files),
++            'files_loadable': sum(1 for item in files.values() if item['loadable']),
++            'files_excluded': len(probe['excluded']),
++            'questions_total': probe['questions_total'],
++            'questions_loadable': sum(
++                item['questions'] for item in files.values() if item['loadable']),
++            'self_test_files': self_test_files,
++            'self_test_questions': self_test_total,
++            'warnings': probe['warnings'],
++        },
++    }
++
++
+ def _extract_js_object_literal(html, var_name):
+     """从页面脚本中提取 var NAME = { ... }; 的对象字面量并统计题目。
+ 
+@@ -148,13 +388,21 @@ def build_exam_metrics(base=BASE):
+         'transaction_core_questions': core,
+         'transaction_max_questions': max_total,
+         'decor_questions': sum(decor_dims.values()),
++        'cap': max_total,
+         'transaction_dimensions': transaction_dims,
+         'decor_dimensions': decor_dims,
+-        'note': 'core=页面内嵌精选；max=合并 qbank 后理论上限（按题干去重后可能略低）',
++        'note': 'core=页面内嵌精选；max=cap=合并 qbank 后理论上限（按题干去重后可能略低）',
+     }
+ 
+ 
+-def build_truth():
++def build_truth(probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
++    """兼容旧调用：只返回 truth dict（不落盘）。"""
++    truth, _ = build_truth_with_loadable(probe_url=probe_url, attempts=attempts)
++    return truth
++
++
++def build_truth_with_loadable(probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
++    """返回 (truth, quiz_loadable)：四口径由同一次探测结果派生，禁止二次计算。"""
+     truth = {}
+ 
+     # 1. entries.json 基础口径
+@@ -207,7 +455,8 @@ def build_truth():
+         'manifest': json.load(open(os.path.join(BASE, 'data', 'domains', '_manifest.json'))),
+     }
+ 
+-    # 3. 知识自测题库：只统计已纳入 git、会随站点部署的文件
++    # 3. 题库：五条可加载判定 → 四口径（一次探测，禁止二次计算）
++    loadable = build_quiz_loadable(BASE, probe_url=probe_url, attempts=attempts)
+     quiz_files = list_published_quiz_files(BASE)
+     truth['quiz'] = {
+         'files_count': len(quiz_files),
+@@ -245,6 +494,21 @@ def build_truth():
+ 
+     # 3b. 学院岗位考试题库（独立口径，不能和知识自测题相加/混用）
+     truth['exam'] = build_exam_metrics(BASE)
++    exam_cap = truth['exam']['transaction_max_questions']
++    loadable['caliber']['exam_cap'] = exam_cap
++
++    truth['quiz']['caliber'] = {
++        'quiz_files_total': loadable['caliber']['quiz_files_total'],
++        'quiz_unique_total': loadable['caliber']['quiz_unique_total'],
++        'self_test_total': loadable['caliber']['self_test_total'],
++        'exam_cap': exam_cap,
++    }
++    truth['quiz']['loadable'] = {
++        'source': 'data/quiz_loadable.json',
++        'files_loadable': loadable['summary']['files_loadable'],
++        'files_excluded': loadable['summary']['files_excluded'],
++        'warnings': loadable['summary']['warnings'],
++    }
+ 
+     # 4. scene_cards
+     sc_path = os.path.join(BASE, 'data', 'scene_cards.json')
+@@ -272,6 +536,11 @@ def build_truth():
+         'authority_counts': dict(sorted(truth['entries']['authority_coverage'].items(), key=lambda x:-x[1])),
+         'quiz_total_questions': truth['quiz']['total_questions'],
+         'quiz_files_count': truth['quiz']['files_count'],
++        # 四口径：外部只渲染 self_test_total / exam_cap，内部两项仅做不变量校验
++        'quiz_files_total': truth['quiz']['caliber']['quiz_files_total'],
++        'quiz_unique_total': truth['quiz']['caliber']['quiz_unique_total'],
++        'self_test_total': truth['quiz']['caliber']['self_test_total'],
++        'exam_cap': truth['quiz']['caliber']['exam_cap'],
+         'exam_transaction_core_questions': truth['exam']['transaction_core_questions'],
+         'exam_transaction_max_questions': truth['exam']['transaction_max_questions'],
+         'exam_decor_questions': truth['exam']['decor_questions'],
+@@ -286,16 +555,65 @@ def build_truth():
+         'version': 1,
+     }
+ 
+-    return truth
+-
+-if __name__ == '__main__':
+-    truth = build_truth()
+-    outpath = os.path.join(BASE, 'data', 'truth.json')
+-    json.dump(truth, open(outpath, 'w'), ensure_ascii=False, indent=2)
+-    print(f"✅ truth.json 已生成: {outpath}")
++    return truth, loadable
++
++
++def main(argv=None):
++    parser = argparse.ArgumentParser(
++        description='生成 data/truth.json 与 data/quiz_loadable.json（题库四口径）')
++    parser.add_argument('--print-caliber', action='store_true',
++                        help='只打印四口径与探测摘要（JSON），不写文件；供 check-truth.mjs 单次跑出校验')
++    parser.add_argument('--probe-url', default=None,
++                        help='题库探测基址；默认本地回环静态服务（不依赖外网）')
++    parser.add_argument('--attempts', type=int, default=QUIZ_PROBE_ATTEMPTS,
++                        help='单文件探测次数，连续失败即构建失败（默认 2）')
++    args = parser.parse_args(argv)
++
++    truth, loadable = build_truth_with_loadable(
++        probe_url=args.probe_url, attempts=args.attempts)
++
++    if args.print_caliber:
++        print(json.dumps({
++            'caliber': loadable['caliber'],
++            'summary': loadable['summary'],
++            'truth_quiz_caliber': truth['quiz']['caliber'],
++            'truth_summary': {
++                k: truth['summary'][k] for k in
++                ('quiz_files_total', 'quiz_unique_total', 'self_test_total',
++                 'exam_cap', 'quiz_total_questions', 'quiz_files_count')
++            },
++            'authority_counts': truth['summary']['authority_counts'],
++            'exam': {
++                'cap': truth['exam']['cap'],
++                'transaction_max_questions': truth['exam']['transaction_max_questions'],
++            },
++        }, ensure_ascii=False))
++        for warning in loadable['summary']['warnings']:
++            print('⚠ ' + warning, file=sys.stderr)
++        return 0
++
++    truth_path = os.path.join(BASE, 'data', 'truth.json')
++    with open(truth_path, 'w', encoding='utf-8') as f:
++        json.dump(truth, f, ensure_ascii=False, indent=2)
++    loadable_path = os.path.join(BASE, 'data', 'quiz_loadable.json')
++    with open(loadable_path, 'w', encoding='utf-8') as f:
++        json.dump(loadable, f, ensure_ascii=False, indent=2)
++        f.write('\n')
++
++    for warning in loadable['summary']['warnings']:
++        print('⚠ ' + warning)
++    print(f"✅ truth.json 已生成: {truth_path}")
++    print(f"✅ quiz_loadable.json 已生成: {loadable_path}")
+     print(f"  entries_total: {truth['summary']['entries_total']:,}")
+     print(f"  domains_count: {truth['summary']['domains_count']}")
+-    print(f"  quiz_total: {truth['summary']['quiz_total_questions']:,}")
++    print(f"  四口径: quiz_files_total={truth['summary']['quiz_files_total']:,} "
++          f"quiz_unique_total={truth['summary']['quiz_unique_total']:,} "
++          f"self_test_total={truth['summary']['self_test_total']:,} "
++          f"exam_cap={truth['summary']['exam_cap']:,}")
+     print(f"  consumer_tags: {len(truth['summary']['consumer_tags_unique'])} 个")
+     print(f"  authority_coverage: {truth['summary']['authority_counts']}")
+-    print(f"  分域文件 39? 不! 现在是 {truth['summary']['domains_count']}")
++    return 0
++
++
++if __name__ == '__main__':
++    sys.exit(main())
+diff --git a/scripts/check-truth.mjs b/scripts/check-truth.mjs
+new file mode 100644
+index 0000000..34b668e
+--- /dev/null
++++ b/scripts/check-truth.mjs
+@@ -0,0 +1,350 @@
++#!/usr/bin/env node
++/**
++ * check-truth.mjs — 题库四口径漂移闸（阶段 0 / T11）
++ * ============================================================================
++ * 背景：
++ *   页面曾显示“40,491 道题”，线上用户实际只能测 215 道（页面自测口径），
++ *   学院考核上限又是 240。三个数字混用造成口径事故。本闸门把四口径钉死：
++ *     quiz_files_total   40,491  内部（题库文件行数合计，PR-4′ 不变式 I-1）
++ *     quiz_unique_total  15,176  内部（唯一题干，与 audit_quiz_duplicates.py 同源）
++ *     self_test_total       215  外部（页面自测，只允许页面渲染这个数）
++ *     exam_cap              240  外部（页面考核，只允许页面渲染这个数）
++ *
++ * 五条不变量：
++ *   I-1 Σ=40,491                每个题库文件行数求和必须等于 40,491
++ *   I-2 自测 ≤ 文件合计          self_test_total ≤ quiz_files_total
++ *   I-3 考核两处一致             exam.cap == summary.exam_cap == transaction_max_questions == 240
++ *   I-4 derived/court 不回退     derived ≥ 2,790 且 court ≥ 862
++ *   I-5 四值与脚本一次跑出一致    build_truth.py 与 audit_quiz_duplicates.py 各跑一次，
++ *                               结果必须与 truth.json / quiz_loadable.json 完全一致，
++ *                               否则报「去重三轴漂移」并失败。
++ *
++ * 另：五页（knowledge/quiz、atlas、workspace、academy/exam、care-test）不得出现
++ *     40,491 / 15,176（含 meta、og、JSON-LD 与正文）。
++ *
++ * 运行：node scripts/check-truth.mjs
++ * 退出码：0 通过；1 有漂移/违规
++ * ============================================================================
++ */
++'use strict';
++
++import fs from 'fs';
++import os from 'os';
++import path from 'path';
++import { spawnSync } from 'child_process';
++import { fileURLToPath } from 'url';
++
++const __filename = fileURLToPath(import.meta.url);
++const __dirname = path.dirname(__filename);
++const BASE = path.resolve(__dirname, '..');
++const TRUTH_PATH = path.join(BASE, 'data', 'truth.json');
++const LOADABLE_PATH = path.join(BASE, 'data', 'quiz_loadable.json');
++
++const PAGES = [
++  'knowledge/quiz/index.html',
++  'knowledge/atlas/index.html',
++  'workspace/index.html',
++  'academy/exam/index.html',
++  'care-test/index.html',
++];
++
++// 内部口径：不得出现在上述五页（含 meta/og/JSON-LD）
++const FORBIDDEN_TOKENS = ['40,491', '40491', '15,176', '15176'];
++const FORBIDDEN_VALUES = new Set([40491, 15176]);
++
++// 四口径期望值（产品口径，不随文件变化而自动放行）
++const EXPECTED = {
++  quiz_files_total: 40491,
++  quiz_unique_total: 15176,
++  self_test_total: 215,
++  exam_cap: 240,
++};
++
++// I-4 权威来源底线
++const AUTHORITY_FLOOR = { derived: 2790, court: 862 };
++
++// quiz_loadable.json 的单文件五条判定
++const CHECK_KEYS = [
++  'in_deploy_manifest',
++  'http_200',
++  'bytes_complete',
++  'json_parseable',
++  'page_consumed',
++];
++
++const errors = [];
++const driftErrors = [];
++
++function fail(msg) {
++  errors.push(msg);
++}
++
++function drift(msg) {
++  driftErrors.push(msg);
++  errors.push(msg);
++}
++
++function readJson(file, label) {
++  try {
++    return JSON.parse(fs.readFileSync(file, 'utf-8'));
++  } catch (err) {
++    fail(`${label} 读取/解析失败：${err.message}`);
++    return null;
++  }
++}
++
++function runNodeBin(cmd, args) {
++  const res = spawnSync(cmd, args, {
++    cwd: BASE,
++    encoding: 'utf-8',
++    maxBuffer: 32 * 1024 * 1024,
++    timeout: 300000,
++  });
++  if (res.error) throw res.error;
++  if (res.status !== 0) {
++    throw new Error(
++      `${cmd} ${args.join(' ')} 退出码 ${res.status}\nstdout:\n${res.stdout}\nstderr:\n${res.stderr}`);
++  }
++  return res.stdout;
++}
++
++function getAtPath(obj, dotted) {
++  return dotted.split('.').reduce((cur, key) => (cur == null ? undefined : cur[key]), obj);
++}
++
++function tagAttributes(html, attr) {
++  const values = [];
++  const re = new RegExp(`<[^>]*\\b${attr}\\s*=\\s*"([^"]+)"[^>]*>`, 'g');
++  let m;
++  while ((m = re.exec(html)) !== null) values.push(m[1]);
++  return values;
++}
++
++function scanPage(page, truth) {
++  const file = path.join(BASE, page);
++  if (!fs.existsSync(file)) {
++    fail(`页面不存在：${page}`);
++    return;
++  }
++  const html = fs.readFileSync(file, 'utf-8');
++
++  // 1) 禁止数扫描（正文 + meta + og + JSON-LD 共用同一份 HTML）
++  const lines = html.split('\n');
++  lines.forEach((line, i) => {
++    for (const token of FORBIDDEN_TOKENS) {
++      if (line.includes(token)) {
++        fail(`${page}:${i + 1} 出现内部口径 ${token}（禁止上页面/meta/og/JSON-LD）`);
++      }
++    }
++  });
++
++  // 2) data-truth 路径解析后不能命中内部口径
++  //    只在真实标记中检查：剔除 <!-- --> 注释与 <script> 内联块，
++  //    避免把 inliner 源码 JSDoc 里的示例 span 误判成页面渲染。
++  const markup = html
++    .replace(/<!--[\s\S]*?-->/g, '')
++    .replace(/<script\b[\s\S]*?<\/script>/gi, '');
++  for (const p of tagAttributes(markup, 'data-truth')) {
++    const value = getAtPath(truth, p);
++    if (typeof value === 'number' && FORBIDDEN_VALUES.has(value)) {
++      fail(`${page} 的 data-truth="${p}" 解析为内部口径 ${value}`);
++    }
++  }
++
++  // 3) head 区（meta/og/JSON-LD）单独复扫，避免整页扫描被注释干扰
++  const headEnd = html.search(/<\/head>/i);
++  if (headEnd > 0) {
++    const head = html.slice(0, headEnd);
++    for (const token of FORBIDDEN_TOKENS) {
++      if (head.includes(token)) fail(`${page} <head> 出现内部口径 ${token}`);
++    }
++  }
++}
++
++function main() {
++  console.log('=== 题库四口径闸门（T11 · Stage 0）===');
++
++  const truth = readJson(TRUTH_PATH, 'data/truth.json');
++  const loadable = readJson(LOADABLE_PATH, 'data/quiz_loadable.json');
++  if (!truth || !loadable) return finish();
++
++  // ── I-5：脚本各跑一次（同一份工作区，同一次探测）───────────────
++  let fresh = null;
++  try {
++    fresh = JSON.parse(runNodeBin('python3', ['scripts/build_truth.py', '--print-caliber']));
++  } catch (err) {
++    drift(`build_truth.py 单次运行失败：${err.message}`);
++  }
++
++  const auditTmp = path.join(os.tmpdir(), `quiz_audit_${process.pid}.json`);
++  let audit = null;
++  try {
++    runNodeBin('python3', ['scripts/audit_quiz_duplicates.py', '--json', auditTmp]);
++    audit = JSON.parse(fs.readFileSync(auditTmp, 'utf-8'));
++  } catch (err) {
++    drift(`audit_quiz_duplicates.py 单次运行失败：${err.message}`);
++  } finally {
++    try { fs.unlinkSync(auditTmp); } catch (_) { /* 忽略 */ }
++  }
++
++  const quizCaliber = (truth.quiz && truth.quiz.caliber) || {};
++  const summary = truth.summary || {};
++  const loadableCaliber = loadable.caliber || {};
++  const loadableSummary = loadable.summary || {};
++  const loadableFiles = loadable.files || {};
++
++  const fileQuestionsSum = Object.values(loadableFiles)
++    .reduce((sum, item) => sum + (Number(item.questions) || 0), 0);
++
++  // ── I-1：Σ=40,491 ────────────────────────────────────────────
++  const filesTotalSources = {
++    'truth.quiz.caliber': quizCaliber.quiz_files_total,
++    'truth.summary': summary.quiz_files_total,
++    'quiz_loadable.caliber': loadableCaliber.quiz_files_total,
++    'quiz_loadable.summary': loadableSummary.questions_total,
++    'quiz_loadable.files 求和': fileQuestionsSum,
++    'build_truth 单次运行': fresh && fresh.caliber && fresh.caliber.quiz_files_total,
++    'audit_quiz_duplicates.rows': audit && audit.rows,
++  };
++  checkAllEqual(filesTotalSources, EXPECTED.quiz_files_total, 'I-1 quiz_files_total');
++  if (EXPECTED.quiz_files_total !== fileQuestionsSum) {
++    drift(`I-1 失败：题库行数求和 ${fileQuestionsSum} ≠ ${EXPECTED.quiz_files_total}`);
++  }
++
++  // ── I-5：唯一题干与审计脚本同源 ──────────────────────────────
++  checkAllEqual({
++    'truth.quiz.caliber': quizCaliber.quiz_unique_total,
++    'truth.summary': summary.quiz_unique_total,
++    'quiz_loadable.caliber': loadableCaliber.quiz_unique_total,
++    'build_truth 单次运行': fresh && fresh.caliber && fresh.caliber.quiz_unique_total,
++    'audit_quiz_duplicates.unique_stems': audit && audit.unique_stems,
++  }, EXPECTED.quiz_unique_total, 'I-5 quiz_unique_total');
++
++  // ── 外部口径 215 ────────────────────────────────────────────
++  checkAllEqual({
++    'truth.quiz.caliber': quizCaliber.self_test_total,
++    'truth.summary': summary.self_test_total,
++    'quiz_loadable.caliber': loadableCaliber.self_test_total,
++    'quiz_loadable.summary': loadableSummary.self_test_questions,
++    'build_truth 单次运行': fresh && fresh.caliber && fresh.caliber.self_test_total,
++  }, EXPECTED.self_test_total, 'I-5 self_test_total');
++
++  // ── I-2：自测 ≤ 文件合计 ────────────────────────────────────
++  const selfTotal = Number(summary.self_test_total);
++  const fileTotal = Number(summary.quiz_files_total);
++  if (!(selfTotal <= fileTotal)) {
++    drift(`I-2 失败：self_test_total=${selfTotal} > quiz_files_total=${fileTotal}`);
++  }
++
++  // ── I-3：考核两处一致（实际是三处同值）─────────────────────
++  const examCap = truth.exam && truth.exam.cap;
++  checkAllEqual({
++    'truth.quiz.caliber': quizCaliber.exam_cap,
++    'truth.summary.exam_cap': summary.exam_cap,
++    'truth.exam.cap': examCap,
++    'truth.exam.transaction_max_questions': truth.exam && truth.exam.transaction_max_questions,
++    'truth.summary.exam_transaction_max_questions': summary.exam_transaction_max_questions,
++    'build_truth 单次运行': fresh && fresh.exam && fresh.exam.cap,
++  }, EXPECTED.exam_cap, 'I-3 exam_cap');
++
++  // ── I-4：derived / court 不回退 ─────────────────────────────
++  const authority = summary.authority_counts || {};
++  for (const [key, floor] of Object.entries(AUTHORITY_FLOOR)) {
++    const value = Number(authority[key]);
++    if (!(value >= floor)) {
++      fail(`I-4 失败：authority.${key}=${value} 低于基线 ${floor}（不回退）`);
++    }
++  }
++
++  // ── quiz_loadable 结构校验：五条判定必须齐且自洽 ────────────
++  let filesChecked = 0;
++  for (const [name, item] of Object.entries(loadableFiles)) {
++    filesChecked += 1;
++    const checks = item.checks || {};
++    for (const key of CHECK_KEYS) {
++      if (typeof checks[key] !== 'boolean') {
++        fail(`quiz_loadable.files.${name}.checks.${key} 缺失或非布尔`);
++      }
++    }
++    const expectedLoadable = CHECK_KEYS.every((key) => checks[key] === true);
++    if (Boolean(item.loadable) !== expectedLoadable) {
++      fail(`quiz_loadable.files.${name}.loadable=${item.loadable} 与五条判定不一致`);
++    }
++    if (!Array.isArray(item.consumers)) {
++      fail(`quiz_loadable.files.${name}.consumers 必须是数组`);
++    }
++  }
++  if (filesChecked !== Number(loadableSummary.files_total)
++      || filesChecked !== Number(summary.quiz_files_count)) {
++    fail(`题库文件数不一致：loadable=${filesChecked} summary=${loadableSummary.files_total} truth=${summary.quiz_files_count}`);
++  }
++  if (Number(loadableSummary.files_excluded) !== (loadable.excluded || []).length) {
++    fail('quiz_loadable.summary.files_excluded 与 excluded 列表长度不一致');
++  }
++  if (!Array.isArray(loadableSummary.warnings)) {
++    fail('quiz_loadable.summary.warnings 必须是数组');
++  }
++
++  // ── 五页禁数 + data-truth 解析校验 ──────────────────────────
++  for (const page of PAGES) scanPage(page, truth);
++
++  // 自测页必须真实消费题库（否则 215 是空口径）
++  const selfTestFiles = loadableSummary.self_test_files || [];
++  if (!selfTestFiles.length) fail('quiz_loadable.summary.self_test_files 为空：页面自测无题库');
++
++  printTable({ filesTotalSources, audit, truth, loadableSummary });
++  return finish();
++}
++
++function checkAllEqual(sources, expected, label) {
++  const entries = Object.entries(sources).filter(([, v]) => v !== undefined && v !== null);
++  if (!entries.length) {
++    drift(`${label}：无可用取值`);
++    return;
++  }
++  for (const [name, value] of entries) {
++    if (Number(value) !== Number(expected)) {
++      drift(`${label} 漂移：${name}=${value}，期望 ${expected}`);
++    }
++  }
++}
++
++function printTable({ filesTotalSources, audit, truth, loadableSummary }) {
++  console.log('\n[四口径]');
++  console.log(`  quiz_files_total   : ${truth.summary.quiz_files_total}  (内部，PR-4′)`);
++  console.log(`  quiz_unique_total  : ${truth.summary.quiz_unique_total}  (内部，唯一题干)`);
++  console.log(`  self_test_total    : ${truth.summary.self_test_total}  (页面自测)`);
++  console.log(`  exam_cap           : ${truth.summary.exam_cap}  (页面考核)`);
++  console.log('\n[I-1 行数来源]');
++  for (const [name, value] of Object.entries(filesTotalSources)) {
++    console.log(`  ${name.padEnd(34)}: ${value}`);
++  }
++  if (audit) {
++    console.log('\n[audit_quiz_duplicates.py]');
++    console.log(`  rows=${audit.rows}  unique_stems=${audit.unique_stems}  files=${audit.files_count}`);
++  }
++  console.log('\n[可加载探测]');
++  console.log(`  files_total=${loadableSummary.files_total}  loadable=${loadableSummary.files_loadable}  excluded=${loadableSummary.files_excluded}`);
++  console.log(`  self_test_files=${(loadableSummary.self_test_files || []).join(', ')}`);
++  if ((loadableSummary.warnings || []).length) {
++    for (const w of loadableSummary.warnings) console.log(`  ⚠ ${w}`);
++  }
++}
++
++function finish() {
++  console.log('\n=== 结果 ===');
++  if (driftErrors.length) {
++    for (const msg of driftErrors) console.log(`::error title=去重三轴漂移::${msg}`);
++  }
++  const otherErrors = errors.filter((msg) => !driftErrors.includes(msg));
++  for (const msg of otherErrors) console.log(`::error::${msg}`);
++  if (errors.length) {
++    console.log(`❌ 未通过：${errors.length} 项问题（其中漂移 ${driftErrors.length} 项）`);
++    process.exitCode = 1;
++    return;
++  }
++  console.log('✅ 四口径一致，五条不变量通过，五页无内部口径泄漏');
++  process.exitCode = 0;
++}
++
++main();
+diff --git a/workspace/index.html b/workspace/index.html
+index 72bcb4e..cf933c7 100644
+--- a/workspace/index.html
++++ b/workspace/index.html
+@@ -3752,8 +3752,9 @@
+           if(t && t.summary && t.summary.entries_total){
+             var lbl = document.getElementById("kbEntryCountLabel");
+             if(lbl) lbl.textContent = t.summary.entries_total.toLocaleString() + "条专业词条";
+-            // 更新页面上"每阶段 5 分钟小测"为真实题库数
+-            var quizTotal = (t.summary.quiz_total_questions || 0).toLocaleString();
++            // 更新页面上"每阶段 5 分钟小测"为页面自测口径（215）
++            // 内部题库行数不上页面。
++            var quizTotal = (t.summary.self_test_total || 0).toLocaleString();
+             if(quizTotal){
+               document.querySelectorAll('*').forEach(function(el){
+                 if(el.childNodes.length === 1 && el.childNodes[0].nodeType === 3){
