@@ -425,35 +425,27 @@ function loadAllQuizzes(){
 /* 2. 渲染头部统计 + 筛选器 + 模块卡片 */
 function renderAll(){
   // B 口径：题量数字必须带限定词；care-test 自测口径不在本页出现。
-  var roles = {};
   var domains = {};
   allQuestions.forEach(function(q){
-    (q.roles || []).forEach(function(r){ roles[r] = (roles[r]||0)+1; });
     if (q.entry_domain) domains[q.entry_domain] = (domains[q.entry_domain]||0)+1;
   });
-  // 只保留结构化统计（覆盖域/角色标签），不展示岗位 TOP、不展示域题量
-  var stats = document.getElementById('quizStats');
-  stats.innerHTML =
-    '<div class="quiz-stat"><b>'+Object.keys(domains).length+'</b>个题库覆盖域</div>' +
-    '<div class="quiz-stat"><b>'+Object.keys(roles).length+'</b>角色标签</div>';
-
-  // 填充 domain 下拉
+  // 运行期只保留 16 库与两个内部口径（文件合计 / 唯一题干），不再展示覆盖域/角色标签等额外数字
+  // 填充 domain 下拉（只列域名，不带题量）
   var domSel = document.getElementById('domainSelect');
   Object.keys(domains).sort().forEach(function(d){
-    var o = document.createElement('option'); o.value = d; o.textContent = d + ' (' + domains[d] + ')';
+    var o = document.createElement('option'); o.value = d; o.textContent = d;
     domSel.appendChild(o);
   });
 
-  // 模块卡片（按 domain 聚合）
+  // 模块卡片（按 domain 聚合，不显示题量）
   var el = document.getElementById('moduleList'); el.innerHTML = '';
   var sortedDomains = Object.keys(domains).sort(function(a,b){ return domains[b] - domains[a]; });
   var icons = { '签约前':'📋','签约中':'✍️','签约后':'✅','租房':'🏠','业主出售':'🏡','装修装饰':'🔨','纠纷处理':'⚖️','风险识别':'🛡️','学区教育':'🏫','能力测评':'📊','特殊居住':'👵','其他':'📚' };
   sortedDomains.forEach(function(d, i){
     var icon = icons[d] || '📄';
-    var cnt = domains[d];
     var div = document.createElement('div');
     div.className = 'module-card';
-    div.innerHTML = '<div class="m-icon">'+icon+'</div><div class="m-name">'+d+'</div><div class="m-count">'+cnt+' 题</div>';
+    div.innerHTML = '<div class="m-icon">'+icon+'</div><div class="m-name">'+d+'</div>';
     div.onclick = function(){ startDomainQuiz(d); };
     el.appendChild(div);
   });
