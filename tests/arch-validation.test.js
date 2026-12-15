@@ -244,6 +244,42 @@ navPages.forEach(p => {
   });
 });
 
+// ====== atlas 数字单一事实源 ======
+console.log('\n========== atlas 数字单一事实源 ==========');
+const atlasHtml = fs.readFileSync(path.join(ROOT,'knowledge/atlas/index.html'),'utf8');
+const TRUTH = JSON.parse(fs.readFileSync(path.join(ROOT,'data/truth.json'),'utf8'));
+
+test('atlas 支柱区无硬编码域计数', () => {
+  const blocks = [...atlasHtml.matchAll(/<div class="kb-pillar-data">([\s\S]*?)<\/div>/g)].map(m => m[1]);
+  assert(blocks.length === 8, `支柱数据行应为 8 条（服务者 4 + 消费者 4），实际 ${blocks.length}`);
+  blocks.forEach((block, i) => {
+    assert(!/<b>\s*\d[\d,]*\s*<\/b>/.test(block), `第 ${i+1} 条支柱数据仍有硬编码数字: ${block}`);
+    assert(!/<b>[^<]*?\d[\d,]*\s*条/.test(block), `第 ${i+1} 条支柱数据仍有「数字 + 条」硬编码: ${block}`);
+  });
+});
+
+test('atlas 支柱域计数绑定 truth.summary.domain_counts', () => {
+  const bound = [...atlasHtml.matchAll(/data-truth="summary\.domain_counts\.([^"]+)"/g)].map(m => m[1]);
+  const expected = ['签约前','带看服务','签约中','谈判斡旋','签约后','居住中','资产持有与运营',
+    '购房','OWN','退租出售','租住','租房','房东出租','家装服务','特殊居住'];
+  expected.forEach(d => assert(bound.includes(d), `支柱区未绑定域计数: ${d}`));
+  bound.forEach(d => assert(typeof TRUTH.summary.domain_counts[d] === 'number', `truth.json 缺域计数: ${d}`));
+});
+
+test('atlas 全量词条数字绑定 truth.summary.entries_total', () => {
+  ['heroEntryCount','dictStatNum','kbMetricEntries','guideEntryCount'].forEach(id => {
+    const re = new RegExp('id="' + id + '"[^>]*data-truth="summary\\.entries_total"');
+    assert(re.test(atlasHtml), `${id} 未绑定 truth.summary.entries_total`);
+  });
+  assert(!atlasHtml.includes('6,413'), 'atlas 仍有旧硬编码词条数 6,413');
+});
+
+test('atlas 搜索命中数使用后端 total 并标注前 50 条内命中', () => {
+  assert(atlasHtml.includes('let total = Number(data.total);'), '未改用后端 total');
+  assert(atlasHtml.includes("前 ' + SEARCH_PAGE_SIZE + ' 条内命中"), '缺少「前 50 条内命中」标注');
+  assert(atlasHtml.includes('let serverPaged = results.length < total;'), '缺少后端分页截断判定');
+});
+
 // ====== 汇总 ======
 console.log(`\n========== 交叉验证结果 ==========`);
 console.log(`  ✅ 通过: ${PASSED}`);
