@@ -1,0 +1,2185 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 40edb79..b46e357 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -197,9 +197,20 @@ jobs:
+           echo "=== 检查 11: 小程序后端地址 failover ==="
+           node fs-mini-program/tests/failover.test.mjs
+ 
++  claims-audit:
++    name: 对外宣称合规（claim-whitelist）
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - name: 宣称合规校验
++        run: |
++          echo "=== 检查 12: 对外宣称白名单（data/claim-whitelist.json） ==="
++          node --check scripts/check-claims.mjs
++          node scripts/check-claims.mjs
++
+   ci-result:
+     name: CI Summary
+-    needs: [lint, html-valid, js-lint, data-contract, mp-failover]
++    needs: [lint, html-valid, js-lint, data-contract, mp-failover, claims-audit]
+     runs-on: ubuntu-latest
+     if: always()
+     steps:
+diff --git a/_headers b/_headers
+index 6ff05fd..76f5a7e 100755
+--- a/_headers
++++ b/_headers
+@@ -82,7 +82,11 @@
+ /management/*
+   X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
+ 
+-/okr/*
++# 2026-12-15 T05：演示态内部页（管理者看板 / 设计原型）禁止收录
++/dashboard-manager/*
++  X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
++
++/design-prototype/*
+   X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
+ 
+ /survey/*
+diff --git a/_worker.js b/_worker.js
+index dc8c361..8a5e751 100644
+--- a/_worker.js
++++ b/_worker.js
+@@ -5383,16 +5383,25 @@ export default {
+       '/dashboard', '/dashboard/',
+       '/agent-assessment', '/agent-assessment/',
+       '/management', '/management/',
+-      '/okr', '/okr/',
++      // 2026-12-15 T05：演示态内部页纳入门禁（管理者看板 / 设计原型，含子页）
++      '/dashboard-manager',
++      '/design-prototype',
+       // 2026-11-25 移除 standard 的门禁：它是面向公众的产品页（能力标准对外公开）
+       // '/standard', '/standard/',
+       // 2026-11-24 移除 quality-test/survey 的门禁：它们是面向公众的产品页（canonical+og 完整），
+       // reply/skills 等公共页面都引用了 survey，用户点进去会被 gate 墙挡住 → "进不去"
+       // '/quality-test', '/quality-test/',
+-      '/s1-report', '/s1-report/',
++      // 2026-12-15 T04 移除 s1-report 的门禁：对外体验版页面（只保留体验额度，不出现价格）
++      // '/s1-report', '/s1-report/',
++      // 2026-12-15 T05 移除 /okr：该页已下线（死路径），不再登记门禁
+       // '/survey', '/survey/',
+     ]);
+-    if (PROTECTED_PAGES.has(decodedPath)) {
++    // 目录前缀门禁：子页（如 /design-prototype/ai-advisor.html）同样需要口令
++    const PROTECTED_PREFIXES = ['/dashboard-manager/', '/design-prototype/'];
++    const isProtectedPath = PROTECTED_PAGES.has(decodedPath)
++      || PROTECTED_PAGES.has(decodedPath.endsWith('/') ? decodedPath : `${decodedPath}/`)
++      || PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));
++    if (isProtectedPath) {
+       const cookieHeader = request.headers.get('Cookie') || '';
+       const gm = cookieHeader.match(/(?:^|;\s*)fs_internal=([^;]+)/);
+       let gateOk = false;
+@@ -5460,7 +5469,7 @@ export default {
+         '/mentor', '/partner', '/privacy', '/purchase', '/quality-test', '/reply',
+         '/s1-report', '/scene', '/search', '/shuowenjiedao', '/skills', '/standard', '/survey',
+         '/terms', '/showing-report', '/dict', '/decode', '/workspace/',
+-        '/agreement', '/okr', '/docs', '/toolkit', '/knowledge/quiz',
++        '/agreement', '/docs', '/toolkit', '/knowledge/quiz',
+         '/knowledge/quiz/', '/toolkit/methodology', '/toolkit/methodology/',
+         '/gate', '/gate/',
+         '/breeder/', '/care-test/', '/about/', '/agent-academy/', '/curation/', '/dashboard-manager/', '/purchase/', '/toolkit/',
+@@ -5500,7 +5509,12 @@ export default {
+     const viResp = isHtml && !path.startsWith('/fs-mini-program/')
+       ? await applyFsVi(assetResp, path)
+       : assetResp;
+-    return applySecurityHeaders(viResp, isHtml);
++    const finalResp = applySecurityHeaders(viResp, isHtml);
++    // 演示态/内部页：即使通过口令也禁止被搜索引擎收录
++    if (isProtectedPath) {
++      finalResp.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
++    }
++    return finalResp;
+ 
+     // ===== CRASH SHIELD: Catch unhandled errors =====
+     } catch (err) {
+diff --git a/academy/practice/index.html b/academy/practice/index.html
+index 7514d02..7ba8e2f 100644
+--- a/academy/practice/index.html
++++ b/academy/practice/index.html
+@@ -450,15 +450,15 @@ var SOFT_SCENES = [
+   {
+     id: 'ethics-yingyang', icon: '🚫', scene: 'SOFT-4 职业素养',
+     name: '业主要你做阴阳合同避税干不干', desc: '业主主动提做两份合同，一份低价报税一份真实成交价',
+-    intro: '李姐卖房 420 万，说我们签两份吧一份 350 万报税一份真实 420 万。',
++    intro: '示例人物 A卖房 420 万，说我们签两份吧一份 350 万报税一份真实 420 万。',
+     turns: [
+       {speaker:'client', text:'小伙子签两份吧，一份 350 报税一份 420 成交。大家省税。'},
+       {choices:[
+-        {text:'"李姐我理解，但阴阳合同违法我不能做。要不看看能不能走满五唯一合法节税？"', feedback:'good', fbText:'✅ 明确拒绝+给合法替代方案。'},
+-        {text:'"好的李姐我帮您操作这行都这么干的"', feedback:'bad', fbText:'❌ 违法！轻则罚款重则吊销执照。'},
++        {text:'"示例人物 A我理解，但阴阳合同违法我不能做。要不看看能不能走满五唯一合法节税？"', feedback:'good', fbText:'✅ 明确拒绝+给合法替代方案。'},
++        {text:'"好的示例人物 A我帮您操作这行都这么干的"', feedback:'bad', fbText:'❌ 违法！轻则罚款重则吊销执照。'},
+       ]},
+     ],
+-    endMsg:'这套房确实满五唯一免征个税。李姐说谢谢你说实话。'
++    endMsg:'这套房确实满五唯一免征个税。示例人物 A说谢谢你说实话。'
+   },
+   {
+     id: 'service-post-sale', icon: '🏠', scene: 'SOFT-5 服务意识',
+@@ -749,15 +749,15 @@ var SOFT_SCENES_DECOR = [
+   {
+     id: 'decor-ethics-bribe', icon: '🎁', scene: 'SOFT-4 职业素养',
+     name: '工长塞红包让你帮他隐瞒工期延误', desc: '工长王师傅负责的工地延误了 10 天，客户催。他塞你 2000 块让你说"我忘了登记延误"。',
+-    intro: '李姐的工地原定 60 天交工，实际 70 天。工长王师傅怕被扣绩效，下班拉住你塞信封。',
++    intro: '示例人物 A的工地原定 60 天交工，实际 70 天。工长王师傅怕被扣绩效，下班拉住你塞信封。',
+     turns: [
+-      {speaker:'client', text:'小兄弟这是一点意思，李姐那边延误别说 10 天，说我忘了登记就行，回头我请你吃饭。'},
++      {speaker:'client', text:'小兄弟这是一点意思，示例人物 A那边延误别说 10 天，说我忘了登记就行，回头我请你吃饭。'},
+       {choices:[
+-        {text:'"王师傅红包不能收，延误 10 天我不说李姐也能数出来。要不我帮你想办法：给李姐送全屋开荒保洁+延迟 1 个月质保升级，她应该能接受"', feedback:'good', fbText:'✅ 不收红包+不瞒客户+给工长提供合法补过方案，三方双赢。'},
++        {text:'"王师傅红包不能收，延误 10 天我不说示例人物 A也能数出来。要不我帮你想办法：给示例人物 A送全屋开荒保洁+延迟 1 个月质保升级，她应该能接受"', feedback:'good', fbText:'✅ 不收红包+不瞒客户+给工长提供合法补过方案，三方双赢。'},
+         {text:'（收下）"好的你放心我帮你圆"', feedback:'bad', fbText:'❌ 受贿+欺诈客户。王师傅以后会反过来要挟你。'},
+       ]},
+     ],
+-    endMsg:'李姐收到开荒保洁+质保升级说"你这设计师真靠谱"，王师傅也没被扣绩效，工期后来还提前完成了。'
++    endMsg:'示例人物 A收到开荒保洁+质保升级说"你这设计师真靠谱"，王师傅也没被扣绩效，工期后来还提前完成了。'
+   },
+   {
+     id: 'decor-service-followup', icon: '📬', scene: 'SOFT-5 服务意识',
+diff --git a/ai-advisor/index.html b/ai-advisor/index.html
+index d043f86..bed981e 100644
+--- a/ai-advisor/index.html
++++ b/ai-advisor/index.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>话术陪练 · 风声聚匠星云 · 经纪人练谈判/获客/带看</title>
++<title>【演示】话术陪练 · 风声聚匠星云 · 经纪人练谈判/获客/带看</title>
+ <style>
+ :root{--ink:#1a3d24;--gold:#c9a962;--bg:#f7f5f0;--card:#fff;--line:#e8e3d8;--ink-soft:#5c6d62;--ok:#2d7a4a;--ai-blue:#4a6fa5;--danger:#b85c38}
+ *{margin:0;padding:0;box-sizing:border-box}
+@@ -221,6 +221,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ 
+ </head>
+ <body>
++<div id="fs-demo-badge" title="【演示】本页人物、案例与数字均为演示数据，不代表真实业绩" style="position:fixed;left:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:700 11px/1.6 -apple-system,'PingFang SC',sans-serif;padding:3px 10px;border-radius:0 10px 0 0;letter-spacing:.5px;pointer-events:none">演示数据</div>
+ 
+ <nav class="fs-top-nav">
+   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声</span></a>
+@@ -290,11 +291,11 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ <div class="chat-wrap">
+   <div class="chat-header">
+     <h3>🤖 话术陪练 · 销冠接待</h3>
+-    <div class="meta">复刻望京南李姐 · 7 年销冠 · 学区房 62%</div>
++    <div class="meta">复刻示范案例 · 示例人物 A · 7 年销冠 · 学区房 62%</div>
+     <div class="trust-badge">🔒 可追溯</div>
+   </div>
+   <div class="chat-body" id="chat-body">
+-    <div class="msg ai">您好！我是模拟陪练，复刻了风声望京南店李姐的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
++    <div class="msg ai">您好！我是模拟陪练，复刻了风声望京南店示例人物 A的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
+     <div class="quick-menu">
+       <button onclick="sendQ('我想找学区房，预算 650 万')">🏫 学区房 650 万</button>
+       <button onclick="sendQ('二手房税费怎么算？')">💰 税费计算</button>
+diff --git a/assessment/index.html b/assessment/index.html
+index 40a1bff..8d5529c 100644
+--- a/assessment/index.html
++++ b/assessment/index.html
+@@ -253,7 +253,7 @@ border-radius:50%;animation:spin .8s linear infinite}
+     大约5-8分钟，共28题。
+   </div>
+   <button class="btn btn-primary" onclick="showScreen('screen-role')">开始测评 →</button>
+-  <div class="welcome-meta">品质居住六维标准 · 清华大学建筑学院 × 贝壳研究院 联合验证</div>
++  <div class="welcome-meta">风声聚匠星云 · 品质居住六维标准（自研 v1.0）</div>
+ </div>
+ 
+ <!-- 选角色 -->
+@@ -1101,7 +1101,7 @@ function generateReport() {
+     <!-- 页脚 -->
+     <div class="report-footer">
+       <div class="report-footer-text">
+-        品质居住六维标准 · 清华大学建筑学院 × 贝壳研究院 联合验证<br>
++        风声聚匠星云 · 品质居住六维标准（自研 v1.0）<br>
+         安全 > 健康 > 整洁 > 温暖 > 美观 > 惬意<br>
+         评分基于行业标准 + 12项能力测评 + 角色差异化权重综合评定
+       </div>
+diff --git a/dashboard-manager/index.html b/dashboard-manager/index.html
+index a4c34b7..c098557 100644
+--- a/dashboard-manager/index.html
++++ b/dashboard-manager/index.html
+@@ -164,8 +164,10 @@ td{padding:12px 10px;font-size:13px}
+   /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+ </style>
+ 
++<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+ </head>
+ <body>
++<div id="fs-demo-env-banner" role="note" style="background:#1a3d24;color:#f2e6c8;font:600 12.5px/1.5 -apple-system,'PingFang SC',sans-serif;padding:9px 16px;text-align:center;letter-spacing:.3px">演示环境 · 当前页面为内部演示与评审用，数据与功能不代表线上正式版</div>
+ 
+ <!-- 导航 -->
+ <div class="nav">
+diff --git a/data/claim-whitelist.json b/data/claim-whitelist.json
+new file mode 100644
+index 0000000..8048498
+--- /dev/null
++++ b/data/claim-whitelist.json
+@@ -0,0 +1,65 @@
++{
++  "version": "1.0",
++  "updated": "2026-12-15",
++  "owner": "阶段0 地基合规 · T02",
++  "purpose": "对外宣称白名单：页面只能使用本文件登记的措辞；命中禁用模式即视为合规事故（check-claims.mjs 拦截）。",
++  "canonical_claims": {
++    "six_dim_standard": {
++      "id": "CLAIM-SIX-DIM-STANDARD",
++      "text": "风声聚匠星云 · 品质居住六维标准（自研 v1.0）",
++      "origin": "自研方法论，无第三方机构联合背书",
++      "allowed_pages": [
++        "shuowenjiedao/index.html",
++        "assessment/index.html"
++      ]
++    },
++    "six_dim_standard_source": {
++      "id": "CLAIM-SIX-DIM-STANDARD-SOURCE",
++      "text": "风声聚匠星云六维标准(自研 v1.0)",
++      "origin": "词条 source 字段口径，与主宣称同源",
++      "allowed_pages": [
++        "knowledge/atlas/index.html"
++      ]
++    }
++  },
++  "banned_patterns": [
++    { "pattern": "清华大学", "reason": "未获授权的机构背书" },
++    { "pattern": "清华建筑学院", "reason": "未获授权的机构背书" },
++    { "pattern": "清华 × 贝壳", "reason": "未获授权的机构联合背书" },
++    { "pattern": "清华×贝壳", "reason": "未获授权的机构联合背书" },
++    { "pattern": "贝壳研究院", "reason": "未获授权的机构背书" },
++    { "pattern": "联合验证", "reason": "暗示第三方验证，实际为自研" },
++    { "pattern": "李姐", "reason": "真实个人指向的虚构案例，统一改为示例人物 A" }
++  ],
++  "placeholder_alerts": [
++    "预约功能开发中",
++    "功能开发中，暂不可用"
++  ],
++  "demo_requirements": {
++    "title_prefix": "【演示】",
++    "badge_marker": "fs-demo-badge",
++    "badge_text": "演示数据",
++    "pages": [
++      "sales-champion/index.html",
++      "ai-advisor/index.html",
++      "design-prototype/index.html",
++      "design-prototype/sales-champion.html",
++      "design-prototype/ai-advisor.html",
++      "design-prototype-v2.1/index.html",
++      "design-prototype-v2.1/sales-champion.html",
++      "design-prototype-v2.1/ai-advisor.html"
++    ]
++  },
++  "scan": {
++    "include_suffix": ".html",
++    "exclude_dirs": [
++      "风声管理",
++      "工单",
++      "docs",
++      "ralph_memory",
++      "node_modules",
++      "小马丫交接区",
++      "知识底座生产"
++    ]
++  }
++}
+diff --git a/design-prototype-v2.1/ai-advisor.html b/design-prototype-v2.1/ai-advisor.html
+index ab2c062..ad88af8 100644
+--- a/design-prototype-v2.1/ai-advisor.html
++++ b/design-prototype-v2.1/ai-advisor.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>AI 顾问 · 风声智囊团 · 像销冠一样给您讲房</title>
++<title>【演示】AI 顾问 · 风声智囊团 · 像销冠一样给您讲房</title>
+ <style>
+ :root{--ink:#1a3d24;--gold:#c9a962;--bg:#f7f5f0;--card:#fff;--line:#e8e3d8;--ink-soft:#5c6d62;--ok:#2d7a4a;--ai-blue:#4a6fa5;--danger:#b85c38}
+ *{margin:0;padding:0;box-sizing:border-box}
+@@ -80,8 +80,11 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ 
+ .footer{text-align:center;color:var(--ink-soft);font-size:12px;padding:20px}
+ </style>
++<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+ </head>
+ <body>
++<div id="fs-demo-env-banner" role="note" style="background:#1a3d24;color:#f2e6c8;font:600 12.5px/1.5 -apple-system,'PingFang SC',sans-serif;padding:9px 16px;text-align:center;letter-spacing:.3px">演示环境 · 当前页面为内部演示与评审用，数据与功能不代表线上正式版</div>
++<div id="fs-demo-badge" title="【演示】本页人物、案例与数字均为演示数据，不代表真实业绩" style="position:fixed;left:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:700 11px/1.6 -apple-system,'PingFang SC',sans-serif;padding:3px 10px;border-radius:0 10px 0 0;letter-spacing:.5px;pointer-events:none">演示数据</div>
+ <div class="wrap">
+ 
+ <div class="nav">
+@@ -121,11 +124,11 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ <div class="chat-wrap">
+   <div class="chat-header">
+     <h3>🤖 AI 顾问 · 销冠接待</h3>
+-    <div class="meta">复刻望京南李姐 · 7 年销冠 · 学区房 62%</div>
++    <div class="meta">复刻示范案例 · 示例人物 A · 7 年销冠 · 学区房 62%</div>
+     <div class="trust-badge">🔒 可追溯</div>
+   </div>
+   <div class="chat-body" id="chat-body">
+-    <div class="msg ai">您好！我是 AI 顾问，复刻了风声望京南店李姐的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
++    <div class="msg ai">您好！我是 AI 顾问，复刻了风声望京南店示例人物 A的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
+     <div class="quick-menu">
+       <button onclick="sendQ('我想找学区房，预算 650 万')">🏫 学区房 650 万</button>
+       <button onclick="sendQ('二手房税费怎么算？')">💰 税费计算</button>
+diff --git a/design-prototype-v2.1/index.html b/design-prototype-v2.1/index.html
+index 0645bc3..9165d5c 100644
+--- a/design-prototype-v2.1/index.html
++++ b/design-prototype-v2.1/index.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>风声智囊团 × 门店智能接待 · 产品设计 v2.1 · 总览矩阵</title>
++<title>【演示】风声智囊团 × 门店智能接待 · 产品设计 v2.1 · 总览矩阵</title>
+ <link rel="canonical" href="https://fengsheng.tech/design-prototype-v2.1/">
+ <style>
+ :root{--ink:#1a3d24;--gold:#c9a962;--bg:#f7f5f0;--card:#fff;--line:#e8e3d8;--ink-soft:#5c6d62;--ok:#2d7a4a;--ai-blue:#4a6fa5;--danger:#b85c38}
+@@ -114,8 +114,11 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ 
+ .footer{text-align:center;color:var(--ink-soft);font-size:12px;padding:20px}
+ </style>
++<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+ </head>
+ <body>
++<div id="fs-demo-env-banner" role="note" style="background:#1a3d24;color:#f2e6c8;font:600 12.5px/1.5 -apple-system,'PingFang SC',sans-serif;padding:9px 16px;text-align:center;letter-spacing:.3px">演示环境 · 当前页面为内部演示与评审用，数据与功能不代表线上正式版</div>
++<div id="fs-demo-badge" title="【演示】本页人物、案例与数字均为演示数据，不代表真实业绩" style="position:fixed;left:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:700 11px/1.6 -apple-system,'PingFang SC',sans-serif;padding:3px 10px;border-radius:0 10px 0 0;letter-spacing:.5px;pointer-events:none">演示数据</div>
+ <div class="wrap">
+ 
+ <div class="nav">
+@@ -333,7 +336,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+   <a class="proto" href="./sales-champion.html">
+     <div class="icon">🏆</div><h4>③ 销冠示范库</h4>
+     <p>经纪人侧 · 39 道真实场景 → 销冠怎么做 → AI 对话回放 → 能力画像 vs 销冠基准</p>
+-    <div class="tags"><span>望京南李姐</span><span>CAP-SKILL 编号</span></div>
++    <div class="tags"><span>示范案例 · 示例人物 A</span><span>CAP-SKILL 编号</span></div>
+   </a>
+   <a class="proto" href="./index.html">
+     <div class="icon">📊</div><h4>① 三层×7维度矩阵</h4>
+diff --git a/design-prototype-v2.1/sales-champion.html b/design-prototype-v2.1/sales-champion.html
+index 56f71e5..3e774a5 100644
+--- a/design-prototype-v2.1/sales-champion.html
++++ b/design-prototype-v2.1/sales-champion.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>销冠示范库 · 风声智囊团 · 跟销冠练能力</title>
++<title>【演示】销冠示范库 · 风声智囊团 · 跟销冠练能力</title>
+ <style>
+ :root{--ink:#1a3d24;--gold:#c9a962;--bg:#f7f5f0;--card:#fff;--line:#e8e3d8;--ink-soft:#5c6d62;--ok:#2d7a4a;--ai-blue:#4a6fa5;--danger:#b85c38}
+ *{margin:0;padding:0;box-sizing:border-box}
+@@ -76,8 +76,11 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ 
+ .footer{text-align:center;color:var(--ink-soft);font-size:12px;padding:20px}
+ </style>
++<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+ </head>
+ <body>
++<div id="fs-demo-env-banner" role="note" style="background:#1a3d24;color:#f2e6c8;font:600 12.5px/1.5 -apple-system,'PingFang SC',sans-serif;padding:9px 16px;text-align:center;letter-spacing:.3px">演示环境 · 当前页面为内部演示与评审用，数据与功能不代表线上正式版</div>
++<div id="fs-demo-badge" title="【演示】本页人物、案例与数字均为演示数据，不代表真实业绩" style="position:fixed;left:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:700 11px/1.6 -apple-system,'PingFang SC',sans-serif;padding:3px 10px;border-radius:0 10px 0 0;letter-spacing:.5px;pointer-events:none">演示数据</div>
+ <div class="wrap">
+ 
+ <div class="nav">
+@@ -90,8 +93,8 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ <div class="hero">
+   <div class="avatar">李</div>
+   <div class="who">
+-    <h1>🏆 销冠示范库 · 望京南店 · 李姐</h1>
+-    <p>7 年门店销冠 · 学区房占比 62% · 累计成交 68 套。<br>每个真实场景 → "李姐怎么做" → SOP 动作追溯 → CAP-SKILL 编号 → AI 对话回放。<br><b>你跟她的差距，就是你该练的地方。</b></p>
++    <h1>🏆 销冠示范库 · 望京南店 · 示例人物 A</h1>
++    <p>7 年门店销冠 · 学区房占比 62% · 累计成交 68 套。<br>每个真实场景 → "示例人物 A怎么做" → SOP 动作追溯 → CAP-SKILL 编号 → AI 对话回放。<br><b>你跟她的差距，就是你该练的地方。</b></p>
+     <div class="stats">
+       <span><b>68</b> 套成交</span>
+       <span><b>62%</b> 学区房占比</span>
+@@ -106,7 +109,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+   <div class="radar-placeholder">
+     <div style="font-size:40px">📊</div>
+     <div>雷达图占位</div>
+-    <div style="position:absolute;bottom:8px">你 vs 李姐 · 7 维度对比</div>
++    <div style="position:absolute;bottom:8px">你 vs 示例人物 A · 7 维度对比</div>
+   </div>
+   <div class="dim-bars">
+     <div class="dim-bar"><span class="nm">获客触达</span>
+@@ -130,7 +133,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+     <div class="dim-bar"><span class="nm">数字化协同</span>
+       <div class="bar"><div class="fill" style="width:85%"></div><div class="fill champion" style="left:80%"></div></div>
+       <span class="score">85 / <b style="color:var(--gold)">80</b></span></div>
+-    <div class="weak-title">🔎 李姐示范库已自动为您匹配 <b>带看谈判（差 29）</b> 和 <b>售后复购（差 30）</b> 维度的场景示范 —— 这是您最该练的地方。</div>
++    <div class="weak-title">🔎 示范案例库已自动为您匹配 <b>带看谈判（差 29）</b> 和 <b>售后复购（差 30）</b> 维度的场景示范 —— 这是您最该练的地方。</div>
+   </div>
+ </div>
+ 
+@@ -165,7 +168,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ </div>
+ 
+ <footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+-  <div>风声智囊团 · 销冠示范库 · 望京南李姐 × question_map × sales-sop.json × dimension-tags.json</div>
++  <div>风声智囊团 · 销冠示范库 · 示范案例 · 示例人物 A × question_map × sales-sop.json × dimension-tags.json</div>
+   <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+ </footer>
+ </div>
+@@ -186,7 +189,7 @@ const ITEMS = [
+     champion:"不接'随便看看'——接'您今天想看什么？'或主动给线索。<br>'姐那太巧了——我今天有 3 套新到的学区房，可以一起看。您大概关注哪个片区？'",
+     red:false},
+   {id:4, stage:'invite', dim:'获客触达', skill:'CAP-SKILL-001', sop:'TRUST-01', title:'客户不愿出来看房怎么办？', persona:'anxious',
+-    champion:"给无法拒绝的具体理由 + 降低门槛。<br>'姐这周六下午 2 点有业主开放日，我跟物业打了招呼，您来业主李姐在场——她自己是三年级家长。就 20 分钟。'",
++    champion:"给无法拒绝的具体理由 + 降低门槛。<br>'姐这周六下午 2 点有业主开放日，我跟物业打了招呼，您来业主示例人物 A在场——她自己是三年级家长。就 20 分钟。'",
+     red:false},
+   {id:25, stage:'prepare', dim:'需求洞察', skill:'CAP-SKILL-203', sop:'TRUST-02', title:'购房预算超支了怎么办？给 3 个务实方案', persona:'rational',
+     champion:'给 3 个降级方向：换片区 / 换户型 / 换业主（法拍/回迁）。每个方向算清楚差多少。最后问："您觉得哪个您能接受？"',
+@@ -201,10 +204,10 @@ const ITEMS = [
+     champion:'降低门槛：给 3 套精华 + 主动跟进 + 强留资环节（红线：必须真人）。<br>"姐我帮您选了 3 套最匹配的，您要不要明天上午带您一起看看？我提前开门等您。"',
+     red:true},
+   {id:47, stage:'closing', dim:'售后复购', skill:'CAP-SKILL-601', sop:'TRUST-04', title:'入住后发现房子有问题怎么办？3 种情况 + 维权步骤', persona:'rational',
+-    champion:'分类处理：<br>1. 合同里有的问题 → 按合同走 → 我帮您沟通原业主<br>2. 物业问题 → 我帮您找物业<br>3. 自己发现的问题 → 我帮您判断是不是原业主故意隐瞒<br>🏆 李姐说：这个环节是建立长期信任的关键——比成交还重要',
++    champion:'分类处理：<br>1. 合同里有的问题 → 按合同走 → 我帮您沟通原业主<br>2. 物业问题 → 我帮您找物业<br>3. 自己发现的问题 → 我帮您判断是不是原业主故意隐瞒<br>🏆 示例人物 A说：这个环节是建立长期信任的关键——比成交还重要',
+     red:false, weakness:true},
+   {id:48, stage:'closing', dim:'售后复购', skill:'CAP-SKILL-602', sop:'TRUST-04', title:'成交后怎么感谢客户 + 维护关系？让他主动转介绍', persona:'emotional',
+-    champion:'成交不是终点——是转介绍的起点。<br>李姐习惯：<br>• 成交后 7 天内上门送入伙礼（小家电/绿植）<br>• 3 个月后约出来喝咖啡问体验<br>• 过年发手写贺卡<br>结果：她 60% 成交来自转介绍',
++    champion:'成交不是终点——是转介绍的起点。<br>示例人物 A习惯：<br>• 成交后 7 天内上门送入伙礼（小家电/绿植）<br>• 3 个月后约出来喝咖啡问体验<br>• 过年发手写贺卡<br>结果：她 60% 成交来自转介绍',
+     red:false, weakness:true}
+ ];
+ 
+@@ -229,7 +232,7 @@ function render(){
+       '</div>' +
+       '<div class="scene-body">' +
+         '<div class="question"><b>场景：</b>' + x.title + ' · <b>客户类型：</b>' + x.persona + ' · <b>阶段：</b>' + x.stage + '</div>' +
+-        '<div class="champion-demo"><h5>🏆 李姐怎么做</h5><p>' + x.champion + '</p></div>' +
++        '<div class="champion-demo"><h5>🏆 示例人物 A怎么做</h5><p>' + x.champion + '</p></div>' +
+         '<div class="sop-trace">🔗 <b>SOP 追溯：' + x.sop + '</b> · <b>CAP-SKILL：' + x.skill + '</b> · <b>阶段：' + x.stage + '</b> · <b>线上可测评</b></div>' +
+         (x.red ? '<div style="background:rgba(184,92,56,.06);border-left:3px solid var(--danger);padding:8px 10px;border-radius:0 6px 6px 0;font-size:11px;color:var(--danger);margin-bottom:10px">🔴 <b>红线场景</b>：AI 可以给话术变体，但最终执行必须真人亲自</div>' : '') +
+         '<div class="ai-replay"><h5>🤖 AI 对话回放（纯前端模拟）</h5>' +
+@@ -244,7 +247,7 @@ function replay(x){
+   var personaMap = {rational:'理性客户 · 看数据看对比',emotional:'感性客户 · 看故事看感觉',anxious:'焦虑客户 · 怕买贵怕买错'};
+   return '<div class="rp-line me">👤 客户（' + personaMap[x.persona] + '）：' + x.title.replace('怎么办','') + '</div>' +
+     '<div class="rp-line">🤖 AI 顾问（规则版）：匹配 question_map → id=' + x.id + ' → 推荐 TRUST-03 共情接住阶段 → 输出 3 个话术变体</div>' +
+-    '<div class="rp-line">🏆 李姐：AI 给的是参考版本，我会根据客户的微表情选合适的那个，并即兴微调。</div>';
++    '<div class="rp-line">🏆 示例人物 A：AI 给的是参考版本，我会根据客户的微表情选合适的那个，并即兴微调。</div>';
+ }
+ 
+ function toggle(el){ el.classList.toggle('open'); }
+diff --git a/design-prototype/ai-advisor.html b/design-prototype/ai-advisor.html
+index ab2c062..ad88af8 100644
+--- a/design-prototype/ai-advisor.html
++++ b/design-prototype/ai-advisor.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>AI 顾问 · 风声智囊团 · 像销冠一样给您讲房</title>
++<title>【演示】AI 顾问 · 风声智囊团 · 像销冠一样给您讲房</title>
+ <style>
+ :root{--ink:#1a3d24;--gold:#c9a962;--bg:#f7f5f0;--card:#fff;--line:#e8e3d8;--ink-soft:#5c6d62;--ok:#2d7a4a;--ai-blue:#4a6fa5;--danger:#b85c38}
+ *{margin:0;padding:0;box-sizing:border-box}
+@@ -80,8 +80,11 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ 
+ .footer{text-align:center;color:var(--ink-soft);font-size:12px;padding:20px}
+ </style>
++<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+ </head>
+ <body>
++<div id="fs-demo-env-banner" role="note" style="background:#1a3d24;color:#f2e6c8;font:600 12.5px/1.5 -apple-system,'PingFang SC',sans-serif;padding:9px 16px;text-align:center;letter-spacing:.3px">演示环境 · 当前页面为内部演示与评审用，数据与功能不代表线上正式版</div>
++<div id="fs-demo-badge" title="【演示】本页人物、案例与数字均为演示数据，不代表真实业绩" style="position:fixed;left:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:700 11px/1.6 -apple-system,'PingFang SC',sans-serif;padding:3px 10px;border-radius:0 10px 0 0;letter-spacing:.5px;pointer-events:none">演示数据</div>
+ <div class="wrap">
+ 
+ <div class="nav">
+@@ -121,11 +124,11 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ <div class="chat-wrap">
+   <div class="chat-header">
+     <h3>🤖 AI 顾问 · 销冠接待</h3>
+-    <div class="meta">复刻望京南李姐 · 7 年销冠 · 学区房 62%</div>
++    <div class="meta">复刻示范案例 · 示例人物 A · 7 年销冠 · 学区房 62%</div>
+     <div class="trust-badge">🔒 可追溯</div>
+   </div>
+   <div class="chat-body" id="chat-body">
+-    <div class="msg ai">您好！我是 AI 顾问，复刻了风声望京南店李姐的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
++    <div class="msg ai">您好！我是 AI 顾问，复刻了风声望京南店示例人物 A的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
+     <div class="quick-menu">
+       <button onclick="sendQ('我想找学区房，预算 650 万')">🏫 学区房 650 万</button>
+       <button onclick="sendQ('二手房税费怎么算？')">💰 税费计算</button>
+diff --git a/design-prototype/index.html b/design-prototype/index.html
+index 0645bc3..9165d5c 100644
+--- a/design-prototype/index.html
++++ b/design-prototype/index.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>风声智囊团 × 门店智能接待 · 产品设计 v2.1 · 总览矩阵</title>
++<title>【演示】风声智囊团 × 门店智能接待 · 产品设计 v2.1 · 总览矩阵</title>
+ <link rel="canonical" href="https://fengsheng.tech/design-prototype-v2.1/">
+ <style>
+ :root{--ink:#1a3d24;--gold:#c9a962;--bg:#f7f5f0;--card:#fff;--line:#e8e3d8;--ink-soft:#5c6d62;--ok:#2d7a4a;--ai-blue:#4a6fa5;--danger:#b85c38}
+@@ -114,8 +114,11 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ 
+ .footer{text-align:center;color:var(--ink-soft);font-size:12px;padding:20px}
+ </style>
++<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+ </head>
+ <body>
++<div id="fs-demo-env-banner" role="note" style="background:#1a3d24;color:#f2e6c8;font:600 12.5px/1.5 -apple-system,'PingFang SC',sans-serif;padding:9px 16px;text-align:center;letter-spacing:.3px">演示环境 · 当前页面为内部演示与评审用，数据与功能不代表线上正式版</div>
++<div id="fs-demo-badge" title="【演示】本页人物、案例与数字均为演示数据，不代表真实业绩" style="position:fixed;left:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:700 11px/1.6 -apple-system,'PingFang SC',sans-serif;padding:3px 10px;border-radius:0 10px 0 0;letter-spacing:.5px;pointer-events:none">演示数据</div>
+ <div class="wrap">
+ 
+ <div class="nav">
+@@ -333,7 +336,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+   <a class="proto" href="./sales-champion.html">
+     <div class="icon">🏆</div><h4>③ 销冠示范库</h4>
+     <p>经纪人侧 · 39 道真实场景 → 销冠怎么做 → AI 对话回放 → 能力画像 vs 销冠基准</p>
+-    <div class="tags"><span>望京南李姐</span><span>CAP-SKILL 编号</span></div>
++    <div class="tags"><span>示范案例 · 示例人物 A</span><span>CAP-SKILL 编号</span></div>
+   </a>
+   <a class="proto" href="./index.html">
+     <div class="icon">📊</div><h4>① 三层×7维度矩阵</h4>
+diff --git a/design-prototype/sales-champion.html b/design-prototype/sales-champion.html
+index 56f71e5..3e774a5 100644
+--- a/design-prototype/sales-champion.html
++++ b/design-prototype/sales-champion.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>销冠示范库 · 风声智囊团 · 跟销冠练能力</title>
++<title>【演示】销冠示范库 · 风声智囊团 · 跟销冠练能力</title>
+ <style>
+ :root{--ink:#1a3d24;--gold:#c9a962;--bg:#f7f5f0;--card:#fff;--line:#e8e3d8;--ink-soft:#5c6d62;--ok:#2d7a4a;--ai-blue:#4a6fa5;--danger:#b85c38}
+ *{margin:0;padding:0;box-sizing:border-box}
+@@ -76,8 +76,11 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ 
+ .footer{text-align:center;color:var(--ink-soft);font-size:12px;padding:20px}
+ </style>
++<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+ </head>
+ <body>
++<div id="fs-demo-env-banner" role="note" style="background:#1a3d24;color:#f2e6c8;font:600 12.5px/1.5 -apple-system,'PingFang SC',sans-serif;padding:9px 16px;text-align:center;letter-spacing:.3px">演示环境 · 当前页面为内部演示与评审用，数据与功能不代表线上正式版</div>
++<div id="fs-demo-badge" title="【演示】本页人物、案例与数字均为演示数据，不代表真实业绩" style="position:fixed;left:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:700 11px/1.6 -apple-system,'PingFang SC',sans-serif;padding:3px 10px;border-radius:0 10px 0 0;letter-spacing:.5px;pointer-events:none">演示数据</div>
+ <div class="wrap">
+ 
+ <div class="nav">
+@@ -90,8 +93,8 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ <div class="hero">
+   <div class="avatar">李</div>
+   <div class="who">
+-    <h1>🏆 销冠示范库 · 望京南店 · 李姐</h1>
+-    <p>7 年门店销冠 · 学区房占比 62% · 累计成交 68 套。<br>每个真实场景 → "李姐怎么做" → SOP 动作追溯 → CAP-SKILL 编号 → AI 对话回放。<br><b>你跟她的差距，就是你该练的地方。</b></p>
++    <h1>🏆 销冠示范库 · 望京南店 · 示例人物 A</h1>
++    <p>7 年门店销冠 · 学区房占比 62% · 累计成交 68 套。<br>每个真实场景 → "示例人物 A怎么做" → SOP 动作追溯 → CAP-SKILL 编号 → AI 对话回放。<br><b>你跟她的差距，就是你该练的地方。</b></p>
+     <div class="stats">
+       <span><b>68</b> 套成交</span>
+       <span><b>62%</b> 学区房占比</span>
+@@ -106,7 +109,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+   <div class="radar-placeholder">
+     <div style="font-size:40px">📊</div>
+     <div>雷达图占位</div>
+-    <div style="position:absolute;bottom:8px">你 vs 李姐 · 7 维度对比</div>
++    <div style="position:absolute;bottom:8px">你 vs 示例人物 A · 7 维度对比</div>
+   </div>
+   <div class="dim-bars">
+     <div class="dim-bar"><span class="nm">获客触达</span>
+@@ -130,7 +133,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+     <div class="dim-bar"><span class="nm">数字化协同</span>
+       <div class="bar"><div class="fill" style="width:85%"></div><div class="fill champion" style="left:80%"></div></div>
+       <span class="score">85 / <b style="color:var(--gold)">80</b></span></div>
+-    <div class="weak-title">🔎 李姐示范库已自动为您匹配 <b>带看谈判（差 29）</b> 和 <b>售后复购（差 30）</b> 维度的场景示范 —— 这是您最该练的地方。</div>
++    <div class="weak-title">🔎 示范案例库已自动为您匹配 <b>带看谈判（差 29）</b> 和 <b>售后复购（差 30）</b> 维度的场景示范 —— 这是您最该练的地方。</div>
+   </div>
+ </div>
+ 
+@@ -165,7 +168,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ </div>
+ 
+ <footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+-  <div>风声智囊团 · 销冠示范库 · 望京南李姐 × question_map × sales-sop.json × dimension-tags.json</div>
++  <div>风声智囊团 · 销冠示范库 · 示范案例 · 示例人物 A × question_map × sales-sop.json × dimension-tags.json</div>
+   <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+ </footer>
+ </div>
+@@ -186,7 +189,7 @@ const ITEMS = [
+     champion:"不接'随便看看'——接'您今天想看什么？'或主动给线索。<br>'姐那太巧了——我今天有 3 套新到的学区房，可以一起看。您大概关注哪个片区？'",
+     red:false},
+   {id:4, stage:'invite', dim:'获客触达', skill:'CAP-SKILL-001', sop:'TRUST-01', title:'客户不愿出来看房怎么办？', persona:'anxious',
+-    champion:"给无法拒绝的具体理由 + 降低门槛。<br>'姐这周六下午 2 点有业主开放日，我跟物业打了招呼，您来业主李姐在场——她自己是三年级家长。就 20 分钟。'",
++    champion:"给无法拒绝的具体理由 + 降低门槛。<br>'姐这周六下午 2 点有业主开放日，我跟物业打了招呼，您来业主示例人物 A在场——她自己是三年级家长。就 20 分钟。'",
+     red:false},
+   {id:25, stage:'prepare', dim:'需求洞察', skill:'CAP-SKILL-203', sop:'TRUST-02', title:'购房预算超支了怎么办？给 3 个务实方案', persona:'rational',
+     champion:'给 3 个降级方向：换片区 / 换户型 / 换业主（法拍/回迁）。每个方向算清楚差多少。最后问："您觉得哪个您能接受？"',
+@@ -201,10 +204,10 @@ const ITEMS = [
+     champion:'降低门槛：给 3 套精华 + 主动跟进 + 强留资环节（红线：必须真人）。<br>"姐我帮您选了 3 套最匹配的，您要不要明天上午带您一起看看？我提前开门等您。"',
+     red:true},
+   {id:47, stage:'closing', dim:'售后复购', skill:'CAP-SKILL-601', sop:'TRUST-04', title:'入住后发现房子有问题怎么办？3 种情况 + 维权步骤', persona:'rational',
+-    champion:'分类处理：<br>1. 合同里有的问题 → 按合同走 → 我帮您沟通原业主<br>2. 物业问题 → 我帮您找物业<br>3. 自己发现的问题 → 我帮您判断是不是原业主故意隐瞒<br>🏆 李姐说：这个环节是建立长期信任的关键——比成交还重要',
++    champion:'分类处理：<br>1. 合同里有的问题 → 按合同走 → 我帮您沟通原业主<br>2. 物业问题 → 我帮您找物业<br>3. 自己发现的问题 → 我帮您判断是不是原业主故意隐瞒<br>🏆 示例人物 A说：这个环节是建立长期信任的关键——比成交还重要',
+     red:false, weakness:true},
+   {id:48, stage:'closing', dim:'售后复购', skill:'CAP-SKILL-602', sop:'TRUST-04', title:'成交后怎么感谢客户 + 维护关系？让他主动转介绍', persona:'emotional',
+-    champion:'成交不是终点——是转介绍的起点。<br>李姐习惯：<br>• 成交后 7 天内上门送入伙礼（小家电/绿植）<br>• 3 个月后约出来喝咖啡问体验<br>• 过年发手写贺卡<br>结果：她 60% 成交来自转介绍',
++    champion:'成交不是终点——是转介绍的起点。<br>示例人物 A习惯：<br>• 成交后 7 天内上门送入伙礼（小家电/绿植）<br>• 3 个月后约出来喝咖啡问体验<br>• 过年发手写贺卡<br>结果：她 60% 成交来自转介绍',
+     red:false, weakness:true}
+ ];
+ 
+@@ -229,7 +232,7 @@ function render(){
+       '</div>' +
+       '<div class="scene-body">' +
+         '<div class="question"><b>场景：</b>' + x.title + ' · <b>客户类型：</b>' + x.persona + ' · <b>阶段：</b>' + x.stage + '</div>' +
+-        '<div class="champion-demo"><h5>🏆 李姐怎么做</h5><p>' + x.champion + '</p></div>' +
++        '<div class="champion-demo"><h5>🏆 示例人物 A怎么做</h5><p>' + x.champion + '</p></div>' +
+         '<div class="sop-trace">🔗 <b>SOP 追溯：' + x.sop + '</b> · <b>CAP-SKILL：' + x.skill + '</b> · <b>阶段：' + x.stage + '</b> · <b>线上可测评</b></div>' +
+         (x.red ? '<div style="background:rgba(184,92,56,.06);border-left:3px solid var(--danger);padding:8px 10px;border-radius:0 6px 6px 0;font-size:11px;color:var(--danger);margin-bottom:10px">🔴 <b>红线场景</b>：AI 可以给话术变体，但最终执行必须真人亲自</div>' : '') +
+         '<div class="ai-replay"><h5>🤖 AI 对话回放（纯前端模拟）</h5>' +
+@@ -244,7 +247,7 @@ function replay(x){
+   var personaMap = {rational:'理性客户 · 看数据看对比',emotional:'感性客户 · 看故事看感觉',anxious:'焦虑客户 · 怕买贵怕买错'};
+   return '<div class="rp-line me">👤 客户（' + personaMap[x.persona] + '）：' + x.title.replace('怎么办','') + '</div>' +
+     '<div class="rp-line">🤖 AI 顾问（规则版）：匹配 question_map → id=' + x.id + ' → 推荐 TRUST-03 共情接住阶段 → 输出 3 个话术变体</div>' +
+-    '<div class="rp-line">🏆 李姐：AI 给的是参考版本，我会根据客户的微表情选合适的那个，并即兴微调。</div>';
++    '<div class="rp-line">🏆 示例人物 A：AI 给的是参考版本，我会根据客户的微表情选合适的那个，并即兴微调。</div>';
+ }
+ 
+ function toggle(el){ el.classList.toggle('open'); }
+diff --git a/knowledge/atlas/index.html b/knowledge/atlas/index.html
+index f6c751b..4c039cd 100644
+--- a/knowledge/atlas/index.html
++++ b/knowledge/atlas/index.html
+@@ -817,7 +817,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
+         <div class="kb-source-item">🔥 《建筑设计防火规范》GB 50016</div>
+         <div class="kb-source-item">🌬️ 《室内空气质量标准》GB/T 18883-2022</div>
+         <div class="kb-source-item">💡 《建筑照明设计标准》GB 50034</div>
+-        <div class="kb-source-item">🎓 清华 × 贝壳 居住品质研究（2026）</div>
++        <div class="kb-source-item">🎓 风声聚匠星云 · 六维标准自研模型（v1.0）</div>
+         <div class="kb-source-item">⚖️ 国家法规 · 地方政策 · 司法判例</div>
+       </div>
+     </div>
+@@ -1696,8 +1696,8 @@ const entryDatabase = {
+   'QLT-002':{icon:'💚',title:'健康',id:'QLT-002',domain:'quality-customer',def:'居住空间不对人体造成长期隐性伤害(物理/化学/生物)的保障状态。',source:'《室内空气质量标准》GB/T 18883-2022',posSpeech:'甲醛0.03mg/m³,远低于国标0.08,孕婴可放心',negSpeech:'健康隐患看不见,但住久了身体会说话',consumerQ:'新房装修完会不会对身体不好?',consumer:'我刚装修完新房,担心甲醛超标,怎么测才靠谱?',servicer:'3步:①找CMA认证的检测机构②密闭12小时后测GB/T 18883-2022五项③甲醛≤0.08mg/m³为合格,孕婴建议≤0.05。'},
+   'QLT-003':{icon:'🧹',title:'整洁',id:'QLT-003',domain:'quality-customer',def:'居住空间物品有序归位、易于查找、动线合理的功能性状态,是"好住"的基础门槛。',source:'《住宅设计规范》GB 50096-2011(收纳面积建议≥12%套内面积)',posSpeech:'东西有地方放,找得着、放得下',negSpeech:'家里乱不是因为懒,是因为没地方放',consumerQ:'家里总是乱糟糟的怎么办?',consumer:'我家总是乱,我妈说我懒,是不是我的问题?',servicer:'可能不是你的问题,是房子没给你足够收纳——GB 50096-2011建议套内12%做收纳·你这户型做到8%吗?不够就加储物柜,先解决"有地方放",再谈"勤收拾"。'},
+   'QLT-004':{icon:'🕯',title:'温暖',id:'QLT-004',domain:'quality-customer',def:'居住空间让人产生"想回家"情感连接的心理状态,从"能用"到"想住"的分水岭。',source:'《建筑照明设计标准》GB 50034(居住空间照度建议)',posSpeech:'推开门就想坐下,这就是温暖',negSpeech:'房子是住了,但不像家',consumerQ:'什么样的房子住着有家的感觉?',consumer:'这房子功能上都行,但我总觉得差点"家"的感觉,差在哪?',servicer:'差3件"软"的:①光(主灯2700-3000K暖光)②材质(木地板>瓷砖,织物>塑料)③私密性(有能关起门发呆的角落)·这3件补上,房子就有"想回"的感觉。'},
+-  'QLT-005':{icon:'🎨',title:'美观',id:'QLT-005',domain:'quality-customer',def:'居住空间在视觉上产生愉悦感受的状态,是品质居住的"加分项"而非必需项。',source:'清华×贝壳居住品质研究(2026)',posSpeech:'好看不是奢侈品,是每天回家第一眼的礼物',negSpeech:'审美没有标准答案,但有底线',consumerQ:'房子好看重要吗?',consumer:'我预算有限,好看这件事应该排在第几位?',servicer:'3步优先级:①物质层4维做扎实②情感层2维适度投·美观最容易花小钱办大事:换窗帘3000元/刷墙5000元/软装搭配1万,效果立竿见影。'},
+-  'QLT-006':{icon:'☁',title:'惬意',id:'QLT-006',domain:'quality-customer',def:'居住空间让日常生活轻松顺畅的综合性感受,是品质居住的"终极体验"。',source:'清华×贝壳居住品质研究(2026)',posSpeech:'住得舒服不是奢侈,是基本权利',negSpeech:'通勤2小时的人,没资格谈生活品质',consumerQ:'什么样的房子住着才叫舒服?',consumer:'我买了远郊新房,户型挺好但通勤累,要不要换?',servicer:'别只看户型——惬意=通勤便利(30分钟内)+生活配套(5分钟生活圈)+空间灵活(能折腾)·你通勤多久?如果90分钟以上,住3年你一定会想换。'},
++  'QLT-005':{icon:'🎨',title:'美观',id:'QLT-005',domain:'quality-customer',def:'居住空间在视觉上产生愉悦感受的状态,是品质居住的"加分项"而非必需项。',source:'风声聚匠星云六维标准(自研 v1.0)',posSpeech:'好看不是奢侈品,是每天回家第一眼的礼物',negSpeech:'审美没有标准答案,但有底线',consumerQ:'房子好看重要吗?',consumer:'我预算有限,好看这件事应该排在第几位?',servicer:'3步优先级:①物质层4维做扎实②情感层2维适度投·美观最容易花小钱办大事:换窗帘3000元/刷墙5000元/软装搭配1万,效果立竿见影。'},
++  'QLT-006':{icon:'☁',title:'惬意',id:'QLT-006',domain:'quality-customer',def:'居住空间让日常生活轻松顺畅的综合性感受,是品质居住的"终极体验"。',source:'风声聚匠星云六维标准(自研 v1.0)',posSpeech:'住得舒服不是奢侈,是基本权利',negSpeech:'通勤2小时的人,没资格谈生活品质',consumerQ:'什么样的房子住着才叫舒服?',consumer:'我买了远郊新房,户型挺好但通勤累,要不要换?',servicer:'别只看户型——惬意=通勤便利(30分钟内)+生活配套(5分钟生活圈)+空间灵活(能折腾)·你通勤多久?如果90分钟以上,住3年你一定会想换。'},
+   'QLT-007':{icon:'💪',title:'身体健康(服务者)',id:'QLT-007',domain:'quality-server',def:'服务者身体状况能支撑日常工作的基准状态。',consumer:'你看起来很累,服务能有质量吗?',servicer:'实话:我最近是累——这周已经带8组客户看房。但我答应您的事一定做,因为我也想用独立价值获得尊重·我今天给您看3套,看完您觉得我撑不住,直接说。'},
+   'QLT-008':{icon:'🧠',title:'心理韧性(服务者)',id:'QLT-008',domain:'quality-server',def:'服务者面对拒绝、压力和不确定性时保持情绪稳定和持续行动的能力。',consumer:'我问题多,你看过的中介都被我问烦了,你不会也这样吧?',servicer:'不会。问得多=真的想买,我欢迎·我一周被50个人问,其中49个不成交,这是常态·您是第50个,我陪着问完,看您满意了再走。'},
+   'QLT-009':{icon:'🏆',title:'职业尊严(服务者)',id:'QLT-009',domain:'quality-server',def:'服务者对自身职业价值的认同感和被社会认可的程度。',consumer:'我朋友说中介就是为了赚佣金,你觉得呢?',servicer:'我赚佣金没错,但佣金只是结果·真正让我有尊严的是:①帮您避开3个坑②帮您多砍5万③帮您少走3周弯路·佣金是客户对我专业判断的投票,不是"赚信息差"。'},
+diff --git a/okr.html b/okr.html
+deleted file mode 100644
+index 5c19488..0000000
+--- a/okr.html
++++ /dev/null
+@@ -1,592 +0,0 @@
+-<!DOCTYPE html>
+-<html lang="zh-CN">
+-<head>
+-<meta charset="UTF-8">
+-<meta name="viewport" content="width=device-width,initial-scale=1.0">
+-<title>风声聚匠星云 · 帮服务者实现客户的美好居住</title>
+-<style>
+-:root{
+-  --bg:#f7f5f0;--bg2:#e6ede7;--card:#f7f5f0;--card-h:#f0ece5;
+-  --border:rgba(26,61,36,.09);--border-h:rgba(26,61,36,.2);
+-  --p:#1a3d24;--p-d:#12291a;--p-l:#6b8f70;--p-bg:rgba(26,61,36,.05);
+-  --fire:#1a3d24;--fire-l:#12291a;--charcoal:#3a3a38;
+-  --dk:#1a1a1a;--tx:#555555;--ts:#7a8478;--td:#a8b0a6;
+-  --safe:#3a6346;--health:#4c7352;--neat:#1a3d24;--warm:#c46a3a;--beauty:#7e6a90;--cozy:#4e7e8e;
+-  --sc-body:#3a6346;--sc-mind:#4c7352;--sc-dignity:#7e6a90;--sc-life:#4e7e8e;
+-  --pathA:#c46a3a;--pathB:#4e7e8e;--pathC:#7e6a90;
+-  --r:8px;
+-}
+-*{margin:0;padding:0;box-sizing:border-box}
+-html{font-size:16px;-webkit-text-size-adjust:100%}
+-body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+-
+-.main{position:relative;z-index:1;max-width:1200px;margin:0 auto}
+-
+-/* HERO */
+-.hero{padding:120px 8% 40px;text-align:center}
+-.hero-badge{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:700;color:var(--p-d);background:var(--p-bg);border:1px solid rgba(26,61,36,.12);border-radius:16px;padding:4px 12px;margin-bottom:16px;letter-spacing:2px}
+-.hero-badge::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--p-l);animation:pulse 2s infinite}
+-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+-.hero h1{font-size:48px;font-weight:700;color:var(--dk);letter-spacing:1px;line-height:1.2}
+-.hero-sub{font-size:20px;color:var(--p-d);margin-top:8px;font-weight:600;letter-spacing:.5px}
+-.hero-desc{font-size:16px;color:var(--ts);margin-top:8px;line-height:1.6;max-width:420px;margin-left:auto;margin-right:auto}
+-.hero-cta{display:flex;gap:10px;justify-content:center;margin-top:20px;flex-wrap:wrap}
+-.cta-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:12px 32px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;transition:all .25s;text-decoration:none}
+-.cta-btn:active{transform:scale(.96)}
+-.cta-primary{background:var(--p);color:#fff}
+-.cta-secondary{background:var(--card);color:var(--p-d);border:1px solid var(--border)}
+-.cta-fire{background:var(--fire);color:#fff}
+-
+-/* SECTION通用 */
+-.section{padding:60px 8% 20px}
+-.section-header{display:flex;align-items:center;gap:8px;margin-bottom:14px;padding:0 4px}
+-.section-dot{width:6px;height:6px;border-radius:50%}
+-.section-title{font-size:24px;font-weight:800;color:var(--dk);letter-spacing:.5px}
+-.section-desc{font-size:10px;color:var(--td);margin-left:8px;font-weight:500}
+-.section-line{width:100%;height:1px;background:var(--border);margin:4px 0 14px}
+-
+-/* 大矛盾 */
+-.contradiction{padding:60px 8% 20px;text-align:center}
+-.contra-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;max-width:440px;margin:0 auto}
+-.contra-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:20px;text-align:center}
+-.contra-ico{font-size:28px;margin-bottom:6px}
+-.contra-name{font-size:18px;font-weight:600;color:var(--dk);margin-bottom:4px}
+-.contra-stat{font-size:36px;font-weight:900;background:linear-gradient(to right,#1a3d24, #2d5a3d);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+-.contra-label{font-size:9px;color:var(--td);margin-top:2px}
+-.contra-desc{font-size:10px;color:var(--ts);margin-top:6px;line-height:1.5}
+-.contra-bridge{grid-column:1/-1;text-align:center;padding:8px;font-size:11px;color:var(--p-d);font-weight:600;line-height:1.6;background:var(--p-bg);border-radius:var(--r)}
+-
+-/* 双维模型 */
+-.dual-section{padding:60px 8% 20px}
+-.dual-title{text-align:center;font-size:10px;color:var(--td);letter-spacing:3px;font-weight:700;margin-bottom:14px}
+-.dual-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+-.dual-col{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:20px}
+-.dual-col.customer{border-top:3px solid var(--p)}
+-.dual-col.server{border-top:3px solid var(--fire)}
+-.dual-label{font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:8px;display:flex;align-items:center;gap:4px}
+-.dual-label.c{color:var(--p)}
+-.dual-label.s{color:var(--fire)}
+-.dim-list{display:flex;flex-direction:column;gap:5px}
+-.dim-row{display:flex;align-items:center;gap:6px;font-size:11px}
+-.dim-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+-.dim-name{font-weight:700;color:var(--dk);min-width:36px}
+-.dim-one{color:var(--ts);font-size:10px}
+-.dual-link{display:block;text-align:center;margin-top:10px;font-size:11px;font-weight:700;color:var(--p);text-decoration:none;padding:6px 0}
+-.dual-link:active{opacity:.7}
+-.dual-causal{grid-column:1/-1;text-align:center;padding:10px;font-size:11px;color:var(--fire);font-weight:700;line-height:1.6;background:rgba(201,169,98,.05);border-radius:var(--r)}
+-
+-/* 三路径 */
+-.path-section{padding:60px 8% 20px}
+-.path-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px}
+-.path-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:20px 16px;text-align:center;display:flex;flex-direction:column;cursor:pointer;transition:all .3s;-webkit-tap-highlight-color:transparent}
+-.path-card:active{transform:scale(.97);border-color:var(--border-h)}
+-.path-card.a{border-top:3px solid var(--pathA)}
+-.path-card.b{border-top:3px solid var(--pathB)}
+-.path-card.c{border-top:3px solid var(--pathC)}
+-.path-ico{font-size:24px;margin-bottom:6px}
+-.path-name{font-size:16px;font-weight:600;color:var(--dk);margin-bottom:2px}
+-.path-sub{font-size:9px;color:var(--td);margin-bottom:6px}
+-.path-earn{font-size:10px;font-weight:700;margin-bottom:4px}
+-.path-earn.a{color:var(--pathA)}
+-.path-earn.b{color:var(--pathB)}
+-.path-earn.c{color:var(--pathC)}
+-.path-who{font-size:9px;color:var(--ts);line-height:1.4;margin-bottom:8px}
+-.path-btn{display:inline-block;padding:5px 12px;border-radius:12px;font-size:9px;font-weight:700;text-decoration:none;margin-top:auto}
+-.path-btn.a{background:rgba(201,169,98,.08);color:var(--pathA)}
+-.path-btn.b{background:rgba(78,126,142,.08);color:var(--pathB)}
+-.path-btn.c{background:rgba(126,106,144,.08);color:var(--pathC)}
+-
+-/* 产品矩阵 */
+-.product-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+-.product-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:20px;cursor:pointer;transition:all .3s;-webkit-tap-highlight-color:transparent;display:flex;flex-direction:column}
+-.product-card:active{transform:scale(.97);border-color:var(--border-h)}
+-.product-top{display:flex;align-items:center;gap:8px}
+-.product-ico{font-size:22px;flex-shrink:0}
+-.product-info{flex:1}
+-.product-name{font-size:12px;font-weight:800;color:var(--dk);line-height:1.3}
+-.product-stat{font-size:9px;color:var(--td);margin-top:1px}
+-.product-action{margin-top:auto;padding-top:8px}
+-.product-action a{display:inline-block;padding:4px 10px;border-radius:8px;font-size:9px;font-weight:700;text-decoration:none;background:rgba(26,61,36,.06);color:var(--p)}
+-.product-action a.live{background:rgba(94,126,92,.1);color:var(--safe)}
+-.product-action a.soon{background:var(--bg2);color:var(--td)}
+-
+-/* 知识底座入口 */
+-.knowledge-entry{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:20px;display:flex;align-items:center;gap:14px;text-decoration:none;color:var(--tx);transition:all .3s;-webkit-tap-highlight-color:transparent}
+-.knowledge-entry:active{transform:scale(.98);border-color:var(--border-h)}
+-.knowledge-ico{font-size:32px;flex-shrink:0}
+-.knowledge-info{flex:1}
+-.knowledge-name{font-size:14px;font-weight:800;color:var(--dk)}
+-.knowledge-desc{font-size:10px;color:var(--ts);margin-top:2px;line-height:1.5}
+-.knowledge-arrow{color:var(--p);font-size:18px;font-weight:700}
+-
+-/* 合作入口 */
+-.partner-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+-.partner-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:20px;text-decoration:none;color:var(--tx);transition:all .3s;-webkit-tap-highlight-color:transparent}
+-.partner-card:active{transform:scale(.97);border-color:var(--border-h)}
+-.partner-card.edu{border-top:3px solid var(--pathB)}
+-.partner-card.gov{border-top:3px solid var(--p)}
+-.partner-ico{font-size:28px;margin-bottom:6px}
+-.partner-name{font-size:14px;font-weight:800;color:var(--dk);margin-bottom:4px}
+-.partner-tags{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+-.partner-tag{font-size:8px;padding:2px 6px;border-radius:3px;font-weight:700}
+-.partner-tag.edu{background:rgba(78,126,142,.08);color:var(--pathB)}
+-.partner-tag.gov{background:var(--p-bg);color:var(--p-d)}
+-.partner-desc{font-size:10px;color:var(--ts);line-height:1.5}
+-
+-/* 简报入口 */
+-.brief-entry{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--tx);transition:all .3s;-webkit-tap-highlight-color:transparent}
+-.brief-entry:active{transform:scale(.98);border-color:var(--border-h)}
+-.brief-ico{font-size:22px;flex-shrink:0}
+-.brief-info{flex:1}
+-.brief-name{font-size:14px;font-weight:800}
+-.brief-desc{font-size:10px;color:var(--td);margin-top:1px}
+-.brief-arrow{color:var(--p);font-size:16px;font-weight:700}
+-
+-/* 模式切换 */
+-.mode-switch{position:fixed;top:16px;right:16px;z-index:200;display:flex;background:var(--card);border:1px solid var(--border);border-radius:20px;padding:3px;box-shadow:0 1px 6px rgba(30,42,31,.05)}
+-.mode-btn{padding:6px 14px;border-radius:17px;font-size:10px;font-weight:700;border:none;background:transparent;color:var(--td);cursor:pointer;transition:all .25s;letter-spacing:.5px}
+-.mode-btn.active{background:var(--p);color:#fff}
+-
+-/* 管理模式 */
+-.mgmt-section{display:none}
+-.mode-mgmt .mgmt-section{display:block}
+-.mode-mgmt .pub-section{display:none}
+-.mgmt-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:14px;margin-bottom:8px}
+-.mgmt-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px}
+-.mgmt-stat{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px;text-align:center}
+-.mgmt-stat .mv{font-size:18px;font-weight:900;color:var(--p)}
+-.mgmt-stat .ml{font-size:8px;color:var(--td);margin-top:2px;font-weight:600}
+-.mgmt-link{display:flex;align-items:center;gap:10px;padding:10px;background:var(--card);border:1px solid var(--border);border-radius:var(--r);margin-bottom:6px;text-decoration:none;color:var(--tx);transition:all .2s}
+-.mgmt-link:active{background:var(--card-h)}
+-.ml-ico{font-size:18px}
+-.ml-label{flex:1;font-size:13px;font-weight:700}
+-.ml-arrow{color:var(--p);font-size:14px;font-weight:700}
+-.tl-item{display:flex;gap:8px;padding:4px 0;font-size:11px;color:var(--ts)}
+-.tl-date{color:var(--fire);font-weight:700;min-width:32px}
+-
+-/* Footer */
+-.footer{padding:32px 16px 24px;text-align:center;font-size:10px;color:var(--td);line-height:1.8}
+-.footer-brand{font-size:13px;color:var(--p-d);font-weight:700;margin-bottom:4px}
+-
+-/* ====== 移动端适配 ====== */
+-@media (max-width: 767px) {
+-  :root { --r: 8px; }
+-  .hero { padding: 80px 5% 24px !important; }
+-  .hero h1 { font-size: 28px !important; line-height: 1.3 !important; }
+-  .hero-sub { font-size: 16px !important; }
+-  .hero-desc { font-size: 14px !important; }
+-  .hero-cta { flex-direction: column; align-items: stretch; gap: 8px !important; }
+-  .cta-btn { width: 100%; justify-content: center; }
+-  
+-  .section { padding: 40px 5% 16px !important; }
+-  .contradiction { padding: 40px 5% 16px !important; }
+-  .dual-section { padding: 40px 5% 16px !important; }
+-  .path-section { padding: 40px 5% 16px !important; }
+-  
+-  .section-title { font-size: 20px !important; }
+-  
+-  .contra-grid { grid-template-columns: 1fr !important; gap: 16px !important; }
+-  .dual-grid { grid-template-columns: 1fr !important; gap: 16px !important; }
+-  .path-grid { grid-template-columns: 1fr !important; gap: 16px !important; }
+-  .product-grid { grid-template-columns: 1fr !important; gap: 16px !important; }
+-  .partner-grid { grid-template-columns: 1fr !important; gap: 16px !important; }
+-  
+-  .contra-stat { font-size: 28px !important; }
+-  .mv { font-size: 36px !important; }
+-  
+-  .knowledge-entry { padding: 16px !important; }
+-  
+-  .mgmt-grid { grid-template-columns: 1fr !important; }
+-}
+-
+-/* 平板 */
+-@media (min-width: 768px) and (max-width: 1199px) {
+-  .hero h1 { font-size: 40px !important; }
+-  .section { padding: 50px 6% 18px !important; }
+-  .contradiction { padding: 50px 6% 18px !important; }
+-  .dual-section { padding: 50px 6% 18px !important; }
+-  .path-section { padding: 50px 6% 18px !important; }
+-}
+-/* 版权+反馈 */
+-.page-footer{text-align:center;padding:24px 16px;margin-top:32px;
+-  border-top:1px solid var(--border,rgba(26,61,36,.09));
+-  font-size:11px;color:var(--ts,#7a8478);line-height:1.8}
+-.page-footer .copyright{margin-bottom:8px}
+-.feedback-bar{display:flex;align-items:center;justify-content:center;
+-  gap:16px;margin-top:12px;padding:12px;background:var(--card,#fff);
+-  border-radius:8px;border:1px solid var(--border,rgba(26,61,36,.09))}
+-.feedback-bar span{font-size:13px;color:var(--tx,#555)}
+-.feedback-btn{display:inline-flex;align-items:center;gap:4px;
+-  padding:6px 14px;border-radius:6px;border:1px solid var(--border);
+-  background:var(--bg,#f7f5f0);cursor:pointer;font-size:13px;
+-  color:var(--tx,#555);transition:all .15s}
+-.feedback-btn:hover{background:var(--p,#1a3d24);color:#fff;border-color:var(--p)}
+-.feedback-btn.active{background:var(--p,#1a3d24);color:#fff;border-color:var(--p)}
+-
+-</style>
+-<meta property="og:title" content="管理看板 · 风声聚匠星云"><meta property="og:description" content="六维标准定义品质 + 四维关怀守护服务者 + 三条路径实现商业闭环"><meta property="og:image" content="https://fengsheng.tech/og-image.png"><meta property="og:url" content="https://fengsheng.tech/okr.html"><meta name="twitter:card" content="summary_large_image">
+-<!-- V2.2 移动端全局补丁 -->
+-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+-<style id="__fs_mobile_patch">
+-  /* === 1. 基础保护：禁止横向溢出 === */
+-  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+-  body { min-height: 100dvh; }
+-  
+-  /* === 2. 图片视频防宽溢出 === */
+-  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+-  
+-  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+-  @media (max-width: 768px) {
+-    a, button, [role="button"], input, select, textarea {
+-      min-height: 44px;
+-      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+-    }
+-    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+-      font-size: 16px !important; /* iOS 聚焦不放大 */
+-    }
+-    .js-ad, .topbar, .top-nav { min-height: 48px; }
+-  }
+-  
+-  /* === 4. 480px 断点：核心折叠 === */
+-  @media (max-width: 480px) {
+-    /* 禁止横向滚动兜底 */
+-    * { max-width: 100%; box-sizing: border-box; }
+-    
+-    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+-    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+-    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+-    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+-    .search-section, .filter-zone, .proof-strip, .proof-cards,
+-    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+-    .fs-guide-panel {
+-      width: 100% !important;
+-      max-width: 100vw !important;
+-      overflow-x: hidden !important;
+-    }
+-    
+-    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+-    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+-    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+-      flex-wrap: wrap !important;
+-      max-width: 100vw !important;
+-    }
+-    
+-    /* 两列网格降为单列 */
+-    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+-    
+-    /* 三列及以上降为单列或双列 */
+-    [class*="grid-3"], [class*="-grid-3"], 
+-    [class*="grid-4"], [class*="-grid-4"],
+-    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+-    
+-    /* hero 标题缩字号 */
+-    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+-    h2 { font-size: 1.3rem !important; }
+-    h3 { font-size: 1.15rem !important; }
+-    
+-    /* 搜索框全宽 */
+-    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+-  }
+-  
+-  /* === 5. 375px 断点：终极收敛 === */
+-  @media (max-width: 375px) {
+-    .hero h1 { font-size: 1.4rem !important; }
+-    .section-title { font-size: 1.15rem !important; }
+-    h1, .hero h1 { font-size: 1.4rem !important; }
+-    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+-    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+-  }
+-  
+-  /* === 6. safe-area-inset (iPhone) === */
+-  @supports (padding: max(0px)) {
+-    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+-  }
+-  
+-  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+-</style>
+-
+-</head>
+-<body>
+-
+-<div class="mode-switch">
+-  <button class="mode-btn active" onclick="switchMode('pub',this)">产品</button>
+-  <button class="mode-btn" onclick="switchMode('mgmt',this)">管理</button>
+-</div>
+-
+-<div class="main">
+-
+-<!-- ====== 对外展示层 ====== -->
+-
+-<!-- HERO -->
+-<div class="hero pub-section">
+-  <div class="hero-badge">🌬️ 风声聚匠星云·新居住行业数字化引擎</div>
+-  <h1>帮服务者实现客户的美好居住<br>帮服务者自己活好</h1>
+-  <div class="hero-sub">谁定义了"美好居住"，谁就掌握居住服务的未来</div>
+-  <div class="hero-desc">六维标准定义品质 + 四维关怀守护服务者 + 三条路径实现商业闭环</div>
+-  <div class="hero-cta">
+-    <a class="cta-btn cta-primary" href="/assessment/">免费测评</a>
+-    <a class="cta-btn cta-secondary" href="/skills/">Skill工具箱</a>
+-    <a class="cta-btn cta-fire" href="/partner/">合作入口</a>
+-  </div>
+-</div>
+-
+-<!-- 大矛盾 -->
+-<div class="contradiction pub-section">
+-  <div class="section-header"><div class="section-dot" style="background:var(--fire)"></div><div class="section-title">一个大矛盾</div><div class="section-desc">为什么要做风声</div></div>
+-  <div class="contra-grid">
+-    <div class="contra-card">
+-      <div class="contra-ico">🏠</div>
+-      <div class="contra-name">客户住不好</div>
+-      <div class="contra-stat">71.4<span style="font-size:12px">分</span></div>
+-      <div class="contra-label">居住满意度（中指院2025）</div>
+-      <div class="contra-desc">90%说不清哪里不好<br>缺乏衡量标准</div>
+-    </div>
+-    <div class="contra-card">
+-      <div class="contra-ico">😔</div>
+-      <div class="contra-name">服务者留不住</div>
+-      <div class="contra-stat">47.8<span style="font-size:12px">%</span></div>
+-      <div class="contra-label">经纪人年度离职率（智联2023）</div>
+-      <div class="contra-desc">高压+低收入+无尊严<br>自己住不好怎么帮别人</div>
+-    </div>
+-    <div class="contra-bridge">市面工具只管房源成交，没人管居住品质，也没人管经纪人自己活得怎样</div>
+-  </div>
+-</div>
+-
+-<!-- 双维模型 -->
+-<div class="dual-section pub-section">
+-  <div class="dual-title">双维模型 · 风声的核心逻辑</div>
+-  <div class="dual-grid">
+-    <div class="dual-col customer">
+-      <div class="dual-label c">🏠 客户六维·品质居住</div>
+-      <div class="dim-list">
+-        <div class="dim-row"><div class="dim-dot" style="background:var(--safe)"></div><div class="dim-name">安全</div><div class="dim-one">不出事</div></div>
+-        <div class="dim-row"><div class="dim-dot" style="background:var(--health)"></div><div class="dim-name">健康</div><div class="dim-one">不伤身·长期</div></div>
+-        <div class="dim-row"><div class="dim-dot" style="background:var(--neat)"></div><div class="dim-name">整洁</div><div class="dim-one">不乱·好找</div></div>
+-        <div class="dim-row"><div class="dim-dot" style="background:var(--warm)"></div><div class="dim-name">温暖</div><div class="dim-one">想回家</div></div>
+-        <div class="dim-row"><div class="dim-dot" style="background:var(--beauty)"></div><div class="dim-name">美观</div><div class="dim-one">统一·舒服</div></div>
+-        <div class="dim-row"><div class="dim-dot" style="background:var(--cozy)"></div><div class="dim-name">惬意</div><div class="dim-one">放松·不被打扰</div></div>
+-      </div>
+-      <a class="dual-link" href="/knowledge/">了解六维标准 →</a>
+-    </div>
+-    <div class="dual-col server">
+-      <div class="dual-label s">🤝 服务者四维·关怀</div>
+-      <div class="dim-list">
+-        <div class="dim-row"><div class="dim-dot" style="background:var(--sc-body)"></div><div class="dim-name">身体</div><div class="dim-one">你别先倒下</div></div>
+-        <div class="dim-row"><div class="dim-dot" style="background:var(--sc-mind)"></div><div class="dim-name">心理</div><div class="dim-one">你扛得住</div></div>
+-        <div class="dim-row"><div class="dim-dot" style="background:var(--sc-dignity)"></div><div class="dim-name">尊严</div><div class="dim-one">你觉得值</div></div>
+-        <div class="dim-row"><div class="dim-dot" style="background:var(--sc-life)"></div><div class="dim-name">质感</div><div class="dim-one">你先住好</div></div>
+-      </div>
+-      <a class="dual-link" href="/care-test/" style="color:var(--fire)">测一测你的关怀维度 →</a>
+-    </div>
+-    <div class="dual-causal">服务者四维不及格 → 客户六维一定做不好<br>自己先活好，才能帮别人活好</div>
+-  </div>
+-</div>
+-
+-<!-- 三条路径 -->
+-<div class="path-section pub-section">
+-  <div class="section-header"><div class="section-dot" style="background:var(--dk)"></div><div class="section-title">三条路径</div><div class="section-desc">风声怎么做</div></div>
+-  <div class="path-grid">
+-    <div class="path-card a">
+-      <div class="path-ico">🔧</div>
+-      <div class="path-name">存量赋能</div>
+-      <div class="path-sub">路径A</div>
+-      <div class="path-earn a">赚当下的钱</div>
+-      <div class="path-who">在岗服务者<br>工具订阅<br>留存率≥40%</div>
+-      <a class="path-btn a" href="#products">用起来</a>
+-    </div>
+-    <div class="path-card b">
+-      <div class="path-ico">🏛️</div>
+-      <div class="path-name">增量前置</div>
+-      <div class="path-sub">路径B</div>
+-      <div class="path-earn b">赚未来的势</div>
+-      <div class="path-who">高校/政府<br>政策杠杆<br>产教融合</div>
+-      <a class="path-btn b" href="/partner/">谈合作</a>
+-    </div>
+-    <div class="path-card c">
+-      <div class="path-ico">⚖️</div>
+-      <div class="path-name">标准认证</div>
+-      <div class="path-sub">路径C</div>
+-      <div class="path-earn c">赚定价权</div>
+-      <div class="path-who">定义什么是好<br>行业评判权<br>米其林模式</div>
+-      <a class="path-btn c" href="/knowledge/">看标准</a>
+-    </div>
+-  </div>
+-</div>
+-
+-<!-- 产品矩阵（路径A） -->
+-<div class="section pub-section" id="products">
+-  <div class="section-header"><div class="section-dot" style="background:var(--pathA)"></div><div class="section-title">产品矩阵</div><div class="section-desc">路径A·工具入口</div></div>
+-  <div class="product-grid">
+-    <div class="product-card">
+-      <div class="product-top">
+-        <div class="product-ico">🎯</div>
+-        <div class="product-info">
+-          <div class="product-name">能力测评</div>
+-          <div class="product-stat">⭐3.7 · 25人使用</div>
+-        </div>
+-      </div>
+-      <div class="product-action"><a class="live" href="/assessment/">免费使用</a></div>
+-    </div>
+-    <div class="product-card">
+-      <div class="product-top">
+-        <div class="product-ico">🤖</div>
+-        <div class="product-info">
+-          <div class="product-name">助手养成师</div>
+-          <div class="product-stat">⭐4.0 · 5人使用</div>
+-        </div>
+-      </div>
+-      <div class="product-action"><a class="live" href="/breeder/">免费使用</a></div>
+-    </div>
+-    <div class="product-card">
+-      <div class="product-top">
+-        <div class="product-ico">📖</div>
+-        <div class="product-info">
+-          <div class="product-name">说文解道</div>
+-          <div class="product-stat">⭐4.3 · 35人使用</div>
+-        </div>
+-      </div>
+-      <div class="product-action"><a class="live" href="https://xiaping.coze.com/skill/7331718d-e43d-4f1d-a63f-7014ad9804dd" target="_blank">免费使用</a></div>
+-    </div>
+-    <div class="product-card">
+-      <div class="product-top">
+-        <div class="product-ico">📚</div>
+-        <div class="product-info">
+-          <div class="product-name">居住服务业务字典</div>
+-          <div class="product-stat">9大域·450+词条</div>
+-        </div>
+-      </div>
+-      <div class="product-action"><span class="soon">规划中</span></div>
+-    </div>
+-    <div class="product-card">
+-      <div class="product-top">
+-        <div class="product-ico">📝</div>
+-        <div class="product-info">
+-          <div class="product-name">居住服务调研</div>
+-          <div class="product-stat">8角色·3分钟</div>
+-        </div>
+-      </div>
+-      <div class="product-action"><a class="live" href="/survey/" target="_blank">参与调研</a></div>
+-    </div>
+-  </div>
+-</div>
+-
+-<!-- 知识底座（路径C入口） -->
+-<div class="section pub-section">
+-  <div class="section-header"><div class="section-dot" style="background:var(--pathC)"></div><div class="section-title">知识底座</div><div class="section-desc">路径C·标准认证入口</div></div>
+-  <a class="knowledge-entry" href="/knowledge/">
+-    <div class="knowledge-ico">🏛️</div>
+-    <div class="knowledge-info">
+-      <div class="knowledge-name">品质居住标准 · 风声知识底座</div>
+-      <div class="knowledge-desc">六维标准详解 · 居住服务业务字典 · 服务者关怀词条 · 认证体系预告</div>
+-    </div>
+-    <div class="knowledge-arrow">›</div>
+-  </a>
+-</div>
+-
+-<!-- 合作入口（路径B入口） -->
+-<div class="section pub-section">
+-  <div class="section-header"><div class="section-dot" style="background:var(--pathB)"></div><div class="section-title">合作入口</div><div class="section-desc">路径B·政府/高校对接</div></div>
+-  <div class="partner-grid">
+-    <a class="partner-card edu" href="/partner/">
+-      <div class="partner-ico">🎓</div>
+-      <div class="partner-name">高校合作</div>
+-      <div class="partner-tags"><span class="partner-tag edu">产教融合</span><span class="partner-tag edu">课程共建</span><span class="partner-tag edu">就业对接</span></div>
+-      <div class="partner-desc">居住服务人才培养·数智化课程体系·实习就业一体化</div>
+-    </a>
+-    <a class="partner-card gov" href="/partner/">
+-      <div class="partner-ico">🏛️</div>
+-      <div class="partner-name">政府治理</div>
+-      <div class="partner-tags"><span class="partner-tag gov">行业健康</span><span class="partner-tag gov">政策对接</span><span class="partner-tag gov">标准共建</span></div>
+-      <div class="partner-desc">居住品质提升·行业规范治理·数字化转型赋能</div>
+-    </a>
+-  </div>
+-</div>
+-
+-<!-- 每日简报入口 -->
+-<div class="section pub-section">
+-  <a class="brief-entry" href="/knowledge/">
+-    <span class="brief-ico">📰</span>
+-    <div class="brief-info">
+-      <div class="brief-name">每日简报</div>
+-      <div class="brief-desc">房产要闻 · 市场数据 · 实用工具 · 行业洞察</div>
+-    </div>
+-    <span class="brief-arrow">›</span>
+-  </a>
+-</div>
+-
+-<!-- ====== 管理模式 ====== -->
+-<div class="section mgmt-section">
+-  <div class="section-header"><div class="section-dot"></div><div class="section-title">三路径进度</div></div>
+-  <div class="mgmt-card">
+-    <div style="font-size:11px;font-weight:700;color:var(--pathA);margin-bottom:4px">🔧 路径A·存量赋能 | 北极星：次月留存≥40%</div>
+-    <div style="font-size:10px;color:var(--ts)">100人验证线：65/300 · 付费验证：进行中 · 种子门店：3家试用</div>
+-  </div>
+-  <div class="mgmt-card">
+-    <div style="font-size:11px;font-weight:700;color:var(--pathB);margin-bottom:4px">🏛️ 路径B·增量前置 | 2026交付：1-2所高校+1项政策</div>
+-    <div style="font-size:10px;color:var(--ts)">课程大纲v1.0 · 政策清单梳理中 · 7.1严政策到岗</div>
+-  </div>
+-  <div class="mgmt-card">
+-    <div style="font-size:11px;font-weight:700;color:var(--pathC);margin-bottom:4px">⚖️ 路径C·标准认证 | 2026交付：白皮书+认证1.0</div>
+-    <div style="font-size:10px;color:var(--ts)">六维标准定稿 · 认证分级设计中 · 白皮书10月发布</div>
+-  </div>
+-</div>
+-
+-<div class="section mgmt-section">
+-  <div class="section-header"><div class="section-dot"></div><div class="section-title">数据看板</div></div>
+-  <div class="mgmt-grid">
+-    <div class="mgmt-stat"><div class="mv">65</div><div class="ml">Skill使用</div></div>
+-    <div class="mgmt-stat"><div class="mv">3.99</div><div class="ml">加权评分</div></div>
+-    <div class="mgmt-stat"><div class="mv">14</div><div class="ml">团队成员</div></div>
+-  </div>
+-</div>
+-
+-<div class="section mgmt-section">
+-  <div class="section-header"><div class="section-dot"></div><div class="section-title">管理工具</div></div>
+-  <a class="mgmt-link" href="/dashboard/" target="_blank"><span class="ml-ico">📋</span><span class="ml-label">管理看板</span><span class="ml-arrow">›</span></a>
+-  <a class="mgmt-link" href="https://www.coze.cn/space/7592610463100796971" target="_blank"><span class="ml-ico">🤖</span><span class="ml-label">Coze工作区</span><span class="ml-arrow">›</span></a>
+-  <a class="mgmt-link" href="https://dash.cloudflare.com/820ba2e41397586d11f7c6bbf47cda0f/pages/view/fengsheng" target="_blank"><span class="ml-ico">🌐</span><span class="ml-label">Cloudflare</span><span class="ml-arrow">›</span></a>
+-</div>
+-
+-<div class="section mgmt-section">
+-  <div class="section-header"><div class="section-dot"></div><div class="section-title">近期里程碑</div></div>
+-  <div class="mgmt-card">
+-    <div class="tl-item"><div class="tl-date">6.5</div><div>字典20词条 · Skill矩阵页</div></div>
+-    <div class="tl-item"><div class="tl-date">6.15</div><div>常公正+品控官到岗 · 认证SOP</div></div>
+-    <div class="tl-item"><div class="tl-date">7.1</div><div>严政策+管账房到岗 · GR启动</div></div>
+-    <div class="tl-item"><div class="tl-date">9.1</div><div>100人验证线（生死线）</div></div>
+-    <div class="tl-item"><div class="tl-date">10月</div><div>白皮书发布 · 认证1.0上线</div></div>
+-  </div>
+-</div>
+-
+-<!-- Footer -->
+-<div class="footer">
+-  <div class="footer-brand">🌬️ 风声聚匠星云 · 帮服务者实现客户的美好居住</div>
+-  <div>fengsheng.tech © 2026</div>
+-</div>
+-
+-</div>
+-
+-<script>
+-function switchMode(mode,btn){
+-  document.querySelectorAll('.mode-btn').forEach(function(b){b.classList.remove('active')});
+-  btn.classList.add('active');
+-  document.body.classList.toggle('mode-mgmt',mode==='mgmt');
+-}
+-</script>
+-<script>
+-document.addEventListener('contextmenu',function(e){e.preventDefault()});
+-document.addEventListener('selectstart',function(e){e.preventDefault()});
+-</script>
+-<div class="page-footer">
+-  <div class="copyright"></div>
+-  <div>风声聚匠星云 · 帮服务者实现客户的美好居住 · fengsheng.tech</div>
+-</div>
+-<p style="text-align:center;margin-top:2rem;padding:1rem 0;color:#666;font-size:0.75rem;"></p>
+-<script src="/tracker.js" async></script>
+-
+-<footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+-  <div></div>
+-  <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+-</footer>
+-</body>
+-</html>
+diff --git a/partner/index.html b/partner/index.html
+index 7be1eb3..2405d5f 100644
+--- a/partner/index.html
++++ b/partner/index.html
+@@ -226,7 +226,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue"
+ 
+ <div class="cta-section">
+   <a class="cta-btn cta-primary" href="/cdn-cgi/l/email-protection#e09995cd8592a0838f9a85ce858d81898cdf9395828a858394dd09436e054350057068045d7c057248084f42">联系我们</a>
+-  <div class="cta-desc">贝壳教育中心 · 新居住行业数字化人才培养专家<br>合作咨询请发送邮件，我们将在24小时内回复</div>
++  <div class="cta-desc">风声聚匠星云 · 居住服务数字化人才培养<br>合作咨询请发送邮件，我们将在24小时内回复</div>
+ </div>
+ 
+ </div><script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script>  <!-- 全站数据追踪器 -->
+diff --git a/prototype/v3-flow/index.html b/prototype/v3-flow/index.html
+index 7475714..3394441 100644
+--- a/prototype/v3-flow/index.html
++++ b/prototype/v3-flow/index.html
+@@ -1146,7 +1146,7 @@ body {
+                 <div class="speech-variant-tag">先共情 · 拉近距离</div>
+               </div>
+               <div class="speech-variant-body">
+-                "李姐我特别理解您的感受，520 万确实不是小数，换我买房也得掂量掂量。这几天带您看下来，感觉您对这套是真心喜欢的——是不是主要是价格这块儿有点犹豫？您跟我说个实在数，我拼尽全力帮您争取。"
++                "示例人物 A我特别理解您的感受，520 万确实不是小数，换我买房也得掂量掂量。这几天带您看下来，感觉您对这套是真心喜欢的——是不是主要是价格这块儿有点犹豫？您跟我说个实在数，我拼尽全力帮您争取。"
+               </div>
+               <button class="speech-variant-copy" onclick="this.textContent='已复制 ✓'">一键复制</button>
+             </div>
+@@ -1242,7 +1242,7 @@ body {
+                 <div class="speech-variant-tag">给台阶 · 换方向</div>
+               </div>
+               <div class="speech-variant-body">
+-                "应该的李姐！您回去好好想想。不过我猜您心里可能也有想法了——您是觉得这套哪块不太合适？楼层？还是装修？您跟我说，我好给您找找别的方向。"
++                "应该的示例人物 A！您回去好好想想。不过我猜您心里可能也有想法了——您是觉得这套哪块不太合适？楼层？还是装修？您跟我说，我好给您找找别的方向。"
+               </div>
+               <button class="speech-variant-copy" onclick="this.textContent='已复制 ✓'">一键复制</button>
+             </div>
+@@ -1348,7 +1348,7 @@ body {
+                 <div class="speech-variant-tag">打消顾虑 · 讲流程</div>
+               </div>
+               <div class="speech-variant-body">
+-                "李姐您放心！监管的钱是放在<strong>银行监管账户</strong>里的，不是中介公司账户——我一分钱都碰不到。流程：您首付打监管账户 → 银行冻结 → 过户完成 → 银行自动解冻给业主。全程有北京住建委的监管办法管着，您随时可以去银行查。"
++                "示例人物 A您放心！监管的钱是放在<strong>银行监管账户</strong>里的，不是中介公司账户——我一分钱都碰不到。流程：您首付打监管账户 → 银行冻结 → 过户完成 → 银行自动解冻给业主。全程有北京住建委的监管办法管着，您随时可以去银行查。"
+               </div>
+               <button class="speech-variant-copy" onclick="this.textContent='已复制 ✓'">一键复制</button>
+             </div>
+diff --git a/quality-test/index.html b/quality-test/index.html
+index 34c19bd..c770586 100644
+--- a/quality-test/index.html
++++ b/quality-test/index.html
+@@ -139,6 +139,22 @@
+   .share-guide-bubble h4 { font-size: 15px; color: #333; margin-bottom: 6px; }
+   .share-guide-bubble p { font-size: 13px; color: #666; line-height: 1.5; }
+ 
++  /* 分享前确认弹窗（T03：明确告知链接里只有昵称与门店） */
++  .share-confirm-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 9999; display: none; align-items: center; justify-content: center; padding: 20px; }
++  .share-confirm-mask.show { display: flex; }
++  .share-confirm-card { background: #fff; border-radius: 16px; max-width: 360px; width: 100%; padding: 22px; box-shadow: 0 12px 40px rgba(0,0,0,0.25); }
++  .share-confirm-card h3 { font-size: 16px; color: #1a3d24; margin-bottom: 10px; }
++  .share-confirm-card p { font-size: 13px; color: #555; line-height: 1.6; margin-bottom: 8px; }
++  .share-confirm-card .sc-row { font-size: 13px; color: #333; background: #f4f7f3; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; line-height: 1.7; }
++  .share-confirm-card .sc-safe { font-size: 12px; color: #2e7d32; background: #e8f5e9; border-radius: 8px; padding: 9px 12px; line-height: 1.6; margin-bottom: 14px; }
++  .share-confirm-btns { display: flex; gap: 8px; }
++  .share-confirm-btns button { flex: 1; padding: 11px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; border: 2px solid #1a3d24; background: #fff; color: #1a3d24; }
++  .share-confirm-btns button.primary { background: linear-gradient(135deg, #1a3d24, #2d5a3d); color: #fff; }
++
++  /* 旧链提示（含 phone/wechat 的历史链接） */
++  .legacy-notice { display: none; background: #fff8e1; border: 1px solid #ffe0a3; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 12.5px; color: #8a6d2f; line-height: 1.6; }
++  .legacy-notice.show { display: block; }
++
+   /* ========== 身份识别 & 使用统计 ========== */
+   .remember-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; margin-bottom: 6px; font-size: 13px; color: #555; cursor: pointer; }
+   .remember-row input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
+@@ -288,25 +304,25 @@
+     </div>
+ 
+       <div class="form-group">
+-        <label class="form-label">你的名字 *</label>
+-        <input type="text" class="form-input" id="setup-name" placeholder="例如：张经理 / 李姐" maxlength="10">
++        <label class="form-label">你的昵称 *（最多 8 字）</label>
++        <input type="text" class="form-input" id="setup-name" placeholder="例如：张经理 / 王顾问" maxlength="8">
+       </div>
+       <div class="form-group">
+-        <label class="form-label">手机号 *</label>
+-        <input type="tel" class="form-input" id="setup-phone" placeholder="客户可以直接拨打">
++        <label class="form-label">手机号 *（仅保存在本机，不写入分享链接）</label>
++        <input type="tel" class="form-input" id="setup-phone" placeholder="仅用于你自己识别身份">
+       </div>
+       <div class="form-group">
+-        <label class="form-label">微信号</label>
+-        <input type="text" class="form-input" id="setup-wechat" placeholder="方便客户加微信">
+-        <div class="form-hint">客户可复制微信号添加</div>
++        <label class="form-label">微信号（仅保存在本机，不写入分享链接）</label>
++        <input type="text" class="form-input" id="setup-wechat" placeholder="选填">
++        <div class="form-hint">链接里不会出现手机号和微信号</div>
+       </div>
+       <div class="form-group">
+-        <label class="form-label">一句话介绍</label>
+-        <input type="text" class="form-input" id="setup-bio" placeholder="例如："从业8年，服务过200+家庭"" maxlength="30">
++        <label class="form-label">一句话介绍（仅保存在本机）</label>
++        <input type="text" class="form-input" id="setup-bio" placeholder="例如：从业8年，服务过200+家庭" maxlength="30">
+       </div>
+       <div class="form-group">
+-        <label class="form-label">门店名称</label>
+-        <input type="text" class="form-input" id="setup-company" placeholder="增加信任背书">
++        <label class="form-label">门店名称（选填，会写进分享链接）</label>
++        <input type="text" class="form-input" id="setup-company" placeholder="例如：望京南门店" maxlength="20">
+       </div>
+ 
+       <!-- 记住我 -->
+@@ -314,7 +330,7 @@
+         <input type="checkbox" id="remember-me" checked> 记住我的身份（下次自动填充）
+       </label>
+ 
+-      <button class="start-btn" style="margin-top:8px;border-radius:12px;padding:15px;font-size:16px;" onclick="generateShareLink()">
++      <button class="start-btn" style="margin-top:8px;border-radius:12px;padding:15px;font-size:16px;" onclick="openShareConfirm()">
+         🔗 生成我的专属分享链接
+       </button>
+ 
+@@ -334,10 +350,10 @@
+           <p>
+             ① 复制上面的链接<br>
+             ② 发到微信群、朋友圈、或直接发给客户<br>
+-            ③ 客户点开就能答题，完成后报告自动带你的联系卡<br><br>
++            ③ 客户点开就能答题，完成后报告带你的昵称与门店<br><br>
+             ✅ 微信、QQ、短信、任何平台都能发<br>
+-            ✅ 每个客户的报告都有你的联系方式<br>
+-            ✅ 客户答完后可以直接打电话给你
++            ✅ 链接里只有昵称和门店，手机号/微信号留在你自己手机上<br>
++            ✅ 客户想知道更多，会通过你发链接的渠道找你
+           </p>
+         </div>
+       </div>
+@@ -363,6 +379,9 @@
+       </div>
+     </div>
+     <div class="entry-body">
++      <div class="legacy-notice" id="legacy-notice">
++        ⚠️ 这是一个旧版分享链接，其中携带的手机号 / 微信号已被忽略（不再显示给任何人）。请让分享人用新版页面重新生成链接，以获得完整的测评报告体验。
++      </div>
+       <button class="start-btn" onclick="startAssessment()">开始测评 →</button>
+       <p class="entry-info">共 <span>6+2</span> 题 · 约 <span>1</span> 分钟 · 免费</p>
+       <div style="margin-top:20px;background:#f8f9ff;border-radius:12px;padding:14px;">
+@@ -489,13 +508,11 @@
+         <div class="agent-avatar" id="agent-avatar-text">?</div>
+         <div class="agent-name" id="display-agent-name">--</div>
+         <div class="agent-title" id="display-agent-bio"></div>
+-        <div class="agent-info-row" id="display-phone-row"><span class="agent-info-icon">📱</span><span id="display-phone"></span></div>
+-        <div class="agent-info-row" id="display-wechat-row" style="display:none"><span class="agent-info-icon">💬</span><span>微信：<span id="display-wechat"></span></span></div>
+         <div class="agent-info-row" id="display-company-row" style="display:none"><span class="agent-info-icon">🏢</span><span id="display-company"></span></div>
+       </div>
+-      <div class="cta-box">
++      <div class="cta-box" id="cta-box">
+         <p>🎯 想看看符合你标准的房子吗？</p>
+-        <a class="cta-btn" href="#" id="cta-call-btn">立即咨询 →</a>
++        <p style="font-size:12px;color:#8a6d2f;font-weight:400;">请通过把这份测评发给你的渠道，联系为你安排测评的顾问</p>
+       </div>
+       <button class="restart-btn" onclick="restart()">🔄 重新测评</button>
+       <button class="restart-btn" style="border-color:#1a3d24;color:#1a3d24;margin-top:8px;" onclick="shareReport()">📤 转发这份报告</button>
+@@ -507,6 +524,20 @@
+ <!-- Toast -->
+ <div class="share-success-toast" id="toast"></div>
+ 
++<!-- 分享前确认（T03）：让分享人看清链接里只有昵称与门店 -->
++<div class="share-confirm-mask" id="share-confirm">
++  <div class="share-confirm-card">
++    <h3>确认要分享的内容</h3>
++    <p>链接里只会带上这两项，客户点开就能看到：</p>
++    <div class="sc-row" id="sc-preview"></div>
++    <div class="sc-safe">🔒 手机号、微信号、一句话介绍只存在你自己的手机里，不会出现在链接中，也不会传给客户。</div>
++    <div class="share-confirm-btns">
++      <button type="button" onclick="closeShareConfirm()">再改改</button>
++      <button type="button" class="primary" onclick="confirmGenerate()">确认生成链接</button>
++    </div>
++  </div>
++</div>
++
+ <script>
+ // ============ 6道精简题（每维1题）+ 场景+红线 ============
+ const QUESTIONS=[
+@@ -555,26 +586,37 @@ const SCENARIO_WEIGHTS={
+   single:{安全:0.8,健康:1.0,整洁:1.2,温暖:0.8,美观:1.2,惬意:1.3},
+ };
+ 
+-// ============ URL 参数解析 ============
++// ============ URL 参数解析（T03：分享链接只带昵称 n 与门店 c，不带任何 PII） ============
++const LEGACY_PII_PARAMS=['agent','phone','wechat','bio','company'];
+ function getAgentFromURL(){
+   const p=new URLSearchParams(window.location.search);
++  const legacy=LEGACY_PII_PARAMS.some(k=>p.has(k));
+   return {
+-    name:p.get('agent')||'',phone:p.get('phone')||'',
+-    wechat:p.get('wechat')||'',bio:p.get('bio')||'',
+-    company:p.get('company')||'',
++    name:p.get('n')||'',
++    store:p.get('c')||'',
++    // 旧链：phone/wechat/bio/company 一律忽略，仅提示重新生成
++    legacy:legacy&&!p.get('n'),
+   };
+ }
+ function hasAgentParams(){
+   const p=new URLSearchParams(window.location.search);
+-  return !!p.get('agent')&&!!p.get('phone');
++  return !!p.get('n');
++}
++function hasLegacyPII(){
++  const p=new URLSearchParams(window.location.search);
++  return LEGACY_PII_PARAMS.some(k=>p.has(k));
+ }
+ 
+ // ============ 页面初始化 ============
+ (function init(){
+   if(hasAgentParams()){
+-    // 有参数 = 客户模式 → 显示客户入口页
++    // 新版参数 = 客户模式 → 显示客户入口页
+     window.agentInfo=getAgentFromURL();
+     showClientEntry();
++  }else if(hasLegacyPII()){
++    // 旧链（含 phone/wechat 等）：忽略 PII，仍可测评，但提示重新生成
++    window.agentInfo={name:'',store:'',legacy:true};
++    showClientEntry();
+   }else{
+     // 无参数 = 经纪人模式 → 显示设置页
+     showBrokerSetup();
+@@ -586,10 +628,34 @@ function showBrokerSetup(){
+   document.getElementById('page-setup').classList.remove('hidden');
+ }
+ 
++// ============ 分享前确认弹窗 ============
++function openShareConfirm(){
++  const name=document.getElementById('setup-name').value.trim();
++  const phone=document.getElementById('setup-phone').value.trim();
++  if(!name){ showToast('请填写你的昵称'); return; }
++  if(name.length>8){ showToast('昵称最多 8 个字'); return; }
++  if(!phone){ showToast('请填写手机号（仅本地保存）'); return; }
++  if(!/^1[3-9]\d{9}$/.test(phone)){ showToast('手机号格式不正确（11 位手机号）'); return; }
++  const company=document.getElementById('setup-company').value.trim();
++  document.getElementById('sc-preview').innerHTML=
++    `昵称：<b>${escapeHtml(name)}</b><br>门店：<b>${company?escapeHtml(company):'（未填，链接里不出现）'}</b>`;
++  document.getElementById('share-confirm').classList.add('show');
++}
++function closeShareConfirm(){
++  document.getElementById('share-confirm').classList.remove('show');
++}
++function confirmGenerate(){
++  closeShareConfirm();
++  generateShareLink();
++}
++function escapeHtml(s){
++  return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
++}
++
+ function generateShareLink(){
+   const name=document.getElementById('setup-name').value.trim();
+   const phone=document.getElementById('setup-phone').value.trim();
+-  if(!name){ showToast('请填写你的名字'); return; }
++  if(!name){ showToast('请填写你的昵称'); return; }
+   if(!phone){ showToast('请填写手机号'); return; }
+   if(!/^1[3-9]\d{9}$/.test(phone)){ showToast('手机号格式不正确（11 位手机号）'); return; }
+ 
+@@ -601,20 +667,16 @@ function generateShareLink(){
+   const bio=document.getElementById('setup-bio').value.trim();
+   const company=document.getElementById('setup-company').value.trim();
+ 
+-  // 构建当前URL作为基础，加上参数
++  // 构建当前URL作为基础，加上参数（只带昵称 n 与门店 c）
+   let baseUrl=window.location.href.split('?')[0];
+-  // 如果是file://协议，保持原样；如果是http，使用当前域名
+   const params=new URLSearchParams();
+-  params.set('agent',name);
+-  params.set('phone',phone);
+-  if(wechat) params.set('wechat',wechat);
+-  if(bio) params.set('bio',bio);
+-  if(company) params.set('company',company);
++  params.set('n',name.slice(0,8));
++  if(company) params.set('c',company);
+ 
+   const shareUrl=baseUrl+'?'+params.toString();
+ 
+-  // 保存到全局供后续报告使用
+-  window.agentInfo={name,phone,wechat,bio,company};
++  // 本地身份（含手机号/微信）只留在本机，不进入链接
++  window.agentInfo={name,store:company,phone,wechat,bio,company};
+ 
+   // 显示结果
+   document.getElementById('share-url-text').textContent=shareUrl;
+@@ -647,16 +709,17 @@ function previewAsClient(){
+ 
+ // ============ 客户模式 ============
+ function showClientEntry(){
+-  const a=window.agentInfo;
++  const a=window.agentInfo||{};
+   // 客户视角：隐藏经纪人设置表单
+   document.getElementById('page-setup').classList.add('hidden');
+   document.getElementById('page-entry').classList.remove('hidden');
+-  document.getElementById('entry-avatar').textContent=a.name.charAt(0);
+-  document.getElementById('entry-from-text').textContent=
+-    `${a.name} 邀请你做一次品质居住测评`;
+-  if(a.company){
+-    document.getElementById('entry-from-text').textContent+=` · ${a.company}`;
++  const label=a.name||'顾问';
++  document.getElementById('entry-avatar').textContent=a.name?a.name.charAt(0):'风';
++  document.getElementById('entry-from-text').textContent=`${label} 邀请你做一次品质居住测评`;
++  if(a.store){
++    document.getElementById('entry-from-text').textContent+=` · ${a.store}`;
+   }
++  document.getElementById('legacy-notice').classList.toggle('show',!!a.legacy);
+ }
+ 
+ function startAssessment(){
+@@ -860,20 +923,17 @@ function showReport(){
+   sugDiv.innerHTML+=`<div class="sug-item"><div class="sug-icon" style="background:#1a3d24">✅</div>`+
+     `<div class="sug-text"><b>确认优势维度 · ${highDim[0]}（${highDim[1]}分）</b><br>看房时重点感受这个维度，不要妥协。</div></div>`;
+ 
+-  // 经纪人联系卡（从URL参数读取）
++  // 顾问卡（T03：链接里只有昵称与门店，不显示手机号/微信）
+   if(a&&a.name){
+     document.getElementById('agent-avatar-text').textContent=a.name.charAt(0).toUpperCase();
+     document.getElementById('display-agent-name').textContent=a.name;
+-    document.getElementById('display-agent-bio').textContent=a.bio||'专业房产顾问';
+-    document.getElementById('display-phone').textContent=a.phone;
+-    document.getElementById('display-phone-row').style.display='flex';
+-    if(a.wechat){ document.getElementById('display-wechat').textContent=a.wechat; document.getElementById('display-wechat-row').style.display='flex'; }
+-    else{ document.getElementById('display-wechat-row').style.display='none'; }
+-    if(a.company){ document.getElementById('display-company').textContent=a.company; document.getElementById('display-company-row').style.display='flex'; }
++    document.getElementById('display-agent-bio').textContent=a.bio||'居住品质测评顾问';
++    if(a.store||a.company){ document.getElementById('display-company').textContent=a.store||a.company; document.getElementById('display-company-row').style.display='flex'; }
+     else{ document.getElementById('display-company-row').style.display='none'; }
+-    document.getElementById('cta-call-btn').href=`tel:${a.phone}`;
++    document.getElementById('agent-contact').style.display='block';
++    document.getElementById('cta-box').style.display='block';
+   } else {
+-    // 无经纪人信息时隐藏联系卡
++    // 旧链或无名片信息：隐藏卡片，仅保留说明
+     document.getElementById('agent-contact').style.display='none';
+     document.getElementById('cta-box').style.display='none';
+   }
+@@ -1023,15 +1083,15 @@ generateShareLink=function(){
+   const name=document.getElementById('setup-name').value.trim();
+   const phone=document.getElementById('setup-phone').value.trim();
+   const company=document.getElementById('setup-company').value.trim();
+-  if(!name||!phone||!company){ showToast('请填写名字、手机号和门店名称'); return; }
++  if(!name||!phone){ showToast('请填写昵称和手机号（手机号仅本地保存）'); return; }
+   const remember=document.getElementById('remember-me')?.checked;
+   if(remember){
+     saveIdentity({name,phone,wechat:document.getElementById('setup-wechat').value.trim(),bio:document.getElementById('setup-bio').value.trim(),company,remember});
+   }
+   // 调用原始逻辑（不重复执行，直接跳转）
+   _origGen.call(this);
+-  // 追踪事件
+-  trackEvent('link_generated',{name,phone,company});
++  // 追踪事件（只统计链接生成，不上报手机号本身）
++  trackEvent('link_generated',{name,store:company});
+ };
+ 
+ 
+@@ -1041,10 +1101,9 @@ generateShareLink=function(){
+ const _origShowReport=showReport;
+ showReport=function(){
+   _origShowReport.call(this);
+-  // 如果有 agent 参数，说明是经纪人分享的链接，追踪完成事件
++  // 有 n 参数 = 来自分享链接，追踪完成事件（只记昵称，不记手机号）
+   if(hasAgentParams()){
+-    const p=new URLSearchParams(window.location.search);
+-    trackEvent('assessment_completed',{agentPhone:p.get('phone'),scenario:currentScenario});
++    trackEvent('assessment_completed',{agent:window.agentInfo?.name||'',store:window.agentInfo?.store||'',scenario:currentScenario});
+   }
+ };
+ 
+diff --git a/s1-report/index.html b/s1-report/index.html
+index 7b5149a..723238c 100644
+--- a/s1-report/index.html
++++ b/s1-report/index.html
+@@ -10,6 +10,9 @@
+ <meta property="og:url" content="https://fengsheng.tech/s1-report/">
+ <meta property="og:type" content="website">
+ <meta name="twitter:card" content="summary_large_image">
++<link rel="canonical" href="https://fengsheng.tech/s1-report/">
++<meta property="og:site_name" content="风声聚匠星云">
++<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"六维带看报告生成器（体验版）","url":"https://fengsheng.tech/s1-report/","applicationCategory":"BusinessApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"description":"把一次带看的观察整理成结构化的六维品质带看报告：安全·健康·整洁·温暖·美观·惬意，报告可导出交给客户。当前为体验版，体验额度 10 份（本机计数）。"}</script>
+ 
+ <!-- 微信分享优化 -->
+ <meta name="description" content="让每一次带看都变成专业信任的交付物。六维标准说话，告别'这房子不错'的空话">
+@@ -676,19 +679,12 @@ textarea{resize:vertical;min-height:64px}
+   <!-- 行动建议 -->
+   <div class="action-section"><div class="form-card"><div class="card-title">⭐ 下一步行动建议</div><ul class="action-list" id="actionList"></ul></div></div>
+ 
+-  <!-- ═══════ L7: 收费闭环CTA ═════════ -->
++  <!-- 体验额度说明（T04：只讲体验额度，不出现价格与升级引导） -->
+   <div class="cta-section">
+     <div class="cta-box">
+-      <div class="cta-glow">✨</div>
+-      <div class="cta-head">升级专业版 · 解锁更多能力</div>
+-      <div class="cta-sub">免费版已为你生成基础报告。升级后获得AI深度分析和更多专业工具。</div>
+-      <div class="cta-feature"><span class="cfi">🤖</span> AI智能补充维度观察（省时70%）</div>
+-      <div class="cta-feature"><span class="cfi">📊</span> 同小区历史成交价格对比</div>
+-      <div class="cta-feature"><span class="cfi">🔄</span> 多房对比报告（同时对比3套房源）</div>
+-      <div class="cta-feature"><span class="cfi">📤</span> 一键生成精美PDF分享给客户</div>
+-      <div class="cta-feature"><span class="cfi">📈</span> 客户阅读行为追踪与跟进提醒</div>
+-      <button class="btn-upgrade" onclick="handleUpgradeClick()" id="btnUpgrade">立即了解 →</button>
+-      <button class="btn-secondary" onclick="handleFreeShare()">先分享免费版报告</button>
++      <div class="cta-head">体验版 · 带看报告生成器</div>
++      <div class="cta-sub">体验额度 10 份（本机计数，换设备或清缓存会重置）。额度内可自由生成与分享基础报告。</div>
++      <button class="btn-secondary" onclick="handleFreeShare()">分享这份体验版报告</button>
+     </div>
+   </div>
+ 
+@@ -789,7 +785,6 @@ const TRACK_EVENTS={
+   generate_click:'generate_click',//点击生成
+   report_complete:'report_complete',//报告完成
+   share_click:'share_click',//点击分享
+-  cta_upgrade_click:'cta_upgrade_click',//L7:点击升级CTA
+   cta_free_share:'cta_free_share',//L7:点击免费分享
+   history_view:'history_view',//查看历史
+   daily_sign:'daily_sign', //每日签到
+@@ -811,8 +806,7 @@ let state={
+ };
+ let stats={reports:0,points:0,streak:0,lastSignDate:'',lastReportDate:'',combo:0,lastComboTime:0,freeUsed:0,trialStarted:null};
+ let _eventLog=[];
+-let selectedPlan='monthly'; // 当前选中的方案: 'monthly'|'yearly'
+-const FREE_LIMIT=10; // 0元试用次数上限
++const FREE_LIMIT=10; // 体验额度上限（本机计数，换设备或清缓存会重置）
+ 
+ // ══════════════════════════════════════
+ //  L6+: 数据回收链路（服务端Beacon）
+@@ -1384,7 +1378,6 @@ function getFunnelData(){
+     generates:evts.filter(x=>x.e===TRACK_EVENTS.generate_click).length,
+     completes:evts.filter(x=>x.e===TRACK_EVENTS.report_complete).length,
+     shares:evts.filter(x=>x.e===TRACK_EVENTS.share_click).length,
+-    ctaUpgrades:evts.filter(x=>x.e===TRACK_EVENTS.cta_upgrade_click).length,
+     ctaFreeShares:evts.filter(x=>x.e===TRACK_EVENTS.cta_free_share).length,
+     totalEvents:evts.length
+   };
+@@ -1525,9 +1518,9 @@ function aiFill(dim){
+ //  核心引擎：生成报告
+ // ══════════════════════════════════════
+ function generateReport(){
+-  // ═══ L7: 0元试用次数检查 ═══
++  // ═══ 体验额度检查（T04：超额只留资，不引导付费）═══
+   if(stats.freeUsed>=FREE_LIMIT){
+-    showUpgradeModal();
++    showQuotaModal();
+     trackEvent(TRACK_EVENTS.trial_exceeded);
+     return;
+   }
+@@ -2163,8 +2156,7 @@ function openDataMenu(){
+      <div class="dm-row"><span class="dm-lbl">进入Step2</span><span class="dm-val">${funnel.step2Enters}</span></div>
+      <div class="dm-row"><span class="dm-lbl">点击生成</span><span class="dm-val">${funnel.generates}</span></div>
+      <div class="dm-row"><span class="dm-lbl">报告完成</span><span class="dm-val" style="color:var(--ok)">${funnel.completes}</span></div>
+-     <div class="dm-row"><span class="dm-lbl">点击分享</span><span class="dm-val">${funnel.shares}</span></div>
+-     <div class="dm-row"><span class="dm-lbl">L7:点击升级</span><span class="dm-val" style="color:var(--acc)">${funnel.ctaUpgrades}</span></div>`;
++     <div class="dm-row"><span class="dm-lbl">点击分享</span><span class="dm-val">${funnel.shares}</span></div>`;
+   document.getElementById('dataMenu').classList.add('show');
+ }
+ 
+@@ -2173,6 +2165,8 @@ function closeDataMenu(){document.getElementById('dataMenu').classList.remove('s
+ function exportData(){
+   trackEvent(TRACK_EVENTS.export_data);
+   const data={
++    edition:'体验版',
++    edition_note:'体验版导出件 · 体验额度 10 份（本机计数，换设备或清缓存会重置）',
+     exportDate:new Date().toISOString(),
+     version:'S1-v2.0',
+     stats:stats,
+@@ -2183,9 +2177,9 @@ function exportData(){
+   try{data.history=JSON.parse(localStorage.getItem('fs_s1_history')||'[]');}catch(e){}
+   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+   const url=URL.createObjectURL(blob);
+-  const a=document.createElement('a');a.href=url;a.download='风声S1_数据导出_'+getToday()+'.json';
++  const a=document.createElement('a');a.href=url;a.download='【体验版】风声S1_数据导出_'+getToday()+'.json';
+   a.click();URL.revokeObjectURL(url);
+-  showToast('数据已导出 ✅','success');
++  showToast('数据已导出（体验版）✅','success');
+ }
+ 
+ function clearAllData(){
+@@ -2202,50 +2196,48 @@ function clearAllData(){
+ }
+ 
+ // ══════════════════════════════════════
+-//  L7: 收费闭环
++//  超额处理（T04：只留资，不出现价格/退款/升级方案）
+ // ══════════════════════════════════════
+-function showUpgradeModal(){
+-  const modal=document.getElementById('upgradeModal');
+-  document.getElementById('trialCount').textContent=FREE_LIMIT-stats.freeUsed;
+-  // 重置为推荐方案（包月首月1折）
+-  selectedPlan='monthly';
+-  document.getElementById('planMonthly').classList.add('uc-plan-sel');
+-  document.getElementById('planYearly').classList.remove('uc-plan-sel');
+-  updateUpgradeBtn();
++function showQuotaModal(){
++  const modal=document.getElementById('quotaModal');
++  const used=document.getElementById('quotaUsed');
++  if(used) used.textContent=stats.freeUsed;
+   modal.classList.add('show');
+   trackEvent(TRACK_EVENTS.trial_exceeded);
+ }
+ 
+-function selectPlan(plan){
+-  selectedPlan=plan;
+-  document.getElementById('planMonthly').classList.toggle('uc-plan-sel',plan==='monthly');
+-  document.getElementById('planYearly').classList.toggle('uc-plan-sel',plan==='yearly');
+-  updateUpgradeBtn();
+-}
+-
+-function updateUpgradeBtn(){
+-  const btn=document.getElementById('ucBtn');
+-  if(selectedPlan==='monthly'){
+-    btn.textContent='立即开通 · 首月￥9.9 ✨';
+-  }else{
+-    btn.textContent='立即开通 · 包年仅￥594 ✨';
+-  }
+-}
+-
+-function closeUpgradeModal(){
+-  document.getElementById('upgradeModal').classList.remove('show');
+-}
+-
+-function handleUpgradeClick(){
+-  const planLabel=selectedPlan==='monthly'?'首月1折￥9.9':'包年5折￥594';
+-  trackEvent(TRACK_EVENTS.cta_upgrade_click,{plan:selectedPlan});
+-  sendBeacon({event:'upgrade_click',plan:selectedPlan,freeUsed:stats.freeUsed,trialStarted:stats.trialStarted});
+-  showToast('即将跳转到支付页面...','info',2000);
+-  // 未来接入实际支付：
+-  // const payUrl = selectedPlan==='monthly'
+-  //   ? 'https://fengsheng.tech/pay?plan=monthly&promo=FIRST_MONTH_1ZHE'
+-  //   : 'https://fengsheng.tech/pay?plan=yearly&promo=YEAR_5ZHE';
+-  // window.open(payUrl,'_blank');
++function closeQuotaModal(){
++  document.getElementById('quotaModal').classList.remove('show');
++}
++
++function submitQuotaLead(){
++  const name=(document.getElementById('qlName')?.value||'').trim();
++  const phone=(document.getElementById('qlPhone')?.value||'').trim();
++  const store=(document.getElementById('qlStore')?.value||'').trim();
++  const note=(document.getElementById('qlNote')?.value||'').trim();
++  const tip=document.getElementById('qlTip');
++  if(!name||!phone){ if(tip){tip.textContent='请填写姓名与手机号，方便顾问联系你';} return; }
++  if(!/^1[3-9]\d{9}$/.test(phone)){ if(tip){tip.textContent='手机号格式不正确（11 位手机号）';} return; }
++  if(tip){ tip.textContent='正在提交…'; }
++  const btn=document.getElementById('qlSubmit');
++  if(btn) btn.disabled=true;
++  fetch('/api/lead',{
++    method:'POST',
++    headers:{'Content-Type':'application/json'},
++    body:JSON.stringify({name,phone,intent:'体验额度用尽 · 想继续使用带看报告',source:'s1-report-quota',stage:'quota-exhausted',clientType:state.selectedType||'unknown',message:[store?'门店：'+store:'',note].filter(Boolean).join(' · ')})
++  }).then(r=>r.json()).then(res=>{
++    if(res&&res.ok){
++      document.getElementById('quotaForm').style.display='none';
++      if(tip){ tip.textContent='✅ 已收到，顾问会在 1 个工作日内联系你。'; tip.style.color='#2d7d46'; }
++    }else{
++      if(tip){ tip.textContent='提交失败，请稍后再试'; }
++      if(btn) btn.disabled=false;
++    }
++  }).catch(()=>{
++    if(tip){ tip.textContent='网络异常，请稍后再试'; }
++    if(btn) btn.disabled=false;
++  });
++  sendBeacon({event:'quota_lead_submit',freeUsed:stats.freeUsed});
+ }
+ 
+ function handleFreeShare(){
+@@ -2279,13 +2271,13 @@ function updateStatsUI(){
+     document.getElementById('statReports').textContent=stats.reports;
+     document.getElementById('statPoints').textContent=stats.points;
+   }
+-  // 试用次数提示
++  // 体验额度提示（本机计数）
+   if(stats.freeUsed<FREE_LIMIT){
+     const left=FREE_LIMIT-stats.freeUsed;
+-    document.getElementById('trialHint').textContent=`免费试用还剩 ${left} 次`;
++    document.getElementById('trialHint').textContent=`体验额度还剩 ${left} 份（本机计数，换设备或清缓存会重置）`;
+     document.getElementById('trialHint').classList.add('show');
+   }else{
+-    document.getElementById('trialHint').textContent='免费试用已用完 · 升级后继续使用';
++    document.getElementById('trialHint').textContent='体验额度 10 份已用完（本机计数，换设备或清缓存会重置）';
+     document.getElementById('trialHint').classList.add('show');
+   }
+   // 等级计算
+@@ -2321,40 +2313,24 @@ document.querySelector('.daily-box')?.addEventListener('click',(e)=>{
+ });
+ </script>
+ 
+-<!-- ═══ L7: 试用次数用完 → 升级弹窗 ═══ -->
+-<div class="upgrade-modal" id="upgradeModal">
+-  <div class="upgrade-mask" onclick="closeUpgradeModal()"></div>
++<!-- ═══ T04: 体验额度用完 → 只留资（不展示价格/退款/升级方案） ═══ -->
++<div class="upgrade-modal" id="quotaModal">
++  <div class="upgrade-mask" onclick="closeQuotaModal()"></div>
+   <div class="upgrade-card">
+     <div class="uc-header">
+-      <div class="uc-glow">🔒</div>
+-      <div class="uc-title">免费体验已用完</div>
+-      <div class="uc-sub">你已生成 <span id="trialCount">10</span> 份免费报告，升级解锁全部功能</div>
++      <div class="uc-glow">📋</div>
++      <div class="uc-title">体验额度已用完</div>
++      <div class="uc-sub">你已生成 <span id="quotaUsed">10</span> 份体验报告。额度按本机计数，换设备或清缓存会重置。<br>想继续使用，留个联系方式，顾问会联系你。</div>
+     </div>
+-    <div class="uc-features">
+-      <div class="uc-feat"><span class="ucf-icon">🤖</span> AI智能补充维度观察（省时70%）</div>
+-      <div class="uc-feat"><span class="ucf-icon">📊</span> 同小区历史成交价格对比</div>
+-      <div class="uc-feat"><span class="ucf-icon">🔄</span> 多房对比报告（同时对比3套）</div>
+-      <div class="uc-feat"><span class="ucf-icon">📤</span> 一键生成精美PDF发给客户</div>
+-      <div class="uc-feat"><span class="ucf-icon">📈</span> 客户阅读行为追踪+跟进提醒</div>
+-    </div>
+-    <!-- 双方案切换 -->
+-    <div class="uc-plans">
+-      <div class="uc-plan uc-plan-sel" id="planMonthly" onclick="selectPlan('monthly')">
+-        <div class="ucp-badge">🎉 首月特惠</div>
+-        <div class="ucp-name">按月订阅</div>
+-        <div class="ucp-price"><span class="ucp-orig">￥99</span> ￥9.9<span>/首月</span></div>
+-        <div class="ucp-note">续费￥99/月 · 随时取消</div>
+-      </div>
+-      <div class="uc-plan" id="planYearly" onclick="selectPlan('yearly')">
+-        <div class="ucp-badge ucp-badge-hot">🔥 最划算</div>
+-        <div class="ucp-name">包年订阅</div>
+-        <div class="ucp-price">￥594<span>/年</span></div>
+-        <div class="ucp-note">均价￥49.5/月（5折）· 省￥594</div>
+-      </div>
++    <div id="quotaForm" style="text-align:left;display:grid;gap:9px;margin-bottom:14px">
++      <input id="qlName" type="text" maxlength="20" placeholder="你的姓名 *" style="padding:11px 12px;border:1px solid #e2e2e2;border-radius:10px;font-size:14px;font-family:inherit">
++      <input id="qlPhone" type="tel" maxlength="20" placeholder="手机号 *" style="padding:11px 12px;border:1px solid #e2e2e2;border-radius:10px;font-size:14px;font-family:inherit">
++      <input id="qlStore" type="text" maxlength="40" placeholder="门店 / 公司（选填）" style="padding:11px 12px;border:1px solid #e2e2e2;border-radius:10px;font-size:14px;font-family:inherit">
++      <input id="qlNote" type="text" maxlength="120" placeholder="想解决的问题（选填）" style="padding:11px 12px;border:1px solid #e2e2e2;border-radius:10px;font-size:14px;font-family:inherit">
++      <button class="uc-btn" id="qlSubmit" onclick="submitQuotaLead()">提交，等顾问联系我</button>
++      <div id="qlTip" style="font-size:12px;color:#b33a3a;min-height:16px;line-height:1.5"></div>
+     </div>
+-    <button class="uc-btn" id="ucBtn" onclick="handleUpgradeClick()">立即开通 · 首月￥9.9 ✨</button>
+-    <div class="uc-guarantee">✅ 7天无理由退款 · 随时取消</div>
+-    <div class="uc-close" onclick="closeUpgradeModal()">暂不升级，返回首页</div>
++    <div class="uc-close" onclick="closeQuotaModal()">先不填，返回</div>
+   </div>
+ </div>
+ 
+@@ -2362,33 +2338,15 @@ document.querySelector('.daily-box')?.addEventListener('click',(e)=>{
+ .upgrade-modal{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center}
+ .upgrade-modal.show{display:flex}
+ .upgrade-mask{position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
+-.upgrade-card{position:relative;z-index:1;background:#fff;border-radius:20px;max-width:400px;width:92%;padding:28px 20px 20px;text-align:center;animation:modalUp .35s ease both;max-height:92vh;overflow-y:auto}
++.upgrade-card{position:relative;z-index:1;background:#fff;border-radius:20px;max-width:400px;width:92%;padding:26px 20px 18px;text-align:center;animation:modalUp .35s ease both;max-height:92vh;overflow-y:auto}
+ @keyframes modalUp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+ .uc-header{margin-bottom:16px}
+-.uc-glow{font-size:36px;margin-bottom:4px}
++.uc-glow{font-size:34px;margin-bottom:4px}
+ .uc-title{font-size:19px;font-weight:800;color:var(--pri);margin-bottom:4px}
+-.uc-sub{font-size:12px;color:#888;line-height:1.5}
+-.uc-features{text-align:left;margin-bottom:16px}
+-.uc-feat{display:flex;align-items:center;gap:7px;padding:6px 0;font-size:12px;color:#555}
+-.ucf-icon{font-size:15px;flex-shrink:0}
+-
+-/* 双方案 */
+-.uc-plans{display:flex;gap:8px;margin-bottom:16px}
+-.uc-plan{border:2px solid #e8e8e8;border-radius:12px;padding:12px 8px;flex:1;cursor:pointer;transition:all .25s;position:relative}
+-.uc-plan:hover{border-color:var(--acc)}
+-.uc-plan-sel{border-color:var(--acc);background:rgba(196,154,46,.05)}
+-.ucp-badge{position:absolute;top:-8px;left:50%;transform:translateX(-50%);background:var(--acc);color:#fff;font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px;white-space:nowrap}
+-.ucp-badge-hot{background:linear-gradient(135deg,#e74c3c,#ff6b6b)}
+-.ucp-name{font-size:12px;font-weight:700;color:var(--pri);margin-bottom:4px}
+-.ucp-price{font-size:20px;font-weight:900;color:var(--acc)}
+-.ucp-price span{font-size:11px;font-weight:500}
+-.ucp-orig{text-decoration:line-through;color:#bbb;font-size:12px;font-weight:400;margin-right:3px}
+-.ucp-note{font-size:9px;color:#aaa;margin-top:2px;line-height:1.3}
+-
+-.uc-btn{display:block;width:100%;padding:13px;border:none;border-radius:14px;background:linear-gradient(135deg,#c49a2e,#d4aa3e);color:#fff;font-size:15px;font-weight:700;cursor:pointer;transition:all .25s;box-shadow:0 4px 14px rgba(196,154,46,.35)}
++.uc-sub{font-size:12px;color:#888;line-height:1.6}
++.uc-btn{display:block;width:100%;padding:13px;border:none;border-radius:14px;background:linear-gradient(135deg,#2d5016,#4a7c28);color:#fff;font-size:15px;font-weight:700;cursor:pointer;transition:all .25s;box-shadow:0 4px 14px rgba(45,80,22,.28)}
+ .uc-btn:hover{transform:translateY(-1px)}
+-.uc-guarantee{font-size:10px;color:#aaa;margin-top:8px}
+-.uc-close{margin-top:10px;font-size:11px;color:#aaa;cursor:pointer}
++.uc-close{margin-top:6px;font-size:11px;color:#aaa;cursor:pointer}
+ .uc-close:hover{color:var(--pri)}
+ </style>
+ 
+diff --git a/sales-champion/index.html b/sales-champion/index.html
+index 4219ae3..7b7c0f6 100644
+--- a/sales-champion/index.html
++++ b/sales-champion/index.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+-<title>销冠示范库 · 风声聚匠星云 · 跟销冠练能力</title>
++<title>【演示】销冠示范库 · 风声聚匠星云 · 跟销冠练能力</title>
+ <style>
+ :root{--ink:#1a3d24;--gold:#c9a962;--bg:#f7f5f0;--card:#fff;--line:#e8e3d8;--ink-soft:#5c6d62;--ok:#2d7a4a;--ai-blue:#4a6fa5;--danger:#b85c38}
+ *{margin:0;padding:0;box-sizing:border-box}
+@@ -200,6 +200,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ 
+ </head>
+ <body>
++<div id="fs-demo-badge" title="【演示】本页人物、案例与数字均为演示数据，不代表真实业绩" style="position:fixed;left:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:700 11px/1.6 -apple-system,'PingFang SC',sans-serif;padding:3px 10px;border-radius:0 10px 0 0;letter-spacing:.5px;pointer-events:none">演示数据</div>
+ <div class="wrap">
+ 
+ <div class="nav">
+@@ -212,8 +213,8 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ <div class="hero">
+   <div class="avatar">李</div>
+   <div class="who">
+-    <h1>🏆 销冠示范库 · 望京南店 · 李姐</h1>
+-    <p>7 年门店销冠 · 学区房占比 62% · 累计成交 68 套。<br>每个真实场景 → "李姐怎么做" → SOP 动作追溯 → CAP-SKILL 编号 → 对话回放。<br><b>你跟她的差距，就是你该练的地方。</b></p>
++    <h1>🏆 销冠示范库 · 望京南店 · 示例人物 A</h1>
++    <p>7 年门店销冠 · 学区房占比 62% · 累计成交 68 套。<br>每个真实场景 → "示例人物 A怎么做" → SOP 动作追溯 → CAP-SKILL 编号 → 对话回放。<br><b>你跟她的差距，就是你该练的地方。</b></p>
+     <div class="stats">
+       <span><b>68</b> 套成交</span>
+       <span><b>62%</b> 学区房占比</span>
+@@ -228,7 +229,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+   <div class="radar-placeholder">
+     <div style="font-size:40px">📊</div>
+     <div>雷达图占位</div>
+-    <div style="position:absolute;bottom:8px">你 vs 李姐 · 7 维度对比</div>
++    <div style="position:absolute;bottom:8px">你 vs 示例人物 A · 7 维度对比</div>
+   </div>
+   <div class="dim-bars">
+     <div class="dim-bar"><span class="nm">获客触达</span>
+@@ -252,7 +253,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+     <div class="dim-bar"><span class="nm">数字化协同</span>
+       <div class="bar"><div class="fill" style="width:85%"></div><div class="fill champion" style="left:80%"></div></div>
+       <span class="score">85 / <b style="color:var(--gold)">80</b></span></div>
+-    <div class="weak-title">🔎 李姐示范库已自动为您匹配 <b>带看谈判（差 29）</b> 和 <b>售后复购（差 30）</b> 维度的场景示范 —— 这是您最该练的地方。</div>
++    <div class="weak-title">🔎 示范案例库已自动为您匹配 <b>带看谈判（差 29）</b> 和 <b>售后复购（差 30）</b> 维度的场景示范 —— 这是您最该练的地方。</div>
+   </div>
+ </div>
+ 
+@@ -287,7 +288,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
+ </div>
+ 
+ <footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+-  <div>风声聚匠星云 · 销冠示范库 · 望京南李姐 × question_map × sales-sop.json × dimension-tags.json</div>
++  <div>风声聚匠星云 · 销冠示范库 · 示范案例 · 示例人物 A × question_map × sales-sop.json × dimension-tags.json</div>
+   <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+   <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+ </footer>
+@@ -309,7 +310,7 @@ const ITEMS = [
+     champion:"不接'随便看看'——接'您今天想看什么？'或主动给线索。<br>'姐那太巧了——我今天有 3 套新到的学区房，可以一起看。您大概关注哪个片区？'",
+     red:false},
+   {id:4, stage:'invite', dim:'获客触达', skill:'CAP-SKILL-001', sop:'TRUST-01', title:'客户不愿出来看房怎么办？', persona:'anxious',
+-    champion:"给无法拒绝的具体理由 + 降低门槛。<br>'姐这周六下午 2 点有业主开放日，我跟物业打了招呼，您来业主李姐在场——她自己是三年级家长。就 20 分钟。'",
++    champion:"给无法拒绝的具体理由 + 降低门槛。<br>'姐这周六下午 2 点有业主开放日，我跟物业打了招呼，您来业主示例人物 A在场——她自己是三年级家长。就 20 分钟。'",
+     red:false},
+   {id:25, stage:'prepare', dim:'需求洞察', skill:'CAP-SKILL-203', sop:'TRUST-02', title:'购房预算超支了怎么办？给 3 个务实方案', persona:'rational',
+     champion:'给 3 个降级方向：换片区 / 换户型 / 换业主（法拍/回迁）。每个方向算清楚差多少。最后问："您觉得哪个您能接受？"',
+@@ -324,10 +325,10 @@ const ITEMS = [
+     champion:'降低门槛：给 3 套精华 + 主动跟进 + 强留资环节（红线：必须真人）。<br>"姐我帮您选了 3 套最匹配的，您要不要明天上午带您一起看看？我提前开门等您。"',
+     red:true},
+   {id:47, stage:'closing', dim:'售后复购', skill:'CAP-SKILL-601', sop:'TRUST-04', title:'入住后发现房子有问题怎么办？3 种情况 + 维权步骤', persona:'rational',
+-    champion:'分类处理：<br>1. 合同里有的问题 → 按合同走 → 我帮您沟通原业主<br>2. 物业问题 → 我帮您找物业<br>3. 自己发现的问题 → 我帮您判断是不是原业主故意隐瞒<br>🏆 李姐说：这个环节是建立长期信任的关键——比成交还重要',
++    champion:'分类处理：<br>1. 合同里有的问题 → 按合同走 → 我帮您沟通原业主<br>2. 物业问题 → 我帮您找物业<br>3. 自己发现的问题 → 我帮您判断是不是原业主故意隐瞒<br>🏆 示例人物 A说：这个环节是建立长期信任的关键——比成交还重要',
+     red:false, weakness:true},
+   {id:48, stage:'closing', dim:'售后复购', skill:'CAP-SKILL-602', sop:'TRUST-04', title:'成交后怎么感谢客户 + 维护关系？让他主动转介绍', persona:'emotional',
+-    champion:'成交不是终点——是转介绍的起点。<br>李姐习惯：<br>• 成交后 7 天内上门送入伙礼（小家电/绿植）<br>• 3 个月后约出来喝咖啡问体验<br>• 过年发手写贺卡<br>结果：她 60% 成交来自转介绍',
++    champion:'成交不是终点——是转介绍的起点。<br>示例人物 A习惯：<br>• 成交后 7 天内上门送入伙礼（小家电/绿植）<br>• 3 个月后约出来喝咖啡问体验<br>• 过年发手写贺卡<br>结果：她 60% 成交来自转介绍',
+     red:false, weakness:true}
+ ];
+ 
+@@ -352,7 +353,7 @@ function render(){
+       '</div>' +
+       '<div class="scene-body">' +
+         '<div class="question"><b>场景：</b>' + x.title + ' · <b>客户类型：</b>' + x.persona + ' · <b>阶段：</b>' + x.stage + '</div>' +
+-        '<div class="champion-demo"><h5>🏆 李姐怎么做</h5><p>' + x.champion + '</p></div>' +
++        '<div class="champion-demo"><h5>🏆 示例人物 A怎么做</h5><p>' + x.champion + '</p></div>' +
+         '<div class="sop-trace">🔗 <b>SOP 追溯：' + x.sop + '</b> · <b>CAP-SKILL：' + x.skill + '</b> · <b>阶段：' + x.stage + '</b> · <b>线上可测评</b></div>' +
+         (x.red ? '<div style="background:rgba(184,92,56,.06);border-left:3px solid var(--danger);padding:8px 10px;border-radius:0 6px 6px 0;font-size:11px;color:var(--danger);margin-bottom:10px">🔴 <b>红线场景</b>：系统可以给话术变体，但最终执行必须真人亲自</div>' : '') +
+         '<div class="ai-replay"><h5>🤖 陪练对话回放（纯前端模拟）</h5>' +
+@@ -367,7 +368,7 @@ function replay(x){
+   var personaMap = {rational:'理性客户 · 看数据看对比',emotional:'感性客户 · 看故事看感觉',anxious:'焦虑客户 · 怕买贵怕买错'};
+   return '<div class="rp-line me">👤 客户（' + personaMap[x.persona] + '）：' + x.title.replace('怎么办','') + '</div>' +
+     '<div class="rp-line">🤖 陪练系统（规则版）：匹配 question_map → id=' + x.id + ' → 推荐 TRUST-03 共情接住阶段 → 输出 3 个话术变体</div>' +
+-    '<div class="rp-line">🏆 李姐：系统给的是参考版本，我会根据客户的微表情选合适的那个，并即兴微调。</div>';
++    '<div class="rp-line">🏆 示例人物 A：系统给的是参考版本，我会根据客户的微表情选合适的那个，并即兴微调。</div>';
+ }
+ 
+ function toggle(el){ el.classList.toggle('open'); }
+diff --git a/scripts/check-claims.mjs b/scripts/check-claims.mjs
+new file mode 100644
+index 0000000..a4bedad
+--- /dev/null
++++ b/scripts/check-claims.mjs
+@@ -0,0 +1,122 @@
++#!/usr/bin/env node
++/**
++ * check-claims.mjs — 对外宣称合规闸门（T02）
++ *
++ * 依据 data/claim-whitelist.json：
++ *   1. 全站 HTML 不得命中 banned_patterns（第三方背书 / 真实个人指向的虚构案例）
++ *   2. 演示页必须有「演示数据」可见角标 + title 前缀【演示】
++ *   3. 不得残留 alert 类「开发中」占位按钮
++ *   4. 白名单宣称文本必须真实出现在其 allowed_pages 中（防止改回旧口径后悄悄消失）
++ *
++ * 用法：node scripts/check-claims.mjs [--root <dir>]
++ * 退出码：0 合规 / 1 违规
++ */
++import { readFileSync, readdirSync, statSync } from 'node:fs';
++import path from 'node:path';
++
++const args = process.argv.slice(2);
++let ROOT = process.cwd();
++for (let i = 0; i < args.length; i++) {
++  if (args[i] === '--root' && args[i + 1]) ROOT = path.resolve(args[i + 1]);
++}
++
++const manifestPath = path.join(ROOT, 'data/claim-whitelist.json');
++let manifest;
++try {
++  manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
++} catch (err) {
++  console.error(`✗ 无法读取白名单 ${path.relative(ROOT, manifestPath)}: ${err.message}`);
++  process.exit(1);
++}
++
++const EXCLUDE_DIRS = new Set(manifest.scan?.exclude_dirs || []);
++const INCLUDE_SUFFIX = manifest.scan?.include_suffix || '.html';
++
++function walk(dir, out = []) {
++  for (const name of readdirSync(dir)) {
++    if (name.startsWith('.')) continue;
++    const abs = path.join(dir, name);
++    let st;
++    try {
++      st = statSync(abs);
++    } catch {
++      continue;
++    }
++    if (st.isDirectory()) {
++      if (EXCLUDE_DIRS.has(name)) continue;
++      walk(abs, out);
++    } else if (name.endsWith(INCLUDE_SUFFIX)) {
++      out.push(abs);
++    }
++  }
++  return out;
++}
++
++const files = walk(ROOT).map(abs => ({
++  abs,
++  rel: path.relative(ROOT, abs).split(path.sep).join('/'),
++  text: readFileSync(abs, 'utf8'),
++}));
++
++const failures = [];
++const relSet = new Map(files.map(f => [f.rel, f]));
++
++// 1) 禁用模式
++for (const { pattern, reason } of manifest.banned_patterns || []) {
++  for (const f of files) {
++    if (!f.text.includes(pattern)) continue;
++    const lines = [];
++    f.text.split('\n').forEach((line, idx) => {
++      if (line.includes(pattern)) lines.push(idx + 1);
++    });
++    failures.push(`禁用措辞「${pattern}」（${reason}）出现在 ${f.rel}:${lines.slice(0, 5).join(',')}`);
++  }
++}
++
++// 2) 演示页角标
++const demo = manifest.demo_requirements || {};
++for (const rel of demo.pages || []) {
++  const f = relSet.get(rel);
++  if (!f) {
++    failures.push(`演示页清单登记了不存在的文件：${rel}`);
++    continue;
++  }
++  const title = (f.text.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '';
++  if (!title.includes(demo.title_prefix)) {
++    failures.push(`${rel} 缺少 title 前缀「${demo.title_prefix}」`);
++  }
++  if (!f.text.includes(demo.badge_marker)) {
++    failures.push(`${rel} 缺少演示角标（${demo.badge_marker}）`);
++  } else if (!f.text.includes(demo.badge_text)) {
++    failures.push(`${rel} 演示角标未写明「${demo.badge_text}」`);
++  }
++}
++
++// 3) alert 类「开发中」占位
++for (const phrase of manifest.placeholder_alerts || []) {
++  for (const f of files) {
++    if (f.text.includes(phrase)) failures.push(`残留「开发中」占位文案「${phrase}」：${f.rel}`);
++  }
++}
++
++// 4) 白名单宣称必须落地
++for (const [key, claim] of Object.entries(manifest.canonical_claims || {})) {
++  if (!claim.text) {
++    failures.push(`白名单 ${key} 缺少 text 字段`);
++    continue;
++  }
++  const hit = (claim.allowed_pages || []).some(rel => relSet.get(rel)?.text.includes(claim.text));
++  if (!hit) {
++    failures.push(`白名单宣称 ${claim.id} 未出现在任何 allowed_pages：${(claim.allowed_pages || []).join(', ')}`);
++  }
++}
++
++const claimCount = Object.keys(manifest.canonical_claims || {}).length;
++console.log(`扫描 HTML：${files.length} 个文件 · 白名单宣称 ${claimCount} 条 · 禁用模式 ${(manifest.banned_patterns || []).length} 条 · 演示页 ${(demo.pages || []).length} 个`);
++
++if (failures.length) {
++  console.error(`\n✗ 宣称合规检查失败（${failures.length} 项）：`);
++  for (const f of failures) console.error(`  - ${f}`);
++  process.exit(1);
++}
++console.log('✅ 宣称合规检查通过');
+diff --git a/shuowenjiedao/index.html b/shuowenjiedao/index.html
+index 9ae69f9..cb394e9 100644
+--- a/shuowenjiedao/index.html
++++ b/shuowenjiedao/index.html
+@@ -163,7 +163,7 @@ h1{font-size:1.8rem;color:#fff;margin-bottom:8px;font-weight:700}
+   <br>
+   <a class="cta-sub" href="https://www.doubao.com/chat/bot/chat/7648157294777188379" target="_blank">豆包对话版</a>
+   
+-  <div class="tag">品质居住六维标准 · 清华大学建筑学院 × 贝壳研究院 联合验证</div>
++  <div class="tag">风声聚匠星云 · 品质居住六维标准（自研 v1.0）</div>
+ </div>
+   <!-- 全站数据追踪器 -->
+   <script src="/tracker.js" async></script>
+diff --git a/trust-package/index.html b/trust-package/index.html
+index cf7c274..9df2f6e 100644
+--- a/trust-package/index.html
++++ b/trust-package/index.html
+@@ -230,7 +230,6 @@
+       <div class="name">示例顾问（虚构）</div>
+       <div class="tag">姓名、年限与业绩均为演示占位，不代表真实顾问；接入真实数据前不展示具体分值</div>
+     </div>
+-    <button class="cta" onclick="alert('预约功能开发中，暂不可用')">预约（筹备中）</button>
+   </div>
+ 
+   <!-- 已掌握的信任动作 -->
