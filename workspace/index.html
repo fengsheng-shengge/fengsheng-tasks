@@ -3198,6 +3198,8 @@
         console.warn("[Evidence] 分片加载失败:", err);
         var el = document.getElementById("evidence-cards");
         if(el) el.innerHTML = '<div style="font-size:12px;color:#e67e22;padding:10px;">⚠️ 循证数据暂时未就绪，请稍后刷新重试</div>';
+        var badge = document.getElementById("evidence-count-badge");
+        if(badge) badge.textContent = "暂不可用";
       });
 
     // ===== 🆕 阶段三层拆解数据真数据 =====
@@ -4125,6 +4127,7 @@
       // L3 素养底线：特殊渲染，不走 entries 过滤
       if(currentEvidenceLayer === "L3"){
         renderEthicsLayer(container, pid);
+        _layerPoolCounts.L3 = container.querySelectorAll(".evidence-card").length;
         updateLayerCounts();
         return;
       }
@@ -4143,6 +4146,8 @@
         // 数据未就绪 → 占位
         if(!rawEntriesCache || !window.EvidenceLink){
           container.innerHTML = '<div style="font-size:12px;color:#94a3b8;padding:10px;">⏳ 正在加载' + layerCfg.layerLabel + '...</div>';
+          // 数据分片没拿到时不能把徽章留在「加载中...」（会永远转下去）
+          if(countBadge) countBadge.textContent = "暂不可用";
           return;
         }
 
@@ -4408,6 +4413,15 @@
           countEl.style.display = (_layerPoolCounts[layerKey] || 0) > 0 ? "inline-block" : "none";
         }
       });
+      // 顶部汇总徽章：显示当前层真实匹配条数
+      // 数据源与下方证据卡片同源（_layerPoolCounts 由 renderWorkspaceEvidence 的 pool.length 写入），
+      // 修掉此前 badge 只 getElementById 取值、从不赋值 → 永远停在「加载中...」的问题
+      var badgeEl = document.getElementById("evidence-count-badge");
+      if(badgeEl){
+        var curLayer = (currentEvidenceLayer || "L4").toUpperCase();
+        var curCount = _layerPoolCounts.hasOwnProperty(curLayer) ? (_layerPoolCounts[curLayer] || 0) : 0;
+        badgeEl.textContent = curCount + " 条";
+      }
     }
     // 暴露给 renderWorkspaceEvidence 每次渲染后调用
     window.__updateLayerCount = function(layerKey, count){

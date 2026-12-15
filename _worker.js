@@ -1695,31 +1695,48 @@ async function handleFeedback(request, env) {
   }
 }
 
-async function handleFeedbackExternal(request, env) {
+async function handleFeedbackExternal(request, env, ctx) {
+  // 2026-12-15: 本端点只接受 POST。
+  // 此前 GET / HEAD 也落到 request.json()，空 body 抛 "Unexpected end of JSON input" → 500。
+  if (request.method !== 'POST') {
+    return jsonResponse({ ok: false, error: 'method not allowed' }, 405, { Allow: 'POST, OPTIONS' });
+  }
+  let body;
   try {
-    const body = await request.json();
-    const web3Key = env.WEB3FORMS_KEY;
-    const formsubmitKey = env.FORMSUBMIT_KEY;
-    const payload = { access_key: web3Key, ...body };
-    fetch('https://api.web3forms.com/submit', {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: '请求体不是合法 JSON' }, 400);
+  }
+  if (!body) return jsonResponse({ ok: false, error: '请求体为空' }, 400);
+  const web3Key = env.WEB3FORMS_KEY;
+  const formsubmitKey = env.FORMSUBMIT_KEY;
+  const payload = { access_key: web3Key, ...body };
+  const fsPayload = {
+    ...body,
+    _replyto: body._replyto || 'feedback@fengsheng.tech',
+    _subject: body._subject || '风声用户反馈',
+  };
+  // 外发只是 best-effort 转发：交给 waitUntil 后台跑，并各自带 5s 超时。
+  // 之前是裸 fetch 不 await 不设超时 —— Worker 会把未结束的子请求挂到上游超时为止，
+  // 浏览器侧表现为 POST 长期 pending，按 networkidle 判定的爬虫因此误报「接口超时」。
+  const dispatch = Promise.allSettled([
+    fetchWithTimeout('https://api.web3forms.com/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-    }).catch(() => {});
-    const fsPayload = {
-      ...body,
-      _replyto: body._replyto || 'feedback@fengsheng.tech',
-      _subject: body._subject || '风声用户反馈',
-    };
-    fetch(`https://formsubmit.co/ajax/${formsubmitKey}`, {
+    }, 5_000),
+    fetchWithTimeout(`https://formsubmit.co/ajax/${formsubmitKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify(fsPayload),
-    }).catch(() => {});
-    return jsonResponse({ ok: true });
-  } catch (err) {
-    return jsonResponse({ error: '反馈提交失败: ' + err.message }, 500);
+    }, 5_000),
+  ]);
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(dispatch);
+  } else {
+    await dispatch;
   }
+  return jsonResponse({ ok: true });
 }
 
 async function handleEvent(request, env) {
@@ -5047,7 +5064,7 @@ export default {
       if (request.method !== 'POST') return jsonResponse({ ok: true, hint: 'POST to submit feedback' });
       return handleFeedback(request, env);
     }
-    if (path === '/api/feedback-external') return handleFeedbackExternal(request, env);
+    if (path === '/api/feedback-external') return handleFeedbackExternal(request, env, ctx);
 
     // Decode (六步解码)
     if (path === '/api/decode') return handleDecode(request, 1);
