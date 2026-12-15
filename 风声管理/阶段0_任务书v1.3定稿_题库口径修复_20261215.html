@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>阶段 0 任务书 v1.3-r2 定稿（全部锁定 · T11 已完成）· 2026-12-15</title>
+<title>阶段 0 任务书 v1.3-r3 定稿（B 口径）· 2026-12-15</title>
 <style>
 :root{--ink:#15211a;--body:#3d4a41;--muted:#6b7a70;--line:#e2e7e0;--brand:#1a3d24;--brand2:#2d5a3d;--gold:#b08a3e;--bg:#f7f6f1;--card:#fff;--p0:#b3261e;--p0bg:#fdecea;--p1:#9a5b00;--p1bg:#fff4e0;--p2:#4a5560;--p2bg:#eef1f3;--ok:#1e7a3c;--okbg:#e8f5ec}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -100,9 +100,9 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
   <h1>题库口径修复与<br>12-15 复测影响评估</h1>
   <p>基于 12-15 线上回归报告（<span class="mono">main@512ae52</span>，PR #370 A/B 批 + P2）的变更影响评估与任务书。<b>v1.3 为锁定定稿</b>：生哥确认按最优方案推进——测试环境 <b>A+B（C 保底）</b>、<b>T12 P1 重开并进本批</b>、<b>A-1~A-3 按“现状即口径”锁定</b>、周期锁 <b>12 个工作日到 12-31 不跨元旦</b>。本稿不写代码、不部署。</p>
   <div class="meta">
-    <span>定稿 v1.3-r2 · 2026-12-15</span>
-    <span>T11 已完成 · 12-15 自测全过</span>
-    <span>T13 六页 · 新增 academy/index.html</span>
+    <span>定稿 v1.3-r3 · 2026-12-15</span>
+    <span>B 口径：页面如实展示 40,491 / 15,176</span>
+    <span>215 仅 care-test · 240 仅考核上限</span>
     <span>T11/T13/T09 12-16 起 · T12 待 #380</span>
     <span>前置 #377 已满足 · c670984</span>
     <span>题库四口径 · 40,491 / 15,176 / 215 / 240</span>
@@ -155,7 +155,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <thead><tr><th style="width:150px">层级</th><th style="width:300px">对象</th><th>影响方式</th><th style="width:90px">是否需改</th></tr></thead>
 <tbody>
 <tr><td>脚本</td><td><code>scripts/build_truth.py</code>（<code>list_published_quiz_files</code> 及 <code>quiz</code> 汇总段 211-250）</td><td>判定从「git 跟踪」升级为「部署可加载 + 被消费」；新增可加载清单与校验失败即报错</td><td><span class="chip p0">必改</span></td></tr>
-<tr><td>数据产物</td><td><code>data/truth.json</code></td><td>按 2.0 契约新增 <code>quiz_files_total</code>(40,491，内部) / <code>self_test_total</code>(215) / <code>exam_cap</code>(240) 三字段；属结构变更，须与读取方同批（C6）</td><td><span class="chip p0">必改</span></td></tr>
+<tr><td>数据产物</td><td><code>data/truth.json</code></td><td>按 2.0 契约落 <b>四字段</b>：<code>knowledge_quiz_total</code> 40,491（题库文件合计）、<code>knowledge_quiz_unique</code> 15,176（去重唯一题干）、<code>self_test_total</code> 215（仅 care-test）、<code>exam_cap</code> 240（仅考核）；属结构变更，须与读取方同批（C6）</td><td><span class="chip p0">必改</span></td></tr>
 <tr><td>静态资源</td><td><code>data/v3/quiz*.json</code>（16 个，约 53MB）</td><td>不改内容；仅纳入“可加载白名单/探测”判定</td><td><span class="chip neutral">不改</span></td></tr>
 <tr><td>页面</td><td><code>knowledge/atlas/index.html</code></td><td>首屏题量数字随 truth 变化（当前会渲染 40,491）</td><td><span class="chip neutral">随动</span></td></tr>
 <tr><td>页面</td><td><code>knowledge/quiz/index.html:751</code></td><td>兜底 215 已被 truth 覆盖；<code>—</code> 的派生题数需一并补</td><td><span class="chip p1">少量</span></td></tr>
@@ -219,54 +219,56 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <p class="lede">编号接续 v1.1，不改动 T01–T10 原有内容。每项只给一个验收要点，测试照此建 case；口径唯一，不留分支。</p>
 
 <h3 id="s2-0">2.0 字段契约（四口径 + 五条不变量）· 开发硬约束</h3>
-<p class="lede">核心原则：<b>不改动任何已有事实，只把四个数字分开放</b>——40,491 是文件合计，15,176 是跨文件去重，215 是页面实际消费（自测），240 是考核上限。前两个只进内部，后两个才上页面。</p>
+<p class="lede"><b>生哥 12-15 定 B 口径：页面如实展示可测题量，215 仅作 care-test 自测。</b>四个数字各自有唯一标签，谁都能上页面，但<b>必须带自己的标签</b>，不允许裸数字、不允许互相顶替。</p>
 
 <div class="tblwrap"><table>
-<thead><tr><th style="width:215px">字段</th><th style="width:80px">值</th><th style="width:190px">语义</th><th style="width:230px">消费方</th><th>能否上页面</th></tr></thead>
+<thead><tr><th style="width:215px">字段</th><th style="width:80px">值</th><th style="width:80px">强制标签</th><th style="width:200px">语义</th><th>哪里能上页面</th></tr></thead>
 <tbody>
-<tr><td><code>quiz.quiz_files_total</code></td><td>40,491</td><td><b>本地 16 个题库文件题量合计</b>，内部口径；由 <code>Σ quiz.files[*].total</code> 得出，保留 PR-4′ 不变式</td><td>内部报表、构建日志、<code>check-truth</code> 断言</td><td><span class="chip p0">禁止</span> 不得出现在任何页面文本 / meta / og / JSON-LD</td></tr>
-<tr><td><code>quiz.quiz_unique_total</code></td><td><b>15,176</b></td><td><b>唯一题干去重后的题量</b>，内部口径；三轴定义见 2.0 下方说明（15,176 / 15,252 / 15,253）</td><td>内部报表、<code>audit_quiz_duplicates.py</code>、<code>check-truth</code> 断言</td><td><span class="chip p0">禁止</span> 同上；不对内对外引用</td></tr>
-<tr><td><code>quiz.self_test_total</code></td><td>215</td><td><b>线上真实可加载的自测题量</b>（180 + 35），经五条判定通过后合计</td><td>atlas / knowledge-quiz / workspace / care-test</td><td><span class="chip ok">可</span> 文案须带「自测可练」限定词</td></tr>
-<tr><td><code>quiz.exam_cap</code></td><td>240</td><td><b>单次考核上限</b>（12 维度 × 10 题设计值，核心 120 + 家装 120）</td><td>academy/exam / workspace 考核卡</td><td><span class="chip ok">可</span> 文案须带「考核上限」限定词</td></tr>
+<tr><td><code>knowledge_quiz_total</code></td><td>40,491</td><td><b>题库文件合计</b></td><td>本地 16 个题库文件题量合计（<code>Σ quiz.files[*].total</code>），保留 PR‑4′ 不变式</td><td><span class="chip ok">可</span> knowledge/quiz、atlas、academy 题库全景；<b>必须带「题库文件合计」标签</b></td></tr>
+<tr><td><code>knowledge_quiz_unique</code></td><td><b>15,176</b></td><td><b>去重唯一题干</b></td><td>跨 16 文件按题干去重后的题量</td><td><span class="chip ok">可</span> 同上三处；<b>必须带「去重唯一题干」标签</b></td></tr>
+<tr><td><code>quiz.self_test_total</code></td><td>215</td><td><b>自测可练</b></td><td>care-test 本域自测可加载题量（180 + 35）</td><td><span class="chip p1">仅 care-test</span> 只允许 care-test 展示；knowledge/quiz <b>禁止出现 215</b></td></tr>
+<tr><td><code>quiz.exam_cap</code></td><td>240</td><td><b>考核上限</b></td><td>单次考核上限（12 维度 × 10 题）</td><td><span class="chip p1">仅考核</span> academy/exam、atlas 考核卡；不得当作可练题量</td></tr>
 </tbody></table></div>
 
 <div class="tblwrap"><table>
 <thead><tr><th style="width:56px">编号</th><th style="width:330px">不变量</th><th>校验位置与失败表现</th></tr></thead>
 <tbody>
-<tr><td>I-1</td><td><b>Σ(quiz.files[*].total) == quiz.quiz_files_total == 40,491</b>（PR-4′ 不变式，永不被替换）</td><td><code>check-truth</code> 断言；不等则 CI 失败，报「文件合计漂移」</td></tr>
-<tr><td>I-2</td><td><code>quiz.self_test_total</code> == 可加载白名单内文件题量之和，且 <b>≤ quiz_files_total</b></td><td>同上；报「可加载题量超出文件合计」或「白名单与探测不一致」</td></tr>
+<tr><td>I-1</td><td><b>Σ(quiz.files[*].total) == quiz.knowledge_quiz_total == 40,491</b>（PR-4′ 不变式，永不被替换）</td><td><code>check-truth</code> 断言；不等则 CI 失败，报「文件合计漂移」</td></tr>
+<tr><td>I-2</td><td><code>quiz.self_test_total</code> == 可加载白名单内文件题量之和，<b>≤ knowledge_quiz_total</b>，且<b>仅允许 care-test 消费</b>（B 口径）</td><td>同上；报「可加载题量超出文件合计」或「白名单与探测不一致」或「215 越界出现在非 care-test 页面」</td></tr>
 <tr><td>I-3</td><td><code>quiz.exam_cap</code> == <code>exam.transaction_max_questions</code> == 240</td><td>同上；报「考核上限两处不一致」</td></tr>
 <tr><td>I-4</td><td>重生成 truth 后 <code>derived</code> / <code>court</code> <b>不得回退</b>（当前基准 ≥10:07 的 commit：derived 2,790 / court 862；旧值 2,771 / 881 属 512ae52）</td><td>同上；报「证据口径回退到旧快照」，并阻断合并</td></tr>
-<tr><td>I-5</td><td><code>quiz_unique_total</code> 与审计三轴<b>可由脚本复算</b>：<code>40,491 / 15,176 / 15,252 / 15,253</code> 四个值必须与 <code>scripts/audit_quiz_duplicates.py</code> 输出一致，且 <code>quiz_unique_total ≤ quiz_files_total</code></td><td><b>阻断级</b>：四值任一不一致即 CI 失败，报「去重三轴漂移」（15,252/15,253 为审计指标，仅内部）</td></tr>
+<tr><td>I-5</td><td><code>knowledge_quiz_unique</code> 与审计三轴<b>可由脚本复算</b>：<code>40,491 / 15,176 / 15,252 / 15,253</code> 四个值必须与 <code>scripts/audit_quiz_duplicates.py</code> 输出一致，且 <code>knowledge_quiz_unique ≤ knowledge_quiz_total</code></td><td><b>阻断级</b>：四值任一不一致即 CI 失败，报「去重三轴漂移」（15,252/15,253 为审计指标，仅内部）</td></tr>
 </tbody></table></div>
 
 <h4><span class="dot"></span>去重三轴（脚本实测，<code>scripts/audit_quiz_duplicates.py</code>，#377 引入）</h4>
 <div class="tblwrap"><table>
 <thead><tr><th style="width:110px">口径</th><th style="width:90px">值</th><th style="width:330px">定义</th><th>用途</th></tr></thead>
 <tbody>
-<tr><td>文件合计</td><td>40,491</td><td>16 个文件题量直接相加，不去重</td><td>内部 <code>quiz_files_total</code>（PR‑4′ 不变式）</td></tr>
-<tr><td><b>唯一题干</b></td><td><b>15,176</b></td><td>按题干文本跨文件去重</td><td><b>内部 <code>quiz_unique_total</code>（T11 采此口径）</b></td></tr>
+<tr><td>文件合计</td><td>40,491</td><td>16 个文件题量直接相加，不去重</td><td><code>knowledge_quiz_total</code>（PR‑4′ 不变式；<b>上页面须带「题库文件合计」标签</b>）</td></tr>
+<tr><td><b>唯一题干</b></td><td><b>15,176</b></td><td>按题干文本跨文件去重</td><td><code>knowledge_quiz_unique</code>（T11 采此口径；<b>上页面须带「去重唯一题干」标签</b>）</td></tr>
 <tr><td>内容指纹</td><td>15,252</td><td>标准化题干 + 排序选项 + 答案，<b>不含 entry_id</b></td><td>审计指标，仅内部</td></tr>
 <tr><td>题干 × entry_id</td><td>15,253</td><td>题干与 entry_id 复合去重，原串不拆 <code>+</code></td><td>审计指标，仅内部</td></tr>
 </tbody></table></div>
 <p class="mini"><b>差额解释（已复现）：</b>15,252 与 15,176 差 <b>76</b>，来自 22 个题干各有多份内容指纹（题干同、选项或答案不同）；15,253 比 15,252 多 <b>1</b>，来自 entry_id 复合串顺序不同。四个数字必须由脚本一次跑出，不接受手填。</p>
+<h4><span class="dot"></span>页面边界（B 口径 · 逐页硬规则，违反即缺陷）</h4>
 <div class="tblwrap"><table>
-<thead><tr><th style="width:180px">页面</th><th style="width:220px">读哪个字段</th><th>渲染文案（固定写法）</th></tr></thead>
+<thead><tr><th style="width:170px">页面</th><th style="width:200px">显示什么</th><th>禁止什么</th></tr></thead>
 <tbody>
-<tr><td><code>knowledge/quiz</code></td><td><code>summary.self_test_total</code></td><td>「从 <b>215</b> 道真实词条派生题中检验掌握度」（<code>data-truth</code> 指向自测字段，兜底 215）</td></tr>
-<tr><td><code>knowledge/atlas</code> 首屏</td><td><code>summary.self_test_total</code></td><td>「自测可练 <b>215</b> 题 · 考核上限 <b>240</b> 题」，两个数字同屏且各带限定词</td></tr>
-<tr><td><code>workspace</code> 题库卡</td><td>自测 + 考核</td><td>「当前可练 <b>215</b> 题 ／ 单次考核上限 <b>240</b> 题」</td></tr>
-<tr><td><code>academy/exam</code></td><td><code>summary.exam_max_questions</code></td><td>「单次考核上限 <b>240</b> 题（12 维度 × 10 题）」</td></tr>
-<tr><td><code>care-test</code></td><td><code>summary.self_test_total</code></td><td>「本域可练 <b>N</b> 题（自测题库当前可加载总数 215）」</td></tr>
-<tr><td>内部报表 / 构建日志 / <code>docs/</code></td><td><code>quiz.quiz_files_total</code></td><td>「本地文件合计 40,491 题（含 14 个未上线文件）」——仅内部可见</td></tr>
+<tr><td><code>knowledge/quiz</code></td><td><b>16 库 · 40,491（题库文件合计）· 15,176（去重唯一题干）</b></td><td><b>删掉「从 215 道自测题」原句</b>；本页<b>不出现 215</b></td></tr>
+<tr><td><code>knowledge/atlas</code></td><td>只留<b>带标签的</b> 40,491 / 15,176 / 215 / 240 四个</td><td><b>29,171 / 25,513 / 5,710 等未定义派生数一律下线</b>（无定义即不展示）</td></tr>
+<tr><td><code>workspace</code></td><td>只显示<b>当前岗位可练 X</b>（岗位内口径）</td><td>不显示全局 40,491 / 15,176，不显示 215</td></tr>
+<tr><td><code>care-test</code></td><td><b>只显示 215</b>（自测可练）</td><td>不显示文件合计与去重数</td></tr>
+<tr><td><code>academy</code> 题库全景</td><td><b><code>#qeTotal</code> → 40,491（题库文件合计）</b>，<b>新增 <code>#qeUnique</code> → 15,176（去重唯一题干）</b>；<code>assets/truth-loader.js</code> 同步映射</td><td><b>不映射 215</b>；不出现未定义派生数</td></tr>
+<tr><td><code>academy/exam</code></td><td>单次考核上限 <b>240</b></td><td>不把 240 当可练题量、不出现 40,491</td></tr>
+<tr><td>内部报表 / 构建日志 / <code>docs/</code></td><td>三轴 15,252（内容指纹）、15,253（题干×entry_id）</td><td>不进任何页面</td></tr>
 </tbody></table></div>
 
 <div class="callout warn">
-<p><b>兼容处理：</b><code>summary.quiz_total_questions</code> 与 <code>quiz.total_questions</code> 保留旧名一个版本并标记 deprecated（值分别指向 215 与 40,491）；<b>页面在本批全部切换到新字段</b>，下一版删除旧名。旧名与新字段的定义必须写进 <code>docs/</code> 口径表，避免后人误用。</p>
+<p><b>兼容处理：</b><code>summary.quiz_total_questions</code> 与 <code>quiz.total_questions</code> 保留旧名一个版本并标记 deprecated（值分别指向 40,491 与 15,176，按 B 口径重新映射）；<b>页面在本批全部切换到新字段</b>，下一版删除旧名。旧名与新字段的定义必须写进 <code>docs/</code> 口径表，避免后人误用。</p>
 </div>
 
 <div class="task" id="t11">
-<div class="th"><span class="tid">T11</span><h3 style="font-size:18px">题库口径与“可加载”校验</h3><span class="chip p0">P0</span><span class="chip neutral">数据 / 口径</span><span class="chip neutral">2 人日</span><span class="chip ok">前置已满足</span><span class="chip ok">已完成 · 12-15 自测全过</span></div>
+<div class="th"><span class="tid">T11</span><h3 style="font-size:18px">题库口径与“可加载”校验</h3><span class="chip p0">P0</span><span class="chip neutral">数据 / 口径</span><span class="chip neutral">2.5 人日</span><span class="chip ok">前置已满足</span><span class="chip ok">已完成 · 待并入 B 口径 0.5 人日</span></div>
 <div class="tb">
 <h4><span class="dot"></span>问题现状</h4>
 <ul class="mini">
@@ -277,9 +279,9 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <h4><span class="dot"></span>交付物</h4>
 <ol class="mini">
 <li><b>判定主判据改为「页面真实消费 + 去重」</b>：16/16 文件 HTTP 200 与 JSON 可解析已由测试原始件证实，保留为基线校验（失败仍阻断），但不再用“能不能下载”区分口径。</li>
-<li>去重复用 <code>scripts/audit_quiz_duplicates.py</code>（#377 引入）一次产出三轴：唯一题干 <b>15,176</b> → 落 <code>quiz_unique_total</code>；内容指纹 15,252 / 题干×entry_id 15,253 → 只写审计产物（<code>data/quiz_audit.json</code> 或构建日志），不进 truth 主口径；构建日志打印“文件合计 / 唯一题干 / 内容指纹 / 题干×entry_id”四值。</li>
+<li>去重复用 <code>scripts/audit_quiz_duplicates.py</code>（#377 引入）一次产出三轴：唯一题干 <b>15,176</b> → 落 <code>knowledge_quiz_unique</code>；内容指纹 15,252 / 题干×entry_id 15,253 → 只写审计产物（<code>data/quiz_audit.json</code> 或构建日志），不进 truth 主口径；构建日志打印“文件合计 / 唯一题干 / 内容指纹 / 题干×entry_id”四值。</li>
 <li>新增可加载清单产物（<code>data/quiz_loadable.json</code>）：记录文件名、题数、字节数、探测时间、是否被页面引用、去重贡献数。</li>
-<li><b>四字段按 2.0 契约落库</b>：<code>quiz_files_total</code>=40,491（内部）、<code>quiz_unique_total</code>=15,176（内部，待算式确认）、<code>self_test_total</code>=215（对外自测）、<code>exam_cap</code>=240（对外考核）；<code>summary</code> 同步映射；旧名保留一版并标 deprecated。</li>
+<li><b>四字段按 2.0 契约落库</b>：<code>knowledge_quiz_total</code>=40,491（内部）、<code>knowledge_quiz_unique</code>=15,176（内部，待算式确认）、<code>self_test_total</code>=215（对外自测）、<code>exam_cap</code>=240（对外考核）；<code>summary</code> 同步映射；旧名保留一版并标 deprecated。</li>
 <li>不变量断言写入构建：I-1 Σ 文件题量 = 40,491、I-2 自测 ≤ 文件合计、I-3 考核上限两处一致、<b>I-4 derived/court 不回退</b>（当前基准 derived 2,790 / court 862）、<b>I-5 去重三轴可复算且阻断</b>（40,491 / 15,176 / 15,252 / 15,253 与脚本一致）。</li>
 <li>构建失败策略：探测失败的文件不计入并在构建日志告警；连续两次失败阻断构建（防静默降级）。</li>
 </ol>
@@ -287,8 +289,8 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <p class="mini"><b>分支基线（前置已满足）：</b>从 <code>main c670984</code>（#377 merge <code>c6709847</code>）开分支；<b>核对以 10:07 后或指定 commit 的 sha 为准</b>，确认 derived 2,790 / court 862 已进基线（512ae52 的 2,771 / 881 属旧值）。<code>truth.json</code> 与 <code>build_truth.py</code> 均从该 commit 取，不用本地 34f391c 快照。T11 自身不再等待任何前置，<b>A 已锁定，可开工</b>。</p>
 <p class="mini">代码落点：<code>scripts/build_truth.py:19-50</code>（判定）、<code>:205-250</code>（汇总与 summary 映射）、<code>data/truth.json</code>、新增 <code>data/quiz_loadable.json</code>、<code>docs/</code> 口径表；探测逻辑复用 <code>scripts/smoke_test_worker.mjs</code> 的请求封装。<b>页面切换（六个消费页）与本 PR 同批</b>（C6），不拆两次。</p>
 <h4><span class="dot"></span>唯一验收要点</h4>
-<p class="mini"><b>四口径同时成立：<code>quiz_files_total</code>=40,491（Σ 文件题量）、<code>quiz_unique_total</code>=15,176（唯一题干）、<code>self_test_total</code>=215（页面实际消费）、<code>exam_cap</code>=240</b>；<b>derived / court 不回退</b>（2,790 / 862）；<b>审计三轴 15,176 / 15,252 / 15,253 与 <code>audit_quiz_duplicates.py</code> 一致</b>；人为把白名单外题库文件放回目录，构建不计入且告警；连续两次探测失败构建失败。<b>页面只渲染 215 / 240，40,491 与 15,176 不得出现在任何页面</b>。</p>
-<p class="mini" style="color:#1e7a3c"><b>交付状态（开发 12-15 回报）：已完成并通过自测</b>——四口径一次跑出 40,491 / 15,176 / 215 / 240；I‑1~I‑5 与<b>五页禁数扫描</b>（当时口径；<code>academy/index.html</code> 已补入本批，合并后需补扫第六页）全过；把 truth 的题量回填成 40,491 时 <code>check-truth</code> <b>exit 1</b>。剩余动作只有合并与随批发布。</p>
+<p class="mini"><b>四口径同时成立：<code>knowledge_quiz_total</code>=40,491（Σ 文件题量）、<code>knowledge_quiz_unique</code>=15,176（唯一题干）、<code>self_test_total</code>=215（页面实际消费）、<code>exam_cap</code>=240</b>；<b>derived / court 不回退</b>（2,790 / 862）；<b>审计三轴 15,176 / 15,252 / 15,253 与 <code>audit_quiz_duplicates.py</code> 一致</b>；人为把白名单外题库文件放回目录，构建不计入且告警；连续两次探测失败构建失败。<b>按 B 口径：40,491 / 15,176 可上页面但必须带标签，215 仅限 care-test</b>。</p>
+<p class="mini" style="color:#1e7a3c"><b>交付状态（开发 12-15 回报）：已完成并通过自测</b>——四口径一次跑出 40,491 / 15,176 / 215 / 240；I‑1~I‑5 与<b>五页禁数扫描</b>（当时口径）全过；把 truth 的题量回填成 40,491 时 <code>check-truth</code> <b>exit 1</b>。剩余动作：<b>0.5 人日按 B 口径改名</b>（<code>knowledge_quiz_total</code> / <code>knowledge_quiz_unique</code>）+ 合并随批发布。</p>
 </div>
 </div>
 
@@ -326,26 +328,28 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </div>
 
 <div class="task" id="t13">
-<div class="th"><span class="tid">T13</span><h3 style="font-size:18px">考核上限与自测可用分开标注</h3><span class="chip p0">P0</span><span class="chip neutral">展示口径</span><span class="chip neutral">1 人日</span><span class="chip ok">无前置 · D3 起</span></div>
+<div class="th"><span class="tid">T13</span><h3 style="font-size:18px">题库与考核数字的页面边界（B 口径）</h3><span class="chip p0">P0</span><span class="chip neutral">展示口径</span><span class="chip neutral">1.5 人日</span><span class="chip ok">无前置 · D3 起</span></div>
 <div class="tb">
 <h4><span class="dot"></span>问题现状</h4>
 <ul class="mini">
-<li>考核：单次上限 240 题（12 维度 × 10 题体系，核心 120 + 家装 120）；自测：实际可练 215 题。两个数字语义不同，页面未区分。</li>
-<li><code>knowledge/quiz</code> 的「派生题数」仍是 <code>—</code>；<code>atlas</code> 的 L1/L2/L3 计数器同样为 <code>—</code>。</li>
+<li>四个数字混用：题库文件合计 40,491、去重唯一题干 15,176、care-test 自测 215、考核上限 240；页面未区分，<code>knowledge/quiz</code> 还把「从 215 道自测题」写给全库读者。</li>
+<li><code>knowledge/quiz</code> 的「派生题数」是 <code>—</code>；<code>atlas</code> 的 L1/L2/L3 计数器为空；<code>atlas</code> 另有 <b>29,171 / 25,513 / 5,710 三个未定义派生数</b>。</li>
+<li><code>academy</code> 题库全景直读 <code>summary.quiz_total_questions</code>，映射关系与 B 口径不一致。</li>
 </ul>
-<h4><span class="dot"></span>交付物</h4>
+<h4><span class="dot"></span>交付物（按 2.0 页面边界逐页落）</h4>
 <ol class="mini">
-<li>按 <b>2.0 页面渲染规则</b>逐页切换字段：自测读 <code>self_test_total</code>、考核读 <code>exam_cap</code>；<b>任何页面不得读 <code>quiz_files_total</code></b>（40,491 只能留在内部报表与构建日志）。</li>
-<li>固定双标签：「自测可练 <b>215</b> 题（当前可加载）」与「单次考核上限 <b>240</b> 题」；凡出现其一必带限定词，禁止用裸数字代表两者。</li>
-<li>补 <code>—</code> 占位：派生题数、L1/L2/L3 计数改读 truth 新字段，或显示「统计中」并给口径链接。</li>
-<li>口径说明浮层一句话：「可练题数随题库部署变化；考核上限由 12 维度 × 10 题的设计决定，两者不是同一个数。」</li>
-<li>同步检查 meta description / og / JSON-LD：确认不含 40,491，避免内部口径漏进搜索结果。</li>
+<li><code>knowledge/quiz</code>：显示 <b>16 库 · 40,491（题库文件合计）· 15,176（去重唯一题干）</b>；<b>删除「从 215 道自测题」原句，本页不出现 215</b>。</li>
+<li><code>atlas</code>：只保留<b>带标签的</b> 40,491 / 15,176 / 215 / 240；<b>29,171、25,513、5,710 无定义即下线</b>（不猜、不保留）。</li>
+<li><code>workspace</code>：只显示<b>当前岗位可练 X</b>，不显示全局合计与 215。</li>
+<li><code>care-test</code>：只显示 <b>215</b>（自测可练）。</li>
+<li><code>academy</code> 题库全景：<code>#qeTotal</code> → <b>40,491</b>，新增 <code>#qeUnique</code> → <b>15,176</b>；<code>assets/truth-loader.js</code> 同步映射；<b>不映射 215</b>。</li>
+<li>口径浮层一句话：「题库文件合计含未上线文件；去重唯一题干按题干去重；215 仅为本域自测可练；240 是单次考核上限——四个数不是同一个。」</li>
 </ol>
 <h4><span class="dot"></span>落点</h4>
-<p class="mini"><code>knowledge/quiz/index.html:250,442,751</code>（<code>data-truth</code> 改为 <code>summary.self_test_total</code>）、<code>knowledge/atlas/index.html:1053-1065</code> 及首屏题量卡、<code>workspace/index.html:3003-3025</code> 题库卡 <b>与 <code>:2231</code> 兜底数字</b>、<code>academy/exam/index.html:265</code>、<code>care-test/index.html:708</code>、<b><code>academy/index.html</code>（“题库全景”当前直读 <code>summary.quiz_total_questions</code>，会把 40,491 渲染出去——本批一并切到 <code>self_test_total</code>）</b>；<b>与 T11 同一次发布</b>（C6，六页），T13 自身无前置、按 D3 起（C8 已删除）。</p>
+<p class="mini"><code>knowledge/quiz/index.html:250,442,751</code>、<code>knowledge/atlas/index.html:1053-1065</code> 及 L1/L2/L3 计数器、<code>workspace/index.html:3003-3025</code> 与 <code>:2231</code>、<code>care-test/index.html:708</code>、<code>academy/exam/index.html:265</code>、<b><code>academy/index.html</code>（<code>#qeTotal</code> + 新增 <code>#qeUnique</code>）</b>、<b><code>assets/truth-loader.js</code>（映射同步）</b>；<b>与 T11 同一次发布</b>（C6，六页 + loader），T13 无前置、按 D3 起。</p>
 <p class="mini"><b>前置：无。</b>原担心的“测试补丁 PR 改 <code>workspace:2231</code>”实际不存在——<code>8f773ef</code> 已把 <code>6368条</code> 改为 <code>6,413 条专业词条</code> 并配 <code>ENTRY_TOTAL</code> 断言，该改动含于 <code>c670984</code>；当前在开的 PR 只改测试断言、不碰页面。因此 T13 <b>按 D3（12-18）起，无需顺延</b>，本项与 T11 仍是同一次发布（C6/C4）。</p>
-<h4><span class="dot"></span>唯一验收要点</h4>
-<p class="mini"><b>六页</b>只出现 <b>215 / 240</b> 两个对外数字且各带限定词；<b>全站 grep「40,491」「40491」在页面、meta、og、JSON-LD 中出现 0 次</b>（<code>docs/</code> 与构建脚本除外，<b>含 <code>academy/index.html</code> 题库全景</b>）；<code>—</code> 占位清零；六页读数与 truth 新字段一致且互不矛盾。</p>
+<h4><span class="dot"></span>唯一验收要点（B 口径 · 只看“无裸数字”）</h4>
+<p class="mini">① <b>40,491 只以「题库文件合计」出现</b>；② <b>15,176 只以「去重唯一题干」出现</b>；③ <b>215 只出现在 care-test</b>，<code>knowledge/quiz</code> 与 <code>workspace</code> / <code>academy</code> 均无 215；④ <b>240 只作考核上限</b>，不被当可练题量；⑤ <b>atlas 不出现未定义派生数</b>（29,171 / 25,513 / 5,710 已下线）；⑥ 六页 + <code>truth-loader.js</code> 读数与 truth 字段一致。</p>
 </div>
 </div>
 
@@ -353,9 +357,9 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="th"><span class="tid">T09+</span><h3 style="font-size:18px">T09 扩展：断言从“词条数”扩到“题量/可加载数”</h3><span class="chip p0">P0</span><span class="chip neutral">CI</span><span class="chip neutral">0.5 人日</span></div>
 <div class="tb">
 <h4><span class="dot"></span>关系说明</h4>
-<p class="mini">T11 是数据侧修复，T09 是防回退断言，两者<b>共用 <code>scripts/check-truth.mjs</code> 与同一个 CI job</b>，不新建第二套脚本。T09 原本只管词条数（6,413），本次增加四类断言：① I-1/I-2/I-3 三条不变量 ②页面题量读数 == 自测字段 ③页面与 meta 不出现 40,491 ④旧禁用值（6,368 / 6,269 / 5,843）出现即失败。</p>
+<p class="mini">T11 是数据侧修复，T09 是防回退断言，两者<b>共用 <code>scripts/check-truth.mjs</code> 与同一个 CI job</b>，不新建第二套脚本。T09 原本只管词条数（6,413），本次增加四类断言：① I-1/I-2/I-3 三条不变量 ②页面题量读数 == truth 对应字段 ③<b>标签合规</b>：40,491 必带「题库文件合计」、15,176 必带「去重唯一题干」、215 只许出现在 care-test ④旧禁用值（6,368 / 6,269 / 5,843）出现即失败。</p>
 <h4><span class="dot"></span>唯一验收要点</h4>
-<p class="mini">故意把 <code>self_test_total</code> 改回 40,491、或把 <code>quiz_files_total</code> 改成 40,490 提 PR，CI 必须分别失败并给出不同报错（「页面误用内部合计」/「文件合计漂移」）；词条数与题量断言在同一次 <code>npm test</code> 中执行。</p>
+<p class="mini">故意把 <code>self_test_total</code> 改回 40,491、或把 <code>knowledge_quiz_total</code> 改成 40,490 提 PR，CI 必须分别失败并给出不同报错（「页面误用内部合计」/「文件合计漂移」）；词条数与题量断言在同一次 <code>npm test</code> 中执行。</p>
 </div>
 </div>
 
@@ -365,8 +369,8 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tbody>
 <tr><td>C4</td><td><b>T11 先于 T13</b></td><td>先修数据源再改展示，否则 T13 只能对着 40,491 写标签，白做一遍</td></tr>
 <tr><td>C5</td><td><b>T11 与 PR-3a（#377）串行</b><br><span class="chip ok">前置已满足</span></td><td>#377 改 <code>data/truth.json</code> 的 court/derived，与 T11 同文件；<b>已于 2026-12-15 合入 <code>c670984</code></b>，T11 从该 commit 开分支，<b>顺延 0 天</b>，禁并行仍在（不再排后续分支）</td></tr>
-<tr><td>C6</td><td><b>T11 新增四字段 → 读取方同批</b></td><td><code>quiz_files_total</code> / <code>quiz_unique_total</code> / <code>self_test_total</code> / <code>exam_cap</code> 与<b>六个消费页</b>（atlas / knowledge-quiz / workspace / academy / academy-exam / care-test）、<code>check-truth</code> 必须在同一 PR 内对齐；禁止“数据先上、页面后改”（12-07 根因）</td></tr>
-<tr><td>C7</td><td><b>保留 PR-4′ 不变式：Σ 文件题量 = 40,491</b></td><td>40,491 不被替换、不被删除，作为 <code>quiz_files_total</code> 独立字段保留（内部合计口径）；页面一律不得渲染它</td></tr>
+<tr><td>C6</td><td><b>T11 四字段 → 读取方同批</b></td><td><code>knowledge_quiz_total</code> / <code>knowledge_quiz_unique</code> / <code>self_test_total</code> / <code>exam_cap</code> 与<b>六个消费页</b>（atlas / knowledge-quiz / workspace / academy / academy-exam / care-test）、<b><code>assets/truth-loader.js</code></b>、<code>check-truth</code> 必须在同一 PR 内对齐；禁止“数据先上、页面后改”（12-07 根因）</td></tr>
+<tr><td>C7</td><td><b>保留 PR-4′ 不变式：Σ 文件题量 = 40,491</b></td><td>40,491 不被替换、不被删除，作为 <code>knowledge_quiz_total</code> 独立字段保留（内部合计口径）；页面一律不得渲染它</td></tr>
 <tr><td>C9</td><td><b>D5 不得在生产做写入测试</b></td><td>目前没有 preview 环境，deploy 只在 main push 触发；生产仅做只读验证（GET / <code>curl -I</code> / 无 Cookie 看 302）。写入型用例（留资、D1/KV 落库）必须在方案 A 或 B 环境执行，或按 5.1 降级并标注</td></tr>
 <tr><td>C10</td><td><b>口令与预发布地址不入库、不写文档</b></td><td>门禁口令由生哥经安全渠道单发执行人；文档、PR、群聊、代码注释中一律不得出现口令值或预览地址</td></tr>
 <tr><td>C11</td><td><b>T12 依赖 #380，且与 T06–T09 同批</b></td><td>#380 未合并则 T12 不开工、不进本批；3 项鉴权口径<b>已锁定为“现状即口径”</b>（6.1）——只补文档、标 <code>experimental</code>、<b>不改鉴权行为</b></td></tr>
@@ -377,10 +381,13 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="tblwrap"><table>
 <thead><tr><th style="width:52px">编号</th><th style="width:170px">场景</th><th style="width:250px">步骤</th><th>预期</th></tr></thead>
 <tbody>
-<tr><td>R13</td><td>四字段与页面读数</td><td>打开 atlas / knowledge-quiz / workspace / academy / academy-exam / care-test，并查看 truth 原始字段</td><td><code>quiz_files_total</code>=40,491、<code>self_test_total</code>=215、<code>exam_cap</code>=240 并存；<b>六页只显示 215 / 240</b></td></tr>
+<tr><td>R13</td><td>四字段与页面读数</td><td>打开 atlas / knowledge-quiz / workspace / academy / academy-exam / care-test，并查看 truth 原始字段</td><td><code>knowledge_quiz_total</code>=40,491、<code>self_test_total</code>=215、<code>exam_cap</code>=240 并存；<b>六页只显示 215 / 240</b></td></tr>
 <tr><td>R14</td><td>未部署题库不计入</td><td>本地放入一个未纳入白名单/未部署的题库文件并重跑构建</td><td><code>self_test_total</code> 不变；Σ 文件题量随之变化但 I-1 会拦下并报警；连续两次探测失败则构建失败</td></tr>
-<tr><td>R15</td><td>40,491 不上页面</td><td>全站 grep「40,491」「40491」+ 查看 meta / og / JSON-LD</td><td>页面与 meta 命中 0；仅 <code>docs/</code>、构建脚本、内部报表可见</td></tr>
-<tr><td>R15b</td><td>240 与 215 分离</td><td>查看考核页与自测页的题量标签</td><td>两个数字各自带限定词，无裸数字</td></tr>
+<tr><td>R15</td><td>40,491 必带标签</td><td>查看 knowledge/quiz、atlas、academy 全景</td><td>40,491 100% 以<b>「题库文件合计」</b>出现，无裸数字；15,176 100% 以<b>「去重唯一题干」</b>出现</td></tr>
+<tr><td>R15b</td><td>215 / 240 边界</td><td>查看 care-test、academy/exam、knowledge/quiz、workspace</td><td>215 只在 care-test；240 只作考核上限；knowledge/quiz 与 workspace 无 215</td></tr>
+<tr><td>R15c</td><td>knowledge/quiz 去 215 文案</td><td>grep「215」「自测题」于 knowledge/quiz</td><td>0 命中；页面显示 16 库 / 40,491 / 15,176</td></tr>
+<tr><td>R15d</td><td>atlas 未定义派生数下线</td><td>grep「29,171」「25,513」「5,710」于 atlas</td><td>0 命中；仅四个带标签数字</td></tr>
+<tr><td>R15e</td><td>academy 映射</td><td>查看 <code>#qeTotal</code> / <code>#qeUnique</code> 与 <code>truth-loader.js</code></td><td><code>#qeTotal</code>=40,491、<code>#qeUnique</code>=15,176；loader 同步；无 215</td></tr>
 <tr><td>R16</td><td>openapi 声明与实现一致</td><td>跑 <code>check_openapi.mjs</code> + 两入口 <code>curl</code></td><td>文档每条 path 有路由（非 SPA 兜底）、每个对外路由有声明或标 experimental；<code>layer</code> 已声明；文档中无 <code>/api/scene</code> 裸路径</td></tr>
 <tr><td>R17</td><td>弱网加载</td><td>3G 限速打开 knowledge-quiz，抽一个角色</td><td>首题可出；失败时给“题库较大，请稍后重试”而非空白（P2 可延后）</td></tr>
 <tr><td>R18</td><td>旧链 301 落点</td><td>访问 <code>/knowledge/api/</code></td><td>301 到图谱页 API 锚点，锚点在目标页真实存在</td></tr>
@@ -403,7 +410,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="tblwrap"><table>
 <thead><tr><th style="width:220px">遗留项</th><th style="width:110px">分级</th><th style="width:120px">对应任务</th><th>理由与边界</th></tr></thead>
 <tbody>
-<tr><td>题库 40,491 被当对外数字</td><td><span class="chip p0">并入阶段 0</span></td><td>T11</td><td>直接违背“单一事实源”。处置不是删掉 40,491，而是降级为内部合计字段 <code>quiz_files_total</code>，另立 215 / 240 对外字段</td></tr>
+<tr><td>题库 40,491 被当对外数字</td><td><span class="chip p0">并入阶段 0</span></td><td>T11</td><td>直接违背“单一事实源”。处置不是删掉 40,491，而是降级为内部合计字段 <code>knowledge_quiz_total</code>，另立 215 / 240 对外字段</td></tr>
 <tr><td>考核 240 与自测 215 未区分</td><td><span class="chip p0">并入阶段 0</span></td><td>T13</td><td>与 T11 同批，改文案即可，不动流程与答案键</td></tr>
 <tr><td>quiz 派生题数仍挂「—」</td><td><span class="chip p0">并入阶段 0</span></td><td>T13</td><td>同属“数字要么真、要么说明”，成本极低</td></tr>
 <tr><td>openapi 声明与实现不符</td><td><span class="chip p1">并入阶段 0</span></td><td>T12</td><td>核查单 19 项（文档 11 / 实现 5 / 鉴权 3）；<b>P1 重开已锁定</b>，2 人日，排 #380 后与 T06–T09 同批</td></tr>
@@ -427,10 +434,10 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <thead><tr><th style="width:150px">锁定项</th><th>定稿口径（按此排期，不再讨论）</th></tr></thead>
 <tbody>
 <tr><td><b>方案</b></td><td><b>A</b>：T11 + T13 + T09 扩展并入阶段 0，作为第一批（D1–D3）；<b>T12（P1 重开，2 人日）排 #380 后与 T06–T09 同批</b>，不占第一批关键路径</td></tr>
-<tr><td><b>增量工期</b></td><td><b>+4 人日</b>：T11 2 人日、T13 1 人日、T09 扩展 0.5 人日（并行折算为 +2）＋ <b>T12 2 人日</b>（文档 1.0 / 实现 0.5 / 校验 0.5）</td></tr>
+<tr><td><b>增量工期</b></td><td><b>+4.5 人日</b>：T11 2.5 人日（含 B 口径改名 0.5）、T13 1.5 人日、T09 扩展 0.5 人日 ＋ <b>T12 2 人日</b>（文档 1.0 / 实现 0.5 / 校验 0.5）</td></tr>
 <tr><td><b>总周期</b></td><td><b>已锁定 12 个工作日</b>：2026-12-16 → <b>2026-12-31（D12 上线），不跨元旦</b>。T12 走并行人力，落在 D6–D8 窗口与 T06–T09 同批；<b>不采用“同一人力 14 天顺延至 2027-01-05”方案</b></td></tr>
 <tr><td><b>发布次数</b></td><td><b>一次</b>，锁死。不拆热修、不中途发版；<b>T13 无前置（D3 起），不存在测试类顺延</b>；唯一可能顺延项是 10:07 后 sha 未确认（I-4 基准未定，T11 不合并）</td></tr>
-<tr><td><b>质量门</b></td><td>17 条回归全绿 + 四口径一致 + derived/court 不回退 + <b>T12 若进本批则 19 项逐条勾选且 <code>check_openapi</code> 通过</b>，才允许上线</td></tr>
+<tr><td><b>质量门</b></td><td><b>21 条回归</b>全绿 + 四口径一致 + derived/court 不回退 + <b>T12 若进本批则 19 项逐条勾选且 <code>check_openapi</code> 通过</b>，才允许上线</td></tr>
 <tr><td><b>作废项</b></td><td>B（两次发布）、C（含 T12 提前开发）均不再评估；T12 已改为 <b>P1 重开待确认</b>，不再按“关闭”处理</td></tr>
 </tbody></table></div>
 
@@ -446,7 +453,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td>D3 · 12-18（周五）</td><td><b>T13 起（无前置）</b> + T09 扩展断言接入（I-1…I-5，含“页面禁用内部数字”）</td></tr>
 <tr><td>D4 · 12-21 – D5 · 12-22</td><td>T13 收口 + 原 T04 / T05 同批落地；<b>D5 验收 = 只读验证通过</b></td></tr>
 <tr><td>D6 · 12-23 – D8 · 12-25</td><td>T01 / T02 / T06 / T07 / T08 收口；T07 以 #370 后的 31 条为基线重排（见 2.3）。<b>T12（2 人日）在 #380 合并后启动，与 T06–T09 同批</b>——并行人力下料落在此窗口，不占 T11/T13 的关键路径</td></tr>
-<tr><td>D9 · 12-28 – D11 · 12-30</td><td>全量回归 17 条 + 写入型用例（B 环境 / 降级标注）+ 修复</td></tr>
+<tr><td>D9 · 12-28 – D11 · 12-30</td><td>全量回归 <b>21 条</b> + 写入型用例（B 环境 / 降级标注）+ 修复</td></tr>
 <tr><td><b>D12 · 12-31（周四）</b></td><td><b>一次性上线</b>（需生哥批准）+ 验收会 + 阶段 0 关闭</td></tr>
 <tr><td>顺延规则</td><td><b>无测试类顺延</b>（T13 无前置，按 D3 起）；三种情况影响排期：① 预览权限未开 → 只读验收降级到生产只读（C9），<b>不顺延</b>，验收单需标注；② 10:07 后 sha 未确认 → T11 不合并（I-4 基准未定），按 sha 确认日顺延；③ <b>#380 未合并 → T12 不进本批</b>（19 项整体后移，其余任务照发，不拖 T11/T13）</td></tr>
 </tbody></table></div>
@@ -486,7 +493,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tbody>
 <tr><td>D5「预发布环境可用」，验收在预发布全量执行</td><td><b>D5 = 「preview 只读 8 条通过」+「本地 B 写入 2 条通过」</b>：只读走 A，写入走 B；B 未搭好则按 5.1 降级并标红。A 不可用时只读退到 C（生产只读双点比对），仍须完成 8 条</td></tr>
 <tr><td>D6 第一轮回归全量</td><td>D6 = 只读 8 条回归 + 写入 2 条（B 环境）；写入未跑通则不阻断只读项，但在验收单标红</td></tr>
-<tr><td>D9 发布前全量回归</td><td>D9 = 17 条全量；其中 R14（构建探测）与 R17（弱网）可在本地/B 环境完成，不依赖生产</td></tr>
+<tr><td>D9 发布前全量回归</td><td>D9 = <b>21 条</b>全量；其中 R14（构建探测）与 R17（弱网）可在本地/B 环境完成，不依赖生产</td></tr>
 </tbody></table></div>
 
 <h3>5.3 依赖与决策点</h3>
@@ -530,13 +537,14 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <p class="mini"><b>判定原则：</b>本批一切“改不改行为”的问题一律<b>不改行为</b>，只在文档侧描述现状；避免在阶段 0 引入行为变更带来的回归面。</p>
 
 <div class="callout">
-<p><b>口径声明：</b>词条 6,413 条 / 37 域 / 可验证 95.6%（接口实测）；题库<b>四口径</b>——<code>quiz_files_total</code> 40,491（文件合计，内部）、<code>quiz_unique_total</code> 15,176（跨文件去重，内部，待算式确认）、<code>self_test_total</code> 215（页面实际消费，对外）、<code>exam_cap</code> 240（考核上限，对外），四者不得互相替代。本稿为<b>定稿 v1.2</b>，未改任何代码，未部署。</p>
+<p><b>口径声明：</b>词条 6,413 条 / 37 域 / 可验证 95.6%（接口实测）；题库<b>四口径</b>——<code>knowledge_quiz_total</code> 40,491（文件合计，内部）、<code>knowledge_quiz_unique</code> 15,176（跨文件去重，内部，待算式确认）、<code>self_test_total</code> 215（页面实际消费，对外）、<code>exam_cap</code> 240（考核上限，对外），四者不得互相替代。本稿为<b>定稿 v1.2</b>，未改任何代码，未部署。</p>
 </div>
 </section>
 
 <footer>
 风声 · 阶段 0 任务书 <b>v1.3-r2 定稿（全部锁定）</b> · 2026-12-15 · 依据 12-15 复测原始件 + openapi 核查单 + 仓内与线上只读实测<br>
-<b>v1.3-r2 修订：</b>① T11 <b>已完成</b>（12-15 自测：四口径 40,491 / 15,176 / 215 / 240，I‑1~I‑5 与五页禁数扫描全过，回填 40,491 时 CI exit 1）；② T13 落点新增 <code>academy/index.html</code>（题库全景直读 <code>summary.quiz_total_questions</code>，会把 40,491 渲染出去），<b>C6 五页 → 六页</b>，验收不变（40,491 全站 0 次）；③ <code>ci.yml</code> / <code>deploy.yml</code> 的 <code>check-truth</code> step 因 PAT 无 <code>workflow</code> scope，<b>拆单或 admin 处理，小鱼儿跟进，记为依赖</b><br>
+<b>v1.3-r3 修订（B 口径）：</b>① 字段定名 <code>knowledge_quiz_total</code> 40,491（标签「题库文件合计」）与 <code>knowledge_quiz_unique</code> 15,176（标签「去重唯一题干」），<code>self_test_total</code> 215 <b>仅 care-test</b>，<code>exam_cap</code> 240 <b>仅考核</b>；② 页面边界逐页锁定：knowledge/quiz 显示 16 库 / 40,491 / 15,176 并删「从 215 道自测题」，atlas 只留四个带标签数字（29,171 / 25,513 / 5,710 下线），workspace 只显示岗位可练 X，care-test 只显示 215，academy 题库全景 <code>#qeTotal</code>→40,491 且新增 <code>#qeUnique</code>→15,176（同步 <code>truth-loader.js</code>，不映射 215）；③ T13 验收改为「无裸数字」六条，回归 17 → <b>21 条</b>；④ 工时 +4 → <b>+4.5 人日</b>（T11 +0.5 改名、T13 1→1.5），<b>12-31 上线日不动</b><br>
+v1.3-r2 修订：T11 完成（四口径自测全过、回填 40,491 CI exit 1）；T13 补 <code>academy/index.html</code>；<code>ci.yml</code>/<code>deploy.yml</code> 的 <code>check-truth</code> step 受 PAT 无 workflow scope 限制，小鱼儿跟进、记为依赖<br>
 v1.3 锁定：测试环境 A+B、C 保底；T12 P1 重开 2 人日依赖 #380；A-1~A-3 现状即口径；周期 12 个工作日到 12-31 不跨元旦<br>
 仍待生哥 2 项：门禁口令（安全渠道）· 10:07 后 sha（I-4 基准）<br>
 本稿不含密钥与口令 · 数据以接口实测为准 · 可交开发执行
