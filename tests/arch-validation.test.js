@@ -280,6 +280,62 @@ test('atlas 搜索命中数使用后端 total 并标注前 50 条内命中', () 
   assert(atlasHtml.includes('let serverPaged = results.length < total;'), '缺少后端分页截断判定');
 });
 
+// ====== dictionary 全量 vs 筛选口径 ======
+console.log('\n========== dictionary 全量/筛选口径 ==========');
+const dictHtml = fs.readFileSync(path.join(ROOT,'dictionary/index.html'),'utf8');
+
+function extractFunction(source, name) {
+  const start = source.indexOf('function ' + name + '(');
+  assert(start !== -1, `dictionary/index.html 缺函数 ${name}`);
+  let depth = 0;
+  let i = source.indexOf('{', start);
+  for (; i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}') {
+      depth--;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  throw new Error(`函数 ${name} 未闭合`);
+}
+
+const renderCountSrc = extractFunction(dictHtml, 'renderCount');
+const entriesTotalSrc = extractFunction(dictHtml, 'getEntriesTotal');
+const renderHeadingSrc = extractFunction(dictHtml, 'renderHeading');
+const headingTextSrc = extractFunction(dictHtml, 'dictHeadingText');
+const renderSummarySrc = extractFunction(dictHtml, 'renderSummary');
+
+test('dictionary 全量数字绑定 truth.summary.entries_total，不硬编码', () => {
+  assert(/summary\.entries_total/.test(entriesTotalSrc), 'getEntriesTotal 未读取 truth.summary.entries_total');
+  assert(renderCountSrc.includes('getEntriesTotal()'), 'renderCount 未使用 getEntriesTotal()');
+  assert(!/6,413/.test(renderCountSrc), 'renderCount 仍硬编码 6,413');
+  assert(!/6,413/.test(entriesTotalSrc), 'getEntriesTotal 仍硬编码 6,413');
+});
+
+test('dictionary 筛选计数带「已筛选」标识，全量态标注（全量）', () => {
+  assert(renderCountSrc.includes('已筛选'), 'renderCount 缺「已筛选」标识');
+  assert(renderCountSrc.includes('（全量）'), 'renderCount 无筛选时未标注（全量）');
+  assert(renderCountSrc.includes('全量 '), 'renderCount 筛选态未同时展示全量数');
+});
+
+test('dictionary 筛选态 h1 不显示「全量词典」', () => {
+  assert(/<h1[^>]*id="dictHeading"[^>]*>全量词典<\/h1>/.test(dictHtml), 'h1 缺 id="dictHeading" 或默认文案不是全量词典');
+  assert(renderHeadingSrc.includes('dictHeadingText('), 'renderHeading 未使用 dictHeadingText()');
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(headingTextSrc + '\nthis.headingFor = dictHeadingText;', sandbox);
+  assert.strictEqual(sandbox.headingFor(false), '全量词典', '无筛选时 h1 应为全量词典');
+  assert.strictEqual(sandbox.headingFor(true), '筛选结果', '筛选态 h1 应为筛选结果');
+  assert(!sandbox.headingFor(true).includes('全量词典'), '筛选态 h1 仍含「全量词典」');
+});
+
+test('dictionary 阶段筛选说明「可多选、不可相加」', () => {
+  assert(
+    renderSummarySrc.includes('阶段为岗位六阶段标签，可多选、不可相加'),
+    'renderSummary 缺阶段口径说明',
+  );
+});
+
 // ====== 汇总 ======
 console.log(`\n========== 交叉验证结果 ==========`);
 console.log(`  ✅ 通过: ${PASSED}`);
