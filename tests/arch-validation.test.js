@@ -213,9 +213,11 @@ test('workspace/index.html: 全库词条数与 truth.json 对齐', () => {
   assert(m, '未找到 kbEntryCountLabel 全库词条标签');
   const shown = m[1];
   const wired = html.includes('data-truth-loader-inline') && loaderJS.includes("'kbEntryCountLabel'");
-  assert(shown === expected || wired,
+  // 按数值比对（页面兜底文案可写 6413 也可写 6,413，千分位不是口径）
+  const shownNum = Number(shown.replace(/,/g, ''));
+  assert(shownNum === Number(truth.summary.entries_total) || wired,
     `静态值 ${shown} 与 truth.json 的 ${expected} 不一致，且页面未接入 truth-loader 校正`);
-  if (shown !== expected) {
+  if (shownNum !== Number(truth.summary.entries_total)) {
     console.log(`     ↪ 静态 fallback ${shown} ≠ truth ${expected}，运行时由 truth-loader 校正`);
   }
 });

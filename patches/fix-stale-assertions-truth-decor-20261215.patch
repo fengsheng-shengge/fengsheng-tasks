@@ -62,7 +62,7 @@ index b7305b8..e79052b 100644
      ];
  
 diff --git a/tests/arch-validation.test.js b/tests/arch-validation.test.js
-index 3de1afe..c4ab2de 100644
+index 3de1afe..dd233ab 100644
 --- a/tests/arch-validation.test.js
 +++ b/tests/arch-validation.test.js
 @@ -4,11 +4,16 @@
@@ -147,7 +147,7 @@ index 3de1afe..c4ab2de 100644
    // 公式: 80*0.3 + 90*0.4 + 82*0.3 = 24 + 36 + 24.6 = 84.6 → Math.round = 85
    assert(Math.abs(dim3.score - 85) <= 1, `DIM-3 应为 ~85 分，实际 ${dim3.score}`);
  });
-@@ -177,9 +202,24 @@ check('workspace/index.html', [
+@@ -177,9 +202,26 @@ check('workspace/index.html', [
    { label: '无 0% 覆盖率', pattern: '链接覆盖率', neg: true },
    { label: '红线 innerHTML 修复', pattern: 'redEl.innerHTML' },
    { label: '展开更多 toggle', pattern: '展开更多' },
@@ -163,9 +163,11 @@ index 3de1afe..c4ab2de 100644
 +  assert(m, '未找到 kbEntryCountLabel 全库词条标签');
 +  const shown = m[1];
 +  const wired = html.includes('data-truth-loader-inline') && loaderJS.includes("'kbEntryCountLabel'");
-+  assert(shown === expected || wired,
++  // 按数值比对（页面兜底文案可写 6413 也可写 6,413，千分位不是口径）
++  const shownNum = Number(shown.replace(/,/g, ''));
++  assert(shownNum === Number(truth.summary.entries_total) || wired,
 +    `静态值 ${shown} 与 truth.json 的 ${expected} 不一致，且页面未接入 truth-loader 校正`);
-+  if (shown !== expected) {
++  if (shownNum !== Number(truth.summary.entries_total)) {
 +    console.log(`     ↪ 静态 fallback ${shown} ≠ truth ${expected}，运行时由 truth-loader 校正`);
 +  }
 +});
