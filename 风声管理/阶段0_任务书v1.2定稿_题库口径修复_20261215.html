@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>阶段 0 任务书 v1.2 定稿 · 题库口径修复 + 测试环境方案 · 2026-12-15</title>
+<title>阶段 0 任务书 v1.2.1 定稿 · 题库口径修复 + 测试环境方案 · 2026-12-15</title>
 <style>
 :root{--ink:#15211a;--body:#3d4a41;--muted:#6b7a70;--line:#e2e7e0;--brand:#1a3d24;--brand2:#2d5a3d;--gold:#b08a3e;--bg:#f7f6f1;--card:#fff;--p0:#b3261e;--p0bg:#fdecea;--p1:#9a5b00;--p1bg:#fff4e0;--p2:#4a5560;--p2bg:#eef1f3;--ok:#1e7a3c;--okbg:#e8f5ec}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -69,7 +69,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="wrap">
 <aside>
   <div class="logo">风声 · 任务书 v1.2 草案</div>
-  <div class="sub">题库口径修复 + 测试环境方案<br>2026-12-15 · 定稿 v1.2 · 按 A 锁定</div>
+  <div class="sub">题库口径修复 + 测试环境方案<br>2026-12-15 · 定稿 v1.2.1 · 按 A 锁定</div>
   <nav>
     <div class="navsec">评估</div>
     <a href="#s0">0 · 依据与证据边界</a>
@@ -97,13 +97,14 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <div class="hero">
   <div class="kicker">FENGSHENG · PHASE 0 · v1.2 DRAFT</div>
   <h1>题库口径修复与<br>12-15 复测影响评估</h1>
-  <p>基于 12-15 线上回归报告（<span class="mono">main@512ae52</span>，PR #370 A/B 批 + P2）做变更影响评估，并给出任务书 v1.2 <b>定稿</b>：新增 T11–T13、扩展 T09，其余遗留分三级处置。<b>本稿不写代码、不部署</b>；生哥已授权<b>按 A 定稿</b>（题库优先级 A：+2 人日、10 → 12 个工作日、一次发布），测试原始件两处修正与 #377 后的 truth 数值已并入。</p>
+  <p>基于 12-15 线上回归报告（<span class="mono">main@512ae52</span>，PR #370 A/B 批 + P2）做变更影响评估，并给出任务书 v1.2 <b>定稿</b>：新增 T11–T13、扩展 T09，其余遗留分三级处置。<b>本稿不写代码、不部署</b>；生哥已授权<b>按 A 定稿</b>（题库优先级 A：+2 人日、10 → 12 个工作日、一次发布）。v1.2.1 修订：测试补丁 PR 不存在（<span class="mono">8f773ef</span> 已修并含于 c670984），T13 无前置、D3 起；去重三轴已用脚本复现。</p>
   <div class="meta">
-    <span>定稿 v1.2 · 2026-12-15</span>
+    <span>定稿 v1.2.1 · 2026-12-15</span>
     <span>优先级 A 已锁定 · 单次发布</span>
     <span>周期 12 个工作日 · 12-16 → 12-31</span>
     <span>前置 #377 已满足 · c670984</span>
     <span>题库四口径 · 40,491 / 15,176 / 215 / 240</span>
+    <span>T13 无前置 · D3 12-18 起</span>
     <span>待生哥仅剩 2 项：preview 权限 · 门禁口令</span>
   </div>
 </div>
@@ -124,7 +125,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td>E3</td><td><code>git ls-files "data/v3/quiz*.json"</code> 输出 16 行，16 个文件全部已跟踪</td><td>仓内命令 + 测试原始件</td><td><b>16/16 线上 HTTP 200 且 JSON 可解析，合计 40,491</b>——不是“未提交”，也不是“加载不了”；问题在“页面实际消费”和“跨文件重复”两层</td></tr>
 <tr><td>E4</td><td>题库文件体积：<code>quiz_generated.json</code> 12.57MB、<code>quiz_newhome.json</code> 9.31MB、<code>quiz_lease.json</code> 3.70MB、<code>quiz_highorder.json</code> 3.64MB、<code>quiz_commercial.json</code> 3.06MB，16 个合计约 53MB</td><td>仓内 <code>ls -la</code></td><td>大文件在移动端/弱网下加载失败概率高，“能不能加载”与“文件在不在”是两件事</td></tr>
 <tr><td>E5</td><td>线上只读探测（12-15）：<code>/data/v3/quiz.json</code> 200 167KB；<code>quiz_decor.json</code> 200 36KB；<code>quiz_generated.json</code> 200（12.57MB，8 秒未下完属网络）；<code>/openapi.json</code> <b>200 <code>application/json</code> 4,710B，前 200 字节为合法 OpenAPI 3.1.0</b>；<code>/knowledge/api/</code> 301</td><td>curl 只读 + 测试原始件</td><td>原始件已确认：<b>之前“openapi 假通”是误判</b>，T12 降级为“核查关闭 · 仅记录”；大文件下载未完成属探测网络，不是服务端截断</td></tr>
-<tr><td>E9</td><td>16 个题库文件<b>跨文件精确去重 = 15,176 题</b>；报告中的 15,252 / 15,253 复现不了（差 76 / 77 条）</td><td>测试原始件</td><td>T11 去重口径<b>先标 15,176</b>，等去重算式或去重后快照再定稿；两套数字不得混用</td></tr>
+<tr><td>E9</td><td>去重<b>三轴已完整复现</b>（脚本 <code>scripts/audit_quiz_duplicates.py</code>，#377 引入，实测四值）：<b>40,491</b>（文件合计）/ <b>15,176</b>（唯一题干）/ <b>15,252</b>（内容指纹：标准化题干 + 排序选项 + 答案，不含 entry_id）/ <b>15,253</b>（题干 × entry_id，原串不拆 <code>+</code>）。差额 76 来自 22 个题干各有多份指纹；+1 来自 entry_id 复合串顺序不同</td><td>测试原始件 + 脚本实测</td><td><b>T11 去重口径 = 15,176（唯一题干）</b>；15,252 / 15,253 仅作<b>审计指标</b>，不进页面、不作对外口径；I-5 升级为可复算</td></tr>
 <tr><td>E10</td><td>10:05 #377 合入后 truth：<code>derived 2,790</code> / <code>court 862</code>；<code>512ae52</code> 时为 <code>2,771</code> / <code>881</code></td><td>测试原始件</td><td><b>核对以 10:07 后或指定 commit 的 sha 为准</b>；T11 重生成 truth 不得让 derived/court 回退到旧值</td></tr>
 <tr><td>E11</td><td>#370 已把 <code>sitemap.xml</code> 由 37 条改为 <b>31 条且保留了 <code>/gate/</code></b>；部署 id 取不到，12-15 <b>至少两次上线</b></td><td>测试原始件</td><td>这是「P2 未达成」的直接原因；T07 的基线从“37 → 35”改判为“31 条再排”，且必须删 <code>/gate/</code></td></tr>
 <tr><td>E6</td><td><code>knowledge/quiz/index.html:751</code>：<code>data-truth="summary.quiz_total_questions" … &gt;215&lt;</code>；同页 :250 文案「从 <b>N</b> 道真实词条派生题中检验掌握度」</td><td>仓内读取</td><td>页面兜底值本来就是 215，truth 一通就被覆盖成 40,491——问题在数据源，不在渲染</td></tr>
@@ -170,7 +171,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td><b>PR-3a（#377）· 前置</b></td><td>—</td><td><span class="chip ok">已满足</span> 已于 2026-12-15 合入，merge commit <code>c6709847c7e9229b2faca6005a2f9b62b28e2cd1</code>，main = <code>c670984</code>。T11 从该 commit 开分支；court/derived 改动已进基线，无需再避让</td></tr>
 <tr><td>PR #370（学习成长 A/B 批 + P2）</td><td>—</td><td><span class="chip ok">已合入</span> merge commit <code>512ae52a472d6d29c6612ff19e21eb75b1775fad</code>（即复测基线）。T11 以 <code>c670984</code> 为父提交，天然包含 #370 + #377 全部改动</td></tr>
 <tr><td>阶段 0 T09（口径断言）</td><td>—</td><td><b>同一脚本、同一 CI job</b>：T09 管词条数，T11 管题量；不另起第二套断言</td></tr>
-<tr><td><b>测试补丁 PR（改 <code>workspace:2231</code> 兜底数字）</b></td><td>—</td><td><span class="chip p1">在途 · PR 号待补</span> 与 T13 同改 <code>workspace/index.html</code> → <b>T13 必须等该 PR 合入后再落</b>（C8）；T11 不受影响，可按原计划从 <code>c670984</code> 开分支</td></tr>
+<tr><td><b>测试补丁 PR</b></td><td>—</td><td><span class="chip ok">不存在</span> main <code>8f773ef</code> 已把 <code>6368条</code> 改为 <code>6,413 条专业词条</code> 并配 <code>ENTRY_TOTAL</code> 断言，<b>已含于 <code>c670984</code></b>；当前在开的 PR 只改测试断言、不碰页面 → <b>T13 无同文件冲突，无前置</b></td></tr>
 <tr><td>T07（sitemap）、T05（门禁）</td><td>—</td><td>无直接冲突；但 T11 若改 truth 字段名，须在 T07 重新生成 sitemap 前完成，避免页面数字与提交口径错位</td></tr>
 <tr><td>12-14 学习成长 5 个 P0（含考试答案键错位、家装/特殊居住测后跳出）</td><td>—</td><td>与 T13（240/215 分开展示）相邻但不同问题；建议 T13 只改“数字与标签”，不碰答案键与流程</td></tr>
 </tbody></table></div>
@@ -182,7 +183,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tbody>
 <tr><td><code>data/truth.json</code></td><td>#377（26 files）</td><td>4 / 4</td><td><b>T11 直接改同一文件</b>：故 T11 从 <code>c670984</code>（#377 已合入）开分支</td></tr>
 <tr><td><code>data/v3/quiz_*</code>、<code>data/entries.json</code>、<code>data/v3/split/*</code></td><td>#377</td><td>—</td><td>T11 不改这些内容，但其判定要读题库文件 → 以合入后状态为准，不 rebase 旧文件</td></tr>
-<tr><td><code>workspace/index.html</code></td><td>#370（14 files）</td><td>7 / 1</td><td><b>T13 直接改</b>（题库卡 + <code>:2231</code> 兜底数）；另有测试补丁 PR 也改 <code>:2231</code> → C8</td></tr>
+<tr><td><code>workspace/index.html</code></td><td>#370（14 files）</td><td>7 / 1</td><td><b>T13 直接改</b>（题库卡 + <code>:2231</code> 兜底数）；<code>:2231</code> 的 <code>6368条</code> 已由 <code>8f773ef</code> 改为 <code>6,413 条专业词条</code> 并配 <code>ENTRY_TOTAL</code> 断言（含于 <code>c670984</code>），<b>无并行 PR</b></td></tr>
 <tr><td><code>knowledge/atlas/index.html</code></td><td>#370</td><td>29 / 11</td><td><b>T13 直接改</b>（首屏题量卡 + L1/L2/L3 计数）</td></tr>
 <tr><td><code>knowledge/quiz/index.html</code></td><td>#370</td><td>4 / 4</td><td><b>T13 直接改</b>（<code>data-truth</code> 指向新字段）</td></tr>
 <tr><td><code>academy/exam/index.html</code></td><td>#370</td><td>8 / 8</td><td><b>T13 直接改</b>（考核上限标签）</td></tr>
@@ -193,7 +194,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </tbody></table></div>
 
 <div class="callout">
-<p><b>结论：</b>#370 与 #377 均已合入（<code>512ae52a</code> / <code>c670984</code>）。因此 <b>T11 从 <code>c670984</code> 开分支即天然包含两者</b>；<b>T13 在 #370 已合入的页面上重排</b>，只与“测试补丁 PR（改 <code>workspace:2231</code>）”存在同文件冲突，继续等它合入后再落（C8）。</p>
+<p><b>结论：</b>#370 与 #377 均已合入（<code>512ae52a</code> / <code>c670984</code>）。因此 <b>T11 从 <code>c670984</code> 开分支即天然包含两者</b>；<b>T13 在 #370 已合入的页面上重排，无任何同文件冲突</b>——原先担心的测试补丁 PR 实际不存在（<code>8f773ef</code> 已含于 <code>c670984</code>），T13 <b>按 D3 起</b>。</p>
 </div>
 
 <h3 id="s1-3">1.3 可否定独立热修</h3>
@@ -219,7 +220,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <thead><tr><th style="width:215px">字段</th><th style="width:80px">值</th><th style="width:190px">语义</th><th style="width:230px">消费方</th><th>能否上页面</th></tr></thead>
 <tbody>
 <tr><td><code>quiz.quiz_files_total</code></td><td>40,491</td><td><b>本地 16 个题库文件题量合计</b>，内部口径；由 <code>Σ quiz.files[*].total</code> 得出，保留 PR-4′ 不变式</td><td>内部报表、构建日志、<code>check-truth</code> 断言</td><td><span class="chip p0">禁止</span> 不得出现在任何页面文本 / meta / og / JSON-LD</td></tr>
-<tr><td><code>quiz.quiz_unique_total</code></td><td><b>15,176</b><br><span class="mini">待算式/快照确认</span></td><td><b>跨 16 个文件精确去重后的题量</b>，内部口径；报告里的 15,252 / 15,253 复现不了（差 76 / 77），暂不采用</td><td>内部报表、<code>check-truth</code> 断言</td><td><span class="chip p0">禁止</span> 同上；确认前不得对外引用</td></tr>
+<tr><td><code>quiz.quiz_unique_total</code></td><td><b>15,176</b></td><td><b>唯一题干去重后的题量</b>，内部口径；三轴定义见 2.0 下方说明（15,176 / 15,252 / 15,253）</td><td>内部报表、<code>audit_quiz_duplicates.py</code>、<code>check-truth</code> 断言</td><td><span class="chip p0">禁止</span> 同上；不对内对外引用</td></tr>
 <tr><td><code>quiz.self_test_total</code></td><td>215</td><td><b>线上真实可加载的自测题量</b>（180 + 35），经五条判定通过后合计</td><td>atlas / knowledge-quiz / workspace / care-test</td><td><span class="chip ok">可</span> 文案须带「自测可练」限定词</td></tr>
 <tr><td><code>quiz.exam_cap</code></td><td>240</td><td><b>单次考核上限</b>（12 维度 × 10 题设计值，核心 120 + 家装 120）</td><td>academy/exam / workspace 考核卡</td><td><span class="chip ok">可</span> 文案须带「考核上限」限定词</td></tr>
 </tbody></table></div>
@@ -231,10 +232,19 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td>I-2</td><td><code>quiz.self_test_total</code> == 可加载白名单内文件题量之和，且 <b>≤ quiz_files_total</b></td><td>同上；报「可加载题量超出文件合计」或「白名单与探测不一致」</td></tr>
 <tr><td>I-3</td><td><code>quiz.exam_cap</code> == <code>exam.transaction_max_questions</code> == 240</td><td>同上；报「考核上限两处不一致」</td></tr>
 <tr><td>I-4</td><td>重生成 truth 后 <code>derived</code> / <code>court</code> <b>不得回退</b>（当前基准 ≥10:07 的 commit：derived 2,790 / court 862；旧值 2,771 / 881 属 512ae52）</td><td>同上；报「证据口径回退到旧快照」，并阻断合并</td></tr>
-<tr><td>I-5</td><td><code>quiz_unique_total ≤ quiz_files_total</code>，且去重前后关系可复算（同一条题在两个文件出现只计一次）</td><td>同上；报「去重口径不可复算」。<b>15,176 未附算式前，I-5 只告警不阻断</b></td></tr>
+<tr><td>I-5</td><td><code>quiz_unique_total</code> 与审计三轴<b>可由脚本复算</b>：<code>40,491 / 15,176 / 15,252 / 15,253</code> 四个值必须与 <code>scripts/audit_quiz_duplicates.py</code> 输出一致，且 <code>quiz_unique_total ≤ quiz_files_total</code></td><td><b>阻断级</b>：四值任一不一致即 CI 失败，报「去重三轴漂移」（15,252/15,253 为审计指标，仅内部）</td></tr>
 </tbody></table></div>
 
-<h4><span class="dot"></span>页面渲染规则（硬规则，违反即缺陷）</h4>
+<h4><span class="dot"></span>去重三轴（脚本实测，<code>scripts/audit_quiz_duplicates.py</code>，#377 引入）</h4>
+<div class="tblwrap"><table>
+<thead><tr><th style="width:110px">口径</th><th style="width:90px">值</th><th style="width:330px">定义</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td>文件合计</td><td>40,491</td><td>16 个文件题量直接相加，不去重</td><td>内部 <code>quiz_files_total</code>（PR‑4′ 不变式）</td></tr>
+<tr><td><b>唯一题干</b></td><td><b>15,176</b></td><td>按题干文本跨文件去重</td><td><b>内部 <code>quiz_unique_total</code>（T11 采此口径）</b></td></tr>
+<tr><td>内容指纹</td><td>15,252</td><td>标准化题干 + 排序选项 + 答案，<b>不含 entry_id</b></td><td>审计指标，仅内部</td></tr>
+<tr><td>题干 × entry_id</td><td>15,253</td><td>题干与 entry_id 复合去重，原串不拆 <code>+</code></td><td>审计指标，仅内部</td></tr>
+</tbody></table></div>
+<p class="mini"><b>差额解释（已复现）：</b>15,252 与 15,176 差 <b>76</b>，来自 22 个题干各有多份内容指纹（题干同、选项或答案不同）；15,253 比 15,252 多 <b>1</b>，来自 entry_id 复合串顺序不同。四个数字必须由脚本一次跑出，不接受手填。</p>
 <div class="tblwrap"><table>
 <thead><tr><th style="width:180px">页面</th><th style="width:220px">读哪个字段</th><th>渲染文案（固定写法）</th></tr></thead>
 <tbody>
@@ -262,17 +272,17 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <h4><span class="dot"></span>交付物</h4>
 <ol class="mini">
 <li><b>判定主判据改为「页面真实消费 + 去重」</b>：16/16 文件 HTTP 200 与 JSON 可解析已由测试原始件证实，保留为基线校验（失败仍阻断），但不再用“能不能下载”区分口径。</li>
-<li>新增去重步骤：按题目精确指纹（题干 + 选项 + 答案）跨 16 个文件去重，产出 <code>quiz_unique_total</code>；<b>先落 15,176</b>，并在构建日志打印“文件合计 / 去重后 / 重复数”三行，便于复核。</li>
+<li>去重复用 <code>scripts/audit_quiz_duplicates.py</code>（#377 引入）一次产出三轴：唯一题干 <b>15,176</b> → 落 <code>quiz_unique_total</code>；内容指纹 15,252 / 题干×entry_id 15,253 → 只写审计产物（<code>data/quiz_audit.json</code> 或构建日志），不进 truth 主口径；构建日志打印“文件合计 / 唯一题干 / 内容指纹 / 题干×entry_id”四值。</li>
 <li>新增可加载清单产物（<code>data/quiz_loadable.json</code>）：记录文件名、题数、字节数、探测时间、是否被页面引用、去重贡献数。</li>
 <li><b>四字段按 2.0 契约落库</b>：<code>quiz_files_total</code>=40,491（内部）、<code>quiz_unique_total</code>=15,176（内部，待算式确认）、<code>self_test_total</code>=215（对外自测）、<code>exam_cap</code>=240（对外考核）；<code>summary</code> 同步映射；旧名保留一版并标 deprecated。</li>
-<li>不变量断言写入构建：I-1 Σ 文件题量 = 40,491、I-2 自测 ≤ 文件合计、I-3 考核上限两处一致、<b>I-4 derived/court 不回退</b>（当前基准 derived 2,790 / court 862）、I-5 去重可复算（未附算式前只告警）。</li>
+<li>不变量断言写入构建：I-1 Σ 文件题量 = 40,491、I-2 自测 ≤ 文件合计、I-3 考核上限两处一致、<b>I-4 derived/court 不回退</b>（当前基准 derived 2,790 / court 862）、<b>I-5 去重三轴可复算且阻断</b>（40,491 / 15,176 / 15,252 / 15,253 与脚本一致）。</li>
 <li>构建失败策略：探测失败的文件不计入并在构建日志告警；连续两次失败阻断构建（防静默降级）。</li>
 </ol>
 <h4><span class="dot"></span>落点与前置</h4>
 <p class="mini"><b>分支基线（前置已满足）：</b>从 <code>main c670984</code>（#377 merge <code>c6709847</code>）开分支；<b>核对以 10:07 后或指定 commit 的 sha 为准</b>，确认 derived 2,790 / court 862 已进基线（512ae52 的 2,771 / 881 属旧值）。<code>truth.json</code> 与 <code>build_truth.py</code> 均从该 commit 取，不用本地 34f391c 快照。T11 自身不再等待任何前置，<b>A 已锁定，可开工</b>。</p>
 <p class="mini">代码落点：<code>scripts/build_truth.py:19-50</code>（判定）、<code>:205-250</code>（汇总与 summary 映射）、<code>data/truth.json</code>、新增 <code>data/quiz_loadable.json</code>、<code>docs/</code> 口径表；探测逻辑复用 <code>scripts/smoke_test_worker.mjs</code> 的请求封装。<b>页面切换（五个消费页）与本 PR 同批</b>（C6），不拆两次。</p>
 <h4><span class="dot"></span>唯一验收要点</h4>
-<p class="mini"><b>四口径同时成立：<code>quiz_files_total</code>=40,491（Σ 文件题量）、<code>quiz_unique_total</code>=15,176（跨文件去重，标注“待算式确认”）、<code>self_test_total</code>=215（页面实际消费）、<code>exam_cap</code>=240</b>；<b>derived / court 不回退</b>（2,790 / 862）；人为把白名单外题库文件放回目录，构建不计入且告警；连续两次探测失败构建失败。<b>页面只渲染 215 / 240，40,491 与 15,176 不得出现在任何页面</b>。</p>
+<p class="mini"><b>四口径同时成立：<code>quiz_files_total</code>=40,491（Σ 文件题量）、<code>quiz_unique_total</code>=15,176（唯一题干）、<code>self_test_total</code>=215（页面实际消费）、<code>exam_cap</code>=240</b>；<b>derived / court 不回退</b>（2,790 / 862）；<b>审计三轴 15,176 / 15,252 / 15,253 与 <code>audit_quiz_duplicates.py</code> 一致</b>；人为把白名单外题库文件放回目录，构建不计入且告警；连续两次探测失败构建失败。<b>页面只渲染 215 / 240，40,491 与 15,176 不得出现在任何页面</b>。</p>
 </div>
 </div>
 
@@ -293,7 +303,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </div>
 
 <div class="task" id="t13">
-<div class="th"><span class="tid">T13</span><h3 style="font-size:18px">考核上限与自测可用分开标注</h3><span class="chip p0">P0</span><span class="chip neutral">展示口径</span><span class="chip neutral">1 人日</span><span class="chip p1">等测试补丁 PR</span></div>
+<div class="th"><span class="tid">T13</span><h3 style="font-size:18px">考核上限与自测可用分开标注</h3><span class="chip p0">P0</span><span class="chip neutral">展示口径</span><span class="chip neutral">1 人日</span><span class="chip ok">无前置 · D3 起</span></div>
 <div class="tb">
 <h4><span class="dot"></span>问题现状</h4>
 <ul class="mini">
@@ -309,8 +319,8 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <li>同步检查 meta description / og / JSON-LD：确认不含 40,491，避免内部口径漏进搜索结果。</li>
 </ol>
 <h4><span class="dot"></span>落点</h4>
-<p class="mini"><code>knowledge/quiz/index.html:250,442,751</code>（<code>data-truth</code> 改为 <code>summary.self_test_total</code>）、<code>knowledge/atlas/index.html:1053-1065</code> 及首屏题量卡、<code>workspace/index.html:3003-3025</code> 题库卡 <b>与 <code>:2231</code> 兜底数字</b>、<code>academy/exam/index.html:265</code>、<code>care-test/index.html:708</code>；<b>与 T11 同一次发布</b>（C6），但 T13 的代码提交必须发生在测试补丁 PR 合入之后（C8）。</p>
-<p class="mini"><b>前置（C8）：</b>T13 改 <code>workspace/index.html</code>，测试补丁 PR 也在改同一文件（<code>:2231</code> 兜底数字），<b>必须等该 PR 合入后再落</b>；PR 号待补，合入后在本文档回填并确认 D3 起始日。若该 PR 提前合入，T13 可直接接在 T11 之后，无需等 D3。</p>
+<p class="mini"><code>knowledge/quiz/index.html:250,442,751</code>（<code>data-truth</code> 改为 <code>summary.self_test_total</code>）、<code>knowledge/atlas/index.html:1053-1065</code> 及首屏题量卡、<code>workspace/index.html:3003-3025</code> 题库卡 <b>与 <code>:2231</code> 兜底数字</b>、<code>academy/exam/index.html:265</code>、<code>care-test/index.html:708</code>；<b>与 T11 同一次发布</b>（C6），且 T13 自身无前置、按 D3 起（C8 已删除）。</p>
+<p class="mini"><b>前置：无。</b>原担心的“测试补丁 PR 改 <code>workspace:2231</code>”实际不存在——<code>8f773ef</code> 已把 <code>6368条</code> 改为 <code>6,413 条专业词条</code> 并配 <code>ENTRY_TOTAL</code> 断言，该改动含于 <code>c670984</code>；当前在开的 PR 只改测试断言、不碰页面。因此 T13 <b>按 D3（12-18）起，无需顺延</b>，本项与 T11 仍是同一次发布（C6/C4）。</p>
 <h4><span class="dot"></span>唯一验收要点</h4>
 <p class="mini">五页只出现 <b>215 / 240</b> 两个对外数字且各带限定词；<b>全站 grep「40,491」「40491」在页面、meta、og、JSON-LD 中出现 0 次</b>（<code>docs/</code> 与构建脚本除外）；<code>—</code> 占位清零；五页读数与 truth 新字段一致且互不矛盾。</p>
 </div>
@@ -326,18 +336,18 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </div>
 </div>
 
-<h3 id="s2-2">2.1 发布约束（v1.1 三条 + 本期新增七条）</h3>
+<h3 id="s2-2">2.1 发布约束（v1.1 三条 + 本期新增六条）</h3>
 <div class="tblwrap"><table>
 <thead><tr><th style="width:56px">编号</th><th style="width:250px">约束</th><th>原因</th></tr></thead>
 <tbody>
 <tr><td>C4</td><td><b>T11 先于 T13</b></td><td>先修数据源再改展示，否则 T13 只能对着 40,491 写标签，白做一遍</td></tr>
-<tr><td>C5</td><td><b>T11 与 PR-3a（#377）串行，禁并行</b></td><td>#377 改 <code>data/truth.json</code> 的 court/derived，T11 也改 truth；并行必冲突。T11 从 #377 合入后的新 main 开分支，排期顺延量 = #377 合入日</td></tr>
-<tr><td>C6</td><td><b>T11 新增三字段 → 读取方同批</b></td><td><code>self_test_total</code> / <code>exam_cap</code> / <code>quiz_files_total</code> 与五个消费页、<code>check-truth</code> 必须在同一 PR 内对齐；禁止“数据先上、页面后改”（12-07 根因）</td></tr>
+<tr><td>C5</td><td><b>T11 与 PR-3a（#377）串行</b><br><span class="chip ok">前置已满足</span></td><td>#377 改 <code>data/truth.json</code> 的 court/derived，与 T11 同文件；<b>已于 2026-12-15 合入 <code>c670984</code></b>，T11 从该 commit 开分支，<b>顺延 0 天</b>，禁并行仍在（不再排后续分支）</td></tr>
+<tr><td>C6</td><td><b>T11 新增四字段 → 读取方同批</b></td><td><code>quiz_files_total</code> / <code>quiz_unique_total</code> / <code>self_test_total</code> / <code>exam_cap</code> 与五个消费页、<code>check-truth</code> 必须在同一 PR 内对齐；禁止“数据先上、页面后改”（12-07 根因）</td></tr>
 <tr><td>C7</td><td><b>保留 PR-4′ 不变式：Σ 文件题量 = 40,491</b></td><td>40,491 不被替换、不被删除，作为 <code>quiz_files_total</code> 独立字段保留（内部合计口径）；页面一律不得渲染它</td></tr>
-<tr><td>C8</td><td><b>T13 等测试补丁 PR 合入（PR 号待补）</b></td><td>该 PR 改 <code>workspace/index.html:2231</code> 的兜底数字，与 T13 同文件 → T13 必须在其合入后再落，避免同文件冲突。<b>T11 → T13 的先后不变</b>：T11 先落（D1–D2），T13 等条件满足后紧随</td></tr>
-<tr><td>C9</td><td><b>D5 不得在生产做写入测试</b></td><td>目前没有 preview 环境，deploy 只在 main push 触发；生产仅做只读验证（GET / <code>curl -I</code> / 无 Cookie 看 302）。写入型用例（留资、D1/KV 落库）必须在方案 A 或 B 环境执行，或按 5.4 降级并标注</td></tr>
+<tr><td>C9</td><td><b>D5 不得在生产做写入测试</b></td><td>目前没有 preview 环境，deploy 只在 main push 触发；生产仅做只读验证（GET / <code>curl -I</code> / 无 Cookie 看 302）。写入型用例（留资、D1/KV 落库）必须在方案 A 或 B 环境执行，或按 5.1 降级并标注</td></tr>
 <tr><td>C10</td><td><b>口令与预发布地址不入库、不写文档</b></td><td>门禁口令由生哥经安全渠道单发执行人；文档、PR、群聊、代码注释中一律不得出现口令值或预览地址</td></tr>
 </tbody></table></div>
+<p class="mini"><b>C8 已于 v1.2.1 删除：</b>测试补丁 PR 不存在——<code>8f773ef</code> 已把 <code>6368条</code> 改为 <code>6,413 条专业词条</code> 并配 <code>ENTRY_TOTAL</code> 断言，且含于 <code>c670984</code>；当前在开的 PR 只改测试断言、不碰页面。T13 无前置，按 D3 起，编号留空不重排以免引用错位。</p>
 
 <h3>2.2 回归用例补充（R13–R18，接 7.2 的 12 条）</h3>
 <div class="tblwrap"><table>
@@ -395,7 +405,7 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tr><td><b>方案</b></td><td><b>A</b>：T11 + T13 + T09 扩展并入阶段 0，作为第一批（D1–D3）；T12 关闭不排开发</td></tr>
 <tr><td><b>增量工期</b></td><td><b>+2 人日</b>（T11 2 人日、T13 1 人日、T09 扩展 0.5 人日，含并行折算）</td></tr>
 <tr><td><b>总周期</b></td><td><b>10 → 12 个工作日</b>：2026-12-16 → 2026-12-31（D12 上线窗口）</td></tr>
-<tr><td><b>发布次数</b></td><td><b>一次</b>，锁死。不拆热修、不中途发版；T13 若被测试补丁 PR 拖延，<b>整批顺延</b>而不是先发一半</td></tr>
+<tr><td><b>发布次数</b></td><td><b>一次</b>，锁死。不拆热修、不中途发版；<b>T13 无前置（D3 起），不存在测试类顺延</b>；唯一可能顺延项是 10:07 后 sha 未确认（I-4 基准未定，T11 不合并）</td></tr>
 <tr><td><b>质量门</b></td><td>17 条回归全绿 + 四口径一致 + derived/court 不回退，才允许上线</td></tr>
 <tr><td><b>作废项</b></td><td>B（两次发布）、C（含 T12 开发）均不再评估；T12 已因误判关闭</td></tr>
 </tbody></table></div>
@@ -409,12 +419,12 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 <tbody>
 <tr><td><b>D0 · 2026-12-15（周二）</b><br><span class="chip ok">已完成</span></td><td><b>#377 已合入</b>：merge <code>c6709847c7e9229b2faca6005a2f9b62b28e2cd1</code>，main = <code>c670984</code>；同基线含 #370（<code>512ae52a</code>）。<b>T11 从该 commit 开分支</b></td></tr>
 <tr><td>D1 · 12-16（周三）– D2 · 12-17（周四）</td><td>T11：四口径 + 去重 + I-1…I-5 + 五页同批切换；与 T03 并行</td></tr>
-<tr><td>D3 · 12-18（周五）</td><td>T09 扩展断言接入；<b>T13 起点 = 测试补丁 PR 合入日</b>（PR 号待补，最早 12-18）</td></tr>
-<tr><td>D4 · 12-21 – D5 · 12-22</td><td>T13（若已解锁）+ 原 T04 / T05 同批落地；<b>D5 验收 = 只读验证通过</b></td></tr>
+<tr><td>D3 · 12-18（周五）</td><td><b>T13 起（无前置）</b> + T09 扩展断言接入（I-1…I-5，含“页面禁用内部数字”）</td></tr>
+<tr><td>D4 · 12-21 – D5 · 12-22</td><td>T13 收口 + 原 T04 / T05 同批落地；<b>D5 验收 = 只读验证通过</b></td></tr>
 <tr><td>D6 · 12-23 – D8 · 12-25</td><td>T01 / T02 / T06 / T07 / T08 收口；T07 以 #370 后的 31 条为基线重排（见 2.3）</td></tr>
 <tr><td>D9 · 12-28 – D11 · 12-30</td><td>全量回归 17 条 + 写入型用例（B 环境 / 降级标注）+ 修复</td></tr>
 <tr><td><b>D12 · 12-31（周四）</b></td><td><b>一次性上线</b>（需生哥批准）+ 验收会 + 阶段 0 关闭</td></tr>
-<tr><td>顺延规则</td><td>测试补丁 PR 晚于 12-18 → 整批按实际合入日顺延，D12 同步后移；预览权限未开 → 只读验收降级到生产只读（C9），不阻断上线，但验收单需标注</td></tr>
+<tr><td>顺延规则</td><td><b>无测试类顺延</b>（T13 无前置，按 D3 起）；仅两种情况顺延：① 预览权限未开 → 只读验收降级到生产只读（C9），<b>不顺延</b>，验收单需标注；② 10:07 后 sha 未确认 → T11 不合并（I-4 基准未定），按 sha 确认日顺延</td></tr>
 </tbody></table></div>
 </section>
 
@@ -472,16 +482,14 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 
 <section id="s6">
 <h2><span class="num">06</span>待补清单与口径声明</h2>
-<p class="lede">原始件已到，本节的“要文件”已大部分关闭；真正会卡住执行的只剩两项待生哥（preview 权限、门禁口令）。</p>
+<p class="lede">原始件与脚本证据已齐，本节只剩 3 项：1 项待补（sha），2 项待生哥（preview 权限、门禁口令）。</p>
 <div class="tblwrap"><table>
 <thead><tr><th style="width:52px">#</th><th style="width:300px">事项</th><th>用途 / 影响</th><th style="width:90px">状态</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>复测原始件（16 文件逐条加载结果、去重数、derived/court、sitemap 31 条）</td><td>已据此修正 E3/E5 并新增 E9–E11；T11 判据从“HTTP 可加载”改为“页面消费 + 去重”</td><td><span class="chip ok">已到手</span></td></tr>
+<tr><td>1</td><td>复测原始件（16 文件逐条加载结果、三轴去重、derived/court、sitemap 31 条）</td><td>已据此修正 E3/E5、新增 E9–E11；T11 判据改为“页面消费 + 去重”，去重三轴已由脚本复现</td><td><span class="chip ok">已到手</span></td></tr>
 <tr><td>2</td><td>openapi 响应头与首 200 字节</td><td>确认“假通”为误判，T12 关闭为 P2 记录项</td><td><span class="chip ok">已澄清</span></td></tr>
-<tr><td>3</td><td><b>测试补丁 PR 号</b>（改 <code>workspace:2231</code>）</td><td>决定 T13 起始日（C8）；未给号前 T13 不落代码</td><td><span class="chip p1">待测试</span></td></tr>
-<tr><td>4</td><td><b>去重算式或去重后快照</b>（报告 15,252 / 15,253 vs 实测 15,176，差 76 / 77）</td><td>决定 <code>quiz_unique_total</code> 是否从 15,176 改口；未给前只标 15,176 且不对内对外引用</td><td><span class="chip p1">待补</span></td></tr>
-<tr><td>5</td><td><b>10:07 后或指定 commit 的 sha</b>（derived 2,790 / court 862 核对；部署 id 取不到，12-15 至少两次上线）</td><td>确认 T11 分支基线与 I-4 断言基准值；避免用旧 snapshot 覆盖</td><td><span class="chip p1">待补</span></td></tr>
-<tr><td>6</td><td><b>Pages preview 权限 + preview 的 D1/KV 绑定方式；门禁口令（安全渠道）</b></td><td>决定测试走 A 还是降级 C；口令由生哥单发执行人，不入库不写文档（C10）</td><td><span class="chip p0">待生哥</span></td></tr>
+<tr><td>3</td><td><b>10:07 后或指定 commit 的 sha</b>（derived 2,790 / court 862；部署 id 取不到，12-15 至少两次上线）</td><td>确定 T11 分支基线与 I-4 断言基准；未确认前 T11 不合并</td><td><span class="chip p1">待补</span></td></tr>
+<tr><td>4</td><td><b>Pages preview 权限 + preview 的 D1/KV 绑定方式；门禁口令（安全渠道）</b></td><td>决定测试走 A 还是降级 C；口令由生哥单发执行人，不入库不写文档（C10）</td><td><span class="chip p0">待生哥</span></td></tr>
 </tbody></table></div>
 
 <div class="callout">
@@ -490,8 +498,8 @@ footer{margin-top:44px;padding:24px 44px;border-top:1px solid var(--line);color:
 </section>
 
 <footer>
-风声 · 阶段 0 任务书 v1.2 <b>定稿</b> · 2026-12-15 · 依据 12-15 复测原始件 + 仓内与线上只读实测<br>
-定稿变更：① 生哥授权按 A 锁定，第 4 节不再保留 A/B/C，+2 人日 / 10→12 个工作日（12-16 → 12-31）/ 单次发布；② 并入测试原始件修正——openapi 误判（T12 关闭）、16/16 题库 200 可解析、去重 15,176（15,252/15,253 不复现）、#377 后 derived 2,790 / court 862；③ T07 基线改判为 31 条并必须删 <code>/gate/</code>；④ 仅剩两项待生哥：preview 权限与 D1/KV 绑定、门禁口令<br>
+风声 · 阶段 0 任务书 v1.2.1 <b>定稿</b> · 2026-12-15 · 依据 12-15 复测原始件 + 仓内与线上只读实测<br>
+v1.2.1 修订：① 测试补丁 PR 不存在（<code>8f773ef</code> 已改 <code>6,413 条专业词条</code> 并配 <code>ENTRY_TOTAL</code>，含于 <code>c670984</code>），删除 C8，T13 无前置按 D3 起；② 去重三轴完整复现（15,176 唯一题干 / 15,252 内容指纹 / 15,253 题干×entry_id，差额 76 与 +1 已解释），I-5 升级为可复算且阻断，T11 口径写 15,176，审计两值不进页面；③ 待补清单收敛为 10:07 后 sha + 两项待生哥（preview 权限与 D1/KV 绑定、门禁口令）<br>
 本稿不含密钥与口令 · 数据以接口实测为准 · 可交开发执行（A 已锁定）
 </footer>
 </main>
