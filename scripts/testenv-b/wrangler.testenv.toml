@@ -1,0 +1,45 @@
+# ============================================================
+#  A+B 测试环境 · B 段（本地 stub）Wrangler 配置
+#  ------------------------------------------------------------
+#  用途：在本地用 wrangler dev --local 跑 fengsheng-tasks 的
+#        Cloudflare Pages Worker（根目录 _worker.js），
+#        D1/KV 全部走本地 Miniflare 存储，不连生产。
+#
+#  约束：
+#    · 本文件只放本地占位 ID，禁止写入任何生产 database_id / KV id
+#    · 本地持久化目录统一为仓库根的 .wrangler/state（已被 .gitignore 覆盖）
+#    · 静态资源（data/domains、data/alias）由 init_local.sh 复制到
+#      .wrangler/testenv-b/assets，再通过 --assets 传给 wrangler dev
+#
+#  用法：
+#    wrangler d1 execute DB --local --persist-to .wrangler/state \
+#      --config scripts/testenv-b/wrangler.testenv.toml --file=migrations/001_create_events.sql
+# ============================================================
+
+name = "fengsheng-testenv-b"
+main = "../../_worker.js"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# 静态资源：Worker 通过 env.ASSETS 读取 /data/domains、/data/alias
+# 目录由 init_local.sh 生成（从 data/ 复制，不改动源数据），相对于本配置文件
+[assets]
+binding = "ASSETS"
+directory = "../../.wrangler/testenv-b/assets"
+run_worker_first = true
+
+# 本地占位 D1（database_id 为全 0 的伪 UUID，仅本地 sqlite 使用）
+[[d1_databases]]
+binding = "DB"
+database_name = "fengsheng-testenv-b-local"
+database_id = "00000000-0000-0000-0000-0000000000b1"
+migrations_dir = "../../migrations"
+
+# 本地占位 KV（id 为 32 位十六进制占位串，不对应任何线上命名空间）
+[[kv_namespaces]]
+binding = "PARTNER_LEADS"
+id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"
+
+[[kv_namespaces]]
+binding = "PAYMENT_ORDERS"
+id = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2"
