@@ -187,6 +187,16 @@ jobs:
       - name: 漂移反例自测（有漂移必失败 / 干净必通过）
         run: python3 scripts/test_data_contract_drift.py
 
+  data-rebuild:
+    name: 四链重建幂等回归
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: 重建不得吞分片独有数据（标签/manifest 元数据/换行）+ 二次重建零 diff
+        run: python3 scripts/test_rebuild_all_idempotent.py
+
   mp-failover:
     name: 小程序后端地址 failover 单测
     runs-on: ubuntu-latest
@@ -211,7 +221,7 @@ jobs:
 
   ci-result:
     name: CI Summary
-    needs: [lint, html-valid, js-lint, data-contract, mp-failover, claims-audit]
+    needs: [lint, html-valid, js-lint, data-contract, data-rebuild, mp-failover, claims-audit]
     runs-on: ubuntu-latest
     if: always()
     steps:
@@ -222,6 +232,7 @@ jobs:
           R_HTML_VALID: ${{ needs['html-valid'].result }}
           R_JS_LINT: ${{ needs['js-lint'].result }}
           R_DATA_CONTRACT: ${{ needs['data-contract'].result }}
+          R_DATA_REBUILD: ${{ needs['data-rebuild'].result }}
           R_MP_FAILOVER: ${{ needs['mp-failover'].result }}
           R_CLAIMS_AUDIT: ${{ needs['claims-audit'].result }}
         run: |
@@ -232,6 +243,7 @@ jobs:
             "html-valid:$R_HTML_VALID" \
             "js-lint:$R_JS_LINT" \
             "data-contract:$R_DATA_CONTRACT" \
+            "data-rebuild:$R_DATA_REBUILD" \
             "mp-failover:$R_MP_FAILOVER" \
             "claims-audit:$R_CLAIMS_AUDIT"; do
             name="${pair%%:*}"

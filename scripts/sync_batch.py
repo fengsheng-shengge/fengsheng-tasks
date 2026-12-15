@@ -8,7 +8,7 @@ sync_batch.py — 安全的批次入库/更新流程。
   GATE 2: id 分类 → INSERT (新) / UPSERT (有差异的重复) / SKIP (无差异重复)
   GATE 3: schema 校验 → 每条 entry 必须有权威 schema 的所有字段 + 正确类型
   GATE 4: 应用变更 → INSERT 追加, UPSERT 替换同 id 条目
-  GATE 5: 四链重建 → rebuild_all.py 逻辑内联
+  GATE 5: 四链重建 → 调用 rebuild_all.py（含分片独有标签保留策略）
   GATE 6: 对齐检查 → 四链完全对齐才成功
 
 用法:
@@ -186,28 +186,20 @@ def entries_differ(a, b):
         if va != vb: diffs.append(k)
     return diffs
 
-# ===== rebuild（内联）=====
+# ===== rebuild（复用 rebuild_all.py 的字段策略，别再各写一份）=====
 def rebuild_four_chain(entries):
-    from collections import defaultdict as dd
-    # domains
-    domains = dd(list)
-    for e in entries: domains[e.get('domain','?')].append(e)
-    for dname, dlist in domains.items():
-        fname = dname.replace('/', '_').replace('\\','_') + '.json'
-        json.dump(dlist, open(os.path.join(BASE,'data','domains',fname),'w'), ensure_ascii=False, indent=2)
-    manifest = {"total": len(entries), "domains": len(domains),
-               "counts": {d: len(l) for d,l in sorted(domains.items())}}
-    json.dump(manifest, open(os.path.join(BASE,'data','domains','_manifest.json'),'w'), ensure_ascii=False, indent=2)
-    # shards
-    shards = dd(list)
-    for e in entries: shards[e.get('entryType','OTHER')].append(e)
-    for et, slist in shards.items():
-        json.dump(slist, open(os.path.join(BASE,'data','v3','split','shards',et.replace('/','_')+'.json'),'w'), ensure_ascii=False, indent=2)
-    smanifest = {"total": len(entries), "shards": len(shards),
-                 "counts": {et: len(l) for et,l in sorted(shards.items())}}
-    json.dump(smanifest, open(os.path.join(BASE,'data','v3','split','_manifest.json'),'w'), ensure_ascii=False, indent=2)
-    # alignment
-    d_total = manifest['total']; v_total = smanifest['total']
+    """GATE 5：走 rebuild_all 的合并策略，保留分片独有标签与 manifest 元数据。"""
+    try:
+        import rebuild_all as ra
+    except ImportError:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import rebuild_all as ra
+
+    ra.CHANGED_PATHS.clear()
+    manifest = ra.rebuild_domains(entries)
+    smanifest = ra.rebuild_shards(entries)
+    d_total = manifest.get('total', -1)
+    v_total = smanifest.get('total', -1)
     return len(entries) == d_total == v_total
 
 # ===== 主程序 =====
