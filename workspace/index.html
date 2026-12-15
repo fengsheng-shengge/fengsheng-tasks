@@ -3042,6 +3042,15 @@
         .catch(function(){ return null; });
     }
     function quizCount(d) { return d && Array.isArray(d.questions) ? d.questions.length : 0; }
+    // 刷新「当前岗位可练 X 题」：题库就绪/岗位切换后都走这里，避免只写一次
+    function refreshPositionQuizCount(role){
+      var q = quizCache[role];
+      if(!q) return;
+      var n = quizCount(q.base) + quizCount(q.high);
+      var el = document.getElementById("ws-quiz-count");
+      if(n && el) el.textContent = n.toLocaleString();
+      if(typeof initGrowthBar === "function") initGrowthBar();
+    }
     function loadQuizForRole(role) {
       if(quizCache[role]) return Promise.resolve(quizCache[role]);
       var map = ROLE_QUIZ_MAP[role] || { base: "quiz_generated.json", high: "quiz_highorder.json" };
@@ -3758,10 +3767,7 @@
               : Promise.resolve(null);
             return quizJob.then(function(quiz){
               // 题库到位后：刷新「当前岗位可练 X 题」与成长条文案
-              var perRole = quiz ? (quizCount(quiz.base) + quizCount(quiz.high)) : 0;
-              var wsCount = document.getElementById('ws-quiz-count');
-              if(perRole && wsCount) wsCount.textContent = perRole.toLocaleString();
-              if(quiz && typeof initGrowthBar === "function") initGrowthBar();
+              if(quiz) refreshPositionQuizCount(role);
             });
           } else {
             return fetch("/api/knowledge-stats").then(r => r.ok ? r.json() : null);
@@ -3933,6 +3939,10 @@
       var pid = positionId || "BROKER";
       var system = POSITION_TIMELINE[pid];
       currentPosition = pid;  // ← 同步全局，Evidence 区能取到正确岗位
+      // 岗位切换后按新岗位题库刷新「当前岗位可练 X 题」
+      if(typeof loadQuizForRole === "function"){
+        loadQuizForRole(pid).then(function(){ refreshPositionQuizCount(pid); }).catch(function(){});
+      }
 
       // 先更新 consumer-filter chips（三模块统一入口）
       updateConsumerFilterByRole(pid);

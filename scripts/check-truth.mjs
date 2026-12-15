@@ -291,20 +291,34 @@ function main() {
     'build_truth 单次运行': fresh && fresh.exam && fresh.exam.cap,
   }, EXPECTED.exam_cap, 'I-3 exam_cap');
 
-  // ── B 口径字段契约：knowledge_quiz_total / unique ────────────
-  checkAllEqual({
-    'truth.quiz.knowledge_quiz_total': truth.quiz && truth.quiz.knowledge_quiz_total,
-    'truth.summary.knowledge_quiz_total': summary.knowledge_quiz_total,
-  }, EXPECTED.quiz_files_total, 'B knowledge_quiz_total');
-  checkAllEqual({
-    'truth.quiz.knowledge_quiz_unique': truth.quiz && truth.quiz.knowledge_quiz_unique,
-    'truth.summary.knowledge_quiz_unique': summary.knowledge_quiz_unique,
-  }, EXPECTED.quiz_unique_total, 'B knowledge_quiz_unique');
-  if (truth.quiz && ('top_roles' in truth.quiz || 'top_domains' in truth.quiz)) {
-    fail('truth.quiz 仍含已下线的 top_roles/top_domains');
+  // ── B 口径字段契约：knowledge_quiz_total / unique（显式 number，不被 undefined 过滤）──
+  const bCalibers = [
+    ['truth.quiz.knowledge_quiz_total', truth.quiz && truth.quiz.knowledge_quiz_total, EXPECTED.quiz_files_total],
+    ['truth.summary.knowledge_quiz_total', summary.knowledge_quiz_total, EXPECTED.quiz_files_total],
+    ['truth.quiz.knowledge_quiz_unique', truth.quiz && truth.quiz.knowledge_quiz_unique, EXPECTED.quiz_unique_total],
+    ['truth.summary.knowledge_quiz_unique', summary.knowledge_quiz_unique, EXPECTED.quiz_unique_total],
+  ];
+  for (const [label, value, expected] of bCalibers) {
+    if (typeof value !== 'number') {
+      fail(`${label} 必须是 number，实际 ${value === undefined ? 'undefined' : typeof value}`);
+      continue;
+    }
+    if (value !== expected) drift(`${label} 漂移：${value} ≠ ${expected}`);
   }
-  if ('quiz_top_roles' in summary || 'quiz_top_domains' in summary) {
-    fail('truth.summary 仍含已下线的 quiz_top_roles/quiz_top_domains');
+
+  // 已下线 TOP 字段必须彻底消失（键名与 truth 实际键对齐）
+  const retiredTopKeys = ['top_roles', 'top_domains', 'quiz_top_roles', 'quiz_top_domains'];
+  for (const [scope, obj] of [['truth.quiz', truth.quiz || {}], ['truth.summary', summary]]) {
+    for (const key of retiredTopKeys) {
+      if (key in obj) fail(`${scope} 仍含已下线的 ${key}`);
+    }
+  }
+  // T11 边界：roles_distribution / domains_distribution 留给 T13 消费，此处只断言键存在
+  for (const key of ['roles_distribution', 'domains_distribution']) {
+    const dist = truth.quiz && truth.quiz[key];
+    if (!dist || typeof dist !== 'object' || Array.isArray(dist)) {
+      fail(`truth.quiz.${key} 缺失/非法：T11 不删，留给 T13`);
+    }
   }
 
   // ── I-4：derived / court 不回退 ─────────────────────────────
