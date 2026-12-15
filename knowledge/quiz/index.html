@@ -247,7 +247,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   <div class="head">
     <div class="tag"><span style="display:inline-block;width:6px;height:6px;background:var(--p);border-radius:50%"></span> 掌握度自测</div>
     <h1>知识库 · 按业务模块测评</h1>
-    <p>从 <b id="statTotal" data-truth="summary.self_test_total" data-format="int">215</b> 道自测题中检验掌握度，错题可一键反查词条温习。</p>
+    <p><b data-truth="summary.quiz_files_count">16</b> 个题库 · <b data-truth="summary.quiz_files_total" data-format="int">40,491</b> 题（题库文件合计）；去重后 <b data-truth="summary.quiz_unique_total" data-format="int">15,176</b> 道唯一题干。错题可一键反查词条温习。</p>
   </div>
 
   <!-- 头部统计 -->
@@ -424,7 +424,7 @@ function loadAllQuizzes(){
 
 /* 2. 渲染头部统计 + 筛选器 + 模块卡片 */
 function renderAll(){
-  // 对外只渲染页面自测口径（215）；内部题库行数/去重数不上页面。
+  // B 口径：题量数字必须带限定词；care-test 自测口径不在本页出现。
   var roles = {};
   var domains = {};
   allQuestions.forEach(function(q){
@@ -439,8 +439,8 @@ function renderAll(){
   stats.innerHTML =
     '<div class="quiz-stat"><b>'+Object.keys(domains).length+'</b>个题库覆盖域</div>' +
     '<div class="quiz-stat"><b>'+Object.keys(roles).length+'</b>角色标签</div>' +
-    '<div class="quiz-stat" style="background:rgba(55,95,147,.08)">🏆 岗位TOP：' + topRoles.map(function(r){ return (roleLabelMap[r[0]]||r[0])+' '+r[1].toLocaleString(); }).join(' · ') + '</div>' +
-    '<div class="quiz-stat" style="background:rgba(87,138,97,.08)">📦 域TOP：' + topDoms.map(function(d){ return d[0]+' '+d[1].toLocaleString(); }).join(' · ') + '</div>';
+    '<div class="quiz-stat" style="background:rgba(55,95,147,.08)">🏆 岗位 TOP 题量：' + topRoles.map(function(r){ return (roleLabelMap[r[0]]||r[0])+' '+r[1].toLocaleString(); }).join(' · ') + '</div>' +
+    '<div class="quiz-stat" style="background:rgba(87,138,97,.08)">📦 该域题量：' + topDoms.map(function(d){ return d[0]+' '+d[1].toLocaleString(); }).join(' · ') + '</div>';
 
   // 填充 domain 下拉
   var domSel = document.getElementById('domainSelect');
@@ -745,7 +745,7 @@ loadAllQuizzes()
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
+ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：

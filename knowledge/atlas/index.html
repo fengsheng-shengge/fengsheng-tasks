@@ -736,11 +736,13 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
     <a class="stat" href="#pillars"><div class="stat-num">9</div><div class="stat-label">服务行业</div></a>
     <a class="stat" href="/knowledge/"><div class="stat-num" id="dictDomainStatNum">37</div><div class="stat-label">知识域</div></a>
     <a class="stat" href="/knowledge/#trust"><div class="stat-num">100%</div><div class="stat-label">近期核验</div></a>
-    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">215</div><div class="stat-label">自测题</div></a>
+    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">40,491</div><div class="stat-label">题库文件合计</div></a>
   </div>
 
-  <!-- 题库速览（动态渲染自 truth.json） -->
+  <!-- 题库速览（动态渲染自 truth.json；每个数字必须带口径限定词） -->
   <div class="quiz-overview" id="quizOverview" style="display:none;margin-top:14px;padding:14px 18px;border-radius:14px;background:linear-gradient(135deg,rgba(26,61,36,.04),rgba(201,169,98,.06));border:1px solid rgba(26,61,36,.08);display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:12.5px;">
+    <div id="qoCalibers" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
+    <span style="opacity:.35">·</span>
     <div id="qoRoles" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
     <span style="opacity:.35">·</span>
     <div id="qoDomains" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
@@ -858,7 +860,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
     <div class="kb-how-grid">
       <div class="kb-how-card"><div class="kb-how-emoji">💼</div><div class="kb-how-title">服务者</div><div class="kb-how-desc">遇到卡点 → 搜索关键词 → 看正反话术 + 红线禁忌</div><a href="/knowledge/?q=" class="kb-how-link">开始查 →</a></div>
       <div class="kb-how-card"><div class="kb-how-emoji">🚨</div><div class="kb-how-title">消费者</div><div class="kb-how-desc">想避坑 → 看 severity=hard 的红线词条 → 提前做功课</div><a href="/knowledge/?q=避坑" class="kb-how-link">避坑指南 →</a></div>
-      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → <span id="quizHowNum">215</span> 题自测 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
+      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → care-test 自测 <span id="quizHowNum">215</span> 题 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
       <div class="kb-how-card"><div class="kb-how-emoji">🔌</div><div class="kb-how-title">开发者</div><div class="kb-how-desc">API 直接调用 → /api/entries + /api/search/v2</div><a href="#api-open" class="kb-how-link">开放能力 →</a></div>
     </div>
   </div>
@@ -3444,8 +3446,8 @@ async function loadEvidenceStats(){
         bar('authBarData','data',mx,a);
         bar('authBarDerived','derived',mx,a);
         console.log('✅ authority 统计已从 truth.json 校正:', total,'条 · authority',JSON.stringify(a));
-        // 页面自测口径（215）：内部题库行数不上页面
-        set('quizStatNum',(truth.summary.self_test_total||0).toLocaleString());
+        // B 口径：题库速览只展示 40,491（题库文件合计）；215 只用于 care-test 自测
+        set('quizStatNum',(truth.summary.quiz_files_total||0).toLocaleString());
         set('quizHowNum',(truth.summary.self_test_total||0).toLocaleString());
         // 工程规模数字（从 truth.summary 统一口径覆盖）
         set('kbWordCount',Math.round((truth.summary.word_count_estimate||0)/10000));
@@ -3509,39 +3511,45 @@ loadCityArch();     // 北京样板城市知识架构
   }
 loadEvidenceStats(); // 证据统计接口驱动（authority 分布/治理指标）
 
-// 🆕 题库速览：fetch truth.json 渲染岗位/域 TOP 分布
+// 🆕 题库速览：fetch truth.json 渲染「带口径限定词」的题量（不展示裸数/未定义派生数）
 (function(){
   var labelMap = { buyer:'买家', seller:'卖家', renter:'租客', landlord:'房东', enterprise:'企业', elder:'老人', family:'家庭', traveler:'旅居' };
+  function chip(text, color, bg){
+    return '<span style="padding:2px 10px;border-radius:10px;background:' + bg + ';color:' + color + ';font-size:11px">' + text + '</span>';
+  }
   fetch('/data/truth.json?_=' + Date.now())
     .then(function(r){ return r.ok ? r.json() : null; })
     .then(function(t){
-      if(!t || !t.quiz) return;
-      var roles = t.quiz.roles_distribution || {};
-      var domains = t.quiz.domains_distribution || {};
-      var total = t.summary && t.summary.quiz_total_questions || 0;
-
-      // 岗位 TOP 4
+      if(!t || !t.summary) return;
+      var s = t.summary;
+      // 有定义的口径：题库文件合计 / 唯一题干 / 岗位 TOP 题量 / 该域题量 / care-test 自测 / 考核上限
+      var calEl = document.getElementById('qoCalibers');
+      if(calEl){
+        var html = '<span style="font-weight:700;color:#1a3d24">📚 题库</span>';
+        html += chip('题库文件合计 ' + (s.knowledge_quiz_total||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+        html += chip('唯一题干 ' + (s.knowledge_quiz_unique||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+        html += chip('care-test 自测 ' + (s.self_test_total||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+        html += chip('考核上限 ' + (s.exam_cap||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+        calEl.innerHTML = html;
+      }
+      // 岗位 TOP 题量（题次口径：同题可命中多个 consumer 标签）
       var roleEl = document.getElementById('qoRoles');
       if(roleEl){
-        var topR = Object.keys(roles).sort(function(a,b){ return roles[b]-roles[a]; }).slice(0,4);
-        var html = '<span style="font-weight:700;color:#1a3d24">🏆 岗位</span>';
-        topR.forEach(function(r){
-          var pct = total ? Math.round(roles[r]/total*100) : 0;
-          html += '<span style="padding:2px 10px;border-radius:10px;background:rgba(26,61,36,.08);color:#1a3d24;font-size:11px">' + (labelMap[r]||r) + ' ' + roles[r].toLocaleString() + ' (' + pct + '%)</span>';
-        });
-        roleEl.innerHTML = html;
+        var roles = s.quiz_top_roles || [];
+        roleEl.innerHTML = '<span style="font-weight:700;color:#8a7040">🏆 岗位 TOP 题量</span>' +
+          roles.map(function(r){
+            return chip((labelMap[r.role]||r.role) + ' ' + Number(r.questions).toLocaleString(), '#8a7040', 'rgba(201,169,98,.12)');
+          }).join('');
       }
-      // 域 TOP 3
+      // 该域题量
       var domEl = document.getElementById('qoDomains');
       if(domEl){
-        var topD = Object.keys(domains).sort(function(a,b){ return domains[b]-domains[a]; }).slice(0,3);
-        var html = '<span style="font-weight:700;color:#8a7040">📦 域</span>';
-        topD.forEach(function(d){
-          html += '<span style="padding:2px 10px;border-radius:10px;background:rgba(201,169,98,.12);color:#8a7040;font-size:11px">' + d + ' ' + domains[d].toLocaleString() + '</span>';
-        });
-        domEl.innerHTML = html;
+        var doms = s.quiz_top_domains || [];
+        domEl.innerHTML = '<span style="font-weight:700;color:#8a7040">📦 该域题量</span>' +
+          doms.map(function(d){
+            return chip(d.domain + ' ' + Number(d.questions).toLocaleString(), '#8a7040', 'rgba(201,169,98,.12)');
+          }).join('');
       }
-      // 显示模块
       var overview = document.getElementById('quizOverview');
       if(overview) overview.style.display = 'flex';
     })
@@ -3707,7 +3715,7 @@ function locateDomain(domainCode){
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
+ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
@@ -3819,7 +3827,7 @@ function locateDomain(domainCode){
     var LEGACY_MAP = {
       'dictStatNum':          'summary.entries_total',
       'dictDomainStatNum':    'summary.domains_count',
-      'quizStatNum':          'summary.self_test_total',
+      'quizStatNum':          'summary.quiz_files_total',
       'quizHowNum':           'summary.self_test_total',
       'heroEntryCount':       'summary.entries_total',
       'heroDomainCount':      'summary.domains_count',

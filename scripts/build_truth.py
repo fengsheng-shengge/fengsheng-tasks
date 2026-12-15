@@ -492,6 +492,17 @@ def build_truth_with_loadable(probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
     truth['quiz']['roles_distribution'] = dict(sorted(quiz_roles.items(), key=lambda x:-x[1]))
     truth['quiz']['domains_distribution'] = dict(sorted(quiz_domains.items(), key=lambda x:-x[1]))
 
+    # 3c. B 口径字段契约（T13 会消费）：题库全景总量 / 唯一题干 / 岗位 TOP / 域题量
+    # knowledge_quiz_total 是“题库文件合计”，禁止把 215 映射到题库全景。
+    top_roles = [{'role': role, 'questions': count}
+                 for role, count in sorted(quiz_roles.items(), key=lambda x: -x[1])[:2]]
+    top_domains = [{'domain': domain, 'questions': count}
+                   for domain, count in sorted(quiz_domains.items(), key=lambda x: -x[1])[:1]]
+    truth['quiz']['knowledge_quiz_total'] = truth['quiz']['total_questions']
+    truth['quiz']['knowledge_quiz_unique'] = loadable['caliber']['quiz_unique_total']
+    truth['quiz']['top_roles'] = top_roles
+    truth['quiz']['top_domains'] = top_domains
+
     # 3b. 学院岗位考试题库（独立口径，不能和知识自测题相加/混用）
     truth['exam'] = build_exam_metrics(BASE)
     exam_cap = truth['exam']['transaction_max_questions']
@@ -541,6 +552,11 @@ def build_truth_with_loadable(probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
         'quiz_unique_total': truth['quiz']['caliber']['quiz_unique_total'],
         'self_test_total': truth['quiz']['caliber']['self_test_total'],
         'exam_cap': truth['quiz']['caliber']['exam_cap'],
+        # B 口径：题库全景契约（T13 用 #qeTotal→knowledge_quiz_total、新增 #qeUnique）
+        'knowledge_quiz_total': truth['quiz']['knowledge_quiz_total'],
+        'knowledge_quiz_unique': truth['quiz']['knowledge_quiz_unique'],
+        'quiz_top_roles': truth['quiz']['top_roles'],
+        'quiz_top_domains': truth['quiz']['top_domains'],
         'exam_transaction_core_questions': truth['exam']['transaction_core_questions'],
         'exam_transaction_max_questions': truth['exam']['transaction_max_questions'],
         'exam_decor_questions': truth['exam']['decor_questions'],
@@ -638,7 +654,8 @@ def main(argv=None):
             'truth_summary': {
                 k: truth['summary'][k] for k in
                 ('quiz_files_total', 'quiz_unique_total', 'self_test_total',
-                 'exam_cap', 'quiz_total_questions', 'quiz_files_count')
+                 'exam_cap', 'knowledge_quiz_total', 'knowledge_quiz_unique',
+                 'quiz_total_questions', 'quiz_files_count')
             },
             'authority_counts': truth['summary']['authority_counts'],
             'exam': {
