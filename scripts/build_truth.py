@@ -288,11 +288,39 @@ def build_truth():
 
     return truth
 
+def write_truth(truth, outpath):
+    """内容没变就不落盘，也不把 generated_at 往前推——否则 rebuild_all 二次重建会产生假 diff。"""
+    previous = None
+    if os.path.exists(outpath):
+        try:
+            previous = json.load(open(outpath, encoding='utf-8'))
+        except Exception:
+            previous = None
+    if isinstance(previous, dict):
+        prev_meta = previous.get('meta') if isinstance(previous.get('meta'), dict) else {}
+        prev_body = {k: v for k, v in previous.items() if k != 'meta'}
+        body = {k: v for k, v in truth.items() if k != 'meta'}
+        if prev_body == body and prev_meta.get('generated_at'):
+            truth['meta']['generated_at'] = prev_meta['generated_at']
+
+    text = json.dumps(truth, ensure_ascii=False, indent=2)
+    if previous is not None:
+        with open(outpath, 'rb') as f:
+            raw = f.read()
+        if raw.endswith(b'\n'):
+            text += '\n'
+        if raw.decode('utf-8') == text:
+            return False
+    with open(outpath, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+    return True
+
+
 if __name__ == '__main__':
     truth = build_truth()
     outpath = os.path.join(BASE, 'data', 'truth.json')
-    json.dump(truth, open(outpath, 'w'), ensure_ascii=False, indent=2)
-    print(f"✅ truth.json 已生成: {outpath}")
+    changed = write_truth(truth, outpath)
+    print(f"{'✅ truth.json 已生成' if changed else '✅ truth.json 无变化（跳过写入）'}: {outpath}")
     print(f"  entries_total: {truth['summary']['entries_total']:,}")
     print(f"  domains_count: {truth['summary']['domains_count']}")
     print(f"  quiz_total: {truth['summary']['quiz_total_questions']:,}")
