@@ -156,15 +156,17 @@ test('画像岗位解析：5 个 tab 的 positionId 都能解析到阶段源', (
 // ===== 页面级 E2E（真实 DOM）=====
 import { JSDOM } from 'jsdom';
 
-function loadHomeDesign(role) {
+function loadHomeDesign(role, stage) {
   const html = read('home-design/index.html');
+  const search = '?role=' + role + (stage ? '&stage=' + stage : '');
   const dom = new JSDOM(html, {
-    url: 'https://fengsheng.tech/home-design/?role=' + role,
+    url: 'https://fengsheng.tech/home-design/' + search,
     runScripts: 'dangerously',
     pretendToBeVisual: true,
     beforeParse(window) {
       window.fetch = async () => ({ ok: false, json: async () => ({}) });
       for (const file of [
+        'js/domain-config.js',
         'academy/decor-stages.generated.js', 'academy/decor-catalog.js',
         'academy/decor-learning.js', 'academy/exam-results.js',
         'academy/learning-records.js', 'academy/decor-scene-map.js',
@@ -218,6 +220,111 @@ test('工作台 DOM：PROJ p3 / QA q1 的阶段练习链接带正确岗位与阶
     assert.equal(qaUrl.searchParams.get('stage'), 'q1');
   } finally {
     window.close();
+  }
+});
+
+test('工作台身份：?role=PROJ&stage=p3 的 #rb-name 是工长交付，不再串成技术工人', () => {
+  const cases = [['PROJ', 'p3', '工长交付'], ['TRADES', 't2', '技术工人'], ['DSGN', 'd1', '全案设计师'], ['MGR', 'm1', '项目经理']];
+  cases.forEach(([role, stage, expected]) => {
+    const dom = loadHomeDesign(role, stage);
+    try {
+      const name = dom.window.document.getElementById('rb-name').textContent.trim();
+      assert.equal(name, expected, `${role} 首屏身份必须是 ${expected}`);
+      if (role === 'PROJ') assert.notEqual(name, '技术工人', 'PROJ 不得被写成技术工人');
+    } finally {
+      dom.window.close();
+    }
+  });
+});
+
+function installStageLoop(dom) {
+  return installStageLoopModule(dom.window, {
+    DECOR_POSITIONS, normalizePosition, roleIdOf, getDecorStage, stagesForPosition, readJson,
+    readStrictDecorExams, stageLearningStatus, buildStageHref, buildAcademyHref,
+    stageReportPrefill: () => ({}), REPORT_PREFILL_KEY: 'fs_decor_report_prefill_v1',
+  });
+}
+
+test('学习入口：PROJ p3 的任务课链接带 course 参数并指向真实课程', async () => {
+  const dom = loadHomeDesign('PROJ', 'p3');
+  const { window } = dom;
+  try {
+    await installStageLoop(dom);
+    window.switchPositionTstep('PROJ');
+    window.currentStage = 'p3';
+    window.renderDecorStageLoop();
+    const link = window.document.querySelector('#lc-learn a[data-stage-course]');
+    assert.ok(link, '学习面板必须有本阶段任务课入口');
+    const url = new URL(link.getAttribute('href'), 'https://fengsheng.tech/');
+    assert.equal(url.searchParams.get('course'), 'decor-foreman-schedule', '链接必须带 course=<工长 p3 任务课>');
+    const catalog = require('../academy/decor-catalog.js');
+    assert.equal(catalog.getCourse('decor-foreman-schedule').title, '工期节点与现场安全');
+    assert.match(link.textContent, /工期节点与现场安全/, '入口文案必须显示真实课程名');
+    assert.doesNotMatch(link.textContent, /课程不存在/);
+  } finally {
+    window.close();
+  }
+});
+
+test('技术工人五个工种子入口都有工种选择器，切换后课程入口跟着换', async () => {
+  const dom = loadHomeDesign('TRADES', 't2');
+  const { window } = dom;
+  const tradeIds = ['ELECTRICIAN', 'TILER', 'CARPENTER', 'PAINTER', 'WATERPROOF'];
+  try {
+    await installStageLoop(dom);
+    ['t0', 't1', 't2', 't3', 't4'].forEach((stageKey) => {
+      window.switchPositionTstep('TRADES');
+      window.currentStage = stageKey;
+      window.renderDecorStageLoop();
+      const select = window.document.getElementById('stage-learn-trade');
+      assert.ok(select, `${stageKey} 阶段必须有具体工种选择器`);
+      assert.equal(select.options.length, 5, `${stageKey} 阶段必须列出五个工种`);
+      tradeIds.forEach((id) => {
+        assert.ok([...select.options].some((option) => option.value === id), `${stageKey} 缺少工种 ${id}`);
+      });
+    });
+
+    window.switchPositionTstep('TRADES');
+    window.currentStage = 't2';
+    window.renderDecorStageLoop();
+    const courseOf = () => new URL(
+      window.document.querySelector('#lc-learn a[data-stage-course]').getAttribute('href'),
+      'https://fengsheng.tech/',
+    ).searchParams.get('course');
+    const before = courseOf();
+    const select = window.document.getElementById('stage-learn-trade');
+    select.value = 'WATERPROOF';
+    select.dispatchEvent(new window.Event('change'));
+    assert.equal(window.localStorage.getItem('fs_decor_selected_trade'), 'WATERPROOF', '切换工种必须落库');
+    const after = courseOf();
+    assert.notEqual(after, before, '切换工种后课程入口必须变化');
+    const catalog = require('../academy/decor-catalog.js');
+    assert.ok(catalog.coursesForRole('WATERPROOF').some((course) => course.id === after), '切换后必须是防水工课程');
+  } finally {
+    window.close();
+  }
+});
+
+test('catalog 场景覆盖练习清单：19 个家装场景全部登记，decor-empathy-budget 不再游离', async () => {
+  const map = require('../academy/decor-scene-map.js');
+  const { PRACTICE_SCENE_CATALOG } = await import('../academy/practice/practice-scene-catalog.mjs');
+  const referenced = new Set();
+  map.SCENES.forEach((scene) => (scene.practice.sceneIds || []).forEach((id) => referenced.add(id)));
+  const expected = PRACTICE_SCENE_CATALOG.DECOR.map(([id]) => id);
+  assert.equal(expected.length, 19, '家装练习场景清单必须 19 个');
+  assert.deepEqual(expected.filter((id) => !referenced.has(id)), [], '家装练习场景必须全部登记进 catalog');
+  assert.equal(referenced.has('decor-empathy-budget'), true, 'decor-empathy-budget 必须被 catalog 引用');
+  const d3 = map.getScene('DSGN', 'd3');
+  assert.ok(d3 && d3.practice.sceneIds.includes('decor-empathy-budget'), 'DSGN d3 必须挂上该场景');
+
+  const dom = loadHomeDesign('DSGN', 'd3');
+  try {
+    const panel = dom.window.document.getElementById('stage-browse');
+    assert.ok(panel, '阶段浏览面板必须存在');
+    assert.equal(panel.children.length, map.scenesForWorkbench('DSGN').length, '工作台场景卡数量必须与 catalog 一致');
+    assert.match(panel.textContent, /报价合同与变更边界/, 'DSGN 场景清单必须包含报价合同阶段');
+  } finally {
+    dom.window.close();
   }
 });
 

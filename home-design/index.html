@@ -1286,8 +1286,13 @@ var POSITION_META = {
   if (_decorRoles && _decorRoles.length) {
     for (var i = 0; i < _decorRoles.length; i++) {
       var role = _decorRoles[i];
-      // DOMAIN_CONFIG 的四个旧入口顺序固定；QA 是新增的独立学习/工作台身份。
-      var posKey = ['DSGN','MGR','PROJ','TRADES'][i];
+      // 按角色自身 posKey / position 归一到工作台五岗位 key，禁止用数组下标对齐：
+      // DOMAIN_CONFIG 只有三岗（DESIGNER / PM_DECOR / CRAFTSMAN），四元素下标表会把
+      // CRAFTSMAN 的「技术工人」写到 PROJ，导致 ?role=PROJ 时 #rb-name 显示错岗。
+      var rawKey = role.posKey || role.position || role.position_id || '';
+      var posKey = (typeof window.decorNormalizePosition === 'function' && window.decorNormalizePosition(rawKey)) || '';
+      // 兜底只兜「无 posKey 的旧四岗数组」（design/project/foreman/trades），顺序与之下标一致。
+      if (!posKey) posKey = ['DSGN','MGR','PROJ','TRADES'][i] || '';
       if (posKey && POSITION_META[posKey]) {
         POSITION_META[posKey].name = role.name || POSITION_META[posKey].name;
         POSITION_META[posKey].icon = role.icon || POSITION_META[posKey].icon;
@@ -2221,6 +2226,43 @@ function readState(stage) {
 function pctText(value) { return value == null ? '未记录' : value + ' 分'; }
 function readHref(id) { return '/entry/?id=' + encodeURIComponent(id); }
 
+// 技术工人五工种：工作台五个工种子入口都要能选工种，选择结果与旧学习面板共用同一个本地键。
+const TRADE_OPTIONS = [
+  ['ELECTRICIAN', '水电工程师'], ['TILER', '瓦工'], ['CARPENTER', '木工'],
+  ['PAINTER', '油漆工'], ['WATERPROOF', '防水工'],
+];
+const TRADE_BY_STAGE = { t0: 'ELECTRICIAN', t1: 'ELECTRICIAN', t2: 'TILER', t3: 'CARPENTER', t4: 'PAINTER' };
+
+function selectedTradeFor(stage) {
+  let stored = '';
+  try {
+    const store = storage();
+    stored = (store && store.getItem('fs_decor_selected_trade')) || '';
+  } catch { stored = ''; }
+  if (TRADE_OPTIONS.some(([id]) => id === stored)) return stored;
+  return TRADE_BY_STAGE[stage.key] || 'ELECTRICIAN';
+}
+
+// 学习入口必须带 course 参数：/academy/core-courses/learn/ 只认 ?course=<课程 id>，
+// 缺参数会落到「课程不存在」。课程 id 一律取自 DecorCatalog 目录，不在这里拼课程名。
+function stageCourseId(stage, tradeRole) {
+  const catalog = window.DecorCatalog;
+  if (!catalog) return '';
+  // 技术工人先按所选工种找本阶段任务课：WORKBENCH_LEARN_MAP.TRADES 不区分工种，
+  // 先查 map 会让五个工种子入口都落到瓦工课。
+  const roleId = stage.position === 'TRADES'
+    ? (tradeRole || '')
+    : (typeof window.decorRoleIdOf === 'function' ? window.decorRoleIdOf(stage.position) : '');
+  if (stage.position !== 'TRADES') {
+    const mapped = ((catalog.WORKBENCH_LEARN_MAP || {})[stage.position] || {})[stage.key];
+    if (typeof mapped === 'string' && catalog.getCourse(mapped)) return mapped;
+  }
+  if (!roleId) return '';
+  const courses = catalog.coursesForRole(roleId) || [];
+  const hit = courses.find(course => course.stageId === stage.key) || courses[0];
+  return hit ? hit.id : '';
+}
+
 function render(stage) {
   const panel = document.getElementById('stage-loop-panel');
   if (!panel || !stage) return;
@@ -2267,14 +2309,26 @@ function render(stage) {
 
   const learn = document.getElementById('lc-learn');
   if (learn) {
+    const tradeRole = stage.position === 'TRADES' ? selectedTradeFor(stage) : '';
+    const courseId = stageCourseId(stage, tradeRole);
+    const course = courseId && window.DecorCatalog ? window.DecorCatalog.getCourse(courseId) : null;
+    const courseHref = courseId
+      ? buildAcademyHref('/academy/core-courses/learn/', stage, { course: courseId })
+      : buildAcademyHref('/academy/core-courses/', stage);
     learn.innerHTML = stage.entryIds.map(id => {
       const isRead = status.knowledge && (readJson(storage(), READ_KEY, {})[stage.positionId + '__' + stage.key] || []).includes(id);
       return '<a class="bp-learn-item" href="' + readHref(id) + '" target="_blank" rel="noopener">📗 ' +
         esc(entryNames[id] || id) + '</a><button type="button" class="stage-read-btn' + (isRead ? ' is-read' : '') +
         '" data-stage-read="' + esc(id) + '" aria-pressed="' + !!isRead + '">' + (isRead ? '✓ 已读' : '标记已读') + '</button>';
     }).join('') +
-    '<a class="bp-learn-item" href="' + esc(buildAcademyHref('/academy/core-courses/learn/', stage)) +
-      '" target="_blank" rel="noopener">🎓 补充：' + esc(stage.dimName) + '通用维度课（非本阶段专属课）→</a>';
+    '<a class="bp-learn-item" data-stage-course href="' + esc(courseHref) + '" target="_blank" rel="noopener">🎓 ' +
+      (course ? '本阶段岗位任务课：' + esc(course.title) : '补充：' + esc(stage.dimName) + '通用维度课') + ' →</a>' +
+    (stage.position === 'TRADES'
+      ? '<label class="bp-learn-item" style="display:flex;gap:8px;align-items:center">🛠 具体工种：' +
+        '<select id="stage-learn-trade" aria-label="选择具体工种" style="min-height:36px;flex:1">' +
+        TRADE_OPTIONS.map(([id, name]) => '<option value="' + id + '"' + (id === tradeRole ? ' selected' : '') + '>' + name + '</option>').join('') +
+        '</select></label>'
+      : '');
     learn.querySelectorAll('[data-stage-read]').forEach(button => {
       button.addEventListener('click', () => {
         const store = storage();
@@ -2288,6 +2342,13 @@ function render(stage) {
         render(stage);
       });
     });
+    const tradeSelect = document.getElementById('stage-learn-trade');
+    if (tradeSelect) {
+      tradeSelect.addEventListener('change', () => {
+        try { const store = storage(); if (store) store.setItem('fs_decor_selected_trade', tradeSelect.value); } catch { /* 本地存储不可用不影响查看 */ }
+        render(stage);
+      });
+    }
   }
   const learnCta = document.getElementById('lc-learn-cta');
   if (learnCta) {

@@ -61,7 +61,7 @@
   add('DSGN', 'd3', '报价合同与变更边界', '核对报价漏项、材料口径、增项规则与书面变更。', {
     roleId: 'DESIGNER', courseId: 'decor-designer-quote', relatedCourseIds: ['decor-designer-contract'],
     entryIds: ['JZ-ABIL-DSGN-003', 'JZ-CON-001', 'JZ-D3-003'], examDim: 'DIM-4', careDim: 'DIM-4',
-    sceneIds: ['decor-quote-expensive', 'decor-responsibility-budget', 'decor-ethics-ghost'], nextAction: '完成报价与合同课，练习解释差异并主动暴露漏项。',
+    sceneIds: ['decor-quote-expensive', 'decor-responsibility-budget', 'decor-ethics-ghost', 'decor-empathy-budget'], nextAction: '完成报价与合同课，练习解释差异并主动暴露漏项。',
   });
   add('DSGN', 'd4', '三方交底与点位确认', '图纸、工艺、材料、点位和房屋现状在施工前书面确认。', {
     roleId: 'DESIGNER', courseId: 'decor-designer-briefing',

@@ -244,6 +244,15 @@ jobs:
           set -o pipefail
           node --test tests/arch-validation.test.js 2>&1 | tee arch-validation.log
 
+      - name: 练习页真 Chrome E2E（真 DOM / 真 localStorage）
+        run: |
+          # 与 deploy.yml 同口径：本地静态服务 + 无头 Chrome，跑真实页面与真实 localStorage。
+          # GitHub-hosted ubuntu 自带 /usr/bin/google-chrome；找不到时测试直接失败，不 skip。
+          set -o pipefail
+          node --check scripts/test_decor_practice_e2e.mjs
+          node --test scripts/test_decor_practice_e2e.mjs 2>&1 | tee practice-e2e.log
+          echo "PRACTICE_E2E_DONE"
+
       - name: 结果写入 Job Summary
         if: always()
         run: |
@@ -252,6 +261,12 @@ jobs:
             echo '```'
             tail -60 arch-validation.log 2>/dev/null || echo '（无输出）'
             echo '```'
+            if [ -f practice-e2e.log ]; then
+              echo '## 练习页真 Chrome E2E'
+              echo '```'
+              tail -40 practice-e2e.log
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   ci-result:

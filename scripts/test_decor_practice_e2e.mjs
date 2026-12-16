@@ -13,6 +13,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { connect } from 'node:net';
+import { randomBytes, createHash } from 'node:crypto';
+import { PRACTICE_SCENE_CATALOG } from '../academy/practice/practice-scene-catalog.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -68,24 +71,150 @@ async function launchChrome() {
   throw new Error('Chromium 调试端口未就绪');
 }
 
+// 自带最小 WebSocket 客户端（RFC6455 文本帧）：CI 的 Node 20 没有全局 WebSocket，
+// 不引第三方依赖也不要求 --experimental-websocket，Node 20/22 行为一致。
+class CdpSocket {
+  constructor(socket) {
+    this.socket = socket;
+    this.buffer = Buffer.alloc(0);
+    this.fragments = [];
+    this.onmessage = null;
+    this.onclose = null;
+    socket.on('data', (chunk) => this.#feed(chunk));
+    socket.on('close', () => { if (this.onclose) this.onclose(); });
+    socket.on('error', () => {});
+  }
+
+  static connect(wsUrl) {
+    return new Promise((ok, bad) => {
+      const url = new URL(wsUrl);
+      const key = randomBytes(16).toString('base64');
+      const socket = connect({ host: url.hostname, port: Number(url.port || 80) });
+      const fail = (err) => { socket.destroy(); bad(err); };
+      socket.setTimeout(15000, () => fail(new Error('CDP WebSocket 连接超时')));
+      socket.once('error', fail);
+      socket.once('connect', () => {
+        socket.write(
+          `GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\n` +
+          'Upgrade: websocket\r\nConnection: Upgrade\r\n' +
+          `Sec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+        );
+      });
+      // 握手响应可能分片到达：先缓冲到头部完整再切帧。
+      let pending = Buffer.alloc(0);
+      const waitHead = (chunk) => {
+        pending = Buffer.concat([pending, chunk]);
+        const end = pending.indexOf('\r\n\r\n');
+        if (end < 0) return;
+        socket.removeListener('data', waitHead);
+        const head = pending.subarray(0, end + 4).toString('latin1');
+        if (!/^HTTP\/1\.1 101/.test(head)) { fail(new Error('CDP WebSocket 握手失败：' + head.split('\r\n')[0])); return; }
+        const expected = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+        if (!head.toLowerCase().includes('sec-websocket-accept: ' + expected.toLowerCase())) {
+          fail(new Error('CDP WebSocket 握手校验失败')); return;
+        }
+        socket.setTimeout(0);
+        socket.removeListener('error', fail);
+        const client = new CdpSocket(socket);
+        const rest = pending.subarray(end + 4);
+        if (rest.length) client.onData(rest);
+        ok(client);
+      };
+      socket.on('data', waitHead);
+    });
+  }
+
+  onData(chunk) { this.#feed(chunk); }
+
+  #feed(chunk) {
+    this.buffer = Buffer.concat([this.buffer, chunk]);
+    for (;;) {
+      if (this.buffer.length < 2) return;
+      const b0 = this.buffer[0];
+      const b1 = this.buffer[1];
+      const fin = (b0 & 0x80) !== 0;
+      const opcode = b0 & 0x0f;
+      const masked = (b1 & 0x80) !== 0;
+      let len = b1 & 0x7f;
+      let offset = 2;
+      if (len === 126) {
+        if (this.buffer.length < 4) return;
+        len = this.buffer.readUInt16BE(2);
+        offset = 4;
+      } else if (len === 127) {
+        if (this.buffer.length < 10) return;
+        len = Number(this.buffer.readBigUInt64BE(2));
+        offset = 10;
+      }
+      let maskKey = null;
+      if (masked) {
+        if (this.buffer.length < offset + 4) return;
+        maskKey = this.buffer.subarray(offset, offset + 4);
+        offset += 4;
+      }
+      if (this.buffer.length < offset + len) return;
+      const payload = Buffer.from(this.buffer.subarray(offset, offset + len));
+      this.buffer = this.buffer.subarray(offset + len);
+      if (maskKey) for (let i = 0; i < payload.length; i += 1) payload[i] ^= maskKey[i % 4];
+      if (opcode === 0x8) { this.socket.destroy(); if (this.onclose) this.onclose(); return; }
+      if (opcode === 0x9) { this.#sendFrame(0xa, payload); continue; }
+      if (opcode === 0xa) continue;
+      if (opcode === 0x1) this.fragments = [];
+      if (opcode === 0x1 || opcode === 0x0) {
+        this.fragments.push(payload);
+        if (!fin) continue;
+        const message = Buffer.concat(this.fragments).toString('utf8');
+        this.fragments = [];
+        if (this.onmessage) this.onmessage(message);
+      }
+    }
+  }
+
+  #sendFrame(opcode, payload) {
+    const mask = randomBytes(4);
+    const len = payload.length;
+    let header;
+    if (len < 126) {
+      header = Buffer.from([0x80 | opcode, 0x80 | len]);
+    } else if (len < 65536) {
+      header = Buffer.alloc(4);
+      header[0] = 0x80 | opcode;
+      header[1] = 0x80 | 126;
+      header.writeUInt16BE(len, 2);
+    } else {
+      header = Buffer.alloc(10);
+      header[0] = 0x80 | opcode;
+      header[1] = 0x80 | 127;
+      header.writeBigUInt64BE(BigInt(len), 2);
+    }
+    const masked = Buffer.alloc(len);
+    for (let i = 0; i < len; i += 1) masked[i] = payload[i] ^ mask[i % 4];
+    this.socket.write(Buffer.concat([header, mask, masked]));
+  }
+
+  send(text) { this.#sendFrame(0x1, Buffer.from(text, 'utf8')); }
+
+  close() { try { this.socket.destroy(); } catch (e) { /* ignore */ } }
+}
+
 class Session {
-  constructor(ws) { this.ws = ws; this.id = 0; this.pending = new Map(); }
+  constructor(socket) { this.socket = socket; this.id = 0; this.pending = new Map(); }
 
   static async open(wsUrl) {
-    const ws = new WebSocket(wsUrl);
-    await new Promise((ok, bad) => {
-      ws.addEventListener('open', ok, { once: true });
-      ws.addEventListener('error', bad, { once: true });
-    });
-    const s = new Session(ws);
-    ws.addEventListener('message', (ev) => {
-      const msg = JSON.parse(ev.data);
+    const socket = await CdpSocket.connect(wsUrl);
+    const s = new Session(socket);
+    socket.onmessage = (text) => {
+      const msg = JSON.parse(text);
       if (msg.id && s.pending.has(msg.id)) {
         const { ok, bad } = s.pending.get(msg.id);
         s.pending.delete(msg.id);
         if (msg.error) bad(new Error(msg.error.message)); else ok(msg.result);
       }
-    });
+    };
+    socket.onclose = () => {
+      s.pending.forEach(({ bad }) => bad(new Error('CDP WebSocket 已关闭')));
+      s.pending.clear();
+    };
     return s;
   }
 
@@ -97,7 +226,7 @@ class Session {
       }, 60000);
       const done = (fn) => (value) => { clearTimeout(timer); fn(value); };
       this.pending.set(id, { ok: done(ok), bad: done(bad) });
-      this.ws.send(JSON.stringify({ id, method, params }));
+      this.socket.send(JSON.stringify({ id, method, params }));
     });
   }
 
@@ -131,7 +260,7 @@ class Session {
     throw new Error(`等待超时：${label} → ${snapshot}`);
   }
 
-  close() { try { this.ws.close(); } catch (e) { /* ignore */ } }
+  close() { try { this.socket.close(); } catch (e) { /* ignore */ } }
 }
 
 async function newTab(port) {
@@ -273,6 +402,98 @@ test('真页面级 E2E：工作台 → 练习页 → 练一次 → 刷新 → �
     })()`);
     assert.equal(careQa.exists, true, '测评页必须渲染质检监理');
     assert.equal(careQa.active, true, '?position=QA 测评页质检监理必须 active');
+
+    // 7) PROJ 身份：?role=PROJ&stage=p3 首屏岗位名必须是工长交付，不得串成技术工人
+    await page.goto(`${base}/home-design/?role=PROJ&stage=p3`);
+    await page.waitFor('!!document.getElementById("rb-name") && document.getElementById("rb-name").textContent.trim().length > 0', 30000, '工作台岗位身份');
+    const rbName = await page.eval('document.getElementById("rb-name").textContent.trim()');
+    assert.equal(rbName, '工长交付', '?role=PROJ 首屏岗位名必须是工长交付');
+    assert.notEqual(rbName, '技术工人', '?role=PROJ 不得显示技术工人');
+
+    // 8) 学入口：工作台的任务课链接带 course 参数，真实点进去能定位课程、不报课程不存在
+    await page.waitFor('!!document.querySelector("#lc-learn a[data-stage-course]")', 30000, '本阶段任务课入口');
+    const learnHref = await page.eval('document.querySelector("#lc-learn a[data-stage-course]").href');
+    const learnUrl = new URL(learnHref);
+    assert.equal(learnUrl.searchParams.get('course'), 'decor-foreman-schedule', '任务课链接必须带 course=<工长 p3 课程>');
+    await page.goto(learnUrl.href);
+    await page.waitFor('!!document.querySelector("#course-root h1")', 30000, '任务课详情页');
+    const learnPage = await page.eval(`(() => ({
+      title: (document.querySelector('#course-root h1') || {}).textContent || '',
+      text: document.body.innerText,
+    }))()`);
+    assert.doesNotMatch(learnPage.text, /课程不存在/, '学习页不得再报课程不存在');
+    assert.match(learnPage.title, /工期节点与现场安全/, '学习页必须定位到工长 p3 任务课');
+
+    // 9) 技术工人五个工种子入口都有工种选择器，切换后课程入口跟着换
+    await page.goto(`${base}/home-design/?role=TRADES&stage=t2`);
+    await page.waitFor('!!document.getElementById("stage-learn-trade")', 30000, '工种选择器');
+    const tradeBefore = await page.eval(`(() => {
+      const select = document.getElementById('stage-learn-trade');
+      return { count: select.options.length, values: [...select.options].map((option) => option.value), course: document.querySelector('#lc-learn a[data-stage-course]').href };
+    })()`);
+    assert.equal(tradeBefore.count, 5, '工种选择器必须列出五个工种');
+    ['ELECTRICIAN', 'TILER', 'CARPENTER', 'PAINTER', 'WATERPROOF'].forEach((id) => {
+      assert.ok(tradeBefore.values.includes(id), '缺少工种 ' + id);
+    });
+    const tradeAfter = await page.eval(`(() => {
+      const select = document.getElementById('stage-learn-trade');
+      select.value = 'WATERPROOF';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return { stored: localStorage.getItem('fs_decor_selected_trade'), course: document.querySelector('#lc-learn a[data-stage-course]').href };
+    })()`);
+    assert.equal(tradeAfter.stored, 'WATERPROOF', '切换工种必须落库');
+    assert.notEqual(tradeAfter.course, tradeBefore.course, '切换工种后课程入口必须变化');
+    assert.match(tradeAfter.course, /waterproof/, '切换后必须指向防水工任务课');
+
+    // 10) 画像读 journal：新练习（journal）必须驱动场景结果与逐题回顾
+    await page.goto(`${base}/academy/profile/?domain=DECOR&position=FOREMAN`);
+    await page.waitFor('document.querySelectorAll("#decor-scene-results section").length > 0', 30000, '画像场景结果');
+    const profile = await page.eval(`(() => {
+      const sections = [...document.querySelectorAll('#decor-scene-results section')];
+      const target = sections.find((section) => section.textContent.includes('水电隐蔽与施工组织'));
+      return {
+        sections: sections.length,
+        found: !!target,
+        hasReview: !!target && /逐题回顾/.test(target.textContent),
+        hasEmpty: !!target && /尚无结构化练习/.test(target.textContent),
+        text: target ? target.textContent.replace(/\\s+/g, ' ').slice(0, 200) : '',
+      };
+    })()`);
+    assert.equal(profile.found, true, '画像必须渲染已练习的场景');
+    assert.equal(profile.hasReview, true, 'journal 练习必须驱动逐题回顾');
+    assert.equal(profile.hasEmpty, false, '画像不得再显示「尚无结构化练习」');
+
+    // 11) /academy/ 的 12 门 / 58 章在 role-entry 重绘之后仍可见
+    await page.goto(`${base}/academy/`);
+    await page.waitFor(`(() => { const el = document.getElementById('academy-course-counts'); return !!el && /58/.test(el.textContent); })()`, 30000, '课程章节计数');
+    const counts = await page.eval(`(() => {
+      const el = document.getElementById('academy-course-counts');
+      const style = getComputedStyle(el);
+      return {
+        text: el.textContent.replace(/\\s+/g, ' ').trim(),
+        visible: style.display !== 'none' && style.visibility !== 'hidden' && el.getBoundingClientRect().height > 0,
+        cards: document.querySelectorAll('#academy-recommendation-grid .learning-card').length,
+      };
+    })()`);
+    assert.match(counts.text, /12 门/, '12 门通用核心课必须可见');
+    assert.match(counts.text, /58 章/, '58 章必须可见');
+    assert.equal(counts.visible, true, '章节计数行必须真实可见');
+    assert.ok(counts.cards >= 3, 'role-entry.mjs 必须已重绘推荐卡（计数行仍存活）');
+
+    // 12) catalog 场景与练习页实际清单一致：19 个家装场景逐一对应
+    await page.goto(`${base}/academy/practice/?domain=DECOR&position=DESIGNER&stage=d3&from=home-design`);
+    await page.waitFor('document.querySelectorAll(".p-card").length > 0', 30000, '练习场景清单');
+    const sceneList = await page.eval(`(() => {
+      const cards = [...document.querySelectorAll('.p-card')];
+      const ids = cards.map((card) => {
+        const match = (card.getAttribute('onclick') || '').match(/enterScene\\('([^']+)'\\)/);
+        return match ? match[1] : '';
+      }).filter(Boolean);
+      return { ids, hasBudget: cards.some((card) => /预算超了 8 万/.test(card.textContent)) };
+    })()`);
+    const expectedScenes = PRACTICE_SCENE_CATALOG.DECOR.map(([id]) => id).sort();
+    assert.deepEqual(sceneList.ids.sort(), expectedScenes, '练习页场景清单必须与 catalog 逐一一致（19 个）');
+    assert.equal(sceneList.hasBudget, true, 'decor-empathy-budget 必须出现在练习清单');
   } finally {
     page.close();
     proc.kill('SIGKILL');

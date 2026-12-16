@@ -35,30 +35,85 @@
     return date.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
   }
 
+  var PRACTICE_JOURNAL_KEY = 'fs_practice_journal_v1';
+
+  // 与 practice-journal.mjs 的 mergeLegacyPracticeDone 同口径：journal（分域）记录优先，
+  // 旧 fs_practice_done 只补 journal 里没有的场景，并按域归属过滤（显式 domain 或 decor- 前缀）。
+  function mergedPracticeScenes(storage, sceneIds) {
+    var journal = objectValue(readJSON(storage, PRACTICE_JOURNAL_KEY));
+    var decorated = objectValue(objectValue(journal.domains).DECOR);
+    var merged = {};
+    Object.keys(decorated).forEach(function (sceneId) { merged[sceneId] = objectValue(decorated[sceneId]); });
+    var legacy = objectValue(readJSON(storage, 'fs_practice_done'));
+    (sceneIds || []).forEach(function (sceneId) {
+      if (merged[sceneId] || !legacy[sceneId] || typeof legacy[sceneId] !== 'object') return;
+      var record = legacy[sceneId];
+      var explicit = record.domain || record.sceneDomain || record.scene_domain;
+      var belongs = typeof explicit === 'string' && explicit.trim()
+        ? explicit.trim().toUpperCase() === 'DECOR'
+        : /^decor-/.test(String(sceneId));
+      if (!belongs) return;
+      merged[sceneId] = {
+        legacyDone: true,
+        attempts: 0,
+        lastScore: record.score != null && isFinite(record.score) ? record.score : null,
+        bestScore: record.score != null && isFinite(record.score) ? record.score : null,
+        lastPracticedAt: record.timestamp || '',
+        answers: Array.isArray(record.answers) ? record.answers : [],
+        sceneName: record.sceneName || '',
+      };
+    });
+    return merged;
+  }
+
+  // journal 的 lastAttempt.choices → 逐题回顾口径；旧记录没有 choices 时不补造明细。
+  function journalAnswers(record) {
+    var lastAttempt = objectValue(record.lastAttempt);
+    if (!Array.isArray(lastAttempt.choices)) return [];
+    return lastAttempt.choices.map(function (choice) {
+      var item = objectValue(choice);
+      return {
+        correct: item.feedback === 'good',
+        choiceText: item.text || item.choiceText || '',
+        fbText: item.fbText || item.feedbackText || '',
+      };
+    });
+  }
+
   function practiceRows(storage, sceneIds) {
-    var done = objectValue(readJSON(storage, 'fs_practice_done'));
     var attempts = objectValue(readJSON(storage, 'fs_practice_records'));
+    var scenes = mergedPracticeScenes(storage, sceneIds);
     var rows = [];
     (sceneIds || []).forEach(function (sceneId) {
-      var snapshot = objectValue(done[sceneId]);
-      if (!snapshot || snapshot.completed === false || snapshot.domain !== 'DECOR') return;
+      var record = scenes[sceneId];
+      if (!record || record.completed === false) return;
       var history = Array.isArray(attempts[sceneId]) ? attempts[sceneId].filter(function (row) {
         return row && row.domain === 'DECOR';
       }) : [];
       var latest = history.length ? history[history.length - 1] : null;
-      var answers = Array.isArray(latest && latest.answers) ? latest.answers :
-        (Array.isArray(snapshot.answers) ? snapshot.answers : []);
+      var answers = journalAnswers(record);
+      if (!answers.length) {
+        answers = Array.isArray(latest && latest.answers) ? latest.answers :
+          (Array.isArray(record.answers) ? record.answers : []);
+      }
       var scores = history.map(function (row) { return row.score; }).filter(function (score) {
         return score != null && isFinite(score);
       });
-      if (!scores.length && snapshot.score != null && isFinite(snapshot.score)) scores.push(snapshot.score);
-      var lastAt = (latest && (latest.at || latest.timestamp)) || snapshot.lastAt || snapshot.timestamp || '';
+      if (record.bestScore != null && isFinite(record.bestScore)) scores.push(record.bestScore);
+      var latestScore = Number.isInteger(record.lastScore) ? record.lastScore
+        : (latest && latest.score != null ? latest.score
+          : (record.lastScore != null && isFinite(record.lastScore) ? record.lastScore : null));
+      var attemptCount = Number.isInteger(record.attempts) && record.attempts > 0
+        ? record.attempts
+        : (history.length || 1);
+      var lastAt = objectValue(record.lastAttempt).timestamp || record.lastPracticedAt ||
+        (latest && (latest.at || latest.timestamp)) || '';
       rows.push({
         sceneId: sceneId,
-        sceneName: (latest && latest.sceneName) || snapshot.sceneName || sceneId,
+        sceneName: (latest && latest.sceneName) || record.sceneName || sceneId,
         bestScore: scores.length ? Math.max.apply(null, scores.map(Number)) : null,
-        latestScore: latest && latest.score != null ? latest.score : (snapshot.score != null ? snapshot.score : null),
-        attempts: history.length || 1,
+        latestScore: latestScore,
+        attempts: attemptCount,
         lastAt: lastAt,
         answers: answers,
         hasAnswerDetails: answers.length > 0,
@@ -253,7 +308,7 @@
         decorProjectName: '待补充（由人工填写真实项目/房号）',
         facts: lines.join('\n'),
         sources: '【知识依据不等于现场验收证据】\n' + scene.entryIds.map(function (id) { return '/entry/?id=' + encodeURIComponent(id) + ' ' + id; }).join('\n') +
-          '\n【学习记录来源】本机 fs_decor_learning_progress、fs_practice_done / fs_practice_records、fs_exam_results、fs_care_profile；生成时间 ' +
+          '\n【学习记录来源】本机 fs_decor_learning_progress、fs_practice_journal_v1（旧 fs_practice_done 合并兜底）/ fs_practice_records、fs_exam_results、fs_care_profile；生成时间 ' +
           (opts.generatedAt || new Date().toISOString()) + '。请逐项核对后再保存。',
         risks: '待核验：真实项目身份与授权、合同/图纸版本、现场原始数据、影像和签字。通用学习成绩不构成工程质量、法律责任或职业资格结论。',
         nextActions: actions.join('\n'),
