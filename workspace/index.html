@@ -14,6 +14,8 @@
     --primary-bg: #e8f0e9;
     --gold: #c9a962;
     --gold-bg: #faf5ea;
+    /* fs-vi 会把 --gold 改写成 clay 色，焦点环单独用品牌金 token */
+    --fs-gold: #f5a623;
     --ink: #1a1a1a;
     --body: #555;
     --muted: #999;
@@ -82,7 +84,7 @@
     font-weight: 600;
   }
   .domain-tab[aria-disabled="true"] { cursor: not-allowed; }
-  .domain-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .domain-tab:focus-visible { outline: 2px solid var(--fs-gold); outline-offset: 2px; }
 
 
   /* ===== V1.6 三段选择带：模块 › 角色 › 旅程段（消费者放阶段卡内）===== */
@@ -1004,7 +1006,7 @@
     gap: 14px;
     flex-wrap: wrap;
   }
-  .ability-go-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .ability-go-btn:focus-visible { outline: 2px solid var(--fs-gold); outline-offset: 2px; }
   .ability-subtitle {
     font-size: 12px;
     color: var(--muted);
@@ -4020,10 +4022,22 @@
     }
 
     // 岗位切换 → 加载该岗位固定 Timeline
+    // P2：「练」直达入口的唯一出处 —— 域由 ROLE_DOMAIN_MAP 推导，岗位取当前 pid，不硬编码
+    function syncPracticeEntry(pid){
+      var entry = document.getElementById("practice-entry-link");
+      if(!entry) return;
+      var roleId = pid || "BROKER";
+      var domainId = (typeof ROLE_DOMAIN_MAP !== "undefined" && ROLE_DOMAIN_MAP[roleId]) || "TRANSACTION";
+      entry.href = "/academy/practice/?domain=" + encodeURIComponent(domainId)
+        + "&position=" + encodeURIComponent(roleId);
+    }
+
     function switchPositionTimeline(positionId){
       var pid = positionId || "BROKER";
       var system = POSITION_TIMELINE[pid];
       currentPosition = pid;  // ← 同步全局，Evidence 区能取到正确岗位
+      // 页内切岗位后「练」入口必须跟着换（此前只在 renderDomain 里回填，切岗位会停在旧值）
+      if(typeof syncPracticeEntry === "function") syncPracticeEntry(pid);
       // 岗位切换后按新岗位题库刷新「当前岗位可练 X 题」
       if(typeof loadQuizForRole === "function"){
         loadQuizForRole(pid).then(function(){ refreshPositionQuizCount(pid); }).catch(function(){});
@@ -4098,6 +4112,8 @@
         });
         // 学习成长链接也带上模块
         document.querySelectorAll('a[href*="/academy/"]').forEach(function(a){
+          // 「练」入口由 syncPracticeEntry 统一回填 domain/position，这里跳过，避免被追加 &m=SPECIAL
+          if(a.id === "practice-entry-link") return;
           var h = a.getAttribute('href') || '';
           if(h.indexOf('m=') < 0 && (pid === 'ELDER' || pid === 'TRAVEL')){
             if(h.indexOf('?') >= 0) a.setAttribute('href', h + '&m=SPECIAL');
@@ -4955,6 +4971,8 @@
       if(!el){
         el = document.createElement("div");
         el.id = "flash-toast";
+        el.setAttribute("role", "status");
+        el.setAttribute("aria-live", "polite");
         el.style.cssText = "position:fixed;top:20px;left:50%;transform:translateX(-50%);background:var(--primary);color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.15);opacity:0;transition:opacity .2s;";
         document.body.appendChild(el);
       }
@@ -5125,12 +5143,8 @@
       if(tipText) tipText.textContent = tipMsg;
       if(goBtn) goBtn.href = "/care-test/?domain=" + domainId + "&position=" + position.position_id;
 
-      // 🆕 P2：「练」直达入口跟随当前域 + 岗位（沿用 ?domain=&position= 约定，不硬编码岗位）
-      var practiceEntry = document.getElementById("practice-entry-link");
-      if(practiceEntry){
-        practiceEntry.href = "/academy/practice/?domain=" + encodeURIComponent(domainId)
-          + "&position=" + encodeURIComponent(position.position_id);
-      }
+      // 🆕 P2：「练」直达入口跟随当前域 + 岗位（统一走 syncPracticeEntry，与切岗位同源）
+      if(typeof syncPracticeEntry === "function") syncPracticeEntry(position.position_id);
 
       // 🆕 岗位切换 → 加载该岗位固定 Timeline + 全板刷新
       switchPositionTimeline(position.position_id);

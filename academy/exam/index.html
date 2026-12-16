@@ -34,6 +34,12 @@ a{text-decoration:none;color:inherit}
 .loop-strip a.hl{background:var(--fs-line);color:var(--fs-clay)}
 .pg{max-width:880px;margin:24px auto;padding:0 24px}
 .pg-h{font-size:26px;font-weight:800;color:var(--fs-ink);margin-bottom:6px}
+/* P2：h2 升 h1 后，fs-vi 全局 h1 规则（32–40px / 600 / lh1.3）会盖掉 .pg-h（26px / 800）。
+   用 .pg h1.pg-h 提权（0,2,1 > 0,1,2）还原改前视觉；390px 断点按 26→20.8px 等比降一档。
+   移动端全局补丁用 h1{font-size:1.6rem !important}，这里必须带 !important 才能落到 20.8px。
+   注意：这里不写 data-fs-vi 字面量，否则 _worker.js 的 applyFsVi 会误判「已注入」而漏挂 fs-vi.css。 */
+.pg h1.pg-h{font-size:26px;font-weight:800;line-height:1.6}
+@media (max-width:390px){.pg h1.pg-h{font-size:20.8px !important;font-weight:800}}
 .pg-sub{font-size:14px;color:var(--fs-muted);margin-bottom:20px}
 .banner{background:var(--fs-green);color:var(--fs-paper);padding:24px 28px;border-radius:8px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
 .banner .b-left h3{font-size:17px;font-weight:700;margin-bottom:4px}
@@ -270,7 +276,7 @@ a{text-decoration:none;color:inherit}
   <a href="/care-test/"><span class="ls-name">测</span>测评</a>
   <a href="/academy/core-courses/"><span class="ls-name">学</span>核心课</a>
   <a href="/academy/practice/"><span class="ls-name">练</span>场景</a>
-  <a class="hl" href="/academy/exam/" aria-current="page"><span class="ls-name">考</span>考核</a>
+  <a class="hl" href="/academy/exam/"><span class="ls-name">考</span>考核</a>
   <a href="/academy/profile/"><span class="ls-name">评</span>画像</a>
   <a href="/academy/match/"><span class="ls-name">配</span>岗位</a>
 </div>
