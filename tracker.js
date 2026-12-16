@@ -122,79 +122,113 @@
   var RETRY_MAX = 3;
   var RETRY_BACKOFF = 1000;
 
+  // 事件指纹 = uid + ts + type。入队判重与 flush 补发都用它，
+  // 保证同一条事件只发一次（历史缺陷：init 里 queue 与 flush 各发一次，同 ts/uid 的 pageview 双发）。
+  var inflight = Object.create(null);
+
+  function eventKey(evt) {
+    if (!evt) return '';
+    return (evt.uid || '') + '|' + (evt.ts || '') + '|' + (evt.type || '');
+  }
+
+  function hasEvent(list, key) {
+    for (var i = 0; i < list.length; i++) {
+      if (eventKey(list[i]) === key) return true;
+    }
+    return false;
+  }
+
+  function markInflight(list, flag) {
+    for (var i = 0; i < list.length; i++) {
+      var k = eventKey(list[i]);
+      if (flag) inflight[k] = true;
+      else delete inflight[k];
+    }
+  }
+
+  // 取待发事件：跳过正在发送中的同一条，flush / online 不会重复补发
+  function takeSendable() {
+    var list = getPending();
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      if (!inflight[eventKey(list[i])]) out.push(list[i]);
+    }
+    return out;
+  }
+
   function trySend(list, retryCount) {
     if (!list || !list.length) return;
     if (!navigator.onLine) return;
     retryCount = retryCount || 0;
+    var snapshot = list.slice();
+    markInflight(snapshot, true);
     try {
       var xhr = new XMLHttpRequest();
       xhr.open('POST', ENDPOINT, true);
       xhr.setRequestHeader('Content-Type', 'application/json');
       xhr.timeout = 5000;
-      var snapshot = list.slice();
       var body = JSON.stringify(snapshot);
 
       xhr.onload = function () {
         if (xhr.status >= 200 && xhr.status < 300) {
           var current = getPending();
-          var remaining = [];
           var sentKeys = {};
           for (var si = 0; si < snapshot.length; si++) {
-            sentKeys[hashEvent(snapshot[si])] = true;
+            sentKeys[eventKey(snapshot[si])] = true;
           }
+          var remaining = [];
           for (var i = 0; i < current.length; i++) {
-            if (!sentKeys[hashEvent(current[i])]) remaining.push(current[i]);
+            if (!sentKeys[eventKey(current[i])]) remaining.push(current[i]);
           }
           setPending(remaining);
+          markInflight(snapshot, false);
         } else if (retryCount < RETRY_MAX) {
           setTimeout(function () {
-            trySend(list, retryCount + 1);
+            trySend(snapshot, retryCount + 1);
           }, RETRY_BACKOFF * (retryCount + 1));
+        } else {
+          markInflight(snapshot, false);
         }
       };
       xhr.onerror = function () {
         if (retryCount < RETRY_MAX) {
           setTimeout(function () {
-            trySend(list, retryCount + 1);
+            trySend(snapshot, retryCount + 1);
           }, RETRY_BACKOFF * (retryCount + 1));
+        } else {
+          markInflight(snapshot, false);
         }
+      };
+      // 超时不重试，但要解掉 inflight：事件仍留在 pending，等下次 flush/online 补发
+      xhr.ontimeout = function () {
+        markInflight(snapshot, false);
       };
       xhr.send(body);
     } catch (e) {
       if (retryCount < RETRY_MAX) {
         setTimeout(function () {
-          trySend(list, retryCount + 1);
+          trySend(snapshot, retryCount + 1);
         }, RETRY_BACKOFF * (retryCount + 1));
+      } else {
+        markInflight(snapshot, false);
       }
-    }
-  }
-
-  function hashEvent(evt) {
-    try {
-      var h = 0;
-      var s = JSON.stringify(evt);
-      for (var i = 0; i < s.length; i++) {
-        var c = s.charCodeAt(i);
-        h = ((h << 5) - h) + c;
-        h = h & h;
-      }
-      return 'h' + h;
-    } catch (e) {
-      return 'h0';
     }
   }
 
   function queue(event) {
+    var key = eventKey(event);
     var list = getPending();
+    // 入队即判重：pending 里已有同 uid/ts/type，或同一条正在发送中 → 丢弃，不重复入队
+    if (hasEvent(list, key) || inflight[key]) return;
     list.push(event);
     setPending(list);
     try {
-      setTimeout(function () { trySend(list); }, 0);
+      setTimeout(function () { trySend(takeSendable()); }, 0);
     } catch (e) {}
   }
 
   function flushPending() {
-    trySend(getPending());
+    trySend(takeSendable());
   }
 
   window.fsTrack = function fsTrack(name, data) {
@@ -261,7 +295,7 @@
   function setupSendBeacon() {
     try {
       window.addEventListener('beforeunload', function () {
-        var pending = getPending();
+        var pending = takeSendable();
         if (pending.length && navigator.sendBeacon) {
           var blob = new Blob([JSON.stringify(pending)], { type: 'application/json' });
           navigator.sendBeacon(ENDPOINT, blob);
