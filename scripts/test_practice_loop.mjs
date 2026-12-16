@@ -12,6 +12,7 @@ const root = resolve(here, '..');
 const practiceHtml = readFileSync(resolve(root, 'academy/practice/index.html'), 'utf8');
 const examHtml = readFileSync(resolve(root, 'academy/exam/index.html'), 'utf8');
 const profileHtml = readFileSync(resolve(root, 'academy/profile/index.html'), 'utf8');
+const academyHtml = readFileSync(resolve(root, 'academy/index.html'), 'utf8');
 const personSource = readFileSync(resolve(root, 'js/person.js'), 'utf8');
 const configSource = readFileSync(resolve(root, 'js/domain-config.js'), 'utf8');
 
@@ -206,6 +207,62 @@ test('未测维度不进入弱项和伦理均分，避免被当成 0 分', () =>
   assert.ok(ethics.every(e => e.score == null || e.score > 0));
 });
 
+test('六环「练」读 journal+legacy 合并：journal-only 的新练习也点亮', async () => {
+  const progress = await import('../academy/practice/practice-progress.mjs');
+  assert.equal(progress.hasAnyPracticeProgress(null, {}), false, '无任何记录不点亮');
+  const journalOnly = JSON.stringify({
+    version: 1,
+    domains: {
+      ASSET: { 'price-haggle': { dim: 'DIM-4', attempts: 1, lastScore: 80, bestScore: 80, lastPracticedAt: '2026-12-16T00:00:00.000Z' } },
+    },
+  });
+  assert.equal(progress.hasAnyPracticeProgress(journalOnly, {}), true, '只写 journal 的练习必须点亮');
+  assert.equal(
+    progress.hasAnyPracticeProgress(null, { 'price-haggle': { timestamp: '2026-12-10T00:00:00.000Z' } }),
+    true,
+    '历史完成标记仍点亮'
+  );
+  assert.equal(progress.hasAnyPracticeProgress('{bad json', {}), false, '坏数据安全回退');
+
+  // 页面接线：六环标记在 legacy 判断之上叠加 journal 合并结果并重绘
+  assert.match(academyHtml, /practice-progress\.mjs/);
+  assert.match(academyHtml, /hasAnyPracticeProgress/);
+  assert.match(academyHtml, /progress\.PRACTICE_JOURNAL_KEY/);
+  assert.match(academyHtml, /applyLoopDone\(\);/);
+  assert.match(academyHtml, /localStorage\.getItem\('fs_practice_done'\)/, '旧完成标记兜底保留');
+});
+
+test('画像复核轨迹覆盖 journal-only 练习记录（不再只遍历旧完成标记）', async () => {
+  const progress = await import('../academy/practice/practice-progress.mjs');
+  const journalOnly = JSON.stringify({
+    version: 1,
+    domains: {
+      DECOR: { 'decor-waterproof': { dim: 'DIM-5', attempts: 2, lastScore: 100, bestScore: 100, lastPracticedAt: '2026-12-16T02:00:00.000Z' } },
+    },
+  });
+  const summary = progress.practiceDomainRecords(journalOnly, {}, 'DECOR');
+  assert.equal(summary.completed, 1);
+  const items = progress.practiceTimelineItems(summary);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].sceneId, 'decor-waterproof');
+  assert.equal(items[0].score, 100);
+  assert.equal(items[0].attempts, 2);
+  assert.equal(items[0].time, '2026-12-16T02:00:00.000Z');
+
+  // 轨迹同时覆盖旧完成标记（合并口径）
+  const merged = progress.practiceDomainRecords(null, {
+    'decor-waterproof': { timestamp: '2026-12-10T00:00:00.000Z' },
+  }, 'DECOR');
+  assert.equal(merged.completed, 1);
+  assert.equal(progress.practiceTimelineItems(merged)[0].time, '2026-12-10T00:00:00.000Z');
+
+  // 页面接线：轨迹复用 practice-progress 的合并口径，并保留旧键兜底
+  assert.match(profileHtml, /practice-progress\.mjs/);
+  assert.match(profileHtml, /practiceTimelineItems/);
+  assert.match(profileHtml, /window\.PracticeProgress/);
+  assert.match(profileHtml, /localStorage\.getItem\('fs_practice_done'\)/);
+});
+
 test('练习页接入计数重置、独立日志、本次结果和当前 domain 进度', () => {
   assert.match(practiceHtml, /createAttemptCounter/);
   assert.match(practiceHtml, /recordPracticeChoice/);
@@ -268,7 +325,7 @@ test('重玩成绩进入画像口径：journal 最佳/最近成绩随每轮更�
 });
 
 test('画像按当前 domain 的真实场景目录计算完成率，不再写死 18', async () => {
-  assert.match(profileHtml, /practice-journal\.mjs/);
+  assert.match(profileHtml, /practice-progress\.mjs/);
   assert.match(profileHtml, /PRACTICE_SCENE_CATALOG/);
   assert.match(profileHtml, /practiceTotal\s*=\s*sceneIds\.length/);
   assert.doesNotMatch(profileHtml, /practiceTotal\s*=\s*18/);
