@@ -1,7 +1,8 @@
 /**
  * canonical + sitemap 断言（枢纽页逐页 / 词条页运行时 / sitemap 全量解析）
  * ============================================================================
- * A. 枢纽页 canonical：10 个关键页各恰好 1 条、在 <head> 内、值为正式 URL、不带查询串。
+ * A. 枢纽页 canonical：9 个可收录关键页各恰好 1 条、在 <head> 内、值为正式 URL、不带查询串；
+ *    noindex 内部页（reports）反向断言不带 canonical。
  * B. 词条页 canonical：静态 HTML 不预置（id 只在运行时可知），由 applyCanonical() 生成：
  *      有 id → https://fengsheng.tech/entry/?id=<id>，重复调用不叠加；
  *      无 id → 不输出该标签，并清掉先前生成的（失败态不给搜索引擎错地址）。
@@ -42,7 +43,6 @@ const CANONICAL_PAGES = {
   'workspace/index.html': 'https://fengsheng.tech/workspace/',
   'knowledge/index.html': 'https://fengsheng.tech/knowledge/',
   'dictionary/index.html': 'https://fengsheng.tech/dictionary/',
-  'reports/index.html': 'https://fengsheng.tech/reports/',
   'academy/index.html': 'https://fengsheng.tech/academy/',
   'home-design/index.html': 'https://fengsheng.tech/home-design/',
   'care-test/index.html': 'https://fengsheng.tech/care-test/',
@@ -62,6 +62,35 @@ for (const [file, expected] of Object.entries(CANONICAL_PAGES)) {
     assert.ok(!href.includes('#'), `${file} canonical 不应带锚点：${href}`);
   });
 }
+
+// ---------- A2. noindex 页不输出 canonical ----------
+test('reports 为 noindex 内部页：不带 canonical，workspace/decoder 可收录且保留', () => {
+  const robotsNoindex = (html) => [...html.matchAll(/<meta\b[^>]*name=["']robots["'][^>]*>/gi)]
+    .some((m) => /noindex/i.test(m[0]));
+  const headerNoindex = (p) => {
+    const lines = read('_headers').split('\n');
+    let current = null;
+    for (const line of lines) {
+      const s = line.trim();
+      if (!s || s.startsWith('#')) continue;
+      if (!line.startsWith(' ') && !line.startsWith('\t')) { current = s.startsWith('/') ? s : null; continue; }
+      if (current && /^X-Robots-Tag:\s*noindex/i.test(s) && p.startsWith(current.replace(/\*$/, ''))) return true;
+    }
+    return false;
+  };
+
+  const reports = read('reports/index.html');
+  assert.ok(robotsNoindex(reports), '前置条件：reports/index.html 应是 noindex 内部页');
+  assert.strictEqual(canonicalTags(reports).length, 0, 'noindex 内部页（reports）不应输出 canonical');
+
+  [['workspace/index.html', '/workspace/'], ['decoder/index.html', '/decoder/']]
+    .forEach(([file, p]) => {
+      const html = read(file);
+      assert.ok(!robotsNoindex(html), `${file} 不是 noindex，canonical 应保留`);
+      assert.ok(!headerNoindex(p), `_headers 未对 ${p} 设 X-Robots-Tag: noindex，canonical 应保留`);
+      assert.strictEqual(canonicalTags(html).length, 1, `${file} 可收录，应有且仅有 1 条 canonical`);
+    });
+});
 
 // ---------- B. 词条页 canonical（运行时按 id 生成） ----------
 const ENTRY = read('entry/index.html');
