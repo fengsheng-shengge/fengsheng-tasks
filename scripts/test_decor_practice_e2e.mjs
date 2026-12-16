@@ -662,7 +662,7 @@ test('真页面级 E2E：工作台 → 练习页 → 练一次 → 刷新 → �
       text: document.body.innerText,
     }))()`);
     assert.equal(entryPage.name.trim(), expectedEntryName, '深链必须落到对应词条（名称一致）');
-    assert.doesNotMatch(entryPage.text, /未找到词条|加载失败/, '词条深链不得 404 或加载失败');
+    assert.doesNotMatch(entryPage.text, /未找到(该)?词条|加载失败/, '词条深链不得 404 或加载失败');
 
     // 13.2) 结算复盘：逐选项都要带 evidence，且与阶段依据一致
     await page.goto(`${base}/academy/practice/?domain=DECOR&position=DESIGNER&stage=d3&from=home-design&scene=decor-quote-expensive`);
