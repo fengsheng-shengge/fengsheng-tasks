@@ -254,11 +254,11 @@ a{text-decoration:none;color:inherit}
   <div class="fs-top-actions">
     <div class="domain-switcher" id="domain-switcher">
       <span class="ds-label">领域</span>
-      <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">交易</a>
-      <a class="ds-tab ds-asset" onclick="switchDomain('ASSET')" id="ds-asset">资产</a>
-      <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">家装</a>
-      <a class="ds-tab ds-after" onclick="switchDomain('AFTER')" id="ds-after">后市场</a>
-      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
+      <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr">交易</a>
+      <a class="ds-tab ds-asset" href="?domain=ASSET" data-domain="ASSET" onclick="return switchDomain('ASSET')" id="ds-asset">资产</a>
+      <a class="ds-tab ds-decor" href="?domain=DECOR" data-domain="DECOR" onclick="return switchDomain('DECOR')" id="ds-decor">家装</a>
+      <a class="ds-tab ds-after" href="?domain=AFTER" data-domain="AFTER" onclick="return switchDomain('AFTER')" id="ds-after">后市场</a>
+      <a class="ds-tab ds-special" href="?domain=SPECIAL" data-domain="SPECIAL" onclick="return switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
     </div>
     <span class="fs-top-city">全国</span>
     <span class="fs-top-avatar">席</span>
@@ -901,16 +901,16 @@ function canonicalExamPosition(value) {
   return value;
 }
 
-// 切换领域必须丢弃旧领域 position，再从新领域自己的记忆恢复。
+// 切换领域只替换 domain，position/role 等上下文原样带走（页内再按领域校验并回退到本域岗位）。
 function switchExamDomain(domain) {
   domain = normalizeExamDomain(domain);
-  if (domain === CURRENT_DOMAIN) return;
+  if (domain === CURRENT_DOMAIN) return false;
   var url = new URL(location.href);
   url.searchParams.set('domain', domain);
-  url.searchParams.delete('position');
   try { history.replaceState({}, '', url.toString()); } catch(e) {}
   // 显式重载，确保题库、角色、岗位缓存和页面文案全部按新领域重新初始化。
   location.reload();
+  return false;
 }
 
 function renderExamDomainSelect() {
@@ -939,6 +939,8 @@ function syncExamPositionUrl() {
     else url.searchParams.delete('position');
     history.replaceState({}, '', url.toString());
   } catch(e){}
+  // 页内选岗改了 URL，同步刷新领域页签的 href，避免链接带上旧上下文
+  if (typeof window.syncDomainTabHrefs === 'function') window.syncDomainTabHrefs();
   syncExamContextLinks();
 }
 
@@ -2047,12 +2049,26 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
   var domain = normalizeExamDomain(params.get('domain'));
   window.CURRENT_DOMAIN = domain;
   window.switchDomain = switchExamDomain;
+  // 领域页签是真实链接：href 只替换 domain，其余 domain/position/role/dim 上下文原样保留
+  function syncDomainTabHrefs(){
+    var ids={TRANSACTION:'tr',ASSET:'asset',DECOR:'decor',AFTER:'after',SPECIAL:'special'};
+    var base=new URL(location.href);
+    Object.keys(ids).forEach(function(key){
+      var el=document.getElementById('ds-'+ids[key]);
+      if(!el) return;
+      var u=new URL(base.toString());
+      u.searchParams.set('domain', key);
+      el.setAttribute('href', u.pathname + u.search + u.hash);
+    });
+  }
+  window.syncDomainTabHrefs = syncDomainTabHrefs;
   window.applyDomain = function(){
     var ids={TRANSACTION:'tr',ASSET:'asset',DECOR:'decor',AFTER:'after',SPECIAL:'special'};
     Object.keys(ids).forEach(function(key){
       var el=document.getElementById('ds-'+ids[key]);
       if(el) el.classList.toggle('active', domain===key);
     });
+    syncDomainTabHrefs();
     syncExamContextLinks();
     var h1=document.querySelector('h1');
     if(h1){ var old=h1.textContent.replace(/^[交易家装].*?服务.*?中心.*?/, ''); 
