@@ -117,6 +117,13 @@ a{color:inherit;text-decoration:none}
 .fabe-section .fs-ref{font-size:12px;color:var(--ink-soft);line-height:1.6;margin-top:6px;padding:8px 12px;background:rgba(26,61,36,0.03);border-radius:8px;border-left:3px solid var(--p)}
 .fabe-section .fs-ref .ref-item{margin-bottom:4px}
 .fabe-section .fs-ref .ref-item:last-child{margin-bottom:0}
+/* 证据区块：每条依据都链到 /evidence/?id=<词条id>，需要可点样式（P0-2） */
+.fabe-section .fs-ref a.ref-item{display:block;color:var(--p-light);text-decoration:underline;text-underline-offset:2px}
+.fabe-section .fs-ref a.ref-item:hover{color:var(--p)}
+.fabe-section a.fs-ref-link{color:var(--p-light);text-decoration:underline;text-underline-offset:2px}
+.fabe-section a.fs-ref-link:hover{color:var(--p)}
+.fabe-section .fs-evidence-link{display:inline-flex;align-items:center;gap:4px;margin-top:10px;padding:6px 12px;border:1px solid var(--line);border-radius:100px;background:var(--cream);font-size:12px;font-weight:600;color:var(--p)}
+.fabe-section .fs-evidence-link:hover{background:var(--p);color:#fff;border-color:var(--p)}
 
 @media(max-width:768px){
   .fabe-sections{grid-template-columns:1fr}
@@ -573,18 +580,34 @@ body.has-bottom-bar{padding-bottom:70px}
       bHtml = '<div class="fs-empty">暂无消费者利益信息</div>';
     }
 
-    // E - Evidence: legalRef + dataRef + caseRef → EvidenceLink 组件渲染（蓝图 C1）
-    // 先用兜底纯文本渲染（EvidenceLink 由 defer script 异步加载），稍后组件就绪后替换
+    // E - Evidence: legalRef + dataRef + caseRef → 每条依据都链到 /evidence/?id=<词条id>
+    // （EvidenceLink 组件由 defer script 异步加载，就绪后仍按原逻辑替换该区块）
+    const evidenceHref = '/evidence/?id=' + encodeURIComponent(entry.id || entryId);
+    const asRefList = (value) => (Array.isArray(value) ? value : [value])
+      .map((item) => String(item == null ? '' : item).trim())
+      .filter(Boolean);
+    let evidenceCount = 0;
     let eHtml = '';
-    if (entry.legalRef) {
-      const refs = Array.isArray(entry.legalRef) ? entry.legalRef : [entry.legalRef];
+    const legalRefs = asRefList(entry.legalRef);
+    if (legalRefs.length) {
       eHtml += '<div class="fs-ref">';
-      refs.forEach(r => { eHtml += `<div class="ref-item">${escapeHtml(r)}</div>`; });
+      legalRefs.forEach(r => { eHtml += `<a class="ref-item" href="${evidenceHref}" title="查看该依据详情">${escapeHtml(r)}</a>`; });
       eHtml += '</div>';
+      evidenceCount += legalRefs.length;
     }
-    if (entry.dataRef) eHtml += `<div class="fs-body" style="margin-top:8px;font-size:13px">数据引证：${escapeHtml(entry.dataRef)}</div>`;
-    if (entry.caseRef) eHtml += `<div class="fs-body" style="margin-top:4px;font-size:13px">案例引证：${escapeHtml(entry.caseRef)}</div>`;
-    if (!eHtml) eHtml = '<div class="fs-empty">暂无引证信息</div>';
+    asRefList(entry.dataRef).forEach(r => {
+      eHtml += `<div class="fs-body" style="margin-top:8px;font-size:13px"><a class="fs-ref-link" href="${evidenceHref}" title="查看该依据详情">数据引证：${escapeHtml(r)}</a></div>`;
+      evidenceCount += 1;
+    });
+    asRefList(entry.caseRef).forEach(r => {
+      eHtml += `<div class="fs-body" style="margin-top:4px;font-size:13px"><a class="fs-ref-link" href="${evidenceHref}" title="查看该依据详情">案例引证：${escapeHtml(r)}</a></div>`;
+      evidenceCount += 1;
+    });
+    if (evidenceCount > 0) {
+      eHtml += `<a class="fs-evidence-link" href="${evidenceHref}">查看依据详情 →</a>`;
+    } else {
+      eHtml = '<div class="fs-empty">暂无独立依据</div>';
+    }
 
     // 稍后 EvidenceLink defer 加载完成后替换为组件渲染
     (function(deferredEntry){
