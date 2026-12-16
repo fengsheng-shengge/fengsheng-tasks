@@ -234,6 +234,15 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
   /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
 </style>
 
+<style>
+/* 390px 移动端：顶部导航不横向溢出 */
+@media (max-width: 640px) {
+  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:12px; overflow-x:clip; }
+  .fs-top-links { display:none !important; }
+  .fs-top-actions { margin-left:auto; min-width:0; flex:1 1 0%; overflow-x:auto; scrollbar-width:none; }
+  .fs-top-logo { flex:0 0 auto; }
+}
+</style>
 </head>
 <body>
 
@@ -271,7 +280,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 
 <div class="pg">
   <h2 class="pg-h">核心课</h2>
-  <p class="pg-sub">12 门 · 硬技能 7 维（客户服务时间线）+ 软技能 5 维（贯穿所有业务场景）· 测出短板补哪门。每门课有章节、案例、练习题，与知识底座词条联动。</p>
+  <p class="pg-sub"><span data-fs-count="core_courses">—</span> 门 · 硬技能 <span data-fs-count="hard_dims">—</span> 维（客户服务时间线）+ 软技能 <span data-fs-count="soft_dims">—</span> 维（贯穿所有业务场景）· 测出短板补哪门。每门课有章节、案例、练习题，与知识底座词条联动。</p>
 
   <!-- 领域与岗位：岗位、名称、权重来自 dimensions_multi.json；课程来源单独如实标注 -->
   <div class="course-role-bar" id="course-position-bar">
@@ -289,18 +298,18 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
     <div id="course-position-buttons" role="group" aria-label="当前领域岗位">
       <span style="font-size:12px;color:#555">岗位加载中…</span>
     </div>
-    <div id="course-position-hint" aria-live="polite">选择岗位后，按权威能力权重排序 7 门硬技能课；软技能课与未选岗位时的通用顺序不变。</div>
+    <div id="course-position-hint" aria-live="polite">选择岗位后，按权威能力权重排序 <span data-fs-count="hard_courses">—</span> 门硬技能课；软技能课与未选岗位时的通用顺序不变。</div>
     <div class="course-source-note" id="course-source-note"></div>
   </div>
 
   <div class="grid" id="course-grid">
-    <div class="card-grid-label" id="hard-courses-label">专业硬技能 · 客户服务时间线（7 门）</div>
+    <div class="card-grid-label" id="hard-courses-label">专业硬技能 · 客户服务时间线（<span data-fs-count="hard_courses">—</span> 门）</div>
     <a class="card" href="/academy/core-courses/learn/?id=1">
       <span class="c-dim">DIM-1 获客触达</span>
       <div class="c-num">01</div>
       <div class="c-name">获客触达</div>
       <div class="c-desc">从线上线下流量入口到首次触达话术——客户怎么来、怎么留第一步。</div>
-      <div class="c-meta"><span>8 章节</span><span>12 案例</span><span>20 分钟</span></div>
+      <div class="c-meta"><span>5 章节</span><span>22 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
     <a class="card" href="/academy/core-courses/learn/?id=2">
@@ -308,7 +317,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       <div class="c-num">02</div>
       <div class="c-name">需求洞察</div>
       <div class="c-desc">客户不说你也能猜到他要什么——显性需求 vs 隐性需求的挖掘框架。</div>
-      <div class="c-meta"><span>7 章节</span><span>14 案例</span><span>25 分钟</span></div>
+      <div class="c-meta"><span>5 章节</span><span>25 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
     <a class="card" href="/academy/core-courses/learn/?id=3">
@@ -316,7 +325,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       <div class="c-num">03</div>
       <div class="c-name">专业方案</div>
       <div class="c-desc">学区房 vs 非学区、一居 vs 两居——怎么给客户匹配最优方案。</div>
-      <div class="c-meta"><span>9 章节</span><span>16 案例</span><span>30 分钟</span></div>
+      <div class="c-meta"><span>5 章节</span><span>30 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
     <a class="card" href="/academy/core-courses/learn/?id=4">
@@ -324,7 +333,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       <div class="c-num">04</div>
       <div class="c-name">带看谈判</div>
       <div class="c-desc">带看路线设计、卖点怎么说、客户嫌贵怎么回、砍价怎么接。</div>
-      <div class="c-meta"><span>8 章节</span><span>18 案例</span><span>25 分钟</span></div>
+      <div class="c-meta"><span>5 章节</span><span>28 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
     <a class="card" href="/academy/core-courses/learn/?id=5">
@@ -332,7 +341,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       <div class="c-num">05</div>
       <div class="c-name">交易履约</div>
       <div class="c-desc">签单 → 网签 → 资金监管 → 过户 → 交房，每个环节的要点和坑。</div>
-      <div class="c-meta"><span>10 章节</span><span>20 案例</span><span>35 分钟</span></div>
+      <div class="c-meta"><span>5 章节</span><span>35 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
     <a class="card" href="/academy/core-courses/learn/?id=6">
@@ -340,7 +349,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       <div class="c-num">06</div>
       <div class="c-name">售后复购</div>
       <div class="c-desc">客户成交后怎么维护——复购、转介绍、口碑传播的方法论。</div>
-      <div class="c-meta"><span>6 章节</span><span>10 案例</span><span>20 分钟</span></div>
+      <div class="c-meta"><span>4 章节</span><span>20 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
     <a class="card" href="/academy/core-courses/learn/?id=7">
@@ -348,16 +357,16 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       <div class="c-num">07</div>
       <div class="c-name">数字化协同</div>
       <div class="c-desc">房源管理系统、客户关系管理、内部协作工具的高效用法。</div>
-      <div class="c-meta"><span>7 章节</span><span>8 案例</span><span>18 分钟</span></div>
+      <div class="c-meta"><span>4 章节</span><span>18 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
-    <div class="card-grid-label" id="soft-courses-label">💞 软技能 · 贯穿所有业务场景（5 门）</div>
+    <div class="card-grid-label" id="soft-courses-label">💞 软技能 · 贯穿所有业务场景（<span data-fs-count="soft_courses">—</span> 门）</div>
     <a class="card" href="/academy/core-courses/learn/?id=8">
       <span class="c-dim soft">SOFT-1 共情能力</span>
       <div class="c-num">08</div>
       <div class="c-name">共情能力</div>
       <div class="c-desc">听懂客户没说出口的情绪和需求——硬知识让你能，软共情让你被信任。</div>
-      <div class="c-meta"><span>5 章节</span><span>12 案例</span><span>20 分钟</span></div>
+      <div class="c-meta"><span>5 章节</span><span>20 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
     <a class="card" href="/academy/core-courses/learn/?id=9">
@@ -365,7 +374,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       <div class="c-num">09</div>
       <div class="c-name">判断能力</div>
       <div class="c-desc">客户说"再想想"是真犹豫还是嫌贵？快速识别、准确应对。</div>
-      <div class="c-meta"><span>5 章节</span><span>10 案例</span><span>22 分钟</span></div>
+      <div class="c-meta"><span>5 章节</span><span>22 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
     <a class="card" href="/academy/core-courses/learn/?id=10">
@@ -373,7 +382,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       <div class="c-num">10</div>
       <div class="c-name">责任担当</div>
       <div class="c-desc">客户漏交税、算错首付、踩坑——你选择提醒还是装没看见？</div>
-      <div class="c-meta"><span>5 章节</span><span>14 案例</span><span>18 分钟</span></div>
+      <div class="c-meta"><span>5 章节</span><span>18 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
     <a class="card" href="/academy/core-courses/learn/?id=11">
@@ -381,7 +390,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       <div class="c-num">11</div>
       <div class="c-name">职业素养</div>
       <div class="c-desc">不做阴阳合同、不编造房源、不承诺"最低折扣"——职业红线不能碰。</div>
-      <div class="c-meta"><span>5 章节</span><span>11 案例</span><span>25 分钟</span></div>
+      <div class="c-meta"><span>5 章节</span><span>25 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
     <a class="card" href="/academy/core-courses/learn/?id=12">
@@ -389,7 +398,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       <div class="c-num">12</div>
       <div class="c-name">服务意识</div>
       <div class="c-desc">客户急售你不压价、成交后还会问候——好经纪人靠服务赢得口碑。</div>
-      <div class="c-meta"><span>5 章节</span><span>13 案例</span><span>20 分钟</span></div>
+      <div class="c-meta"><span>5 章节</span><span>20 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
   </div>
@@ -586,11 +595,20 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
   var care = null, examR = {};
   try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch(e) {}
   try { examR = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch(e) {}
-  var HARD_NAMES = ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'];
+  var DOM = (new URLSearchParams(location.search).get('domain') || 'TRANSACTION').toUpperCase();
+  var HARD_NAMES = DOM === 'DECOR'
+    ? ['户型诊断','方案呈现','透明报价','合同解读','施工管理','验收标准','数字化工具']
+    : ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'];
+  // care-test 目前仍以旧七维名写入 DECOR dim_scores，展示用新名、读取时兼容旧键
+  var CARE_LEGACY_NAMES = DOM === 'DECOR'
+    ? ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具']
+    : null;
   var SOFT_NAMES = ['共情能力','判断能力','责任担当','职业素养','服务意识'];
   for (var i = 0; i < 7; i++) {
     var code = 'DIM-' + (i+1), name = HARD_NAMES[i];
-    var cs = care && care.dim_scores ? care.dim_scores[name] : null;
+    var cs = care && care.dim_scores
+      ? (care.dim_scores[name] != null ? care.dim_scores[name] : (CARE_LEGACY_NAMES ? care.dim_scores[CARE_LEGACY_NAMES[i]] : null))
+      : null;
     var es = examR[code] ? examR[code].pct : null;
     if (cs != null && es != null) scores[code] = Math.max(cs, es);
     else if (cs != null) scores[code] = cs;
@@ -630,10 +648,13 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       card.style.position = 'relative';
       card.appendChild(badge2);
     }
-    // 把弱项卡片移到分组前面
+    // 把弱项卡片移到所在分组的第一位（避免 insertBefore(card, card) 的空操作）
     if (pScore != null && pScore < 70) {
       var parent = card.parentElement;
-      parent.insertBefore(card, parent.querySelector('.card-grid-label') ? card : parent.children[0]);
+      var isSoft = !!card.querySelector('.c-dim.soft');
+      var label = document.getElementById(isSoft ? 'soft-courses-label' : 'hard-courses-label');
+      var anchor = label ? label.nextElementSibling : parent.firstElementChild;
+      if (anchor && anchor !== card) parent.insertBefore(card, anchor);
     }
   });
 
@@ -677,6 +698,10 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 })();
 </script>
 
+<script src="/academy/context-links.js"></script>
+<script src="/academy/decor-catalog.js"></script>
+<script src="/academy/decor-learning.js"></script>
+<script src="/academy/decor-course-page.js"></script>
 <script type="module">
 import {
   resolvePositionId,
@@ -715,19 +740,17 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
   })).map((item) => [item.card, item]));
 
   // 保留原页 DECOR 已有课程名称与简介；切换到其他领域时恢复原始课程数据。
-  const decorNames = (() => {
-    const cfg = window.DOMAIN_CONFIG;
-    const dims = cfg && cfg.getDims ? cfg.getDims('DECOR') : [];
-    return dims.length ? dims.map((d) => d.name) : ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具'];
-  })();
+  // 课程标题与描述必须来自同一维度口径（与 js/domain-config.js 的 DECOR 七维一致）
+  // 审计 2026-12-14 P1-4：标题取自 DOMAIN_CONFIG，新维度名却仍配旧简介，4 门错位。
+  const decorNames = ['户型诊断','方案呈现','透明报价','合同解读','施工管理','验收标准','数字化工具'];
   const decorDescs = [
-    '家装企业品牌获客方法论——抖音/小红书内容矩阵、线下样板间引流、老客口碑裂变。',
-    '家装客户画像——房型/预算/风格偏好/家庭成员结构，从显性需求到隐性焦虑。',
-    '全案设计方法论——平面方案+效果+材料搭配+预算控制，从设计到施工的系统思考。',
-    '方案呈现技能——3D效果图讲解、材料样板对比、成本透明化呈现，让客户看懂方案。',
-    '施工交底流程——图纸会审、工种衔接、工期节点、客户验收标准，把设计方案落地。',
-    '交付兑现流程——竣工验收、售后质保、客户满意度管理、老客复购与转介绍触发。',
-    '家装数字化工具——设计软件、项目管理系统、客户跟进 CRM 的高效使用。',
+    '量房与户型分析——承重墙、采光通风、动静分区与动线缺陷，先看清房子再谈方案。',
+    '平面方案 + 效果图 + 材料搭配，把设计意图讲成客户听得懂的生活场景。',
+    '分项报价与三档档次——预算拆解、增项预警、同类对比，让客户知道每一笔花在哪。',
+    '闭口价、增项条款、质保责任——签约前把权责边界和风险讲清楚。',
+    '图纸会审、工种衔接、材料进场与工期节点，把设计方案落到工地。',
+    '国标与行业验收规范——隐蔽工程、竣工验收、问题整改的判定尺子。',
+    '设计软件、项目管理与客户 CRM 的协同用法，减少重复录入与信息断档。',
   ];
   function applyDomainCourseContent() {
     originalCourseContent.forEach((content, card) => {
@@ -738,7 +761,16 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
       if (nameEl) nameEl.textContent = content.name;
       if (descEl) descEl.textContent = content.desc;
     });
-    if (domain !== 'DECOR') return;
+    if (domain !== 'DECOR') {
+      // SPECIAL / ASSET / AFTER 当前复用交易课：逐卡标注“通用课”，避免被当成岗位专属课表
+      if (domain !== 'TRANSACTION') {
+        hardCards.forEach(({ card, dim }) => {
+          const dimEl = card.querySelector('.c-dim');
+          if (dimEl) dimEl.textContent = dim + ' ' + (originalCourseContent.get(card) || {}).name + ' · 通用课';
+        });
+      }
+      return;
+    }
     hardCards.forEach(({ card, dim }) => {
       const index = Number(dim.replace('DIM-', '')) - 1;
       if (index < 0 || index >= decorNames.length) return;
@@ -797,6 +829,48 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
     return ACADEMY_DOMAINS.find((item) => item.id === domain) || ACADEMY_DOMAINS[0];
   }
 
+  // care-test 写入 dim_scores 时使用的维度名（展示口径已更新为新七维；读取时兼容旧键）
+  var CARE_DIM_NAMES = {
+    TRANSACTION: ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'],
+    DECOR: ['户型诊断','方案呈现','透明报价','合同解读','施工管理','验收标准','数字化工具'],
+    ASSET: ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'],
+    AFTER: ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'],
+    SPECIAL: ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同']
+  };
+  var CARE_LEGACY_DIM_NAMES = {
+    DECOR: ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具']
+  };
+
+  // 读取当前领域画像分：care-test + 考试取较高值，用于弱项课程前移
+  function profileScoresForDomain() {
+    let care = null, examR = {};
+    try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch (e) {}
+    try { examR = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch (e) {}
+    const names = CARE_DIM_NAMES[domain] || CARE_DIM_NAMES.TRANSACTION;
+    const legacyNames = CARE_LEGACY_DIM_NAMES[domain] || null;
+    const scores = {};
+    for (let i = 0; i < 7; i++) {
+      const code = 'DIM-' + (i + 1);
+      const name = names[i];
+      const cs = care && care.dim_scores && name
+        ? (care.dim_scores[name] != null ? care.dim_scores[name] : (legacyNames ? care.dim_scores[legacyNames[i]] : null))
+        : null;
+      const es = examR[code] ? examR[code].pct : null;
+      if (cs != null && es != null) scores[code] = Math.max(cs, es);
+      else if (cs != null) scores[code] = cs;
+      else if (es != null) scores[code] = es;
+    }
+    for (let j = 0; j < 5; j++) {
+      const code = 'SOFT-' + (j + 1);
+      const cs = care && care.soft_dim_scores ? care.soft_dim_scores[['共情能力','判断能力','责任担当','职业素养','服务意识'][j]] : null;
+      const es = examR[code] ? examR[code].pct : null;
+      if (cs != null && es != null) scores[code] = Math.max(cs, es);
+      else if (cs != null) scores[code] = cs;
+      else if (es != null) scores[code] = es;
+    }
+    return scores;
+  }
+
   function record() { return selected ? positionMap.get(selected) || null : null; }
 
   function storageKey() { return 'fs_care_position_' + domain; }
@@ -815,22 +889,8 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
   }
 
   function syncInternalLinks() {
-    document.querySelectorAll('a[href^="/"]:not([data-domain])').forEach((link) => {
-      try {
-        const url = new URL(link.getAttribute('href'), location.href);
-        const isCourseCard = link.classList.contains('card') && grid.contains(link);
-        if (domain === DEFAULT_DOMAIN && !selected) url.searchParams.delete('domain');
-        else url.searchParams.set('domain', domain);
-        if (isCourseCard) {
-          if (selected) url.searchParams.set('position', selected);
-          else url.searchParams.delete('position');
-          url.searchParams.delete('role');
-        }
-        link.setAttribute('href', url.pathname + url.search + url.hash);
-      } catch (e) {
-        // 原始 href 已存在且有效；上下文同步失败时保留原链接。
-      }
-    });
+    // 所有学习链接使用同一上下文；领域切换与岗位切换按钮由共享模块跳过。
+    window.AcademyContext.syncLinks(document, { domain, position: selected });
   }
 
   function renderDomainControls() {
@@ -880,7 +940,7 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
       sourceNote.textContent = '如实说明：家装领域沿用本页已有的 7 门家装课程名称与简介；课程正文和 5 门软技能仍为共享核心课，非岗位专属。岗位能力维度与权重仅用于排序，不代表每门课已按岗位分别制作。';
       return;
     }
-    sourceNote.textContent = '如实说明：' + name + '当前暂用通用交易课程，非岗位专属——7 门硬技能复用 TRANSACTION 课程，5 门软技能为通用素养课。岗位名称、能力维度和权重仅用于排序，不代表课程正文已岗位专属化。' +
+    sourceNote.textContent = (domain === 'SPECIAL' ? '内容筹备中：' : '如实说明：') + name + '当前暂用通用交易课程，非岗位专属——7 门硬技能复用 TRANSACTION 课程，5 门软技能为通用素养课。岗位名称、能力维度和权重仅用于排序，不代表课程正文已岗位专属化。' +
       (domain === 'SPECIAL' ? ' 本页尚未接入 SPECIAL 专属课程。' : '');
   }
 
@@ -906,7 +966,7 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
     let ranked = hardCards.slice();
     if (p) {
       roleViewActivated = true;
-      ranked = rankCourses(hardCards, p.weights);
+      ranked = rankCourses(hardCards, p.weights, profileScoresForDomain());
       const tops = topWeightDims(p.weights, 3);
       const topSet = new Set(tops);
       ranked.forEach(({ card, dim }) => {
@@ -931,9 +991,9 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
       softCards.forEach((card) => { card.style.display = focusOnly ? 'none' : ''; });
       if (weakTip) weakTip.style.display = focusOnly ? 'none' : '';
     } else {
-      hint.textContent = '选择岗位后，按权威能力权重排序 7 门硬技能课；软技能课与未选岗位时的通用顺序不变。' +
+      hint.textContent = '选择岗位后，按权威能力权重排序 <span data-fs-count="hard_courses">—</span> 门硬技能课；软技能课与未选岗位时的通用顺序不变。' +
         (fallbackNotice ? ' ' + fallbackNotice : '');
-      hardLabel.textContent = '📐 专业硬技能 · 客户服务时间线（7 门）';
+      hardLabel.textContent = '📐 专业硬技能 · 客户服务时间线（<span data-fs-count="hard_courses">—</span> 门）';
       softLabel.style.display = '';
       if (weakTip) weakTip.style.display = '';
     }
@@ -1017,6 +1077,7 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
   domainSelect.addEventListener('change', () => switchDomainState(domainSelect.value));
 
   renderDomainControls();
+  if (domain === 'DECOR') return; // 家装使用独立岗位任务课程，旧 DIM 权重只保留给原测评/匹配。
   renderSourceNote();
 
   fetch('/data/v3/dimensions_multi.json')
@@ -1042,6 +1103,42 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
 (function(){
   function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
   fsTrackSafe('pageview', { path: location.pathname });
+})();
+</script>
+<script>
+/* 全链路上下文：页面内 /academy 与 /care-test 链接自动继承 domain/position */
+(function(){
+  try {
+    var p = new URLSearchParams(location.search);
+    var d = p.get('domain'), pos = p.get('position');
+    if (!d && !pos) return;
+    document.querySelectorAll('a[href^="/academy/"], a[href^="/care-test/"]').forEach(function(a){
+      var h = a.getAttribute('href');
+      if (!h || h.indexOf('#') === 0 || h.indexOf('domain=') !== -1) return;
+      if (!/^\/(academy|care-test)\//.test(h)) return;
+      var u = new URL(h, location.origin);
+      if (d) u.searchParams.set('domain', d);
+      if (pos) u.searchParams.set('position', pos);
+      a.setAttribute('href', u.pathname + u.search);
+    });
+  } catch(e) {}
+})();
+</script>
+<script>
+/* 课程/维度计数统一读 data/academy-counts.json，页面不写死数字。 */
+(function () {
+  var slots = Array.prototype.slice.call(document.querySelectorAll('[data-fs-count]'));
+  if (!slots.length) return;
+  fetch('/data/academy-counts.json', { cache: 'no-cache' })
+    .then(function (res) { return res.ok ? res.json() : null; })
+    .then(function (data) {
+      if (!data) return;
+      slots.forEach(function (el) {
+        var value = data[el.getAttribute('data-fs-count')];
+        if (typeof value === 'number') el.textContent = String(value);
+      });
+    })
+    .catch(function () {});
 })();
 </script>
 </body>

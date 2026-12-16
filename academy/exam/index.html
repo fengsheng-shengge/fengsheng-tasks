@@ -4,7 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>岗位考核 · 学习成长 | 风声聚匠星云</title>
-<meta name="description" content="经纪人岗位考核 · 12 维度 × 10 题 · 每次开考从每维备选池随机抽 10 题 · 按买家/卖家/租客/业主/投资客角色差异化出题 · 过 80 分拿维度认证 · 分数回写到能力画像">
+<meta name="description" content="岗位考核 · 交易服务 12 维 × 10 题、家装服务 7 维 × 5 题 · 每次从该维备选池随机抽题 · 过 80 分拿维度认证 · 分数回写到能力画像">
+<meta property="og:title" content="岗位考核 · 学习成长 | 风声聚匠星云">
+<meta property="og:description" content="交易 12 维 × 10 题 / 家装 7 维 × 5 题 · 从备选池随机抽题 · 过 80 分才回写能力画像">
+<meta property="og:type" content="website">
 <link rel="icon" href="/favicon.png" type="image/png">
 <style>
 :root{--fs-ink:#1a1a1a;--fs-clay:#c46a3a;--fs-green:#3d5a3e;--fs-gold:#f5a623;--fs-paper:#f7f4ef;--fs-line:#e8e4d9;--fs-muted:#555}
@@ -143,6 +146,7 @@ a{text-decoration:none;color:inherit}
   }
   </script>
 <script src="/js/domain-config.js"></script>
+<script src="/js/academy-ledger.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -225,6 +229,16 @@ a{text-decoration:none;color:inherit}
   /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
 </style>
 
+<style>
+/* 390px 移动端：顶部导航不横向溢出 */
+@media (max-width: 640px) {
+  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:12px; overflow-x:clip; }
+  .fs-top-links { display:none !important; }
+  .fs-top-actions { margin-left:auto; min-width:0; flex:1 1 0%; overflow-x:auto; scrollbar-width:none; }
+  .fs-top-logo { flex:0 0 auto; }
+}
+</style>
+<link rel="stylesheet" href="/assets/decor-stage-ui.css">
 </head>
 <body>
 
@@ -262,11 +276,11 @@ a{text-decoration:none;color:inherit}
 
 <div class="pg">
   <h2 class="pg-h">岗位考核</h2>
-  <p class="pg-sub">12 维度 · 硬技能 7 维 + 软技能 5 维 · <b>每次开考从每维备选池（题库合并后约 ~15-20 题）随机抽 10 题</b>（初始题库 120 题，qbank 扩充后更多）· 按买家/卖家/租客/业主/投资客差异化出题 · 选项自动打乱 · 分数回写到 <a href="/academy/profile/" style="color:#3d5a3e;font-weight:600">能力画像</a></p>
+  <p class="pg-sub">12 维度 · 硬技能 7 维 + 软技能 5 维 · <b>每次开考从该维备选池随机抽题（交易每维 10 题、家装每维 5 题）</b>（题库合并后每维约 20 题备选）· 按买家/卖家/租客/业主/投资客差异化出题 · 选项自动打乱 · 过 80 分才回写到 <a href="/academy/profile/" style="color:#3d5a3e;font-weight:600">能力画像</a></p>
 
   <!-- ========== 为什么要考 / 考完能干啥 / 有啥帮助 ========== -->
   <div style="background:#f7f4ef;border:1px solid #e8e4d9;border-radius:8px;padding:14px 16px;margin:12px 0">
-    <div style="font-size:12px;color:#c46a3a;font-weight:700;margin-bottom:10px;letter-spacing:1px">为什么要花 5 分钟考这 10 题</div>
+    <div style="font-size:12px;color:#c46a3a;font-weight:700;margin-bottom:10px;letter-spacing:1px">为什么要花几分钟考这组题</div>
     <div style="display:flex;flex-direction:column;gap:8px">
       <div style="display:flex;gap:8px;font-size:13px;color:#555">
         <span style="color:#3d5a3e;font-weight:700;flex-shrink:0">① 考完立刻看到</span>
@@ -278,7 +292,7 @@ a{text-decoration:none;color:inherit}
       </div>
       <div style="display:flex;gap:8px;font-size:13px;color:#555">
         <span style="color:#3d5a3e;font-weight:700;flex-shrink:0">③ 和能力测评的区别</span>
-        <span>测评是"全量扫描"（35 题覆盖 7 维）· 考核是"单点突破"（每维度深挖 10 道专业题 · 更精准）</span>
+        <span>测评是"全量扫描"（交易 180 题 / 家装 35 题）· 考核是"单点突破"（交易每维 10 道、家装每维 5 道专业题 · 更精准）</span>
       </div>
     </div>
     <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #e8e4d9;font-size:11px;color:#555">
@@ -294,7 +308,7 @@ a{text-decoration:none;color:inherit}
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <button class="b-btn" onclick="showHistoryPanel()" id="history-btn">📜 历史记录</button>
       <button class="b-btn" id="role-paper-btn" onclick="startRolePaper()" style="background:#c46a3a;color:#f7f4ef;border:none">🎯 岗位综合卷 · 按权重抽 20 题</button>
-      <button class="b-btn" onclick="startFullExam()">📝 12 维度全考核</button>
+      <button class="b-btn" onclick="startFullExam()">📝 全维度考核（按岗位组卷）</button>
     </div>
   </div>
 
@@ -351,6 +365,8 @@ a{text-decoration:none;color:inherit}
 <div class="footer-note"><br>© 2026 fengsheng.tech · <span data-truth-badge></span></div>
 
 <script src="/academy/exam-results.js"></script>
+<script src="/academy/context-links.js"></script>
+<script src="/academy/decor-stages.generated.js"></script>
 <script src="/tracker.js" defer></script>
 <script>
 function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
@@ -383,7 +399,7 @@ function examDomainName(domain) {
 }
 var CURRENT_DOMAIN = normalizeExamDomain(__dp.get('domain'));
 window.CURRENT_DOMAIN = CURRENT_DOMAIN;
-var HARD_NAMES_DECOR = ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具'];
+var HARD_NAMES_DECOR = ['户型诊断','方案呈现','透明报价','合同解读','施工管理','验收标准','数字化工具'];
 
 // 每维固定抽题数（和首页/测评页文案统一）
 var EXAM_Q_PER_DIM = 10;  // bootstrapQbank 里按 domain 动态修改
@@ -398,16 +414,16 @@ var EXAM_DB = {
     desc: '首次触达话术、渠道选择、客户筛选标准',
     total: 10,
     questions: [
-      { q:'以下哪种获客渠道属于"高精准·低量·高转化"类型？', opts:['朋友圈广告广泛投放','老客户定向转介绍','社区随机派单','电销名单广撒网'], a:1, src:'PROC-获客渠道分层', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'首次接客户电话，最该先确认的信息是？', opts:['预算区间','购房动机（自住/投资/刚需）','具体看房时间','是否已有心仪小区'], a:0, src:'ABIL-首触达五问', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'个人房源维护的核心节奏是？', opts:['只在客户来问时更新','每周固定节奏刷新 3-5 条优质内容','等有大单再集中做','靠系统自动维护'], a:3, src:'PROC-个人IP维护', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户说"我只是随便看看"，最合适的回应是？', opts:['好的那您慢慢看','给您推荐 3 套最符合您预算的房','那我加您微信，有好房通知您','您今天想看哪种户型？'], a:0, src:'SCRIPT-破冰话术', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'以下哪项是获客转化漏斗的"最底端"？', opts:['进线咨询','带看邀约','签单成交','微信添加'], a:1, src:'PROC-获客漏斗', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'老客户转介绍的触发时机通常在？', opts:['签单后立即','签单后 2-3 周（入住适应期）','交房半年后','随时可以开口'], a:3, src:'PROC-转介绍触发', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'公域流量（抖音/小红书）获客的核心是？', opts:['发广告链接','短内容输出 + 人设建立','只发房源信息','追求视频数量'], a:2, src:'INFO-公域获客方法论', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户来源标记"抖音进线" vs "老客转介绍"，本质区别是？', opts:['渠道来源不同','决策信任度差异巨大','客户预算不同','跟进方式完全不同'], a:1, src:'ABIL-来源分层跟进', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'获客触达的"黄金窗口"指的是？', opts:['客户首次上线的 2 小时内','每天固定时段','周末','客户主动搜索时段'], a:0, src:'PROC-响应时效', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'以下哪个不是经纪人个人获客 IP 的构成要素？', opts:['人设标签（如"学区专家"）','稳定更新节奏','高频发房源链接','真实案例分享'], a:2, src:'ABIL-个人IP打造', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'以下哪种获客渠道属于"高精准·低量·高转化"类型？', opts:['朋友圈广告广泛投放', '社区随机派单', '老客户定向转介绍', '电销名单广撒网'], a:2, src:'PROC-获客渠道分层', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'首次接客户电话，最该先确认的信息是？', opts:['预算区间', '是否已有心仪小区', '具体看房时间', '购房动机（自住/投资/刚需）'], a:3, src:'ABIL-首触达五问', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'个人房源维护的核心节奏是？', opts:['每周固定节奏刷新 3-5 条优质内容', '只在客户来问时更新', '等有大单再集中做', '靠系统自动维护'], a:0, src:'PROC-个人IP维护', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户说"我只是随便看看"，最合适的回应是？', opts:['给您推荐 3 套最符合您预算的房', '好的那您慢慢看', '那我加您微信，有好房通知您', '您今天想看哪种户型？'], a:0, src:'SCRIPT-破冰话术', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'以下哪项是获客转化漏斗的"最底端"？', opts:['进线咨询', '带看邀约', '微信添加', '签单成交'], a:3, src:'PROC-获客漏斗', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'老客户转介绍的触发时机通常在？', opts:['签单后立即', '交房半年后', '签单后 2-3 周（入住适应期）', '随时可以开口'], a:2, src:'PROC-转介绍触发', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'公域流量（抖音/小红书）获客的核心是？', opts:['发广告链接', '短内容输出 + 人设建立', '只发房源信息', '追求视频数量'], a:1, src:'INFO-公域获客方法论', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户来源标记"抖音进线" vs "老客转介绍"，本质区别是？', opts:['决策信任度差异巨大', '渠道来源不同', '客户预算不同', '跟进方式完全不同'], a:0, src:'ABIL-来源分层跟进', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'获客触达的"黄金窗口"指的是？', opts:['每天固定时段', '客户首次上线的 2 小时内', '周末', '客户主动搜索时段'], a:1, src:'PROC-响应时效', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'以下哪个不是经纪人个人获客 IP 的构成要素？', opts:['人设标签（如"学区专家"）', '高频发房源链接', '稳定更新节奏', '真实案例分享'], a:1, src:'ABIL-个人IP打造', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
   'DIM-2': {
@@ -415,16 +431,16 @@ var EXAM_DB = {
     desc: '显性 vs 隐性需求、挖掘框架、反套路提问',
     total: 10,
     questions: [
-      { q:'客户说"我要学区房"，这句话里显性需求是？', opts:['学区','预算','户型','通勤'], a:2, src:'PROC-需求分层', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'隐性需求的典型表现是？', opts:['客户直接说出','客户反复提及同一关键词','客户态度明确','客户给具体指标'], a:0, src:'ABIL-需求洞察能力', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'"您买房最担心的是什么？"这类问题属于？', opts:['开放式问题','封闭式问题','引导性问题','反套路问题'], a:0, src:'PROC-需求挖掘五问', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'以下哪个是"反套路提问"？', opts:['您要几居室？','之前看过哪些小区？为什么不考虑了？','预算多少？','什么时候要？'], a:3, src:'SCRIPT-反套路话术', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户反复问税费 → 隐性需求可能是？', opts:['预算紧张','担心产权风险','想做低首付','以上都有可能'], a:0, src:'PROC-关键词反推需求', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'需求洞察的核心目标是？', opts:['尽快促单','用最少的问题拿到最准的画像','展示专业知识','建立个人信任'], a:1, src:'ABIL-需求洞察方法论', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户说"帮我看看两居室，预算 400 万"——这句话里可能缺失的关键信息是？', opts:['预算上限','区域偏好','购房动机','以上都可能'], a:1, src:'PROC-补漏提问', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'"带爸妈看房，他们喜欢安静" → 隐性需求是？', opts:['低楼层','低噪音小区','电梯房','大面积'], a:2, src:'PROC-语境解读', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'需求画像表中，"硬性条件"和"弹性偏好"的区别是？', opts:['重要 vs 不重要','必须满足 vs 可以妥协','优先 vs 次要','现在要 vs 以后要'], a:3, src:'PROC-需求分层方法论', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户拒绝回答某个问题，最合理的处理是？', opts:['逼问到底','跳过继续，换角度再触','直接放弃这个需求点','记录下来不再提'], a:1, src:'SCRIPT-边界感话术', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户说"我要学区房"，这句话里显性需求是？', opts:['户型', '预算', '学区', '通勤'], a:2, src:'PROC-需求分层', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'隐性需求的典型表现是？', opts:['客户反复提及同一关键词', '客户直接说出', '客户态度明确', '客户给具体指标'], a:0, src:'ABIL-需求洞察能力', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'"您买房最担心的是什么？"这类问题属于？', opts:['开放式问题', '封闭式问题', '引导性问题', '反套路问题'], a:0, src:'PROC-需求挖掘五问', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'以下哪个是"反套路提问"？', opts:['之前看过哪些小区？为什么不考虑了？', '您要几居室？', '预算多少？', '什么时候要？'], a:0, src:'SCRIPT-反套路话术', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户反复问税费 → 隐性需求可能是？', opts:['预算紧张', '担心产权风险', '想做低首付', '以上都有可能'], a:3, src:'PROC-关键词反推需求', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'需求洞察的核心目标是？', opts:['尽快促单', '展示专业知识', '用最少的问题拿到最准的画像', '建立个人信任'], a:2, src:'ABIL-需求洞察方法论', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户说"帮我看看两居室，预算 400 万"——这句话里可能缺失的关键信息是？', opts:['预算上限', '以上都可能', '购房动机', '区域偏好'], a:1, src:'PROC-补漏提问', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'"带爸妈看房，他们喜欢安静" → 隐性需求是？', opts:['低楼层', '低噪音小区', '电梯房', '大面积'], a:1, src:'PROC-语境解读', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'需求画像表中，"硬性条件"和"弹性偏好"的区别是？', opts:['重要 vs 不重要', '现在要 vs 以后要', '优先 vs 次要', '必须满足 vs 可以妥协'], a:3, src:'PROC-需求分层方法论', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户拒绝回答某个问题，最合理的处理是？', opts:['逼问到底', '跳过继续，换角度再触', '直接放弃这个需求点', '记录下来不再提'], a:1, src:'SCRIPT-边界感话术', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
   'DIM-3': {
@@ -432,16 +448,16 @@ var EXAM_DB = {
     desc: '学区房/非学区、一居/两居、预算匹配逻辑',
     total: 10,
     questions: [
-      { q:'首套住房贷款的首付比例通常是？', opts:['20%','30%','40%','50%'], a:2, src:'POL-房贷政策', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'学区房选择的最优先级判断逻辑是？', opts:['价格 → 学区等级 → 房龄','学区等级 → 价格 → 通勤','通勤 → 价格 → 学区','面积 → 学区 → 楼层'], a:1, src:'PROC-学区房选购框架', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'满五唯一的主要税务优惠是？', opts:['免征增值税','免征个人所得税','契税优惠','三项都有'], a:0, src:'POL-二手房税务', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'商业贷款和公积金贷款的本质区别是？', opts:['利率不同','资金来源和定价机制不同','额度不同','还款方式不同'], a:0, src:'POL-贷款体系', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'等额本息 vs 等额本金，总利息哪个更高？', opts:['等额本息','等额本金','一样','视利率而定'], a:1, src:'POL-还款方式', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'非学区房的核心价值支撑通常是？', opts:['学区','通勤便利 + 小区品质','面积','升值预期'], a:0, src:'PROC-非学区价值框架', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户预算 300 万想买学区房，最合理的建议是？', opts:['直接放弃学区','考虑远郊学区 + 小户型','降低预算','等降价'], a:3, src:'PROC-预算匹配逻辑', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'"一居改两居"方案的核心风险点是？', opts:['造价','是否改变承重墙（合规风险）','工期','邻居反对'], a:1, src:'STD-装修合规', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'组合贷（商贷 + 公积金）的最大优势是？', opts:['利率最低','额度上限提高 + 综合利息比纯商贷低','审批最快','首付最低'], a:3, src:'POL-组合贷政策', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'税费估算中，"网签价"和"成交价"的关系是？', opts:['必须一致','可以做低（有合规空间）','网签价必须高于成交价','没关系'], a:2, src:'STD-网签规则', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'首套住房贷款的首付比例通常是？', opts:['20%', '30%', '40%', '50%'], a:1, src:'POL-房贷政策', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'学区房选择的最优先级判断逻辑是？', opts:['价格 → 学区等级 → 房龄', '学区等级 → 价格 → 通勤', '通勤 → 价格 → 学区', '面积 → 学区 → 楼层'], a:1, src:'PROC-学区房选购框架', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'满五唯一的主要税务优惠是？', opts:['免征增值税', '契税优惠', '免征个人所得税', '三项都有'], a:2, src:'POL-二手房税务', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'商业贷款和公积金贷款的本质区别是？', opts:['资金来源和定价机制不同', '利率不同', '额度不同', '还款方式不同'], a:0, src:'POL-贷款体系', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'等额本息 vs 等额本金，总利息哪个更高？', opts:['等额本息', '等额本金', '一样', '视利率而定'], a:0, src:'POL-还款方式', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'非学区房的核心价值支撑通常是？', opts:['学区', '通勤便利 + 小区品质', '面积', '升值预期'], a:1, src:'PROC-非学区价值框架', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户预算 300 万想买学区房，最合理的建议是？', opts:['直接放弃学区', '等降价', '降低预算', '考虑远郊学区 + 小户型'], a:3, src:'PROC-预算匹配逻辑', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'"一居改两居"方案的核心风险点是？', opts:['是否改变承重墙（合规风险）', '造价', '工期', '邻居反对'], a:0, src:'STD-装修合规', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'组合贷（商贷 + 公积金）的最大优势是？', opts:['利率最低', '首付最低', '审批最快', '额度上限提高 + 综合利息比纯商贷低'], a:3, src:'POL-组合贷政策', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'税费估算中，"网签价"和"成交价"的关系是？', opts:['必须一致', '网签价必须高于成交价', '可按税务核定价合规申报（不得为避税做低/阴阳合同）', '没关系'], a:2, src:'STD-网签规则', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
   'DIM-4': {
@@ -449,16 +465,16 @@ var EXAM_DB = {
     desc: '带看路线、谈判技巧、异议处理、议价策略',
     total: 10,
     questions: [
-      { q:'首次带看的最佳路线设计逻辑是？', opts:['按价格从低到高','先看一般 → 再看好 → 最后看最合适（锚定效应）','直接看最好的','随机安排'], a:2, src:'PROC-带看路线设计', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户说"这套房太贵了"，最佳回应是？', opts:['不贵啊，这个价很合理','对比周边 3 套同品质房源的成交均价','那我帮您找更便宜的','跟业主砍砍看'], a:2, src:'SCRIPT-价格异议处理', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'谈判桌上，谁先开口报价更有利？', opts:['我方先报','等客户先出预期','同时报','不重要'], a:0, src:'ABIL-谈判策略', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户犹豫"再想想"，最佳推进是？', opts:['好的您慢慢想','给您 3 天专属锁定（业主等回复），同时附上这套房的 3 个涨价/被抢信号','直接促单','介绍另一套房'], a:0, src:'SCRIPT-犹豫推进话术', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'议价策略中，"挤牙膏"法指的是？', opts:['每次让一点点价','一次让到底','先报高价再让','不让价只送服务'], a:1, src:'ABIL-议价方法论', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'带看中最忌讳的是？', opts:['介绍房屋优点','主动提房屋缺点','代替客户做决定','让客户自己看'], a:0, src:'PROC-带看纪律', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'"这套房有什么缺点？"客户问这个的潜台词是？', opts:['真的想知道缺点','在找压价理由','不想买了','测试经纪人是否诚实'], a:3, src:'SCRIPT-诚实度话术', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'谈判中"白脸-黑脸"策略的作用是？', opts:['制造紧张','让客户感觉"我在帮你争取"','让业主降价','快速成交'], a:1, src:'ABIL-谈判双簧', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'带看后的"黄金跟进时间"是？', opts:['当天 2 小时内','第二天','客户联系时','一周后'], a:1, src:'PROC-带看后跟进', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'异议处理的标准步骤是？', opts:['听 → 共情 → 解 → 推','直接解释','反问客户','换话题'], a:3, src:'SCRIPT-异议处理四步', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'首次带看的最佳路线设计逻辑是？', opts:['按价格从低到高', '随机安排', '直接看最好的', '先看一般 → 再看好 → 最后看最合适（锚定效应）'], a:3, src:'PROC-带看路线设计', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户说"这套房太贵了"，最佳回应是？', opts:['不贵啊，这个价很合理', '对比周边 3 套同品质房源的成交均价', '那我帮您找更便宜的', '跟业主砍砍看'], a:1, src:'SCRIPT-价格异议处理', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'谈判桌上，谁先开口报价更有利？', opts:['等客户先出预期', '我方先报', '同时报', '不重要'], a:0, src:'ABIL-谈判策略', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户犹豫"再想想"，最佳推进是？', opts:['好的您慢慢想', '直接促单', '给您 3 天专属锁定（业主等回复），同时附上这套房的 3 个涨价/被抢信号', '介绍另一套房'], a:2, src:'SCRIPT-犹豫推进话术', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'议价策略中，"挤牙膏"法指的是？', opts:['一次让到底', '每次让一点点价', '先报高价再让', '不让价只送服务'], a:1, src:'ABIL-议价方法论', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'带看中最忌讳的是？', opts:['介绍房屋优点', '主动提房屋缺点', '代替客户做决定', '让客户自己看'], a:2, src:'PROC-带看纪律', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'"这套房有什么缺点？"客户问这个的潜台词是？', opts:['测试经纪人是否诚实', '在找压价理由', '不想买了', '真的想知道缺点'], a:0, src:'SCRIPT-诚实度话术', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'谈判中"白脸-黑脸"策略的作用是？', opts:['让客户感觉"我在帮你争取"', '制造紧张', '让业主降价', '快速成交'], a:0, src:'ABIL-谈判双簧', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'带看后的"黄金跟进时间"是？', opts:['一周后', '第二天', '客户联系时', '当天 2 小时内'], a:3, src:'PROC-带看后跟进', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'异议处理的标准步骤是？', opts:['直接解释', '听 → 共情 → 解 → 推', '反问客户', '换话题'], a:1, src:'SCRIPT-异议处理四步', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
   'DIM-5': {
@@ -466,16 +482,16 @@ var EXAM_DB = {
     desc: '签单/网签/资金监管/过户/交房全流程',
     total: 10,
     questions: [
-      { q:'二手房交易中，资金监管的核心作用是？', opts:['降低税费','保障交易安全（买家钱→监管账户→卖家，过户完成才解冻）','提高效率','减少中介费'], a:0, src:'POL-资金监管制度', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'网签的核心目的是？', opts:['备案登记','防止一房多卖 + 锁定交易价格作为计税依据','加快过户','通知银行'], a:2, src:'POL-网签制度', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'房屋过户的法定办理机构是？', opts:['中介公司','不动产登记中心','居委会','税务局'], a:3, src:'POL-过户流程', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'交房时必须查验的 4 项不包括？', opts:['水电气结清','物业费结清','户籍是否迁出','家具是否带走'], a:0, src:'PROC-交房清单', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'"一房二卖"纠纷中，通常保护哪个买家？', opts:['先签合同的','先网签/过户的','先付款的','先看房的'], a:2, src:'CASE-一房二卖', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'签单时，定金和订金的法律区别是？', opts:['一样','定金有罚则（违约双倍返还），订金可退','订金有罚则','都可退'], a:0, src:'LAW-定金罚则', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'业主有抵押未结清，交易流程应该是？', opts:['直接签合同','先解押（买家首付/卖家自筹/过桥资金）→ 再网签过户','跳过抵押','先过户再解押'], a:1, src:'PROC-抵押房交易流程', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'"承诺包过户没办成"，中介是否要赔违约金？', opts:['不赔，只是口头承诺','赔，承诺构成合同义务未履行','看心情','只退中介费'], a:1, src:'CASE-承诺赔偿', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'交易全流程中，最容易出问题的环节是？', opts:['看房','签单','网签/资金监管衔接','交房'], a:3, src:'PROC-交易风险点', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'中介佣金的法定收取标准是？', opts:['固定 1%','无强制标准，市场调节（通常 1-3%）','固定 2%','按成交价 5%'], a:1, src:'POL-佣金规范', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'二手房交易中，资金监管的核心作用是？', opts:['降低税费', '保障交易安全（买家钱→监管账户→卖家，过户完成才解冻）', '提高效率', '减少中介费'], a:1, src:'POL-资金监管制度', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'网签的核心目的是？', opts:['防止一房多卖 + 锁定交易价格作为计税依据', '备案登记', '加快过户', '通知银行'], a:0, src:'POL-网签制度', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'房屋过户的法定办理机构是？', opts:['中介公司', '居委会', '不动产登记中心', '税务局'], a:2, src:'POL-过户流程', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'交房时必须查验的 4 项不包括？', opts:['水电气结清', '物业费结清', '户籍是否迁出', '家具是否带走'], a:3, src:'PROC-交房清单', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'"一房二卖"纠纷中，通常保护哪个买家？', opts:['先网签/过户的', '先签合同的', '先付款的', '先看房的'], a:0, src:'CASE-一房二卖', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'签单时，定金和订金的法律区别是？', opts:['一样', '定金有罚则（违约双倍返还），订金可退', '订金有罚则', '都可退'], a:1, src:'LAW-定金罚则', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'业主有抵押未结清，交易流程应该是？', opts:['直接签合同', '跳过抵押', '先解押（买家首付/卖家自筹/过桥资金）→ 再网签过户', '先过户再解押'], a:2, src:'PROC-抵押房交易流程', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'"承诺包过户没办成"，中介是否要赔违约金？', opts:['不赔，只是口头承诺', '赔，承诺构成合同义务未履行', '看心情', '只退中介费'], a:1, src:'CASE-承诺赔偿', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'交易全流程中，最容易出问题的环节是？', opts:['网签/资金监管衔接', '签单', '看房', '交房'], a:0, src:'PROC-交易风险点', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'中介佣金的法定收取标准是？', opts:['固定 1%', '按成交价 5%', '固定 2%', '无强制标准，市场调节（通常 1-3%）'], a:3, src:'POL-佣金规范', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
   'DIM-6': {
@@ -483,16 +499,16 @@ var EXAM_DB = {
     desc: '客户维护节奏、转介绍触发点、口碑传播',
     total: 10,
     questions: [
-      { q:'交房后的首次回访最佳时机是？', opts:['交房当天','交房后 2-3 周（入住适应期）','交房后 3 个月','过年时'], a:1, src:'PROC-售后回访节奏', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'转介绍的黄金触发点是？', opts:['签单时','交房满意时（+ 2-6 个月入住体验）','每年春节','客户生日'], a:3, src:'PROC-转介绍触发时机', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户买了房后说"有朋友要买"，最应该做的是？', opts:['立即要联系方式','先维护好当前客户关系 → 等自然引荐','给佣金返利','让客户帮你发朋友圈'], a:0, src:'ABIL-转介绍方法论', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'售后维护的"3-7-14-30"节奏指的是？', opts:['3 天/7 天/14 天/30 天回访节奏','3-7-14-30 个客户分层','每月 3/7/14/30 号发朋友圈','维护成本分级'], a:0, src:'PROC-维护节奏系统', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'老客户转介绍来的新客户，成交率通常是陌生进线的几倍？', opts:['差不多','2-3 倍','5-10 倍','10 倍以上'], a:2, src:'DATA-转介绍成交数据', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'口碑传播的核心机制是？', opts:['客户满意','客户愿意主动分享（体验超过预期）','发红包激励','请吃饭'], a:3, src:'PROC-口碑传播原理', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'老客户"无需求"但每年还保持联系，这种关系的价值是？', opts:['没用','转介绍种子 / 未来换房 / 口碑传播','浪费时间','占资源'], a:1, src:'ABIL-长期关系投资', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'以下哪种做法会损害售后关系？', opts:['节日问候','客户朋友圈点赞评论','签完单就消失','偶尔分享市场信息'], a:1, src:'PROC-维护禁忌', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'"客户终身价值"视角下，老客户比新客户重要吗？', opts:['新客户更重要','老客户维护成本低、转介绍率高、信任度强','一样重要','看情况'], a:2, src:'ABIL-LTV 思维', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'售后沟通的底线原则是？', opts:['有事才联系','不推销、先关心 → 提供价值 → 自然转介绍','只发广告','每月必须联系一次'], a:0, src:'SCRIPT-边界感维护', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'交房后的首次回访最佳时机是？', opts:['交房后 2-3 周（入住适应期）', '交房当天', '交房后 3 个月', '过年时'], a:0, src:'PROC-售后回访节奏', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'转介绍的黄金触发点是？', opts:['签单时', '每年春节', '交房满意时（+ 2-6 个月入住体验）', '客户生日'], a:2, src:'PROC-转介绍触发时机', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户买了房后说"有朋友要买"，最应该做的是？', opts:['立即要联系方式', '给佣金返利', '先维护好当前客户关系 → 等自然引荐', '让客户帮你发朋友圈'], a:2, src:'ABIL-转介绍方法论', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'售后维护的"3-7-14-30"节奏指的是？', opts:['维护成本分级', '3-7-14-30 个客户分层', '每月 3/7/14/30 号发朋友圈', '3 天/7 天/14 天/30 天回访节奏'], a:3, src:'PROC-维护节奏系统', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'老客户转介绍来的新客户，成交率通常是陌生进线的几倍？', opts:['差不多', '5-10 倍', '2-3 倍', '10 倍以上'], a:1, src:'DATA-转介绍成交数据', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'口碑传播的核心机制是？', opts:['客户满意', '请吃饭', '发红包激励', '客户愿意主动分享（体验超过预期）'], a:3, src:'PROC-口碑传播原理', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'老客户"无需求"但每年还保持联系，这种关系的价值是？', opts:['没用', '转介绍种子 / 未来换房 / 口碑传播', '浪费时间', '占资源'], a:1, src:'ABIL-长期关系投资', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'以下哪种做法会损害售后关系？', opts:['签完单就消失', '客户朋友圈点赞评论', '节日问候', '偶尔分享市场信息'], a:0, src:'PROC-维护禁忌', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'"客户终身价值"视角下，老客户比新客户重要吗？', opts:['老客户维护成本低、转介绍率高、信任度强', '新客户更重要', '一样重要', '看情况'], a:0, src:'ABIL-LTV 思维', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'售后沟通的底线原则是？', opts:['有事才联系', '不推销、先关心 → 提供价值 → 自然转介绍', '只发广告', '每月必须联系一次'], a:1, src:'SCRIPT-边界感维护', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
   'DIM-7': {
@@ -500,16 +516,16 @@ var EXAM_DB = {
     desc: '系统高效用法、数据安全、内部协作',
     total: 10,
     questions: [
-      { q:'经纪人用 AI 工具生成话术时，最重要的底线是？', opts:['直接用，省时间','AI 生成 → 真人复核 → 再发客户','让客户自己判断','不用 AI'], a:0, src:'ABIL-AI 工具使用准则', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户隐私数据（手机号/身份证）最安全的存储方式是？', opts:['微信收藏','公司 CRM 系统（加密）','写在笔记本','手机备忘录'], a:1, src:'STD-数据安全规范', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'内部协作群里发客户信息，最该注意的是？', opts:['方便快捷','脱敏（隐去手机号中间 4 位等）','只发文字','只发图片'], a:2, src:'STD-内部协作规范', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'经纪人个人微信号 vs 公司系统客户号，区别是？', opts:['一样','公司号数据归属公司、离职可交接；个人号属于个人','公司号不好用','个人号客户多'], a:0, src:'STD-账号管理', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'带看时用手机录客户视频/语音，最该先做的是？', opts:['录了再说','征得客户明确同意','只录自己','不录'], a:1, src:'LAW-肖像权/隐私权', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'"数字化工具"的核心价值是？', opts:['代替经纪人','提升效率 + 沉淀可复用的方法和数据','增加工作量','让老板监控'], a:3, src:'PROC-数字化价值', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'以下哪种行为违反数据安全规范？', opts:['用公司 CRM','客户数据脱敏后发给同事','把客户信息导出到个人 Excel','内部群讨论成交案例'], a:1, src:'STD-数据安全红线', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'AI 生成的房源文案，最可能出的问题是？', opts:['写得太好','编造虚假信息（如不存在的配套）','字数太少','没有配图'], a:3, src:'ABIL-AI 使用风险', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'经纪人之间协作带看，信息共享的最佳方式是？', opts:['个人微信私聊','公司系统内共享客户卡片 + 带看记录','口头传达','发朋友圈'], a:2, src:'PROC-协作流程', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'数字化时代，经纪人"不可被替代"的核心竞争力是？', opts:['会用所有 AI 工具','AI 生成 + 真人判断 + 长期关系维护','发朋友圈勤','话术背得熟'], a:0, src:'ABIL-数字化生存', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'经纪人用 AI 工具生成话术时，最重要的底线是？', opts:['直接用，省时间', 'AI 生成 → 真人复核 → 再发客户', '让客户自己判断', '不用 AI'], a:1, src:'ABIL-AI 工具使用准则', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户隐私数据（手机号/身份证）最安全的存储方式是？', opts:['公司 CRM 系统（加密）', '微信收藏', '写在笔记本', '手机备忘录'], a:0, src:'STD-数据安全规范', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'内部协作群里发客户信息，最该注意的是？', opts:['方便快捷', '只发文字', '脱敏（隐去手机号中间 4 位等）', '只发图片'], a:2, src:'STD-内部协作规范', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'经纪人个人微信号 vs 公司系统客户号，区别是？', opts:['公司号数据归属公司、离职可交接；个人号属于个人', '一样', '公司号不好用', '个人号客户多'], a:0, src:'STD-账号管理', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'带看时用手机录客户视频/语音，最该先做的是？', opts:['录了再说', '不录', '只录自己', '征得客户明确同意'], a:3, src:'LAW-肖像权/隐私权', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'"数字化工具"的核心价值是？', opts:['提升效率 + 沉淀可复用的方法和数据', '代替经纪人', '增加工作量', '让老板监控'], a:0, src:'PROC-数字化价值', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'以下哪种行为违反数据安全规范？', opts:['用公司 CRM', '把客户信息导出到个人 Excel', '客户数据脱敏后发给同事', '内部群讨论成交案例'], a:1, src:'STD-数据安全红线', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'AI 生成的房源文案，最可能出的问题是？', opts:['写得太好', '字数太少', '编造虚假信息（如不存在的配套）', '没有配图'], a:2, src:'ABIL-AI 使用风险', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'经纪人之间协作带看，信息共享的最佳方式是？', opts:['个人微信私聊', '发朋友圈', '口头传达', '公司系统内共享客户卡片 + 带看记录'], a:3, src:'PROC-协作流程', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'数字化时代，经纪人"不可被替代"的核心竞争力是？', opts:['会用所有 AI 工具', 'AI 生成 + 真人判断 + 长期关系维护', '发朋友圈勤', '话术背得熟'], a:1, src:'ABIL-数字化生存', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
   'SOFT-1': {
@@ -517,16 +533,16 @@ var EXAM_DB = {
     desc: '情绪识别、倾听回应、站在客户立场理解真实处境',
     total: 10,
     questions: [
-      { q:'客户看完房后沉默不语，最合适的做法是？', opts:['立刻追问"您觉得怎么样"','给客户空间，轻声问"您在想价格还是户型的事？"','自顾自继续介绍','催客户表态'], a:0, src:'SCRIPT-沉默应对', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户说"首付凑不齐，可能买不成了"，情绪偏沮丧。先回应什么？', opts:['那看看便宜点的','先接住情绪："攒首付这几年确实不容易" → 再聊首付方案','讲贷款政策细节','安慰"没事，房价会跌"'], a:3, src:'ABIL-先情后理', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户带着父母看房，全程父母意见主导。你应该重点照顾谁的需求？', opts:['只跟出钱的子女聊','同时关注老人的顾虑（楼层/采光/就医），让全家都被听见','只说服父母','让客户自己协调'], a:2, src:'PROC-家庭决策共情', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'业主急着卖房（急需用钱），沟通时最不该做的是？', opts:['了解急售原因','利用急售心理大幅压价撮合','如实告知市场周期','给出多个出售方案'], a:1, src:'STD-急售场景伦理', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户第一次买房，反复问基础问题显得"外行"。正确态度是？', opts:['不耐烦，觉得浪费时间','把基础问题当正常，用通俗语言耐心讲','让客户先自己上网查','暗示客户别问太多'], a:3, src:'ABIL-新手客户包容', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户抱怨"上一个中介骚扰我每天打电话"，你该怎么做？', opts:['保证自己不骚扰然后照常联系','确认对方舒适的联系频率，按客户偏好的节奏跟进','完全不联系','发更多微信刷存在感'], a:1, src:'SCRIPT-边界感共情', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户说"我老公不同意，我也没办法"。这句话背后的真实处境是？', opts:['客户不想买了','家庭决策未同步，需要帮客户准备说服材料而非施压','客户没预算','在跟你砍价'], a:1, src:'ABIL-决策链洞察', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'看房时客户的孩子突然哭闹，客户很尴尬。最得体的反应是？', opts:['皱眉看时间','表示理解："带娃看房确实辛苦，我们慢慢看"','建议下次别带孩子','假装没听见'], a:2, src:'SCRIPT-尴尬化解', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户刚卖掉自住房（有不舍情绪）又买新房，沟通过程要？', opts:['只谈新房优点','承认旧居的意义（"住了十年肯定有感情"）再谈新起点','催促尽快签约','回避旧房话题'], a:0, src:'ABIL-换房情绪过渡', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'共情和"顺着客户说"的区别是？', opts:['没有区别','共情是理解并回应感受，但仍给出专业建议；顺从是讨好客户放弃立场','共情就是同意客户','顺从更专业'], a:0, src:'ABIL-共情边界', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户看完房后沉默不语，最合适的做法是？', opts:['立刻追问"您觉得怎么样"', '给客户空间，轻声问"您在想价格还是户型的事？"', '自顾自继续介绍', '催客户表态'], a:1, src:'SCRIPT-沉默应对', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户说"首付凑不齐，可能买不成了"，情绪偏沮丧。先回应什么？', opts:['那看看便宜点的', '先接住情绪："攒首付这几年确实不容易" → 再聊首付方案', '讲贷款政策细节', '安慰"没事，房价会跌"'], a:1, src:'ABIL-先情后理', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户带着父母看房，全程父母意见主导。你应该重点照顾谁的需求？', opts:['只跟出钱的子女聊', '只说服父母', '同时关注老人的顾虑（楼层/采光/就医），让全家都被听见', '让客户自己协调'], a:2, src:'PROC-家庭决策共情', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'业主急着卖房（急需用钱），沟通时最不该做的是？', opts:['利用急售心理大幅压价撮合', '了解急售原因', '如实告知市场周期', '给出多个出售方案'], a:0, src:'STD-急售场景伦理', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户第一次买房，反复问基础问题显得"外行"。正确态度是？', opts:['把基础问题当正常，用通俗语言耐心讲', '不耐烦，觉得浪费时间', '让客户先自己上网查', '暗示客户别问太多'], a:0, src:'ABIL-新手客户包容', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户抱怨"上一个中介骚扰我每天打电话"，你该怎么做？', opts:['保证自己不骚扰然后照常联系', '发更多微信刷存在感', '完全不联系', '确认对方舒适的联系频率，按客户偏好的节奏跟进'], a:3, src:'SCRIPT-边界感共情', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户说"我老公不同意，我也没办法"。这句话背后的真实处境是？', opts:['家庭决策未同步，需要帮客户准备说服材料而非施压', '客户不想买了', '客户没预算', '在跟你砍价'], a:0, src:'ABIL-决策链洞察', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'看房时客户的孩子突然哭闹，客户很尴尬。最得体的反应是？', opts:['皱眉看时间', '建议下次别带孩子', '表示理解："带娃看房确实辛苦，我们慢慢看"', '假装没听见'], a:2, src:'SCRIPT-尴尬化解', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户刚卖掉自住房（有不舍情绪）又买新房，沟通过程要？', opts:['只谈新房优点', '回避旧房话题', '催促尽快签约', '承认旧居的意义（"住了十年肯定有感情"）再谈新起点'], a:3, src:'ABIL-换房情绪过渡', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'共情和"顺着客户说"的区别是？', opts:['没有区别', '共情是理解并回应感受，但仍给出专业建议；顺从是讨好客户放弃立场', '共情就是同意客户', '顺从更专业'], a:1, src:'ABIL-共情边界', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
   'SOFT-2': {
@@ -534,16 +550,16 @@ var EXAM_DB = {
     desc: '风险识别、优先级排序、复杂场景下的专业决策',
     total: 10,
     questions: [
-      { q:'客户看中一套明显低于市场价 20% 的房子，第一判断应该是？', opts:['赶紧劝客户下单','先查清低价原因（产权/抵押/瑕疵/急售），再评估是否推荐','直接放弃','让客户自己判断'], a:0, src:'RISK-异常低价排查', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'同时接待 3 组客户：A 今天想签约、B 明天带看、C 只是咨询。时间如何分配？', opts:['平均分配','按成交紧迫度与准备度排序：先 A 签约，再 B 带看准备，C 约后续时段','先伺候 C','谁态度好先服务谁'], a:3, src:'ABIL-优先级管理', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'业主报价明显高于市场价 15%，判断业主心态的合理动作是？', opts:['直接拒绝接单','用近期成交数据带业主看真实行情，判断是试探还是固执','答应按报价卖','私下告诉买家业主乱开价'], a:1, src:'PROC-业主定价沟通', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户征信有轻微逾期，贷款审批可能受影响。专业判断是？', opts:['隐瞒不提，先签再说','提前告知风险 → 建议先拉详版征信 → 咨询银行再进入签约','劝客户放弃','让客户自己处理'], a:1, src:'RISK-征信风险前置', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'两套房：A 便宜 5 万但采光差；B 贵 5 万但格局好。客户纠结时的专业做法是？', opts:['替客户拍板买 B','把两套房的长期居住体验差异讲透（转售/居住成本），帮客户按自己的权重决策','推荐便宜的','推荐贵的拿更多佣金'], a:0, src:'ABIL-方案对比判断', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'交易中途政策突变（如首付比例上调），买方首付差 10 万。首先做什么？', opts:['隐瞒继续走流程','第一时间告知双方 → 梳理补救路径（调整贷款方案/协商价格）→ 书面确认变更','劝买家毁约','让买卖家自己谈'], a:0, src:'CASE-政策突变应对', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户提供的联系方式打不通，但急着想约明天带看。判断与动作是？', opts:['不管，等客户再来','多渠道留痕（短信+微信）确认真实意向，避免无效带看','直接上门找','拉黑'], a:2, src:'PROC-意向真实性判断', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'判断"捡漏房源"可信度的核心依据是？', opts:['业主口头说急卖','产权清晰 + 价格有依据（如急售原因可验证）+ 无隐性瑕疵','中介同行都说好','图片看起来新'], a:1, src:'RISK-捡漏核验清单', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户签约当天临时说"再考虑一周"，你判断最可能的原因是？', opts:['客户故意刁难','有未解决的具体顾虑（价格/家人/对比盘），追问比施压有效','客户没钱','被同行截胡了'], a:3, src:'SCRIPT-临门犹豫归因', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'以下哪种情况必须立即停止推进交易？', opts:['客户犹豫','产权核验发现查封/抵押未披露','客户嫌价格高','业主临时涨价'], a:2, src:'LAW-交易终止红线', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户看中一套明显低于市场价 20% 的房子，第一判断应该是？', opts:['先查清低价原因（产权/抵押/瑕疵/急售），再评估是否推荐', '赶紧劝客户下单', '直接放弃', '让客户自己判断'], a:0, src:'RISK-异常低价排查', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'同时接待 3 组客户：A 今天想签约、B 明天带看、C 只是咨询。时间如何分配？', opts:['平均分配', '按成交紧迫度与准备度排序：先 A 签约，再 B 带看准备，C 约后续时段', '先伺候 C', '谁态度好先服务谁'], a:1, src:'ABIL-优先级管理', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'业主报价明显高于市场价 15%，判断业主心态的合理动作是？', opts:['直接拒绝接单', '用近期成交数据带业主看真实行情，判断是试探还是固执', '答应按报价卖', '私下告诉买家业主乱开价'], a:1, src:'PROC-业主定价沟通', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户征信有轻微逾期，贷款审批可能受影响。专业判断是？', opts:['隐瞒不提，先签再说', '劝客户放弃', '提前告知风险 → 建议先拉详版征信 → 咨询银行再进入签约', '让客户自己处理'], a:2, src:'RISK-征信风险前置', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'两套房：A 便宜 5 万但采光差；B 贵 5 万但格局好。客户纠结时的专业做法是？', opts:['替客户拍板买 B', '推荐贵的拿更多佣金', '推荐便宜的', '把两套房的长期居住体验差异讲透（转售/居住成本），帮客户按自己的权重决策'], a:3, src:'ABIL-方案对比判断', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'交易中途政策突变（如首付比例上调），买方首付差 10 万。首先做什么？', opts:['隐瞒继续走流程', '让买卖家自己谈', '劝买家毁约', '第一时间告知双方 → 梳理补救路径（调整贷款方案/协商价格）→ 书面确认变更'], a:3, src:'CASE-政策突变应对', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户提供的联系方式打不通，但急着想约明天带看。判断与动作是？', opts:['多渠道留痕（短信+微信）确认真实意向，避免无效带看', '不管，等客户再来', '直接上门找', '拉黑'], a:0, src:'PROC-意向真实性判断', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'判断"捡漏房源"可信度的核心依据是？', opts:['产权清晰 + 价格有依据（如急售原因可验证）+ 无隐性瑕疵', '业主口头说急卖', '中介同行都说好', '图片看起来新'], a:0, src:'RISK-捡漏核验清单', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户签约当天临时说"再考虑一周"，你判断最可能的原因是？', opts:['客户故意刁难', '客户没钱', '有未解决的具体顾虑（价格/家人/对比盘），追问比施压有效', '被同行截胡了'], a:2, src:'SCRIPT-临门犹豫归因', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'以下哪种情况必须立即停止推进交易？', opts:['客户犹豫', '产权核验发现查封/抵押未披露', '客户嫌价格高', '业主临时涨价'], a:1, src:'LAW-交易终止红线', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
   'SOFT-3': {
@@ -551,16 +567,16 @@ var EXAM_DB = {
     desc: '承诺边界、信息披露、出了问题不推诿敢兜底',
     total: 10,
     questions: [
-      { q:'客户问"这套房保证没有纠纷吧"，最负责任的回答是？', opts:['保证没问题，放心买','"产权核验结果我给您看：无查封无抵押；我不能口头保证，但每一步都有书面核验"','说大概率没事','反问客户为什么这么问'], a:0, src:'STD-承诺边界', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'发现房源有上次中介没披露的漏水史，正确做法是？', opts:['不说，成交要紧','如实告知买家 + 留存书面记录，哪怕可能影响成交','只口头提一句不留痕','等问题暴露再说'], a:3, src:'LAW-信息披露义务', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'因你记错带看时间让客户白跑一趟，应该？', opts:['怪客户没确认','第一时间道歉 + 当场重新安排 + 后续主动补偿服务','装作没发生','让同事背锅'], a:2, src:'STD-失误处理', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'交易过户环节因材料问题延后一周，买家催促。责任担当的表现是？', opts:['怪房管局慢','主动说明卡点在哪、补材料的新时间表，每天同步进度','不回复等结果','把责任推给买家材料'], a:1, src:'PROC-履约跟进责任', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户签约后反悔想退定金，你该？', opts:['骂客户不守信','讲清定金罚则的同时，帮客户梳理是否有合法解除情形（如合同重大误解/不可抗力）','威胁客户','直接没收'], a:0, src:'LAW-定金罚则与例外', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'"中介只是传话的，出了事跟我无关"这种说法？', opts:['正确','错误——居间方对自身过错（未核验/误导承诺）承担相应责任','看合同','只对小问题负责'], a:2, src:'LAW-中介责任边界', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'业主临时跳单（绕开你直接和买家成交），你的正当动作是？', opts:['去业主家闹','依据带看确认书与服务协议合法主张佣金，同时不干扰买卖双方','自认倒霉','报复买家'], a:1, src:'CASE-跳单维权', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'承诺"帮你拿到最低折扣"这类话该不该说？', opts:['该说，客户爱听','不该——超出职责范围的承诺会变成合同义务，做不到就构成违约','看客户强弱','让店长承诺'], a:1, src:'STD-话术承诺红线', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户投诉服务差到公司层面，你的态度是？', opts:['觉得客户找茬','先复盘自己环节的问题，如实说明 + 给出改进方案，不狡辩','推给公司流程','冷处理'], a:3, src:'STD-客诉处理', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'对交易资金安全的责任底线是？', opts:['帮客户私下转账省手续','坚决引导走资金监管，绝不经手客户购房款','偶尔代收定金没关系','让买卖双方私下处理'], a:0, src:'POL-资金监管红线', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户问"这套房保证没有纠纷吧"，最负责任的回答是？', opts:['"产权核验结果我给您看：无查封无抵押；我不能口头保证，但每一步都有书面核验"', '保证没问题，放心买', '说大概率没事', '反问客户为什么这么问'], a:0, src:'STD-承诺边界', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'发现房源有上次中介没披露的漏水史，正确做法是？', opts:['如实告知买家 + 留存书面记录，哪怕可能影响成交', '不说，成交要紧', '只口头提一句不留痕', '等问题暴露再说'], a:0, src:'LAW-信息披露义务', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'因你记错带看时间让客户白跑一趟，应该？', opts:['怪客户没确认', '第一时间道歉 + 当场重新安排 + 后续主动补偿服务', '装作没发生', '让同事背锅'], a:1, src:'STD-失误处理', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'交易过户环节因材料问题延后一周，买家催促。责任担当的表现是？', opts:['怪房管局慢', '主动说明卡点在哪、补材料的新时间表，每天同步进度', '不回复等结果', '把责任推给买家材料'], a:1, src:'PROC-履约跟进责任', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户签约后反悔想退定金，你该？', opts:['骂客户不守信', '直接没收', '威胁客户', '讲清定金罚则的同时，帮客户梳理是否有合法解除情形（如合同重大误解/不可抗力）'], a:3, src:'LAW-定金罚则与例外', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'"中介只是传话的，出了事跟我无关"这种说法？', opts:['正确', '只对小问题负责', '看合同', '错误——居间方对自身过错（未核验/误导承诺）承担相应责任'], a:3, src:'LAW-中介责任边界', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'业主临时跳单（绕开你直接和买家成交），你的正当动作是？', opts:['去业主家闹', '依据带看确认书与服务协议合法主张佣金，同时不干扰买卖双方', '自认倒霉', '报复买家'], a:1, src:'CASE-跳单维权', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'承诺"帮你拿到最低折扣"这类话该不该说？', opts:['该说，客户爱听', '看客户强弱', '不该——超出职责范围的承诺会变成合同义务，做不到就构成违约', '让店长承诺'], a:2, src:'STD-话术承诺红线', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户投诉服务差到公司层面，你的态度是？', opts:['觉得客户找茬', '推给公司流程', '先复盘自己环节的问题，如实说明 + 给出改进方案，不狡辩', '冷处理'], a:2, src:'STD-客诉处理', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'对交易资金安全的责任底线是？', opts:['坚决引导走资金监管，绝不经手客户购房款', '帮客户私下转账省手续', '偶尔代收定金没关系', '让买卖双方私下处理'], a:0, src:'POL-资金监管红线', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
   'SOFT-4': {
@@ -568,16 +584,16 @@ var EXAM_DB = {
     desc: '合规底线、职业形象、守时守信、持续学习',
     total: 10,
     questions: [
-      { q:'同行客户主动透露"另一家中介给回扣"，你的回应是？', opts:['跟进给同样回扣','明确拒绝，靠专业与服务竞争，必要时向公司报备','收下但不主动给','假装没听见'], a:1, src:'STD-商业贿赂红线', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'发布房源信息，以下哪种做法违规？', opts:['标注真实面积与年份','把 70 年产权写成 70 平赠送面积博眼球','如实拍摄房屋现状','说明已核验的产权状况'], a:3, src:'LAW-虚假广告', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户约上午 10 点带看，你的职业做法是？', opts:['提前 15 分钟到并确认路线/钥匙/房源状态','准时到就行','迟到 10 分钟没关系','让客户等你'], a:0, src:'PROC-带看准备清单', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'同事抢单（你维护的客户被同事截走），职业化处理是？', opts:['群里吵架','按公司分佣规则上报店长裁决，不私下激化矛盾','私下报复','抢回来'], a:2, src:'STD-内部协作规则', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'学习成长的最佳节奏是？', opts:['入职学一次就够了','每周固定学习 + 政策更新即时跟进 + 复盘每单得失','等公司培训','凭经验就够了'], a:2, src:'ABIL-持续学习', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'着装与仪容的职业标准是？', opts:['越个性化越好','整洁得体、适配带看场景（商务休闲为主）','随意舒适就行','必须正装西服'], a:1, src:'STD-职业形象', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户提出"帮忙做低网签价省税"，你的回应是？', opts:['照做，客户要求','明确拒绝并说明阴阳合同的法律风险，给出合法节税路径','默认同意','让客户自己找人做'], a:0, src:'LAW-阴阳合同红线', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'朋友圈职业形象经营，哪类内容应该少发？', opts:['成交案例与市场解读','夸大其词的"XX 房必涨"鼓吹','政策解读','服务过程记录'], a:1, src:'ABIL-个人IP内容', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'与客户发生意见冲突（客户坚持错误认知），职业素养的做法是？', opts:['顺着客户错下去','摆事实给依据，保留客户决定权，重要分歧书面留痕','跟客户争到赢','从此不理客户'], a:0, src:'SCRIPT-专业分歧处理', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'离职时对客户资源的正确处理是？', opts:['全部带走继续联系','按公司规定完整交接给接手同事，不私自拉走客户','删除所有记录','卖给同行'], a:3, src:'STD-离职交接规范', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'同行客户主动透露"另一家中介给回扣"，你的回应是？', opts:['跟进给同样回扣', '明确拒绝，靠专业与服务竞争，必要时向公司报备', '收下但不主动给', '假装没听见'], a:1, src:'STD-商业贿赂红线', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'发布房源信息，以下哪种做法违规？', opts:['标注真实面积与年份', '说明已核验的产权状况', '如实拍摄房屋现状', '把 70 年产权写成 70 平赠送面积博眼球'], a:3, src:'LAW-虚假广告', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户约上午 10 点带看，你的职业做法是？', opts:['准时到就行', '提前 15 分钟到并确认路线/钥匙/房源状态', '迟到 10 分钟没关系', '让客户等你'], a:1, src:'PROC-带看准备清单', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'同事抢单（你维护的客户被同事截走），职业化处理是？', opts:['群里吵架', '私下报复', '按公司分佣规则上报店长裁决，不私下激化矛盾', '抢回来'], a:2, src:'STD-内部协作规则', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'学习成长的最佳节奏是？', opts:['每周固定学习 + 政策更新即时跟进 + 复盘每单得失', '入职学一次就够了', '等公司培训', '凭经验就够了'], a:0, src:'ABIL-持续学习', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'着装与仪容的职业标准是？', opts:['整洁得体、适配带看场景（商务休闲为主）', '越个性化越好', '随意舒适就行', '必须正装西服'], a:0, src:'STD-职业形象', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户提出"帮忙做低网签价省税"，你的回应是？', opts:['明确拒绝并说明阴阳合同的法律风险，给出合法节税路径', '照做，客户要求', '默认同意', '让客户自己找人做'], a:0, src:'LAW-阴阳合同红线', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'朋友圈职业形象经营，哪类内容应该少发？', opts:['成交案例与市场解读', '服务过程记录', '政策解读', '夸大其词的"XX 房必涨"鼓吹'], a:3, src:'ABIL-个人IP内容', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'与客户发生意见冲突（客户坚持错误认知），职业素养的做法是？', opts:['顺着客户错下去', '摆事实给依据，保留客户决定权，重要分歧书面留痕', '跟客户争到赢', '从此不理客户'], a:1, src:'SCRIPT-专业分歧处理', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'离职时对客户资源的正确处理是？', opts:['全部带走继续联系', '删除所有记录', '按公司规定完整交接给接手同事，不私自拉走客户', '卖给同行'], a:2, src:'STD-离职交接规范', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
   'SOFT-5': {
@@ -585,16 +601,16 @@ var EXAM_DB = {
     desc: '客户视角思考、主动补位、交付感与长期关系',
     total: 10,
     questions: [
-      { q:'"服务意识"和"销售意识"的本质区别是？', opts:['没有区别','服务意识从客户问题出发建立信任，销售意识从成交出发推进动作；前者反而带来更高成交','销售意识更高级','服务意识不考虑业绩'], a:1, src:'ABIL-服务 vs 销售', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'带看结束客户说"回去和家里人商量"，主动服务的动作是？', opts:['等客户联系','当天整理带看房源的对比要点 + 常见家人顾虑的应答材料发给客户','催客户尽快定','不再跟进'], a:0, src:'PROC-带看后服务包', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户买的房交房后发现小瑕疵（不影响居住），服务意识的表现是？', opts:['合同已结束与我无关','主动帮客户对接物业/开发商跟进维修，维护长期信任','让客户自己投诉','回避客户'], a:1, src:'CASE-交付后服务', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户深夜发微信咨询政策问题，合理的响应是？', opts:['第二天再回','尽快简短回应安抚（"看到了，明早给您完整方案"），不让客户悬着','不回','只发语音'], a:1, src:'SCRIPT-响应时效边界', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'以下哪个属于"主动补位"服务？', opts:['客户问什么答什么','客户没意识到的问题（如学位占用/户口迁出条款）主动提醒','只做分内事','多一事不如少一事'], a:2, src:'ABIL-主动补位', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'服务交付物的价值是？', opts:['显得专业','让客户"看得见"服务过程与专业度，把模糊感觉变成具体信任','应付公司要求','增加工作量'], a:2, src:'PROC-服务交付物', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户全程没提预算上限，服务过程中的正确做法是？', opts:['按自己的预算假设推方案','通过需求梳理自然了解预算区间，避免推荐错位浪费时间','直接问底价','只推贵的'], a:0, src:'PROC-预算沟通', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'老客户成交后一年内零联系，从服务意识看？', opts:['正常，没问题','失职——关键节点（入住/产证/过保）都该有关怀触点','等客户来找我','发广告就行'], a:3, src:'PROC-维护触点设计', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'客户明确说"不需要跟单服务"，你该？', opts:['强推服务包','尊重选择，但保留关键节点（签约/过户/交房）的必要告知','从此消失','频繁骚扰证明价值'], a:0, src:'SCRIPT-服务边界尊重', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'衡量服务好不好的最终标准是？', opts:['自己觉得尽力了','客户的真实感受：是否省心、是否信任、是否愿意推荐给朋友','成交金额','公司考核分'], a:3, src:'ABIL-服务标准', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'"服务意识"和"销售意识"的本质区别是？', opts:['服务意识从客户问题出发建立信任，销售意识从成交出发推进动作；前者反而带来更高成交', '没有区别', '销售意识更高级', '服务意识不考虑业绩'], a:0, src:'ABIL-服务 vs 销售', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'带看结束客户说"回去和家里人商量"，主动服务的动作是？', opts:['当天整理带看房源的对比要点 + 常见家人顾虑的应答材料发给客户', '等客户联系', '催客户尽快定', '不再跟进'], a:0, src:'PROC-带看后服务包', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户买的房交房后发现小瑕疵（不影响居住），服务意识的表现是？', opts:['合同已结束与我无关', '回避客户', '让客户自己投诉', '主动帮客户对接物业/开发商跟进维修，维护长期信任'], a:3, src:'CASE-交付后服务', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户深夜发微信咨询政策问题，合理的响应是？', opts:['第二天再回', '尽快简短回应安抚（"看到了，明早给您完整方案"），不让客户悬着', '不回', '只发语音'], a:1, src:'SCRIPT-响应时效边界', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'以下哪个属于"主动补位"服务？', opts:['客户问什么答什么', '只做分内事', '客户没意识到的问题（如学位占用/户口迁出条款）主动提醒', '多一事不如少一事'], a:2, src:'ABIL-主动补位', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'服务交付物的价值是？', opts:['显得专业', '让客户"看得见"服务过程与专业度，把模糊感觉变成具体信任', '应付公司要求', '增加工作量'], a:1, src:'PROC-服务交付物', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户全程没提预算上限，服务过程中的正确做法是？', opts:['按自己的预算假设推方案', '直接问底价', '通过需求梳理自然了解预算区间，避免推荐错位浪费时间', '只推贵的'], a:2, src:'PROC-预算沟通', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'老客户成交后一年内零联系，从服务意识看？', opts:['正常，没问题', '失职——关键节点（入住/产证/过保）都该有关怀触点', '等客户来找我', '发广告就行'], a:1, src:'PROC-维护触点设计', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'客户明确说"不需要跟单服务"，你该？', opts:['尊重选择，但保留关键节点（签约/过户/交房）的必要告知', '强推服务包', '从此消失', '频繁骚扰证明价值'], a:0, src:'SCRIPT-服务边界尊重', roles:'buyer,seller,renter,landlord,investor' },
+      { q:'衡量服务好不好的最终标准是？', opts:['自己觉得尽力了', '公司考核分', '成交金额', '客户的真实感受：是否省心、是否信任、是否愿意推荐给朋友'], a:3, src:'ABIL-服务标准', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
 };
@@ -605,7 +621,7 @@ var EXAM_DB = {
 // ============================================================
 var EXAM_DB_DECOR = {
   'DIM-1': {
-    name: '品牌获客', desc: '家装企业品牌获客方法论——抖音/小红书内容矩阵、线下样板间引流、老客口碑裂变', total: 10,
+    name: '户型诊断', desc: '量房与户型分析——承重墙、采光通风、动静分区与动线缺陷，先看清房子再谈方案', total: 10,
     questions: [
       { q:'家装公司公域获客（抖音/小红书）的核心是？', opts:['发装修完工图','短内容输出 + 人设建立（全案设计师/工长 IP）','只发报价','追求视频数量'], a:1, src:'PROC-公域获客方法论', roles:'all' },
       { q:'老客户转介绍的最佳触发时机是？', opts:['签单后立即','竣工验收当天','入住 2-3 个月（适应期过了会发朋友圈晒家）','每年春节'], a:2, src:'PROC-转介绍触发时机', roles:'all' },
@@ -620,7 +636,7 @@ var EXAM_DB_DECOR = {
     ],
   },
   'DIM-2': {
-    name: '住户画像', desc: '家装客户画像——房型/预算/风格偏好/家庭成员结构，从显性需求到隐性焦虑', total: 10,
+    name: '方案呈现', desc: '平面方案 + 效果图 + 材料搭配，把设计意图讲成客户听得懂的生活场景', total: 10,
     questions: [
       { q:'客户说"我想装北欧风"，显性需求是？', opts:['北欧风格','预算','工期','环保等级'], a:0, src:'PROC-需求分层', roles:'all' },
       { q:'客户坚持用 E0 板材反复问检测报告，隐性焦虑最可能是？', opts:['预算','甲醛污染（有小孩/孕妇/备孕）','工期','风格不满意'], a:1, src:'PROC-隐性焦虑识别', roles:'all' },
@@ -635,7 +651,7 @@ var EXAM_DB_DECOR = {
     ],
   },
   'DIM-3': {
-    name: '全案设计', desc: '全案设计方法论——平面方案+效果+材料搭配+预算控制，从设计到施工的系统思考', total: 10,
+    name: '透明报价', desc: '分项报价与三档档次——预算拆解、增项预警、同类对比，让客户知道每一笔花在哪', total: 10,
     questions: [
       { q:'全案设计 vs 单项设计（只做平面），核心区别是？', opts:['价格更高','从平面 → 效果 → 材料 → 预算 → 施工 全链路统一协调，避免后期风格/预算冲突','设计师级别不同','耗时更短'], a:1, src:'PROC-全案设计框架', roles:'all' },
       { q:'80 ㎡ 小三居要住一家四口（爸妈+夫妻+1 小孩），平面方案最优先级是？', opts:['客厅大','收纳充足（衣柜/鞋柜/玩具柜）+ 书房/儿童房可兼用','主卧大','阳台大'], a:1, src:'PROC-小户型平面优化', roles:'all' },
@@ -650,7 +666,7 @@ var EXAM_DB_DECOR = {
     ],
   },
   'DIM-4': {
-    name: '方案呈现', desc: '3D 效果图讲解、材料样板对比、成本透明化呈现，让客户看懂方案', total: 10,
+    name: '合同解读', desc: '闭口价、增项条款、质保责任——签约前把权责边界和风险讲清楚', total: 10,
     questions: [
       { q:'向客户讲解 3D 效果图的正确顺序是？', opts:['从客厅到卧室','先讲"生活场景"（早上出门/晚上回家/周末聚餐）→ 再讲设计亮点 → 最后讲材料和预算','先讲预算','先讲材料'], a:1, src:'SCRIPT-效果图讲解话术', roles:'all' },
       { q:'客户说"报价比隔壁贵 2 万"，最佳回应是？', opts:['直接降价','拿出两家的材料清单逐项对比（水管/电线/瓷砖/板材品牌等级），量化差异价值','说隔壁是垃圾','不解释'], a:1, src:'SCRIPT-报价异议处理', roles:'all' },
@@ -665,7 +681,7 @@ var EXAM_DB_DECOR = {
     ],
   },
   'DIM-5': {
-    name: '施工交底', desc: '图纸会审、工种衔接、工期节点、客户验收标准，把设计方案落地', total: 10,
+    name: '施工管理', desc: '图纸会审、工种衔接、材料进场与工期节点，把设计方案落到工地', total: 10,
     questions: [
       { q:'施工交底前必须做的第一件事是？', opts:['通知工长','图纸会审（设计师 + 项目经理 + 工长一起过一遍，标注承重墙/管线/水电点位）','通知客户','买材料'], a:1, src:'PROC-图纸会审流程', roles:'all' },
       { q:'以下哪个是施工红线（绝不能碰）？', opts:['改墙面颜色','砸剪力墙（影响建筑结构 → 物业/城管叫停 + 安全隐患）','改家具颜色','换窗帘'], a:1, src:'LAW-建筑结构红线', roles:'all' },
@@ -680,7 +696,7 @@ var EXAM_DB_DECOR = {
     ],
   },
   'DIM-6': {
-    name: '交付兑现', desc: '竣工验收、售后质保、客户满意度管理、老客复购与转介绍触发', total: 10,
+    name: '验收标准', desc: '国标与行业验收规范——隐蔽工程、竣工验收、问题整改的判定尺子', total: 10,
     questions: [
       { q:'竣工验收的国家标准是？', opts:['自己看着好就行','GB 50210《建筑装饰装修工程质量验收标准》——墙面平整度 ≤2mm / 瓷砖缝隙 ≤1mm / 水电点位通电测试','客户说满意就行','工长说合格就行'], a:1, src:'STD-竣工验收标准', roles:'all' },
       { q:'家装售后质保期限，国家标准最低是？', opts:['半年','隐蔽工程（水电管线/防水）5 年；其他（墙面/瓷砖/涂料）2 年（建设部《住宅室内装饰装修管理办法》）','1 年','没有质保'], a:1, src:'LAW-质保期限法规', roles:'all' },
@@ -816,6 +832,16 @@ var currentRole = 'all';
 //  D3 服务岗位层：岗位/权重唯一来源 = /data/v3/dimensions_multi.json
 // ============================================================
 var EXAM_POSITION = __dp.get('position') || '';
+
+// 统一生成带领域/岗位上下文的深链
+function examContextQuery(domain, position, extra) {
+  var q = new URLSearchParams();
+  if (domain) q.set('domain', domain);
+  if (position) q.set('position', position);
+  if (extra) Object.keys(extra).forEach(function(k){ if (extra[k]) q.set(k, extra[k]); });
+  var s = q.toString();
+  return s ? '?' + s : '';
+}
 var EXAM_POSITIONS = {};
 var EXAM_POSITION_LIST = [];
 var roleExamModulePromise = null;
@@ -836,8 +862,12 @@ function examPositionRecord(domain, positionId) {
   return rec;
 }
 
+// 家装五岗位（含 2026-12-16 进权威表的 FOREMAN / QA_INSPECTOR）统一走
+// data/v3/dimensions_multi.json；别名归一化统一走 decor-stages.generated.js。
 function isValidExamPosition(list, positionId) {
-  return !!positionId && list.some(function(p){ return p.position_id === positionId; });
+  if (!positionId) return false;
+  var canonical = canonicalExamPosition(positionId);
+  return list.some(function(p){ return p.position_id === canonical; });
 }
 
 function readExamStorage(key) {
@@ -854,9 +884,21 @@ function resolveExamPosition(list) {
     readExamStorage('fs_workspace_position')
   ];
   for (var i=0;i<candidates.length;i++) {
-    if (isValidExamPosition(list, candidates[i])) return candidates[i];
+    if (isValidExamPosition(list, candidates[i])) return canonicalExamPosition(candidates[i]);
   }
   return '';
+}
+
+// 返回规范 position_id（PROJ→FOREMAN、QA→QA_INSPECTOR），避免落地后 active 为空。
+function canonicalExamPosition(value) {
+  if (!value) return '';
+  try {
+    if (window.decorRoleIdOf) {
+      var resolved = window.decorRoleIdOf(value);
+      if (resolved) return resolved;
+    }
+  } catch(e) {}
+  return value;
 }
 
 // 切换领域必须丢弃旧领域 position，再从新领域自己的记忆恢复。
@@ -882,6 +924,13 @@ function renderExamDomainSelect() {
   select.onchange = function(){ switchExamDomain(select.value); };
 }
 
+function syncExamContextLinks() {
+  window.AcademyContext.syncLinks(document, {
+    domain: CURRENT_DOMAIN,
+    position: EXAM_POSITION
+  });
+}
+
 function syncExamPositionUrl() {
   try {
     var url = new URL(location.href);
@@ -890,6 +939,7 @@ function syncExamPositionUrl() {
     else url.searchParams.delete('position');
     history.replaceState({}, '', url.toString());
   } catch(e){}
+  syncExamContextLinks();
 }
 
 function loadExamPositions() {
@@ -920,6 +970,7 @@ function loadExamPositions() {
         EXAM_POSITIONS[p.position_id] = rec;
         return rec;
       });
+      // 家装五岗位均由权威表提供（含 FOREMAN / QA_INSPECTOR），不再补目录兜底岗位。
       EXAM_POSITION = resolveExamPosition(EXAM_POSITION_LIST);
       if (EXAM_POSITION) {
         try { localStorage.setItem('fs_care_position_' + CURRENT_DOMAIN, EXAM_POSITION); } catch(e){}
@@ -963,7 +1014,7 @@ function renderExamPositions() {
 function updateExamPositionHint() {
   var hint = document.getElementById('position-exam-hint');
   if (!hint) return;
-  var rec = examPositionRecord();
+  var rec = typeof examPositionRecord === 'function' ? examPositionRecord() : null;
   if (!rec) {
     hint.innerHTML = '请选择岗位后开始综合卷；未选岗位时仍可使用下方单维度专项考试。综合卷不受“客户角色”筛选影响。' +
       examBankNoticeHtml(CURRENT_DOMAIN);
@@ -1016,7 +1067,7 @@ function saveRolePaperResult(result) {
 }
 
 async function startRolePaper() {
-  var rec = examPositionRecord();
+  var rec = typeof examPositionRecord === 'function' ? examPositionRecord() : null;
   if (!rec) { alert('请先选择你的服务岗位，再开始岗位综合卷。'); return; }
   var btn = document.getElementById('role-paper-btn');
   if (btn) { btn.disabled = true; btn.textContent = '正在按岗位权重组卷…'; }
@@ -1208,6 +1259,25 @@ async function getMergedExamDB(capPerDim) {
 
 // 考试状态
 var currentExam = null;  // { dim, idx, answers: [selected], answers: [selected], startTime }
+var examRoleLearning = null;
+var examPracticeCatalog = null;
+
+try {
+  Promise.all([
+    import('/academy/role-learning.mjs'),
+    import('/academy/practice/practice-scene-catalog.mjs')
+  ]).then(function(mods) {
+    examRoleLearning = mods[0];
+    examPracticeCatalog = mods[1].PRACTICE_SCENE_CATALOG;
+  }).catch(function() { /* 回练入口不可用时不影响考试 */ });
+} catch (e) {}
+
+function practiceRetryHref(dim, positionId) {
+  if (!examRoleLearning || !examPracticeCatalog || !dim) return '';
+  var rows = examPracticeCatalog[CURRENT_DOMAIN] || examPracticeCatalog.TRANSACTION || [];
+  if (!rows.some(function(row) { return row[1] === dim; })) return '';
+  return examRoleLearning.buildAcademyHref('/academy/practice/', CURRENT_DOMAIN, positionId || EXAM_POSITION, { dim: dim });
+}
 var reviewMode = false;
 
 // ========== 渲染 ==========
@@ -1224,20 +1294,58 @@ function loadDomainResults(domain) {
 function loadHistory() {
   try { return JSON.parse(localStorage.getItem('fs_exam_history') || '[]'); } catch(e) { return []; }
 }
+function buildWrongSnapshot(qs, answers, dim) {
+  var letters = ['A','B','C','D'];
+  var wrongs = [];
+  (qs || []).forEach(function(q, index) {
+    var answered = answers ? answers[index] : null;
+    if (answered === q.a) return;
+    wrongs.push({
+      idx: index + 1,
+      dim: q._dim || dim,
+      question: q.q,
+      yourAnswer: answered == null ? '未作答' : letters[answered] + '. ' + q.opts[answered],
+      correctAnswer: letters[q.a] + '. ' + q.opts[q.a],
+      explanation: q.exp || q.src || ''
+    });
+  });
+  return wrongs;
+}
+
 function saveResults(dim, score, total, answers, meta, options) {
-  var record = Object.assign({ score: score, total: total, pct: Math.round(score/total*100), timestamp: new Date().toISOString(), answers: answers }, meta || {});
-  // 岗位综合卷的整卷记录使用保留 dim=ROLE_PAPER，不写入画像；分维成绩会逐维写入
-  if (!meta || meta.mode !== 'role_paper') {
+  options = options || {};
+  // 一次提交只用一个时间戳：调用方传入 attemptTs，旧键/台账/Person 三处对齐，旧键回扫可按 ts+pct 归并
+  var recordTs = options.timestamp || new Date().toISOString();
+  var record = Object.assign({ score: score, total: total, pct: Math.round(score/total*100), timestamp: recordTs, answers: answers }, meta || {});
+  // 岗位综合卷的整卷记录使用保留 dim=ROLE_PAPER，不作为维度成绩；分维成绩会逐维写入
+  // 批次 2：所有答题结果都回写画像（不再只写 ≥80）；岗位卷分维仍按 keepBest 只刷新最好成绩
+  if (!options.skipProfile && (!meta || meta.mode !== 'role_paper')) {
     var all = loadResults();
     var examDomain = record.domain || CURRENT_DOMAIN;
     var domainResults = loadDomainResults(examDomain);
     var previous = domainResults[dim];
-    // 岗位卷分维样本较少：仅当本次成绩不低于当前领域已有成绩时更新画像。
-    if (!options || !options.keepBest || !previous || typeof previous.pct !== 'number' || record.pct >= previous.pct) {
+    // 旧键 fs_exam_results 读取路径保留：专项卷记最近一次，岗位卷分维只升不降
+    if (!options.keepBest || !previous || typeof previous.pct !== 'number' || record.pct >= previous.pct) {
       var updated = window.ExamResultsStore
         ? window.ExamResultsStore.writeResult(all, dim, record, examDomain)
         : Object.assign({}, all, (function(){ var next={}; next[dim]=record; return next; })());
       localStorage.setItem('fs_exam_results', JSON.stringify(updated));
+    }
+    // 统一台账 fs_academy_ledger_v1：每次作答都留痕（同一次作答按 ledgerId 去重）
+    if (window.AcademyLedger && typeof window.AcademyLedger.record === 'function') {
+      try {
+        window.AcademyLedger.record({
+          domain: examDomain,
+          dim: dim,
+          pct: record.pct,
+          score: score,
+          total: total,
+          mode: record.mode || '',
+          positionId: record.position_id || '',
+          ts: record.timestamp,
+          id: options.ledgerId
+        });
+      } catch(e) { /* 台账不可用不影响成绩与历史 */ }
     }
   }
 
@@ -1247,7 +1355,11 @@ function saveResults(dim, score, total, answers, meta, options) {
   var hist = loadHistory();
   var historyMeta = Object.assign({}, meta || {});
   delete historyMeta.by_dim;
-  hist.unshift(Object.assign({ dim: dim, pct: record.pct, score: score, total: total, timestamp: record.timestamp }, historyMeta));
+  hist.unshift(Object.assign({
+    dim: dim, pct: record.pct, score: score, total: total, timestamp: record.timestamp,
+    // 只保留错题快照，供历史详情离线回看；旧记录没有该字段时仍显示成绩摘要。
+    wrongs: options && Array.isArray(options.wrongs) ? options.wrongs : undefined
+  }, historyMeta));
   if (hist.length > 30) hist = hist.slice(0, 30);
   localStorage.setItem('fs_exam_history', JSON.stringify(hist));
 }
@@ -1281,7 +1393,7 @@ function showHistoryPanel() {
   }
 
   var hist = loadHistory().filter(function(h){
-    return !h.domain || h.domain === CURRENT_DOMAIN;
+    return h && (h.domain ? h.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION');
   });
   var list = document.getElementById('history-list');
   var empty = document.getElementById('history-empty');
@@ -1293,32 +1405,68 @@ function showHistoryPanel() {
     empty.style.display = 'none';
     // 按日期分组
     var grouped = {};
-    hist.forEach(function(h){
+    hist.forEach(function(h, historyIndex){
       var date = new Date(h.timestamp).toLocaleDateString('zh-CN');
       grouped[date] = grouped[date] || [];
-      grouped[date].push(h);
+      grouped[date].push({ record: h, index: historyIndex });
     });
     var html = '';
     Object.keys(grouped).forEach(function(date){
       html += '<div style="font-size:11px;color:#c46a3a;margin:10px 0 4px;font-weight:700">' + date + '</div>';
-      grouped[date].forEach(function(h){
+      grouped[date].forEach(function(entry){
+        var h = entry.record;
+        var canReview = Array.isArray(h.wrongs);
+        var actionText = canReview ? (h.wrongs.length ? '查看错题' : '本次全对') : '仅成绩摘要';
         var grade = gradeOf(h.pct);
         var isRoleHistory = h.mode === 'role_paper';
         var dimName = isRoleHistory ? (h.position_name || '岗位综合卷') : ((EXAM_DB[h.dim] && EXAM_DB[h.dim].name) || h.dim);
         if (h.domain) dimName = examDomainName(h.domain) + ' · ' + dimName;
         var dimLabel = isRoleHistory ? '岗位卷' : h.dim;
         var time = new Date(h.timestamp).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
-        html += '<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;background:#f7f4ef;border-radius:8px;font-size:13px;margin-bottom:4px">' +
-          '<span style="color:' + (isRoleHistory ? '#c46a3a' : '#3d5a3e') + ';font-weight:700;min-width:40px">' + dimLabel + '</span>' +
-          '<span style="color:#555;flex:1">' + dimName + '</span>' +
-          '<span style="color:' + (h.pct >= 80 ? '#3d5a3e' : h.pct >= 60 ? '#c46a3a' : '#c46a3a') + ';font-weight:700">' + h.pct + '分 ' + grade + '</span>' +
-          '<span style="color:#555;font-size:11px">' + time + '</span>' +
+        html += '<div style="padding:8px 10px;background:#f7f4ef;border-radius:8px;font-size:13px;margin-bottom:4px">' +
+          '<div style="display:flex;align-items:center;gap:10px">' +
+            '<span style="color:' + (isRoleHistory ? '#c46a3a' : '#3d5a3e') + ';font-weight:700;min-width:40px">' + dimLabel + '</span>' +
+            '<span style="color:#555;flex:1">' + dimName + '</span>' +
+            '<span style="color:' + (h.pct >= 80 ? '#3d5a3e' : h.pct >= 60 ? '#c46a3a' : '#c46a3a') + ';font-weight:700">' + h.pct + '分 ' + grade + '</span>' +
+            '<span style="color:#555;font-size:11px">' + time + '</span>' +
+            (canReview && h.wrongs.length ? '<button type="button" onclick="showExamHistoryDetail(' + entry.index + ')" style="border:1px solid #d4e2d6;background:#fff;color:#3d5a3e;border-radius:12px;padding:3px 9px;font-size:11px;cursor:pointer">查看错题</button>' : '<span style="color:#888;font-size:11px">' + actionText + '</span>') +
+          '</div>' +
+          '<div id="exam-history-detail-' + entry.index + '"></div>' +
         '</div>';
       });
     });
     list.innerHTML = html;
   }
   panel.classList.add('show');
+}
+
+function escapeExamHistoryText(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function(ch) {
+    return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch];
+  });
+}
+
+function showExamHistoryDetail(index) {
+  var hist = loadHistory().filter(function(h) {
+    return h && (h.domain ? h.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION');
+  });
+  var record = hist[index];
+  var target = document.getElementById('exam-history-detail-' + index);
+  if (!record || !target || !Array.isArray(record.wrongs)) return;
+  if (target.getAttribute('data-open') === '1') {
+    target.innerHTML = '';
+    target.setAttribute('data-open', '0');
+    return;
+  }
+  target.setAttribute('data-open', '1');
+  target.innerHTML = record.wrongs.map(function(wrong) {
+    return '<div style="border-top:1px dashed #ddd5c5;padding:8px 2px;margin-top:6px;font-size:12px;line-height:1.65">' +
+      '<div style="color:#3d5a3e;font-weight:600">' + wrong.idx + '. ' + escapeExamHistoryText(wrong.question) + '</div>' +
+      '<div style="color:#c46a3a">你的答案：' + escapeExamHistoryText(wrong.yourAnswer) + '</div>' +
+      '<div style="color:#3d5a3e">正确答案：' + escapeExamHistoryText(wrong.correctAnswer) + '</div>' +
+      (wrong.explanation ? '<div style="color:#777">解析/来源：' + escapeExamHistoryText(wrong.explanation) + '</div>' : '') +
+    '</div>';
+  }).join('');
 }
 
 // ===== 画像分数读取（用于弱项推荐排序）=====
@@ -1328,8 +1476,21 @@ function getProfileScores() {
   var care = null, examR = {};
   try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch(e) {}
   examR = loadDomainResults(typeof CURRENT_DOMAIN !== 'undefined' ? CURRENT_DOMAIN : 'TRANSACTION');
+  // 批次 2：画像分与画像页/工作台同源，读统一台账（含 <80 成绩，取历史最好）
+  var _ledgerExams = null;
+  if (window.AcademyLedger && typeof window.AcademyLedger.snapshot === 'function') {
+    try {
+      _ledgerExams = window.AcademyLedger.snapshot({
+        domain: typeof CURRENT_DOMAIN !== 'undefined' ? CURRENT_DOMAIN : 'TRANSACTION'
+      }).exams;
+    } catch(e) { _ledgerExams = null; }
+  }
+  function examPctOf(code) {
+    if (_ledgerExams && _ledgerExams[code] && typeof _ledgerExams[code].pct === 'number') return _ledgerExams[code].pct;
+    return examR[code] ? examR[code].pct : null;
+  }
   var HARD_NAMES = (typeof CURRENT_DOMAIN !== 'undefined' && CURRENT_DOMAIN === 'DECOR') ?
-    (typeof HARD_NAMES_DECOR !== 'undefined' ? HARD_NAMES_DECOR : ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具']) :
+    (typeof HARD_NAMES_DECOR !== 'undefined' ? HARD_NAMES_DECOR : ['户型诊断','方案呈现','透明报价','合同解读','施工管理','验收标准','数字化工具']) :
     ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'];
   // 新架构：从统一配置读硬技能维度名（fallback 到 HARD_NAMES）
   var _cfg = window.DOMAIN_CONFIG;
@@ -1339,7 +1500,7 @@ function getProfileScores() {
     var code = 'DIM-' + (i+1);
     var name = (_dims[i] && _dims[i].name) ? _dims[i].name : (HARD_NAMES ? HARD_NAMES[i] : EXAM_DB[code].name);
     var cs = care && care.dim_scores ? care.dim_scores[name] : null;
-    var es = examR[code] ? examR[code].pct : null;
+    var es = examPctOf(code);
     if (cs != null && es != null) scores[code] = Math.max(cs, es);
     else if (cs != null) scores[code] = cs;
     else if (es != null) scores[code] = es;
@@ -1347,7 +1508,7 @@ function getProfileScores() {
   for (var j = 0; j < 5; j++) {
     var scode = 'SOFT-' + (j+1), sname = SOFT_NAMES[j];
     var scs = care && care.soft_dim_scores ? care.soft_dim_scores[sname] : null;
-    var ses = examR[scode] ? examR[scode].pct : null;
+    var ses = examPctOf(scode);
     if (scs != null && ses != null) scores[scode] = Math.max(scs, ses);
     else if (scs != null) scores[scode] = scs;
     else if (ses != null) scores[scode] = ses;
@@ -1417,7 +1578,8 @@ function renderGrid() {
 function buildExamCard(dim, results, profileScores) {
     var db = EXAM_DB[dim];
     var r = results[dim];
-    var done = r ? r.answers.filter(function(a){ return a != null; }).length : 0;
+    var answers = r && Array.isArray(r.answers) ? r.answers : [];
+    var done = answers.filter(function(a){ return a != null; }).length;
     var scorePct = r ? r.pct : 0;
     var profileScore = profileScores && profileScores[dim] != null ? profileScores[dim] : null;
     var isWeak = profileScore != null && profileScore < 70;
@@ -1442,7 +1604,7 @@ function buildExamCard(dim, results, profileScores) {
 
 function gradeOf(pct) {
   if (pct >= 80) return { label:'A 掌握扎实', color:'#3d5a3e', bg:'#e8e4d9' };
-  if (pct >= 65) return { label:'B 整体合格', color:'#3d5a3e', bg:'#e8e4d9' };
+  if (pct >= 65) return { label:'B 接近合格（未达 80）', color:'#8a7040', bg:'#f7f4ef' };
   if (pct >= 50) return { label:'C 需补强', color:'#f5a623', bg:'#f7f4ef' };
   return { label:'D 建议先学再考', color:'#c46a3a', bg:'#f7f4ef' };
 }
@@ -1490,7 +1652,13 @@ function startExam(dim) {
     return { q: q.q, opts: opts, a: newA, src: q.src, roles: q.roles };
   });
   // 存入当前考试 session（原 db.questions 不变，重开考重新 shuffle）
-  currentExam = { dim: dim, idx: 0, answers: new Array(shuffledQs.length).fill(null), review: null, _qs: shuffledQs, _total: shuffledQs.length, _domain:CURRENT_DOMAIN };
+  var _posRec = typeof examPositionRecord === 'function' ? examPositionRecord() : null;
+  currentExam = {
+    dim: dim, idx: 0, answers: new Array(shuffledQs.length).fill(null), review: null,
+    _qs: shuffledQs, _total: shuffledQs.length, _domain:CURRENT_DOMAIN,
+    _positionId: EXAM_POSITION || (_posRec && _posRec.position_id) || '',
+    _positionName: (_posRec && _posRec.position_name) || ''
+  };
   document.getElementById('exam-overlay').classList.add('show');
   var roleLabel = currentRole !== 'all' ? (' · ' + ({buyer:'买家',seller:'卖家',renter:'租客',landlord:'业主',investor:'投资客'})[currentRole]) : '';
   document.getElementById('em-title').textContent = dim + ' · ' + db.name + roleLabel + ' · 岗位考核';
@@ -1504,7 +1672,16 @@ function closeExam() {
 }
 
 function startFullExam() {
-  alert('全维度考核建设中 · 先点下方任一维度开始吧！');
+  // 全维度考核复用岗位综合卷：按岗位权重覆盖全部维度出题，而不是占位按钮
+  if (typeof examPositionRecord === 'function' && examPositionRecord()) { startRolePaper(); return; }
+  var bar = document.getElementById('position-exam-bar');
+  if (bar) {
+    bar.scrollIntoView({ behavior:'smooth', block:'center' });
+    bar.style.outline = '2px solid #c46a3a';
+    setTimeout(function(){ bar.style.outline = ''; }, 2400);
+  }
+  var hint = document.getElementById('position-exam-hint');
+  if (hint) hint.innerHTML = '<b style="color:#c46a3a">请先在上方选择领域与岗位</b>，再点“全维度考核”——系统会按岗位权威权重覆盖全部维度组卷；也可继续使用下方单维度专项考试。';
 }
 
 // ========== 题目渲染 ==========
@@ -1583,6 +1760,33 @@ function nextQuestion() {
 
 // ========== 结果页 ==========
 
+// 结果页/回练跳转构造器：统一带上 domain、position 与维度；
+// main 收敛了调用点（改走 examContextQuery/practiceRetryHref），此函数保留给装饰结果页与测试使用。
+function buildExamResultLinks(dim, domain, positionId) {
+  var targetDomain = domain || CURRENT_DOMAIN;
+  var targetPosition = positionId == null ? EXAM_POSITION : positionId;
+  var code = /^(DIM|SOFT)-\d+$/.test(dim || '') ? dim : '';
+  var number = code ? Number(code.split('-')[1]) : 0;
+  var courseId = code ? (code.indexOf('SOFT-') === 0 ? 7 + number : number) : '';
+  function href(path, withDim, extra) {
+    var url = new URL(path, location.href);
+    url.searchParams.set('domain', targetDomain);
+    if (targetPosition) url.searchParams.set('position', targetPosition);
+    else url.searchParams.delete('position');
+    if (withDim && code) url.searchParams.set('dim', code);
+    if (extra) Object.keys(extra).forEach(function(key) { url.searchParams.set(key, extra[key]); });
+    url.searchParams.delete('role');
+    return url.pathname + url.search + url.hash;
+  }
+  return {
+    practice: href('/academy/practice/', true),
+    care: href('/care-test/', false),
+    courses: href('/academy/core-courses/', true, code && code.indexOf('DIM-') === 0 ? { focus: '1' } : null),
+    profile: href('/academy/profile/', false),
+    learn: courseId ? href('/academy/core-courses/learn/?id=' + courseId, true) : href('/academy/core-courses/', true)
+  };
+}
+
 function submitExam() {
   if (!currentExam) return;
   var total = currentExam._total;
@@ -1620,18 +1824,26 @@ function submitExam() {
     });
   }
   var pct = Math.round(score / total * 100);
+  var passed = pct >= 80;
+  var examCtx = typeof examContextQuery === 'function' ? examContextQuery(examDomain, examPositionId) : '';
   var grade = gradeOf(pct);
+  var sceneContext = new URLSearchParams(location.search).get('scene') || '';
   var paperMeta = isRolePaper ? {
-    mode:'role_paper', domain:examDomain,
+    mode:'role_paper', domain:examDomain, sceneKey:sceneContext,
     position_id:currentExam._positionId, position_name:currentExam._positionName,
     quota:currentExam._quota, by_dim:dimStats
-  } : { mode:'dim_exam', domain:examDomain };
+  } : { mode:'dim_exam', domain:examDomain, sceneKey:sceneContext };
 
   // 岗位卷：整卷只写独立记录与一条历史；各 DIM 按实际题目分别回写画像
-  saveResults(currentExam.dim, score, total, currentExam.answers, paperMeta);
+  // 批次 2：一次提交只用一个 ledgerId + 一个时间戳（台账/旧键/Person 三处同源，避免跨毫秒重复计次）
+  var attemptId = 'exam_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+  var attemptTs = new Date().toISOString();
+  // 错题快照随历史落盘，供结果页与历史详情离线回看。
+  var historyWrongs = buildWrongSnapshot(qs, currentExam.answers, currentExam.dim);
+  saveResults(currentExam.dim, score, total, currentExam.answers, paperMeta, { ledgerId: attemptId, timestamp: attemptTs, wrongs: historyWrongs });
   if (isRolePaper) {
     saveRolePaperResult(Object.assign({
-      timestamp:new Date().toISOString(), score:score, total:total, pct:pct,
+      timestamp:attemptTs, score:score, total:total, pct:pct,
       answers:currentExam.answers
     }, paperMeta));
     Object.keys(dimStats).forEach(function(dim){
@@ -1640,8 +1852,8 @@ function submitExam() {
       saveResults(dim, s.correct, s.total, dimAnswers[dim], {
         mode:'role_paper_dim', domain:examDomain,
         position_id:currentExam._positionId, position_name:currentExam._positionName,
-        paper_timestamp:new Date().toISOString()
-      }, { skipHistory:true, keepBest:true });
+        paper_timestamp:attemptTs
+      }, { skipHistory:true, keepBest:true, ledgerId: attemptId + ':' + dim, timestamp: attemptTs });
     });
   }
 
@@ -1649,18 +1861,40 @@ function submitExam() {
   fsTrackSafe('test_submit', Object.assign({ dim: currentExam.dim, dim_name: (db && db.name) || '', score: score, total: total, pct: pct, grade: grade, correct_count: score, wrong_count: total - score }, paperMeta));
 
   // 新架构：Person 聚合层只接受合法维度；岗位卷逐维提交，不伪造 ROLE_PAPER
+  // 批次 2：≥80 与 <80 都提交（画像取最好成绩，低分只增弱项标记，不压低既有分）
   if (window.Person && typeof window.Person === 'function') {
     try {
       var _p = new window.Person();
       if (isRolePaper) {
         Object.keys(dimStats).forEach(function(dim){
-          if (dimStats[dim].total > 0 && dimStats[dim].pct != null) _p.submitExam(dim, dimStats[dim].pct);
+          if (dimStats[dim].total > 0 && dimStats[dim].pct != null) {
+            _p.submitExam(dim, dimStats[dim].pct, {
+              domain: examDomain, mode: 'role_paper_dim', positionId: currentExam._positionId,
+              ts: attemptTs, ledgerId: attemptId + ':' + dim
+            });
+          }
         });
       } else {
-        _p.submitExam(currentExam.dim, Math.round(pct));
+        _p.submitExam(currentExam.dim, Math.round(pct), {
+          domain: examDomain, mode: 'dim_exam', positionId: examPositionId,
+          ts: attemptTs, ledgerId: attemptId
+        });
       }
     } catch(e) { /* 忽略 */ }
   }
+
+  // 未过 80 时提供对应维度回练；岗位卷选本次最低维度，并列保持 DIM 顺序。
+  var retryDim = currentExam.dim;
+  if (isRolePaper && pct < 80) {
+    var failedDims = Object.keys(dimStats).filter(function(dim) {
+      return dimStats[dim].total > 0 && dimStats[dim].pct != null;
+    }).sort(function(a, b) {
+      return dimStats[a].pct - dimStats[b].pct || DIM_ORDER.indexOf(a) - DIM_ORDER.indexOf(b);
+    });
+    retryDim = failedDims[0] || currentExam.dim;
+  }
+  var practiceRetry = pct < 80 && typeof practiceRetryHref === 'function'
+    ? practiceRetryHref(retryDim, currentExam._positionId || EXAM_POSITION) : '';
 
   // 结果渲染
   var reviewHtml = '';
@@ -1684,28 +1918,34 @@ function submitExam() {
       '<span class="er-grade" style="color:' + grade.color + ';background:' + grade.bg + '">' + grade.label + '</span>' +
       (isRolePaper ? rolePaperDimHtml(dimStats) : '') +
       '<div class="er-desc">' +
-        (pct >= 80 ? '💪 ' + db.name + '维度掌握扎实 · 继续保持！' :
-         pct >= 65 ? '👍 ' + db.name + '整体合格 · 错题回顾后去 <a href="/academy/practice/" style="color:#3d5a3e;font-weight:600">场景练习</a> 补短板' :
-         pct >= 50 ? '📚 ' + db.name + '需要补强 · 建议先做 <a href="/care-test/" style="color:#3d5a3e;font-weight:600">能力测评</a> 定位弱项 · 再去 <a href="/academy/core-courses/" style="color:#3d5a3e;font-weight:600">核心课</a> 补门' :
-         '🔴 ' + db.name + '基础薄弱 · 建议先做 <a href="/care-test/" style="color:#3d5a3e;font-weight:600">能力测评</a> 全面定位 · 再去 <a href="/academy/core-courses/" style="color:#3d5a3e;font-weight:600">核心课</a> 系统学习') +
+        (pct >= 80 ? '💪 ' + db.name + '维度掌握扎实 · 已回写能力画像！' :
+         pct >= 65 ? '📈 ' + db.name + '接近 80 分线 · 错题回顾后去 <a href="/academy/practice/' + examCtx + '" style="color:#3d5a3e;font-weight:600">场景练习</a> 补短板，再考一次' :
+         pct >= 50 ? '📚 ' + db.name + '需要补强 · 建议先做 <a href="/care-test/' + examCtx + '" style="color:#3d5a3e;font-weight:600">能力测评</a> 定位弱项 · 再去 <a href="/academy/core-courses/' + examCtx + '" style="color:#3d5a3e;font-weight:600">核心课</a> 补门' :
+         '🔴 ' + db.name + '基础薄弱 · 建议先做 <a href="/care-test/' + examCtx + '" style="color:#3d5a3e;font-weight:600">能力测评</a> 全面定位 · 再去 <a href="/academy/core-courses/' + examCtx + '" style="color:#3d5a3e;font-weight:600">核心课</a> 系统学习') +
       '</div>' +
       (isRolePaper
-        ? '<div class="er-saved">✅ 整卷成绩已单独保存 · 各维度按实际题量回写最佳成绩，不覆盖更高的专项成绩 · <a href="/academy/profile/?domain=' + encodeURIComponent(examDomain) + '&position=' + encodeURIComponent(examPositionId) + '" style="color:#3d5a3e;font-weight:700">查看岗位画像</a></div>'
-        : '<div class="er-saved">✅ 分数已保存 · 同步到 <a href="/academy/profile/" style="color:#3d5a3e;font-weight:700">能力画像</a></div>') +
+        ? '<div class="er-saved">' + (passed ? '✅ 整卷成绩已单独保存 · 各维度按实际题量回写最佳成绩，不覆盖更高的专项成绩' : '📌 本次 ' + pct + ' 分已记入历史与能力画像（各维度按实际题量回写，取最好成绩）') + ' · <a href="/academy/profile/' + examCtx + '" style="color:#3d5a3e;font-weight:700">查看岗位画像</a></div>'
+        : (passed
+          ? '<div class="er-saved">✅ 分数已保存 · 已同步到 <a href="/academy/profile/' + examCtx + '" style="color:#3d5a3e;font-weight:700">能力画像</a></div>'
+          : '<div class="er-saved">📌 本次 ' + pct + ' 分已记入能力画像（取历史最好成绩）· 错题回顾后重考可提分</div>')) +
     '</div>' + reviewHtml;
 
   document.getElementById('em-foot').innerHTML =
     '<button onclick="exportWrong(\'json\')" class="em-btn em-btn-secondary" style="border:1px solid #e8e4d9;background:#f7f4ef;color:#3d5a3e">📥 导出错题 JSON</button>' +
     '<button onclick="exportWrong(\'csv\')" class="em-btn em-btn-secondary" style="border:1px solid #e8e4d9;background:#f7f4ef;color:#3d5a3e">📥 导出错题 CSV</button>' +
+    (practiceRetry
+      ? '<a class="em-btn em-btn-primary" href="' + examEsc(practiceRetry) + '" style="text-decoration:none;display:inline-block">🎯 ' + (isRolePaper ? '回最低维度练' : '回这个维度练') + '</a>'
+      : '') +
     (isRolePaper
       ? ''
-      : '<a class="em-btn em-btn-secondary" href="/academy/core-courses/learn/?id=' + currentExam.dim.split('-')[1] + '" style="text-decoration:none;display:inline-block">📖 回去学这门课</a>') +
+      : '<a class="em-btn em-btn-secondary" href="/academy/core-courses/learn/' + (typeof examContextQuery === 'function' ? examContextQuery(examDomain, examPositionId, { dim: currentExam.dim }) : '/academy/core-courses/learn/?domain=' + examDomain + '&dim=' + currentExam.dim) + '" style="text-decoration:none;display:inline-block">📖 回去学这门课</a>') +
     '<button class="em-btn em-btn-secondary" onclick="retakeExam()">🔄 重考</button>' +
     '<button class="em-btn em-btn-primary" onclick="closeExam()">完成 →</button>';
+  window.AcademyContext.syncLinks(document, { domain: examDomain, position: examPositionId });
 }
 
 function rolePaperDimHtml(dimStats) {
-  var rec = examPositionRecord();
+  var rec = typeof examPositionRecord === 'function' ? examPositionRecord() : null;
   var rows = Object.keys(dimStats).filter(function(dim){ return dimStats[dim].total > 0; }).map(function(dim){
     var s = dimStats[dim];
     var name = (rec && rec.names[dim]) || (EXAM_DB[dim] && EXAM_DB[dim].name) || dim;
@@ -1731,7 +1971,7 @@ function exportWrong(format) {
   var isRolePaper = !!currentExam._isRolePaper;
   var examDomain = currentExam._domain || CURRENT_DOMAIN;
   var db = EXAM_DB[currentExam.dim];
-  var positionRec = isRolePaper ? examPositionRecord(examDomain, currentExam._positionId) : null;
+  var positionRec = isRolePaper && typeof examPositionRecord === 'function' ? examPositionRecord(examDomain, currentExam._positionId) : null;
   var letters = ['A','B','C','D'];
   var wrongs = [];
   // 用 currentExam._total（实际抽的题数）和 currentExam._qs（实际考的题，保持 startExam 打乱后的顺序）
@@ -1792,13 +2032,14 @@ function exportWrong(format) {
 renderGrid();
 loadExamPositions();
 
-// 支持 ?dim=DIM-x 直接进入对应维度考核（核心课跳转过来的）
-(function() {
-  var m = location.search.match(/[?&]dim=((?:DIM|SOFT)-\d+)/);
-  if (m && EXAM_DB[m[1]]) {
-    setTimeout(function() { startExam(m[1]); }, 300);
+// 支持 ?dim=DIM-x 直接进入对应维度考核；编码与题库非空均校验，避免前缀误匹配和空白考试。
+var requestedExamDim = __dp.get('dim') || '';
+import('/academy/exam/role-exam.mjs').then(function(mod) {
+  var deepLinkedDim = mod.resolveExamDimension(requestedExamDim, EXAM_DB);
+  if (deepLinkedDim) {
+    setTimeout(function() { startExam(deepLinkedDim); }, 300);
   }
-})();
+}).catch(function() { /* 深链增强失败时仍可手动选择维度 */ });
 </script>
 <script>
 (function(){
@@ -1812,15 +2053,7 @@ loadExamPositions();
       var el=document.getElementById('ds-'+ids[key]);
       if(el) el.classList.toggle('active', domain===key);
     });
-    var DEFAULT='TRANSACTION';
-    var links=document.querySelectorAll('a[href^="/"]');
-    links.forEach(function(a){
-      var href=a.getAttribute('href');
-      if(!href||href.indexOf('?domain=')!==-1)return;
-      if(CURRENT_DOMAIN===DEFAULT)return;
-      if(href.indexOf('?')===-1)a.setAttribute('href',href+'?domain='+CURRENT_DOMAIN);
-      else a.setAttribute('href',href+'&domain='+CURRENT_DOMAIN);
-    });
+    syncExamContextLinks();
     var h1=document.querySelector('h1');
     if(h1){ var old=h1.textContent.replace(/^[交易家装].*?服务.*?中心.*?/, ''); 
            h1.textContent=(CURRENT_DOMAIN==='DECOR'?'家装服务':CURRENT_DOMAIN==='SPECIAL'?'特殊居住':'交易服务')+' · '+h1.textContent.split('· ')[1]||h1.textContent; }
@@ -1868,7 +2101,7 @@ loadExamPositions();
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
+ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
@@ -2112,5 +2345,25 @@ loadExamPositions();
 })();
 
 </script>
+<script>
+/* 全链路上下文：页面内 /academy 与 /care-test 链接自动继承 domain/position */
+(function(){
+  try {
+    var p = new URLSearchParams(location.search);
+    var d = p.get('domain'), pos = p.get('position');
+    if (!d && !pos) return;
+    document.querySelectorAll('a[href^="/academy/"], a[href^="/care-test/"]').forEach(function(a){
+      var h = a.getAttribute('href');
+      if (!h || h.indexOf('#') === 0 || h.indexOf('domain=') !== -1) return;
+      if (!/^\/(academy|care-test)\//.test(h)) return;
+      var u = new URL(h, location.origin);
+      if (d) u.searchParams.set('domain', d);
+      if (pos) u.searchParams.set('position', pos);
+      a.setAttribute('href', u.pathname + u.search);
+    });
+  } catch(e) {}
+})();
+</script>
+<script type="module" src="/academy/decor-stage-return.mjs"></script>
 </body>
 </html>

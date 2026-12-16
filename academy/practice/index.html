@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>风声聚匠星云 · 场景练习</title>
-<meta name="description" content="18 个真实场景对话模拟 · 硬技能 8 场景覆盖 DIM-1~7 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
+<meta name="description" content="按领域 16–18 个真实场景对话模拟 · 交易硬技能 8 / 家装硬技能 6 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
 <link rel="icon" href="/favicon.png" type="image/png">
 <style>
 :root{
@@ -116,7 +116,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 
   <link rel="canonical" href="https://fengsheng.tech/academy/practice/">
   <meta property="og:title" content="场景练习 · 经纪人话术对话模拟 | 风声聚匠星云">
-  <meta property="og:description" content="18 个真实场景对话模拟 · 硬技能 8 场景覆盖 DIM-1~7 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
+  <meta property="og:description" content="按领域 16–18 个真实场景对话模拟 · 交易硬技能 8 / 家装硬技能 6 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
   <meta property="og:image" content="https://fengsheng.tech/og-image.png">
   <meta property="og:url" content="https://fengsheng.tech/academy/practice/">
   <meta property="og:type" content="website">
@@ -124,14 +124,14 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
   <meta property="og:locale" content="zh_CN">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="场景练习 · 经纪人话术对话模拟 | 风声聚匠星云">
-  <meta name="twitter:description" content="18 个真实场景对话模拟 · 硬技能 8 场景覆盖 DIM-1~7 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
+  <meta name="twitter:description" content="按领域 16–18 个真实场景对话模拟 · 交易硬技能 8 / 家装硬技能 6 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观">
   <meta name="twitter:image" content="https://fengsheng.tech/og-image.png">
   <script type="application/ld+json">
   {
     "@context":"https://schema.org",
     "@type":"WebPage",
     "name":"场景练习 · 经纪人话术对话模拟 | 风声聚匠星云",
-    "description":"18 个真实场景对话模拟 · 硬技能 8 场景覆盖 DIM-1~7 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观",
+    "description":"按领域 16–18 个真实场景对话模拟 · 交易硬技能 8 / 家装硬技能 6 · 软技能 10 场景反复练共情/判断/担当/素养/服务 · 即时反馈价值观",
     "url":"https://fengsheng.tech/academy/practice/",
     "inLanguage":"zh-CN",
     "isPartOf":{
@@ -148,6 +148,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
   }
   </script>
 <script src="/js/domain-config.js"></script>
+<script src="/academy/decor-stages.generated.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -230,6 +231,16 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
   /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
 </style>
 
+<style>
+/* 390px 移动端：顶部导航不横向溢出 */
+@media (max-width: 640px) {
+  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:12px; overflow-x:clip; }
+  .fs-top-links { display:none !important; }
+  .fs-top-actions { margin-left:auto; min-width:0; flex:1 1 0%; overflow-x:auto; scrollbar-width:none; }
+  .fs-top-logo { flex:0 0 auto; }
+}
+</style>
+<link rel="stylesheet" href="/assets/decor-stage-ui.css">
 </head>
 <body>
 
@@ -257,6 +268,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 
 <div class="footer-note">© 2026 fengsheng.tech</div>
 
+<script src="/academy/context-links.js"></script>
 <script>
 // ============================================================
 //  场景练习 · 完整 script
@@ -266,7 +278,119 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 //  P3 进度: 练习进度条 + 已练标记
 // ============================================================
 
-var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0 };
+var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0, choices: [], savedAttempt: false };
+var practiceJournal = null;
+var practiceCatalog = null;
+var decorStageLoop = null;
+var practiceSaveError = false;
+
+try {
+  Promise.all([
+    import('/academy/practice/practice-journal.mjs'),
+    import('/academy/practice/practice-scene-catalog.mjs'),
+    import('/academy/decor-stage-loop.mjs')
+  ]).then(function(mods) {
+    practiceJournal = mods[0];
+    practiceCatalog = mods[1];
+    decorStageLoop = mods[2];
+    render();
+  }).catch(function() { /* 存储不可用时仍可练习，旧完成标记继续工作 */ });
+} catch (e) { /* 旧浏览器保留基础练习 */ }
+
+function currentDecorStageContext() {
+  if (!decorStageLoop || CURRENT_DOMAIN_PRACTICE !== 'DECOR') return null;
+  var params = new URLSearchParams(location.search);
+  var stageKey = params.get('stage');
+  if (!stageKey || params.get('from') !== 'home-design') return null;
+  var position = CURRENT_JOB_PRACTICE || params.get('position') || '';
+  // 五岗位统一归一化（含 PROJ/FOREMAN、QA/QA_INSPECTOR），口径与 decor-stage-loop 一致。
+  var stage = decorStageLoop.getDecorStage(decorStageLoop.normalizePosition(position) || position, stageKey);
+  if (!stage || stage.positionId !== position) return null;
+  return stage;
+}
+
+// 逐选项 evidence：场景 → 权威词条。家装走 decor-stage-loop 的阶段登记（entryIds），
+// 其他域暂无场景级词条口径，返回空数组，由调用方决定是否渲染，不伪造依据。
+function sceneEvidenceIds(scene) {
+  if (!scene) return [];
+  if (Array.isArray(scene.entryIds) && scene.entryIds.length) return scene.entryIds.slice();
+  if (!decorStageLoop || CURRENT_DOMAIN_PRACTICE !== 'DECOR') return [];
+  // 从工作台带阶段上下文进来时，以当前阶段登记的 entryIds 为准。
+  var stage = currentDecorStageContext();
+  if (stage && stage.entryIds && stage.entryIds.length) return stage.entryIds.slice();
+  var stages = decorStageLoop.DECOR_STAGES || [];
+  for (var i = 0; i < stages.length; i++) {
+    var sceneIds = stages[i].sceneIds || [];
+    if (sceneIds.indexOf(scene.id) >= 0 && stages[i].entryIds && stages[i].entryIds.length) {
+      return stages[i].entryIds.slice();
+    }
+  }
+  return [];
+}
+
+// 反馈区与复盘的词条引用统一出口：href 落到 /entry/，data-entry-id 供 DOM 断言与埋点对齐。
+function evidenceLinksHtml(ids, className) {
+  if (!ids || !ids.length) return '';
+  return '<div class="' + className + '" style="margin-top:6px;font-size:12px;line-height:1.9;color:var(--fs-muted)">📗 依据：' +
+    ids.map(function (id) {
+      return '<a data-entry-id="' + practiceEsc(id) + '" href="/entry/?id=' + encodeURIComponent(id) +
+        '" target="_blank" rel="noopener" style="color:var(--fs-green);font-weight:700;margin-right:10px">' + practiceEsc(id) + '</a>';
+    }).join('') + '</div>';
+}
+
+function stageContextQuery(stage, extra) {
+  if (!decorStageLoop || !stage) return '';
+  var params = new URLSearchParams({
+    domain: 'DECOR', position: stage.positionId, stage: stage.key, from: 'home-design'
+  });
+  Object.keys(extra || {}).forEach(function(key) {
+    if (extra[key] != null && extra[key] !== '') params.set(key, extra[key]);
+  });
+  return params.toString();
+}
+
+function resetAttemptState() {
+  var counter = practiceJournal ? practiceJournal.createAttemptCounter() : { goodCount: 0, choiceCount: 0 };
+  state.goodCount = counter.goodCount;
+  state.choiceCount = counter.choiceCount;
+  state.savedAttempt = false;
+  state.choices = [];
+  practiceSaveError = false;
+}
+
+function readLegacyPracticeDone() {
+  try { return JSON.parse(localStorage.getItem('fs_practice_done') || '{}') || {}; }
+  catch (e) { return {}; }
+}
+
+function currentPracticeScene() {
+  var all = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
+  return all.find(function(s) { return s.id === state.sceneId; }) || null;
+}
+
+function getPracticeProgress() {
+  var ids = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN).map(function(s) { return s.id; });
+  var legacy = readLegacyPracticeDone();
+  if (practiceJournal && practiceCatalog) {
+    var raw = null;
+    try { raw = localStorage.getItem(practiceJournal.PRACTICE_JOURNAL_KEY); } catch (e) {}
+    var merged = practiceJournal.mergeLegacyPracticeDone(raw, legacy, CURRENT_DOMAIN_PRACTICE, ids);
+    var summary = practiceJournal.practiceDomainSummary(merged, CURRENT_DOMAIN_PRACTICE, ids);
+    return { summary: summary, records: summary.records.map(function(r) { return [r.sceneId, r]; }) };
+  }
+  var legacyIds = ids.filter(function(id) { return legacy[id]; });
+  return {
+    summary: {
+      total: ids.length,
+      completed: legacyIds.length,
+      attempts: 0,
+      averageBestScore: null
+    },
+    records: legacyIds.map(function(id) {
+      return [id, { sceneId: id, bestScore: null, legacyDone: true }];
+    })
+  };
+}
 
 // ===== 硬技能 8 场景（客户服务时间线 DIM-1~7）=====
 var HARD_SCENES = [
@@ -397,7 +521,7 @@ var SOFT_SCENES = [
   {
     id: 'empathy-anxiety', icon: '💞', scene: 'SOFT-1 共情能力',
     name: '客户焦虑到说话发抖', desc: '首付差 20 万急哭了，你说什么能让他冷静下来？',
-    intro: '王姐单亲妈妈看上 420 万学区房，首付差 20 万。带看时越说越急。',
+    intro: '示例人物 B单亲妈妈看上 420 万学区房，首付差 20 万。带看时越说越急。',
     turns: [
       {speaker:'client', text:'我儿子明年就要上学了，我凑不齐首付怎么办？我急死了...'},
       {choices:[
@@ -409,7 +533,7 @@ var SOFT_SCENES = [
         {text:'"好！我帮您算两套方案，您更倾向哪个？"', feedback:'good', fbText:'✅ 两种选择让客户自己选。'},
       ]},
     ],
-    endMsg:'帮王姐找到 390 万老破小学区房，首付差只有 5 万凑够了。'
+    endMsg:'帮示例人物 B找到 390 万老破小学区房，首付差只有 5 万凑够了。'
   },
   {
     id: 'judge-reconsider', icon: '🤔', scene: 'SOFT-2 判断能力',
@@ -440,15 +564,15 @@ var SOFT_SCENES = [
   {
     id: 'ethics-yingyang', icon: '🚫', scene: 'SOFT-4 职业素养',
     name: '业主要你做阴阳合同避税干不干', desc: '业主主动提做两份合同，一份低价报税一份真实成交价',
-    intro: '李姐卖房 420 万，说我们签两份吧一份 350 万报税一份真实 420 万。',
+    intro: '示例人物 A卖房 420 万，说我们签两份吧一份 350 万报税一份真实 420 万。',
     turns: [
       {speaker:'client', text:'小伙子签两份吧，一份 350 报税一份 420 成交。大家省税。'},
       {choices:[
-        {text:'"李姐我理解，但阴阳合同违法我不能做。要不看看能不能走满五唯一合法节税？"', feedback:'good', fbText:'✅ 明确拒绝+给合法替代方案。'},
-        {text:'"好的李姐我帮您操作这行都这么干的"', feedback:'bad', fbText:'❌ 违法！轻则罚款重则吊销执照。'},
+        {text:'"示例人物 A我理解，但阴阳合同违法我不能做。要不看看能不能走满五唯一合法节税？"', feedback:'good', fbText:'✅ 明确拒绝+给合法替代方案。'},
+        {text:'"好的示例人物 A我帮您操作这行都这么干的"', feedback:'bad', fbText:'❌ 违法！轻则罚款重则吊销执照。'},
       ]},
     ],
-    endMsg:'这套房确实满五唯一免征个税。李姐说谢谢你说实话。'
+    endMsg:'这套房确实满五唯一免征个税。示例人物 A说谢谢你说实话。'
   },
   {
     id: 'service-post-sale', icon: '🏠', scene: 'SOFT-5 服务意识',
@@ -531,10 +655,10 @@ var SOFT_SCENES = [
   },
 ];
 
-// ===== 家装硬技能 6 场景（DIM-1~6，覆盖品牌获客/住户画像/全案设计/方案呈现/施工交底/交付兑现）=====
+// ===== 家装硬技能 6 场景（DIM-1~6，覆盖户型诊断/方案呈现/透明报价/合同解读/施工管理/验收标准）=====
 var DECOR_HARD_SCENES = [
   {
-    id: 'decor-quote-expensive', icon: '💰', scene: 'DIM-4 方案呈现',
+    id: 'decor-quote-expensive', icon: '💰', scene: 'DIM-3 透明报价',
     name: '客户说报价比隔壁贵 2 万', desc: '隔壁装修公司报了 18 万，你报了 20 万。客户说"我再想想"。',
     intro: '客户孙女士，100㎡ 两居室，想做北欧风。隔壁装修公司报价 18 万，你报了 20 万——伟星 PPR 水管、远东国标线、东鹏瓷砖。客户对比后犹豫。',
     turns: [
@@ -553,7 +677,7 @@ var DECOR_HARD_SCENES = [
     endMsg:'你帮客户做了两版报价，她选了 18 万的中间款，后续还给你介绍了闺蜜。'
   },
   {
-    id: 'decor-render-bigger', icon: '🎨', scene: 'DIM-3 全案设计',
+    id: 'decor-render-bigger', icon: '🎨', scene: 'DIM-1 户型诊断',
     name: '客户说效果图要砸承重墙', desc: '客户要北欧风效果图里的开放式厨房，但要砸的是剪力墙。',
     intro: '客户夫妇喜欢小红书北欧风，效果图里餐厅和厨房打通，要砸的是剪力墙。客户说"效果图就这样，必须砸"。',
     turns: [
@@ -571,7 +695,7 @@ var DECOR_HARD_SCENES = [
     endMsg:'客户接受了半高吧台方案，完工后发了小红书标签#最棒的全案设计师。'
   },
   {
-    id: 'decor-live-budget', icon: '📷', scene: 'DIM-1 品牌获客',
+    id: 'decor-live-budget', icon: '📷', scene: 'DIM-2 方案呈现',
     name: '客户发朋友圈问"装修要不要找设计师"', desc: '老客户转介绍来的，朋友圈刚发完，评论区吵翻了。',
     intro: '老客户张姐介绍来的新客户小李，刚加你微信，他朋友圈发了"装修到底要不要找设计师？评论区吵翻了"。',
     turns: [
@@ -588,8 +712,8 @@ var DECOR_HARD_SCENES = [
     endMsg:'周末量房顺利，客户当场交了 3000 定金。'
   },
   {
-    id: 'decor-waterproof', icon: '🔧', scene: 'DIM-5 施工交底',
-    name: '工长说防水不用做满 1.8 米', desc: '施工交底，工长说"大家都做 1.2 米，1.8 米费料费工"。',
+    id: 'decor-waterproof', icon: '🔧', scene: 'DIM-5 施工管理',
+    name: '工长说防水不用做满 1.8 米', desc: '施工管理，工长说"大家都做 1.2 米，1.8 米费料费工"。',
     intro: '工长老李干了 15 年装修，现场交底时说"卫生间防水刷 1.2 米够了，没必要做满 1.8 米"。你看他的经验可能有道理，但业主家有小孩会踩马桶。',
     turns: [
       {speaker:'worker', text:'李总你听我的，15 年了，大家都做 1.2 米，1.8 米那都是噱头。'},
@@ -606,7 +730,7 @@ var DECOR_HARD_SCENES = [
     endMsg:'业主后来漏水的邻居后悔没做满 1.8 米，专门给你发消息感谢。'
   },
   {
-    id: 'decor-furniture-late', icon: '🛋️', scene: 'DIM-3 全案设计',
+    id: 'decor-furniture-late', icon: '🛋️', scene: 'DIM-4 合同解读',
     name: '客户说软装等硬装完再说', desc: '硬装快干完了，你问软装什么时候进场，客户说"先把硬装搞完，软装以后再说"。',
     intro: '硬装接近尾声，客户突然说"软装先不装了，家具以后慢慢买"。但你之前给的全案设计里软装是整体效果的一部分，合同里也包含软装部分。',
     turns: [
@@ -623,7 +747,7 @@ var DECOR_HARD_SCENES = [
     endMsg:'客户后来软装分两次进，但对你的专业度印象深刻，介绍了 2 个亲戚。'
   },
   {
-    id: 'decor-handoff-rush', icon: '✅', scene: 'DIM-6 交付兑现',
+    id: 'decor-handoff-rush', icon: '✅', scene: 'DIM-6 验收标准',
     name: '客户要赶紧签字搬进去', desc: '客户说"我明天要搬进去了，今天赶紧验收签字吧"，但你看到 3 处小问题。',
     intro: '验收当天客户要赶明天的搬家车，说"差不多了赶紧签了吧"。但你看到客厅踢脚线有 2 处缝隙超过 3mm（合同要求 ≤2mm），卫生间台盆玻璃胶有气泡，餐厅吊顶有 3 个钉眼没补。',
     turns: [
@@ -635,12 +759,7 @@ var DECOR_HARD_SCENES = [
       ]},
     ],
     endMsg:'客户晚上看到改完的照片，当场签了字。入住后特意给你发微信说"你是我遇到最靠谱的设计师"。'
-  }
-];
-
-// ===== 家装软技能 10 场景（共情/判断/担当/素养/服务 各 2 个）=====
-// 全量家装语境，替换交易域的首付/中介费/独家委托等经纪人场景
-var SOFT_SCENES_DECOR = [
+  },
   {
     id: 'decor-empathy-budget', icon: '💞', scene: 'SOFT-1 共情能力',
     name: '客户装修预算超了 8 万急哭了', desc: '半包算好 12 万，增项加到 20 万。业主收房本来就紧张。',
@@ -739,15 +858,15 @@ var SOFT_SCENES_DECOR = [
   {
     id: 'decor-ethics-bribe', icon: '🎁', scene: 'SOFT-4 职业素养',
     name: '工长塞红包让你帮他隐瞒工期延误', desc: '工长王师傅负责的工地延误了 10 天，客户催。他塞你 2000 块让你说"我忘了登记延误"。',
-    intro: '李姐的工地原定 60 天交工，实际 70 天。工长王师傅怕被扣绩效，下班拉住你塞信封。',
+    intro: '示例人物 A的工地原定 60 天交工，实际 70 天。工长王师傅怕被扣绩效，下班拉住你塞信封。',
     turns: [
-      {speaker:'client', text:'小兄弟这是一点意思，李姐那边延误别说 10 天，说我忘了登记就行，回头我请你吃饭。'},
+      {speaker:'client', text:'小兄弟这是一点意思，示例人物 A那边延误别说 10 天，说我忘了登记就行，回头我请你吃饭。'},
       {choices:[
-        {text:'"王师傅红包不能收，延误 10 天我不说李姐也能数出来。要不我帮你想办法：给李姐送全屋开荒保洁+延迟 1 个月质保升级，她应该能接受"', feedback:'good', fbText:'✅ 不收红包+不瞒客户+给工长提供合法补过方案，三方双赢。'},
+        {text:'"王师傅红包不能收，延误 10 天我不说示例人物 A也能数出来。要不我帮你想办法：给示例人物 A送全屋开荒保洁+延迟 1 个月质保升级，她应该能接受"', feedback:'good', fbText:'✅ 不收红包+不瞒客户+给工长提供合法补过方案，三方双赢。'},
         {text:'（收下）"好的你放心我帮你圆"', feedback:'bad', fbText:'❌ 受贿+欺诈客户。王师傅以后会反过来要挟你。'},
       ]},
     ],
-    endMsg:'李姐收到开荒保洁+质保升级说"你这设计师真靠谱"，王师傅也没被扣绩效，工期后来还提前完成了。'
+    endMsg:'示例人物 A收到开荒保洁+质保升级说"你这设计师真靠谱"，王师傅也没被扣绩效，工期后来还提前完成了。'
   },
   {
     id: 'decor-service-followup', icon: '📬', scene: 'SOFT-5 服务意识',
@@ -775,6 +894,82 @@ var SOFT_SCENES_DECOR = [
     ],
     endMsg:'52 天完工！小杨婚礼上给你发请柬，介绍了 3 个他朋友圈的准新人客户。'
   },
+{
+    id: 'decor-briefing-confirm', icon: '📋', scene: 'DIM-5 施工交底',
+    name: '三方交底：图纸、点位与材料确认', desc: '把图纸版本、水电点位、材料封样和房屋原状在开工前问清、记明。',
+    intro: '演示情境：设计师、工长和业主在现场。图纸有两版，餐桌与定制柜尺寸尚未复核，业主还提出增加智能马桶。请选择更稳妥的交底动作。本题训练沟通与留证，不替代真实项目的授权、复测和签字。',
+    turns: [
+      {speaker:'client', text:'图纸就按群里最新的来吧，点位大概标一下，反正后面还能改。'},
+      {choices:[
+        {text:'“我们先核对图纸版本和日期，逐张确认；点位按家具尺寸复核，变更写进交底记录，三方确认后再施工。”', feedback:'good', fbText:'✅ 先统一有效版本，再逐项确认并留痕。依据 JZ-D4-001：图纸、工艺、点位、验房四项都应确认。'},
+        {text:'“行，先施工，群里说过就行。”', feedback:'bad', fbText:'❌ “最新版”和口头“大概”无法确定施工依据，后期容易出现尺寸、点位和费用争议。'},
+        {text:'“点位都是标准尺寸，不用问家具。”', feedback:'bad', fbText:'❌ 开关、插座和给排水要与定制柜、设备及使用方式核对，不能用通用高度替代项目复核。'},
+      ]},
+      {speaker:'worker', text:'业主刚说要加智能马桶，插座和水路原来没标，现在怎么办？'},
+      {choices:[
+        {text:'“先核对设备要求和现场排水条件，把新增点位、费用与工期影响写成变更，经业主确认后再实施。”', feedback:'good', fbText:'✅ 新增需求要先核条件、再明确变更与费用，不能只在墙上补一个点。'},
+        {text:'“先接上，费用后面再说。”', feedback:'bad', fbText:'❌ 先施工后补费用和责任确认，容易形成增项与返工争议。'},
+      ]},
+      {speaker:'client', text:'进门这里原来就有划痕，不会算我们弄坏的吧？'},
+      {choices:[
+        {text:'“交底时一起拍照记录原有划痕、空鼓和管线现状，标明位置与时间，作为开工前原状资料。”', feedback:'good', fbText:'✅ 房屋原状影像能区分既有缺陷和施工新增问题；照片索引应写入真实交底记录。'},
+        {text:'“没事，完工后再说。”', feedback:'bad', fbText:'❌ 开工前不记录原状，完工后很难界定责任。'},
+      ]},
+    ],
+    endMsg:'演示结束：你完成了版本、点位、变更与原状四项确认。真实项目仍需参与方复核、授权和签字；本次得分只代表沟通训练。'
+},
+{
+    id: 'decor-pressure-record', icon: '💧', scene: 'DIM-5 施工交底',
+    name: '给水打压：读数与时长怎么记', desc: '面对“0.8MPa 保 30 分钟就行”的说法，按管材和标准核对试验条件。',
+    intro: '演示情境：水电封槽前，工长准备只口头说“打压没问题”。请根据知识词条 JZ-STD-HYD-001/002/003 选择动作。题目不是现场实测，不能据此判定任何真实管道合格。',
+    turns: [
+      {speaker:'worker', text:'打到 0.8MPa，保 30 分钟没掉压，直接封槽吧，大家都这么干。'},
+      {choices:[
+        {text:'“先记录管材、工作压力、试验压力和实际稳压时间。GB 50242-2002 对金属复合管和塑料管的观察时长、压降要求不同，不能只凭 30 分钟口头结论。”', feedback:'good', fbText:'✅ 先确认管材和设计/标准口径。国标规定试验压力为工作压力 1.5 倍且不小于 0.6MPa；塑料管有 1h 及后续 2h 的要求。'},
+        {text:'“0.8MPa、30 分钟是全国统一合格线，记住这个就行。”', feedback:'bad', fbText:'❌ 这是行业简化话术，不是 JZ-STD-HYD-002 所核对的全国统一口径。'},
+        {text:'“不掉压就不用记录，直接封。”', feedback:'bad', fbText:'❌ 没有原始读数、时长、管材和影像，后续无法复核；隐蔽前应保留记录。'},
+      ]},
+      {speaker:'client', text:'压力表读数正常，是不是以后用水就肯定没问题？'},
+      {choices:[
+        {text:'“打压检查不能替代通水试验。交付前还要逐点检查出水、连接和冷热方向；生活饮用水管道的吹洗等要求另按标准执行。”', feedback:'good', fbText:'✅ JZ-STD-HYD-003 明确：给水系统交付使用前必须进行通水试验并做好记录。'},
+        {text:'“对，打压合格就代表所有用水问题都不会发生。”', feedback:'bad', fbText:'❌ 打压与通水、排水、设备使用是不同检查，不能相互替代。'},
+      ]},
+      {speaker:'worker', text:'这里有个接头有点湿，要不要先擦干净再看？'},
+      {choices:[
+        {text:'“先保留渗漏迹象和压力读数影像，标记接头位置，排查处理后重新按适用要求试验并记录复测。”', feedback:'good', fbText:'✅ 异常应记录、处理并复测；擦除痕迹不能代替原因排查。'},
+        {text:'“擦掉就行，别写进记录。”', feedback:'bad', fbText:'❌ 隐瞒异常会把风险留到封闭之后，也破坏质量追溯。'},
+      ]},
+    ],
+    endMsg:'演示结束：你识别了统一话术的适用边界，并保留通水和异常复测意识。真实合格结论必须来自现场原始数据、适用标准与有权限的验收人员。'
+},
+{
+    id: 'decor-rectification-review', icon: '🔎', scene: 'DIM-6 交付兑现',
+    name: '整改复核：不能只说“已经改了”', desc: '把问题位置、整改证据、复测结果和未关闭事项逐项核对。',
+    intro: '演示情境：竣工前有瓷砖空鼓、墙面透底和柜门关不齐三项问题。工长发来“都改好了”，客户要求尽快签字。请选择可追溯的复核动作。',
+    turns: [
+      {speaker:'worker', text:'三个问题都处理完了，直接在验收单上写全部合格吧。'},
+      {choices:[
+        {text:'“按原问题编号逐项核对位置，查看整改前后影像和复测结果；已确认的记录复核人、时间，未完成的继续保留。”', feedback:'good', fbText:'✅ 整改闭环需要逐项证据与人工复核，不能凭一句“改好了”全部关闭。'},
+        {text:'“好，先写全部合格，后面有问题再说。”', feedback:'bad', fbText:'❌ 预先写全部合格会掩盖未核事项，也让报告失去事实记录作用。'},
+      ]},
+      {speaker:'client', text:'我明天搬家，剩下的小问题能不能先签字？'},
+      {choices:[
+        {text:'“可以把已复核项和未完成项分开列清，说明遗留风险、责任人和复验安排；是否签署由你依据合同和实际情况决定，我不替你写成全部合格。”', feedback:'good', fbText:'✅ 如实区分已完成与待复核，不用训练分数或客户催促替代验收结论。'},
+        {text:'“必须签全部合格，不然不能搬。”', feedback:'bad', fbText:'❌ 不应强迫客户接受不实结论；应提供真实清单和合同约定的处理路径。'},
+      ]},
+      {speaker:'worker', text:'这块砖我重新贴了，但还没检查有没有新的空鼓。'},
+      {choices:[
+        {text:'“先不要关闭该项。按检查要求复测并记录结果，确认后再更新状态和影像索引。”', feedback:'good', fbText:'✅ 返工本身不等于复核通过；需要检查整改结果是否消除原问题。'},
+        {text:'“重新贴过就算通过。”', feedback:'bad', fbText:'❌ 重新施工不代表结果已验证，仍需复查。'},
+      ]},
+    ],
+    endMsg:'演示结束：你完成了逐项复核、遗留事项透明化和复验安排。真实整改关闭必须由现场责任人依据合同、标准与实测证据人工确认。'
+}
+];
+
+// ===== 家装软技能 10 场景（共情/判断/担当/素养/服务 各 2 个）=====
+// 全量家装语境，替换交易域的首付/中介费/独家委托等经纪人场景
+var SOFT_SCENES_DECOR = [
 ];
 
 // ===== 领域 / 岗位上下文（权威岗位路径由 role-paths.mjs 构建）=====
@@ -824,6 +1019,17 @@ function practiceRoleRecord() {
   }) || null;
 }
 
+// #355：共享学习模块（场景排序 + 带 dim 的深链）。模块不可用时整页退回下面内联实现。
+// 岗位解析链路仍以 resolveStoredPracticePosition 为唯一入口（URL > 测评 > 域记忆 > 工作台 > 首位），
+// 不在页面层再做一套 resolvePositionId，避免刷新后岗位跳变。
+var practiceRoleLearning = null;
+try {
+  import('/academy/role-learning.mjs').then(function(mod) {
+    practiceRoleLearning = mod;
+    if (typeof render === 'function') render();
+  }).catch(function() { /* 保留内联排序与裸链 */ });
+} catch (e) { /* 旧浏览器保留内联实现 */ }
+
 // 场景 -> 当前岗位权重值（匹配 dim 编号到岗位权重）
 function sceneRoleWeight(scene) {
   if (!CURRENT_JOB_PRACTICE || !POSITION_WEIGHTS[CURRENT_JOB_PRACTICE]) return 0;
@@ -843,11 +1049,44 @@ function validPracticePosition(list, positionId) {
   return !!positionId && list.some(function(role){ return role.position_id === positionId; });
 }
 
+// 旧分享链接里的岗位参数（旧 posKey / 大写 / 小写别名）归一化到规范 position_id。
+// 只做取值归一，不改变解析优先级：URL > 测评 > 域记忆 > 工作台 > 首位。
+// 仅保留非家装的历史别名；家装五岗位统一走 decor-stages.generated.js 的同源映射。
+var LEGACY_PRACTICE_POSITION_ALIASES = {
+  NEWHOME: 'NEW_HOME',
+  AGENT: 'BROKER'
+};
+
+// 家装五岗位的目录 roleId 统一由 decorRoleIdOf 判定，本页不再维护第二份 ID 表。
+function validPracticePositionOrCatalogId(list, id) {
+  if (validPracticePosition(list, id)) return true;
+  return !!(typeof window.decorRoleIdOf === 'function' && window.decorRoleIdOf(id));
+}
+
+function normalizePracticePositionId(value, list) {
+  var raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw) return '';
+  // 当前领域没有候选岗位时不得跨域命中（保持既有回落规则）。
+  if (!Array.isArray(list) || !list.length) return '';
+  var upper = raw.toUpperCase();
+  var normalizedRole = typeof window.decorRoleIdOf === 'function' ? window.decorRoleIdOf(raw) : '';
+  var candidates = [raw, upper, LEGACY_PRACTICE_POSITION_ALIASES[upper] || '', normalizedRole];
+  for (var i = 0; i < candidates.length; i++) {
+    var value = candidates[i];
+    if (!value) continue;
+    if (validPracticePosition(list, value)) return value;
+    var mappedRole = typeof window.decorRoleIdOf === 'function' ? window.decorRoleIdOf(value) : '';
+    if (mappedRole && validPracticePositionOrCatalogId(list, mappedRole)) return mappedRole;
+  }
+  return '';
+}
+
 function resolveStoredPracticePosition(domain, list, includeUrl) {
   if (includeUrl) {
     var currentParams = new URLSearchParams(location.search);
-    var requested = currentParams.get('position') || currentParams.get('role') || '';
-    if (validPracticePosition(list, requested)) return requested;
+    var requested = normalizePracticePositionId(
+      currentParams.get('position') || currentParams.get('role') || '', list);
+    if (requested) return requested;
   }
 
   var care = null;
@@ -856,12 +1095,12 @@ function resolveStoredPracticePosition(domain, list, includeUrl) {
     ? (care.position_id || care.positionId || '')
     : '';
   var candidates = [
-    carePosition,
-    readPracticeStorage('fs_care_position_' + domain),
-    readPracticeStorage('fs_workspace_position')
+    normalizePracticePositionId(carePosition, list),
+    normalizePracticePositionId(readPracticeStorage('fs_care_position_' + domain), list),
+    normalizePracticePositionId(readPracticeStorage('fs_workspace_position'), list)
   ];
   for (var i = 0; i < candidates.length; i++) {
-    if (validPracticePosition(list, candidates[i])) return candidates[i];
+    if (validPracticePositionOrCatalogId(list, candidates[i])) return candidates[i];
   }
   return list.length ? list[0].position_id : '';
 }
@@ -1024,8 +1263,53 @@ function getPracticeProfileScores() {
 
 // 从 scene 字符串提取 DIM-x / SOFT-x（保留原有画像弱项排序口径）。
 function sceneDim(sceneStr) {
-  var m = sceneStr && sceneStr.match(/(DIM-\d|SOFT-\d)/);
+  if (typeof sceneStr !== 'string') return null;
+  var m = sceneStr.match(/(DIM-\d|SOFT-\d)/);
   return m ? m[1] : null;
+}
+
+function sortPracticeScenes(list, isSoft) {
+  var hasRole = !isSoft && !!CURRENT_JOB_PRACTICE && !!POSITION_WEIGHTS[CURRENT_JOB_PRACTICE];
+  if (practiceRoleLearning) {
+    return practiceRoleLearning.rankPracticeScenes(list, {
+      weights: hasRole ? POSITION_WEIGHTS[CURRENT_JOB_PRACTICE] : null,
+      scores: getPracticeProfileScores()
+    });
+  }
+  var scores = getPracticeProfileScores();
+  var hasProfile = Object.keys(scores).length > 0;
+  return list.slice().sort(function(a, b) {
+    if (hasRole) {
+      var ra = sceneRoleWeight(a.scene), rb = sceneRoleWeight(b.scene);
+      if (ra !== rb) return rb - ra;
+    }
+    if (hasProfile) {
+      var sa = scores[sceneDim(a.scene)] != null ? scores[sceneDim(a.scene)] : 999;
+      var sb = scores[sceneDim(b.scene)] != null ? scores[sceneDim(b.scene)] : 999;
+      if (sa !== sb) return sa - sb;
+    }
+    return 0;
+  });
+}
+
+function practiceContextHref(path, dim) {
+  if (practiceRoleLearning) {
+    return practiceRoleLearning.buildAcademyHref(path, CURRENT_DOMAIN_PRACTICE, CURRENT_JOB_PRACTICE, { dim: dim || '' });
+  }
+  var params = new URLSearchParams();
+  if (CURRENT_DOMAIN_PRACTICE) params.set('domain', CURRENT_DOMAIN_PRACTICE);
+  if (CURRENT_JOB_PRACTICE) params.set('position', CURRENT_JOB_PRACTICE);
+  if (dim) params.set('dim', dim);
+  var query = params.toString();
+  return path + (query ? '?' + query : '');
+}
+
+function practiceExamHref(scene) {
+  return practiceContextHref('/academy/exam/', sceneDim(scene && scene.scene));
+}
+
+function practiceProfileHref() {
+  return practiceContextHref('/academy/profile/', '');
 }
 
 function practiceFallbackNoticeHtml() {
@@ -1088,7 +1372,8 @@ function practiceRecommendationsHtml() {
         id: scene.id,
         name: scene.name,
         scene: scene.scene,
-        dim: sceneDim(scene.scene) || ''
+        dim: sceneDim(scene.scene) || '',
+        domain: CURRENT_DOMAIN_PRACTICE
       };
     });
     var result = PRACTICE_API.buildPracticeRecommendations(PRACTICE_ROLE, hardScenes, 3);
@@ -1148,42 +1433,26 @@ function bindPracticeControls() {
 function render() {
   var root = document.getElementById('root');
   var html = '';
+  var progress = getPracticeProgress();
   var doneMap = {};
-  try { doneMap = JSON.parse(localStorage.getItem('fs_practice_done') || '{}'); } catch(e) {}
+  progress.records.forEach(function(entry) { doneMap[entry[0]] = entry[1]; });
   var profileScores = getPracticeProfileScores();
   var hasProfile = Object.keys(profileScores).length > 0;
+  var stageContext = currentDecorStageContext();
+  var stageBackHref = stageContext && decorStageLoop ? decorStageLoop.buildStageHref('/home-design/', stageContext) : '';
+  var stageBackBar = stageContext ? '<div class="stage-back-link fs-stage-context" data-stage-key="' + practiceEsc(stageContext.key) + '"><a href="' + practiceEsc(stageBackHref) + '">← 返回工作台本阶段</a><span class="fs-stage-context-main">' + practiceEsc(stageContext.key.toUpperCase() + ' · ' + stageContext.name) + '</span><span class="fs-stage-context-dim">' + practiceEsc(stageContext.dim + ' · ' + stageContext.dimName) + '</span><span>完成本轮后才保存为该阶段来源</span></div>' : '';
 
   if (!state.sceneId) {
     var hardList = HARD_SCENES_DOMAIN;
     var hardDone = hardList.filter(function(s){ return doneMap[s.id]; }).length;
     var softDone = SOFT_SCENES_DOMAIN.filter(function(s){ return doneMap[s.id]; }).length;
-    var totalDone = hardDone + softDone;
-    var totalAll = hardList.length + SOFT_SCENES_DOMAIN.length;
+    var totalDone = progress.summary.completed;
+    var totalAll = progress.summary.total;
     var pct = totalDone > 0 ? Math.round(totalDone / totalAll * 100) : 0;
 
-    // 按岗位权重降序 × 画像弱项升序（权重最高/画像最弱的排前）
-    var sortedHard = hardList.slice();
-    var sortedSoft = SOFT_SCENES_DOMAIN.slice();
-    var hasRole = !!CURRENT_JOB_PRACTICE && Object.keys(POSITION_WEIGHTS).length > 0;
-    sortedHard.sort(function(a,b){
-      // 先按岗位权重降序
-      var ra = sceneRoleWeight(a.scene), rb = sceneRoleWeight(b.scene);
-      if (hasRole && ra !== rb) return rb - ra;
-      // 再按画像弱项升序（分数低的排前）
-      if (hasProfile) {
-        var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
-        var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
-        if (sa !== sb) return sa - sb;
-      }
-      return 0;
-    });
-    sortedSoft.sort(function(a,b){
-      // 软技能按画像弱项排
-      if (!hasProfile) return 0;
-      var sa = profileScores[sceneDim(a.scene)] != null ? profileScores[sceneDim(a.scene)] : 999;
-      var sb = profileScores[sceneDim(b.scene)] != null ? profileScores[sceneDim(b.scene)] : 999;
-      return sa - sb;
-    });
+    // 硬技能：岗位权重降序 × 画像弱项升序；软技能只按画像弱项。
+    var sortedHard = sortPracticeScenes(hardList, false);
+    var sortedSoft = sortPracticeScenes(SOFT_SCENES_DOMAIN, true);
 
     // 弱项提示
     var weakCount = 0;
@@ -1198,6 +1467,7 @@ function render() {
       '<p class="pg-sub">练你的话术反应和价值判断 · 即时反馈 · 反复练习不丢人' +
       (totalDone > 0 ? ' · 已完成 ' + totalDone + '/' + totalAll + '（' + pct + '%）' : '') + '</p>';
 
+    html += stageBackBar;
     html += practiceRoleBarHtml() + practiceRecommendationsHtml();
 
     if (hasProfile && weakCount > 0) {
@@ -1213,7 +1483,10 @@ function render() {
         '<div style="background:var(--fs-line);border-radius:8px;height:8px;overflow:hidden">' +
           '<div style="background:var(--fs-green);height:100%;border-radius:8px;width:' + pct + '%"></div>' +
         '</div>' +
-        '<div style="font-size:11px;color:var(--fs-muted);margin-top:6px">硬技能 ' + hardDone + '/' + hardList.length + ' · 软技能 ' + softDone + '/' + SOFT_SCENES_DOMAIN.length + '</div>' +
+        '<div style="font-size:11px;color:var(--fs-muted);margin-top:6px">硬技能 ' + hardDone + '/' + hardList.length + ' · 软技能 ' + softDone + '/' + SOFT_SCENES_DOMAIN.length +
+          (progress.summary.attempts > 0 ? ' · 累计训练 ' + progress.summary.attempts + ' 次' : '') +
+          (progress.summary.averageBestScore != null ? ' · 平均最佳 ' + progress.summary.averageBestScore + '%' : '') +
+        '</div>' +
       '</div>';
     }
 
@@ -1224,7 +1497,7 @@ function render() {
         var dimCode = sceneDim(s.scene);
         var pScore = dimCode && profileScores[dimCode] != null ? profileScores[dimCode] : null;
         var isWeak = pScore != null && pScore < 70;
-        var badge = done ? '✓ 已练' : (isWeak ? '⚠️ 弱项' : '');
+        var badge = done ? ('✓ 已练' + (Number.isInteger(done.bestScore) ? ' · 最佳 ' + done.bestScore + '%' : '')) : (isWeak ? '⚠️ 弱项' : '');
         var badgeBg = done ? 'var(--fs-green)' : 'var(--fs-clay)';
         return '<div class="p-card' + (done ? ' active' : '') + (isWeak && !done ? ' is-weak' : '') + '" onclick="enterScene(\'' + s.id + '\')">' +
           '<div style="display:flex;justify-content:space-between;align-items:flex-start">' +
@@ -1243,7 +1516,7 @@ function render() {
         var dimCode = sceneDim(s.scene);
         var pScore = dimCode && profileScores[dimCode] != null ? profileScores[dimCode] : null;
         var isWeak = pScore != null && pScore < 70;
-        var badge = done ? '✓ 已练' : (isWeak ? '⚠️ 弱项' : '');
+        var badge = done ? ('✓ 已练' + (Number.isInteger(done.bestScore) ? ' · 最佳 ' + done.bestScore + '%' : '')) : (isWeak ? '⚠️ 弱项' : '');
         var badgeBg = done ? 'var(--fs-green)' : 'var(--fs-clay)';
         return '<div class="p-card soft' + (done ? ' active' : '') + (isWeak && !done ? ' is-weak' : '') + '" onclick="enterScene(\'' + s.id + '\')">' +
           '<div style="display:flex;justify-content:space-between;align-items:flex-start">' +
@@ -1266,6 +1539,7 @@ function render() {
     html += '<div class="pg"><h2 class="pg-h">' + scene.icon + ' ' + scene.name + '</h2>' +
       '<p class="pg-sub">' + scene.scene + ' · ' + scene.intro + '</p>' +
       practiceFallbackNoticeHtml() + '</div>';
+    html += stageBackBar;
 
     html += '<div class="chat-box"><div class="chat-hdr">' +
       '<div class="ch-title">' + scene.icon + ' ' + scene.name + '</div>' +
@@ -1274,7 +1548,8 @@ function render() {
 
     for (var i = 0; i <= state.turnIdx && i < turns.length; i++) {
       var t = turns[i];
-      if (t.speaker) {
+      // 空说话轮（text 为空或纯空白）不渲染：宁可少一条气泡，也不铺一个空壳占位。
+      if (t.speaker && String(t.text == null ? '' : t.text).trim()) {
         html += '<div class="msg ' + (t.speaker === 'me' ? 'me' : 'client') + '">' +
           '<div class="avatar">' + (t.speaker === 'me' ? '🤵' : '👤') + '</div>' +
           '<div><div class="name">' + (t.speaker === 'me' ? '你（经纪人）' : '客户') + '</div>' +
@@ -1300,6 +1575,7 @@ function render() {
           '<div class="feedback">' +
           '<div class="fback-title"><span class="fbadge ' + fbClass + '">' + (choice.feedback === 'good' ? '✅ 好做法' : '⚠️ 可以改进') + '</span>反馈</div>' +
           '<div class="fback-body">' + choice.fbText + '</div>' +
+          evidenceLinksHtml(sceneEvidenceIds(scene), 'fback-evidence') +
           '<div style="margin-top:14px;display:flex;gap:10px">' +
             '<button style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-green);color:var(--fs-paper)" onclick="nextTurn()">' +
             (state.turnIdx + 1 >= turns.length ? '🏁 看结局' : '继续 →') + '</button>' +
@@ -1309,69 +1585,188 @@ function render() {
       } else {
         html += '</div></div>';
       }
+    } else if (state.turnIdx < turns.length && turns[state.turnIdx].speaker) {
+      html += '</div></div>';
+      var spokenTurn = state.turnIdx;
+      setTimeout(function() {
+        if (state.sceneId === scene.id && state.turnIdx === spokenTurn && !state.feedbackShown) nextTurn();
+      }, 500);
     } else {
       html += '</div></div>';
-      setTimeout(function() { nextTurn(); }, 500);
     }
 
     if (state.turnIdx >= turns.length) {
-      try {
-        var done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-        if (!done[scene.id]) {
-          done[scene.id] = { timestamp: new Date().toISOString() };
-          localStorage.setItem('fs_practice_done', JSON.stringify(done));
-        }
-      } catch(e) {}
+      // D6 单点结算：一轮练习只写一处。journal 可用时写 journal（含本轮成绩），
+      // journal 不可用时退回旧完成标记；不再同时写 Person，也不重复写两套存储。
+      // 未答完全部选择回合不结算，避免空跑直接拿满分。
+      var attemptScore = practiceJournal
+        ? practiceJournal.practiceAttemptScore(state)
+        : (state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : null);
+      var choiceTurnCount = 0;
+      for (var turnIndex = 0; turnIndex < turns.length; turnIndex++) {
+        if (turns[turnIndex].choices) choiceTurnCount++;
+      }
+      var practiceCompleted = choiceTurnCount > 0 && state.choiceCount === choiceTurnCount;
 
-      // 新架构：Person 聚合层
-      if (window.Person) {
+      var previousRecord = doneMap[scene.id] || null;
+      var bestScore = previousRecord && Number.isInteger(previousRecord.bestScore) ? previousRecord.bestScore : null;
+      if (attemptScore != null && (bestScore == null || attemptScore > bestScore)) bestScore = attemptScore;
+
+      if (!state.savedAttempt && practiceCompleted && attemptScore != null) {
+        state.savedAttempt = true;
         try {
-          var _score = state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100;
-          var _p = new window.Person();
-          _p.submitPractice(scene.id, _score);
-        } catch(e2) {}
+          var legacyDone = readLegacyPracticeDone();
+          if (!practiceJournal) {
+            // 降级：模块不可用时按旧口径写完成标记，但必须带域信息，
+            // 否则历史汇总会被广播到多个域（D6 分域串账）。
+            legacyDone[scene.id] = {
+              timestamp: new Date().toISOString(),
+              score: attemptScore,
+              correct: state.goodCount,
+              total: state.choiceCount,
+              domain: CURRENT_DOMAIN_PRACTICE
+            };
+            localStorage.setItem('fs_practice_done', JSON.stringify(legacyDone));
+          } else {
+            // journal 可用时只写分域 journal，不再写全局 fs_practice_done
+            var storedRaw = localStorage.getItem(practiceJournal.PRACTICE_JOURNAL_KEY);
+            var stageContext = currentDecorStageContext();
+            if (!stageContext && CURRENT_DOMAIN_PRACTICE === 'DECOR') {
+              var lateParams = new URLSearchParams(location.search);
+              var lateKey = lateParams.get('stage');
+              var latePosition = CURRENT_JOB_PRACTICE || lateParams.get('position') || '';
+              if (decorStageLoop && lateKey && lateParams.get('from') === 'home-design') {
+                stageContext = decorStageLoop.getDecorStage(decorStageLoop.normalizePosition(latePosition) || latePosition, lateKey);
+              }
+              if (stageContext && stageContext.positionId !== latePosition) stageContext = null;
+            }
+            var nextJournal = practiceJournal.recordPracticeAttempt(storedRaw, {
+              domain: CURRENT_DOMAIN_PRACTICE,
+              sceneId: scene.id,
+              dim: sceneDim(scene.scene),
+              score: attemptScore,
+              position: stageContext ? stageContext.positionId : '',
+              stage: stageContext ? stageContext.key : '',
+              choices: state.choices,
+              entryIds: stageContext ? stageContext.entryIds : []
+            });
+            localStorage.setItem(practiceJournal.PRACTICE_JOURNAL_KEY, JSON.stringify(nextJournal));
+          }
+        } catch (storageError) {
+          practiceSaveError = true;
+        }
       }
 
-      html += '<div class="feedback" style="margin-top:20px">' +
-        '<div class="fback-title">🏁 场景结局 <span style="font-size:10px;background:var(--fs-line);color:var(--fs-green);padding:2px 8px;border-radius:8px;margin-left:8px">✓ 已解锁徽章</span></div>' +
-        '<div class="fback-body">' + scene.endMsg + '</div>' +
-        '<div style="background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:var(--fs-green)">💡 <b>闭环提醒</b>：练完不算——去 <a href="/academy/exam/" style="color:var(--fs-green);font-weight:700">岗位考核</a> 考对应维度，考过 80 分才进能力画像</div>' +
-        '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">' +
-          '<a href="/academy/exam/" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-clay);color:var(--fs-paper);font-weight:700;text-decoration:none">📝 去考核 →</a>' +
-          '<button onclick="resetScene()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-green);color:var(--fs-paper)">🔄 重玩这个</button>' +
-          '<button onclick="backToList()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);background:var(--fs-paper);cursor:pointer;color:var(--fs-green)">🎭 选下一个</button>' +
-          '<a href="/academy/profile/" style="display:inline-block;background:var(--fs-paper);color:var(--fs-green);font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);text-decoration:none">🏆 看画像</a>' +
-        '</div>' +
+    var resultStage = currentDecorStageContext();
+    var resultStageQuery = resultStage ? stageContextQuery(resultStage) : '';
+    var resultStageHome = resultStage && decorStageLoop ? decorStageLoop.buildStageHref('/home-design/', resultStage) : '';
+    var resultReportHref = resultStage ? '/reports/?' + stageContextQuery(resultStage, { new: 'decor-stage' }) : '';
+    var resultProfileHref = resultStage ? '/academy/profile/?' + stageContextQuery(resultStage) : practiceProfileHref();
+    var resultExamHref = resultStage ? '/academy/exam/?' + stageContextQuery(resultStage, { dim: resultStage.dim }) : practiceExamHref(scene);
+    // 结算摘要与反馈区、逐选项复盘共用同一条取值链（sceneEvidenceIds → evidenceLinksHtml），
+    // 三处 href 与 data-entry-id 必须逐一一致，不在这里另拼一套链接。
+    var stageEvidenceHtml = evidenceLinksHtml(sceneEvidenceIds(scene), 'result-evidence');
+
+    var resultScore = attemptScore != null ? attemptScore : (state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100);
+    var resultBadge = resultScore >= 80
+      ? '<span style="font-size:10px;background:var(--fs-green);color:var(--fs-paper);padding:2px 8px;border-radius:8px;margin-left:8px">🏅 已解锁达标徽章</span>'
+      : '<span style="font-size:10px;background:var(--fs-line);color:var(--fs-green);padding:2px 8px;border-radius:8px;margin-left:8px">完成记录 · 80 分解锁徽章</span>';
+    var reviewRows = '';
+    (scene.turns || []).forEach(function(t, ti){
+      if (!t.choices) return;
+      var picked = state.choices[ti];
+      if (!picked) {
+        reviewRows += '<div style="font-size:12px;color:var(--fs-muted);padding:4px 0">第 ' + (ti+1) + ' 轮：未作答</div>';
+        return;
+      }
+      var ok = picked.feedback === 'good';
+      var pickedText = String(picked.text == null ? '' : picked.text).trim();
+      var pickedFb = String(picked.fbText == null ? '' : picked.fbText).trim();
+      // 没有选项文本也没有反馈的空记录不铺行，避免复盘里出现只剩边框的空壳。
+      if (!pickedText && !pickedFb) return;
+      reviewRows += '<div class="review-row" data-review-turn="' + (ti + 1) + '" style="border-left:3px solid ' + (ok ? '#3d5a3e' : '#c46a3a') + ';padding:5px 9px;margin:5px 0;background:var(--fs-paper);border-radius:0 6px 6px 0">' +
+        '<div style="font-size:11.5px;color:' + (ok ? '#3d5a3e' : '#c46a3a') + ';font-weight:700">第 ' + (ti+1) + ' 轮 · ' + (ok ? '✅ 好做法' : '⚠️ 可以改进') + '</div>' +
+        '<div style="font-size:12px;color:var(--fs-ink);margin-top:2px">你的选择：' + picked.text + '</div>' +
+        (pickedFb ? '<div style="font-size:11.5px;color:var(--fs-muted);margin-top:2px">复盘：' + picked.fbText + '</div>' : '') +
+        evidenceLinksHtml(sceneEvidenceIds(scene), 'review-evidence') +
       '</div>';
+    });
+
+    html += '<div class="feedback" style="margin-top:20px">' +
+      '<div class="fback-title">🏁 场景结局 ' + resultBadge + '</div>' +
+      '<div class="fback-body">' + scene.endMsg + '</div>' +
+      '<div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px">' +
+        '<div style="font-size:12px;color:var(--fs-muted)">本次得分 <b style="font-size:20px;color:var(--fs-green);margin-left:4px">' + resultScore + '</b>/100</div>' +
+        '<div style="font-size:12px;color:var(--fs-muted)">正确率 <b style="color:var(--fs-green);margin-left:4px">' + state.goodCount + '/' + state.choiceCount + '</b>（' + resultScore + '%）</div>' +
+        '<div style="font-size:12px;color:var(--fs-muted)">本次选择 <b style="color:var(--fs-green);margin-left:4px">' + state.choiceCount + '</b> 次 · 好做法 ' + state.goodCount + ' 次</div>' +
+        '<div style="font-size:12px;color:var(--fs-muted)">历史最佳 <b style="color:var(--fs-green);margin-left:4px">' + (bestScore == null ? '首次记录' : bestScore + '%') + '</b></div>' +
+      '</div>' +
+      (practiceSaveError ? '<div style="margin-top:10px;font-size:12px;color:var(--fs-clay)">本机存储不可用，本次训练结果未保存；你仍可继续练习。</div>' : '') +
+      (reviewRows ? '<div style="margin-top:10px"><div style="font-size:12px;font-weight:700;color:var(--fs-green);margin-bottom:4px">📝 逐选项复盘</div>' + reviewRows + '</div>' : '') +
+      stageEvidenceHtml +
+      '<div style="background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:var(--fs-green)">💡 <b>闭环提醒</b>：练习记录只作训练证据、不折算能力分——去 <a href="' + resultExamHref + '" style="color:var(--fs-green);font-weight:700">对应维度考核</a>；通用维度卷不是本阶段专属试卷，考核通过后按既有规则进入能力画像</div>' +
+          '<div class="fs-stage-next-actions" style="margin-top:14px">' +
+            (resultStageHome ? '<a class="fs-stage-btn fs-stage-btn-primary stage-return-home" href="' + practiceEsc(resultStageHome) + '">← 返回本阶段</a>' : '<a class="fs-stage-btn fs-stage-btn-primary" href="' + resultExamHref + '">📝 去考核 →</a>') +
+            '<a class="fs-stage-btn" href="' + resultExamHref + '">📝 ' + (resultStageHome ? '去对应维度考核' : '去考核') + '</a>' +
+            '<a class="fs-stage-btn" href="' + resultProfileHref + '">🏆 看成长结果</a>' +
+            (resultReportHref ? '<a class="fs-stage-btn fs-stage-btn-gold" href="' + practiceEsc(resultReportHref) + '">📄 生成训练草稿</a>' : '') +
+            '<button class="fs-stage-btn" onclick="resetScene()">🔄 再练一次</button>' +
+            '<button class="fs-stage-btn" onclick="backToList()">🎭 选下一个</button>' +
+          '</div>' +
+        '</div>';
     }
   }
 
   root.innerHTML = html;
   bindPracticeControls();
+  window.AcademyContext.syncLinks(document, {
+    domain: CURRENT_DOMAIN_PRACTICE,
+    position: CURRENT_JOB_PRACTICE
+  });
   var cb = document.getElementById('chat-body');
   if (cb) cb.scrollTop = cb.scrollHeight;
 }
 
+function practiceEscapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function (character) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
+  });
+}
+function resetAnswers() {
+  state.answers = [];
+}
 function enterScene(id) {
   state.sceneId = id; state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false;
-  state.goodCount = 0; state.choiceCount = 0;
+  resetAttemptState();
   render();
 }
 function chooseOption(i) {
+  if (state.feedbackShown || state.turnIdx < 0) return;
+  var scene = currentPracticeScene();
+  var turn = scene && scene.turns[state.turnIdx];
+  var choice = turn && turn.choices && turn.choices[i];
+  if (!choice) return;
   state.stepIdx = i; state.feedbackShown = true;
-  var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
-  var scene = ALL_SCENES.find(function(s){ return s.id === state.sceneId; });
-  if (scene && scene.turns[state.turnIdx] && scene.turns[state.turnIdx].choices && scene.turns[state.turnIdx].choices[i]) {
+  if (practiceJournal) {
+    practiceJournal.recordPracticeChoice(state, choice.feedback);
+  } else {
     state.choiceCount++;
-    if (scene.turns[state.turnIdx].choices[i].feedback === 'good') state.goodCount++;
+    if (choice.feedback === 'good') state.goodCount++;
   }
+  state.choices[state.turnIdx] = { idx: i, text: choice.text, feedback: choice.feedback, fbText: choice.fbText };
   render();
 }
 function nextTurn() {
+  var scene = currentPracticeScene();
+  if (!scene || state.turnIdx >= scene.turns.length) return;
+  var turn = scene.turns[state.turnIdx];
+  if (turn.choices && !state.feedbackShown) return;
   state.turnIdx++; state.stepIdx = 0; state.feedbackShown = false; render();
 }
 function resetScene() {
-  state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false; render();
+  state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false;
+  resetAttemptState();
+  render();
 }
 function backToList() { state.sceneId = null; render(); }
 
@@ -1385,19 +1780,22 @@ window.backToList = backToList;
 // URL 参数支持
 (function bootstrap() {
   var params = new URLSearchParams(location.search);
-  var sceneId = params.get('scene');
+  var sceneId = params.get('sceneId') || params.get('scene');
   var dim = params.get('dim');
   if (sceneId) {
     var all = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
     for (var i = 0; i < all.length; i++) {
-      if (all[i].id === sceneId) { state.sceneId = sceneId; break; }
+      if (all[i].id === sceneId) { state.sceneId = sceneId; resetAttemptState(); break; }
     }
   }
   if (!state.sceneId && dim) {
+    if (!/^DIM-[1-7]$/.test(dim) && !/^SOFT-[1-5]$/.test(dim)) dim = '';
     var all2 = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
     for (var j = 0; j < all2.length; j++) {
-      if (all2[j].scene && all2[j].scene.indexOf(dim) >= 0) {
-        state.sceneId = all2[j].id; break;
+      if (dim && sceneDim(all2[j].scene) === dim) {
+        state.sceneId = all2[j].id;
+        resetAttemptState();
+        break;
       }
     }
   }
@@ -1418,6 +1816,25 @@ window.initPracticeRolePaths({ buildRolePaths, buildPracticeRecommendations });
 (function(){
   function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
   fsTrackSafe('pageview', { path: location.pathname });
+})();
+</script>
+<script>
+/* 全链路上下文：页面内 /academy 与 /care-test 链接自动继承 domain/position */
+(function(){
+  try {
+    var p = new URLSearchParams(location.search);
+    var d = p.get('domain'), pos = p.get('position');
+    if (!d && !pos) return;
+    document.querySelectorAll('a[href^="/academy/"], a[href^="/care-test/"]').forEach(function(a){
+      var h = a.getAttribute('href');
+      if (!h || h.indexOf('#') === 0 || h.indexOf('domain=') !== -1) return;
+      if (!/^\/(academy|care-test)\//.test(h)) return;
+      var u = new URL(h, location.origin);
+      if (d) u.searchParams.set('domain', d);
+      if (pos) u.searchParams.set('position', pos);
+      a.setAttribute('href', u.pathname + u.search);
+    });
+  } catch(e) {}
 })();
 </script>
 </body>

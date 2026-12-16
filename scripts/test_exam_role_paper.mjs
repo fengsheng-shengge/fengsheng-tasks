@@ -129,14 +129,18 @@ test('无权重或总题量为 0 时返回空卷', () => {
   assert.equal(paper.questions.length, 0);
 });
 
-test('权威 JSON：考试 3 domain 共 9 岗位权重和为 1，20 题配额守恒且不超池子', () => {
+test('权威 JSON：考试 3 domain（DECOR 五岗，共 11 岗）权重和为 1，20 题配额守恒且不超池子', () => {
+  // 依据：dimensions_multi.json 的岗位数；DECOR 自 2026-12-16 起为
+  // DESIGNER / PM_DECOR / CRAFTSMAN / FOREMAN / QA_INSPECTOR 五岗，其余两个 domain 各 3 岗。
   const positions = [];
   EXAM_DOMAINS.forEach((domainKey) => {
     const domain = authority.domains[domainKey];
     assert.ok(domain, `缺少 domain ${domainKey}`);
+    const expected = domainKey === 'DECOR' ? 5 : 3;
+    assert.equal((domain.positions || []).length, expected, `${domainKey} 权威岗位数应为 ${expected}`);
     (domain.positions || []).forEach((p) => positions.push({ domainKey, p }));
   });
-  assert.equal(positions.length, 9);
+  assert.equal(positions.length, 11, '3 domain = 3 + 5 + 3 = 11 岗');
 
   positions.forEach(({ domainKey, p }) => {
     const weights = {};
