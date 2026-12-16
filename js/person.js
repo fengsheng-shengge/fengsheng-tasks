@@ -24,22 +24,37 @@
     var dims = this.cfg.getDims ? this.cfg.getDims() : [];
     var self = this;
     return dims.map(function(dim) {
-      var baseline = self._dimScore('careTest', dim.id) || 0;
-      var exam     = self._dimScore('exam',     dim.id) || 0;
-      var practice = self._dimScore('practice', dim.id) || 0;
-      var rawScore = baseline * 0.3 + exam * 0.4 + practice * 0.3;
-      var weighted = rawScore * (dim.weight || 0.14);
+      var baseline = self._dimScore('careTest', dim.id);
+      var exam = self._dimScore('exam', dim.id);
+      // D6：练习是训练证据，不再按全域场景均分混入七维掌握分。
+      // 只有测评/考试参与；缺项不归零，按已存在来源的 30/40 权重归一化。
+      var parts = [];
+      if (typeof baseline === 'number' && Number.isFinite(baseline)) parts.push({ value: baseline, weight: 0.3 });
+      if (typeof exam === 'number' && Number.isFinite(exam)) parts.push({ value: exam, weight: 0.4 });
+      var measured = parts.length > 0;
+      var rawScore = null;
+      var weightedScore = null;
+      if (measured) {
+        var weightSum = parts.reduce(function(sum, part) { return sum + part.weight; }, 0);
+        rawScore = parts.reduce(function(sum, part) { return sum + part.value * part.weight; }, 0) / weightSum;
+        weightedScore = rawScore * (dim.weight || 0.14);
+      }
       var eth = self.cfg.getEthicsById ? self.cfg.getEthicsById(dim.eth) : null;
       return {
         dimId: dim.id,
         dimName: dim.name,
         emoji: dim.emoji,
-        score: Math.round(rawScore),
-        weightedScore: Math.round(weighted * 100),
+        score: measured ? Math.round(rawScore) : null,
+        measured: measured,
+        weightedScore: weightedScore == null ? null : Math.round(weightedScore * 100),
         weight: dim.weight,
         ethId: dim.eth,
         ethName: eth ? eth.name : '',
-        breakdown: { baseline: Math.round(baseline), exam: Math.round(exam), practice: Math.round(practice) },
+        breakdown: {
+          baseline: typeof baseline === 'number' ? Math.round(baseline) : null,
+          exam: typeof exam === 'number' ? Math.round(exam) : null,
+          practice: null,
+        },
       };
     });
   };
@@ -48,8 +63,8 @@
     var profile = this.getAbilityProfile();
     var ethics = this.cfg.ETHICS || [];
     return ethics.map(function(eth) {
-      var related = profile.filter(function(p) { return p.ethId === eth.id; });
-      var avg = related.length ? Math.round(related.reduce(function(s,p){return s+p.score;},0) / related.length) : 0;
+      var related = profile.filter(function(p) { return p.ethId === eth.id && p.measured; });
+      var avg = related.length ? Math.round(related.reduce(function(s,p){return s+p.score;},0) / related.length) : null;
       return {
         id: eth.id, name: eth.name, emoji: eth.emoji, color: eth.color, desc: eth.desc,
         score: avg, dims: related.map(function(p){ return p.dimName; }),
@@ -63,7 +78,7 @@
 
   Person.prototype.getWeakDims = function() {
     return this.getAbilityProfile()
-      .slice()
+      .filter(function(p) { return p.measured; })
       .sort(function(a,b){ return a.score - b.score; })
       .slice(0, 2)
       .map(function(p){ return p.dimId; });
