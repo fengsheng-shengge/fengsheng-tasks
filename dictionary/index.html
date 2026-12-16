@@ -804,21 +804,21 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     var current = state.filters[filterKey] || '';
     var html = '<span class="filter-chip' + (!current ? ' active' : '') + '" data-filter="' + filterKey + '" data-value="">全部</span>';
     // 与知识域同一套：先把原始值映射成中文标签，同名归并后每标签只出一个 chip。
-    // 未收录进字典的原始码（如 layer=shi）不进制表，避免面板里直接暴露英文码；
-    // 字典补齐后会自动出现。每条 chip 的代表值取排序后的第一个（规范码排在旧码前）。
+    // 未收录进字典的原始码（如 layer=shi）回退显示原码本身，保证筛选入口不丢失。
+    // 选中项沿用当前原始码，未选中时取第一个（规范码排在旧码前），避免点击前后参数漂移。
     var rawByLabel = {};
     var labelOrder = [];
     options.forEach(function(opt) {
+      if (!opt) return;
       if (hideValues && hideValues.indexOf(opt) >= 0) return;
-      var label = labelMap ? labelMap[opt] : opt;
-      if (!label) return;
+      var label = (labelMap && labelMap[opt]) || opt;
       if (!rawByLabel[label]) { rawByLabel[label] = []; labelOrder.push(label); }
       rawByLabel[label].push(opt);
     });
     labelOrder.forEach(function(label) {
       var rawValues = rawByLabel[label];
-      var rawVal = rawValues[0];
       var active = rawValues.indexOf(current) >= 0;
+      var rawVal = active ? current : rawValues[0];
       html += '<span class="filter-chip' + (active ? ' active' : '') + '" data-filter="' + filterKey + '" data-value="' + escapeHtml(rawVal) + '">' + escapeHtml(label) + '</span>';
     });
     container.innerHTML = html;
