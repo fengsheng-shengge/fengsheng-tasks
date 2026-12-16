@@ -405,7 +405,8 @@ test('交付物入口：仅 TRANSACTION + BROKER 渲染', () => {
   assert.match(runDeliverableEntry('TRANSACTION', 'BROKER'), /reports\/sample-b3\.html\?domain=TRANSACTION&position=BROKER&scene=b3/);
   assert.match(runDeliverableEntry('TRANSACTION', ''), /position=BROKER/);
   ['DECOR', 'SPECIAL', 'ASSET', 'AFTER'].forEach((d) => assert.equal(runDeliverableEntry(d, 'BROKER'), '', `${d} 不渲染`));
-  assert.equal(runDeliverableEntry('TRANSACTION', 'LEASE'), '');
+  // 2026-12-16 起 LEASE 有独立的 l2 租赁带看样板入口，不再回落到 b3
+  assert.match(runDeliverableEntry('TRANSACTION', 'LEASE'), /reports\/sample-l2\.html\?domain=TRANSACTION&position=LEASE&scene=l2/);
   assert.equal(runDeliverableEntry('TRANSACTION', 'NEW_HOME'), '');
 });
 
