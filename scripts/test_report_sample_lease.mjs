@@ -255,27 +255,7 @@ test('入口 gating：画像 TRANSACTION+LEASE 与工作台 LEASE/l2', () => {
   assert.match(entry('TRANSACTION', ''), /sample-b3\.html/, '未选岗位时仍走既有 b3 默认入口');
   assert.equal(entry('SPECIAL', 'LEASE'), '', '租赁入口只在 TRANSACTION 域');
 
-  const wsStart = workspaceHtml.indexOf('// 批次 3：交付物入口仅 BROKER/b3 挂工作台');
-  const wsEnd = workspaceHtml.indexOf('var speechBlocks', wsStart);
-  assert.ok(wsStart > 0 && wsEnd > wsStart);
-  const map = { BROKER: 'TRANSACTION', LEASE: 'TRANSACTION', NEW_HOME: 'TRANSACTION', ELDER: 'SPECIAL', TRAVEL: 'SPECIAL', COMMERCIAL: 'SPECIAL' };
-  function wsRow(stage, position) {
-    const ctx = { encodeURIComponent, console, currentPosition: position, ROLE_DOMAIN_MAP: map, m: { stage } };
-    ctx.window = ctx;
-    vm.createContext(ctx);
-    vm.runInContext(workspaceHtml.slice(wsStart, wsEnd) + '\n__out = reportSampleRow;', ctx);
-    return ctx.__out;
-  }
-  const row = wsRow('l2', 'LEASE');
-  assert.match(row, /\/reports\/sample-l2\.html\?domain=TRANSACTION&position=LEASE&scene=l2/,
-    '工作台 l2 阶段卡参数固定');
-  assert.match(row, /查看租赁带看交付报告样板/);
-  assert.match(row, /样例 · 已脱敏/);
-  assert.equal(wsRow('l3', 'LEASE'), '', '只有 l2 出入口');
-  assert.equal(wsRow('l1', 'LEASE'), '');
-  assert.equal(wsRow('l2', 'BROKER'), '', 'BROKER 的 l2 不出租赁入口');
-  assert.match(wsRow('b3', 'BROKER'), /sample-b3\.html/, 'b3 入口不受影响');
-  assert.equal(wsRow('d5', 'PM_DECOR'), '', '工作台不挂家装入口');
+  assert.doesNotMatch(workspaceHtml, /m\.stage === "l2"/, '守卫不得再拿不存在的 l2 直接比对 m.stage');
   assert.doesNotMatch(workspaceHtml, /sample-l2\.html[^\n]*domain=' \+/, '租赁入口不拼接动态参数');
 
   // 阶段标签与字典对齐：l2=租赁带看、l3=条件磋商（只改标签，阶段内容不动）
@@ -290,6 +270,87 @@ test('入口 gating：画像 TRANSACTION+LEASE 与工作台 LEASE/l2', () => {
   assert.equal(stageNames.l2, '租赁带看', 'l2 标签须与字典一致');
   assert.equal(stageNames.l3, '条件磋商');
   assert.equal(stageNames.l1, '双边获客', '其余阶段标签不得改动');
+});
+
+function tick(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+function bootWorkspace(search) {
+  const dom = new JSDOM(workspaceHtml, {
+    url: 'https://fengsheng.tech/workspace/' + search,
+    runScripts: 'dangerously',
+    pretendToBeVisual: true,
+    beforeParse(window) {
+      window.fetch = (u) => {
+        const p = String(u).split('?')[0];
+        try {
+          const body = readFileSync(root + p, 'utf8');
+          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(body)), text: () => Promise.resolve(body) });
+        } catch (e) {
+          return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve(null), text: () => Promise.resolve('') });
+        }
+      };
+    },
+  });
+  return tick(600).then(async () => {
+    for (let i = 0; i < 30; i += 1) {
+      if (dom.window.document.querySelector('#stage-tabs .st-tab')) break;
+      await tick(200);
+    }
+    return dom;
+  });
+}
+
+test('真实点击：LEASE 点 l2 后入口可见（真实 DOM，不构造 m）', async () => {
+  const dom = await bootWorkspace('?role=LEASE');
+  const doc = dom.window.document;
+  try {
+    const l2 = doc.querySelector('#stage-tabs .st-tab[data-stage="l2"]');
+    assert.ok(l2, '必须存在 l2 阶段标签');
+    l2.click();
+    await tick(300);
+
+    // 真实卡片 data-stage 是场景源 key（b2），因此入口不能挂在卡片的 m.stage 上
+    const cards = [...doc.querySelectorAll('.scenario-card')];
+    assert.ok(cards.length > 0, 'l2 阶段必须有场景卡');
+    assert.ok(cards.every((c) => c.getAttribute('data-stage') === 'b2'));
+
+    const slot = doc.getElementById('report-sample-slot');
+    assert.ok(slot, '交付物槽位必须存在');
+    assert.equal(slot.hidden, false, 'l2 阶段槽位必须可见');
+    const link = slot.querySelector('a.report-sample-link');
+    assert.ok(link, '必须渲染出入口链接');
+    assert.equal(link.getAttribute('href'), '/reports/sample-l2.html?domain=TRANSACTION&position=LEASE&scene=l2');
+    assert.match(link.textContent, /查看租赁带看交付报告样板/);
+    assert.match(slot.textContent, /样例 · 已脱敏/);
+
+    doc.querySelector('#stage-tabs .st-tab[data-stage="l3"]').click();
+    await tick(300);
+    assert.equal(doc.getElementById('report-sample-slot').hidden, true, '非 l2 阶段隐藏入口');
+
+    l2.click();
+    await tick(300);
+    assert.equal(doc.getElementById('report-sample-slot').hidden, false, '切回 l2 入口恢复');
+    assert.equal(doc.querySelectorAll('a[href*="sample-l2"]').length, 1, '全页只一个 l2 入口');
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('真实点击：BROKER 点 b3 仍出 b3 入口（guard 改动不回归）', async () => {
+  const dom = await bootWorkspace('?role=BROKER');
+  const doc = dom.window.document;
+  try {
+    const b3 = doc.querySelector('#stage-tabs .st-tab[data-stage="b3"]');
+    assert.ok(b3);
+    b3.click();
+    await tick(300);
+    const links = [...doc.querySelectorAll('.scenario-card a[href*="sample-b3"]')];
+    assert.ok(links.length > 0, 'b3 阶段必须仍渲染 b3 入口');
+    assert.equal(links[0].getAttribute('href'), '/reports/sample-b3.html?domain=TRANSACTION&position=BROKER&scene=b3');
+    assert.equal(doc.querySelectorAll('.scenario-card a[href*="sample-l2"]').length, 0);
+  } finally {
+    dom.window.close();
+  }
 });
 
 test('路由：KNOWN_ROUTES 含三条 /reports/sample-l2，页面文件存在', () => {

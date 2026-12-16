@@ -410,24 +410,52 @@ test('交付物入口：仅 TRANSACTION + BROKER 渲染', () => {
   assert.equal(runDeliverableEntry('TRANSACTION', 'NEW_HOME'), '');
 });
 
-function runWorkspaceSampleRow(stage, position) {
-  const map = { BROKER: 'TRANSACTION', LEASE: 'TRANSACTION', NEW_HOME: 'TRANSACTION', ELDER: 'SPECIAL', TRAVEL: 'SPECIAL', COMMERCIAL: 'SPECIAL' };
-  const start = workspaceHtml.indexOf('// 批次 3：交付物入口仅 BROKER/b3 挂工作台');
-  const end = workspaceHtml.indexOf('var speechBlocks', start);
-  assert.ok(start > 0 && end > start);
-  const context = { encodeURIComponent, console, currentPosition: position, ROLE_DOMAIN_MAP: map, m: { stage } };
-  context.window = context;
-  vm.createContext(context);
-  vm.runInContext(workspaceHtml.slice(start, end) + '\n__out = reportSampleRow;', context);
-  return context.__out;
+function tick(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+function bootWorkspace(search) {
+  const dom = new JSDOM(workspaceHtml, {
+    url: 'https://fengsheng.tech/workspace/' + search,
+    runScripts: 'dangerously',
+    pretendToBeVisual: true,
+    beforeParse(window) {
+      window.fetch = (u) => {
+        const p = String(u).split('?')[0];
+        try {
+          const body = readFileSync(root + p, 'utf8');
+          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(body)), text: () => Promise.resolve(body) });
+        } catch (e) {
+          return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve(null), text: () => Promise.resolve('') });
+        }
+      };
+    },
+  });
+  return tick(600).then(async () => {
+    for (let i = 0; i < 30; i += 1) {
+      if (dom.window.document.querySelector('#stage-tabs .st-tab')) break;
+      await tick(200);
+    }
+    return dom;
+  });
 }
 
-test('workspace b3 卡入口只在 BROKER/TRANSACTION 出现', () => {
-  assert.match(runWorkspaceSampleRow('b3', 'BROKER'), /report-sample-row/);
-  assert.equal(runWorkspaceSampleRow('b1', 'BROKER'), '');
-  assert.equal(runWorkspaceSampleRow('e3', 'ELDER'), '');
-  assert.equal(runWorkspaceSampleRow('l3', 'LEASE'), '');
-  assert.equal(runWorkspaceSampleRow('b3', 'ELDER'), '');
+test('workspace b3 卡入口：真实点击 BROKER b3 才出现（不构造 m）', async () => {
+  const dom = await bootWorkspace('?role=BROKER');
+  const doc = dom.window.document;
+  try {
+    doc.querySelector('#stage-tabs .st-tab[data-stage="b3"]').click();
+    await tick(300);
+    const cards = [...doc.querySelectorAll('.scenario-card')];
+    assert.ok(cards.length > 0);
+    const links = [...doc.querySelectorAll('.scenario-card a[href*="sample-b3"]')];
+    assert.equal(links.length, cards.length, '每张 b3 卡都挂入口');
+    assert.equal(links[0].getAttribute('href'), '/reports/sample-b3.html?domain=TRANSACTION&position=BROKER&scene=b3');
+
+    doc.querySelector('#stage-tabs .st-tab[data-stage="b1"]').click();
+    await tick(300);
+    assert.equal(doc.querySelectorAll('.scenario-card a[href*="sample-b3"]').length, 0, '非 b3 阶段不出现');
+  } finally {
+    dom.window.close();
+  }
 });
 
 test('profile 页脚本顺序与练习口径保留', () => {
