@@ -925,17 +925,13 @@ if (_person && _cfg.getDims) {
       averageBestScore: null
     };
   }
-  window.__practiceProgressReady = import('/academy/practice/practice-scene-catalog.mjs')
-    .then(function(catalog){
-      window.PRACTICE_SCENE_CATALOG = catalog.PRACTICE_SCENE_CATALOG;
-      return import('/academy/practice/practice-journal.mjs');
-    })
-    .then(function(journal){
-      var ids = practiceSceneIds();
-      if (!ids.length) throw new Error('no practice catalog for ' + CURRENT_DOMAIN);
-      var raw = localStorage.getItem(journal.PRACTICE_JOURNAL_KEY);
-      var merged = journal.mergeLegacyPracticeDone(raw, legacy, CURRENT_DOMAIN, ids);
-      practiceProgress = journal.practiceDomainSummary(merged, CURRENT_DOMAIN, ids);
+  window.__practiceProgressReady = import('/academy/practice/practice-progress.mjs')
+    .then(function(progress){
+      window.PracticeProgress = progress;
+      window.PRACTICE_SCENE_CATALOG = progress.PRACTICE_SCENE_CATALOG;
+      var raw = localStorage.getItem(progress.PRACTICE_JOURNAL_KEY);
+      practiceProgress = progress.practiceDomainRecords(raw, legacy, CURRENT_DOMAIN);
+      if (!practiceProgress.total) throw new Error('no practice catalog for ' + CURRENT_DOMAIN);
       render();
     })
     .catch(function(){
@@ -1657,17 +1653,34 @@ function renderReviewTimeline(d) {
     }
   });
 
-  // practice：fs_practice_done = { sceneId: {timestamp, score} }（兼容旧版纯时间戳）
-  try {
-    var pd = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-    Object.keys(pd || {}).forEach(function(id){
-      var v = pd[id];
-      var ts = (v && v.timestamp) ? v.timestamp : v;
-      var ms = new Date(ts).getTime();
-      var score = (v && typeof v.score === 'number') ? (v.score + '%') : '完成';
-      items.push({ time: isNaN(ms) ? Date.now() : ms, event: ' 🎭 场景练习 · ' + id, score: score, src: 'practice', good: !v || typeof v.score !== 'number' || v.score >= 80 });
+  // practice：journal + 旧完成标记合并后的分域记录（D6 之后新练习只写 journal，
+  // 只遍历 fs_practice_done 会让新记录消失）。
+  // 回退条件看「模块是否就绪」而非条数：模块就绪时当前域 0 条就是 0 条，
+  // 不能再去读全局旧键，否则 ASSET 这类空域会串出交易/家装的旧练习。
+  if (window.PracticeProgress && practiceProgress) {
+    window.PracticeProgress.practiceTimelineItems(practiceProgress).forEach(function(p){
+      var ms = new Date(p.time || '').getTime();
+      var hasScore = p.score != null;
+      items.push({
+        time: isNaN(ms) ? Date.now() : ms,
+        event: ' 🎭 场景练习 · ' + p.sceneId + (p.attempts > 1 ? '（' + p.attempts + ' 次）' : ''),
+        score: hasScore ? (p.score + '%') : '完成',
+        src: 'practice',
+        good: !hasScore || p.score >= 80
+      });
     });
-  } catch(e) {}
+  } else {
+    try {
+      var pd = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
+      Object.keys(pd || {}).forEach(function(id){
+        var v = pd[id];
+        var ts = (v && v.timestamp) ? v.timestamp : v;
+        var ms = new Date(ts).getTime();
+        var score = (v && typeof v.score === 'number') ? (v.score + '%') : '完成';
+        items.push({ time: isNaN(ms) ? Date.now() : ms, event: ' 🎭 场景练习 · ' + id, score: score, src: 'practice', good: !v || typeof v.score !== 'number' || v.score >= 80 });
+      });
+    } catch(e) {}
+  }
 
   // review tags (多人复核)
   Object.keys(d.reviews || {}).forEach(function(tagKey){

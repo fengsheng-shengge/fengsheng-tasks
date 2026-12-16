@@ -12,6 +12,7 @@ const root = resolve(here, '..');
 const practiceHtml = readFileSync(resolve(root, 'academy/practice/index.html'), 'utf8');
 const examHtml = readFileSync(resolve(root, 'academy/exam/index.html'), 'utf8');
 const profileHtml = readFileSync(resolve(root, 'academy/profile/index.html'), 'utf8');
+const academyHtml = readFileSync(resolve(root, 'academy/index.html'), 'utf8');
 const personSource = readFileSync(resolve(root, 'js/person.js'), 'utf8');
 const configSource = readFileSync(resolve(root, 'js/domain-config.js'), 'utf8');
 
@@ -88,16 +89,64 @@ test('练习记录按 domain 和 scene 隔离，累计次数并保留最佳/最�
 test('旧 fs_practice_done 只迁移完成标记，不伪造次数或正确率', async () => {
   const j = await loadJournal();
   const raw = j.mergeLegacyPracticeDone(null, {
-    'old-scene': { timestamp: '2026-12-10T00:00:00.000Z' },
+    'decor-old-scene': { timestamp: '2026-12-10T00:00:00.000Z' },
     'false-scene': false,
     ignored: true,
-  }, 'DECOR', ['old-scene', 'false-scene']);
-  const summary = j.practiceDomainSummary(raw, 'DECOR', ['old-scene', 'false-scene']);
+  }, 'DECOR', ['decor-old-scene', 'false-scene']);
+  const summary = j.practiceDomainSummary(raw, 'DECOR', ['decor-old-scene', 'false-scene']);
   assert.equal(summary.completed, 1);
   assert.equal(summary.attempts, 0);
   assert.equal(summary.averageBestScore, null);
   assert.equal(summary.records[0].legacyDone, true);
   assert.equal(summary.records.some(r => r.sceneId === 'false-scene'), false);
+});
+
+test('历史无域完成标记不广播：只在 TRANSACTION 计完成，ASSET/AFTER/SPECIAL 保持 0', async () => {
+  const j = await loadJournal();
+  const legacy = {
+    'price-haggle': { timestamp: '2026-12-10T00:00:00.000Z' },
+    'contract-signing': { timestamp: '2026-12-10T00:00:00.000Z' },
+    'decor-waterproof': { timestamp: '2026-12-10T00:00:00.000Z' },
+  };
+  const counts = {};
+  for (const domain of ['TRANSACTION', 'ASSET', 'AFTER', 'SPECIAL', 'DECOR']) {
+    const ids = (await import('../academy/practice/practice-scene-catalog.mjs')).practiceSceneIds(domain);
+    const merged = j.mergeLegacyPracticeDone(null, legacy, domain, ids);
+    counts[domain] = j.practiceDomainSummary(merged, domain, ids).completed;
+  }
+  assert.deepEqual(counts, {
+    TRANSACTION: 2,
+    ASSET: 0,
+    AFTER: 0,
+    SPECIAL: 0,
+    DECOR: 1,
+  }, '历史无域记录只回到 TRANSACTION / DECOR，不得广播到 ASSET/AFTER/SPECIAL');
+  assert.equal(j.legacyPracticeDoneDomain('price-haggle', { timestamp: 'x' }), 'TRANSACTION');
+  assert.equal(j.legacyPracticeDoneDomain('decor-waterproof', { timestamp: 'x' }), 'DECOR');
+  assert.equal(j.legacyPracticeDoneDomain('price-haggle', { domain: 'asset' }), 'ASSET', '带域记录按域归属');
+});
+
+test('分域完成数不串账：练交易只加 TRANSACTION，练 ASSET 只加 ASSET', async () => {
+  const j = await loadJournal();
+  const catalog = await import('../academy/practice/practice-scene-catalog.mjs');
+  const idsOf = (domain) => catalog.practiceSceneIds(domain);
+  const completed = (raw, domain) => j.practiceDomainSummary(raw, domain, idsOf(domain)).completed;
+
+  const afterTransaction = j.recordPracticeAttempt(null, {
+    domain: 'TRANSACTION', sceneId: 'price-haggle', dim: 'DIM-4', score: 80,
+  });
+  assert.equal(completed(afterTransaction, 'TRANSACTION'), 1);
+  assert.equal(completed(afterTransaction, 'ASSET'), 0);
+  assert.equal(completed(afterTransaction, 'AFTER'), 0);
+  assert.equal(completed(afterTransaction, 'SPECIAL'), 0);
+
+  const afterAsset = j.recordPracticeAttempt(afterTransaction, {
+    domain: 'ASSET', sceneId: 'contract-signing', dim: 'DIM-5', score: 90,
+  });
+  assert.equal(completed(afterAsset, 'TRANSACTION'), 1, '练 ASSET 不得让交易域 +1');
+  assert.equal(completed(afterAsset, 'ASSET'), 1);
+  assert.equal(completed(afterAsset, 'AFTER'), 0);
+  assert.equal(completed(afterAsset, 'SPECIAL'), 0);
 });
 
 test('损坏的练习记录安全回退，非法场景/成绩拒绝写入', async () => {
@@ -156,6 +205,85 @@ test('未测维度不进入弱项和伦理均分，避免被当成 0 分', () =>
   assert.equal(JSON.stringify(p.getWeakDims()), JSON.stringify(['DIM-3']));
   const ethics = p.getEthicsProfile();
   assert.ok(ethics.every(e => e.score == null || e.score > 0));
+});
+
+test('六环「练」读 journal+legacy 合并：journal-only 的新练习也点亮', async () => {
+  const progress = await import('../academy/practice/practice-progress.mjs');
+  assert.equal(progress.hasAnyPracticeProgress(null, {}), false, '无任何记录不点亮');
+  const journalOnly = JSON.stringify({
+    version: 1,
+    domains: {
+      ASSET: { 'price-haggle': { dim: 'DIM-4', attempts: 1, lastScore: 80, bestScore: 80, lastPracticedAt: '2026-12-16T00:00:00.000Z' } },
+    },
+  });
+  assert.equal(progress.hasAnyPracticeProgress(journalOnly, {}), true, '只写 journal 的练习必须点亮');
+  assert.equal(
+    progress.hasAnyPracticeProgress(null, { 'price-haggle': { timestamp: '2026-12-10T00:00:00.000Z' } }),
+    true,
+    '历史完成标记仍点亮'
+  );
+  assert.equal(progress.hasAnyPracticeProgress('{bad json', {}), false, '坏数据安全回退');
+
+  // 页面接线：六环标记在 legacy 判断之上叠加 journal 合并结果并重绘
+  assert.match(academyHtml, /practice-progress\.mjs/);
+  assert.match(academyHtml, /hasAnyPracticeProgress/);
+  assert.match(academyHtml, /progress\.PRACTICE_JOURNAL_KEY/);
+  assert.match(academyHtml, /applyLoopDone\(\);/);
+  assert.match(academyHtml, /localStorage\.getItem\('fs_practice_done'\)/, '旧完成标记兜底保留');
+});
+
+test('画像复核轨迹覆盖 journal-only 练习记录（不再只遍历旧完成标记）', async () => {
+  const progress = await import('../academy/practice/practice-progress.mjs');
+  const journalOnly = JSON.stringify({
+    version: 1,
+    domains: {
+      DECOR: { 'decor-waterproof': { dim: 'DIM-5', attempts: 2, lastScore: 100, bestScore: 100, lastPracticedAt: '2026-12-16T02:00:00.000Z' } },
+    },
+  });
+  const summary = progress.practiceDomainRecords(journalOnly, {}, 'DECOR');
+  assert.equal(summary.completed, 1);
+  const items = progress.practiceTimelineItems(summary);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].sceneId, 'decor-waterproof');
+  assert.equal(items[0].score, 100);
+  assert.equal(items[0].attempts, 2);
+  assert.equal(items[0].time, '2026-12-16T02:00:00.000Z');
+
+  // 轨迹同时覆盖旧完成标记（合并口径）
+  const merged = progress.practiceDomainRecords(null, {
+    'decor-waterproof': { timestamp: '2026-12-10T00:00:00.000Z' },
+  }, 'DECOR');
+  assert.equal(merged.completed, 1);
+  assert.equal(progress.practiceTimelineItems(merged)[0].time, '2026-12-10T00:00:00.000Z');
+
+  // 页面接线：轨迹复用 practice-progress 的合并口径，并保留旧键兜底
+  assert.match(profileHtml, /practice-progress\.mjs/);
+  assert.match(profileHtml, /practiceTimelineItems/);
+  assert.match(profileHtml, /window\.PracticeProgress/);
+  assert.match(profileHtml, /localStorage\.getItem\('fs_practice_done'\)/);
+});
+
+test('空域轨迹不串账：ASSET 0 条时不回退全局旧键', async () => {
+  const progress = await import('../academy/practice/practice-progress.mjs');
+  const legacy = {
+    'price-haggle': { timestamp: '2026-12-10T00:00:00.000Z' },
+    'decor-waterproof': { timestamp: '2026-12-11T00:00:00.000Z' },
+  };
+  const asset = progress.practiceDomainRecords(null, legacy, 'ASSET');
+  assert.equal(asset.total, 18, 'ASSET 场景目录仍为 18');
+  assert.equal(asset.completed, 0, '交易/家装 legacy 不得计入 ASSET');
+  assert.deepEqual(progress.practiceTimelineItems(asset), [], 'ASSET 轨迹必须为空');
+  // 对照：同样输入在 TRANSACTION / DECOR 下各有 1 条
+  assert.equal(progress.practiceTimelineItems(progress.practiceDomainRecords(null, legacy, 'TRANSACTION')).length, 1);
+  assert.equal(progress.practiceTimelineItems(progress.practiceDomainRecords(null, legacy, 'DECOR')).length, 1);
+
+  // 页面接线：回退条件看模块是否就绪，不看条数；就绪分支不得读全局键
+  assert.match(profileHtml, /if \(window\.PracticeProgress && practiceProgress\) \{/);
+  assert.doesNotMatch(profileHtml, /if \(practiceItems\.length\)/);
+  const start = profileHtml.indexOf('if (window.PracticeProgress && practiceProgress) {');
+  const readyBranch = profileHtml.slice(start, profileHtml.indexOf('} else {', start));
+  assert.ok(readyBranch.length > 0, '应能从就绪分支切到 else 兜底分支');
+  assert.doesNotMatch(readyBranch, /fs_practice_done/, '模块就绪时不得回退全局旧键');
 });
 
 test('练习页接入计数重置、独立日志、本次结果和当前 domain 进度', () => {
@@ -220,7 +348,7 @@ test('重玩成绩进入画像口径：journal 最佳/最近成绩随每轮更�
 });
 
 test('画像按当前 domain 的真实场景目录计算完成率，不再写死 18', async () => {
-  assert.match(profileHtml, /practice-journal\.mjs/);
+  assert.match(profileHtml, /practice-progress\.mjs/);
   assert.match(profileHtml, /PRACTICE_SCENE_CATALOG/);
   assert.match(profileHtml, /practiceTotal\s*=\s*sceneIds\.length/);
   assert.doesNotMatch(profileHtml, /practiceTotal\s*=\s*18/);

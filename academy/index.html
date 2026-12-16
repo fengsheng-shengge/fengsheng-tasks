@@ -589,22 +589,37 @@ button,select{font:inherit}
       match: !!(care || Object.keys(exam).length > 0),
     };
 
-    document.querySelectorAll('.loop-step').forEach(function(step){
-      var loop = step.getAttribute('data-loop');
-      if (isDone[loop]) {
-        step.classList.add('done');
-        var goSpan = step.querySelector('.ls-go');
-        if (goSpan && !step.querySelector('.ls-check')) {
-          var check = document.createElement('span');
-          check.className = 'ls-check';
-          check.textContent = '✓ 已完成 · ';
-          check.style.cssText = 'font-size:10px;font-weight:700;color:#2d5a3d;display:block;margin-top:4px;letter-spacing:.5px;';
-          step.insertBefore(check, goSpan);
-          goSpan.textContent = '再做一次 →';
-          goSpan.style.fontSize = '10px';
+    function applyLoopDone(){
+      document.querySelectorAll('.loop-step').forEach(function(step){
+        var loop = step.getAttribute('data-loop');
+        if (isDone[loop]) {
+          step.classList.add('done');
+          var goSpan = step.querySelector('.ls-go');
+          if (goSpan && !step.querySelector('.ls-check')) {
+            var check = document.createElement('span');
+            check.className = 'ls-check';
+            check.textContent = '✓ 已完成 · ';
+            check.style.cssText = 'font-size:10px;font-weight:700;color:#2d5a3d;display:block;margin-top:4px;letter-spacing:.5px;';
+            step.insertBefore(check, goSpan);
+            goSpan.textContent = '再做一次 →';
+            goSpan.style.fontSize = '10px';
+          }
         }
-      }
-    });
+      });
+    }
+    applyLoopDone();
+
+    // D6：练习改为分域 journal 存储后，六环「练」不能只认全局 fs_practice_done，
+    // 否则 journal-only 的新练习永远不点亮。改用 journal + legacy 合并口径（任意域有完成即算）。
+    try {
+      import('/academy/practice/practice-progress.mjs').then(function(progress){
+        if (isDone.practice) return;
+        var journalRaw = localStorage.getItem(progress.PRACTICE_JOURNAL_KEY);
+        if (!progress.hasAnyPracticeProgress(journalRaw, practice)) return;
+        isDone.practice = true;
+        applyLoopDone();
+      }).catch(function(){ /* 模块不可用时保留 legacy 判断 */ });
+    } catch(e) {}
   } catch(e) {}
 })();
 </script>

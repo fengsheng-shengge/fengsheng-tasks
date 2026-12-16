@@ -110,7 +110,8 @@ test('同一回合重复选择不重复计数，结局重复渲染只结算一�
     score: 100,
     correct: 1,
     total: 1,
-  }, '真实答完后才按本轮成绩结算一次');
+    domain: 'TRANSACTION',
+  }, '真实答完后才按本轮成绩结算一次，且完成标记带域信息');
   assert.equal(ctx.journal(), null, 'journal 不可用时不得伪造 journal 记录');
 
   const snapshot = JSON.stringify(ctx.doneMap());
@@ -145,6 +146,9 @@ test('重玩清空上一轮计数和结算状态，坏结局成绩覆盖为本�
 test('练习页只有一处结算写入，不再重复调用 Person.submitPractice', () => {
   assert.equal((html.match(/submitPractice/g) || []).length, 0);
   assert.equal((html.match(/recordPracticeAttempt\(/g) || []).length, 1);
-  assert.equal((html.match(/localStorage\.setItem\('fs_practice_done'/g) || []).length, 2,
-    'journal 可用/不可用各一处互斥写入');
+  // 全局 fs_practice_done 只在 journal 不可用的降级分支写一次，且必须带 domain
+  assert.equal((html.match(/localStorage\.setItem\('fs_practice_done'/g) || []).length, 1,
+    'journal 可用时不得再写全局 fs_practice_done');
+  assert.match(html, /if \(!practiceJournal\) \{[\s\S]{0,600}?domain: CURRENT_DOMAIN_PRACTICE/,
+    '降级分支写入必须带域信息');
 });

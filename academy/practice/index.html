@@ -1472,19 +1472,18 @@ function render() {
         try {
           var legacyDone = readLegacyPracticeDone();
           if (!practiceJournal) {
-            // 降级：模块不可用时按旧口径把本轮成绩写进完成标记（重玩覆盖为本轮成绩）
+            // 降级：模块不可用时按旧口径写完成标记，但必须带域信息，
+            // 否则历史汇总会被广播到多个域（D6 分域串账）。
             legacyDone[scene.id] = {
               timestamp: new Date().toISOString(),
               score: attemptScore,
               correct: state.goodCount,
-              total: state.choiceCount
+              total: state.choiceCount,
+              domain: CURRENT_DOMAIN_PRACTICE
             };
             localStorage.setItem('fs_practice_done', JSON.stringify(legacyDone));
           } else {
-            if (!legacyDone[scene.id]) {
-              legacyDone[scene.id] = { timestamp: new Date().toISOString() };
-              localStorage.setItem('fs_practice_done', JSON.stringify(legacyDone));
-            }
+            // journal 可用时只写分域 journal，不再写全局 fs_practice_done
             var storedRaw = localStorage.getItem(practiceJournal.PRACTICE_JOURNAL_KEY);
             var nextJournal = practiceJournal.recordPracticeAttempt(storedRaw, {
               domain: CURRENT_DOMAIN_PRACTICE,
