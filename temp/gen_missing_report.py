@@ -26,6 +26,8 @@ BACKFILL = [
     ("第30批", "PRE-SCH-002", "六年一学位影响", "同上（并完成法源名纠错：原引京教基二〔2017〕9号有误）", "A_LOCAL→已回填"),
     ("第30批", "PRE-SCH-020", "深圳积分入学怎么算", "《深圳市教育局关于做好2026年普通中小学招生入学工作的通知》", "A_LOCAL→已回填"),
     ("反向对照", "P2-C1-020", "信息采集是什么时候开始", "市/区文件仅要求“按期”采集，具体起止时间由入学服务平台年度公告发布，未取得公告页", "维持缺源"),
+    ("第31批", "BUY-002", "北京离婚后多久可以买房", "京建发〔2025〕565号（现行）；京建发〔2021〕243号已废止", "D_TRACEABLE→已回填+纠错"),
+    ("第31批", "PRE-QUAL-062（STD）", "离婚后买房资格怎么算", "同上（跨分片同步纠错：删去“北京离婚3年内仍按二套”旧口径）", "缺源→已回填"),
 ]
 
 
@@ -39,7 +41,7 @@ def main():
         by[e.get("missing_class") or "未分类"].append(e)
 
     L = []
-    L.append("# POL 分片缺源治理清单（第 23–30 批）\n")
+    L.append("# POL 分片缺源治理清单（第 23–31 批）\n")
     L.append("- 生成日期：2026-12-16")
     L.append("- 数据文件：data/v3/split/shards/POL.json")
     L.append("- 分支：fix/r4-source-url\n")
@@ -49,7 +51,7 @@ def main():
     L.append("| 已有 source_url | %d |" % len(filled))
     L.append("| 缺源 | %d |" % len(missing))
     L.append("| 覆盖率 | %.1f%% |" % (len(filled) / total * 100))
-    L.append("| 本轮起点覆盖率 | 76.0%%（374/492）|\n")
+    L.append("| 本轮起点覆盖率 | 76.0%（374/492）|\n")
     L.append("## 二、缺源分类统计\n")
     L.append("| 类别 | 条数 | 处置口径 |\n|---|---|---|")
     for k in ORDER:
@@ -66,7 +68,7 @@ def main():
         for e in rows:
             L.append("| %s | %s | %s |" % (e["id"], e.get("name", ""), (e.get("legalRef") or "").replace("|", "／")))
         L.append("")
-    L.append("## 三、第 30 批单例打样记录（正例 + 反向对照）\n")
+    L.append("## 三、第 30–31 批回填与纠错记录（含反向对照）\n")
     L.append("| 批次 | ID | 名称 | 官方源/核验结论 | 状态 |\n|---|---|---|---|---|")
     for b in BACKFILL:
         L.append("| %s | %s | %s | %s | %s |" % b)
