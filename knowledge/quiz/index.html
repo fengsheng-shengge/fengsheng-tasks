@@ -42,14 +42,14 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .module-card .m-icon{font-size:22px}
 .module-card .m-name{font-weight:700;font-size:14px}
 .module-card .m-count{font-size:11px;color:var(--ink-soft)}
+.module-card .m-diff,.module-card .m-go{font-size:11px;line-height:1.5;white-space:nowrap}
+.module-card .m-diff{color:var(--ink-soft)}
+.module-card .m-go{color:var(--p);font-weight:700;margin-top:2px}
 .module-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md);border-color:var(--p)}
+.module-card:hover .m-go{color:var(--p-light)}
 .module-card.selected{border-color:var(--fire);background:#fff8f2}
-
-/* 场景 */
-.scenes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
-.scene-chip{padding:7px 16px;border-radius:100px;background:white;border:1px solid var(--line);font-size:13px;color:var(--ink-soft);cursor:pointer;transition:all .15s}
-.scene-chip:hover{border-color:var(--p);color:var(--p)}
-.scene-chip.selected{background:var(--p);color:white;border-color:var(--p);font-weight:600}
+.module-card:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+.module-note{font-size:12px;color:var(--ink-soft);margin:-4px 0 12px}
 .quiz-panel{background:white;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-sm);overflow:hidden}
 .q-progress{padding:12px 20px;background:var(--cream-deep);font-size:12px;color:var(--ink-soft);display:flex;justify-content:space-between;align-items:center}
 .q-body{padding:24px 24px 20px}
@@ -124,8 +124,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   .modules{gap:8px}
   .module-card{padding:12px;border-radius:12px}
   .module-card .m-name{font-size:13px}
-  .scenes{gap:6px}
-  .scene-chip{font-size:12px;padding:6px 12px}
+  .module-card .m-diff,.module-card .m-go{font-size:10.5px}
   .q-progress{padding:10px 14px;font-size:11px}
   .q-body{padding:16px 14px}
   .q-stem{font-size:15px;margin-bottom:14px}
@@ -288,21 +287,16 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
     <button class="quick-draw" id="drawBtn" onclick="startDynamicQuiz()">🎲 开始测试</button>
   </div>
 
-  <!-- 第一步：选模块（保留旧版 domain→scene 结构，兼容） -->
+  <!-- 第一步：选模块（步骤号 1 选题 → 2 答题 → 3 结果，固定三段） -->
   <div id="stepModule">
     <div class="step-title"><span class="step-no">1</span><span>选择业务模块（或直接上方一键抽题）</span></div>
+    <p class="module-note" id="moduleNote"></p>
     <div class="modules" id="moduleList"></div>
   </div>
 
-  <!-- 第二步：选场景 -->
-  <div id="stepScene" class="hidden">
-    <div class="step-title"><span class="step-no">2</span><span>选择场景（<span id="sceneModuleName"></span>）</span></div>
-    <div class="scenes" id="sceneList"></div>
-  </div>
-
-  <!-- 第三步：答题 -->
+  <!-- 第二步：答题 -->
   <div id="stepQuiz" class="hidden">
-    <div class="step-title"><span class="step-no">3</span><span id="quizTitle">开始答题</span></div>
+    <div class="step-title"><span class="step-no">2</span><span id="quizTitle">开始答题</span></div>
     <div class="quiz-panel">
       <div class="q-progress"><span id="qProgress"></span><span id="qScore"></span></div>
       <div class="q-body" id="qBody"></div>
@@ -355,6 +349,14 @@ var ROLE_CONSUMER_MAP = {
 var allQuestions = [];   // 全部归一化后的题目池
 var quizCache = {};      // {filename: questions[]}
 var state = { qs: [], cur: 0, picks: {}, answered: 0 };
+
+/* 难度口径：只用题库自带 difficulty（1–5）均值，不做第二套派生规则 */
+var DIFF_LABEL = ['', '入门', '基础', '进阶', '高阶', '专家'];
+function starText(star){
+  var s = '';
+  for (var i = 1; i <= 5; i++) s += (i <= star ? '★' : '☆');
+  return s;
+}
 
 /* 新旧题目格式统一归一化 → 统一字段 stem/type/answer/options/explanation */
 function normalizeQ(q){
@@ -426,8 +428,15 @@ function loadAllQuizzes(){
 function renderAll(){
   // B 口径：题量数字必须带限定词；care-test 自测口径不在本页出现。
   var domains = {};
+  var domainDiff = {};   // {domain: {sum, n}} —— 只统计题库自带 difficulty 字段的行
   allQuestions.forEach(function(q){
-    if (q.entry_domain) domains[q.entry_domain] = (domains[q.entry_domain]||0)+1;
+    if (!q.entry_domain) return;
+    domains[q.entry_domain] = (domains[q.entry_domain]||0)+1;
+    var dv = parseInt(q.difficulty, 10);
+    if (dv >= 1 && dv <= 5){
+      var dm = domainDiff[q.entry_domain] || (domainDiff[q.entry_domain] = { sum: 0, n: 0 });
+      dm.sum += dv; dm.n += 1;
+    }
   });
   // 运行期只保留 16 库与两个内部口径（文件合计 / 唯一题干），不再展示覆盖域/角色标签等额外数字
   // 填充 domain 下拉（只列域名，不带题量）
@@ -437,18 +446,45 @@ function renderAll(){
     domSel.appendChild(o);
   });
 
-  // 模块卡片（按 domain 聚合，不显示题量）
+  // 模块卡片（按题库覆盖域聚合）：每张卡渲染「题量 + 难度 + 可点提示」，同一处模板统一出字段
   var el = document.getElementById('moduleList'); el.innerHTML = '';
   var sortedDomains = Object.keys(domains).sort(function(a,b){ return domains[b] - domains[a]; });
   var icons = { '签约前':'📋','签约中':'✍️','签约后':'✅','租房':'🏠','业主出售':'🏡','装修装饰':'🔨','纠纷处理':'⚖️','风险识别':'🛡️','学区教育':'🏫','能力测评':'📊','特殊居住':'👵','其他':'📚' };
   sortedDomains.forEach(function(d, i){
     var icon = icons[d] || '📄';
+    var n = domains[d];
+    var dm = domainDiff[d];
+    var star = 0;
+    if (dm && dm.n) star = Math.max(1, Math.min(5, Math.round(dm.sum / dm.n)));
+    var diffText = star ? ('难度 ' + starText(star) + ' ' + DIFF_LABEL[star]) : '难度 待标注';
     var div = document.createElement('div');
     div.className = 'module-card';
-    div.innerHTML = '<div class="m-icon">'+icon+'</div><div class="m-name">'+d+'</div>';
+    div.setAttribute('role', 'button');
+    div.setAttribute('tabindex', '0');
+    div.title = d + '：' + n.toLocaleString('en-US') + ' 题'
+      + (star
+        ? '；难度按题库 difficulty 字段均值（已标注 ' + dm.n.toLocaleString('en-US') + '/' + n.toLocaleString('en-US') + ' 题）'
+        : '；题库未标注 difficulty 字段，暂不显示难度');
+    div.innerHTML = '<div class="m-icon">'+icon+'</div>'+
+      '<div class="m-name">'+d+'</div>'+
+      '<div class="m-count">'+n.toLocaleString('en-US')+' 题</div>'+
+      '<div class="m-diff">'+diffText+'</div>'+
+      '<div class="m-go">开始 →</div>';
     div.onclick = function(){ startDomainQuiz(d); };
+    div.onkeydown = function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startDomainQuiz(d); } };
     el.appendChild(div);
   });
+
+  // 卡片题量口径（与页头 self-consistent）：卡片按覆盖域归集，缺域标签的行单独说明
+  var counted = 0;
+  sortedDomains.forEach(function(d){ counted += domains[d]; });
+  var noDomain = allQuestions.length - counted;
+  var note = document.getElementById('moduleNote');
+  if (note){
+    note.textContent = sortedDomains.length + ' 个模块 · 卡片题数按「题库文件合计」口径归集，合计 '
+      + counted.toLocaleString('en-US') + ' 题'
+      + (noDomain > 0 ? '；另有 ' + noDomain.toLocaleString('en-US') + ' 题未标注覆盖域，未计入任一模块' : '');
+  }
 
   // 绑定筛选器变化 → 实时更新按钮
   ['roleSelect','domainSelect','diffSelect'].forEach(function(id){
@@ -504,9 +540,8 @@ function startDynamicQuiz(){
 
   state.qs = shuffle(pool).slice(0, Math.min(count, pool.length));
   state.cur = 0; state.picks = {}; state.answered = 0;
-  // 隐藏所有 step，直接进答题
+  // 隐藏所有 step，直接进答题（步骤号固定为「1 选题 → 2 答题 → 3 结果」，不存在未渲染的中间步）
   document.getElementById('stepModule').classList.add('hidden');
-  document.getElementById('stepScene').classList.add('hidden');
   document.getElementById('stepResult').classList.add('hidden');
   document.getElementById('stepQuiz').classList.remove('hidden');
   var title = (role ? (Object.keys(ROLE_QUIZ_MAP).indexOf(role)>=0 ? ({BROKER:'经纪人',LEASE:'租赁',ELDER:'适老',TRAVEL:'旅居',COMMERCIAL:'商业地产',NEW_HOME:'新房',DESIGNER:'家装'})[role]+' · ' : '') : '') + (dom || '全域');
@@ -642,6 +677,9 @@ function finish(){
   document.getElementById('stepQuiz').classList.add('hidden');
   document.getElementById('stepResult').classList.remove('hidden');
   var el=document.getElementById('stepResult'); el.innerHTML='';
+  var stepHead=document.createElement('div'); stepHead.className='step-title';
+  stepHead.innerHTML='<span class="step-no">3</span><span>测评结果</span>';
+  el.appendChild(stepHead);
   var hero=document.createElement('div'); hero.className='result-hero';
   hero.innerHTML = '<div style="font-size:13px;color:var(--ink-soft)">动态随机测评 · 共 '+total+' 题</div>'+
     '<div class="result-score">'+pct+'<span style="font-size:20px">%</span></div>'+
@@ -717,7 +755,6 @@ loadAllQuizzes()
   document.querySelector('.head p').innerHTML = sq.desc;
 
   document.getElementById('stepModule').classList.add('hidden');
-  document.getElementById('stepScene').classList.add('hidden');
   document.getElementById('stepQuiz').classList.remove('hidden');
   document.getElementById('quizTitle').textContent = sq.icon + ' ' + sq.name;
   document.getElementById('filterRow').style.display = 'none';
