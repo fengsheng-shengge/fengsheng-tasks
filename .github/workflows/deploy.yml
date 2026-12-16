@@ -35,7 +35,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           BASELINE=$(cat .github/data-gate-baseline 2>/dev/null || true)
-          LATEST_DATA=$(git log -1 --format=%H "$AFTER" -- data/entries.json data/domains 小马丫交接区 知识底座生产 || true)
+          LATEST_DATA=$(git log -1 --format=%H "$AFTER" -- data/entries.json data/domains data/v3 data/truth.json 小马丫交接区 知识底座生产 || true)
           if [ -z "$LATEST_DATA" ]; then
             echo "无数据变更历史，放行"
             exit 0
