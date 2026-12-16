@@ -309,7 +309,11 @@ test('atlas 全量词条数字绑定 truth.summary.entries_total', () => {
     const re = new RegExp('id="' + id + '"[^>]*data-truth="summary\\.entries_total"');
     assert(re.test(atlasHtml), `${id} 未绑定 truth.summary.entries_total`);
   });
-  assert(!atlasHtml.includes('6,413'), 'atlas 仍有旧硬编码词条数 6,413');
+  // 注释里的示例数字不算硬编码展示（atlas 未接入内联 loader 生成器，需手工同步示例）
+  const atlasVisible = atlasHtml
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+  assert(!atlasVisible.includes('6,413'), 'atlas 仍有旧硬编码词条数 6,413');
 });
 
 test('atlas 搜索命中数使用后端 total 并标注前 50 条内命中', () => {

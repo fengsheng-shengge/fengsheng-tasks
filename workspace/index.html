@@ -1626,7 +1626,7 @@
       scrollbar-width: none;
     }
     .stage-tabs::-webkit-scrollbar { display: none; }
-    .stage-tabs .st-tab { flex: 0 0 auto; padding: 8px 12px; font-size: 12px; }
+    .stage-tabs .st-tab { flex: 0 0 auto; padding: 8px 12px; font-size: 12px; min-height: 44px; }
 
     /* 场景卡片 */
     .scenario-head { padding: 12px 14px; }
@@ -3281,8 +3281,9 @@ window.FSJson = (function () {
     // 4. Evidence：按 entryType 分片按需拉取（替代全量 14MB fetch）
     // 架构：manifest.json → 按岗位 preferTypes 并行拉分片 → 合并 → filterAndAdaptAll
     // 原始 entries.json 只读保留，分片失败自动回退全量（兼容兜底）
-    var evidenceShardCache = {};   // type → 原始 entries 数组缓存
+    var evidenceShardCache = {};   // type → 原始 entries 数组缓存（仅成功时写入）
     var evidenceShardPending = {};  // type → 在途请求（并发入口共用，避免同一分片被拉多次）
+    var _evidenceShardFailed = {};  // type → 失败标记（失败不写缓存，收起再展开可重试）
     var _evidenceManifest = null;
 
     function ensureEvidenceShards(types) {
@@ -3290,24 +3291,45 @@ window.FSJson = (function () {
       var toFetch = [];
       var waits = [];
       types.forEach(function(t){
-        if (evidenceShardCache[t]) return;
+        // 显式 undefined 判定：空数组是合法缓存，失败则永不写入
+        if (evidenceShardCache[t] !== undefined) return;
         if (evidenceShardPending[t]) { waits.push(evidenceShardPending[t]); return; }
         toFetch.push(t);
       });
       // 多个区块初始化时都会进来；此前缓存只在响应后写入，导致同一分片并发下载多次
       toFetch.forEach(function(t){
         evidenceShardPending[t] = fetch("/data/v3/split/shards/" + t + ".json")
-          .then(function(r){ return r.ok ? r.json() : []; })
-          .catch(function(){ return []; })
+          .then(function(r){
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return r.json();
+          })
           .then(function(data){
-            evidenceShardCache[t] = data || [];
+            if (!Array.isArray(data)) throw new Error("分片格式异常");
+            evidenceShardCache[t] = data;
+            delete _evidenceShardFailed[t];
+            return data;
+          })
+          .catch(function(err){
+            // 失败不写缓存：打失败标记后清在途，下次展开会重新拉取
+            _evidenceShardFailed[t] = true;
+            console.warn("[Evidence] 分片加载失败，可重试:", t, err);
+            return null;
+          })
+          .then(function(data){
             delete evidenceShardPending[t];
             return data;
           });
         waits.push(evidenceShardPending[t]);
       });
-      if (waits.length === 0) { _rebuildRawCache(); return Promise.resolve(); }
-      return Promise.all(waits).then(function(){ _rebuildRawCache(); });
+      if (waits.length === 0) {
+        _rebuildRawCache();
+        return Promise.resolve({ failed: types.filter(function(t){ return !!_evidenceShardFailed[t]; }).length });
+      }
+      return Promise.all(waits).then(function(){
+        _rebuildRawCache();
+        var failed = types.filter(function(t){ return !!_evidenceShardFailed[t]; }).length;
+        return { failed: failed };
+      });
     }
 
     function _rebuildRawCache() {
@@ -3374,7 +3396,10 @@ window.FSJson = (function () {
       if(_evidenceShardsPending) return _evidenceShardsPending;
       _evidenceShardsPending = loadEvidenceManifest()
         .then(function(){ return ensureEvidenceShards(_EVIDENCE_TYPES); })
-        .then(function(){ _evidenceShardsLoaded = true; })
+        .then(function(res){
+          // 有分片失败则不置已加载，保证收起再展开会重新拉取
+          _evidenceShardsLoaded = !(res && res.failed > 0);
+        })
         .then(function(){ _evidenceShardsPending = null; })
         .catch(function(err){ _evidenceShardsPending = null; throw err; });
       return _evidenceShardsPending;

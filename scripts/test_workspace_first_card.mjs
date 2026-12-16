@@ -82,6 +82,7 @@ async function evaluate(client, expression) {
     awaitPromise: true,
   });
   if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails));
+  if (r.result.value === undefined) throw new Error('evaluate 返回 undefined: ' + expression.slice(0, 60));
   return JSON.parse(r.result.value);
 }
 
@@ -108,7 +109,7 @@ try {
   await client.send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/workspace/` });
   await loaded;
 
-  // 冷缓存：evidence 分片需要现拉，最多等 20s
+  // 场景 A：冷缓存 —— evidence 分片需要现拉，最多等 20s
   let state = null;
   for (let i = 0; i < 40; i++) {
     await sleep(500);
@@ -126,15 +127,83 @@ try {
     `);
     if (state.items > 0) break;
   }
+  // 390 阶段页签触控高度（与首卡同一 390 视口）
+  const stageTabs = await evaluate(client, `
+    const hs = Array.prototype.map.call(document.querySelectorAll('.stage-tabs .st-tab'), function(el){
+      return +el.getBoundingClientRect().height.toFixed(2);
+    });
+    return { count: hs.length, min: hs.length ? Math.min.apply(null, hs) : 0, heights: hs };
+  `);
   client.close();
 
-  const ok = state && state.openCards === 1 && state.items >= 1 && !/点击展开/.test(state.hint);
-  console.log('首张场景卡冷缓存状态:', JSON.stringify(state));
-  if (ok) {
+  const okA = state && state.openCards === 1 && state.items >= 1 && !/点击展开/.test(state.hint)
+    && stageTabs.count >= 1 && stageTabs.min >= 44;
+  console.log('场景A 首张场景卡冷缓存状态:', JSON.stringify(state));
+  console.log('场景A 390 阶段页签高度:', JSON.stringify(stageTabs));
+
+  // 场景 B：分片失败 → 恢复 → 收起再展开可重试（失败不得写入空数组缓存）
+  const targetB = await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' }).then((r) => r.json());
+  const clientB = connect(targetB.webSocketDebuggerUrl);
+  await clientB.ready;
+  await clientB.send('Page.enable');
+  await clientB.send('Runtime.enable');
+  await clientB.send('Network.enable');
+  await clientB.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await clientB.send('Network.setBlockedURLs', { urls: ['*/data/v3/split/shards/*'] });
+  await clientB.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+
+  const loadedB = clientB.waitEvent('Page.loadEventFired');
+  await clientB.send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/workspace/` });
+  await loadedB;
+
+  // 等首卡进入失败态（分片被阻断，rawEntriesCache 为空）
+  let failState = null;
+  for (let i = 0; i < 40; i++) {
+    await sleep(500);
+    failState = await evaluate(clientB, `
+      const card = document.querySelector('.scenario-card.open');
+      if (!card) return { items: 0, hint: '' };
+      const kb = card.querySelector('.kb-relations');
+      return {
+        items: kb ? kb.querySelectorAll('.kb-item').length : 0,
+        hint: kb ? ((kb.querySelector('.kb-relations-hint') || {}).textContent || '') : '',
+        empty: kb ? /暂未就绪|收起后重试|加载失败/.test(kb.textContent || '') : false,
+      };
+    `);
+    if (failState.empty) break;
+  }
+
+  // 恢复网络后，收起再展开应重新拉分片并回填关联依据
+  await clientB.send('Network.setBlockedURLs', { urls: [] });
+  await evaluate(clientB, `document.querySelectorAll('.scenario-card')[0].querySelector('.scenario-head').click(); return 'collapsed';`);
+  await sleep(400);
+  await evaluate(clientB, `document.querySelectorAll('.scenario-card')[0].querySelector('.scenario-head').click(); return 'expanded';`);
+
+  let retryState = null;
+  for (let i = 0; i < 40; i++) {
+    await sleep(500);
+    retryState = await evaluate(clientB, `
+      const card = document.querySelector('.scenario-card.open');
+      if (!card) return { items: 0, hint: '' };
+      const kb = card.querySelector('.kb-relations');
+      return {
+        items: kb ? kb.querySelectorAll('.kb-item').length : 0,
+        hint: kb ? ((kb.querySelector('.kb-relations-hint') || {}).textContent || '') : '',
+      };
+    `);
+    if (retryState.items > 0) break;
+  }
+  clientB.close();
+
+  const okB = failState && failState.empty && failState.items === 0 && retryState && retryState.items >= 1;
+  console.log('场景B 断网失败态:', JSON.stringify(failState), '恢复重试态:', JSON.stringify(retryState));
+
+  if (okA && okB) {
     failed = 0;
-    console.log(`✅ PASS：首张卡自动加载 ${state.items} 条关联依据（${state.hint}）`);
+    console.log(`✅ PASS：A 冷缓存 ${state.items} 条；B 失败后收起再展开恢复 ${retryState.items} 条`);
   } else {
-    console.log('❌ FAIL：首张默认展开卡未自动加载关联依据');
+    if (!okA) console.log('❌ FAIL：首张默认展开卡未自动加载关联依据');
+    if (!okB) console.log('❌ FAIL：分片失败后恢复网络，收起再展开未重试成功');
   }
 } catch (e) {
   console.error('❌ FAIL:', e.message);
