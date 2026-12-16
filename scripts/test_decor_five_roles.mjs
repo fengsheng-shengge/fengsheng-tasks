@@ -343,7 +343,7 @@ test('练习页真实覆盖由页面级 E2E 接管：不得退回抽函数或序
   assert.doesNotMatch(e2e, /JSON\.parse\(\s*JSON\.stringify\(/, 'E2E 不得用序列化往返模拟刷新');
 });
 
-test('考/测落地页 DOM：FOREMAN / QA_INSPECTOR 不被丢弃且标注权威表待补', async () => {
+test('考/测落地页 DOM：FOREMAN / QA_INSPECTOR 从权威表取权重，不再标权威表待补', async () => {
   const authority = JSON.parse(read('data/v3/dimensions_multi.json'));
   const loadExam = async (position) => {
     const dom = new JSDOM(read('academy/exam/index.html'), {
@@ -362,7 +362,9 @@ test('考/测落地页 DOM：FOREMAN / QA_INSPECTOR 不被丢弃且标注权威�
   const examChip = examDom.window.document.querySelector('[data-exam-position="FOREMAN"]');
   assert.ok(examChip, '考试页必须渲染工长岗位');
   assert.match(examChip.className, /active/);
-  assert.match(examDom.window.document.getElementById('position-exam-hint').textContent, /权威表待补/);
+  const examHintText = examDom.window.document.getElementById('position-exam-hint').textContent;
+  assert.doesNotMatch(examHintText, /权威表待补|尚未进入权威岗位表/, '权威表已补齐，不得再出现待补标注');
+  assert.match(examHintText, /权重 TOP3/, '工长提示区必须展示权威权重 TOP3');
   examDom.window.close();
 
   // 别名落地：?position=PROJ / ?position=QA 必须解析成规范 position_id 再渲染，active 不能为空
@@ -378,7 +380,8 @@ test('考/测落地页 DOM：FOREMAN / QA_INSPECTOR 不被丢弃且标注权威�
       assert.match(chip.className, /active/, `?position=${item.param} 落地后${item.label}按钮必须 active`);
       assert.equal(chip.getAttribute('aria-pressed'), 'true', `?position=${item.param} 落地后${item.label}按钮 aria-pressed 必须为 true`);
       const hint = dom.window.document.getElementById('position-exam-hint').textContent;
-      assert.match(hint, /权威表待补/, `?position=${item.param} 提示区必须正常显示权威表待补`);
+      assert.doesNotMatch(hint, /权威表待补|尚未进入权威岗位表/, `?position=${item.param} 不得再出现待补标注`);
+      assert.match(hint, /权重 TOP3/, `?position=${item.param} 提示区必须展示权威权重 TOP3`);
       assert.match(hint, new RegExp(item.label), `?position=${item.param} 提示区必须指向${item.label}`);
     } finally {
       dom.window.close();
@@ -398,7 +401,9 @@ test('考/测落地页 DOM：FOREMAN / QA_INSPECTOR 不被丢弃且标注权威�
   const careBtn = careDom.window.document.querySelector('[data-position="QA_INSPECTOR"]');
   assert.ok(careBtn, '测评页必须渲染质检监理岗位');
   assert.match(careBtn.className, /active/);
-  assert.match(careDom.window.document.getElementById('position-hint').textContent, /权威表待补/);
+  const careHintText = careDom.window.document.getElementById('position-hint').textContent;
+  assert.doesNotMatch(careHintText, /权威表待补|尚未进入权威岗位表/, '权威表已补齐，测评页不得再出现待补标注');
+  assert.match(careHintText, /质检监理/, '测评页提示区必须指向质检监理');
   careDom.window.close();
 });
 
