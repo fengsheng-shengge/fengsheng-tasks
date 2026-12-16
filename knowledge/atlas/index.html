@@ -704,6 +704,26 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   /* === 8. 禁止用户缩放的 viewport 自动补充 === */
 </style>
 
+<script>
+/* json-single-flight: 同 URL 并发只发 1 次（truth.json / dimensions_multi.json） */
+window.FSJson = (function () {
+  var cache = {}, inflight = {};
+  function key(u) { return String(u || '').split('?')[0]; }
+  function get(u) {
+    var k = key(u);
+    if (Object.prototype.hasOwnProperty.call(cache, k)) return Promise.resolve(cache[k]);
+    if (inflight[k]) return inflight[k];
+    inflight[k] = fetch(u).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) { cache[k] = d; delete inflight[k]; return d; })
+      .catch(function (e) { delete inflight[k]; throw e; });
+    return inflight[k];
+  }
+  function clear(u) { delete cache[key(u)]; delete inflight[key(u)]; }
+  return { get: get, clear: clear, key: key };
+})();
+</script>
 </head>
 <body>
 
@@ -1753,11 +1773,12 @@ function getDomainDesc(domain){ return ''; }
 
 /* ===== 动态词条计数：优先 truth.json，/api/knowledge-stats 作 fallback ===== */
 async function loadEntriesData(){
-  // 1️⃣ 优先 truth.json（单一事实源，静态可访问，本地/线上通吃）
+  // 1️⃣ 优先 truth.json（单一事实源，静态可访问，本地/线上通吃；同 URL 在途单飞）
   try {
-    const tResp = await fetch('/data/truth.json?_=' + Date.now());
-    if (tResp.ok) {
-      const truth = await tResp.json();
+    const truth = await ((window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get('/data/truth.json')
+      : fetch('/data/truth.json?_=' + Date.now()).then(r => r.ok ? r.json() : null));
+    if (truth) {
       if (truth && truth.summary) {
         // 转换成 loadEntriesData 需要的 data 格式
         const manifest = truth.domains && truth.domains.manifest || {};
@@ -3439,11 +3460,12 @@ async function loadEvidenceStats(){
   const set=(id,txt)=>{const el=document.getElementById(id); if(el&&txt!=null&&txt!=='') el.textContent=txt;};
   const bar=(id,k,mx,a)=>{const el=document.getElementById(id); if(el&&a[k]!=null) el.style.width=Math.max(1.1,+((a[k]||0)/mx*100).toFixed(1))+'%';};
 
-  // 1️⃣ 优先 truth.json（静态可访问，本地/线上通吃）
+  // 1️⃣ 优先 truth.json（静态可访问，本地/线上通吃；同 URL 在途单飞）
   try {
-    const tResp = await fetch('/data/truth.json?_=' + Date.now());
-    if (tResp.ok) {
-      const truth = await tResp.json();
+    const truth = await ((window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get('/data/truth.json')
+      : fetch('/data/truth.json?_=' + Date.now()).then(r => r.ok ? r.json() : null));
+    if (truth) {
       const a = truth.summary && truth.summary.authority_counts || {};
       const total = truth.summary && truth.summary.entries_total || 0;
       if (a && total) {
@@ -3546,8 +3568,9 @@ loadEvidenceStats(); // 证据统计接口驱动（authority 分布/治理指标
   function chip(text, color, bg){
     return '<span style="padding:2px 10px;border-radius:10px;background:' + bg + ';color:' + color + ';font-size:11px">' + text + '</span>';
   }
-  fetch('/data/truth.json?_=' + Date.now())
-    .then(function(r){ return r.ok ? r.json() : null; })
+  ((window.FSJson && typeof window.FSJson.get === 'function')
+    ? window.FSJson.get('/data/truth.json')
+    : fetch('/data/truth.json?_=' + Date.now()).then(function(r){ return r.ok ? r.json() : null; }))
     .then(function(t){
       if(!t || !t.summary) return;
       var s = t.summary;
@@ -3779,16 +3802,18 @@ function locateDomain(domainCode){
     return num.toLocaleString('en-US');
   }
 
-  /** fetch truth.json（单飞） */
+  /** fetch truth.json（单飞；若页面已注入 FSJson，则与页面脚本共用同一次在途请求） */
   function fetchTruth() {
     if (_truthCache) return Promise.resolve(_truthCache);
     if (_pendingPromise) return _pendingPromise;
 
-    _pendingPromise = fetch(TRUTH_URL + Date.now())
-      .then(function (resp) {
+    var url = TRUTH_URL + Date.now();
+    _pendingPromise = ((typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get(url)
+      : fetch(url).then(function (resp) {
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return resp.json();
-      })
+      }))
       .then(function (truth) {
         _truthCache = truth;
         return truth;
@@ -3838,8 +3863,9 @@ function locateDomain(domainCode){
     var LEGACY_MAP = {
       'dictStatNum':          'summary.entries_total',
       'dictDomainStatNum':    'summary.domains_count',
-      'quizStatNum':          'summary.quiz_files_total',
-      'quizHowNum':           'summary.self_test_total',
+      'quizStatNum':          'summary.quiz_total_questions',
+      'quizStatModules':      'quiz.files_count',
+      'quizHowNum':           'summary.quiz_total_questions',
       'heroEntryCount':       'summary.entries_total',
       'heroDomainCount':      'summary.domains_count',
       'kbMetricEntries':      'summary.entries_total',
@@ -3851,9 +3877,21 @@ function locateDomain(domainCode){
       'academyQuizCount2':    'summary.exam_transaction_max_questions',
       'academyQuizBig':       'summary.exam_transaction_max_questions',
       'academyQuizTotal':     'summary.exam_transaction_max_questions',
-      'qeTotal':              'summary.self_test_total',
+      'qeTotal':              'summary.quiz_total_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
+
+    var academyDomain = window.CURRENT_DOMAIN
+      || new URLSearchParams(window.location.search).get('domain')
+      || 'TRANSACTION';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+      ? 'summary.exam_special_questions'
+      : academyDomain === 'DECOR'
+        ? 'summary.exam_decor_questions'
+        : 'summary.exam_transaction_max_questions';
+    ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+      LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+    });
 
     var legacyCount = 0;
     Object.keys(LEGACY_MAP).forEach(function (id) {
@@ -3864,6 +3902,8 @@ function locateDomain(domainCode){
 
       var path = LEGACY_MAP[id];
       var val = getTruthAtPath(truth, path);
+      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
       if (val !== undefined) {
         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
         var INTEGER_IDS = [
@@ -3943,6 +3983,9 @@ function locateDomain(domainCode){
     refresh: function () {
       _truthCache = null;
       _pendingPromise = null;
+      if (typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.clear === 'function') {
+        window.FSJson.clear(TRUTH_URL);
+      }
       return fetchTruth().then(function (t) {
         applyTruthToDOM(t);
         applyLegacyIds(t);
