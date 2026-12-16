@@ -256,6 +256,26 @@ test('对客脱敏：判断口径与现场证据分开渲染，来源列是词�
   }
 });
 
+test('待补徽标：温暖 1 个、网签 1 个、全页 2 个且与顶部文案一致', async () => {
+  const dom = await renderPage('');
+  const doc = dom.window.document;
+  try {
+    const pending = [...doc.querySelectorAll('#report-body .pending')];
+    assert.equal(pending.length, 2, '全页待补徽标只应有 2 个');
+    const warm = doc.querySelector('.dim-table tr[data-dim="warmth"]');
+    const warmPending = [...warm.querySelectorAll('.pending')];
+    assert.equal(warmPending.length, 1, '温暖维度只渲染 1 个徽标');
+    assert.equal(warmPending[0].textContent, '待补（判断口径与现场证据）');
+    assert.equal(warm.querySelectorAll('.dim-field').length, 0, '两项都空时合并单元格，不保留空列');
+    const post = doc.querySelector('[data-section="post"]');
+    assert.equal(post.querySelectorAll('.pending').length, 1, '网签待补 1 个');
+    assert.match(report.conclusion, /2 项待补/);
+    assert.equal(pending.length, (report.conclusion.match(/2 项待补/) ? 2 : -1), '徽标数与顶部文案一致');
+  } finally {
+    dom.window.close();
+  }
+});
+
 test('移动端卡片流与 chip 点击区', () => {
   const mobile = pageHtml.slice(pageHtml.indexOf('@media(max-width:720px)'), pageHtml.indexOf('@media print'));
   assert.match(mobile, /\.ev-table thead\{display:none\}/, '移动端证据表转卡片流');
