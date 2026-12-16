@@ -165,13 +165,13 @@ function visibleText(doc) {
   return clone.textContent;
 }
 
-function renderPage(search) {
+function renderPage(search, data) {
   return new Promise((resolvePromise, reject) => {
     const dom = new JSDOM(pageHtml, {
       url: 'https://fengsheng.tech/reports/sample-b3.html' + (search || ''),
       runScripts: 'dangerously',
       beforeParse(window) {
-        window.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(report) });
+        window.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data || report) });
       },
     });
     const ready = dom.window.__reportSampleReady;
@@ -236,8 +236,7 @@ test('页面渲染：首屏 / 三段 / 分组引用 / 附录 17 条 / 页脚', a
   }
 });
 
-test('对客脱敏：判断口径与现场证据分开渲染，来源列是词条名链接', async () => {
-  const dom = await renderPage('?domain=TRANSACTION&position=BROKER&scene=b3');
+test('对客脱敏：判断口径与现场证据分开渲染，来源列是词条名链接', async () => {  const dom = await renderPage('?domain=TRANSACTION&position=BROKER&scene=b3');
   const doc = dom.window.document;
   try {
     assert.ok(doc.querySelectorAll('.ev-label').length > 0);
@@ -251,6 +250,42 @@ test('对客脱敏：判断口径与现场证据分开渲染，来源列是词�
     assert.equal(srcLinks[0].getAttribute('href'), '/entry/ABIL-BJ-001');
     assert.doesNotMatch(doc.querySelector('.appendix .ev-table').textContent, /\/entry\//, '来源列不再显示原始路径');
     assert.equal(doc.querySelectorAll('.appendix .ev-table tbody tr td:nth-child(1) .ev-nm-inline').length, 17, '移动端词条名随 ID 同行');
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('多来源 source_url：来源列与页脚拆成独立链接，不拼串', async () => {
+  const multi = JSON.parse(JSON.stringify(report));
+  const urls = [
+    'https://bj.58.com/fangjia/1203/',
+    'https://cul.sohu.com/a/1062516446_120848406',
+    'https://news.qq.com/rain/a/20260708A0405G00',
+  ];
+  multi.evidence[0].source_url = '58同城 ' + urls[0] + '；搜狐 ' + urls[1] + '；腾讯 ' + urls[2];
+  const dom = await renderPage('?domain=TRANSACTION&position=BROKER&scene=b3', multi);
+  const doc = dom.window.document;
+  try {
+    const firstRow = doc.querySelector('#appendix-block .ev-table tbody tr');
+    const sourceLinks = [...firstRow.querySelectorAll('td.ev-src a')];
+    assert.equal(sourceLinks.length, 3, '三个来源渲染成三条独立链接');
+    assert.deepEqual(sourceLinks.map((a) => a.getAttribute('href')), urls);
+    sourceLinks.forEach((a) => {
+      assert.doesNotMatch(a.getAttribute('href'), /；|;/, 'href 不得是分号拼接串');
+      assert.equal(a.getAttribute('target'), '_blank');
+    });
+
+    const idLink = firstRow.querySelector('td.ev-id a');
+    assert.equal(idLink.getAttribute('href'), '/entry/' + multi.evidence[0].id, 'ID 列固定回跳词条详情');
+
+    const footLinks = [...doc.querySelectorAll('.ref-list li')][0].querySelectorAll('a');
+    assert.equal(footLinks.length, 4, '页脚短链 + 三条原文链接');
+    assert.equal(footLinks[0].getAttribute('href'), '/entry/' + multi.evidence[0].id);
+    [...footLinks].slice(1).forEach((a, i) => {
+      assert.equal(a.getAttribute('href'), urls[i]);
+      assert.doesNotMatch(a.getAttribute('href'), /；|;/);
+    });
+    assert.equal(doc.querySelectorAll('.ref-list li').length, 17, '条目数不变');
   } finally {
     dom.window.close();
   }
