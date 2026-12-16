@@ -308,6 +308,35 @@ function currentDecorStageContext() {
   return stage;
 }
 
+// 逐选项 evidence：场景 → 权威词条。家装走 decor-stage-loop 的阶段登记（entryIds），
+// 其他域暂无场景级词条口径，返回空数组，由调用方决定是否渲染，不伪造依据。
+function sceneEvidenceIds(scene) {
+  if (!scene) return [];
+  if (Array.isArray(scene.entryIds) && scene.entryIds.length) return scene.entryIds.slice();
+  if (!decorStageLoop || CURRENT_DOMAIN_PRACTICE !== 'DECOR') return [];
+  // 从工作台带阶段上下文进来时，以当前阶段登记的 entryIds 为准。
+  var stage = currentDecorStageContext();
+  if (stage && stage.entryIds && stage.entryIds.length) return stage.entryIds.slice();
+  var stages = decorStageLoop.DECOR_STAGES || [];
+  for (var i = 0; i < stages.length; i++) {
+    var sceneIds = stages[i].sceneIds || [];
+    if (sceneIds.indexOf(scene.id) >= 0 && stages[i].entryIds && stages[i].entryIds.length) {
+      return stages[i].entryIds.slice();
+    }
+  }
+  return [];
+}
+
+// 反馈区与复盘的词条引用统一出口：href 落到 /entry/，data-entry-id 供 DOM 断言与埋点对齐。
+function evidenceLinksHtml(ids, className) {
+  if (!ids || !ids.length) return '';
+  return '<div class="' + className + '" style="margin-top:6px;font-size:12px;line-height:1.9;color:var(--fs-muted)">📗 依据：' +
+    ids.map(function (id) {
+      return '<a data-entry-id="' + practiceEsc(id) + '" href="/entry/?id=' + encodeURIComponent(id) +
+        '" target="_blank" rel="noopener" style="color:var(--fs-green);font-weight:700;margin-right:10px">' + practiceEsc(id) + '</a>';
+    }).join('') + '</div>';
+}
+
 function stageContextQuery(stage, extra) {
   if (!decorStageLoop || !stage) return '';
   var params = new URLSearchParams({
@@ -1101,7 +1130,6 @@ function refreshPracticePositionCache() {
   PRACTICE_POSITION_LIST = PRACTICE_ROLE_PATHS.filter(function(role){
     return role.domain === CURRENT_DOMAIN_PRACTICE;
   });
-  // 家装：权威表缺工长 / 质检监理，补目录岗位，权重走通用等权，界面标注权威表待补。
   if (CURRENT_DOMAIN_PRACTICE === 'DECOR' && !PRACTICE_POSITION_LIST.some(function(r){ return r.position_id === 'FOREMAN'; })) {
     var decorDims = (window.DOMAIN_CONFIG && window.DOMAIN_CONFIG.DIMENSIONS && window.DOMAIN_CONFIG.DIMENSIONS.DECOR) || [];
     var catWeights = {}, catNames = {};
@@ -1533,7 +1561,8 @@ function render() {
 
     for (var i = 0; i <= state.turnIdx && i < turns.length; i++) {
       var t = turns[i];
-      if (t.speaker) {
+      // 空说话轮（text 为空或纯空白）不渲染：宁可少一条气泡，也不铺一个空壳占位。
+      if (t.speaker && String(t.text == null ? '' : t.text).trim()) {
         html += '<div class="msg ' + (t.speaker === 'me' ? 'me' : 'client') + '">' +
           '<div class="avatar">' + (t.speaker === 'me' ? '🤵' : '👤') + '</div>' +
           '<div><div class="name">' + (t.speaker === 'me' ? '你（经纪人）' : '客户') + '</div>' +
@@ -1559,6 +1588,7 @@ function render() {
           '<div class="feedback">' +
           '<div class="fback-title"><span class="fbadge ' + fbClass + '">' + (choice.feedback === 'good' ? '✅ 好做法' : '⚠️ 可以改进') + '</span>反馈</div>' +
           '<div class="fback-body">' + choice.fbText + '</div>' +
+          evidenceLinksHtml(sceneEvidenceIds(scene), 'fback-evidence') +
           '<div style="margin-top:14px;display:flex;gap:10px">' +
             '<button style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-green);color:var(--fs-paper)" onclick="nextTurn()">' +
             (state.turnIdx + 1 >= turns.length ? '🏁 看结局' : '继续 →') + '</button>' +
@@ -1663,10 +1693,15 @@ function render() {
         return;
       }
       var ok = picked.feedback === 'good';
-      reviewRows += '<div style="border-left:3px solid ' + (ok ? '#3d5a3e' : '#c46a3a') + ';padding:5px 9px;margin:5px 0;background:var(--fs-paper);border-radius:0 6px 6px 0">' +
+      var pickedText = String(picked.text == null ? '' : picked.text).trim();
+      var pickedFb = String(picked.fbText == null ? '' : picked.fbText).trim();
+      // 没有选项文本也没有反馈的空记录不铺行，避免复盘里出现只剩边框的空壳。
+      if (!pickedText && !pickedFb) return;
+      reviewRows += '<div class="review-row" data-review-turn="' + (ti + 1) + '" style="border-left:3px solid ' + (ok ? '#3d5a3e' : '#c46a3a') + ';padding:5px 9px;margin:5px 0;background:var(--fs-paper);border-radius:0 6px 6px 0">' +
         '<div style="font-size:11.5px;color:' + (ok ? '#3d5a3e' : '#c46a3a') + ';font-weight:700">第 ' + (ti+1) + ' 轮 · ' + (ok ? '✅ 好做法' : '⚠️ 可以改进') + '</div>' +
         '<div style="font-size:12px;color:var(--fs-ink);margin-top:2px">你的选择：' + picked.text + '</div>' +
-        '<div style="font-size:11.5px;color:var(--fs-muted);margin-top:2px">复盘：' + picked.fbText + '</div>' +
+        (pickedFb ? '<div style="font-size:11.5px;color:var(--fs-muted);margin-top:2px">复盘：' + picked.fbText + '</div>' : '') +
+        evidenceLinksHtml(sceneEvidenceIds(scene), 'review-evidence') +
       '</div>';
     });
 
