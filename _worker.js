@@ -5575,7 +5575,15 @@ export default {
         const dirIndex = normalized.match(/^(.*\/)index\.html$/i);
         if (dirIndex) {
           const dirPath = dirIndex[1];
-          isKnownPath = dirPath === '/' || KNOWN_ROUTES.has(dirPath) || KNOWN_ROUTES.has(dirPath.replace(/\/$/, ''));
+          // P1-1：/x.html/index.html 是伪目录深链——.html 是叶子页，不是目录。
+          // 原判定把 dirPath 去掉尾斜杠后直接查 KNOWN_ROUTES，已登记的 /reports/sample-*.html
+          // 会被当成目录放行，Pages 又把不存在的目录兜底成 200 + 首页（软 404）。末段是 .html 一律 404。
+          const dirLeaf = dirPath.replace(/\/$/, '');
+          const lastSegment = dirLeaf.split('/').pop() || '';
+          if (/\.html$/i.test(lastSegment)) {
+            return notFoundResponse();
+          }
+          isKnownPath = dirPath === '/' || KNOWN_ROUTES.has(dirPath) || KNOWN_ROUTES.has(dirLeaf);
         }
         if (!isKnownPath) {
           isKnownPath = PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));

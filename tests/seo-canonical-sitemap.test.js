@@ -1,7 +1,7 @@
 /**
  * canonical + sitemap 断言（枢纽页逐页 / 词条页运行时 / sitemap 全量解析）
  * ============================================================================
- * A. 枢纽页 canonical：9 个可收录关键页各恰好 1 条、在 <head> 内、值为正式 URL、不带查询串；
+ * A. 枢纽页 canonical：16 个可收录关键页各恰好 1 条、在 <head> 内、值为正式 URL、不带查询串；
  *    noindex 内部页（reports）反向断言不带 canonical。
  * B. 词条页 canonical：静态 HTML 不预置（id 只在运行时可知），由 applyCanonical() 生成：
  *      有 id → https://fengsheng.tech/entry/?id=<id>，重复调用不叠加；
@@ -48,6 +48,13 @@ const CANONICAL_PAGES = {
   'care-test/index.html': 'https://fengsheng.tech/care-test/',
   'quality-test/index.html': 'https://fengsheng.tech/quality-test/',
   'decoder/index.html': 'https://fengsheng.tech/decoder/',
+  'standard/index.html': 'https://fengsheng.tech/standard/',
+  'mentor/index.html': 'https://fengsheng.tech/mentor/',
+  'partner/index.html': 'https://fengsheng.tech/partner/',
+  'wotu/index.html': 'https://fengsheng.tech/wotu/',
+  'curation/index.html': 'https://fengsheng.tech/curation/',
+  'knowledge/atlas/index.html': 'https://fengsheng.tech/knowledge/atlas/',
+  'knowledge/quiz/index.html': 'https://fengsheng.tech/knowledge/quiz/',
 };
 
 for (const [file, expected] of Object.entries(CANONICAL_PAGES)) {

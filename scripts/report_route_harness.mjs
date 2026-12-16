@@ -76,6 +76,13 @@ export async function routeStatus(pathname) {
   return resp.status;
 }
 
+// 需要同时看状态码与正文时用这个（正文用于识别「200 + 首页」软 404）
+export async function routeResponse(pathname) {
+  const route = await getRoute();
+  const resp = await route(pathname);
+  return { status: resp.status, body: await resp.text() };
+}
+
 // 契约：/reports/sample-* 与 /reports/sample-*.html 必须登记且真实 200；
 // 尾斜杠写法不得登记（磁盘无该目录），且真实请求必须 404，不能靠 SPA 兜底成 200 首页。
 export async function assertReportSampleRouteContract({ workerSource, samples = REPORT_SAMPLES } = {}) {
@@ -92,6 +99,15 @@ export async function assertReportSampleRouteContract({ workerSource, samples = 
       `KNOWN_ROUTES 不应登记 /reports/${slug}/：磁盘无该目录，登记后会被 SPA 兜底成 200 首页`,
     );
     assert.equal(await routeStatus(`/reports/${slug}/`), 404, `/reports/${slug}/ 应返回 404`);
+
+    // 回归（P1-1 软 404）：.html 是叶子页不是目录，/x.html/index.html 不得被目录判定放行；
+    // Pages 对不存在的目录会兜底成 200 + 首页，所以状态码与正文都要断言。
+    const pseudoDir = `/reports/${slug}.html/index.html`;
+    const pseudo = await routeResponse(pseudoDir);
+    assert.equal(pseudo.status, 404, `${pseudoDir} 应返回 404（.html 不能当目录放行）`);
+    const homeHtml = await readFile(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(pseudo.body.includes('页面不存在'), `${pseudoDir} 未返回 404 页正文`);
+    assert.notEqual(pseudo.body, homeHtml, `${pseudoDir} 正文与首页逐字相同，仍属软 404`);
   }
 
   for (const p of ['/reports', '/reports/']) {
