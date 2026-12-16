@@ -1500,12 +1500,15 @@ function careTrack(eventType, data) {
     _subject: '服务者能力画像测评数据'
   };
   if (data) { for (var k in data) { payload[k] = data[k]; } }
-  // 通过 Worker 代理发送
+  // 通过 Worker 代理发送（5s 超时 abort，避免接口不返回时请求一直 pending）
+  var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 5000) : null;
   fetch('/api/feedback-external', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  }).catch(function(){});
+    body: JSON.stringify(payload),
+    signal: ctrl ? ctrl.signal : undefined
+  }).catch(function(){}).then(function(){ if(timer) clearTimeout(timer); });
   // sendBeacon 备用通道
   if (navigator.sendBeacon) {
     navigator.sendBeacon('/api/feedback-external',
