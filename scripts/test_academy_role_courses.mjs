@@ -60,10 +60,15 @@ test('岗位课程链接保留 domain、position，并可带 focus=1', () => {
   assert.equal(buildAcademyHref('/care-test/', 'TRANSACTION', ''), '/care-test/?domain=TRANSACTION');
 });
 
-test('权威 9 岗位都能产生 TOP3 重点并完整排序 7 门硬技能课', () => {
+test('权威 3 domain × 3 岗（共 9 岗）都能产生 TOP3 重点并完整排序 7 门硬技能课', () => {
+  // 依据：data/v3/dimensions_multi.json 每个 domain 各 3 岗，DECOR 只有
+  // DESIGNER / PM_DECOR / CRAFTSMAN；工长不在权威表内（2026-12-14 已随页面岗位表删除），
+  // 所以这里按权威 JSON 的岗位数断言，而不是另立一个容量数字。
   let count = 0;
   ['TRANSACTION', 'DECOR', 'SPECIAL'].forEach((domain) => {
-    authority.domains[domain].positions.forEach((p) => {
+    const positions = authority.domains[domain].positions;
+    assert.equal(positions.length, 3, `${domain} 权威岗位数应为 3`);
+    positions.forEach((p) => {
       const w = Object.fromEntries(p.dimensions.map((d) => [`DIM-${d.dim_id}`, d.weight]));
       const tops = topWeightDims(w, 3);
       assert.equal(tops.length, 3, p.position_id);
@@ -73,5 +78,5 @@ test('权威 9 岗位都能产生 TOP3 重点并完整排序 7 门硬技能课',
       count += 1;
     });
   });
-  assert.equal(count, 9);
+  assert.equal(count, 9, '3 domain × 3 岗 = 9');
 });
