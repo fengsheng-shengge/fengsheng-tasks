@@ -1685,9 +1685,16 @@
   
   /* === 2. 图片视频防宽溢出 === */
   img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+
+  /* === 2.5 即时小练懒加载骨架：占位高度≈真实题面（1440:268px / 390:379px），避免加载后跳动 === */
+  .bp-quiz-pending {
+    min-height: 268px; display: flex; align-items: center; justify-content: center;
+    border: 1px dashed #c5d8e3; border-radius: 8px; padding: 10px; text-align: center;
+  }
   
   /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
   @media (max-width: 768px) {
+    .bp-quiz-pending { min-height: 379px; }
     a, button, [role="button"], input, select, textarea {
       min-height: 44px;
       font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
@@ -1698,6 +1705,10 @@
     .js-ad, .topbar, .top-nav { min-height: 48px; }
     /* 内联元素的 min-height 不生效：页脚等独立链接用 inline-flex 撑到 44px 可点区 */
     footer a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
+    /* 可点 span/div（不是 a/button，上面的规则盖不到）与内联文本 CTA 同口径 44px */
+    .tstep-pill, .rb-switch-pill, .jt-toggle-advanced, .evidence-header, .bp-toggle-extra { min-height: 44px; }
+    .tstep-pill, .rb-switch-pill { display: inline-flex; align-items: center; }
+    .hint-line a[href], #gb-next-item a[href] { display: inline-flex; align-items: center; min-height: 44px; }
   }
   
   /* === 4. 480px 断点：核心折叠 === */
@@ -2266,7 +2277,7 @@
     </div>
 
     <!-- 进阶能力引导条（替代原付费卡片：培养营/进阶营/认证考核/陪跑/数字员工） -->
-    <div style="text-align:center;padding:12px;color:#8a7040;font-size:13px;border-top:1px dashed var(--line);margin-top:16px;">
+    <div class="hint-line" style="text-align:center;padding:12px;color:#8a7040;font-size:13px;border-top:1px dashed var(--line);margin-top:16px;">
       💡 想系统学习、练手考试或进阶认证？去 <a href="/academy/" style="color:#8a7040;font-weight:600;text-decoration:underline;">学习成长中心</a> →
     </div>
 
@@ -4775,12 +4786,16 @@
               qHtml += '</div>';
             });
             qHtml += '</div>';
-            document.getElementById("lc-practice-quiz").innerHTML = qHtml;
+            var _quizEl = document.getElementById("lc-practice-quiz");
+            _quizEl.innerHTML = qHtml;
+            _quizEl.__fsQuizLoaded = true;
             // 把题目存 window 里（给 showAns 用）
             window.__fs_current_qs = questions;
           } else {
-            document.getElementById("lc-practice-quiz").innerHTML =
+            var _quizEl2 = document.getElementById("lc-practice-quiz");
+            _quizEl2.innerHTML =
               '<div style="color:#888;font-size:11px;margin-top:6px;">当前阶段暂无题库 → <a href="/academy/exam/?dim=' + _dim + '" target="_blank" style="color:#264653">进入完整小测</a></div>';
+            _quizEl2.__fsQuizLoaded = true;
           }
         });
       };
@@ -4788,24 +4803,31 @@
       if(!_quizBox){
         _drawMiniQuiz();
       } else {
-        // 观察器始终调用最新一次渲染的抽题闭包，避免切阶段后抽到上一阶段的题
+        // 观察器始终调用最新一次渲染的抽题闭包：离屏切阶段后滚回来必须抽新阶段的题
         _quizBox.__fsDrawQuiz = _drawMiniQuiz;
-        if(_quizBox.getBoundingClientRect().top < (window.innerHeight || 0) + 300){
+        var _quizNear = _quizBox.__fsQuizSeen
+          || _quizBox.getBoundingClientRect().top < (window.innerHeight || 0) + 300;
+        if(_quizNear || typeof IntersectionObserver !== "function"){
+          _quizBox.__fsQuizSeen = true;
           _drawMiniQuiz();
-        } else if(typeof IntersectionObserver !== "function"){
-          _drawMiniQuiz();
-        } else if(!_quizBox.__fsQuizObserved){
-          _quizBox.__fsQuizObserved = true;
-          var _quizIO = new IntersectionObserver(function(entries){
-            for(var _i = 0; _i < entries.length; _i += 1){
-              if(entries[_i].isIntersecting){
-                _quizIO.disconnect();
-                if(typeof _quizBox.__fsDrawQuiz === "function") _quizBox.__fsDrawQuiz();
-                break;
+        } else {
+          // 懒加载占位：避免空白区被误认为“本阶段没有题”；首次进入视野后不再回退到占位
+          if(!_quizBox.__fsQuizLoaded){
+            _quizBox.innerHTML = '<div class="bp-quiz-pending" style="color:#8a8a8a;font-size:11px;margin-top:6px;">⏳ 即时小练加载中…（滚动到本区自动出题）</div>';
+          }
+          // 观察器可重复触发（不 disconnect）：每次可见都重绘最新阶段的题
+          if(!_quizBox.__fsQuizIO){
+            _quizBox.__fsQuizIO = new IntersectionObserver(function(entries){
+              for(var _i = 0; _i < entries.length; _i += 1){
+                if(entries[_i].isIntersecting){
+                  _quizBox.__fsQuizSeen = true;
+                  if(typeof _quizBox.__fsDrawQuiz === "function") _quizBox.__fsDrawQuiz();
+                  break;
+                }
               }
-            }
-          }, { rootMargin: "300px" });
-          _quizIO.observe(_quizBox);
+            }, { rootMargin: "300px" });
+            _quizBox.__fsQuizIO.observe(_quizBox);
+          }
         }
       }
       // 挂到 window 让 onclick 能用
