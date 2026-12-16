@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 import {
   DECOR_POSITIONS,
   DECOR_STAGES,
+  stagesForPosition,
   getDecorStage,
   buildStageHref,
   buildAcademyHref,
@@ -34,14 +35,17 @@ const entries = JSON.parse(readFileSync(resolve(root, 'data/domains/家装服务
 const entryIds = new Set(entries.map(entry => entry.id));
 const journalModule = await import('../academy/practice/practice-journal.mjs');
 
-test('现有三岗位 15 阶段都有真实知识词条、通用维度课和明确的练习匹配方式', () => {
-  assert.deepEqual(Object.keys(DECOR_POSITIONS), ['DSGN', 'MGR', 'TRADES']);
-  assert.equal(DECOR_STAGES.length, 15);
+test('五个岗位 25 阶段都有真实知识词条、通用维度课和明确的练习匹配方式', () => {
+  // 装饰包并入后：原三岗位 15 阶段保持不动，新增 PROJ（工长交付 6 阶段）与 QA（质检监理 4 阶段）。
+  assert.deepEqual(Object.keys(DECOR_POSITIONS), ['DSGN', 'MGR', 'TRADES', 'PROJ', 'QA']);
+  assert.equal(DECOR_STAGES.length, 25);
+  assert.deepEqual(stagesForPosition('PROJ').map(s => s.key), ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
+  assert.deepEqual(stagesForPosition('QA').map(s => s.key), ['q1', 'q2', 'q3', 'q4']);
   const keys = new Set();
   for (const stage of DECOR_STAGES) {
     assert.equal(stage.domain, 'DECOR');
-    assert.ok(['DSGN', 'MGR', 'TRADES'].includes(stage.position));
-    assert.match(stage.key, /^(d[1-6]|m[1-4]|t[0-4])$/);
+    assert.ok(['DSGN', 'MGR', 'TRADES', 'PROJ', 'QA'].includes(stage.position));
+    assert.match(stage.key, /^(d[1-6]|m[1-4]|t[0-4]|p[1-6]|q[1-4])$/);
     assert.equal(keys.has(stage.key + ':' + stage.position), false);
     keys.add(stage.key + ':' + stage.position);
     assert.match(stage.dim, /^DIM-[1-7]$/);

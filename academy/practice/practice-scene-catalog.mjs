@@ -37,6 +37,10 @@ export const PRACTICE_SCENE_CATALOG = {
     ['decor-ethics-bribe', 'SOFT-4'],
     ['decor-service-followup', 'SOFT-5'],
     ['decor-service-rush', 'SOFT-5'],
+    // 家装闭环样板场景（施工交底确认 / 打压记录 / 整改复核），与其他场景同口径计入 DECOR 目录
+    ['decor-briefing-confirm', 'DIM-5'],
+    ['decor-pressure-record', 'DIM-5'],
+    ['decor-rectification-review', 'DIM-6'],
   ],
 };
 

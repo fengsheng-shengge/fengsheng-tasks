@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { JSDOM } = require('jsdom');
 const ReportDrafts = require('../assets/report-drafts.js');
 
 let passed = 0;
@@ -60,11 +61,11 @@ function makeStore(initialData, options) {
   return { storage, store, clock };
 }
 
-test('报告类型仅允许 district / property / showing / generic，非法类型回退 generic', function () {
+test('报告类型恰好包含原有四类与家装三类，非法类型回退 generic', function () {
   assert.deepEqual(ReportDrafts.REPORT_TYPES.map(function (item) { return item.type; }), [
-    'district', 'property', 'showing', 'generic'
+    'district', 'property', 'showing', 'decor_briefing', 'decor_hidden', 'decor_rectification', 'generic'
   ]);
-  ['district', 'property', 'showing', 'generic'].forEach(function (type) {
+  ['district', 'property', 'showing', 'decor_briefing', 'decor_hidden', 'decor_rectification', 'generic'].forEach(function (type) {
     assert.equal(ReportDrafts.parseReportType('?type=' + type), type);
     assert.equal(ReportDrafts.parseReportType('/reports/?type=' + type + '&x=1'), type);
     assert.equal(ReportDrafts.parseReportType({ get() { return type; } }), type);
@@ -77,7 +78,7 @@ test('报告类型仅允许 district / property / showing / generic，非法类�
 });
 
 test('空字段显示待补充或待核验，不生成事实、评分、排名或结论', function () {
-  ['district', 'property', 'showing', 'generic'].forEach(function (type) {
+  ['district', 'property', 'showing', 'decor_briefing', 'decor_hidden', 'decor_rectification', 'generic'].forEach(function (type) {
     const draft = ReportDrafts.createEmptyDraft(type);
     const html = ReportDrafts.renderReportHTML(draft);
     const model = ReportDrafts.buildReportViewModel(draft);
@@ -153,6 +154,131 @@ test('showing 复用安全、健康、整洁、温暖、美观、惬意六维，
   });
   const names = ReportDrafts.getFieldNames('showing');
   assert.ok(!names.some(function (name) { return /score|rank|rating/i.test(name); }));
+});
+
+test('decor_briefing 覆盖三方、图纸工艺、水电与设备点位、现状影像和变更待核记录', function () {
+  const names = ReportDrafts.getFieldNames('decor_briefing');
+  [
+    'decorProjectName', 'briefingAt', 'briefingParticipants', 'drawingConfirmation',
+    'processConfirmation', 'electricalPoints', 'equipmentPoints', 'existingCondition',
+    'responsibilities', 'changeRecord'
+  ].forEach(function (name) {
+    assert.ok(names.includes(name), '缺少交底字段 ' + name);
+  });
+  const text = ReportDrafts.getTypeConfig('decor_briefing').groups
+    .flatMap(function (group) { return group.fields; })
+    .map(function (field) { return field.label + field.hint + field.placeholder; })
+    .join('\n');
+  assert.ok(!/自动判定|评分|合格结论|法律结论|工程结论/.test(text));
+});
+
+test('decor_hidden 覆盖隐蔽范围、影像、给水打压、排水、电路、防水与异议，不自动判合格', function () {
+  const names = ReportDrafts.getFieldNames('decor_hidden');
+  [
+    'decorProjectName', 'inspectionAt', 'inspectionScope', 'concealmentEvidence',
+    'waterPressureMaterial', 'waterPressureRecord', 'drainageRecord', 'circuitRecord',
+    'waterproofRecord', 'installationObservation', 'deviationsAndRetest', 'siteParticipants'
+  ].forEach(function (name) {
+    assert.ok(names.includes(name), '缺少隐蔽检查字段 ' + name);
+  });
+  const text = ReportDrafts.getTypeConfig('decor_hidden').groups
+    .flatMap(function (group) { return group.fields; })
+    .map(function (field) { return field.label + field.hint + field.placeholder; })
+    .join('\n');
+  assert.ok(!/自动判定合格|自动生成验收结论|综合得分|合格分数/.test(text));
+});
+
+test('decor_rectification 覆盖问题清单、责任期限、整改证据、逐项复核与遗留分歧', function () {
+  const names = ReportDrafts.getFieldNames('decor_rectification');
+  [
+    'decorProjectName', 'reviewAt', 'issueSource', 'issueList', 'responsibleParties',
+    'rectificationEvidence', 'reinspectionRecords', 'remainingIssues',
+    'manualClosureRecord', 'disputeAndFollowup'
+  ].forEach(function (name) {
+    assert.ok(names.includes(name), '缺少整改复核字段 ' + name);
+  });
+  const config = ReportDrafts.getTypeConfig('decor_rectification');
+  assert.ok(/不自动|人工/.test(config.description + config.groups.map(function (group) {
+    return group.description;
+  }).join('')));
+});
+
+test('三类演示均为 normalize 后完整虚构数据，引用真实词条并保留知识与现场证据边界', function () {
+  assert.deepEqual(Object.keys(ReportDrafts.DEMO_DRAFTS || {}).sort(), [
+    'decor_briefing', 'decor_hidden', 'decor_rectification'
+  ]);
+  const entries = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'data', 'entries.json'), 'utf8'));
+  const entryIds = new Set(entries.map(function (entry) { return entry.id; }));
+  const expectedEntries = {
+    decor_briefing: ['JZ-D4-001', 'JZ-P2-001', 'JZ-M3-003'],
+    decor_hidden: ['JZ-STD-HYD-001', 'JZ-STD-ACC-015', 'JZ-M3-003'],
+    decor_rectification: ['JZ-STD-ACC-009', 'JZ-M3-003', 'JZ-STD-ACC-015']
+  };
+
+  Object.keys(expectedEntries).forEach(function (type) {
+    const demo = ReportDrafts.getDemoDraft(type);
+    assert.ok(demo, type + ' 缺少演示样例');
+    assert.equal(demo.type, type);
+    assert.equal(demo.isDemo, true);
+    assert.equal(demo.status, 'local_draft');
+    assert.equal(demo.formalPublished, false);
+    assert.equal(demo.id, null, '演示载入前不得占用正式草稿 ID');
+    assert.ok(demo.data.clientName.includes('演示（虚构）'));
+    assert.ok(demo.data.city.includes('演示（虚构）'));
+    assert.ok(demo.data.decorProjectName.includes('演示（虚构）'));
+    assert.ok(demo.data.sources.includes('知识依据不等于现场验收证据'));
+    assert.ok(demo.data.risks.includes('非真实现场') || demo.data.facts.includes('非真实现场'));
+    ReportDrafts.getFieldNames(type).forEach(function (name) {
+      assert.equal(typeof demo.data[name], 'string');
+      assert.ok(demo.data[name].trim().length >= 4, type + '.' + name + ' 演示内容不能为空或过于空泛');
+      assert.ok(!/^待补充$|^待核验$/.test(demo.data[name].trim()), type + '.' + name + ' 不得只放占位符');
+    });
+    expectedEntries[type].forEach(function (id) {
+      assert.ok(entryIds.has(id), id + ' 必须是真实词条 ID');
+      assert.ok(demo.data.sources.includes(id), type + ' 来源缺少 ' + id);
+    });
+
+    const model = ReportDrafts.buildReportViewModel(demo);
+    assert.equal(model.isDemo, true);
+    assert.ok(model.demoNotice.includes('演示样例·虚构项目·非真实现场·非验收结论'));
+    assert.deepEqual(model.generatedConclusions, []);
+    const html = ReportDrafts.renderReportHTML(demo);
+    assert.ok(html.includes('演示样例·虚构项目·非真实现场·非验收结论'));
+    assert.ok(html.includes('data-demo="true"'));
+    assert.ok(!/综合得分|排名第|自动判定为合格|建议起诉|保证验收通过/.test(html));
+  });
+  assert.equal(ReportDrafts.getDemoDraft('generic'), null);
+});
+
+test('isDemo 仅接受布尔 true，normalize/save/update/list/viewModel/HTML 全链路保留', function () {
+  const normalized = ReportDrafts.normalizeDraft({ type: 'decor_hidden', isDemo: true, data: { city: '演示（虚构）' } });
+  assert.equal(normalized.isDemo, true);
+  assert.equal(ReportDrafts.normalizeDraft({ isDemo: 'true' }).isDemo, false);
+  assert.equal(ReportDrafts.normalizeDraft({ isDemo: false }).isDemo, false);
+
+  const { store, clock } = makeStore();
+  const saved = store.save(ReportDrafts.getDemoDraft('decor_briefing'));
+  assert.equal(saved.isDemo, true);
+  assert.equal(store.get(saved.id).isDemo, true);
+  assert.equal(store.list()[0].isDemo, true);
+  clock.tick(1000);
+  const updated = store.update(saved.id, { city: '演示（虚构）城市·修改仍为样例' });
+  assert.equal(updated.isDemo, true, '更新不得清除演示标记');
+  assert.equal(store.save({ id: saved.id, type: saved.type, data: saved.data, isDemo: false }).isDemo, true, '不得通过保存抹除既有演示标记');
+
+  const ordinary = store.create('generic', { clientName: '普通草稿' });
+  assert.equal(ordinary.isDemo, false);
+  assert.equal(ReportDrafts.buildReportViewModel(ordinary).isDemo, false);
+  assert.ok(!ReportDrafts.renderReportHTML(ordinary).includes('data-demo="true"'));
+});
+
+test('parseDraftId 精确解析草稿参数并拒绝非法 ID', function () {
+  assert.equal(ReportDrafts.parseDraftId('?draft=rpt_abc-123&type=generic'), 'rpt_abc-123');
+  assert.equal(ReportDrafts.parseDraftId({ get(key) { return key === 'draft' ? 'rpt_demo_001' : null; } }), 'rpt_demo_001');
+  assert.equal(ReportDrafts.parseDraftId('?draft=../escape'), null);
+  assert.equal(ReportDrafts.parseDraftId('?draft=<script>'), null);
+  assert.equal(ReportDrafts.parseDraftId('?type=decor_hidden'), null);
+  assert.equal(ReportDrafts.parseDraftId(''), null);
 });
 
 test('用户输入在模型中保留原文，在 HTML 中转义且不生成可执行标记或链接', function () {
@@ -346,7 +472,11 @@ test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印
   assert.match(html, /<meta http-equiv="Content-Security-Policy"[^>]+default-src 'none'/);
   assert.match(html, /connect-src 'none'/);
   assert.match(html, /script-src 'self'/);
-  assert.doesNotMatch(html, /<script[^>]*>[\s\S]*?\S[\s\S]*?<\/script>/i, '不应存在内联脚本');
+  const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scriptTags.length > 0);
+  scriptTags.forEach(function (match) {
+    assert.equal(match[2].trim(), '', '不应存在内联脚本：' + match[1]);
+  });
   assert.doesNotMatch(html, /<(?:script|img|link|iframe|audio|video|source)\b[^>]*(?:src|href)=["'](?:https?:)?\/\//i);
   assert.doesNotMatch(html, /@import|url\(\s*["']?https?:/i);
   assert.match(html, /name="viewport"[^>]+width=device-width/);
@@ -363,7 +493,12 @@ test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印
   assert.match(html, /value="district"/);
   assert.match(html, /value="property"/);
   assert.match(html, /value="showing"/);
+  ['decor_briefing', 'decor_hidden', 'decor_rectification'].forEach(function (type) {
+    assert.match(html, new RegExp('value="' + type + '"'));
+  });
   assert.match(html, /value="generic"/);
+  assert.match(html, /id="load-demo-draft"/);
+  assert.match(html, /id="demo-preview-notice"/);
 
   const htmlIds = Array.from(html.matchAll(/\bid="([^"]+)"/g), function (match) { return match[1]; });
   assert.equal(new Set(htmlIds).size, htmlIds.length, 'HTML 元素 ID 不得重复');
@@ -388,6 +523,187 @@ test('显式场景类型不会静默恢复其他类型的草稿', function () {
   assert.match(branch, /draft\.type === requestedType/);
   assert.match(branch, /createEmptyDraft\(requestedType\)/);
   assert.doesNotMatch(branch, /current = active;/);
+});
+
+function reportDomOptions(url, storage) {
+  return {
+    url: url || 'https://example.test/reports/',
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    beforeParse(window) {
+      if (storage) {
+        Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
+      }
+      window.scrollTo = function () {};
+      window.HTMLElement.prototype.scrollIntoView = function () {};
+      window.print = function () {};
+    }
+  };
+}
+
+function bootReportDom(url, storage) {
+  const dom = new JSDOM(fs.readFileSync(path.resolve(__dirname, '..', 'reports', 'index.html'), 'utf8')
+    .replace(/<script src="\.\.\/assets\/report-drafts\.js" defer><\/script>/, ''), reportDomOptions(url, storage));
+  dom.window.eval(fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'report-drafts.js'), 'utf8'));
+  if (dom.window.document.readyState === 'loading') {
+    dom.window.document.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+  }
+  return dom;
+}
+
+test('demo=1 只显示样例预览和载入按钮，不自动写存储；点击后才保存并进入编辑', async function () {
+  const storage = memoryStorage();
+  const dom = bootReportDom('https://example.test/reports/?type=decor_hidden&demo=1', storage);
+  const doc = dom.window.document;
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+
+  assert.equal(doc.getElementById('preview-view').hidden, false);
+  assert.equal(doc.getElementById('editor-view').hidden, true);
+  assert.equal(doc.getElementById('draft-manager').hidden, true, '演示落地页应隐藏草稿管理，避免提前切换或新建');
+  assert.equal(doc.getElementById('load-demo-draft').hidden, false);
+  assert.ok(doc.getElementById('report-preview').innerHTML.includes('演示样例·虚构项目·非真实现场·非验收结论'));
+  assert.equal(storage.size(), 0, '样例预览不得自动保存草稿、索引或 active');
+  assert.equal(doc.querySelector('[data-field="waterPressureRecord"] .report-value').textContent.length > 10, true);
+  dom.window.dispatchEvent(new dom.window.Event('beforeprint'));
+  assert.equal(doc.getElementById('draft-manager').hidden, true, '打印前重渲染也必须保持演示落地页隔离');
+  assert.equal(doc.getElementById('load-demo-draft').hidden, false);
+
+  doc.getElementById('load-demo-draft').click();
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+  assert.equal(storage.size(), 3, '点击后应写入草稿记录、索引与 active 编号；此前不得写入');
+  const keys = Object.keys(storage.dump());
+  const recordKey = keys.find(function (key) { return key.startsWith(ReportDrafts.STORAGE_PREFIX); });
+  assert.ok(recordKey, '未保存演示草稿记录');
+  const saved = JSON.parse(storage.getItem(recordKey));
+  assert.equal(saved.type, 'decor_hidden');
+  assert.equal(saved.isDemo, true);
+  assert.equal(doc.getElementById('editor-view').hidden, false);
+  assert.equal(doc.getElementById('field-city').value, saved.data.city);
+  assert.equal(doc.getElementById('field-waterPressureRecord').value, saved.data.waterPressureRecord);
+  assert.ok(doc.getElementById('demo-preview-notice').textContent.includes('演示草稿'));
+  assert.ok(doc.getElementById('active-meta').textContent.includes('演示草稿'), '载入保存后的当前草稿元信息仍须标记演示');
+  assert.ok(doc.querySelector('#draft-list .draft-demo-badge'), '草稿列表必须明确标记演示');
+
+  const cityInput = doc.getElementById('field-city');
+  cityInput.value = '演示（虚构）城市·编辑后仍为样例';
+  cityInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  doc.getElementById('save-draft').click();
+  const edited = JSON.parse(storage.getItem(recordKey));
+  assert.equal(edited.isDemo, true, '载入后的编辑保存不得丢失演示标记');
+  assert.equal(edited.data.city, '演示（虚构）城市·编辑后仍为样例');
+  doc.getElementById('preview-draft').click();
+  assert.ok(doc.getElementById('report-preview').innerHTML.includes('演示样例·虚构项目·非真实现场·非验收结论'));
+  dom.window.close();
+});
+
+test('?draft=<id> 优先于 active/type 精确打开草稿；非法或缺失 ID 不静默改成其他草稿', async function () {
+  const first = {
+    id: 'rpt_exact_first', type: 'generic', isDemo: false,
+    data: { clientName: '第一份精确草稿', city: '演示城市' }
+  };
+  const second = {
+    id: 'rpt_exact_second', type: 'decor_briefing', isDemo: true,
+    data: { clientName: '第二份演示草稿', city: '演示（虚构）城市' }
+  };
+  const storage = memoryStorage({
+    [ReportDrafts.STORAGE_PREFIX + first.id]: JSON.stringify(first),
+    [ReportDrafts.STORAGE_PREFIX + second.id]: JSON.stringify(second),
+    [ReportDrafts.INDEX_KEY]: JSON.stringify([first.id, second.id]),
+    [ReportDrafts.ACTIVE_KEY]: first.id
+  });
+  const dom = bootReportDom('https://example.test/reports/?draft=' + second.id + '&type=generic', storage);
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+  assert.equal(dom.window.__reportDraftLocal.current.id, second.id);
+  assert.equal(dom.window.__reportDraftLocal.current.isDemo, true);
+  assert.equal(dom.window.document.getElementById('field-clientName').value, '第二份演示草稿');
+  assert.equal(dom.window.document.getElementById('preview-view').hidden, true);
+  dom.window.close();
+
+  const missingDom = bootReportDom('https://example.test/reports/?draft=rpt_missing&type=generic', storage);
+  await new Promise(function (resolve) { missingDom.window.setTimeout(resolve, 20); });
+  assert.equal(missingDom.window.__reportDraftLocal.current.id, null);
+  assert.notEqual(missingDom.window.__reportDraftLocal.current.id, first.id);
+  assert.match(missingDom.window.document.getElementById('save-status').textContent, /不存在|无法读取/);
+  missingDom.window.close();
+
+  const invalidDom = bootReportDom('https://example.test/reports/?draft=../escape&type=generic', storage);
+  await new Promise(function (resolve) { invalidDom.window.setTimeout(resolve, 20); });
+  assert.equal(invalidDom.window.__reportDraftLocal.current.id, null, '非法 draft 参数也不得回退到 active 草稿');
+  assert.equal(invalidDom.window.__reportDraftLocal.current.data.clientName, '');
+  assert.match(invalidDom.window.document.getElementById('save-status').textContent, /不存在|无效|无法读取/);
+  invalidDom.window.close();
+});
+
+test('知识底座 decor d4/d5/d6 同时提供专属演示与空白草稿入口，其他阶段维持 generic', async function () {
+  const root = path.resolve(__dirname, '..');
+  const scenes = JSON.parse(fs.readFileSync(path.join(root, 'data', 'knowledge-scenes.generated.json'), 'utf8'));
+  const decor = scenes.lines.find(function (line) { return line.code === 'decor'; });
+  const expected = {
+    d4: { type: 'decor_briefing', demo: '/reports/?type=decor_briefing&demo=1' },
+    d5: { type: 'decor_hidden', demo: '/reports/?type=decor_hidden&demo=1' },
+    d6: { type: 'decor_rectification', demo: '/reports/?type=decor_rectification&demo=1' }
+  };
+  ['d1', 'd2', 'd3'].forEach(function (code) {
+    const stage = decor.stages.find(function (item) { return item.code === code; });
+    assert.deepEqual(stage.report_types, ['generic'], code + ' 不应被改为专属报告');
+  });
+
+  const knowledgeHtml = fs.readFileSync(path.join(root, 'knowledge', 'index.html'), 'utf8');
+  assert.match(knowledgeHtml, /id="report-demo-links"/, '知识页需要专属演示入口容器');
+  const js = fs.readFileSync(path.join(root, 'assets', 'knowledge-home.js'), 'utf8');
+  assert.ok(js.includes('DECOR_STAGE_REPORTS'), '缺少 decor 阶段映射');
+  assert.ok(js.includes('查看演示样例'));
+  assert.ok(js.includes('新建空白草稿'));
+  assert.ok(js.includes('非验收结论') || js.includes('不代表已验收'));
+
+  const indexHtml = knowledgeHtml.replace(/<script src="\/assets\/knowledge-home\.js" defer><\/script>/, '')
+    .replace(/<script data-truth-loader-inline="1">[\s\S]*?<\/script>/, '');
+  const index = {
+    lines: [{
+      code: 'decor', name: '家装服务', mode: 'stages', domains: [],
+      stages: decor.stages.map(function (stage) {
+        const special = Object.prototype.hasOwnProperty.call(expected, stage.code);
+        return { code: stage.code, name: stage.name, count: 1, featured: [], report_types: special ? [] : ['generic'] };
+      })
+    }],
+    report_types: scenes.report_types
+  };
+  const fetch = async function (url) {
+    if (String(url).includes('knowledge-scenes.generated.json')) {
+      return { ok: true, json: async function () { return index; } };
+    }
+    throw new Error('unexpected fetch ' + url);
+  };
+  const dom = new JSDOM(indexHtml, {
+    url: 'https://example.test/knowledge/?line=decor&stage=d4',
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    beforeParse(window) { window.fetch = fetch; }
+  });
+  dom.window.eval(js);
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 40); });
+  const doc = dom.window.document;
+
+  Object.keys(expected).forEach(function (code) {
+    const stage = decor.stages.find(function (item) { return item.code === code; });
+    doc.querySelector('[data-stage="' + code + '"]').click();
+    const links = Array.from(doc.querySelectorAll('#reportList a'));
+    const demoLink = links.find(function (link) { return /查看演示样例/.test(link.textContent); });
+    const blankLink = links.find(function (link) { return /新建空白草稿/.test(link.textContent); });
+    assert.ok(demoLink, code + ' 缺少查看演示样例链接');
+    assert.ok(blankLink, code + ' 缺少新建空白草稿链接');
+    assert.equal(demoLink.getAttribute('href'), expected[code].demo);
+    assert.ok(blankLink.getAttribute('href').startsWith('/reports/?type=' + expected[code].type));
+    assert.ok(links.some(function (link) { return /通用交付记录/.test(link.textContent); }), code + ' 必须保留 generic 空白入口');
+    assert.ok(!/已验收合格|验收合格保证|保证验收通过|验收结论[:：]\s*(?:合格|通过)/.test(doc.getElementById('reportList').textContent));
+    assert.equal(stage.code, code);
+  });
+
+  doc.querySelector('[data-stage="d1"]').click();
+  const d1Links = Array.from(doc.querySelectorAll('#reportList a'));
+  assert.ok(d1Links.some(function (link) { return /通用交付记录/.test(link.textContent); }));
+  assert.ok(!d1Links.some(function (link) { return /查看演示样例/.test(link.textContent); }));
+  dom.window.close();
 });
 
 test('UMD 可在独立 CommonJS 上下文加载并导出 Node 测试接口', function () {

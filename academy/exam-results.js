@@ -39,6 +39,15 @@
     return selected;
   }
 
+  // 新增 helper：仅补回“按领域取测评”的判定，不改动 main 现有读写路径与行为。
+  // 旧无 domain 的测评只兼容交易领域，不能证明其他领域能力。
+  function careForDomain(value, domain) {
+    if (!isRecord(value)) return null;
+    var wanted = domain || 'TRANSACTION';
+    if (value.domain) return value.domain === wanted ? value : null;
+    return wanted === 'TRANSACTION' ? value : null;
+  }
+
   function mergePersonBest(selected, personExams, domain) {
     var next = Object.assign({}, selected || {});
     if (!isRecord(personExams)) return next;
@@ -79,6 +88,7 @@
     LEGACY_DOMAIN: LEGACY_DOMAIN,
     recordForDomain: recordForDomain,
     selectForDomain: selectForDomain,
+    careForDomain: careForDomain,
     mergePersonBest: mergePersonBest,
     writeResult: writeResult,
   };

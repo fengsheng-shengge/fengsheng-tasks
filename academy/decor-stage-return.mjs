@@ -1,12 +1,11 @@
 // 考试/测评/报告等通用页面的家装阶段返回条；无合法上下文时不渲染。
-import { getDecorStage, buildStageHref, buildAcademyHref } from '/academy/decor-stage-loop.mjs';
+import { getDecorStage, buildStageHref, buildAcademyHref, normalizePosition } from '/academy/decor-stage-loop.mjs';
 
 export function renderDecorStageReturn() {
   const params = new URLSearchParams(location.search);
-  const aliases = { DESIGNER: 'DSGN', PM_DECOR: 'MGR', CRAFTSMAN: 'TRADES' };
   const requestedPosition = params.get('position') || '';
   const stage = params.get('from') === 'home-design'
-    ? getDecorStage(aliases[requestedPosition] || requestedPosition, params.get('stage'))
+    ? getDecorStage(normalizePosition(requestedPosition) || requestedPosition, params.get('stage'))
     : null;
   if (!stage || stage.positionId !== requestedPosition) return null;
 
