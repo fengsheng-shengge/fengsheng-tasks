@@ -397,11 +397,11 @@ button,select{font:inherit}
     <!-- 🆕 领域切换器：家装服务 vs 交易服务 -->
     <div class="domain-switcher" id="domain-switcher">
       <span class="ds-label">服务领域</span>
-      <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">交易服务</a>
-      <a class="ds-tab ds-asset" onclick="switchDomain('ASSET')" id="ds-asset">资产运营</a>
-      <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">家装服务</a>
-      <a class="ds-tab ds-after" onclick="switchDomain('AFTER')" id="ds-after">后市场</a>
-      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
+      <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr">交易服务</a>
+      <a class="ds-tab ds-asset" href="?domain=ASSET" onclick="return switchDomain('ASSET')" id="ds-asset">资产运营</a>
+      <a class="ds-tab ds-decor" href="?domain=DECOR" onclick="return switchDomain('DECOR')" id="ds-decor">家装服务</a>
+      <a class="ds-tab ds-after" href="?domain=AFTER" onclick="return switchDomain('AFTER')" id="ds-after">后市场</a>
+      <a class="ds-tab ds-special" href="?domain=SPECIAL" onclick="return switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
     </div>
     <span class="fs-top-city">全国</span>
     <a class="fs-top-avatar" href="/workspace/" aria-label="进入工作台">席</a>
@@ -665,7 +665,7 @@ button,select{font:inherit}
   var CURRENT_DOMAIN = DOMAIN_LABELS[requestedDomain] ? requestedDomain : DEFAULT_DOMAIN;
   // truth-loader 内联块在独立 IIFE 中读取该全局变量；只同步 domain，不改变其题库映射。
   window.CURRENT_DOMAIN = CURRENT_DOMAIN;
-  window.switchDomain = function(d){ params.set('domain', d); params.delete('position'); params.delete('role'); location.search = params.toString(); };
+  window.switchDomain = function(d){ params.set('domain', d); params.delete('position'); params.delete('role'); location.search = params.toString(); return false; };
   window.applyDomain = function(){
     ['tr', 'asset', 'decor', 'after', 'special'].forEach(function(key) {
       var el = document.getElementById('ds-' + key);
