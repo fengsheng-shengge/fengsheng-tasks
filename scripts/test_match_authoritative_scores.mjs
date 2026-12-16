@@ -96,7 +96,7 @@ test('匹配页真实 loadScores 读取 fs_exam_results 的 SOFT 键和同领域
 test('岗位列表来自配置中的全部真实岗位，软技能只标等权参考', () => {
   const { rolesFromConfig } = loadScore();
   const roles = rolesFromConfig(config, 'DECOR');
-  assert.deepEqual(roles.map((r) => r.key), ['DESIGNER', 'PM_DECOR', 'CRAFTSMAN']);
+  assert.deepEqual(roles.map((r) => r.key), ['DESIGNER', 'PM_DECOR', 'CRAFTSMAN', 'FOREMAN', 'QA_INSPECTOR']);
   assert.equal(roles.every((r) => r.authoritative), true);
   assert.deepEqual(roles[0].softWeights, [0.2, 0.2, 0.2, 0.2, 0.2]);
   assert.equal(roles[0].softWeightSource, 'equal-reference');

@@ -584,7 +584,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
     <div id="dim-soft-table"></div>
   </div>
 
-  <!-- 家装三岗位 × 15 阶段：仅展示阶段来源训练记录，不参与综合分/权重计算 -->
+  <!-- 家装岗位阶段训练记录：仅展示阶段来源训练记录，不参与综合分/权重计算 -->
   <div class="dim-table" id="stage-growth-section" style="display:none">
     <h4>家装阶段训练记录 <span style="font-size:11px;color:#999;font-weight:400">（按工作台岗位/阶段归因；练习分不折算能力分）</span></h4>
     <div id="stage-growth-here"></div>
@@ -788,7 +788,12 @@ function resolvePositionCandidates(){
   ];
   var list = POSITION_BY_DOMAIN[CURRENT_DOMAIN] || [];
   for(var i=0;i<candidates.length;i++){
-    if(candidates[i] && list.some(function(p){ return p.position_id === candidates[i]; })) return candidates[i];
+    var candidate = candidates[i] || '';
+    if(!candidate) continue;
+    // 与考/测页同口径：PROJ→FOREMAN、QA→QA_INSPECTOR，避免五岗位深链落到空岗位。
+    var canonical = candidate;
+    try { if(window.decorRoleIdOf) canonical = window.decorRoleIdOf(candidate) || candidate; } catch(e) {}
+    if(list.some(function(p){ return p.position_id === canonical; })) return canonical;
   }
   return '';
 }
