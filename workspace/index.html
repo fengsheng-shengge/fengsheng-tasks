@@ -1685,9 +1685,16 @@
   
   /* === 2. 图片视频防宽溢出 === */
   img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+
+  /* === 2.5 即时小练懒加载骨架：占位高度对齐首屏 b1 实测中位（1440:305px / 390:397px） === */
+  .bp-quiz-pending {
+    min-height: 305px; display: flex; align-items: center; justify-content: center;
+    border: 1px dashed #c5d8e3; border-radius: 8px; padding: 10px; text-align: center;
+  }
   
   /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
   @media (max-width: 768px) {
+    .bp-quiz-pending { min-height: 397px; }
     a, button, [role="button"], input, select, textarea {
       min-height: 44px;
       font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
@@ -1696,6 +1703,12 @@
       font-size: 16px !important; /* iOS 聚焦不放大 */
     }
     .js-ad, .topbar, .top-nav { min-height: 48px; }
+    /* 内联元素的 min-height 不生效：页脚等独立链接用 inline-flex 撑到 44px 可点区 */
+    footer a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
+    /* 可点 span/div（不是 a/button，上面的规则盖不到）与内联文本 CTA 同口径 44px */
+    .tstep-pill, .rb-switch-pill, .jt-toggle-advanced, .evidence-header, .bp-toggle-extra { min-height: 44px; }
+    .tstep-pill, .rb-switch-pill { display: inline-flex; align-items: center; }
+    .hint-line a[href], #gb-next-item a[href] { display: inline-flex; align-items: center; min-height: 44px; }
   }
   
   /* === 4. 480px 断点：核心折叠 === */
@@ -2264,7 +2277,7 @@
     </div>
 
     <!-- 进阶能力引导条（替代原付费卡片：培养营/进阶营/认证考核/陪跑/数字员工） -->
-    <div style="text-align:center;padding:12px;color:#8a7040;font-size:13px;border-top:1px dashed var(--line);margin-top:16px;">
+    <div class="hint-line" style="text-align:center;padding:12px;color:#8a7040;font-size:13px;border-top:1px dashed var(--line);margin-top:16px;">
       💡 想系统学习、练手考试或进阶认证？去 <a href="/academy/" style="color:#8a7040;font-weight:600;text-decoration:underline;">学习成长中心</a> →
     </div>
 
@@ -3072,31 +3085,59 @@
         .catch(function(){ return null; });
     }
     function quizCount(d) { return d && Array.isArray(d.questions) ? d.questions.length : 0; }
+    // 岗位题量摘要：来自 data/quiz_loadable.json（约 8KB，构建期生成的真实题量）。
+    // 首屏只读这份摘要，"当前岗位可练 X 题"不必为此拉 12.5MB 全量题库。
+    var quizCounts = {};          // role -> 题量（基础 + 高阶）
+    var quizCountsPromise = null;
+    function loadQuizCounts() {
+      if(quizCountsPromise) return quizCountsPromise;
+      quizCountsPromise = fetch("/data/quiz_loadable.json", { cache: "no-cache" })
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(d){
+          var files = (d && d.files) || {};
+          Object.keys(ROLE_QUIZ_MAP).forEach(function(role){
+            var map = ROLE_QUIZ_MAP[role];
+            var base = files[map.base], high = files[map.high];
+            if(base && high && typeof base.questions === "number" && typeof high.questions === "number"){
+              quizCounts[role] = base.questions + high.questions;
+            }
+          });
+          return quizCounts;
+        })
+        .catch(function(){ return quizCounts; });
+      return quizCountsPromise;
+    }
     // 刷新「当前岗位可练 X 题」：题库就绪/岗位切换后都走这里，避免只写一次
     function refreshPositionQuizCount(role){
       var q = quizCache[role];
-      if(!q) return;
-      var n = quizCount(q.base) + quizCount(q.high);
+      var n = q ? (quizCount(q.base) + quizCount(q.high)) : quizCounts[role];
       var el = document.getElementById("ws-quiz-count");
-      if(n && el) el.textContent = n.toLocaleString();
+      if(n && el) el.textContent = Number(n).toLocaleString();
       if(typeof initGrowthBar === "function") initGrowthBar();
     }
+    var quizPending = {};   // 同一岗位的并发入口共用同一请求（否则首屏会并发多次全量题库）
     function loadQuizForRole(role) {
       if(quizCache[role]) return Promise.resolve(quizCache[role]);
+      if(quizPending[role]) return quizPending[role];
       var map = ROLE_QUIZ_MAP[role] || { base: "quiz_generated.json", high: "quiz_highorder.json" };
-      return Promise.all([
+      quizPending[role] = Promise.all([
         loadQuizJson(map.base),
         loadQuizJson(map.high),
       ]).then(function(results){
         var data = { base: results[0], high: results[1] };
         quizCache[role] = data;
+        delete quizPending[role];
         var total = quizCount(data.base) + quizCount(data.high);
         console.log("[quiz] " + role + " 加载：基础 " + quizCount(data.base) + " 题 + 高阶 " + quizCount(data.high) + " 题 = " + total + " 题");
         return data;
+      }).catch(function(err){
+        delete quizPending[role];
+        throw err;
       });
+      return quizPending[role];
     }
-    // 预加载 BROKER（最常用）
-    loadQuizForRole("BROKER");
+    // 首屏不再预拉全量题库：只取题量摘要，全量题库等「即时小练」区块进入视口再加载
+    loadQuizCounts().then(function(){ refreshPositionQuizCount("BROKER"); });
 
     // 🎲 动态抽题：按 role + stage + dim + 难度 随机抽 N 题
     // quizData 结构兼容两种：{ questions: [...] } 或 { base: {questions}, high: {questions} }
@@ -3199,20 +3240,32 @@
     // 架构：manifest.json → 按岗位 preferTypes 并行拉分片 → 合并 → filterAndAdaptAll
     // 原始 entries.json 只读保留，分片失败自动回退全量（兼容兜底）
     var evidenceShardCache = {};   // type → 原始 entries 数组缓存
+    var evidenceShardPending = {};  // type → 在途请求（并发入口共用，避免同一分片被拉多次）
     var _evidenceManifest = null;
 
     function ensureEvidenceShards(types) {
       types = types || [];
-      var toFetch = types.filter(function(t){ return !evidenceShardCache[t]; });
-      if (toFetch.length === 0) { _rebuildRawCache(); return Promise.resolve(); }
-      return Promise.all(toFetch.map(function(t){
-        return fetch("/data/v3/split/shards/" + t + ".json")
-          .then(function(r){ return r.ok ? r.json() : []; })
-          .catch(function(){ return []; });
-      })).then(function(results){
-        toFetch.forEach(function(t, i){ evidenceShardCache[t] = results[i] || []; });
-        _rebuildRawCache();
+      var toFetch = [];
+      var waits = [];
+      types.forEach(function(t){
+        if (evidenceShardCache[t]) return;
+        if (evidenceShardPending[t]) { waits.push(evidenceShardPending[t]); return; }
+        toFetch.push(t);
       });
+      // 多个区块初始化时都会进来；此前缓存只在响应后写入，导致同一分片并发下载多次
+      toFetch.forEach(function(t){
+        evidenceShardPending[t] = fetch("/data/v3/split/shards/" + t + ".json")
+          .then(function(r){ return r.ok ? r.json() : []; })
+          .catch(function(){ return []; })
+          .then(function(data){
+            evidenceShardCache[t] = data || [];
+            delete evidenceShardPending[t];
+            return data;
+          });
+        waits.push(evidenceShardPending[t]);
+      });
+      if (waits.length === 0) { _rebuildRawCache(); return Promise.resolve(); }
+      return Promise.all(waits).then(function(){ _rebuildRawCache(); });
     }
 
     function _rebuildRawCache() {
@@ -3850,12 +3903,13 @@
             var lbl = document.getElementById("kbEntryCountLabel");
             if(lbl) lbl.textContent = t.summary.entries_total.toLocaleString() + "条专业词条";
             // B 口径：只显示「当前岗位可练 X 题」（运行时按岗位题库算），不出现全局题库总量。
-            var quizJob = (typeof loadQuizForRole === "function")
-              ? loadQuizForRole(role).catch(function(){ return null; })
+            // 题量读 quiz_loadable.json 摘要即可；首屏不为此拉全量题库（12.5MB）
+            var quizJob = (typeof loadQuizCounts === "function")
+              ? loadQuizCounts()
               : Promise.resolve(null);
-            return quizJob.then(function(quiz){
-              // 题库到位后：刷新「当前岗位可练 X 题」与成长条文案
-              if(quiz) refreshPositionQuizCount(role);
+            return quizJob.then(function(){
+              // 题量摘要到位后：刷新「当前岗位可练 X 题」与成长条文案
+              refreshPositionQuizCount(role);
             });
           } else {
             return fetch("/api/knowledge-stats").then(r => r.ok ? r.json() : null);
@@ -4039,9 +4093,9 @@
       currentPosition = pid;  // ← 同步全局，Evidence 区能取到正确岗位
       // 页内切岗位后「练」入口必须跟着换（此前只在 renderDomain 里回填，切岗位会停在旧值）
       if(typeof syncPracticeEntry === "function") syncPracticeEntry(pid);
-      // 岗位切换后按新岗位题库刷新「当前岗位可练 X 题」
-      if(typeof loadQuizForRole === "function"){
-        loadQuizForRole(pid).then(function(){ refreshPositionQuizCount(pid); }).catch(function(){});
+      // 岗位切换后按新岗位题量摘要刷新「当前岗位可练 X 题」（不触发全量题库下载）
+      if(typeof loadQuizCounts === "function"){
+        loadQuizCounts().then(function(){ refreshPositionQuizCount(pid); }).catch(function(){});
       }
 
       // 先更新 consumer-filter chips（三模块统一入口）
@@ -4692,52 +4746,96 @@
       document.getElementById("lc-practice-scene").innerHTML = '<b>🎬 训练场景：</b>' + sceneText;
 
       // 🎯 动态抽题（每次切换岗位/阶段都不一样，覆盖知识点/技能/素养）
-      loadQuizForRole(currentPosition).then(function(quizData){
-        if(!quizData){
-          document.getElementById("lc-practice-quiz").innerHTML =
-            '<div style="color:#888;font-size:11px;margin-top:6px;">题库加载中... · 固定路径：<a href="/academy/exam/?dim=' + _dim + '" target="_blank" style="color:#264653">进入完整小测</a></div>';
-          return;
-        }
-        // 按当前阶段 + 子角色抽 3 题（stage 走 entry_id → stage_tags 索引，dim_code 仅兼容旧题库）
-        // 岗位阶段 → 底层 stage_tags 映射（n3/n4 走 b3、c3 走 c3/b3/l3…），再并上旧别名
-        var _stageKeys = (STAGE_SEARCH_KEYS[currentPosition] && STAGE_SEARCH_KEYS[currentPosition][stageKey]) || [];
-        var _quizStages = [stageKey].concat(_stageKeys, stageAliases).filter(function(v, i, a){ return v && a.indexOf(v) === i; });
-        // 注意：配置项是 {key,icon,label} 对象，必须取 key 再比对题库 roles（取对象会恒不命中→整池清空）
-        var allowRoles = ROLE_CONSUMER_CONFIG[currentPosition]
-          ? ROLE_CONSUMER_CONFIG[currentPosition].map(function(c){ return c && c.key ? c.key : c; }).filter(function(r){ return r !== "all"; })
-          : null;
-        var questions = drawQuestions(quizData, {
-          role: currentPosition,
-          domain: s.domainName || _dimInfo.domain,
-          dimCode: _dim,
-          stages: _quizStages,
-          count: 3,
-          allowRoles: allowRoles,
-        });
-        // 兜底：题目不够时只放宽领域条件，阶段不变
-        if(questions.length < 3){
-          questions = drawQuestions(quizData, { role: currentPosition, stages: _quizStages, count: 3, allowRoles: allowRoles });
-        }
-        // 渲染 mini quiz
-        if(questions.length > 0){
-          var qHtml = '<div style="margin-top:8px">';
-          qHtml += '<div style="font-size:11px;color:#c5a034;font-weight:700;margin-bottom:4px">🎯 即时小练 · 3 道随机题（点击看答案）</div>';
-          questions.forEach(function(q, qi){
-            qHtml += '<div style="border:1px solid #c5d8e3;border-radius:6px;padding:8px 10px;margin-bottom:6px;background:#fafcfd">';
-            qHtml += '<div style="font-size:11.5px;font-weight:600;color:#264653;margin-bottom:4px">' + (qi+1) + '. ' + q.question + '</div>';
-            qHtml += '<button onclick="__fs_showAns(' + qi + ',this)" data-q="' + qi + '" data-open="0" style="font-size:10.5px;padding:3px 8px;border:1px solid #264653;background:#fff;color:#264653;border-radius:4px;cursor:pointer">查看答案</button>';
-            qHtml += '<div class="__fs_q_ans" id="__fs_ans_' + qi + '" style="display:none;margin-top:6px;padding:6px 8px;background:#fff8e6;border-left:3px solid #c5a034;font-size:11px;line-height:1.5"></div>';
-            qHtml += '</div>';
+      // 首屏不拉全量题库：先把抽题闭包挂住，等「即时小练」区块接近视口再真正加载（12.5MB → 0）
+      var _drawMiniQuiz = function(){
+        var _box0 = document.getElementById("lc-practice-quiz");
+        var _stageKeyNow = stageKey + "|" + currentPosition;
+        // 阶段/岗位未变且已绘制过：不重抽（反复进出视口不该换题）
+        if(_box0 && _box0.__fsQuizLoaded && _box0.__fsQuizStage === _stageKeyNow) return;
+        loadQuizForRole(currentPosition).then(function(quizData){
+          if(!quizData){
+            document.getElementById("lc-practice-quiz").innerHTML =
+              '<div style="color:#888;font-size:11px;margin-top:6px;">题库加载中... · 固定路径：<a href="/academy/exam/?dim=' + _dim + '" target="_blank" style="color:#264653">进入完整小测</a></div>';
+            return;
+          }
+          // 按当前阶段 + 子角色抽 3 题（stage 走 entry_id → stage_tags 索引，dim_code 仅兼容旧题库）
+          // 岗位阶段 → 底层 stage_tags 映射（n3/n4 走 b3、c3 走 c3/b3/l3…），再并上旧别名
+          var _stageKeys = (STAGE_SEARCH_KEYS[currentPosition] && STAGE_SEARCH_KEYS[currentPosition][stageKey]) || [];
+          var _quizStages = [stageKey].concat(_stageKeys, stageAliases).filter(function(v, i, a){ return v && a.indexOf(v) === i; });
+          // 注意：配置项是 {key,icon,label} 对象，必须取 key 再比对题库 roles（取对象会恒不命中→整池清空）
+          var allowRoles = ROLE_CONSUMER_CONFIG[currentPosition]
+            ? ROLE_CONSUMER_CONFIG[currentPosition].map(function(c){ return c && c.key ? c.key : c; }).filter(function(r){ return r !== "all"; })
+            : null;
+          var questions = drawQuestions(quizData, {
+            role: currentPosition,
+            domain: s.domainName || _dimInfo.domain,
+            dimCode: _dim,
+            stages: _quizStages,
+            count: 3,
+            allowRoles: allowRoles,
           });
-          qHtml += '</div>';
-          document.getElementById("lc-practice-quiz").innerHTML = qHtml;
-          // 把题目存 window 里（给 showAns 用）
-          window.__fs_current_qs = questions;
+          // 兜底：题目不够时只放宽领域条件，阶段不变
+          if(questions.length < 3){
+            questions = drawQuestions(quizData, { role: currentPosition, stages: _quizStages, count: 3, allowRoles: allowRoles });
+          }
+          // 渲染 mini quiz
+          if(questions.length > 0){
+            var qHtml = '<div style="margin-top:8px">';
+            qHtml += '<div style="font-size:11px;color:#c5a034;font-weight:700;margin-bottom:4px">🎯 即时小练 · 3 道随机题（点击看答案）</div>';
+            questions.forEach(function(q, qi){
+              qHtml += '<div style="border:1px solid #c5d8e3;border-radius:6px;padding:8px 10px;margin-bottom:6px;background:#fafcfd">';
+              qHtml += '<div style="font-size:11.5px;font-weight:600;color:#264653;margin-bottom:4px">' + (qi+1) + '. ' + q.question + '</div>';
+              qHtml += '<button onclick="__fs_showAns(' + qi + ',this)" data-q="' + qi + '" data-open="0" style="font-size:10.5px;padding:3px 8px;border:1px solid #264653;background:#fff;color:#264653;border-radius:4px;cursor:pointer">查看答案</button>';
+              qHtml += '<div class="__fs_q_ans" id="__fs_ans_' + qi + '" style="display:none;margin-top:6px;padding:6px 8px;background:#fff8e6;border-left:3px solid #c5a034;font-size:11px;line-height:1.5"></div>';
+              qHtml += '</div>';
+            });
+            qHtml += '</div>';
+            var _quizEl = document.getElementById("lc-practice-quiz");
+            _quizEl.innerHTML = qHtml;
+            _quizEl.__fsQuizLoaded = true;
+            _quizEl.__fsQuizStage = _stageKeyNow;
+            // 把题目存 window 里（给 showAns 用）
+            window.__fs_current_qs = questions;
+          } else {
+            var _quizEl2 = document.getElementById("lc-practice-quiz");
+            _quizEl2.innerHTML =
+              '<div style="color:#888;font-size:11px;margin-top:6px;">当前阶段暂无题库 → <a href="/academy/exam/?dim=' + _dim + '" target="_blank" style="color:#264653">进入完整小测</a></div>';
+            _quizEl2.__fsQuizLoaded = true;
+            _quizEl2.__fsQuizStage = _stageKeyNow;
+          }
+        });
+      };
+      var _quizBox = document.getElementById("lc-practice-quiz");
+      if(!_quizBox){
+        _drawMiniQuiz();
+      } else {
+        // 观察器始终调用最新一次渲染的抽题闭包：离屏切阶段后滚回来必须抽新阶段的题
+        _quizBox.__fsDrawQuiz = _drawMiniQuiz;
+        var _quizNear = _quizBox.__fsQuizSeen
+          || _quizBox.getBoundingClientRect().top < (window.innerHeight || 0) + 300;
+        if(_quizNear || typeof IntersectionObserver !== "function"){
+          _quizBox.__fsQuizSeen = true;
+          _drawMiniQuiz();
         } else {
-          document.getElementById("lc-practice-quiz").innerHTML =
-            '<div style="color:#888;font-size:11px;margin-top:6px;">当前阶段暂无题库 → <a href="/academy/exam/?dim=' + _dim + '" target="_blank" style="color:#264653">进入完整小测</a></div>';
+          // 懒加载占位：避免空白区被误认为“本阶段没有题”；首次进入视野后不再回退到占位
+          if(!_quizBox.__fsQuizLoaded){
+            _quizBox.innerHTML = '<div class="bp-quiz-pending" style="color:#8a8a8a;font-size:11px;margin-top:6px;">⏳ 即时小练加载中…（滚动到本区自动出题）</div>';
+          }
+          // 观察器可重复触发（不 disconnect）：每次可见都重绘最新阶段的题
+          if(!_quizBox.__fsQuizIO){
+            _quizBox.__fsQuizIO = new IntersectionObserver(function(entries){
+              for(var _i = 0; _i < entries.length; _i += 1){
+                if(entries[_i].isIntersecting){
+                  _quizBox.__fsQuizSeen = true;
+                  if(typeof _quizBox.__fsDrawQuiz === "function") _quizBox.__fsDrawQuiz();
+                  break;
+                }
+              }
+            }, { rootMargin: "300px" });
+            _quizBox.__fsQuizIO.observe(_quizBox);
+          }
         }
-      });
+      }
       // 挂到 window 让 onclick 能用
       window.__fs_showAns = function(qi, btn){
         var ansEl = document.getElementById("__fs_ans_" + qi);
@@ -5506,7 +5604,9 @@
     const pathEl = document.getElementById('gb-path');
     // B 口径：微测步骤只显示「当前岗位可练 X 题」，运行时按当前岗位题库计算
     const positionQuiz = quizCache[currentPosition] || quizCache['BROKER'];
-    const positionQuizTotal = positionQuiz ? (quizCount(positionQuiz.base) + quizCount(positionQuiz.high)) : 0;
+    const positionQuizTotal = positionQuiz
+      ? (quizCount(positionQuiz.base) + quizCount(positionQuiz.high))
+      : (quizCounts[currentPosition] || quizCounts['BROKER'] || 0);
     const steps = [
       { done: hasTest,              label: '✅ 测评',           next: !hasTest,            link: '/care-test/', sub: '完成能力测评知道短板' },
       { done: sceneCount > 0,       label: '🤖 练场景',         next: hasTest && sceneCount === 0, link: '/ai-advisor/', sub: '模拟客户练 SOP' },
