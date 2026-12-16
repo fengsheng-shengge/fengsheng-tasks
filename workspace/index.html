@@ -2039,10 +2039,12 @@
         </div>
         <span class="layered-toggle">▼</span>
       </div>
+      <!-- 批次 3：交付物样板入口（按当前岗位 + 阶段渲染，紧凑模式下也常显） -->
+      <div id="report-sample-slot" hidden></div>
       <div class="layered-body" id="layered-body">
         <!-- 🎯 核心动作 4 步（默认显示） -->
         <div class="bp-card bp-actions">
-          <div class="bp-head"><span class="bp-icon">🎯</span><span class="bp-title">你现在按顺序做这 4 件事</span></div>
+          <div class="bp-head"><span class="bp-icon">🎯</span><span class="bp-title">你现在按顺序做这几件事</span></div>
           <ol class="bp-actions-list" id="lc-actions"></ol>
         </div>
 
@@ -2477,42 +2479,36 @@
     };
 
     // ───── 2. 租赁顾问 LEASE ─────
-    // 岗位卡 coreScenes: 租客需求匹配 → 房源带看 → 租赁合同签订 → 押金与维修责任说明 → 续租退租协调
+    // 岗位卡 coreScenes（按六阶段重排）: 获客与需求匹配 → 带看 → 条件磋商 → 合同签署 → 入住交接与租期服务 → 退租/续租/出售
     // 维度权重: INSIGHT 0.20 最高（要双边洞察），其他 5 维平均 0.15
+    // 租赁六阶段（按 data/dictionaries/service_stages.v1.json 对齐；l1 = 旧 l1 获客 + 旧 l2 需求匹配合并）
     var LEASE_STAGES = [
-      { key: "l1", icon: "📢", name: "双边获客",   desc: "业主端挂牌拓展 + 租客端渠道获客", kb:"pre" },
-      { key: "l2", icon: "👁️", name: "需求匹配",   desc: "租客画像 + 房东预期 + 价格带摸底", kb:"pre" },
-      { key: "l3", icon: "🏠", name: "带看协调",   desc: "匹配房源 + 带看路线 + 卖点讲解",   kb:"mid" },
-      { key: "l4", icon: "💬", name: "双边谈判",   desc: "租金押金 + 租期条件 + 维修责任",   kb:"mid" },
-      { key: "l5", icon: "📝", name: "签约交接",   desc: "合同规范 + 押金流转 + 入住清单",   kb:"mid" },
-      { key: "l6", icon: "🤝", name: "租后维护",   desc: "续租提醒 + 租金催收 + 退租协调",   kb:"post" }
+      { key: "l1", icon: "📢", name: "租赁获客与需求匹配", desc: "业主端房源获取 + 租客端获客 + 需求与预算匹配", kb:"pre" },
+      { key: "l2", icon: "👁️", name: "租赁带看",           desc: "两边确认时间 + 带看路线 + 现场感受",           kb:"pre" },
+      { key: "l3", icon: "💬", name: "租赁条件磋商",       desc: "租金押金 + 租期条件 + 维修责任",               kb:"mid" },
+      { key: "l4", icon: "📝", name: "租赁合同签署",       desc: "合同条款 + 押金流转 + 入住清单",               kb:"mid" },
+      { key: "l5", icon: "🔑", name: "入住交接与租期服务", desc: "交接核验 + 收租提醒 + 维修协调",               kb:"mid" },
+      { key: "l6", icon: "🤝", name: "退租/续租/出售",     desc: "续租谈判 + 退租结算 + 租期出售",               kb:"post" }
     ];
     var LEASE_DIMS = {
-      l1: { primary: ["ACQUISITION","INSIGHT"], secondary: ["SOLUTION","FULFILLMENT"] },
-      l2: { primary: ["INSIGHT","SOLUTION"], secondary: ["ACQUISITION","NEGOTIATION"] },
-      l3: { primary: ["SOLUTION","NEGOTIATION"], secondary: ["INSIGHT","ACQUISITION"] },
-      l4: { primary: ["NEGOTIATION","INSIGHT"], secondary: ["FULFILLMENT","SOLUTION"] },
-      l5: { primary: ["FULFILLMENT","NEGOTIATION"], secondary: ["INSIGHT","AFTERSALE"] },
-      l6: { primary: ["AFTERSALE","FULFILLMENT"], secondary: ["DIGITAL","INSIGHT"] }
+      l1: { primary: ["INSIGHT","ACQUISITION"], secondary: ["SOLUTION","FULFILLMENT"] },
+      l2: { primary: ["SOLUTION","NEGOTIATION"], secondary: ["INSIGHT","ACQUISITION"] },
+      l3: { primary: ["NEGOTIATION","INSIGHT"], secondary: ["FULFILLMENT","SOLUTION"] },
+      l4: { primary: ["FULFILLMENT","NEGOTIATION"], secondary: ["INSIGHT","AFTERSALE"] },
+      l5: { primary: ["AFTERSALE","FULFILLMENT"], secondary: ["DIGITAL","INSIGHT"] },
+      l6: { primary: ["AFTERSALE","NEGOTIATION"], secondary: ["FULFILLMENT","INSIGHT"] }
     };
     var LEASE_LAYER = {
-      l1: { actions: ["① 每天固定 1 小时电话回访老业主：XX 哥/姐，您那套房子还空着吗？近期想出租吗？",
-                       "② 房源没图等于不存在：至少 5 张不同角度 + 1 个 30 秒视频——业主自己拍的不行，你去现场拍",
-                       "③ 租客获客多渠道：主流租房平台 + 本地租房群 + 朋友圈 + 门店值守，3 个渠道同时跑"],
-            confusion:"我挂了 3 套房源到平台，每天只有 1-2 个咨询，同行挂的比我少但咨询比我多——我的房源描述哪里有问题？",
-            why:"租赁市场的获客成本远高于买卖——你得同时维护业主端（房源从哪来）和租客端（客户从哪来），两边都不能断",
-            practiceScene:"业主说：我这套 3 居室，给你 7000 底价，一个月内帮我租出去行不行？",
-            refs: ["ABIL-ZL-001"],
-            red:"🚨 别替业主承诺「一个月肯定租」——只说「我帮你挂出去，有 3 个意向先让你看」。<strong class=vtag>【难而正确】</strong>不做无法兑现的承诺" },
-      l2: { actions: ["① 租客画像别直接问「预算多少」——先聊：哥/姐是一个人住还是跟家人？打算住多久？能接受合租吗？",
-                       "② 房东预期要摸透：能接受长租还是短租？能不能养宠物？租金希望一次付多久？",
-                       "③ 价格带做功课：同小区 2 居/3 居最近成交租金多少——别瞎报，报错了两边都尴尬"],
+      l1: { actions: ["① 业主端每日固定 1 小时回访：房源实拍 5 张不同角度 + 1 个 30 秒视频，业主自己拍的不算",
+                       "② 租客端 3 个渠道同时跑：主流租房平台 + 本地租房群 + 朋友圈/门店值守，别只挂一个",
+                       "③ 需求别直接问「预算多少」——先问：一个人住还是跟家人？打算住多久？能接受合租吗？",
+                       "④ 价格带做功课：同小区 2 居/3 居最近成交租金多少，报错了两边都尴尬"],
             confusion:"租客说「我预算 5000 以内」但又要近地铁、新装修、家具全配——这个预算根本找不到，怎么跟他说？",
-            why:"租客说的预算往往是他想花的，不是他能花的——你得帮他把需求和预算拉到同一水平线上",
+            why:"租赁要先解决「房源从哪来」和「客户从哪来」两件事，再把需求和预算拉到同一水平线上——需求没匹配就带看，等于把时间扔在路上",
             practiceScene:"租客说：我想找个近地铁的两居室，预算 5000 以内，家具要全配",
-            refs: ["ABIL-ZL-002"],
+            refs: ["ABIL-ZL-001","ABIL-ZL-002"],
             red:"🚨 别在需求没匹配上就约带看——约了 5 次都没看上，两边时间都浪费。<strong class=vtag>【消费者中心】</strong>先精准匹配再行动" },
-      l3: { actions: ["① 带看前同时跟两边确认：跟业主「XX 哥/姐，周三晚 7 点带租客来看，钥匙给我」；跟租客「XX 哥/姐，周三晚 7 点我带你看房，地铁 5 分钟到」",
+      l2: { actions: ["① 带看前同时跟两边确认：跟业主「XX 哥/姐，周三晚 7 点带租客来看，钥匙给我」；跟租客「XX 哥/姐，周三晚 7 点我带你看房，地铁 5 分钟到」",
                        "② 带看路线先想清楚：从地铁出来怎么走到小区？小区里哪栋楼最快？路上能路过什么好设施？",
                        "③ 带完让租客自己待 5 分钟：别一直跟着叨叨，让他坐在客厅里感受一下能不能住得舒服"],
             confusion:"租客看完房子说「还不错，我再看看其他的」——我怎么判断他是真要比较还是已经看上了在等我降价？",
@@ -2520,7 +2516,7 @@
             practiceScene:"租客看完说：房子还行，我再看看其他的，有合适的联系你",
             refs: ["ABIL-ZL-003","ABIL-ZL-002"],
             red:"🚨 别在电话里报具体门牌号——等租客到附近再发定位，防同行截客。<strong class=vtag>【并肩奋斗】</strong>行业生态要维护" },
-      l4: { actions: ["① 租金谈判先给理由不给硬砍：租客说「能不能少 300」——别说「不行」，说「这套 6500 是业主底价，我帮你争取到 6300，条件是你一次签一年」",
+      l3: { actions: ["① 租金谈判先给理由不给硬砍：租客说「能不能少 300」——别说「不行」，说「这套 6500 是业主底价，我帮你争取到 6300，条件是你一次签一年」",
                        "② 押金方式分别谈：租客想押一付一 → 跟业主说押一付二行不行？业主想押一付三 → 跟租客说能不能押一付二？",
                        "③ 维修责任说清楚：正常老化物业/业主出，人为损坏租客出——合同里列清楚"],
             confusion:"业主说「租金 6500 一分不能少，押一付三」，租客说「我能接受 6500 但只能押一付一」——怎么找中间方案？",
@@ -2528,7 +2524,7 @@
             practiceScene:"租客说：租金 6500 我能接受，但能不能押一付一？押二付二我真拿不出来",
             refs: ["ABIL-ZL-003"],
             red:"🚨 别替租客答应后消失——有消息必须 24 小时内回复。<strong class=vtag>【消费者中心】</strong>服务不到位=失去信任" },
-      l5: { actions: ["① 合同一条一条念：重点讲租期、退租条件、维修责任、押金退还规则——标红一条一条讲",
+      l4: { actions: ["① 合同一条一条念：重点讲租期、退租条件、维修责任、押金退还规则——标红一条一条讲",
                        "② 押金让租客直接转给业主——别进你账户，你只是居间人，转账截图你要存档",
                        "③ 入住交接清单打勾：家具家电、水电燃表读数、钥匙数量、门禁卡——全拍照留底，双方签字"],
             confusion:"业主说「押金就先放你那，等退租了你再还给租客」——我能替他管押金吗？出了问题算谁的？",
@@ -2536,14 +2532,22 @@
             practiceScene:"业主说：合同你帮我弄吧，押金就先放你那",
             refs: ["ABIL-ZL-004"],
             red:"🚨 别替业主收押金进自己账户——说不清还违规。<strong class=vtag>【专业者赢】</strong>不碰客户资金边界" },
-      l6: { actions: ["① 租金到期前 3 天提醒租客：「XX 哥/姐，这个月租金该交啦，转给业主 6500 元就行，记得备注月份」",
+      l5: { actions: ["① 租金到期前 3 天提醒租客：「XX 哥/姐，这个月租金该交啦，转给业主 6500 元就行，记得备注月份」",
                        "② 租金收到后帮业主确认：「XX 哥/姐，XX 租客的 6500 元租金今天到账了，您查一下」",
-                       "③ 退租前 7 天提醒双方，验房一项项核对，有损坏当场说清楚扣不扣押金"],
+                       "③ 入住交接与维修：交房当天对表读数、试水试电；租期内报修 24 小时内给处理方案"],
             confusion:"租金逾期 10 天了，租客也不接电话，业主说「你帮我催一下」——我怎么催又不让业主觉得我在敷衍？",
-            why:"租后维护是你跟业主/租客建立长期信任的关键——帮业主收租金、帮租客修东西，下次续租/空出来两边都找你",
+            why:"租期服务是你跟业主/租客建立长期信任的关键——帮业主收租金、帮租客修东西，下次续租/空出来两边都找你",
             practiceScene:"业主说：租金逾期 10 天了，租客也不接我电话，怎么办？",
             refs: ["ABIL-ZL-004","ABIL-GEN-019"],
-            red:"🚨 别替业主垫租金——垫了万一租客跑路你认栽。<strong class=vtag>【难而正确】</strong>不碰资金" }
+            red:"🚨 别替业主垫租金——垫了万一租客跑路你认栽。<strong class=vtag>【难而正确】</strong>不碰资金" },
+      l6: { actions: ["① 到期前 30 天确认意向：续租、退租还是业主出售——三个方向三条动作，别等到最后一周才问",
+                       "② 退租验房对照入住清单逐项核：损坏按合同扣，押金退还时间写进结算单",
+                       "③ 续租提前谈价与租期，避免房子空置；业主出售要先告知租客，买卖不破租赁，带看须经租客同意"],
+            confusion:"业主说房子要卖，租客还有半年到期又不配合看房——我夹在中间怎么处理？",
+            why:"退租、续租、出售决定这套房的空置成本和口碑复购——服务到尾，下一单还在你手上",
+            practiceScene:"业主说：房子我打算卖掉，租客还有半年到期，能不能带人来看？",
+            refs: ["ABIL-ZL-004","ABIL-GEN-019"],
+            red:"🚨 别承诺「随时可以带看」——买卖不破租赁，必须提前通知并取得租客配合。<strong class=vtag>【难而正确】</strong>守住法律边界" }
     };
 
     // ───── 3. 新房置业顾问 NEW_HOME ─────
@@ -2893,8 +2897,8 @@
       b4: "negotiate", negotiate: "b4",
       b5: "transaction", transaction: "b5",
       b6: "closing",  closing: "b6",
-      // LEASE 租赁 —— 复用旧 key（question_map 暂未覆盖租赁专属场景）
-      l1: "prepare", l2: "market", l3: "invite", l4: "negotiate", l5: "transaction", l6: "closing",
+      // LEASE 租赁 —— 复用旧 key（question_map 暂未覆盖租赁专属场景）；l1 合并旧 l1+l2 故对应两个 key
+      l1: ["prepare", "market"], l2: "invite", l3: "negotiate", l4: "transaction", l5: "closing",
       // NEW_HOME 新房
       n1: "prepare", n2: "market", n3: "invite", n4: "invite", n5: "negotiate", n6: "transaction",
       // ELDER 适老
@@ -2911,7 +2915,9 @@
       if(!stageKey) return [];
       var aliases = [stageKey];
       var a = STAGE_KEY_ALIAS[stageKey];
-      if(a && aliases.indexOf(a) < 0) aliases.push(a);
+      (Array.isArray(a) ? a : [a]).forEach(function(item){
+        if(item && aliases.indexOf(item) < 0) aliases.push(item);
+      });
       return aliases;
     }
 
@@ -4523,6 +4529,20 @@
       var stageMeta = (STAGES.find(function(x){ return x.key === stageKey; }) || {});
       var stageName = stageMeta.name || stageKey;
 
+      // 批次 3：租赁 l2 首次看房样板入口（按当前阶段渲染，不依赖场景卡 data-stage）
+      var sampleSlot = document.getElementById("report-sample-slot");
+      if(sampleSlot){
+        if(currentPosition === "LEASE" && stageKey === "l2"){
+          sampleSlot.hidden = false;
+          sampleSlot.innerHTML = '<div class="report-sample-row">' +
+            '<a class="report-sample-link" href="/reports/sample-l2.html?domain=TRANSACTION&position=LEASE&scene=l2">查看租赁带看交付报告样板 →</a>' +
+            '<span class="report-sample-tag">样例 · 已脱敏</span></div>';
+        } else {
+          sampleSlot.hidden = true;
+          sampleSlot.innerHTML = "";
+        }
+      }
+
       // 头部：阶段名 + "为什么这么做" 标签
       document.getElementById("layered-stage-icon").textContent = stageMeta.icon || "📋";
       document.getElementById("layered-stage-name").textContent = stageName + " · 先搞清楚这 3 件事";
@@ -4557,13 +4577,14 @@
         b4:{dim:'DIM-4',domain:'TRANSACTION',course:'谈判斡旋与价格策略'},
         b5:{dim:'DIM-5',domain:'TRANSACTION',course:'签约合规与风险控制'},
         b6:{dim:'DIM-6',domain:'TRANSACTION',course:'交易履约与过户交付'},
-        // LEASE 租赁管家
-        l1:{dim:'DIM-1',domain:'LEASE',course:'租赁房源获取与业主维护'},
-        l2:{dim:'DIM-2',domain:'LEASE',course:'租客需求匹配'},
-        l3:{dim:'DIM-3',domain:'LEASE',course:'看房带看与沟通'},
-        l4:{dim:'DIM-4',domain:'LEASE',course:'租金谈判与条件交换'},
-        l5:{dim:'DIM-5',domain:'LEASE',course:'签约入住与合同备案'},
-        l6:{dim:'DIM-6',domain:'LEASE',course:'售后维护与续租复购'},
+        // LEASE 租赁管家 —— 与六阶段语义一一对应（l1 双挂获客 + 需求匹配）
+        l1:{dim:'DIM-1',domain:'LEASE',course:'租赁获客与业主维护',
+            alt:{dim:'DIM-2',course:'租客需求澄清与匹配'}},
+        l2:{dim:'DIM-3',domain:'LEASE',course:'看房带看与沟通'},
+        l3:{dim:'DIM-4',domain:'LEASE',course:'租金谈判与条件交换'},
+        l4:{dim:'DIM-5',domain:'LEASE',course:'签约入住与合同备案'},
+        l5:{dim:'DIM-6',domain:'LEASE',course:'租期服务与收租维护'},
+        l6:{dim:'DIM-6',domain:'LEASE',course:'退租续租与租期出售'},
         // NEW_HOME 新房顾问
         n1:{dim:'DIM-1',domain:'NEW_HOME',course:'渠道获客与客户来源开发'},
         n2:{dim:'DIM-2',domain:'NEW_HOME',course:'案场破冰与客户关系建立'},
@@ -4601,6 +4622,10 @@
       // 📖 学一学：直接跳学习成长中心的对应课程（不再跳知识底座！）
       var learnHtml = '';
       learnHtml += '<a class="bp-learn-item" href="/academy/core-courses/learn/?dim=' + _dim + '" target="_blank" onclick="markLearned(\'' + stageKey + '\',\'' + encodeURIComponent(_dimInfo.course) + '\')">📘 ' + _dimInfo.course + '（完整章节）</a>';
+      // 双挂阶段（如 l1 获客 + 需求匹配）再补一条副课程
+      if(_dimInfo.alt && _dimInfo.alt.dim){
+        learnHtml += '<a class="bp-learn-item bp-learn-alt" href="/academy/core-courses/learn/?dim=' + _dimInfo.alt.dim + '" target="_blank" onclick="markLearned(\'' + stageKey + '\',\'' + encodeURIComponent(_dimInfo.alt.course) + '\')">📘 ' + _dimInfo.alt.course + '（完整章节）</a>';
+      }
       // 附加 2 条知识底座作为补充
       var stageAliases = resolveStageAliases(stageKey);
       var extras = [];
@@ -4814,8 +4839,8 @@
       var DIM_BY_STAGE = {
         // BROKER 买卖经纪人
         b1:{id:1,name:"房源开发核验"}, b2:{id:2,name:"客户需求解码"}, b3:{id:3,name:"带看讲解"}, b4:{id:4,name:"谈判斡旋"}, b5:{id:5,name:"签约协办"}, b6:{id:6,name:"过户交房"},
-        // LEASE 租赁管家
-        l1:{id:1,name:"业主/房源获取"}, l2:{id:2,name:"租客需求匹配"}, l3:{id:3,name:"看房带看"}, l4:{id:4,name:"租金谈判"}, l5:{id:5,name:"签约入住"}, l6:{id:6,name:"售后维护"},
+        // LEASE 租赁管家（与六阶段语义一一对应）
+        l1:{id:1,name:"获客与需求匹配"}, l2:{id:3,name:"看房带看"}, l3:{id:4,name:"租金谈判"}, l4:{id:5,name:"签约入住"}, l5:{id:6,name:"租期服务"}, l6:{id:6,name:"退租/续租/出售"},
         // NEW_HOME 新房顾问
         n1:{id:1,name:"渠道获客"}, n2:{id:2,name:"案场破冰"}, n3:{id:3,name:"沙盘讲盘"}, n4:{id:4,name:"样板间体验"}, n5:{id:5,name:"价格谈判"}, n6:{id:6,name:"认购签约"}
       };
@@ -4833,7 +4858,12 @@
       var reportSampleRow = "";
       var _rsRole = (typeof currentPosition !== "undefined" && currentPosition) ? currentPosition : "BROKER";
       var _rsDomain = (typeof ROLE_DOMAIN_MAP !== "undefined" && ROLE_DOMAIN_MAP[_rsRole]) || "TRANSACTION";
-      if (m.stage === "b3" && _rsRole === "BROKER" && _rsDomain === "TRANSACTION") {
+      // 卡片 data-stage 存的是场景源 key（b1–b6 或 prepare/market…），不一定等于当前岗位阶段码，
+      // 所以按 filterScenes 同一套别名口径判断「这张卡属于当前阶段」，不直接比对 m.stage 与阶段码。
+      var _rsAliases = resolveStageAliases(currentStage);
+      var _rsCardInStage = _rsAliases.indexOf(m.stage) >= 0 ||
+        (!!m.stageAlias && _rsAliases.indexOf(m.stageAlias) >= 0);
+      if (_rsCardInStage && currentStage === "b3" && _rsRole === "BROKER" && _rsDomain === "TRANSACTION") {
         reportSampleRow = '<div class="report-sample-row">' +
           '<a class="report-sample-link" href="/reports/sample-b3.html?domain=' + encodeURIComponent(_rsDomain) +
             '&position=' + encodeURIComponent(_rsRole) + '&scene=b3">查看带看交付报告样板 →</a>' +
@@ -4868,8 +4898,9 @@
           '</div>' +
           '<div class="scenario-chevron">›</div>' +
         '</div>' +
+        // 交付物入口挂在卡片头部下沿（不用展开就能看到）
+        reportSampleRow +
         '<div class="scenario-body">' +
-          reportSampleRow +
           '<div class="solution-line">' + m.solution + '</div>' +
           // 🆕 K-03: sceneCards 独有的"别这么做"警示
           (m.antiPattern ? '<div class="anti-pattern-box">⚠️ ' + m.antiPattern + '</div>' : "") +

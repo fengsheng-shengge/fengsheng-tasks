@@ -1361,13 +1361,17 @@ function renderFiveSources(fs) {
 }
 
 // ===== 批次 3 交付物入口（按域 + 岗位收敛）=====
-// b3 带看样板：仅交易域 BROKER；d5 家装隐蔽验收样板：仅家装域 PM_DECOR。
+// b3 带看样板：仅交易域 BROKER；d5 家装隐蔽验收样板：仅家装域 PM_DECOR；l2 租赁首次看房样板：仅交易域 LEASE。
 // 其他域/岗位不渲染，避免用户从画像点进样例页却看到「入口参数与样例不一致」。
 function deliverableEntryHTML(){
   var pos = CURRENT_POSITION || '';
   if (CURRENT_DOMAIN === 'TRANSACTION' && (pos === '' || pos === 'BROKER')) {
     return '<a class="ph-btn" href="/reports/sample-b3.html?domain=TRANSACTION&position=BROKER&scene=b3"' +
       ' title="b3 带看交付报告样板（已脱敏样例）">交付物 · 带看样板</a>';
+  }
+  if (CURRENT_DOMAIN === 'TRANSACTION' && pos === 'LEASE') {
+    return '<a class="ph-btn" href="/reports/sample-l2.html?domain=TRANSACTION&position=LEASE&scene=l2"' +
+      ' title="l2 租赁首次看房交付报告样板（已脱敏样例）">交付物 · 租赁带看样板</a>';
   }
   if (CURRENT_DOMAIN === 'DECOR' && pos === 'PM_DECOR') {
     return '<a class="ph-btn" href="/reports/sample-decor.html?domain=DECOR&position=PM_DECOR&scene=d5"' +
