@@ -4980,7 +4980,10 @@ export default {
     }
 
     // Trailing-slash redirects
-    const trailingSlashRedirects = ['/knowledge', '/mentor', '/ip-design', '/reply', '/assessment', '/agent-assessment', '/breeder', '/s1-report', '/partner', '/care-test', '/quality-test', '/workspace', '/wotu'];
+    // 2026-12-17 P2：/reply、/assessment、/breeder 三条已在上面 v16RouteMap 收敛到新地址，
+    // 继续留在这里只会变成「301 → 再 301」的潜在两跳，统一剔除；
+    // /agent-assessment 交给下方门禁处理（同一条路径不再先补尾斜杠再跳 /gate）。
+    const trailingSlashRedirects = ['/knowledge', '/mentor', '/ip-design', '/s1-report', '/partner', '/care-test', '/quality-test', '/workspace', '/wotu'];
     if (trailingSlashRedirects.includes(path)) {
       return Response.redirect(`https://fengsheng.tech${path}/`, 301);
     }
@@ -5016,16 +5019,19 @@ export default {
     }
 
     // 重复/遗留页收敛（P0）：根级 .html 旧路由 301 到目录式规范路由
+    // 2026-12-17 P2：目标必须是「终点页」，不能再落到会二次跳转的旧地址
+    //   —— /breeder.html 原指 /breeder/（再 301 到 /academy/），/assessment.html 原指
+    //   /assessment/（再 301 到 /care-test/），均为两跳，这里直接收敛到终点。
     const legacyPageRedirects = {
       '/privacy.html': '/privacy/',
       '/terms.html': '/terms/',
       '/agreement': '/terms/',
       '/agreement/': '/terms/',
       '/agreement.html': '/terms/',
-      '/assessment.html': '/assessment/',   // B2 修复 2026-10-20：收敛到公开能力测评页，原误指 /quality-test/
+      '/assessment.html': '/care-test/',     // B2 修复 2026-10-20：收敛到公开能力测评页，原误指 /quality-test/
       // 2026-12-16：_redirects 承诺但 advanced mode 下未生效的 4 条遗留 .html 301，
       // 这里补齐，避免新增的 *.html 404 判定把它们从「落首页」变成死链
-      '/breeder.html': '/breeder/',
+      '/breeder.html': '/academy/',
       '/care-test.html': '/care-test/',
       '/quality-test.html': '/quality-test/',
       '/knowledge.html': '/knowledge/',
@@ -5486,7 +5492,10 @@ export default {
         } catch (e) { /* 无效 Cookie 视为未登录 */ }
       }
       if (!gateOk) {
-        return Response.redirect(`https://fengsheng.tech/gate?next=${encodeURIComponent(decodedPath)}`, 302);
+        // 2026-12-17 P2：next 统一给目录式规范地址（带尾斜杠），登录后一跳到位；
+        // 文件型受保护路径（如 /design-prototype/xxx.html）保持原样，不追加尾斜杠。
+        const gateNext = PROTECTED_PAGES.has(`${decodedPath}/`) ? `${decodedPath}/` : decodedPath;
+        return Response.redirect(`https://fengsheng.tech/gate?next=${encodeURIComponent(gateNext)}`, 302);
       }
     }
 

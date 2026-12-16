@@ -1173,13 +1173,24 @@ function finish(){
 
 
 // === URL 直接进入阶段微测 ===
+// 2026-12-17 P2：本页从未定义 STAGE_QUIZZES，带 ?stage= 进入时会在
+// `STAGE_QUIZZES[stage]` 处抛 ReferenceError 并中断整段脚本。
+// 改为安全降级：注册表缺失 / 阶段未注册 → 留在模块选择，并给出明确提示。
 (function initStageQuiz(){
   var params = new URLSearchParams(window.location.search);
   var stage = params.get('stage');
-  if(!stage || !STAGE_QUIZZES[stage]) return;
+  if(!stage) return;
+
+  var registry = (typeof STAGE_QUIZZES !== 'undefined') ? STAGE_QUIZZES : null;
+  var sq = registry ? registry[stage] : null;
+  if(!sq){
+    if (typeof showNotice === 'function') {
+      showNotice('阶段微测「' + stage + '」暂未开放，请在下方按模块选题。', 'err', 6000);
+    }
+    return;
+  }
 
   // 跳过模块选择，直接进答题
-  var sq = STAGE_QUIZZES[stage];
   state.qs = sq.questions.map(function(q){ return Object.assign({}, q); });
   state.stageName = sq.name;
   state.stageKey = stage;

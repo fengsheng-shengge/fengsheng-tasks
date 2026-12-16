@@ -14,6 +14,8 @@
     --primary-bg: #e8f0e9;
     --gold: #c9a962;
     --gold-bg: #faf5ea;
+    /* fs-vi 会把 --gold 改写成 clay 色，焦点环单独用品牌金 token */
+    --fs-gold: #f5a623;
     --ink: #1a1a1a;
     --body: #555;
     --muted: #999;
@@ -81,6 +83,8 @@
     border-bottom-color: var(--gold);
     font-weight: 600;
   }
+  .domain-tab[aria-disabled="true"] { cursor: not-allowed; }
+  .domain-tab:focus-visible { outline: 2px solid var(--fs-gold); outline-offset: 2px; }
 
 
   /* ===== V1.6 三段选择带：模块 › 角色 › 旅程段（消费者放阶段卡内）===== */
@@ -995,6 +999,14 @@
     font-weight: 600;
     cursor: pointer;
   }
+  .ability-links {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .ability-go-btn:focus-visible { outline: 2px solid var(--fs-gold); outline-offset: 2px; }
   .ability-subtitle {
     font-size: 12px;
     color: var(--muted);
@@ -1845,8 +1857,9 @@
   <div class="domain-tabs" id="domain-tabs">
     <div class="domain-tab active" data-domain="TRANSACTION" data-phase="NOW">🏠 交易服务</div>
     <div class="domain-tab" data-domain="DECOR" data-phase="NOW">🛠 家装服务</div>
-    <div class="domain-tab" data-domain="ASSET" data-phase="P2">🔑 资产运营 <span class="domain-tag">即将</span></div>
-    <div class="domain-tab" data-domain="AFTER" data-phase="P2">🔧 后市场服务 <span class="domain-tag">即将</span></div>
+    <!-- P2：未开放领域用 aria-disabled 明示，点击/回车给 toast，不再静默 -->
+    <div class="domain-tab" data-domain="ASSET" data-phase="P2" role="button" tabindex="0" aria-disabled="true" title="资产运营领域筹备中，暂不可用">🔑 资产运营 <span class="domain-tag">即将</span></div>
+    <div class="domain-tab" data-domain="AFTER" data-phase="P2" role="button" tabindex="0" aria-disabled="true" title="后市场服务领域筹备中，暂不可用">🔧 后市场服务 <span class="domain-tag">即将</span></div>
     <div class="domain-tab" data-domain="SPECIAL" data-phase="NOW">🌿 特殊居住</div>
   </div>
 
@@ -2163,7 +2176,11 @@
     <div class="ability-section">
       <div class="ability-header">
         <div class="ability-title">📊 你的能力画像</div>
-        <a id="ability-go-btn" class="ability-go-btn" href="/care-test/">去做测评 →</a>
+        <div class="ability-links">
+          <!-- P2：练的直达入口，domain/position 由 renderPosition 按当前岗位回填 -->
+          <a id="practice-entry-link" class="ability-go-btn" href="/academy/practice/">去练场景 →</a>
+          <a id="ability-go-btn" class="ability-go-btn" href="/care-test/">去做测评 →</a>
+        </div>
       </div>
       <div class="ability-subtitle">按客户服务全流程的7个维度，帮你看清哪里强、哪里弱、该补什么</div>
       
@@ -3683,7 +3700,7 @@
     }
     var DECOR_ROLE_KEYS = { PM_DECOR: true, DESIGNER: true, CRAFTSMAN: true };
     // 模块→默认角色：进入模块后自动选第一个可用角色
-    // V2.4: SPECIAL 默认 TRAVEL（旅居顾问）——用户习惯优先
+    // 事实口径：SPECIAL 默认 ELDER（适老顾问）；显式 ?role=TRAVEL 时以 URL 为准，保持 TRAVEL（旅居顾问）
     var MODULE_DEFAULT_ROLE = { TRANSACTION: "BROKER", SPECIAL: "ELDER", DECOR: "DESIGNER" };
     // 模块→模块 pills active 文本（供 switchModule 更新三模块 pills）
     var MODULE_LABEL_MAP = { TRANSACTION: "🏠 交易服务", SPECIAL: "🌿 特殊居住", DECOR: "🛠 家装服务" };
@@ -3726,18 +3743,25 @@
 
     // 领域 Tab 事件绑定（放在 IIFE 初始化前）
     function bindDomainTabs(){
+      function activateDomainTab(tab){
+        var dom = tab.getAttribute("data-domain");
+        if(dom === "ASSET" || dom === "AFTER"){
+          // 审计 2026-12-14 P2-6 / 2026-12-17 P2：未开放领域必须有明确反馈，
+          // 鼠标点击与键盘 Enter/Space 同一条路径，不再静默。
+          var label = tab.textContent.replace("即将", "").trim();
+          if(typeof flashToast === "function") flashToast(label + "领域筹备中，暂不可用");
+          return;
+        }
+        if(dom === "DECOR"){ location.href = "/home-design/"; return; }
+        // TRANSACTION / SPECIAL → 走统一 switchModule
+        if(typeof switchModule === "function"){ switchModule(dom); }
+      }
       document.querySelectorAll(".domain-tab[data-domain]").forEach(function(tab){
-        tab.addEventListener("click", function(e){
-          var dom = tab.getAttribute("data-domain");
-          if(dom === "ASSET" || dom === "AFTER"){
-            // 审计 2026-12-14 P2-6：此前静默 return，点击无任何反馈
-            var label = tab.textContent.replace("即将", "").trim();
-            if(typeof flashToast === "function") flashToast(label + "领域筹备中，暂不可用");
-            return;
-          }
-          if(dom === "DECOR"){ location.href = "/home-design/"; return; }
-          // TRANSACTION / SPECIAL → 走统一 switchModule
-          if(typeof switchModule === "function"){ switchModule(dom); }
+        tab.addEventListener("click", function(){ activateDomainTab(tab); });
+        tab.addEventListener("keydown", function(e){
+          if(e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
+          e.preventDefault();
+          activateDomainTab(tab);
         });
       });
     }
@@ -3793,7 +3817,8 @@
       // 1. 🆕 K-02 统一 URL 解析（getWorkspaceURLParams 已兼容所有别名）
       var up = getWorkspaceURLParams();
       var mod = up.m || (ROLE_DOMAIN_MAP[up.role]) || "TRANSACTION";
-      // V2.4: SPECIAL 模块默认 TRAVEL（旅居顾问），TRANSACTION 默认 BROKER，DECOR 默认 DESIGNER
+      // 模块默认角色：SPECIAL 默认 ELDER（适老顾问）/ TRANSACTION 默认 BROKER / DECOR 默认 DESIGNER；
+      // 显式 ?role=TRAVEL 时以 URL 为准（链接随之跟随 TRAVEL）
       var role = up.role || MODULE_DEFAULT_ROLE[mod] || "BROKER";
       // 如果 role 不属于目标模块（比如 mod=SPECIAL 但 role=BROKER），修正为该模块默认角色
       var roleMod = ROLE_DOMAIN_MAP[role];
@@ -3998,10 +4023,22 @@
     }
 
     // 岗位切换 → 加载该岗位固定 Timeline
+    // P2：「练」直达入口的唯一出处 —— 域由 ROLE_DOMAIN_MAP 推导，岗位取当前 pid，不硬编码
+    function syncPracticeEntry(pid){
+      var entry = document.getElementById("practice-entry-link");
+      if(!entry) return;
+      var roleId = pid || "BROKER";
+      var domainId = (typeof ROLE_DOMAIN_MAP !== "undefined" && ROLE_DOMAIN_MAP[roleId]) || "TRANSACTION";
+      entry.href = "/academy/practice/?domain=" + encodeURIComponent(domainId)
+        + "&position=" + encodeURIComponent(roleId);
+    }
+
     function switchPositionTimeline(positionId){
       var pid = positionId || "BROKER";
       var system = POSITION_TIMELINE[pid];
       currentPosition = pid;  // ← 同步全局，Evidence 区能取到正确岗位
+      // 页内切岗位后「练」入口必须跟着换（此前只在 renderDomain 里回填，切岗位会停在旧值）
+      if(typeof syncPracticeEntry === "function") syncPracticeEntry(pid);
       // 岗位切换后按新岗位题库刷新「当前岗位可练 X 题」
       if(typeof loadQuizForRole === "function"){
         loadQuizForRole(pid).then(function(){ refreshPositionQuizCount(pid); }).catch(function(){});
@@ -4076,6 +4113,8 @@
         });
         // 学习成长链接也带上模块
         document.querySelectorAll('a[href*="/academy/"]').forEach(function(a){
+          // 「练」入口由 syncPracticeEntry 统一回填 domain/position，这里跳过，避免被追加 &m=SPECIAL
+          if(a.id === "practice-entry-link") return;
           var h = a.getAttribute('href') || '';
           if(h.indexOf('m=') < 0 && (pid === 'ELDER' || pid === 'TRAVEL')){
             if(h.indexOf('?') >= 0) a.setAttribute('href', h + '&m=SPECIAL');
@@ -4933,6 +4972,8 @@
       if(!el){
         el = document.createElement("div");
         el.id = "flash-toast";
+        el.setAttribute("role", "status");
+        el.setAttribute("aria-live", "polite");
         el.style.cssText = "position:fixed;top:20px;left:50%;transform:translateX(-50%);background:var(--primary);color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.15);opacity:0;transition:opacity .2s;";
         document.body.appendChild(el);
       }
@@ -5102,6 +5143,9 @@
         "的7维度专项测评——10分钟出能力报告，告诉你哪里强哪里弱，该先补什么。";
       if(tipText) tipText.textContent = tipMsg;
       if(goBtn) goBtn.href = "/care-test/?domain=" + domainId + "&position=" + position.position_id;
+
+      // 🆕 P2：「练」直达入口跟随当前域 + 岗位（统一走 syncPracticeEntry，与切岗位同源）
+      if(typeof syncPracticeEntry === "function") syncPracticeEntry(position.position_id);
 
       // 🆕 岗位切换 → 加载该岗位固定 Timeline + 全板刷新
       switchPositionTimeline(position.position_id);
