@@ -97,10 +97,11 @@ test('Person 类存在 + submitCareTest/submitExam/submitPractice', () => {
   assert(personJS.includes('getWeakDims'), '缺 getWeakDims');
 });
 
-test('加权聚合公式 baseline×0.3 + exam×0.4 + practice×0.3', () => {
-  assert(personJS.includes('baseline * 0.3'), 'baseline 权重不是 0.3');
-  assert(personJS.includes('exam * 0.4'), 'exam 权重不是 0.4');
-  assert(personJS.includes('practice * 0.3'), 'practice 权重不是 0.3');
+test('掌握聚合仅使用 baseline/exam，并按已存在来源归一化', () => {
+  assert(personJS.includes('value: baseline, weight: 0.3'), 'baseline 权重不是 0.3');
+  assert(personJS.includes('value: exam, weight: 0.4'), 'exam 权重不是 0.4');
+  assert(!personJS.includes('practice * 0.3'), '练习不应直接参与七维掌握分');
+  assert(personJS.includes('weightSum'), '缺少已存在来源权重归一化');
 });
 
 test('LS_KEY = fs_person_v2 + V1 迁移逻辑', () => {
@@ -137,8 +138,8 @@ test('模拟 DECOR 域 care-test → exam → practice 后能力画像正确', (
   // 维度名以 domain-config.js 配置为准（DECOR 语义已更新为家装真实场景）
   const dim3Name = DC.DIMENSIONS.DECOR.find(d => d.id === 'DIM-3').name;
   assert(dim3.dimName === dim3Name, `DIM-3 名称应为 ${dim3Name}，实际 ${dim3.dimName}`);
-  // 公式: 80*0.3 + 90*0.4 + 82*0.3 = 24 + 36 + 24.6 = 84.6 → Math.round = 85
-  assert(Math.abs(dim3.score - 85) <= 1, `DIM-3 应为 ~85 分，实际 ${dim3.score}`);
+  // D6：练习不参与掌握分；(80*0.3 + 90*0.4) / 0.7 = 85.71 → 86
+  assert(Math.abs(dim3.score - 86) <= 1, `DIM-3 应为 ~86 分，实际 ${dim3.score}`);
 });
 
 test('四素养从硬技能 eth 反向聚合', () => {
@@ -160,7 +161,7 @@ test('自动快照记录每次 submit', () => {
   assert(growth.length >= 3, `应为 3+ 条快照，实际 ${growth.length}`);
 });
 
-test('breakdown 透明化 — 每维度有 baseline/exam/practice 三来源分数', () => {
+test('breakdown 透明化 — 每维度保留 baseline/exam/practice 字段，练习不参与掌握分', () => {
   const d = profile[0];
   assert(typeof d.breakdown === 'object', '缺 breakdown 对象');
   assert('baseline' in d.breakdown, '缺 breakdown.baseline');
