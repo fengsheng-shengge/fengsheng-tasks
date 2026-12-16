@@ -173,6 +173,47 @@ test('90 天提示按 17 条实际计算', async () => {
   }
 });
 
+test('多来源 source_url：来源列与页脚拆成独立链接，不拼串', async () => {
+  const multi = JSON.parse(JSON.stringify(report));
+  const urls = [
+    'https://www.sgpjbg.com.cn/searchtag/26727641.html',
+    'https://www.gooood.cn/project-detail.htm',
+    'https://news.qq.com/rain/a/20260829A08ASR00',
+  ];
+  multi.evidence[0].source_url = '三皮匠 ' + urls[0] + '；谷德 ' + urls[1] + '；腾讯 ' + urls[2];
+  const dom = new JSDOM(pageHtml, {
+    url: 'https://fengsheng.tech/reports/sample-decor.html',
+    runScripts: 'dangerously',
+    beforeParse(window) { window.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(multi) }); },
+  });
+  await dom.window.__reportSampleReady;
+  const doc = dom.window.document;
+  try {
+    const firstRow = doc.querySelector('#appendix-block .ev-table tbody tr');
+    const sourceLinks = [...firstRow.querySelectorAll('td.ev-src a')];
+    assert.equal(sourceLinks.length, 3, '三个来源渲染成三条独立链接');
+    assert.deepEqual(sourceLinks.map((a) => a.getAttribute('href')), urls);
+    sourceLinks.forEach((a) => {
+      assert.doesNotMatch(a.getAttribute('href'), /；|;/, 'href 不得是分号拼接串');
+      assert.equal(a.getAttribute('target'), '_blank');
+    });
+
+    const idLink = firstRow.querySelector('td.ev-id a');
+    assert.equal(idLink.getAttribute('href'), '/entry/' + multi.evidence[0].id, 'ID 列固定回跳词条详情');
+
+    const footLinks = [...doc.querySelectorAll('.ref-list li')][0].querySelectorAll('a');
+    assert.equal(footLinks.length, 4, '页脚短链 + 三条原文链接');
+    assert.equal(footLinks[0].getAttribute('href'), '/entry/' + multi.evidence[0].id);
+    [...footLinks].slice(1).forEach((a, i) => {
+      assert.equal(a.getAttribute('href'), urls[i]);
+      assert.doesNotMatch(a.getAttribute('href'), /；|;/);
+    });
+    assert.equal(doc.querySelectorAll('.ref-list li').length, 17, '条目数不变');
+  } finally {
+    dom.window.close();
+  }
+});
+
 test('样例页单文件、无 CDN、A4 打印与移动端规则保留', () => {
   assert.doesNotMatch(pageHtml, /(src|href)=["']https?:\/\//i);
   assert.equal([...pageHtml.matchAll(/<script[^>]*src=/gi)].length, 0);

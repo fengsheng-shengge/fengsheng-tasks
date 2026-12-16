@@ -128,6 +128,7 @@ a:hover{border-bottom-color:var(--green)}
 .ev-table td.ev-def{min-width:220px}
 .ev-nm-inline{display:none}
 .ev-table td.ev-src{width:150px}
+.ev-src a+a,.ref-list a+a{margin-left:6px}
 .ev-table td.ev-verified{width:96px;white-space:nowrap;color:var(--muted)}
 .stale-mark{display:inline-block;width:6px;height:6px;border-radius:50%;background:#b06a3c;
   margin-left:5px;vertical-align:2px}
@@ -232,6 +233,23 @@ a:hover{border-bottom-color:var(--green)}
   }
   function has(v) { return v != null && v !== '' && !(Array.isArray(v) && v.length === 0); }
   function entryHref(id) { return '/entry/' + encodeURIComponent(id); }
+
+  // source_url 可能是「来源名 + URL；来源名 + URL」拼成的一整串（线上真实数据），
+  // 整串塞进 href 会打不开；本页受 CSP 限制不能外链脚本，内联与
+  // lib/evidence/evidence-link.js 的 extractHttpUrls 同口径的实现，拆成独立链接。
+  // 纯站内深链（/entry/<id>）原样保留，不误伤样例数据的相对路径。
+  function sourceLinks(value) {
+    if (!has(value) || typeof value !== 'string') return [];
+    var matched = value.match(/https?:\/\/[^\s；;，,、"'<>]+/gi) || [];
+    var urls = [];
+    matched.forEach(function (raw) {
+      var url = raw.replace(/[)）】」。，,、]+$/, '');
+      if (/^https?:\/\/[^\s]+$/i.test(url) && urls.indexOf(url) === -1) urls.push(url);
+    });
+    if (urls.length) return urls;
+    var text = value.trim();
+    return /^\/(?!\/)/.test(text) ? [text] : [];
+  }
 
   function evidenceIndex(data) {
     var map = {};
@@ -582,7 +600,8 @@ a:hover{border-bottom-color:var(--green)}
       var idTd = el('td', 'ev-id');
       if (has(item.id)) {
         var a = el('a', '', item.id);
-        a.href = has(item.source_url) ? item.source_url : entryHref(item.id);
+        // 词条 ID 固定回跳词条详情；来源外链统一放到「来源」列，避免多来源挤进同一 href
+        a.href = entryHref(item.id);
         a.setAttribute('data-entry-id', item.id);
         idTd.appendChild(a);
         idTd.appendChild(el('span', 'ev-nm-inline', item.name || ''));
@@ -595,9 +614,20 @@ a:hover{border-bottom-color:var(--green)}
 
       var srcTd = el('td', 'ev-src');
       if (has(item.id)) {
-        var srcLink = el('a', '', item.name || item.id);
-        srcLink.href = has(item.source_url) ? item.source_url : entryHref(item.id);
-        srcTd.appendChild(srcLink);
+        var links = sourceLinks(item.source_url);
+        if (links.length) {
+          links.forEach(function (url, i) {
+            var srcLink = el('a', '', i === 0 ? (item.name || item.id) : '原文' + (i + 1) + ' ↗');
+            srcLink.href = url;
+            srcLink.target = '_blank';
+            srcLink.rel = 'noopener noreferrer';
+            srcTd.appendChild(srcLink);
+          });
+        } else {
+          var srcLink = el('a', '', item.name || item.id);
+          srcLink.href = entryHref(item.id);
+          srcTd.appendChild(srcLink);
+        }
       } else {
         srcTd.appendChild(el('span', 'pending', PENDING_TEXT));
       }
@@ -632,9 +662,18 @@ a:hover{border-bottom-color:var(--green)}
       var ol = el('ol', 'ref-list');
       items.forEach(function (item) {
         var li = el('li');
-        var a = el('a', '', '/entry/' + (item.id || ''));
-        a.href = has(item.source_url) ? item.source_url : entryHref(item.id || '');
-        li.appendChild(a);
+        var shortLink = el('a', '', '/entry/' + (item.id || ''));
+        shortLink.href = entryHref(item.id || '');
+        li.appendChild(shortLink);
+        // 多来源逐个补「原文N」独立链接，禁止把拼串塞进短链 href
+        sourceLinks(item.source_url).forEach(function (url, i) {
+          if (url === entryHref(item.id || '')) return;
+          var ext = el('a', '', '原文' + (i + 1) + ' ↗');
+          ext.href = url;
+          ext.target = '_blank';
+          ext.rel = 'noopener noreferrer';
+          li.appendChild(ext);
+        });
         ol.appendChild(li);
       });
       foot.appendChild(ol);

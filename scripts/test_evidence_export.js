@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const { JSDOM } = require('jsdom');
 
@@ -342,4 +343,176 @@ test('多来源 source_url 不得拼进同一个 href（线上 P0 回归）', ()
   }));
   const singleHrefs = Array.from(single.matchAll(/href="([^"]+)"/g), (m) => m[1]);
   assert.deepEqual(singleHrefs, ['https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm']);
+});
+
+// ===== 词条页 E 区挂载路径（不是纯函数，走真实页面 + 真实挂载点） =====
+const entryPageHTML = fs.readFileSync(path.join(__dirname, '../entry/index.html'), 'utf8');
+const realEntry = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/entries.json'), 'utf8'))
+  .find((e) => e.id === 'DATA-BJ-WJ-001');
+
+async function loadEntryPage(entry, requestedId) {
+  const id = requestedId || (entry && entry.id) || 'UNKNOWN';
+  const pageDom = new JSDOM(entryPageHTML, {
+    url: 'https://fengsheng.tech/entry/' + encodeURIComponent(id),
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+  });
+  const w = pageDom.window;
+  w.EvidenceAdapter = adapter;
+  w.EvidenceLink = EvidenceLink;
+  w.fetch = async (url) => {
+    const parsed = new URL(String(url), 'https://fengsheng.tech');
+    if (parsed.pathname === '/api/entry') {
+      const hit = entry && parsed.searchParams.get('id') === entry.id;
+      return {
+        ok: !!hit,
+        status: hit ? 200 : 404,
+        json: async () => (hit ? JSON.parse(JSON.stringify(entry)) : { error: 'not found' }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({ id, related: [] }) };
+  };
+  for (const script of [...w.document.querySelectorAll('script:not([src])')]) {
+    if (script.textContent.includes('renderEntryDetail')) w.eval(script.textContent);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  return pageDom;
+}
+
+function evidenceMount(doc) {
+  return doc.getElementById('fabe-evidence');
+}
+
+test('词条页 E 区：DATA-BJ-WJ-001 多来源渲染成 3 条独立可点链接', async () => {
+  assert.ok(realEntry, '回归样本 DATA-BJ-WJ-001 必须存在于 data/entries.json');
+  const dom = await loadEntryPage(realEntry);
+  const doc = dom.window.document;
+  try {
+    const mount = evidenceMount(doc);
+    assert.ok(mount, 'E 区必须有稳定挂载点 #fabe-evidence');
+    assert.equal(mount.getAttribute('data-evidence-mounted'), '1', 'E 区应挂载 EvidenceLink 组件');
+    assert.ok(mount.querySelector('.evidence-link'), 'E 区应渲染组件根节点');
+
+    const links = [...mount.querySelectorAll('.evidence-link a.el-link')];
+    assert.equal(links.length, 3, '三个来源要渲染成三条独立链接');
+    const hrefs = links.map((a) => a.getAttribute('href'));
+    hrefs.forEach((href) => {
+      assert.doesNotMatch(href, /；|;/, 'href 不得是分号拼接串：' + href);
+      assert.match(href, /^https?:\/\/[^\s]+$/, 'href 必须是单一合法 URL：' + href);
+    });
+    assert.deepEqual(hrefs, [
+      'https://bj.58.com/fangjia/1203/',
+      'https://cul.sohu.com/a/1062516446_120848406',
+      'https://news.qq.com/rain/a/20260708A0405G00',
+    ]);
+    assert.equal(links[0].getAttribute('target'), '_blank');
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('词条页 E 区：单来源只渲染 1 条链接', async () => {
+  const single = rawEntry({
+    id: 'E-SINGLE',
+    source_url: 'https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm',
+  });
+  const dom = await loadEntryPage(single);
+  const doc = dom.window.document;
+  try {
+    const links = [...doc.querySelectorAll('#fabe-evidence .evidence-link a.el-link')];
+    assert.equal(links.length, 1);
+    assert.equal(links[0].getAttribute('href'), 'https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm');
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('词条页 E 区：字段缺失时保留静态兜底、不出现空区块', async () => {
+  const bare = { id: 'E-EMPTY', name: '无依据词条', entryType: 'PROC', ola: '只是一句话结论', lastVerified: '2026-12-01' };
+  const dom = await loadEntryPage(bare);
+  const doc = dom.window.document;
+  try {
+    const mount = evidenceMount(doc);
+    assert.ok(mount, 'E 区挂载点必须始终存在');
+    assert.equal(mount.querySelector('.evidence-link'), null, '组件渲染为空时不应清空 E 区');
+    assert.match(mount.textContent, /暂无独立依据/, '保留静态兜底文案');
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('词条页 E 区：无 E 区（词条 404）不抛错、不产生挂载点', async () => {
+  const dom = await loadEntryPage(null, 'NO-SUCH-ENTRY');
+  const doc = dom.window.document;
+  try {
+    assert.equal(evidenceMount(doc), null);
+    assert.match(doc.getElementById('mainContent').textContent, /未找到词条/);
+  } finally {
+    dom.window.close();
+  }
+});
+
+// ===== atlas 证据 fallback（页面内函数，直接抽取执行） =====
+function extractFunctionBody(source, name) {
+  const start = source.indexOf('function ' + name + '(');
+  assert.ok(start >= 0, '未找到函数 ' + name);
+  let depth = 0;
+  let started = false;
+  for (let i = start; i < source.length; i++) {
+    if (source[i] === '{') { depth++; started = true; }
+    else if (source[i] === '}') {
+      depth--;
+      if (started && depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  throw new Error('函数未闭合：' + name);
+}
+
+test('atlas 证据 fallback：多来源 source_url 拆成独立链接', () => {
+  const atlasHtml = fs.readFileSync(path.join(__dirname, '../knowledge/atlas/index.html'), 'utf8');
+  assert.doesNotMatch(atlasHtml, /<a href="'\+c\.url/, 'atlas 不得再把整串 source_url 塞进 href');
+
+  const fnSource = [
+    extractFunctionBody(atlasHtml, 'splitEvidenceUrls'),
+    extractFunctionBody(atlasHtml, 'renderRefFallback'),
+  ].join('\n');
+  const context = { window: { EvidenceLink }, console };
+  context.globalThis = context;
+  vm.createContext(context);
+  vm.runInContext(fnSource + `
+    __out = renderRefFallback({
+      source_url: '58同城 https://bj.58.com/fangjia/1203/；搜狐 https://cul.sohu.com/a/1062516446_120848406；腾讯 https://news.qq.com/rain/a/20260708A0405G00',
+      source_note: '官方来源（可点开核验）'
+    });
+  `, context);
+
+  const html = context.__out.html;
+  const hrefs = Array.from(html.matchAll(/href="([^"]+)"/g), (m) => m[1]);
+  assert.equal(hrefs.length, 3, '三个来源应渲染三条独立链接');
+  hrefs.forEach((href) => {
+    assert.doesNotMatch(href, /；|;/, 'href 不得是分号拼接串：' + href);
+    assert.match(href, /^https?:\/\//);
+  });
+  assert.deepEqual(hrefs, [
+    'https://bj.58.com/fangjia/1203/',
+    'https://cul.sohu.com/a/1062516446_120848406',
+    'https://news.qq.com/rain/a/20260708A0405G00',
+  ]);
+});
+
+test('atlas splitEvidenceUrls 与 EvidenceLink.extractHttpUrls 同口径', () => {
+  const atlasHtml = fs.readFileSync(path.join(__dirname, '../knowledge/atlas/index.html'), 'utf8');
+  const fnSource = extractFunctionBody(atlasHtml, 'splitEvidenceUrls');
+  const context = { window: {}, console };
+  context.globalThis = context;
+  vm.createContext(context);
+  vm.runInContext(fnSource, context);
+
+  const sample = '甲 https://a.example/x；乙 https://b.example/y，丙 https://c.example/z）';
+  assert.deepEqual(
+    Array.from(context.splitEvidenceUrls(sample)),
+    Array.from(EvidenceLink.extractHttpUrls(sample)),
+  );
+  assert.deepEqual(Array.from(context.splitEvidenceUrls('')), []);
+  assert.deepEqual(Array.from(context.splitEvidenceUrls('无链接来源')), []);
 });
