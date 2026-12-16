@@ -4915,29 +4915,45 @@ window.FSJson = (function () {
       } else {
         // 观察器始终调用最新一次渲染的抽题闭包：离屏切阶段后滚回来必须抽新阶段的题
         _quizBox.__fsDrawQuiz = _drawMiniQuizWhenReady;
-        var _quizNear = _quizBox.__fsQuizSeen
-          || _quizBox.getBoundingClientRect().top < (window.innerHeight || 0) + 300;
-        if(_quizNear || typeof IntersectionObserver !== "function"){
-          _quizBox.__fsQuizSeen = true;
+        if(_quizBox.__fsQuizSeen){
           _drawMiniQuizWhenReady();
         } else {
           // 懒加载占位：避免空白区被误认为“本阶段没有题”；首次进入视野后不再回退到占位
           if(!_quizBox.__fsQuizLoaded){
             _quizBox.innerHTML = '<div class="bp-quiz-pending" style="color:#8a8a8a;font-size:11px;margin-top:6px;">⏳ 即时小练加载中…（滚动到本区自动出题）</div>';
           }
-          // 观察器可重复触发（不 disconnect）：每次可见都重绘最新阶段的题
-          if(!_quizBox.__fsQuizIO){
-            _quizBox.__fsQuizIO = new IntersectionObserver(function(entries){
-              for(var _i = 0; _i < entries.length; _i += 1){
-                if(entries[_i].isIntersecting){
-                  _quizBox.__fsQuizSeen = true;
-                  if(typeof _quizBox.__fsDrawQuiz === "function") _quizBox.__fsDrawQuiz();
-                  break;
+          var _armQuizLazy = function(){
+            if(_quizBox.__fsQuizArmed) return;
+            _quizBox.__fsQuizArmed = true;
+            if(_quizBox.__fsQuizSeen || _quizBox.__fsQuizLoaded) return;
+            if(typeof IntersectionObserver !== "function"){
+              _quizBox.__fsQuizSeen = true;
+              _drawMiniQuizWhenReady();
+              return;
+            }
+            // 观察器可重复触发（不 disconnect）：每次可见都重绘最新阶段的题
+            if(!_quizBox.__fsQuizIO){
+              _quizBox.__fsQuizIO = new IntersectionObserver(function(entries){
+                for(var _i = 0; _i < entries.length; _i += 1){
+                  if(entries[_i].isIntersecting){
+                    _quizBox.__fsQuizSeen = true;
+                    if(typeof _quizBox.__fsDrawQuiz === "function") _quizBox.__fsDrawQuiz();
+                    break;
+                  }
                 }
-              }
-            }, { rootMargin: "300px" });
-            _quizBox.__fsQuizIO.observe(_quizBox);
-          }
+              }, { rootMargin: "0px" });
+              _quizBox.__fsQuizIO.observe(_quizBox);
+            }
+          };
+          // 首帧布局未定稿：quiz 的 top 会从 1025 长到 1229/1288，此时按 rect 判定会误命中
+          // “innerHeight+300”并提前拉 11 个证据分片。改为 load + 双 rAF 后只挂 IO（rootMargin 0）。
+          var _armQuizAfterLayout = function(){
+            requestAnimationFrame(function(){ requestAnimationFrame(_armQuizLazy); });
+          };
+          if(document.readyState === "complete") _armQuizAfterLayout();
+          else window.addEventListener("load", _armQuizAfterLayout, { once: true });
+          // 用户提前滚动到小练：不等 load，立即挂观察器
+          window.addEventListener("scroll", _armQuizLazy, { once: true, passive: true });
         }
       }
       // 挂到 window 让 onclick 能用
@@ -5738,39 +5754,79 @@ window.FSJson = (function () {
   /* ===== 场景卡 toggle + 知识底座异步加载 ===== */
   const _loadedKbCards = new Set();
   
+  function _renderKbRelations(card, kbEl) {
+    // 🆕 深挖：优先用 entries.json 本地匹配（stage + consumer + entryType 三维精确）
+    const stage = card.getAttribute('data-stage') || '';
+    const consumer = card.getAttribute('data-consumer') || '';
+    const cardId = card.getAttribute('data-card-id') || '';
+    const keyword = kbEl.dataset.kbKeyword || '';
+    // question_map 的 data-stage 是 prepare/market 旧别名，entries 的 stage_tags 是 b1-b6 等岗位码；
+    // 先按当前岗位映射到 STAGE_SEARCH_KEYS，避免 stage 永不命中导致「暂无本阶段相关依据」
+    var stageTags = [];
+    var posMap = (typeof STAGE_SEARCH_KEYS !== 'undefined' && STAGE_SEARCH_KEYS[currentPosition]) || null;
+    if(posMap && stage){
+      var stageKey = stage;
+      if(!posMap[stageKey]){
+        for(var _sk in posMap){
+          if(resolveStageAliases(_sk).indexOf(stage) >= 0){ stageKey = _sk; break; }
+        }
+      }
+      if(posMap[stageKey]) stageTags = posMap[stageKey].slice();
+    }
+    // 🔧 P2-fix: 一律走 loadKBRelationsV2 —— 支持 SPECIAL/TRANSACTION/DECOR 共用
+    var currentModule = (typeof localStorage !== 'undefined' && localStorage.getItem('fs_workspace_domain')) || 'TRANSACTION';
+    var kbCtx = { stage: stage, stageTags: stageTags, consumer: consumer, cardId: cardId, keyword: keyword, module: currentModule };
+    loadKBRelationsV2(kbEl, kbCtx);
+    _loadedKbCards.add(kbEl);
+  }
+
   function onScToggle(headEl) {
     const card = headEl.parentElement;
     card.classList.toggle('open');
-    if (card.classList.contains('open')) {
-      const kbEl = card.querySelector('.kb-relations');
-      if (kbEl && !_loadedKbCards.has(kbEl)) {
-        // 🆕 深挖：优先用 entries.json 本地匹配（stage + consumer + entryType 三维精确）
-        const stage = card.getAttribute('data-stage') || '';
-        const consumer = card.getAttribute('data-consumer') || '';
-        const cardId = card.getAttribute('data-card-id') || '';
-        const keyword = kbEl.dataset.kbKeyword || '';
-        // 🔧 P2-fix: 一律走 loadKBRelationsV2 —— 支持 SPECIAL/TRANSACTION/DECOR 共用
-        // 它内部会判断 cache 是否就绪：空 → matches=[] → "暂无本阶段相关依据"
-        // 有 cache → 本地精确匹配 stage_tags + consumer_tags + module_tags
-        var currentModule = (typeof localStorage !== 'undefined' && localStorage.getItem('fs_workspace_domain')) || 'TRANSACTION';
-        var kbCtx = { stage: stage, consumer: consumer, cardId: cardId, keyword: keyword, module: currentModule };
-        if (rawEntriesCache && rawEntriesCache.length) {
-          loadKBRelationsV2(kbEl, kbCtx);
-        } else if (keyword) {
-          loadKBRelations(kbEl, keyword);
-        } else {
-          // 兜底：直接调 V2，让它自己处理 cache 为空的情况
-          loadKBRelationsV2(kbEl, kbCtx);
-        }
-        _loadedKbCards.add(kbEl);
-      }
+    if (!card.classList.contains('open')) return;
+    const kbEl = card.querySelector('.kb-relations');
+    if (!kbEl || _loadedKbCards.has(kbEl) || kbEl.__fsKbPending) return;
+    // 分片懒加载后 rawEntriesCache 可能为空：先补分片再渲染。
+    // 否则 V2 会以 matches=[] 写成“暂无本阶段相关依据”，并被 _loadedKbCards 记住，后续展开不再重试。
+    if (rawEntriesCache && rawEntriesCache.length) {
+      _renderKbRelations(card, kbEl);
+      return;
     }
+    kbEl.__fsKbPending = true;
+    kbEl.innerHTML =
+      '<div class="kb-relations-header">' +
+        '<span>📚 知识底座</span>' +
+        '<span class="kb-relations-hint kb-loading">关联词条 · 加载中…</span>' +
+      '</div>';
+    loadEvidenceShards().then(function(){
+      kbEl.__fsKbPending = false;
+      if (!rawEntriesCache || !rawEntriesCache.length) {
+        // 分片未就绪：不写空结果、不记入 _loadedKbCards，收起再展开可重试
+        kbEl.innerHTML =
+          '<div class="kb-relations-header">' +
+            '<span>📚 知识底座</span>' +
+            '<span class="kb-relations-hint">加载失败</span>' +
+          '</div>' +
+          '<div class="kb-empty">循证分片暂未就绪，收起后重试</div>';
+        return;
+      }
+      _renderKbRelations(card, kbEl);
+    }).catch(function(err){
+      kbEl.__fsKbPending = false;
+      console.warn('[KB] 证据分片加载失败:', err);
+      kbEl.innerHTML =
+        '<div class="kb-relations-header">' +
+          '<span>📚 知识底座</span>' +
+          '<span class="kb-relations-hint">加载失败</span>' +
+        '</div>' +
+        '<div class="kb-empty">循证分片暂未就绪，收起后重试</div>';
+    });
   }
 
   // 🆕 深挖 2: 本地 entries.json 精确匹配（stage_tags + consumer_tags + entryType）
   function loadKBRelationsV2(kbEl, ctx) {
     var matches = [];
-    var stage = ctx.stage || '';
+    var stageTags = ctx.stageTags || (ctx.stage ? [ctx.stage] : []);
     var consumer = ctx.consumer || '';
     var keyword = ctx.keyword || '';
     var cardId = ctx.cardId || '';
@@ -5779,8 +5835,10 @@ window.FSJson = (function () {
     var module = ctx.module || 'TRANSACTION';
     if (rawEntriesCache && rawEntriesCache.length) {
       matches = rawEntriesCache.filter(function(e){
-        // stage 匹配（支持旧别名）
-        var stageOk = !stage || (e.stage_tags || []).indexOf(stage) >= 0;
+        // stage 匹配（ctx.stageTags 已按岗位映射到 entries 的 stage_tags 码）
+        var stageOk = !stageTags.length || stageTags.some(function(t){
+          return (e.stage_tags || []).indexOf(t) >= 0;
+        });
         // consumer 匹配
         var consumerOk = !consumer || consumer === 'all' || (e.consumer_tags || []).indexOf(consumer) >= 0;
         // module 匹配：从 ctx.module 传入（SPECIAL/TRANSACTION/DECOR）
