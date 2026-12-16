@@ -3903,9 +3903,26 @@ async function handleSearchV2(request, env, ctx) {
 
 // ============================================================
 //  P0 Batch2: Entry Related (落地规格 API#4)
-//  GET /api/entry/related?id=XXX&limit=10
-//  5 association algorithms: sameSubScene(10) / layerPath(8) / sameLegalRef(7) / sameCtStLy(5) / sameTypeSev(3)
+//  GET /api/entry/related?id=XXX&limit=10[&references=all]
+//  真相关（有结构依据）: sameSubScene(10) / layerPath(8) / sameLegalRef(7)
+//  兜底参考（只说明"同类"，不等于相关）: sameCtStLy(5) / sameTypeSev(3)
+//    兜底默认最多 2 条，逐条带 reference:true + referenceLabel:"同类型参考"；
+//    相关性不足时宁可只返回真相关，不拿同类型同严重度凑满 limit。
+//    references=all 时按 limit 放开兜底条数（前端「查看更多参考」用）。
 // ============================================================
+// 兜底候选的确定性排序：同一目标条目稳定复现，不同目标打散重排（避免两条目的兜底列表完全一样）
+function relatedStableHash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+const RELATED_STRONG = new Set(['sameSubScene', 'layerPath', 'sameLegalRef']);
+const RELATED_REFERENCE_MAX = 2;
+
 async function handleEntryRelated(request, env, ctx) {
   const url = new URL(request.url);
   const id = sanitizeQueryParam(url.searchParams.get('id') || '', 128);
@@ -3914,8 +3931,10 @@ async function handleEntryRelated(request, env, ctx) {
   }
   const limitParam = parseInt(url.searchParams.get('limit') || '10', 10);
   const limit = Math.min(Math.max(limitParam, 1), 30);
+  const referenceMode = (url.searchParams.get('references') || '').toLowerCase() === 'all' ? 'all' : 'max';
+  const referenceLimit = referenceMode === 'all' ? limit : RELATED_REFERENCE_MAX;
 
-  const cacheKey = new Request(`https://cache.local/v10/api/entry/related?id=${encodeURIComponent(id)}&limit=${limit}`);
+  const cacheKey = new Request(`https://cache.local/v11/api/entry/related?id=${encodeURIComponent(id)}&limit=${limit}&references=${referenceMode}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -4004,22 +4023,54 @@ async function handleEntryRelated(request, env, ctx) {
     }
   }
 
-  // Sort by weight desc → priority asc → take limit
-  const related = [...candidates.values()]
-    .sort((a, b) => b.weight - a.weight || (priorityOrder[a.entry.priority] ?? 9) - (priorityOrder[b.entry.priority] ?? 9))
-    .slice(0, limit)
-    .map(c => ({
-      id: c.entry.id,
-      name: c.entry.name,
-      oneLineAnswer: c.entry.oneLineAnswer || '',
-      relation: c.relation,
-      weight: c.weight,
-      entryType: c.entry.entryType || '',
-      severity: c.entry.severity || '',
-      priority: c.entry.priority || '',
-      layer: (c.entry.tags || {}).layer || '',
-      subScene: c.entry.subScene || '',
-    }));
+  // 分层：真相关（同子场景/相邻层级/同法条）与兜底参考（同客户阶段层级/同类型同严重度）
+  const strong = [];
+  const weak = [];
+  for (const c of candidates.values()) {
+    if (RELATED_STRONG.has(c.relation)) strong.push(c);
+    else weak.push(c);
+  }
+
+  const byPriority = (a, b) =>
+    (priorityOrder[a.entry.priority] ?? 9) - (priorityOrder[b.entry.priority] ?? 9) ||
+    String(a.entry.id).localeCompare(String(b.entry.id));
+
+  // 真相关：权重降序 → 优先级升序
+  strong.sort((a, b) => b.weight - a.weight || byPriority(a, b));
+  const strongOut = strong.slice(0, limit);
+
+  // 兜底参考：同域优先 → 权重降序 → 目标条目参与散列（同目标稳定复现、不同目标不重样）→ 优先级
+  const entryDomain = entry.domain || entry.sceneDomain || '';
+  const domainRank = c => ((c.entry.domain || c.entry.sceneDomain || '') === entryDomain ? 0 : 1);
+  weak.sort((a, b) =>
+    domainRank(a) - domainRank(b) ||
+    b.weight - a.weight ||
+    relatedStableHash(`${entry.id}|${a.entry.id}`) - relatedStableHash(`${entry.id}|${b.entry.id}`) ||
+    byPriority(a, b)
+  );
+  // 兜底不凑满：默认最多 RELATED_REFERENCE_MAX 条，且不与真相关抢 limit 名额
+  const referenceRoom = Math.max(0, limit - strongOut.length);
+  const referenceOut = weak.slice(0, Math.min(referenceLimit, referenceRoom));
+
+  const toRelatedItem = (c, isReference) => ({
+    id: c.entry.id,
+    name: c.entry.name,
+    oneLineAnswer: c.entry.oneLineAnswer || '',
+    relation: c.relation,
+    weight: c.weight,
+    entryType: c.entry.entryType || '',
+    severity: c.entry.severity || '',
+    priority: c.entry.priority || '',
+    layer: (c.entry.tags || {}).layer || '',
+    subScene: c.entry.subScene || '',
+    reference: isReference,
+    ...(isReference ? { referenceLabel: '同类型参考' } : {}),
+  });
+
+  const related = [
+    ...strongOut.map(c => toRelatedItem(c, false)),
+    ...referenceOut.map(c => toRelatedItem(c, true)),
+  ];
 
   // Layer path info
   const layerPath = null;
@@ -4037,6 +4088,9 @@ async function handleEntryRelated(request, env, ctx) {
     currentLayer: currentLayer || null,
     total: related.length,
     related,
+    relatedCount: strongOut.length,
+    referenceCount: referenceOut.length,
+    referenceAvailable: weak.length,
   };
 
   const resp = jsonResponse(respData);
