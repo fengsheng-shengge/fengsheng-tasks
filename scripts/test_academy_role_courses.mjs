@@ -60,14 +60,15 @@ test('岗位课程链接保留 domain、position，并可带 focus=1', () => {
   assert.equal(buildAcademyHref('/care-test/', 'TRANSACTION', ''), '/care-test/?domain=TRANSACTION');
 });
 
-test('权威 3 domain × 3 岗（共 9 岗）都能产生 TOP3 重点并完整排序 7 门硬技能课', () => {
-  // 依据：data/v3/dimensions_multi.json 每个 domain 各 3 岗，DECOR 只有
-  // DESIGNER / PM_DECOR / CRAFTSMAN；工长不在权威表内（2026-12-14 已随页面岗位表删除），
+test('权威 3 domain × 岗位（DECOR 五岗，共 11 岗）都能产生 TOP3 重点并完整排序 7 门硬技能课', () => {
+  // 依据：data/v3/dimensions_multi.json 每个 domain 的岗位数；DECOR 自 2026-12-16 起为
+  // DESIGNER / PM_DECOR / CRAFTSMAN / FOREMAN / QA_INSPECTOR 五岗，其余 domain 各 3 岗，
   // 所以这里按权威 JSON 的岗位数断言，而不是另立一个容量数字。
   let count = 0;
   ['TRANSACTION', 'DECOR', 'SPECIAL'].forEach((domain) => {
     const positions = authority.domains[domain].positions;
-    assert.equal(positions.length, 3, `${domain} 权威岗位数应为 3`);
+    const expected = domain === 'DECOR' ? 5 : 3;
+    assert.equal(positions.length, expected, `${domain} 权威岗位数应为 ${expected}`);
     positions.forEach((p) => {
       const w = Object.fromEntries(p.dimensions.map((d) => [`DIM-${d.dim_id}`, d.weight]));
       const tops = topWeightDims(w, 3);
@@ -78,5 +79,24 @@ test('权威 3 domain × 3 岗（共 9 岗）都能产生 TOP3 重点并完整�
       count += 1;
     });
   });
-  assert.equal(count, 9, '3 domain × 3 岗 = 9');
+  assert.equal(count, 11, '3 domain = 3 + 5 + 3 = 11 岗');
+});
+
+test('装饰新增工长 / 质检监理：七维等权 provisional，权重合计为 1', () => {
+  const equal = 1 / 7;
+  ['FOREMAN', 'QA_INSPECTOR'].forEach((positionId) => {
+    const position = authority.domains.DECOR.positions.find((p) => p.position_id === positionId);
+    assert.ok(position, `权威 DECOR 缺少 ${positionId}`);
+    assert.equal(position.position_name, positionId === 'FOREMAN' ? '工长' : '质检监理');
+    assert.equal(position.total_weight, 1);
+    assert.equal(position.weight_basis, 'provisional-equal', `${positionId} 权重口径必须标 provisional`);
+    assert.match(position.weight_note, /等权/, `${positionId} 必须说明先等权、试点后校准`);
+    assert.equal(position.dimensions.length, 7, `${positionId} 必须是七维`);
+    const sum = position.dimensions.reduce((acc, d) => acc + d.weight, 0);
+    assert.ok(Math.abs(sum - 1) < 1e-9, `${positionId} 权重和=${sum}`);
+    position.dimensions.forEach((d, index) => {
+      assert.equal(d.dim_id, index + 1, `${positionId} 维度顺序错位`);
+      assert.ok(Math.abs(d.weight - equal) < 1e-5, `${positionId} DIM-${d.dim_id} 必须等权`);
+    });
+  });
 });
