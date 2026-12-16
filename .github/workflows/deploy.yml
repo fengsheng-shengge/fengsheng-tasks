@@ -57,6 +57,9 @@ jobs:
       - name: 数据契约校验
         run: python3 scripts/check_data_contract.py
 
+      - name: 题库四口径漂移闸（T11：I-1~I-5）
+        run: node scripts/check-truth.mjs
+
       - name: 采集字典 v1 与入库质量闸回归
         run: |
           python3 -m unittest scripts.test_intake_dictionaries -v
@@ -76,7 +79,7 @@ jobs:
       - name: 场景词典、知识反馈、岗位学习与报告草稿回归
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          node --test scripts/test_entry_query.mjs scripts/test_dictionary_filter.mjs scripts/test_knowledge_feedback.mjs scripts/test_exam_role_paper.mjs scripts/test_exam_results.mjs scripts/test_academy_role_courses.mjs scripts/test_academy_role_paths.mjs
+          node --test scripts/test_entry_query.mjs scripts/test_dictionary_filter.mjs scripts/test_knowledge_feedback.mjs scripts/test_exam_role_paper.mjs scripts/test_exam_results.mjs scripts/test_academy_role_courses.mjs scripts/test_academy_role_paths.mjs scripts/test_practice_role.mjs scripts/test_academy_context_links.mjs scripts/test_academy_practice_settlement.mjs scripts/test_care_focused_scores.mjs scripts/test_academy_profile_radar.mjs scripts/test_practice_loop.mjs
           node --test scripts/test_evidence_export.js scripts/test_evidence_api.mjs
           node scripts/test_report_drafts.js
           node scripts/test_atlas_progressive_loading.js

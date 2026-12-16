@@ -97,13 +97,11 @@
     ],
     DECOR: [
       { id:'R-design',  name:'全案设计师', icon:'🎨', primaryDims:['DIM-1','DIM-2','DIM-3','DIM-4'],
-        posKey:'DSGN' },
+        posKey:'DESIGNER' },
       { id:'R-project', name:'项目经理',   icon:'📋', primaryDims:['DIM-4','DIM-5','DIM-6','DIM-7'],
-        posKey:'MGR' },
-      { id:'R-foreman', name:'工长',       icon:'🔧', primaryDims:['DIM-5','DIM-6','DIM-7'],
-        posKey:'PROJ' },
+        posKey:'PM_DECOR' },
       { id:'R-trades',  name:'技术工人',   icon:'⚒️', primaryDims:['DIM-5','DIM-7'],
-        posKey:'TRADES' },
+        posKey:'CRAFTSMAN' },
     ],
     // SPECIAL: 对齐 dimensions_multi.json 3 角色 + 工作台 UI 可见的 ELDER/TRAVEL
     SPECIAL: [

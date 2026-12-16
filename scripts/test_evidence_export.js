@@ -294,8 +294,7 @@ test('cap-skill report-only mode rebuilds current totals without rewriting entri
   assert.deepEqual(report.gap_skills, []);
 });
 
-test('all-ineligible export has empty state and cannot print or save', async () => {
-  const stale = rawEntry({
+test('all-ineligible export has empty state and cannot print or save', async () => {  const stale = rawEntry({
     id: 'stale-only',
     name: '仅过期标题',
     ola: '仅过期答案',
@@ -313,4 +312,34 @@ test('all-ineligible export has empty state and cannot print or save', async () 
   assert.equal(page.downloadedHTML(), '');
   page.w.printPackage();
   assert.notEqual(page.w.__printCalled, true);
+});
+
+test('多来源 source_url 不得拼进同一个 href（线上 P0 回归）', () => {
+  // 线上真实数据：DATA-BJ-WJ-001 的 source_url 是「来源名 + URL」用中文分号拼成的一整串
+  const html = EvidenceLink.render(rawEntry({
+    id: 'DATA-BJ-WJ-001',
+    source_url: '58同城 https://bj.58.com/fangjia/1203/；搜狐 https://cul.sohu.com/a/1062516446_120848406；腾讯 https://news.qq.com/rain/a/20260701A01',
+    authority: 'industry',
+  }));
+
+  const hrefs = Array.from(html.matchAll(/href="([^"]+)"/g), (m) => m[1]);
+
+  assert.ok(hrefs.length >= 3, '多来源应渲染成多个独立链接');
+  hrefs.forEach((href) => {
+    assert.doesNotMatch(href, /；|;/, 'href 里不得出现分号拼接：' + href);
+    assert.match(href, /^https?:\/\/[^\s]+$/, 'href 必须是单一合法 URL：' + href);
+  });
+  assert.equal(hrefs[0], 'https://bj.58.com/fangjia/1203/', '主来源必须排第一');
+  assert.ok(hrefs.includes('https://cul.sohu.com/a/1062516446_120848406'), '第二来源要保留');
+  assert.ok(hrefs.includes('https://news.qq.com/rain/a/20260701A01'), '第三来源要保留');
+  assert.match(html, /查看原文 ↗/);
+  assert.match(html, /原文2 ↗/);
+
+  // 单 URL 行为不变
+  const single = EvidenceLink.render(rawEntry({
+    id: 'E-SINGLE',
+    source_url: 'https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm',
+  }));
+  const singleHrefs = Array.from(single.matchAll(/href="([^"]+)"/g), (m) => m[1]);
+  assert.deepEqual(singleHrefs, ['https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm']);
 });

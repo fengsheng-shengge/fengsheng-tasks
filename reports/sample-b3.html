@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<title>带看交付报告样例 · b3 带看/房源匹配 | 风声聚匠星云</title>
+<meta name="description" content="b3 带看场景交付报告样板：六维现场观察、判断口径与现场证据分开、台账自评，样例已脱敏，仅展示交付形态。">
+<style>
+:root{
+  --ink:#1f2a24;--muted:#4f5b53;--faint:#6b766e;--line:#d9d9cf;--line-soft:#e9e8dc;
+  --paper:#fbfaf6;--canvas:#f1efe8;--green:#1a3d24;--green-soft:#eef3ee;--gold:#7d6435;--gold-pale:#f7f1e2;
+  --pending:#96482a;--pending-bg:#faf0ea;--chip:#eef1ea;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--canvas);color:var(--ink);line-height:1.68;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:14px}
+a{color:var(--green);text-decoration:none;border-bottom:1px solid rgba(26,61,36,.28)}
+a:hover{border-bottom-color:var(--green)}
+.nw{white-space:nowrap}
+
+/* 常驻样例徽标（屏幕态）；打印态由 @page 页脚接管 */
+.sample-flag{position:sticky;top:0;z-index:20;background:#3a2c12;color:#f7ecd4;font-size:12px;font-weight:700;
+  letter-spacing:.05em;text-align:center;padding:7px 12px;border-bottom:1px solid #57431d}
+.sample-flag .sf-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#f0c46a;margin-right:7px;vertical-align:1px}
+
+.doc{max-width:190mm;margin:18px auto 48px;background:var(--paper);border:1px solid var(--line);
+  border-radius:8px;padding:26px 30px 30px;box-shadow:0 10px 32px rgba(31,42,36,.07)}
+
+/* 首屏 */
+.doc-kicker{font-size:12px;letter-spacing:.12em;color:var(--gold);font-weight:700;margin-bottom:8px}
+.doc-title{font-size:22px;line-height:1.34;font-weight:800;color:var(--green);margin:0 0 6px}
+.doc-sub{font-size:12.5px;color:var(--muted);margin:0 0 10px}
+.doc-idline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin-bottom:14px}
+.doc-idline code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--ink);
+  background:var(--chip);border:1px solid var(--line-soft);border-radius:4px;padding:1px 6px}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--gold-pale);color:var(--gold);
+  border:1px solid #e6d9b8}
+.tag.sample{background:#3a2c12;color:#f7ecd4;border-color:#3a2c12;letter-spacing:.06em}
+
+.conclusion{background:var(--green-soft);border-left:4px solid var(--green);border-radius:0 6px 6px 0;
+  padding:12px 16px;margin:0 0 16px}
+.conclusion .cl-label{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--green);margin-bottom:4px}
+.conclusion p{margin:0;font-size:14.5px;font-weight:600;color:#16281c}
+
+.meta-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 14px;margin:0;padding:14px 0 0;
+  border-top:1px dashed var(--line)}
+.meta-item{min-width:0}
+.meta-item dt{font-size:12px;color:var(--faint);margin-bottom:2px}
+.meta-item dd{margin:0;font-size:13px;font-weight:600;color:var(--ink);word-break:break-word}
+.meta-note{font-size:12px;color:var(--faint);margin:10px 0 0;line-height:1.7}
+.meta-stamp{font-size:12px;color:var(--faint);margin:6px 0 0}
+.meta-stamp b{color:var(--muted);font-weight:600}
+
+/* 正文三段 */
+.section{margin:26px 0 0;padding-top:20px;border-top:1px solid var(--line-soft)}
+.section-head{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}
+.section-index{font-size:12px;font-weight:800;color:#fff;background:var(--green);border-radius:4px;
+  padding:1px 7px;letter-spacing:.04em;flex-shrink:0}
+.section-title{font-size:16.5px;font-weight:800;color:var(--green);margin:0}
+.section-concl{background:#fdfbf4;border:1px solid #ece3cd;border-radius:6px;padding:10px 14px;margin:0 0 14px;
+  font-size:13px;color:#493d24}
+.section-concl b{color:#6f5626;font-weight:700}
+
+.items{list-style:none;margin:0;padding:0}
+.item{display:grid;grid-template-columns:20px 1fr;gap:8px;padding:9px 0;border-bottom:1px dashed var(--line-soft)}
+.item:last-child{border-bottom:none}
+.item-no{font-size:12px;font-weight:700;color:var(--faint);padding-top:2px;text-align:right}
+.item-body{min-width:0}
+.item-text{margin:0;font-size:13.5px}
+.ev-row{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ev-label{font-size:12px;color:var(--faint)}
+.chip{display:inline-block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
+  background:var(--chip);border:1px solid var(--line-soft);border-radius:4px;padding:2px 8px;color:#2c4034}
+.chip:hover{background:#e5ebe2;color:var(--green);border-color:#c8d4c6}
+.field-chip{display:inline-block;font-size:12px;background:#f4f1e6;border:1px solid #e3dcc6;border-radius:4px;
+  padding:2px 8px;color:#5d4a22}
+.field-chip .fc-kind{font-weight:700}
+.pending{display:inline-block;font-size:12px;font-weight:700;color:var(--pending);background:var(--pending-bg);
+  border:1px solid #ecd6c8;border-radius:4px;padding:2px 8px}
+.pending-note{font-size:12px;color:var(--pending);margin:4px 0 0}
+
+/* 六维 */
+.dim-block{margin-top:18px}
+.dim-title{font-size:13px;font-weight:800;letter-spacing:.04em;color:var(--gold);margin:0 0 8px}
+.dim-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.dim-table th,.dim-table td{border:1px solid var(--line-soft);padding:8px 10px;text-align:left;vertical-align:top}
+.dim-table th{background:#f6f4ec;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.dim-table td.dim-name{font-weight:700;color:var(--green);white-space:nowrap;width:56px}
+.dim-table td.dim-src{font-size:12px;color:var(--faint);width:140px;white-space:normal}
+.dim-table td .chip,.dim-table td .field-chip{margin:2px 4px 2px 0}
+
+/* 台账自评 */
+.ledger-block{margin-top:26px;padding-top:20px;border-top:1px solid var(--line-soft)}
+.ledger-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;margin-bottom:6px}
+.ledger-head h3{font-size:15px;font-weight:800;color:var(--green);margin:0}
+.ledger-note{font-size:12px;color:var(--faint);margin:0 0 10px;line-height:1.7}
+.ledger-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.ledger-card{border:1px solid var(--line-soft);border-radius:6px;padding:9px 12px;background:#faf9f3}
+.ledger-card .lc-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--faint)}
+.ledger-card .lc-name{font-size:13px;font-weight:700;color:var(--green);margin:1px 0 4px}
+.ledger-card .lc-score{font-size:20px;font-weight:800;color:var(--green);line-height:1.1}
+.ledger-card .lc-score.pending-text{font-size:13px;font-weight:700;color:var(--pending)}
+.ledger-card .lc-meta{font-size:12px;color:var(--faint);margin-top:2px}
+
+/* 证据分组（对客） */
+.evidence-block{margin-top:26px;padding-top:20px;border-top:1px solid var(--line-soft)}
+.evidence-block h3{font-size:15px;font-weight:800;color:var(--green);margin:0 0 4px}
+.evidence-sub{font-size:12px;color:var(--faint);margin:0 0 12px;line-height:1.7}
+.ev-group{border-left:3px solid var(--gold-pale);padding:2px 0 2px 12px;margin:0 0 14px}
+.ev-group:last-child{margin-bottom:0}
+.ev-group-title{font-size:12.5px;font-weight:700;color:var(--green);margin:0 0 6px}
+.ev-group ul{list-style:none;margin:0;padding:0}
+.ev-group li{padding:3px 0;font-size:12.5px}
+.ev-group li .ev-def{color:var(--muted);font-size:12px;margin-left:6px}
+
+/* 附录：完整证据链 */
+.appendix{margin-top:26px;padding-top:20px;border-top:1px solid var(--line-soft)}
+.appendix h3{font-size:15px;font-weight:800;color:var(--green);margin:0 0 4px}
+.ev-table{width:100%;border-collapse:collapse;font-size:12px}
+.ev-table th,.ev-table td{border:1px solid var(--line-soft);padding:8px 10px;text-align:left;vertical-align:top}
+.ev-table th{background:#f6f4ec;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.ev-table td.ev-id{width:118px;white-space:nowrap}
+.ev-table td.ev-def{min-width:220px}
+.ev-nm-inline{display:none}
+.ev-table td.ev-src{width:150px}
+.ev-table td.ev-verified{width:96px;white-space:nowrap;color:var(--muted)}
+.stale-mark{display:inline-block;width:6px;height:6px;border-radius:50%;background:#b06a3c;
+  margin-left:5px;vertical-align:2px}
+.stale-notice{font-size:12px;color:var(--pending);background:var(--pending-bg);border:1px solid #ecd6c8;
+  border-radius:6px;padding:8px 12px;margin:0 0 12px;line-height:1.7}
+
+/* 页脚 */
+.doc-foot{margin-top:26px;padding-top:16px;border-top:1px solid var(--line-soft)}
+.ref-title{font-size:13px;font-weight:700;color:var(--gold);margin:0 0 8px}
+.ref-list{margin:0 0 12px;padding-left:16px;font-size:12px;color:var(--muted);columns:2;column-gap:24px}
+.ref-list li{margin-bottom:4px;break-inside:avoid}
+.foot-note{font-size:11.5px;color:var(--faint);line-height:1.75;margin:4px 0 0}
+.foot-note b{color:var(--muted)}
+.issuer{font-size:12px;color:var(--muted);margin:10px 0 0;font-weight:600}
+.load-error{margin:0 0 16px;padding:12px 14px;border:1px solid #ecd6c8;background:var(--pending-bg);
+  color:var(--pending);border-radius:6px;font-size:12.5px}
+.mismatch{margin:0 0 14px;padding:8px 12px;border:1px solid #e6d9b8;background:#fdf7e9;color:#6f5626;
+  border-radius:6px;font-size:12.5px}
+
+/* 移动端：证据表转卡片流 */
+@media(max-width:720px){
+  .doc{margin:12px auto 28px;padding:20px 16px 24px;border-radius:0}
+  .doc-title{font-size:19px}
+  .doc-sub{font-size:12.5px}
+  .meta-grid{grid-template-columns:1fr 1fr}
+  .dim-table thead{display:none}
+  .dim-table,.dim-table tbody{display:block}
+  .dim-table tr{display:grid;grid-template-columns:1fr;grid-template-areas:"name" "obs" "basis" "field" "src";
+    border:1px solid var(--line-soft);border-radius:6px;margin-bottom:8px;padding:6px 8px;gap:4px}
+  .dim-table td{border:none;padding:0;width:auto;white-space:normal}
+  .dim-table td.dim-name{grid-area:name;font-size:13px}
+  .dim-table td.dim-obs{grid-area:obs}
+  .dim-table td.dim-basis{grid-area:basis}
+  .dim-table td.dim-field{grid-area:field}
+  .dim-table td.dim-src{grid-area:src}
+  .dim-table td.dim-basis::before{content:"判断口径：";color:var(--faint)}
+  .dim-table td.dim-field::before{content:"现场证据：";color:var(--faint)}
+  .dim-table td.dim-src::before{content:"来源：";color:var(--faint)}
+  .ev-table thead{display:none}
+  .ev-table,.ev-table tbody{display:block}
+  .ev-table tr{display:grid;grid-template-columns:1fr auto;grid-template-areas:"id id" "def def" "src ver";
+    border:1px solid var(--line-soft);border-radius:6px;padding:8px 10px;margin-bottom:8px;background:#fcfbf6;gap:2px 10px}
+  .ev-table td{border:none;padding:0;width:auto;white-space:normal}
+  .ev-table td.ev-id{grid-area:id;width:auto;white-space:normal;font-weight:700;color:var(--green)}
+  .ev-table td.ev-id a{white-space:nowrap}
+  .ev-nm-inline{display:inline;margin-left:8px;font-weight:600;color:var(--ink);font-size:12.5px}
+    .ev-table td.ev-def{grid-area:def}
+  .ev-table td.ev-src{grid-area:src}
+  .ev-table td.ev-verified{grid-area:ver;text-align:right;color:var(--faint)}
+  .chip,.field-chip,.tag,.pending{min-height:32px;display:inline-flex;align-items:center;padding:8px 12px;margin:0 6px 6px 0}
+  .ev-row{gap:6px}
+  .ref-list{columns:1}
+}
+
+@media print{
+  @page{size:A4;margin:16mm 14mm 26mm}
+  body{background:#fff;font-size:11pt;line-height:1.55}
+  .sample-flag{display:none}
+  .doc{max-width:none;margin:0;border:none;box-shadow:none;padding:0;border-radius:0}
+  a{color:inherit;border-bottom:none}
+  .section,.ledger-block,.evidence-block,.appendix{break-inside:auto;page-break-inside:auto}
+  .item,.dim-table tr,.ev-group{break-inside:avoid;page-break-inside:avoid}
+  .section-head,.section-title{break-after:avoid;page-break-after:avoid}
+  .ev-table thead{display:table-header-group}
+  .ev-table tr{break-inside:avoid;page-break-inside:avoid}
+  .doc-title{font-size:18pt}
+  .conclusion p{font-size:11pt}
+  .meta-grid{grid-template-columns:repeat(3,1fr)}
+  .ref-list{columns:2}
+  .appendix{page-break-before:auto}
+}
+</style>
+</head>
+<body>
+<div class="sample-flag" id="sample-flag"><span class="sf-dot"></span>样例 · 非客户正式报告</div>
+
+<main class="doc" id="doc">
+  <p class="load-error" id="load-error" hidden>样例数据未能加载。本页只读取一份样例 JSON，请通过站点地址访问，不要以本地文件方式直接打开。</p>
+  <p class="mismatch" id="entry-mismatch" hidden>当前入口与样例场景不一致，仍展示完整样例。</p>
+  <header class="doc-head" id="doc-head"></header>
+  <div id="report-body"></div>
+  <section class="ledger-block" id="ledger-block" hidden></section>
+  <section class="evidence-block" id="evidence-block" hidden></section>
+  <section class="appendix" id="appendix-block" hidden></section>
+  <footer class="doc-foot" id="doc-foot" hidden></footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var DATA_URL = '/data/v3/report-samples/rpt-see-broker-b3-20261216-001.json';
+  var PENDING_TEXT = '待补';
+  var RECHECK_DAYS = 90;
+  var FIELD_KIND = { photo: '照片', reading: '读数', record: '记录' };
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null && text !== '') node.textContent = text;
+    return node;
+  }
+  function has(v) { return v != null && v !== '' && !(Array.isArray(v) && v.length === 0); }
+  function entryHref(id) { return '/entry/' + encodeURIComponent(id); }
+
+  function evidenceIndex(data) {
+    var map = {};
+    (data.evidence || []).forEach(function (item) { map[item.id] = item; });
+    return map;
+  }
+
+  function basisChips(ids, index) {
+    var wrap = document.createDocumentFragment();
+    (ids || []).forEach(function (id) {
+      var item = index[id] || { name: id };
+      var a = el('a', 'chip', id);
+      a.href = entryHref(id);
+      a.title = item.name || id;
+      a.setAttribute('data-entry-id', id);
+      wrap.appendChild(a);
+    });
+    return wrap;
+  }
+
+  function fieldChips(list) {
+    var frag = document.createDocumentFragment();
+    (list || []).forEach(function (f) {
+      var chip = el('span', 'field-chip');
+      var kind = FIELD_KIND[f.kind] || '记录';
+      chip.appendChild(el('span', 'fc-kind', kind + ' ' + (f.ref || '')));
+      if (has(f.note)) chip.appendChild(document.createTextNode(' · ' + f.note));
+      frag.appendChild(chip);
+    });
+    return frag;
+  }
+
+  function evidenceRow(item, index) {
+    var row = el('div', 'ev-row');
+    var basis = (item.basis || []).filter(Boolean);
+    var field = (item.field || []).filter(Boolean);
+    if (basis.length) {
+      row.appendChild(el('span', 'ev-label', '判断口径'));
+      row.appendChild(basisChips(basis, index));
+    }
+    if (field.length) {
+      row.appendChild(el('span', 'ev-label', '现场证据'));
+      row.appendChild(fieldChips(field));
+    }
+    if (!basis.length && !field.length) {
+      row.appendChild(el('span', 'ev-label', '依据'));
+      row.appendChild(el('span', 'pending', PENDING_TEXT));
+      if (has(item.pendingReason)) row.appendChild(el('span', 'pending-note', item.pendingReason));
+    } else if (!field.length && has(item.pendingReason)) {
+      row.appendChild(el('span', 'ev-label', '现场证据'));
+      row.appendChild(el('span', 'pending', PENDING_TEXT));
+      row.appendChild(el('span', 'pending-note', item.pendingReason));
+    }
+    return row;
+  }
+
+  function nowrapTitle(text) {
+    var s = String(text || '');
+    var idx = s.lastIndexOf(' · ');
+    if (idx < 0) return document.createTextNode(s);
+    var frag = document.createDocumentFragment();
+    frag.appendChild(document.createTextNode(s.slice(0, idx + 3)));
+    frag.appendChild(el('span', 'nw', s.slice(idx + 3)));
+    return frag;
+  }
+
+  function renderHeader(data) {
+    var head = document.getElementById('doc-head');
+    head.textContent = '';
+    head.appendChild(el('div', 'doc-kicker', '风声聚匠星云 · 场景交付报告'));
+
+    var h1 = el('h1', 'doc-title');
+    h1.appendChild(nowrapTitle(data.title));
+    head.appendChild(h1);
+    if (has(data.subtitle)) head.appendChild(el('p', 'doc-sub', data.subtitle));
+
+    var idline = el('div', 'doc-idline');
+    idline.appendChild(el('span', 'tag sample', data.badge || '样例'));
+    if (has(data.badgeNote)) idline.appendChild(el('span', 'tag', data.badgeNote));
+    idline.appendChild(el('span', '', '编号'));
+    idline.appendChild(el('code', '', data.id || ''));
+    head.appendChild(idline);
+
+    if (has(data.conclusion)) {
+      var box = el('div', 'conclusion');
+      box.appendChild(el('div', 'cl-label', '一句话结论'));
+      box.appendChild(el('p', '', data.conclusion));
+      head.appendChild(box);
+    }
+
+    var grid = el('dl', 'meta-grid');
+    function metaItem(label, value) {
+      if (!has(value)) return;
+      var item = el('div', 'meta-item');
+      item.appendChild(el('dt', '', label));
+      item.appendChild(el('dd', '', value));
+      grid.appendChild(item);
+    }
+    var client = data.client || {};
+    var property = data.property || {};
+    var visit = data.visit || {};
+    metaItem('客户', client.name);
+    metaItem('客户需求', client.profile);
+    metaItem('房源', property.name);
+    metaItem('房源编号', property.code);
+    metaItem('面积 / 楼层', [property.area, property.floor].filter(Boolean).join(' · '));
+    metaItem('朝向 / 城市', [property.orientation, property.city].filter(Boolean).join(' · '));
+    metaItem('带看日期', visit.date);
+    metaItem('场次 / 时段', [visit.round, visit.time].filter(Boolean).join(' · '));
+    metaItem('经纪人', visit.broker);
+    if (grid.children.length) head.appendChild(grid);
+
+    // 脱敏说明只出现一处，按客户 / 房源 / 到场分号列
+    var masks = [];
+    if (client.masked) masks.push('客户：姓名与联系方式已脱敏');
+    if (property.masked) masks.push('房源：门牌与业主信息已脱敏');
+    if (has(visit.broker)) masks.push('经纪人：工号已脱敏');
+    if (has(visit.attendees)) masks.push('到场：' + visit.attendees);
+    if (masks.length) head.appendChild(el('p', 'meta-note', masks.join('；') + '。'));
+
+    var stamp = [];
+    if (has(data.generated_at)) stamp.push('生成时间 ' + String(data.generated_at).slice(0, 16).replace('T', ' '));
+    var lib = data.library;
+    if (lib && lib.total != null) stamp.push('词条库快照 ' + lib.total + ' 条 · ' + lib.domains + ' 域（' + lib.snapshot_date + '）');
+    if (stamp.length) {
+      var p = el('p', 'meta-stamp');
+      p.appendChild(el('b', '', '数据口径　'));
+      p.appendChild(document.createTextNode(stamp.join('　·　')));
+      head.appendChild(p);
+    }
+
+    var params = readParams();
+    var mismatch = (data.domain && params.domain && params.domain !== data.domain) ||
+      (data.position && params.position && params.position !== data.position) ||
+      (data.scene && params.scene && params.scene !== data.scene);
+    if (mismatch) document.getElementById('entry-mismatch').hidden = false;
+  }
+
+  function renderSection(section, index, index_) {
+    var wrap = el('section', 'section');
+    wrap.setAttribute('data-section', section.id || '');
+
+    var head = el('div', 'section-head');
+    head.appendChild(el('span', 'section-index', '0' + (index + 1)));
+    head.appendChild(el('h2', 'section-title', section.title || ''));
+    wrap.appendChild(head);
+
+    if (has(section.conclusion)) {
+      var concl = el('div', 'section-concl');
+      concl.appendChild(el('b', '', '结论　'));
+      concl.appendChild(document.createTextNode(section.conclusion));
+      wrap.appendChild(concl);
+    }
+
+    var items = section.items || [];
+    if (items.length) {
+      var ol = el('ol', 'items');
+      items.forEach(function (item, i) {
+        var li = el('li', 'item');
+        li.appendChild(el('div', 'item-no', String(i + 1)));
+        var body = el('div', 'item-body');
+        body.appendChild(el('p', 'item-text', item.text || ''));
+        body.appendChild(evidenceRow(item, index_));
+        li.appendChild(body);
+        ol.appendChild(li);
+      });
+      wrap.appendChild(ol);
+    }
+
+    var dims = section.dimensions || [];
+    if (dims.length) {
+      var block = el('div', 'dim-block');
+      block.appendChild(el('div', 'dim-title', '六维现场观察 · 只记录事实，不打分'));
+      var table = el('table', 'dim-table');
+      var thead = el('thead');
+      var hr = el('tr');
+      ['维度', '现场观察（先结论后依据）', '来源', '判断口径', '现场证据'].forEach(function (t) {
+        hr.appendChild(el('th', '', t));
+      });
+      thead.appendChild(hr);
+      table.appendChild(thead);
+      var tbody = el('tbody');
+      dims.forEach(function (dim) {
+        var tr = el('tr');
+        tr.setAttribute('data-dim', dim.key || '');
+        tr.appendChild(el('td', 'dim-name', dim.name || ''));
+        var obs = el('td', 'dim-obs');
+        obs.appendChild(document.createTextNode(dim.observation || ''));
+        if (!has(dim.observation)) obs.appendChild(el('span', 'pending', PENDING_TEXT));
+        tr.appendChild(obs);
+        var srcTd = el('td', 'dim-src', dim.source || '');
+        tr.appendChild(srcTd);
+
+        var basis = (dim.basis || []).filter(Boolean);
+        var field = (dim.field || []).filter(Boolean);
+        var basisTd = el('td', 'dim-basis');
+
+        // 判断口径与现场证据都空：合并两列，只出一个「待补」，不再各渲染一个徽标
+        if (!basis.length && !field.length) {
+          basisTd.colSpan = 2;
+          basisTd.appendChild(el('span', 'pending', '待补（判断口径与现场证据）'));
+          if (has(dim.pendingReason)) basisTd.appendChild(el('div', 'pending-note', dim.pendingReason));
+          tr.appendChild(basisTd);
+          tbody.appendChild(tr);
+          return;
+        }
+
+        if (basis.length) basisTd.appendChild(basisChips(basis, index_));
+        else basisTd.appendChild(el('span', 'pending', PENDING_TEXT));
+        tr.appendChild(basisTd);
+
+        var fieldTd = el('td', 'dim-field');
+        if (field.length) fieldTd.appendChild(fieldChips(field));
+        else {
+          fieldTd.appendChild(el('span', 'pending', PENDING_TEXT));
+          if (has(dim.pendingReason)) fieldTd.appendChild(el('div', 'pending-note', dim.pendingReason));
+        }
+        tr.appendChild(fieldTd);
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      block.appendChild(table);
+      wrap.appendChild(block);
+    }
+    return wrap;
+  }
+
+  function renderBody(data) {
+    var host = document.getElementById('report-body');
+    var idx = evidenceIndex(data);
+    host.textContent = '';
+    (data.sections || []).forEach(function (section, i) {
+      host.appendChild(renderSection(section, i, idx));
+    });
+  }
+
+  function renderLedger(ledger) {
+    if (!ledger) return;
+    var block = document.getElementById('ledger-block');
+    var head = el('div', 'ledger-head');
+    head.appendChild(el('h3', '', '台账自评（只读）'));
+    head.appendChild(el('span', 'tag', '只读 · 不评分'));
+    block.appendChild(head);
+    if (has(ledger.note)) block.appendChild(el('p', 'ledger-note', ledger.note));
+
+    var dims = ledger.dims || [];
+    if (!dims.length) {
+      block.appendChild(el('p', 'ledger-note', '台账暂无该领域考核记录，自评待补。'));
+    } else {
+      var grid = el('div', 'ledger-grid');
+      dims.forEach(function (dim) {
+        var card = el('div', 'ledger-card');
+        card.setAttribute('data-ledger-dim', dim.name || '');
+        card.appendChild(el('div', 'lc-name', dim.name || ''));
+        if (dim.weak) {
+          card.appendChild(el('div', 'lc-score pending-text', '待提升项（内部）'));
+        } else {
+          card.appendChild(el('div', 'lc-score', dim.best != null ? String(dim.best) : '—'));
+        }
+        var meta = [];
+        if (dim.count != null) meta.push(dim.count + ' 次作答');
+        if (has(dim.lastTs)) meta.push('最近 ' + String(dim.lastTs).slice(0, 10));
+        if (meta.length) card.appendChild(el('div', 'lc-meta', meta.join(' · ')));
+        grid.appendChild(card);
+      });
+      block.appendChild(grid);
+    }
+    block.hidden = false;
+  }
+
+  // 对客版：按 01/02/03 分组，只列本段引用
+  function renderEvidenceGroups(data) {
+    var block = document.getElementById('evidence-block');
+    var idx = evidenceIndex(data);
+    var title = el('h3', '', '本报告引用的判断口径（按段落）');
+    block.appendChild(title);
+    block.appendChild(el('p', 'evidence-sub', '每段只列本段引用的词条；完整 17 条（含一句话定义与核验日期）见附录。现场证据为照片编号、读数与记录编号，缺项标注「' + PENDING_TEXT + '」。'));
+
+    (data.sections || []).forEach(function (section, i) {
+      var ids = [];
+      (section.items || []).forEach(function (item) {
+        (item.basis || []).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+      });
+      (section.dimensions || []).forEach(function (dim) {
+        (dim.basis || []).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+      });
+      if (!ids.length) return;
+      var group = el('div', 'ev-group');
+      group.setAttribute('data-ev-group', section.id || '');
+      group.appendChild(el('div', 'ev-group-title', '0' + (i + 1) + '　' + (section.title || '')));
+      var ul = el('ul');
+      ids.forEach(function (id) {
+        var item = idx[id] || { name: id, definition: '' };
+        var li = el('li');
+        var a = el('a', '', id);
+        a.href = entryHref(id);
+        li.appendChild(a);
+        li.appendChild(el('span', 'ev-def', item.name || ''));
+        ul.appendChild(li);
+      });
+      group.appendChild(ul);
+      block.appendChild(group);
+    });
+    block.hidden = false;
+  }
+
+  function daysBetween(a, b) {
+    var d1 = new Date(a + 'T00:00:00Z').getTime();
+    var d2 = new Date(b + 'T00:00:00Z').getTime();
+    if (isNaN(d1) || isNaN(d2)) return null;
+    return Math.round((d2 - d1) / 86400000);
+  }
+
+  function renderAppendix(data) {
+    var block = document.getElementById('appendix-block');
+    var list = data.evidence || [];
+    block.appendChild(el('h3', '', '附录 · 证据链全量 ' + list.length + ' 条'));
+    block.appendChild(el('p', 'evidence-sub', '每条证据挂真实词条 ID、一句话定义与最近核验日期，可回跳知识底座；超期条目在核验日期后加小圆点标记。'));
+
+    var baseDate = data.library && data.library.snapshot_date
+      ? data.library.snapshot_date
+      : String(data.generated_at || '').slice(0, 10);
+
+    // 报告级提示：只出现一次，数字由数据实时计算
+    var overdue = list.filter(function (item) {
+      var age = daysBetween(item.lastVerified, baseDate);
+      return age != null && age > RECHECK_DAYS;
+    });
+    if (overdue.length) {
+      var latestOverdue = overdue
+        .map(function (item) { return item.lastVerified; })
+        .sort()
+        .pop();
+      block.appendChild(el('p', 'stale-notice',
+        '词条最近核验 ' + latestOverdue + '，' + list.length + ' 条中 ' + overdue.length +
+        ' 条已超 ' + RECHECK_DAYS + ' 天，建议交付前复核。'));
+    }
+
+    var table = el('table', 'ev-table');
+    var thead = el('thead');
+    var hr = el('tr');
+    ['词条 ID', '一句话定义', '来源', '最近核验'].forEach(function (t) { hr.appendChild(el('th', '', t)); });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    var tbody = el('tbody');
+    list.forEach(function (item) {
+      var tr = el('tr');
+      var idTd = el('td', 'ev-id');
+      if (has(item.id)) {
+        var a = el('a', '', item.id);
+        a.href = has(item.source_url) ? item.source_url : entryHref(item.id);
+        a.setAttribute('data-entry-id', item.id);
+        idTd.appendChild(a);
+        idTd.appendChild(el('span', 'ev-nm-inline', item.name || ''));
+      } else {
+        idTd.appendChild(el('span', 'pending', PENDING_TEXT));
+      }
+      tr.appendChild(idTd);
+
+      tr.appendChild(el('td', 'ev-def', item.definition || ''));
+
+      var srcTd = el('td', 'ev-src');
+      if (has(item.id)) {
+        var srcLink = el('a', '', item.name || item.id);
+        srcLink.href = has(item.source_url) ? item.source_url : entryHref(item.id);
+        srcTd.appendChild(srcLink);
+      } else {
+        srcTd.appendChild(el('span', 'pending', PENDING_TEXT));
+      }
+      tr.appendChild(srcTd);
+
+      var verTd = el('td', 'ev-verified');
+      if (has(item.lastVerified)) {
+        verTd.appendChild(document.createTextNode(item.lastVerified));
+        var age = daysBetween(item.lastVerified, baseDate);
+        if (age != null && age > RECHECK_DAYS) {
+          var mark = el('span', 'stale-mark');
+          mark.setAttribute('title', '核验已超 ' + RECHECK_DAYS + ' 天');
+          mark.setAttribute('aria-label', '核验已超 ' + RECHECK_DAYS + ' 天');
+          verTd.appendChild(mark);
+        }
+      } else {
+        verTd.appendChild(el('span', 'pending', PENDING_TEXT));
+      }
+      tr.appendChild(verTd);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    block.appendChild(table);
+    block.hidden = false;
+  }
+
+  function renderFooter(data) {
+    var foot = document.getElementById('doc-foot');
+    var items = data.evidence || [];
+    if (items.length) {
+      foot.appendChild(el('div', 'ref-title', '引用清单（可回查短链）'));
+      var ol = el('ol', 'ref-list');
+      items.forEach(function (item) {
+        var li = el('li');
+        var a = el('a', '', '/entry/' + (item.id || ''));
+        a.href = has(item.source_url) ? item.source_url : entryHref(item.id || '');
+        li.appendChild(a);
+        ol.appendChild(li);
+      });
+      foot.appendChild(ol);
+    }
+    var footer = data.footer || {};
+    if (has(footer.usage)) foot.appendChild(el('p', 'foot-note', footer.usage));
+    if (has(footer.disclaimer)) {
+      var p = el('p', 'foot-note');
+      p.appendChild(el('b', '', '边界　'));
+      p.appendChild(document.createTextNode(footer.disclaimer));
+      foot.appendChild(p);
+    }
+    if (has(footer.issuer)) foot.appendChild(el('p', 'issuer', footer.issuer));
+    if (has(footer.trace)) foot.appendChild(el('p', 'foot-note', footer.trace));
+    foot.hidden = false;
+  }
+
+  // 打印页脚：每页重复「样例 · 已脱敏 · 非客户正式报告｜编号｜第 X / 共 Y 页」
+  function applyPrintFooter(data) {
+    var label = '样例 · 已脱敏 · 非客户正式报告｜编号 ' + (data.id || '') + '｜第 " counter(page) " / 共 " counter(pages) " 页';
+    var css = '@media print{@page{size:A4;margin:16mm 14mm 26mm;' +
+      '@bottom-center{content:"' + label + '";' +
+      'font-family:inherit;font-size:9pt;color:#4f5b53;border-top:.5pt solid #d9d9cf;padding-top:4mm;width:100%;text-align:center}}}';
+    var style = document.createElement('style');
+    style.id = 'print-page-footer';
+    style.textContent = css;
+    document.head.appendChild(style);
+  }
+
+  function readParams() {
+    try {
+      var p = new URLSearchParams(location.search);
+      return { domain: p.get('domain') || '', position: p.get('position') || '', scene: p.get('scene') || '' };
+    } catch (e) {
+      return { domain: '', position: '', scene: '' };
+    }
+  }
+
+  function renderReport(data) {
+    renderHeader(data);
+    renderBody(data);
+    renderLedger(data.ledger);
+    renderEvidenceGroups(data);
+    renderAppendix(data);
+    renderFooter(data);
+    applyPrintFooter(data);
+    document.title = (data.title || '带看交付报告') + '（样例）| 风声聚匠星云';
+    return data;
+  }
+
+  function loadReport() {
+    return fetch(DATA_URL, { credentials: 'same-origin' })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return resp.json();
+      })
+      .then(renderReport)
+      .catch(function (err) {
+        var box = document.getElementById('load-error');
+        box.hidden = false;
+        box.textContent = box.textContent + '（' + (err && err.message ? err.message : '读取失败') + '）';
+        throw err;
+      });
+  }
+
+  window.__renderReportSample = renderReport;
+  window.__reportSampleReady = loadReport();
+  window.__reportSampleReady.catch(function () {});
+})();
+</script>
+</body>
+</html>

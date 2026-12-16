@@ -2,18 +2,59 @@
 # -*- coding: utf-8 -*-
 """
 data/truth.json — 单一事实源（Single Source of Truth）。
+data/quiz_loadable.json — 题库五条可加载判定明细（T11 阶段 0）。
 
 所有页面涉及的数字口径都从这里 fetch，禁止在 HTML 里硬编码。
 每次 entries.json 被修改后，跑 rebuild_all.py → 再跑这个脚本更新 truth.json。
 前端 fetch('/data/truth.json') 拿数字自动渲染。
 
+题库四口径（同一次探测派生，禁止二次计算）：
+  quiz_files_total  40,491  内部，题库文件行数合计（PR-4′ 不变式 I-1）
+  quiz_unique_total 15,176  内部，唯一题干（与 audit_quiz_duplicates.py 同源）
+  self_test_total      215  外部，页面自测（care-test 实际消费的题库）
+  exam_cap             240  外部，页面考核（academy/exam 单次组卷上限）
+页面/meta/og/JSON-LD 只允许出现 215 / 240。
+
 由 scripts/build_truth.py 自动生成。
 """
-import json, os, glob, re, subprocess
+import argparse
+import functools
+import glob
+import hashlib
+import http.server
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import urllib.request
 from collections import Counter, defaultdict
 from datetime import date
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# ── T11 题库四口径（阶段 0）─────────────────────────────────────────────
+# 外部口径（页面只能出现这两个数）：
+#   self_test_total  215  —— 页面自测：care-test 自测页实际消费的题库
+#   exam_cap         240  —— 页面考核：academy/exam 单次组卷上限
+# 内部口径（不上页面/meta/og/JSON-LD）：
+#   quiz_files_total 40,491 —— data/v3/quiz*.json 行数合计（PR-4′ 不变式 I-1）
+#   quiz_unique_total 15,176 —— 唯一题干（与 audit_quiz_duplicates.py 同源口径）
+QUIZ_CONSUMER_PAGES = (
+    'knowledge/quiz/index.html',
+    'knowledge/atlas/index.html',
+    'workspace/index.html',
+    'academy/exam/index.html',
+    'care-test/index.html',
+)
+SELF_TEST_PAGE = 'care-test/index.html'
+QUIZ_PROBE_ATTEMPTS = 2
+QUIZ_FILES_TOTAL_EXPECTED = 40491
+QUIZ_UNIQUE_TOTAL_EXPECTED = 15176
+SELF_TEST_TOTAL_EXPECTED = 215
+EXAM_CAP_EXPECTED = 240
+AUTHORITY_FLOOR = {'derived': 2790, 'court': 862}
 
 
 def git_tracked_relative_paths(base=BASE):
@@ -48,6 +89,205 @@ def list_published_quiz_files(base=BASE):
     all_files = glob.glob(os.path.join(base, 'data', 'v3', 'quiz*.json'))
     tracked = git_tracked_relative_paths(base)
     return filter_published_quiz_files(all_files, tracked, base)
+
+
+def norm_question_text(text):
+    """题干归一：与 scripts/audit_quiz_duplicates.py 的 norm() 同源。
+
+    唯一题干口径必须与审计脚本完全一致，否则 CI 会误报「去重三轴漂移」。
+    """
+    return re.sub(r'\s+', ' ', str(text or '')).strip()
+
+
+def quiz_consumers(base=BASE):
+    """扫描五个消费页，返回 {题库文件名: [页面相对路径]}。
+
+    页面里存在两种写法（'/data/v3/quiz_x.json' 与 ALL_QUIZ_FILES 的
+    'quiz_x.json' 字面量），统一按文件名提取，避免漏算“被页面真实消费”。
+    """
+    consumers = {}
+    for page in QUIZ_CONSUMER_PAGES:
+        path = os.path.join(base, page)
+        if not os.path.exists(path):
+            continue
+        html = open(path, encoding='utf-8').read()
+        for name in sorted(set(re.findall(r'(quiz[A-Za-z0-9_\-]*\.json)', html))):
+            consumers.setdefault(name, []).append(page)
+    return consumers
+
+
+class QuizProbeError(RuntimeError):
+    """题库探测连续失败：构建必须失败，不允许带上坏口径继续发版。"""
+
+
+class _QuietStaticHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):  # 静默静态服务日志，保持 CLI 输出干净
+        pass
+
+
+def _start_static_server(base):
+    handler = functools.partial(_QuietStaticHandler, directory=base)
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def _probe_once(url, local_bytes, local_sha, timeout=60):
+    """单次探测：HTTP 200 + Content-Type + 字节完整 + JSON 可解析。"""
+    with urllib.request.urlopen(url, timeout=timeout) as resp:
+        status = getattr(resp, 'status', resp.getcode())
+        ctype = (resp.headers.get('Content-Type') or '').lower()
+        body = resp.read()
+    ok_http = status == 200 and 'application/json' in ctype
+    ok_bytes = len(body) == len(local_bytes) and hashlib.sha256(body).hexdigest() == local_sha
+    ok_json = False
+    if ok_bytes:
+        try:
+            ok_json = isinstance(json.loads(body.decode('utf-8')).get('questions'), list)
+        except (ValueError, UnicodeDecodeError):
+            ok_json = False
+    return {
+        'http_200': ok_http,
+        'bytes_complete': ok_bytes,
+        'json_parseable': ok_json,
+    }
+
+
+def probe_quiz_files(base=BASE, probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
+    """对已纳入部署清单的题库执行五条判定。
+
+    判定顺序：部署清单内 → HTTP 200 → 字节完整 → JSON 可解析 → 被页面真实消费。
+    同一文件最多探测 attempts 次；连续失败直接抛 QuizProbeError（构建失败）。
+    """
+    published = list_published_quiz_files(base)
+    consumers = quiz_consumers(base)
+    files, warnings = {}, []
+    stems = set()
+    questions_total = 0
+    server = None
+    try:
+        if probe_url is None:
+            server = _start_static_server(base)
+            probe_url = 'http://127.0.0.1:%d' % server.server_address[1]
+        for path in published:
+            name = os.path.basename(path)
+            local_bytes = open(path, 'rb').read()
+            local_sha = hashlib.sha256(local_bytes).hexdigest()
+            url = '%s/data/v3/%s' % (probe_url.rstrip('/'), name)
+            checks = None
+            last_error = ''
+            for _ in range(max(int(attempts), 1)):
+                try:
+                    checks = _probe_once(url, local_bytes, local_sha)
+                    if all(checks.values()):
+                        break
+                    last_error = '判定未全通过: %s' % checks
+                    checks = None
+                except Exception as exc:  # 网络/IO/解析异常均视为本次探测失败
+                    last_error = '%s: %s' % (type(exc).__name__, exc)
+                    checks = None
+            if checks is None:
+                raise QuizProbeError(
+                    '题库 %s 连续 %d 次探测失败（%s），构建中止' % (name, attempts, last_error))
+            data = json.loads(local_bytes.decode('utf-8'))
+            questions = data.get('questions') or []
+            for q in questions:
+                stems.add(norm_question_text(q.get('question')))
+            consumers_of = sorted(set(consumers.get(name, [])))
+            page_consumed = bool(consumers_of)
+            files[name] = {
+                'path': '/data/v3/' + name,
+                'questions': len(questions),
+                'consumers': consumers_of,
+                'checks': {
+                    'in_deploy_manifest': True,
+                    'http_200': checks['http_200'],
+                    'bytes_complete': checks['bytes_complete'],
+                    'json_parseable': checks['json_parseable'],
+                    'page_consumed': page_consumed,
+                },
+                'loadable': page_consumed,
+            }
+            questions_total += len(questions)
+            if not page_consumed:
+                warnings.append('题库 %s 未被五个消费页引用，不计入页面自测口径' % name)
+    finally:
+        if server is not None:
+            server.shutdown()
+            server.server_close()
+
+    # 未纳入 git（不会随站点部署）的题库：不计入 + 告警
+    published_names = {os.path.basename(p) for p in published}
+    excluded = []
+    for path in sorted(glob.glob(os.path.join(base, 'data', 'v3', 'quiz*.json'))):
+        name = os.path.basename(path)
+        if name in published_names:
+            continue
+        try:
+            questions = len(json.load(open(path, encoding='utf-8')).get('questions') or [])
+        except (ValueError, OSError):
+            questions = None
+        excluded.append({
+            'file': name,
+            'reason': 'not_in_deploy_manifest',
+            'questions': questions,
+        })
+        warnings.append('题库 %s 未纳入部署清单（git 未跟踪），不计入 quiz_files_total' % name)
+
+    return {
+        'files': files,
+        'excluded': excluded,
+        'warnings': warnings,
+        'questions_total': questions_total,
+        'unique_stems': len(stems),
+        'probe_url': probe_url,
+    }
+
+
+def build_quiz_loadable(base=BASE, probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
+    """生成 data/quiz_loadable.json 的内容：五条判定 + 四口径（exam_cap 后补）。"""
+    probe = probe_quiz_files(base, probe_url=probe_url, attempts=attempts)
+    files = probe['files']
+    self_test_files = sorted(
+        name for name, item in files.items() if SELF_TEST_PAGE in item['consumers'])
+    self_test_total = sum(files[name]['questions'] for name in self_test_files)
+    mode = 'http' if probe_url and not probe_url.startswith('http://127.0.0.1') else 'loopback-http'
+    return {
+        'generated_at': str(date.today()),
+        'generator': 'scripts/build_truth.py',
+        'schema_version': 1,
+        'checks': [
+            {'key': 'in_deploy_manifest', 'label': '部署清单内'},
+            {'key': 'http_200', 'label': 'HTTP 200'},
+            {'key': 'bytes_complete', 'label': '字节完整'},
+            {'key': 'json_parseable', 'label': 'JSON 可解析'},
+            {'key': 'page_consumed', 'label': '被页面真实消费'},
+        ],
+        'probe': {
+            'mode': mode,
+            'attempts': attempts,
+            'files_probed': len(files),
+        },
+        'caliber': {
+            'quiz_files_total': probe['questions_total'],
+            'quiz_unique_total': probe['unique_stems'],
+            'self_test_total': self_test_total,
+            'exam_cap': None,  # build_truth_with_loadable() 补齐
+        },
+        'files': files,
+        'excluded': probe['excluded'],
+        'summary': {
+            'files_total': len(files),
+            'files_loadable': sum(1 for item in files.values() if item['loadable']),
+            'files_excluded': len(probe['excluded']),
+            'questions_total': probe['questions_total'],
+            'questions_loadable': sum(
+                item['questions'] for item in files.values() if item['loadable']),
+            'self_test_files': self_test_files,
+            'self_test_questions': self_test_total,
+            'warnings': probe['warnings'],
+        },
+    }
 
 
 def _extract_js_object_literal(html, var_name):
@@ -148,13 +388,21 @@ def build_exam_metrics(base=BASE):
         'transaction_core_questions': core,
         'transaction_max_questions': max_total,
         'decor_questions': sum(decor_dims.values()),
+        'cap': max_total,
         'transaction_dimensions': transaction_dims,
         'decor_dimensions': decor_dims,
-        'note': 'core=页面内嵌精选；max=合并 qbank 后理论上限（按题干去重后可能略低）',
+        'note': 'core=页面内嵌精选；max=cap=合并 qbank 后理论上限（按题干去重后可能略低）',
     }
 
 
-def build_truth():
+def build_truth(probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
+    """兼容旧调用：只返回 truth dict（不落盘）。"""
+    truth, _ = build_truth_with_loadable(probe_url=probe_url, attempts=attempts)
+    return truth
+
+
+def build_truth_with_loadable(probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
+    """返回 (truth, quiz_loadable)：四口径由同一次探测结果派生，禁止二次计算。"""
     truth = {}
 
     # 1. entries.json 基础口径
@@ -207,7 +455,8 @@ def build_truth():
         'manifest': json.load(open(os.path.join(BASE, 'data', 'domains', '_manifest.json'))),
     }
 
-    # 3. 知识自测题库：只统计已纳入 git、会随站点部署的文件
+    # 3. 题库：五条可加载判定 → 四口径（一次探测，禁止二次计算）
+    loadable = build_quiz_loadable(BASE, probe_url=probe_url, attempts=attempts)
     quiz_files = list_published_quiz_files(BASE)
     truth['quiz'] = {
         'files_count': len(quiz_files),
@@ -243,8 +492,28 @@ def build_truth():
     truth['quiz']['roles_distribution'] = dict(sorted(quiz_roles.items(), key=lambda x:-x[1]))
     truth['quiz']['domains_distribution'] = dict(sorted(quiz_domains.items(), key=lambda x:-x[1]))
 
+    # 3c. B 口径字段契约（T13 会消费）：题库全景总量 / 唯一题干
+    # knowledge_quiz_total 是“题库文件合计”，禁止把 215 映射到题库全景。
+    truth['quiz']['knowledge_quiz_total'] = truth['quiz']['total_questions']
+    truth['quiz']['knowledge_quiz_unique'] = loadable['caliber']['quiz_unique_total']
+
     # 3b. 学院岗位考试题库（独立口径，不能和知识自测题相加/混用）
     truth['exam'] = build_exam_metrics(BASE)
+    exam_cap = truth['exam']['transaction_max_questions']
+    loadable['caliber']['exam_cap'] = exam_cap
+
+    truth['quiz']['caliber'] = {
+        'quiz_files_total': loadable['caliber']['quiz_files_total'],
+        'quiz_unique_total': loadable['caliber']['quiz_unique_total'],
+        'self_test_total': loadable['caliber']['self_test_total'],
+        'exam_cap': exam_cap,
+    }
+    truth['quiz']['loadable'] = {
+        'source': 'data/quiz_loadable.json',
+        'files_loadable': loadable['summary']['files_loadable'],
+        'files_excluded': loadable['summary']['files_excluded'],
+        'warnings': loadable['summary']['warnings'],
+    }
 
     # 4. scene_cards
     sc_path = os.path.join(BASE, 'data', 'scene_cards.json')
@@ -272,6 +541,14 @@ def build_truth():
         'authority_counts': dict(sorted(truth['entries']['authority_coverage'].items(), key=lambda x:-x[1])),
         'quiz_total_questions': truth['quiz']['total_questions'],
         'quiz_files_count': truth['quiz']['files_count'],
+        # 四口径：外部只渲染 self_test_total / exam_cap，内部两项仅做不变量校验
+        'quiz_files_total': truth['quiz']['caliber']['quiz_files_total'],
+        'quiz_unique_total': truth['quiz']['caliber']['quiz_unique_total'],
+        'self_test_total': truth['quiz']['caliber']['self_test_total'],
+        'exam_cap': truth['quiz']['caliber']['exam_cap'],
+        # B 口径：题库全景契约（T13 用 #qeTotal→knowledge_quiz_total、新增 #qeUnique）
+        'knowledge_quiz_total': truth['quiz']['knowledge_quiz_total'],
+        'knowledge_quiz_unique': truth['quiz']['knowledge_quiz_unique'],
         'exam_transaction_core_questions': truth['exam']['transaction_core_questions'],
         'exam_transaction_max_questions': truth['exam']['transaction_max_questions'],
         'exam_decor_questions': truth['exam']['decor_questions'],
@@ -286,16 +563,121 @@ def build_truth():
         'version': 1,
     }
 
-    return truth
+    return truth, loadable
 
-if __name__ == '__main__':
-    truth = build_truth()
-    outpath = os.path.join(BASE, 'data', 'truth.json')
-    json.dump(truth, open(outpath, 'w'), ensure_ascii=False, indent=2)
-    print(f"✅ truth.json 已生成: {outpath}")
+
+def write_truth(truth, outpath):
+    """内容没变就不落盘，也不把 generated_at 往前推——否则 rebuild_all 二次重建会产生假 diff。"""
+    previous = None
+    if os.path.exists(outpath):
+        try:
+            previous = json.load(open(outpath, encoding='utf-8'))
+        except Exception:
+            previous = None
+    if isinstance(previous, dict):
+        prev_meta = previous.get('meta') if isinstance(previous.get('meta'), dict) else {}
+        prev_body = {k: v for k, v in previous.items() if k != 'meta'}
+        body = {k: v for k, v in truth.items() if k != 'meta'}
+        if prev_body == body and prev_meta.get('generated_at'):
+            truth['meta']['generated_at'] = prev_meta['generated_at']
+
+    text = json.dumps(truth, ensure_ascii=False, indent=2)
+    if previous is not None:
+        with open(outpath, 'rb') as f:
+            raw = f.read()
+        if raw.endswith(b'\n'):
+            text += '\n'
+        if raw.decode('utf-8') == text:
+            return False
+    with open(outpath, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+    return True
+
+
+def write_quiz_loadable(loadable, outpath):
+    """quiz_loadable.json 的幂等写入：与 write_truth 同策略，避免二次重建假 diff。
+
+    generated_at 不参与内容比较；内容一致时沿用旧值且不落盘。
+    """
+    previous = None
+    if os.path.exists(outpath):
+        try:
+            previous = json.load(open(outpath, encoding='utf-8'))
+        except Exception:
+            previous = None
+    if isinstance(previous, dict):
+        prev_body = {k: v for k, v in previous.items() if k != 'generated_at'}
+        body = {k: v for k, v in loadable.items() if k != 'generated_at'}
+        if prev_body == body and previous.get('generated_at'):
+            loadable['generated_at'] = previous['generated_at']
+
+    text = json.dumps(loadable, ensure_ascii=False, indent=2)
+    if previous is not None:
+        with open(outpath, 'rb') as f:
+            raw = f.read()
+        if raw.endswith(b'\n'):
+            text += '\n'
+        if raw.decode('utf-8') == text:
+            return False
+    with open(outpath, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+    return True
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description='生成 data/truth.json 与 data/quiz_loadable.json（题库四口径）')
+    parser.add_argument('--print-caliber', action='store_true',
+                        help='只打印四口径与探测摘要（JSON），不写文件；供 check-truth.mjs 单次跑出校验')
+    parser.add_argument('--probe-url', default=None,
+                        help='题库探测基址；默认本地回环静态服务（不依赖外网）')
+    parser.add_argument('--attempts', type=int, default=QUIZ_PROBE_ATTEMPTS,
+                        help='单文件探测次数，连续失败即构建失败（默认 2）')
+    args = parser.parse_args(argv)
+
+    truth, loadable = build_truth_with_loadable(
+        probe_url=args.probe_url, attempts=args.attempts)
+
+    if args.print_caliber:
+        print(json.dumps({
+            'caliber': loadable['caliber'],
+            'summary': loadable['summary'],
+            'truth_quiz_caliber': truth['quiz']['caliber'],
+            'truth_summary': {
+                k: truth['summary'][k] for k in
+                ('quiz_files_total', 'quiz_unique_total', 'self_test_total',
+                 'exam_cap', 'knowledge_quiz_total', 'knowledge_quiz_unique',
+                 'quiz_total_questions', 'quiz_files_count')
+            },
+            'authority_counts': truth['summary']['authority_counts'],
+            'exam': {
+                'cap': truth['exam']['cap'],
+                'transaction_max_questions': truth['exam']['transaction_max_questions'],
+            },
+        }, ensure_ascii=False))
+        for warning in loadable['summary']['warnings']:
+            print('⚠ ' + warning, file=sys.stderr)
+        return 0
+
+    truth_path = os.path.join(BASE, 'data', 'truth.json')
+    truth_changed = write_truth(truth, truth_path)
+    loadable_path = os.path.join(BASE, 'data', 'quiz_loadable.json')
+    loadable_changed = write_quiz_loadable(loadable, loadable_path)
+
+    for warning in loadable['summary']['warnings']:
+        print('⚠ ' + warning)
+    print(f"{'✅ truth.json 已生成' if truth_changed else '✅ truth.json 无变化（跳过写入）'}: {truth_path}")
+    print(f"{'✅ quiz_loadable.json 已生成' if loadable_changed else '✅ quiz_loadable.json 无变化（跳过写入）'}: {loadable_path}")
     print(f"  entries_total: {truth['summary']['entries_total']:,}")
     print(f"  domains_count: {truth['summary']['domains_count']}")
-    print(f"  quiz_total: {truth['summary']['quiz_total_questions']:,}")
+    print(f"  四口径: quiz_files_total={truth['summary']['quiz_files_total']:,} "
+          f"quiz_unique_total={truth['summary']['quiz_unique_total']:,} "
+          f"self_test_total={truth['summary']['self_test_total']:,} "
+          f"exam_cap={truth['summary']['exam_cap']:,}")
     print(f"  consumer_tags: {len(truth['summary']['consumer_tags_unique'])} 个")
     print(f"  authority_coverage: {truth['summary']['authority_counts']}")
-    print(f"  分域文件 39? 不! 现在是 {truth['summary']['domains_count']}")
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

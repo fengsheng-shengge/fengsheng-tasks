@@ -190,6 +190,7 @@ a{text-decoration:none;color:inherit}
 .footer-note a{color:#1a3d24;font-weight:600}
 </style>
 <script src="/js/domain-config.js"></script>
+<script src="/academy/context-links.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -423,15 +424,6 @@ var ROLES = (CURRENT_DOMAIN === 'DECOR') ? [
     softWeights: [0.20, 0.25, 0.20, 0.15, 0.20],
     strongHard: [2, 3],
     weakHardFix: [5, 6],
-    path: '/academy/core-courses/'
-  },
-  {
-    key: 'foreman', name: '工长交付', icon: '🔧',
-    desc: '施工交付——现场管理、工种协调、工期控制、质量验收，把设计方案落地兑现。',
-    hardWeights: [0.05, 0.05, 0.10, 0.10, 0.35, 0.25, 0.10],
-    softWeights: [0.25, 0.30, 0.25, 0.10, 0.10],
-    strongHard: [4, 5],
-    weakHardFix: [0, 1],
     path: '/academy/core-courses/'
   },
   {
@@ -1004,6 +996,7 @@ function showRoleDetail(roleKey) {
   body += '</div>';
   document.getElementById('role-detail-body').innerHTML = body;
   document.getElementById('role-overlay').classList.add('show');
+  if (typeof window.syncMatchContextLinks === 'function') window.syncMatchContextLinks();
 }
 function closeRoleDetail() { document.getElementById('role-overlay').classList.remove('show'); }
 
@@ -1030,25 +1023,24 @@ function closeRoleDetail() { document.getElementById('role-overlay').classList.r
     params.delete('role');
     location.search = params.toString();
   };
+  window.syncMatchContextLinks = function(){
+    var currentParams = new URLSearchParams(location.search);
+    window.AcademyContext.syncLinks(document, {
+      domain: CURRENT_DOMAIN,
+      position: currentParams.get('position') || currentParams.get('role') || ''
+    });
+  };
   window.applyDomain = function(){
     var ids={TRANSACTION:'tr',ASSET:'asset',DECOR:'decor',AFTER:'after',SPECIAL:'special'};
     Object.keys(ids).forEach(function(domain){
       var el=document.getElementById('ds-'+ids[domain]);
       if(el) el.classList.toggle('active', CURRENT_DOMAIN===domain);
     });
-    var DEFAULT='TRANSACTION';
-    var links=document.querySelectorAll('a[href^="/"]');
-    links.forEach(function(a){
-      var href=a.getAttribute('href');
-      if(!href||href.indexOf('?domain=')!==-1)return;
-      if(CURRENT_DOMAIN===DEFAULT)return;
-      if(href.indexOf('?')===-1)a.setAttribute('href',href+'?domain='+CURRENT_DOMAIN);
-      else a.setAttribute('href',href+'&domain='+CURRENT_DOMAIN);
-    });
+    window.syncMatchContextLinks();
     // 副标题按 domain 换词
     var sub = document.getElementById('matchPgSub');
     if(sub){
-      var subText = (CURRENT_DOMAIN==='DECOR' ? '让设计师/工长/项目经理的能力被看见' : CURRENT_DOMAIN==='SPECIAL' ? '让适老/旅居/商业地产顾问的能力被看见' : CURRENT_DOMAIN==='ASSET' ? '让资产运营与租赁服务者的能力被看见' : CURRENT_DOMAIN==='AFTER' ? '让维修与家政保洁服务者的能力被看见' : '让经纪人的能力被看见');
+      var subText = (CURRENT_DOMAIN==='DECOR' ? '让设计师/项目经理的能力被看见' : CURRENT_DOMAIN==='SPECIAL' ? '让适老/旅居/商业地产顾问的能力被看见' : CURRENT_DOMAIN==='ASSET' ? '让资产运营与租赁服务者的能力被看见' : CURRENT_DOMAIN==='AFTER' ? '让维修与家政保洁服务者的能力被看见' : '让经纪人的能力被看见');
       var fallback = MATCH_FALLBACK_DOMAINS.indexOf(CURRENT_DOMAIN) >= 0
         ? '<br><span style="color:#a9572d">当前暂用通用交易岗位模型与能力证明，非本领域专属匹配结果。</span>' : '';
       sub.innerHTML = subText + '，让合适的项目/岗位找上门。<br><span style="color:#888">学练考评积累的能力成果 → 展示为可验证的能力证明 → 匹配岗位 / 被机构发现</span>' + fallback;

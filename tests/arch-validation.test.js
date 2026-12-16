@@ -4,9 +4,13 @@
  */
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const assert = require('assert');
 
 const ROOT = path.resolve(__dirname, '..');
+// 词条总数以 data/truth.json（接口/主库同步口径）为准，防止页面静态兜底数字再漂移
+const ENTRY_TOTAL = JSON.parse(fs.readFileSync(path.join(ROOT,'data/truth.json'),'utf8'))
+  .summary.entries_total.toLocaleString('en-US');
 let PASSED = 0, FAILED = 0;
 
 function test(name, fn) {
@@ -25,24 +29,42 @@ function test(name, fn) {
 console.log('\n========== Layer 1: domain-config.js ==========');
 const domainConfig = fs.readFileSync(path.join(ROOT,'js/domain-config.js'),'utf8');
 
+// 在隔离沙箱里真跑一遍 domain-config.js，断言直接读它导出的实际配置对象（不再比对写死的维度名/权重）
+const cfgSandbox = { location: { search: '' }, URLSearchParams, console };
+vm.createContext(cfgSandbox);
+vm.runInContext(domainConfig, cfgSandbox, { filename: 'js/domain-config.js' });
+const DC = cfgSandbox.DOMAIN_CONFIG;
+
 test('DOMAINS 含 TRANSACTION + DECOR', () => {
-  assert(domainConfig.includes("TRANSACTION:"), '缺 TRANSACTION');
-  assert(domainConfig.includes("DECOR:"), '缺 DECOR');
+  assert(DC.DOMAINS.TRANSACTION, '缺 TRANSACTION 域');
+  assert(DC.DOMAINS.DECOR, '缺 DECOR 域');
 });
 
 test('DECOR 7 硬技能维度', () => {
-  assert(domainConfig.includes("品牌获客"), '缺 品牌获客');
-  assert(domainConfig.includes("住户画像"), '缺 住户画像');
-  assert(domainConfig.includes("全案设计"), '缺 全案设计');
-  assert(domainConfig.includes("方案呈现"), '缺 方案呈现');
-  assert(domainConfig.includes("施工交底"), '缺 施工交底');
-  assert(domainConfig.includes("交付兑现"), '缺 交付兑现');
-  assert(domainConfig.includes("数字化工具"), '缺 数字化工具');
+  const dims = DC.DIMENSIONS.DECOR;
+  assert(Array.isArray(dims), '缺 DIMENSIONS.DECOR');
+  assert(dims.length === 7, `DECOR 应为 7 个硬技能维度，实际 ${dims.length}`);
+  const ids = dims.map(d => d.id);
+  assert(new Set(ids).size === 7, `维度 id 有重复: ${ids.join(',')}`);
+  dims.forEach((d, i) => {
+    assert(d.id === `DIM-${i + 1}`, `维度 id 顺序错位: 第 ${i + 1} 个是 ${d.id}`);
+    assert(d.name && d.name.trim(), `${d.id} 缺维度名`);
+    assert(Array.isArray(d.aliases) && d.aliases.length > 0, `${d.id} 缺 aliases 别名`);
+  });
+  const names = dims.map(d => d.name);
+  assert(new Set(names).size === names.length, `维度名重复: ${names.join(',')}`);
 });
 
 test('DECOR 维度有 eth 素养映射 + weight 权重', () => {
-  assert(domainConfig.includes("eth:'profe'"), '缺 eth 映射');
-  assert(domainConfig.includes("weight:0.20"), '全案设计 weight 应为 0.20');
+  const ethIds = DC.ETHICS.map(e => e.id);
+  const dims = DC.DIMENSIONS.DECOR;
+  let weightSum = 0;
+  dims.forEach(d => {
+    assert(ethIds.includes(d.eth), `${d.name} 的 eth='${d.eth}' 不在 ETHICS 素养里`);
+    assert(typeof d.weight === 'number' && d.weight > 0, `${d.name} weight 非法: ${d.weight}`);
+    weightSum += d.weight;
+  });
+  assert(Math.abs(weightSum - 1) < 1e-9, `DECOR 七维权重合计应为 1，实际 ${weightSum}`);
 });
 
 test('ETHICS 四素养', () => {
@@ -52,11 +74,15 @@ test('ETHICS 四素养', () => {
   assert(domainConfig.includes("resp"), '缺 担责');
 });
 
-test('ROLES DECOR 含 4 岗位', () => {
+test('ROLES DECOR 含 3 岗位（工长已按权威口径删除）', () => {
+  // 依据：data/v3/dimensions_multi.json 的 DECOR 只有 DESIGNER / PM_DECOR / CRAFTSMAN 三岗，
+  // 2026-12-14 风声定案「家装统一三岗」→ 工长（R-foreman / posKey=PROJ）整条删除，不再补回。
+  const authority = JSON.parse(fs.readFileSync(path.join(ROOT,'data/v3/dimensions_multi.json'),'utf8'));
+  assert.equal(authority.domains.DECOR.positions.length, 3, '权威 DECOR 应为 3 岗');
   assert(domainConfig.includes("R-design"), '缺 全案设计师');
   assert(domainConfig.includes("R-project"), '缺 项目经理');
-  assert(domainConfig.includes("R-foreman"), '缺 工长');
   assert(domainConfig.includes("R-trades"), '缺 技术工人');
+  assert(!domainConfig.includes("R-foreman"), '不应再有工长 R-foreman（已删除）');
 });
 
 // ====== Layer 3: person.js ======
@@ -71,10 +97,11 @@ test('Person 类存在 + submitCareTest/submitExam/submitPractice', () => {
   assert(personJS.includes('getWeakDims'), '缺 getWeakDims');
 });
 
-test('加权聚合公式 baseline×0.3 + exam×0.4 + practice×0.3', () => {
-  assert(personJS.includes('baseline * 0.3'), 'baseline 权重不是 0.3');
-  assert(personJS.includes('exam * 0.4'), 'exam 权重不是 0.4');
-  assert(personJS.includes('practice * 0.3'), 'practice 权重不是 0.3');
+test('掌握聚合仅使用 baseline/exam，并按已存在来源归一化', () => {
+  assert(personJS.includes('value: baseline, weight: 0.3'), 'baseline 权重不是 0.3');
+  assert(personJS.includes('value: exam, weight: 0.4'), 'exam 权重不是 0.4');
+  assert(!personJS.includes('practice * 0.3'), '练习不应直接参与七维掌握分');
+  assert(personJS.includes('weightSum'), '缺少已存在来源权重归一化');
 });
 
 test('LS_KEY = fs_person_v2 + V1 迁移逻辑', () => {
@@ -108,9 +135,11 @@ test('模拟 DECOR 域 care-test → exam → practice 后能力画像正确', (
   profile = p.getAbilityProfile();
   assert(profile.length === 7, `应为 7 个维度，实际 ${profile.length}`);
   dim3 = profile.find(d => d.dimId === 'DIM-3');
-  assert(dim3.dimName === '全案设计', `DIM-3 名称应为 全案设计，实际 ${dim3.dimName}`);
-  // 公式: 80*0.3 + 90*0.4 + 82*0.3 = 24 + 36 + 24.6 = 84.6 → Math.round = 85
-  assert(Math.abs(dim3.score - 85) <= 1, `DIM-3 应为 ~85 分，实际 ${dim3.score}`);
+  // 维度名以 domain-config.js 配置为准（DECOR 语义已更新为家装真实场景）
+  const dim3Name = DC.DIMENSIONS.DECOR.find(d => d.id === 'DIM-3').name;
+  assert(dim3.dimName === dim3Name, `DIM-3 名称应为 ${dim3Name}，实际 ${dim3.dimName}`);
+  // D6：练习不参与掌握分；(80*0.3 + 90*0.4) / 0.7 = 85.71 → 86
+  assert(Math.abs(dim3.score - 86) <= 1, `DIM-3 应为 ~86 分，实际 ${dim3.score}`);
 });
 
 test('四素养从硬技能 eth 反向聚合', () => {
@@ -132,7 +161,7 @@ test('自动快照记录每次 submit', () => {
   assert(growth.length >= 3, `应为 3+ 条快照，实际 ${growth.length}`);
 });
 
-test('breakdown 透明化 — 每维度有 baseline/exam/practice 三来源分数', () => {
+test('breakdown 透明化 — 每维度保留 baseline/exam/practice 字段，练习不参与掌握分', () => {
   const d = profile[0];
   assert(typeof d.breakdown === 'object', '缺 breakdown 对象');
   assert('baseline' in d.breakdown, '缺 breakdown.baseline');
@@ -177,7 +206,7 @@ check('workspace/index.html', [
   { label: '无 0% 覆盖率', pattern: '链接覆盖率', neg: true },
   { label: '红线 innerHTML 修复', pattern: 'redEl.innerHTML' },
   { label: '展开更多 toggle', pattern: '展开更多' },
-  { label: '有全库 6,143 条', pattern: '6,143 条' },
+  { label: `有全库 ${ENTRY_TOTAL} 条`, pattern: `${ENTRY_TOTAL} 条` },
 ]);
 
 check('care-test/index.html', [
@@ -218,6 +247,42 @@ navPages.forEach(p => {
   test(`${p}: 品牌名=风声聚匠星云`, () => {
     assert(c.includes('风声聚匠星云') || c.includes('风声'), '缺品牌名');
   });
+});
+
+// ====== atlas 数字单一事实源 ======
+console.log('\n========== atlas 数字单一事实源 ==========');
+const atlasHtml = fs.readFileSync(path.join(ROOT,'knowledge/atlas/index.html'),'utf8');
+const TRUTH = JSON.parse(fs.readFileSync(path.join(ROOT,'data/truth.json'),'utf8'));
+
+test('atlas 支柱区无硬编码域计数', () => {
+  const blocks = [...atlasHtml.matchAll(/<div class="kb-pillar-data">([\s\S]*?)<\/div>/g)].map(m => m[1]);
+  assert(blocks.length === 8, `支柱数据行应为 8 条（服务者 4 + 消费者 4），实际 ${blocks.length}`);
+  blocks.forEach((block, i) => {
+    assert(!/<b>\s*\d[\d,]*\s*<\/b>/.test(block), `第 ${i+1} 条支柱数据仍有硬编码数字: ${block}`);
+    assert(!/<b>[^<]*?\d[\d,]*\s*条/.test(block), `第 ${i+1} 条支柱数据仍有「数字 + 条」硬编码: ${block}`);
+  });
+});
+
+test('atlas 支柱域计数绑定 truth.summary.domain_counts', () => {
+  const bound = [...atlasHtml.matchAll(/data-truth="summary\.domain_counts\.([^"]+)"/g)].map(m => m[1]);
+  const expected = ['签约前','带看服务','签约中','谈判斡旋','签约后','居住中','资产持有与运营',
+    '购房','OWN','退租出售','租住','租房','房东出租','家装服务','特殊居住'];
+  expected.forEach(d => assert(bound.includes(d), `支柱区未绑定域计数: ${d}`));
+  bound.forEach(d => assert(typeof TRUTH.summary.domain_counts[d] === 'number', `truth.json 缺域计数: ${d}`));
+});
+
+test('atlas 全量词条数字绑定 truth.summary.entries_total', () => {
+  ['heroEntryCount','dictStatNum','kbMetricEntries','guideEntryCount'].forEach(id => {
+    const re = new RegExp('id="' + id + '"[^>]*data-truth="summary\\.entries_total"');
+    assert(re.test(atlasHtml), `${id} 未绑定 truth.summary.entries_total`);
+  });
+  assert(!atlasHtml.includes('6,413'), 'atlas 仍有旧硬编码词条数 6,413');
+});
+
+test('atlas 搜索命中数使用后端 total 并标注前 50 条内命中', () => {
+  assert(atlasHtml.includes('let total = Number(data.total);'), '未改用后端 total');
+  assert(atlasHtml.includes("前 ' + SEARCH_PAGE_SIZE + ' 条内命中"), '缺少「前 50 条内命中」标注');
+  assert(atlasHtml.includes('let serverPaged = results.length < total;'), '缺少后端分页截断判定');
 });
 
 // ====== 汇总 ======

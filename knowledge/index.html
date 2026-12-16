@@ -43,6 +43,201 @@
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="/assets/knowledge-home.js" defer></script>
+<script>
+/* ===== ?q= 深链检索（P0-1） =====
+ * 背景：本页此前只接 line/stage/entry，/knowledge/?q=… 会被忽略，
+ * 全站「去查证 / 在库检索 / 开始查」等入口点开都是默认购房首页。
+ * 做法：q 命中时在搜索区下方插入独立结果区，并隐藏业务线 / 阶段浏览区，
+ * 避免默认精选卡被当成搜索结果；空结果给明确空态，不回落默认卡。
+ * 组合参数沿用既有优先级：q+domain 交接口过滤；q+layer 按 authority 层级在前端过滤
+ * （layer 为 道/法/术/器 时走接口 tags.layer；layer=hard 走接口 severity）。
+ * 字段兼容：/api/search/v2 返回 results，历史接口返回 entries，两者都接。
+ */
+(function () {
+  'use strict';
+
+  var params = new URLSearchParams(location.search);
+  var q = (params.get('q') || '').trim();
+  var domain = (params.get('domain') || '').trim();
+  var layer = (params.get('layer') || '').trim();
+  var searchInput = document.getElementById('searchInput');
+  if (q && searchInput) searchInput.value = q;
+  if (!q) return;
+
+  var escapeHtml = function (value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  };
+  var dictionaryHref = '/dictionary/?keyword=' + encodeURIComponent(q);
+
+  // authority → 5 层权威链（与 /knowledge/atlas/ 的 kbGetLayer 同一套口径）
+  function authorityLayer(authority, raw) {
+    var a = String(authority || '').toLowerCase();
+    var r = (Array.isArray(raw) ? raw.join(' ') : String(raw || '')).toLowerCase();
+    if (a === 't0') return 1;
+    if (a === 't1') return 4;
+    if (a === 't2') return 3;
+    if (a === 'tbd') return 5;
+    if (a === 'official') {
+      if (/法律|民法典|刑法|消费者权益/.test(r)) return 1;
+      if (/国标|\bgb\s|\bgb\//.test(r)) return 3;
+      if (/条例|办法|规定/.test(r)) return 2;
+      return 2;
+    }
+    if (a === 'court') return 4;
+    if (a === 'industry') return 3;
+    if (a === 'data') return 5;
+    return 5;
+  }
+
+  function describeContext(extra) {
+    var parts = ['关键词「' + q + '」'];
+    if (domain) parts.push('知识域：' + domain);
+    if (layer) {
+      var layerLabel = /^l[1-5]$/i.test(layer) ? layer.toUpperCase()
+        : ({ hard: '红线', dao: '道', fa: '法', shu: '术', qi: '器' }[layer] || layer);
+      parts.push('层级：' + layerLabel);
+    }
+    if (extra) parts.push(extra);
+    return parts.join(' · ');
+  }
+
+  function sectionBuild() {
+    var section = document.createElement('section');
+    section.className = 'section';
+    section.id = 'searchResultsSection';
+    section.setAttribute('aria-labelledby', 'searchResultsHeading');
+    section.innerHTML = [
+      '<div class="section-head"><div>',
+        '<div class="section-title"><span class="step-index">检索</span><h2 id="searchResultsHeading">搜索结果</h2></div>',
+        '<p class="section-desc" id="searchResultsDesc">' + escapeHtml(describeContext()) + '</p>',
+      '</div>',
+      '<a class="text-link" href="/knowledge/">清除搜索，回到场景浏览 →</a></div>',
+      '<div class="panel">',
+        '<div class="panel-head"><div><h3 id="searchResultsTitle">正在检索…</h3>' +
+          '<p id="searchResultsNote">结果来自知识底座全文检索，非搜索排名，也不代表已完成专业复核。</p></div>' +
+          '<span class="count-pill" id="searchResultsCount"></span></div>',
+        '<div class="entry-list" id="searchResultsList" aria-live="polite"><div class="empty-state">正在检索…</div></div>',
+        '<div class="panel-foot"><a href="' + dictionaryHref + '">在全量词典中继续筛选 →</a></div>',
+      '</div>'
+    ].join('');
+
+    var anchor = document.querySelector('.search-panel');
+    if (anchor && anchor.parentNode) anchor.insertAdjacentElement('afterend', section);
+    else document.getElementById('main').appendChild(section);
+
+    // 搜索结果模式下隐藏场景浏览区，避免默认精选卡被误认为搜索结果
+    ['lineHeading', 'stageHeading'].forEach(function (id) {
+      var heading = document.getElementById(id);
+      var sectionEl = heading && heading.closest ? heading.closest('section') : null;
+      if (sectionEl) sectionEl.hidden = true;
+    });
+    var workGrid = document.querySelector('.work-grid');
+    var workSection = workGrid && workGrid.closest ? workGrid.closest('section') : null;
+    if (workSection) workSection.hidden = true;
+
+    run(section);
+  }
+
+  function run(section) {
+    var listEl = section.querySelector('#searchResultsList');
+    var countEl = section.querySelector('#searchResultsCount');
+    var titleEl = section.querySelector('#searchResultsTitle');
+    var noteEl = section.querySelector('#searchResultsNote');
+
+    function renderEmpty(headline, hint) {
+      titleEl.textContent = headline;
+      countEl.textContent = '0 条';
+      noteEl.textContent = describeContext();
+      listEl.innerHTML = '<div class="empty-state"><strong>' + escapeHtml(headline) + '</strong>' +
+        escapeHtml(hint || '') +
+        '<div style="margin-top:12px"><a class="text-link" href="' + dictionaryHref + '">进入全量词典继续查找 →</a></div></div>';
+    }
+
+    if (q.length < 2) {
+      renderEmpty('搜索关键词至少需要 2 个字符', '请补充关键词后重试，或直接进入全量词典按业务线、阶段和知识域筛选。');
+      return;
+    }
+
+    var apiParams = new URLSearchParams({ q: q, pageSize: '50' });
+    if (domain) apiParams.set('domain', domain);
+    var layerFilter = '';
+    if (layer === 'hard') apiParams.set('severity', 'hard');
+    else if (/^l[1-5]$/i.test(layer)) layerFilter = layer.toLowerCase();
+    else if (/^(dao|fa|shu|qi)$/.test(layer)) apiParams.set('layer', layer);
+
+    fetch('/api/search/v2?' + apiParams.toString())
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return resp.json();
+      })
+      .then(function (data) {
+        // 兼容 results（search/v2）与 entries（历史接口）两种返回字段
+        var entries = Array.isArray(data.results) ? data.results
+          : (Array.isArray(data.entries) ? data.entries : []);
+        var fetched = entries.length;
+        var total = Number(data.total);
+        if (!isFinite(total)) total = fetched;
+        var extra = '';
+
+        if (layerFilter) {
+          entries = entries.filter(function (entry) {
+            var raw = entry.source_raw || entry.legalRef || entry.source || '';
+            return 'l' + authorityLayer(entry.authority, raw) === layerFilter;
+          });
+          total = entries.length;
+          extra = '按 authority 层级 ' + layerFilter.toUpperCase() + ' 过滤';
+          if (fetched < Number(data.total)) extra += '（仅统计本次返回的前 ' + fetched + ' 条）';
+        }
+
+        if (!entries.length) {
+          renderEmpty('没有找到与「' + q + '」相关的词条', '可以换一个说法再试，或进入全量词典按业务线、阶段和知识域筛选。');
+          return;
+        }
+
+        titleEl.textContent = '与「' + q + '」相关的词条';
+        noteEl.textContent = describeContext(extra ? extra + '；非搜索排名，非专业复核背书。' : '非搜索排名，非专业复核背书。');
+        countEl.textContent = total > entries.length
+          ? '共 ' + total + ' 条 · 显示 ' + entries.length + ' 条'
+          : '共 ' + total + ' 条';
+        listEl.innerHTML = entries.map(entryCard).join('');
+      })
+      .catch(function (error) {
+        titleEl.textContent = '搜索服务暂时不可用';
+        countEl.textContent = '—';
+        noteEl.textContent = describeContext();
+        listEl.innerHTML = '<div class="empty-state"><strong>检索失败</strong>请稍后重试，或直接进入全量词典查找全部内容。' +
+          '<div style="margin-top:12px"><a class="text-link" href="' + dictionaryHref + '">进入全量词典 →</a></div></div>';
+        console.error('knowledge search failed', error);
+      });
+  }
+
+  function evidenceLabel(entry) {
+    var labels = [];
+    if (entry.legalRef) labels.push('法规/政策引用');
+    if (entry.dataRef) labels.push('数据引用');
+    if (entry.caseRef) labels.push('案例引用');
+    return labels.length ? labels.slice(0, 2).join(' · ') : '查看正文与适用边界';
+  }
+
+  function entryCard(entry) {
+    var severity = String(entry.severity || '').toLowerCase();
+    var typeLabel = severity === 'hard' ? '风险/红线' : (entry.entryType || '词条');
+    var domainText = entry.domain || entry.sceneDomain || '';
+    var summary = entry.oneLineAnswer || entry.ola || entry.subScene || '查看完整内容、处理步骤与适用边界。';
+    return '<a class="entry" href="/entry/?id=' + encodeURIComponent(entry.id) + '">' +
+      '<div class="entry-top"><span class="type' + (severity === 'hard' ? ' risk' : '') + '">' + escapeHtml(typeLabel) + '</span>' +
+      (domainText ? '<span class="type">' + escapeHtml(domainText) + '</span>' : '') +
+      '<span class="entry-id">' + escapeHtml(entry.id) + '</span></div>' +
+      '<h4>' + escapeHtml(entry.name || '未命名条目') + '</h4>' +
+      '<p>' + escapeHtml(summary) + '</p>' +
+      '<div class="entry-foot"><span>' + escapeHtml(evidenceLabel(entry)) + '</span><span>查看详情 →</span></div></a>';
+  }
+
+  sectionBuild();
+})();
+</script>
 <!-- truth-loader INLINE (bypass Trae proxy external-script block) -->
 <script data-truth-loader-inline="1">
 /* truth-loader inline source - auto-generated */
@@ -56,7 +251,7 @@
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
+ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
