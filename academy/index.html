@@ -665,12 +665,26 @@ button,select{font:inherit}
   var CURRENT_DOMAIN = DOMAIN_LABELS[requestedDomain] ? requestedDomain : DEFAULT_DOMAIN;
   // truth-loader 内联块在独立 IIFE 中读取该全局变量；只同步 domain，不改变其题库映射。
   window.CURRENT_DOMAIN = CURRENT_DOMAIN;
-  window.switchDomain = function(d){ params.set('domain', d); params.delete('position'); params.delete('role'); location.search = params.toString(); return false; };
+  // 领域页签是真实链接：只替换 domain，position/role 等上下文原样保留
+  window.switchDomain = function(d){ var q = new URLSearchParams(location.search); q.set('domain', d); location.search = q.toString(); return false; };
+  function syncDomainTabHrefs(){
+    var ids = {TRANSACTION:'tr', ASSET:'asset', DECOR:'decor', AFTER:'after', SPECIAL:'special'};
+    var base = new URL(location.href);
+    Object.keys(ids).forEach(function(key){
+      var el = document.getElementById('ds-' + ids[key]);
+      if (!el) return;
+      var u = new URL(base.toString());
+      u.searchParams.set('domain', key);
+      el.setAttribute('href', u.pathname + u.search + u.hash);
+    });
+  }
+  window.syncDomainTabHrefs = syncDomainTabHrefs;
   window.applyDomain = function(){
     ['tr', 'asset', 'decor', 'after', 'special'].forEach(function(key) {
       var el = document.getElementById('ds-' + key);
       if (el) el.classList.toggle('active', el.id === 'ds-' + ({TRANSACTION:'tr', ASSET:'asset', DECOR:'decor', AFTER:'after', SPECIAL:'special'}[CURRENT_DOMAIN]));
     });
+    syncDomainTabHrefs();
     window.AcademyContext.syncLinks(document, {
       domain: CURRENT_DOMAIN,
       position: params.get('position') || params.get('role') || ''
