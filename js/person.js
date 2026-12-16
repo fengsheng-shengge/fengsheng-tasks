@@ -4,6 +4,7 @@
  * IIFE → window.Person
  * 统一封装 localStorage 读写 + 加权聚合公式 + 自动快照
  * LS_KEY: fs_person_v2
+ * 成绩台账: fs_academy_ledger_v1（js/academy-ledger.js，批次 2 起为成绩单一事实源）
  * 兼容迁移: fs_care_profile / fs_exam_results / fs_practice_done
  */
 (function(global) {
@@ -16,6 +17,8 @@
     var saved = _load();
     this.data = saved || _default();
     this.cfg = cfg;
+    // 批次 2：把统一台账里的成绩（含 <80 未达标）并入本次读取，画像与考核页同源
+    this._mergeLedger();
   }
 
   // ===== 读取接口 =====
@@ -92,15 +95,28 @@
     this._save();
   };
 
-  Person.prototype.submitExam = function(dimId, score) {
-    var domain = this.cfg.getCurrentDomain ? this.cfg.getCurrentDomain() : 'TRANSACTION';
+  Person.prototype.submitExam = function(dimId, score, options) {
+    options = options || {};
+    var domain = options.domain || (this.cfg.getCurrentDomain ? this.cfg.getCurrentDomain() : 'TRANSACTION');
+    if (!this.data.exams) this.data.exams = {};
     if (!this.data.exams[domain]) this.data.exams[domain] = {};
     var prev = this.data.exams[domain][dimId] || { best: 0, attempts: [] };
+    if (!prev.attempts) prev.attempts = [];
     prev.best = Math.max(prev.best, score);
     prev.attempts.push({ ts: Date.now(), score: score });
     this.data.exams[domain][dimId] = prev;
     this._snapshot('exam', dimId);
     this._save();
+    // 批次 2：同一次作答写进统一台账（ledgerId 相同 → 台账内去重，不重复计次）
+    _recordLedgerExam({
+      domain: domain,
+      dim: dimId,
+      pct: score,
+      mode: options.mode || 'person_submit',
+      positionId: options.positionId,
+      ts: options.ts,
+      id: options.ledgerId
+    });
   };
 
   Person.prototype.submitPractice = function(sceneId, score) {
@@ -112,6 +128,32 @@
   };
 
   // ===== 内部 =====
+
+  // 统一台账（js/academy-ledger.js）。未加载时降级为旧键行为，不影响页面可用性。
+  Person.prototype._mergeLedger = function() {
+    var ledger = _ledgerApi();
+    if (!ledger) return;
+    var domain = this.cfg.getCurrentDomain ? this.cfg.getCurrentDomain() : 'TRANSACTION';
+    var exams;
+    try {
+      exams = ledger.selectDomainExams(ledger.load(), domain);
+    } catch(e) { return; }
+    if (!exams) return;
+    if (!this.data.exams) this.data.exams = {};
+    if (!this.data.exams[domain]) this.data.exams[domain] = {};
+    var target = this.data.exams[domain];
+    Object.keys(exams).forEach(function(dim) {
+      var record = exams[dim];
+      if (!record || typeof record.best !== 'number') return;
+      var prev = target[dim] || { best: 0, attempts: [] };
+      if (!prev.attempts) prev.attempts = [];
+      prev.best = Math.max(typeof prev.best === 'number' ? prev.best : 0, record.best);
+      // 台账已有时便携次数，仅供展示；掌握分只认 best
+      prev.ledgerCount = record.count;
+      prev.weak = record.weak;
+      target[dim] = prev;
+    });
+  };
 
   Person.prototype._dimScore = function(source, dimId) {
     var domain = this.cfg.getCurrentDomain ? this.cfg.getCurrentDomain() : 'TRANSACTION';
@@ -157,6 +199,18 @@
   Person.prototype.getRawData = function() { return this.data; };
 
   // ===== 模块级工具 =====
+
+  function _ledgerApi() {
+    var api = global.AcademyLedger;
+    if (!api || typeof api.load !== 'function' || typeof api.selectDomainExams !== 'function') return null;
+    return api;
+  }
+
+  function _recordLedgerExam(input) {
+    var api = _ledgerApi();
+    if (!api || typeof api.record !== 'function') return;
+    try { api.record(input); } catch(e) {}
+  }
 
   function _load() {
     try {
