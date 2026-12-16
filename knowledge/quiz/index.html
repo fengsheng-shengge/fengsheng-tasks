@@ -523,7 +523,11 @@ function startShardFetch(d){
 
 function ensureShards(keys){
   var missing = keys.filter(function(d){ return !qbank.shards[d] && !qbank.failed[d]; });
-  if (!missing.length) return Promise.resolve(true);
+  if (!missing.length){
+    // 全部就绪 = 成功；但 keys 里只要有失败分片（失败后二次点击）就必须返回失败，
+    // 否则会带着残缺题池进 ready()，把「分片加载失败」误报成「没有匹配题目」
+    return Promise.resolve(!keys.some(function(d){ return qbank.failed[d]; }));
+  }
   var fresh = missing.filter(function(d){ return !qbank.pending[d]; });
   if (fresh.length){
     if (!qbank.progress) qbank.progress = { done: 0, total: 0 };
@@ -920,7 +924,16 @@ function startDynamicQuiz(){
     document.getElementById('quizTitle').textContent = '🎲 ' + title + ' · 随机 ' + state.qs.length + ' 题';
     renderQ();
   };
-  prepareSource(dom).then(function(ok){ if (ok) ready(); });
+  prepareSource(dom).then(function(ok){
+    // 先判失败再判空池：分片加载失败不能落到「没有匹配题目」
+    if (!ok){
+      if (qbank.manifest){
+        showNotice(dom ? '该域分片加载失败，请重试或刷新' : '题库分片加载失败，请重试或刷新', 'err', 0);
+      }
+      return;
+    }
+    ready();
+  });
 }
 
 /* 岗位级懒加载：所需题库未加载时先补齐（已加载的复用，不重复下载） */
