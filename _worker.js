@@ -2159,15 +2159,15 @@ function buildRollupStatements(env, accepted) {
     pc.feedback += isFb ? 1 : 0;
     pc.clicks += isCk ? 1 : 0;
     pc.events += 1;
-    // 2026-12-17：stats_uid 只记录 pv / chat 两个「是否出现过」标记，
-    // 其它事件（click / scroll_depth / reply_submit）写进来全是 0/0，
-    // 既增加一次 upsert 读探测，又不影响任何口径 → 直接跳过。
-    if (isPv || isChat) {
-      let uc = perUid.get(ev.uid);
-      if (!uc) { uc = { pv: 0, chat: 0 }; perUid.set(ev.uid, uc); }
-      if (isPv) uc.pv = 1;
-      if (isChat) uc.chat = 1;
-    }
+    // 2026-12-17 复核修正：stats_uid 必须覆盖「所有事件」的 uid。
+    // 005 全量重建是 INSERT OR REPLACE ... SELECT uid ... FROM events GROUP BY uid，
+    // 006 硬断言 COUNT(*) stats_uid = COUNT(DISTINCT uid) events。
+    // 若只给 pageview/chat 维护，增量与重建会对不上、total_users 口径漂移。
+    // 每批每个 uid 一次索引读，成本可接受，保留。
+    let uc = perUid.get(ev.uid);
+    if (!uc) { uc = { pv: 0, chat: 0 }; perUid.set(ev.uid, uc); }
+    if (isPv) uc.pv = 1;
+    if (isChat) uc.chat = 1;
     const key = ev.uid + '\u0001' + ev.product;
     uidProd.add(key);
     if (isPv) uidProdPv.add(key);
