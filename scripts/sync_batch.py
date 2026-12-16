@@ -4,11 +4,11 @@
 sync_batch.py — 安全的批次入库/更新流程。
 
 流程（严格的 6 步 gate，任何一步失败都停止）:
-  GATE 1: enrich 补齐所有字段（entry_enrich.py 逻辑内联）
+  GATE 1: enrich 补齐非业务字段（消费者文案/字典标签不再自动生成）
   GATE 2: id 分类 → INSERT (新) / UPSERT (有差异的重复) / SKIP (无差异重复)
   GATE 3: schema 校验 → 每条 entry 必须有权威 schema 的所有字段 + 正确类型
   GATE 4: 应用变更 → INSERT 追加, UPSERT 替换同 id 条目
-  GATE 5: 四链重建 → rebuild_all.py 逻辑内联
+  GATE 5: 四链重建 → 调用 rebuild_all.py（含分片独有标签保留策略）
   GATE 6: 对齐检查 → 四链完全对齐才成功
 
 用法:
@@ -32,24 +32,9 @@ from collections import defaultdict, Counter
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENTRIES_PATH = os.path.join(BASE, 'data', 'entries.json')
 
-# ===== 内联 enrich 逻辑（同 entry_enrich.py） =====
-DOMAIN_CONSUMER_MAP = {
-    "签约前": ["buyer", "seller"], "签约中": ["buyer", "seller"],
-    "签约后": ["buyer", "seller"], "购房": ["buyer"],
-    "业主": ["seller", "owner"], "业主出售": ["seller", "owner"],
-    "OWN": ["seller", "owner"], "谈判斡旋": ["buyer", "seller"],
-    "租住": ["renter", "landlord"], "租房": ["renter"],
-    "房东出租": ["landlord"], "退租出售": ["renter", "seller"],
-    "特殊居住": ["elder", "family", "traveler"], "后市场": ["owner"],
-    "居住中": ["owner"], "资产持有与运营": ["landlord", "owner", "enterprise"],
-    "家装服务": ["buyer", "renter"],
-}
-DOMAIN_STAGE_MAP = {
-    "签约前": ["b1","b2","b3","b4","b5","b6"],
-    "签约中": ["c1","c2","c3","c4","c5","c6"],
-    "签约后": ["p1","p2","p3"], "购房": ["b1","b2","b3","b4","b5","b6"],
-    "特殊居住": ["t1","t2","t3","t4"],
-}
+# ===== 内联 enrich 逻辑 =====
+# 注意：客户类型与服务阶段不做 domain→标签自动推断，必须由采集方按
+# data/dictionaries v1 显式填写，避免猜测和未冻结编码进入知识库。
 DOMAIN_MODULE_MAP = {
     "签约前": ["TRANSACTION"], "签约中": ["TRANSACTION"], "签约后": ["TRANSACTION"],
     "购房": ["TRANSACTION"], "业主": ["TRANSACTION"], "业主出售": ["TRANSACTION"],
@@ -91,8 +76,12 @@ def enrich(e, schema, idx=0):
             elif exp_type == 'str' and actual == 'dict': ne[field] = str(ne[field])[:100]
             continue
         if field == 'authority': ne[field] = 'derived'
-        elif field == 'consumer_tags': ne[field] = DOMAIN_CONSUMER_MAP.get(domain, ['buyer','seller'])
-        elif field == 'stage_tags': ne[field] = DOMAIN_STAGE_MAP.get(domain, ['b1','b2','b3'])
+        elif field == 'consumer_tags':
+            # v1 字典：客户类型必须由采集方显式提供，禁止按 domain 猜测。
+            ne[field] = []
+        elif field == 'stage_tags':
+            # 阶段同理；旧映射含字典未冻结的 c*/p*，不能继续自动写入。
+            ne[field] = []
         elif field == 'module_tags': ne[field] = DOMAIN_MODULE_MAP.get(domain, ['TRANSACTION'])
         elif field == 'dim': ne[field] = ENTRY_TYPE_DIM.get(et, '专业知识')
         elif field == 'level': ne[field] = '应知应会'
@@ -117,10 +106,17 @@ def enrich(e, schema, idx=0):
             if ss and ss != sd: t.append(ss)
             t.append(et)
             ne[field] = list(dict.fromkeys(t))
-        elif field == 'layer': ne[field] = ne.get('sceneDomain','') or ne.get('subScene','') or ''
-        elif field == 'consumerQ': ne[field] = f"{ne.get('name','')} — 常见问题"
-        elif field == 'consumerBenefit': ne[field] = f"帮助用户了解{ne.get('name','')}相关知识。"
-        elif field == 'ownerBenefit': ne[field] = ne.get('consumerBenefit','')
+        elif field == 'layer':
+            # layer 只允许道法术器；旧能力层值请写入 ability_layer。
+            ne[field] = ''
+        elif field == 'ability_layer': ne[field] = ''
+        elif field == 'consumerQ':
+            # 禁止自动生成“{name} — 常见问题”；GATE 3 会拦截空值/模板。
+            ne[field] = ''
+        elif field == 'consumerBenefit':
+            # 禁止自动生成“帮助用户了解{name}相关知识”；GATE 3 会拦截。
+            ne[field] = ''
+        elif field == 'ownerBenefit': ne[field] = ''
         elif field == 'severity': ne[field] = 'hard'
         elif field == 'priority': ne[field] = 'P1'
         elif field == 'toolType': ne[field] = '参考卡'
@@ -154,6 +150,28 @@ def validate_entry(entry, schema):
             errors.append(f'{field} 类型错误: 期望 int, 实际 {actual}')
     return len(errors) == 0, errors
 
+# ===== 采集字典 / 消费者文案硬校验 =====
+def validate_intake_batch(batch_entries, existing_entries):
+    """只校验新增或业务字段变化的条目；未修改的存量不被追溯阻断。
+
+    返回 [{'id', 'errors'}]，空列表表示通过。
+    """
+    try:
+        import validate_intake as vi
+    except ImportError:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import validate_intake as vi
+
+    dicts = vi.load_dictionaries(os.path.join(BASE, 'data', 'dictionaries'))
+    changed, _ = vi.changed_entries(batch_entries, existing_entries)
+    failures = []
+    for entry in changed:
+        errors = vi.validate_changed_entry(entry, dicts)
+        if errors:
+            failures.append({'id': entry.get('id', '<missing-id>'), 'errors': errors})
+    return failures
+
+
 # ===== 对比差异 =====
 def entries_differ(a, b):
     """比较两个 entry 的核心业务字段是否有差异（忽略 metadata 字段）"""
@@ -168,28 +186,20 @@ def entries_differ(a, b):
         if va != vb: diffs.append(k)
     return diffs
 
-# ===== rebuild（内联）=====
+# ===== rebuild（复用 rebuild_all.py 的字段策略，别再各写一份）=====
 def rebuild_four_chain(entries):
-    from collections import defaultdict as dd
-    # domains
-    domains = dd(list)
-    for e in entries: domains[e.get('domain','?')].append(e)
-    for dname, dlist in domains.items():
-        fname = dname.replace('/', '_').replace('\\','_') + '.json'
-        json.dump(dlist, open(os.path.join(BASE,'data','domains',fname),'w'), ensure_ascii=False, indent=2)
-    manifest = {"total": len(entries), "domains": len(domains),
-               "counts": {d: len(l) for d,l in sorted(domains.items())}}
-    json.dump(manifest, open(os.path.join(BASE,'data','domains','_manifest.json'),'w'), ensure_ascii=False, indent=2)
-    # shards
-    shards = dd(list)
-    for e in entries: shards[e.get('entryType','OTHER')].append(e)
-    for et, slist in shards.items():
-        json.dump(slist, open(os.path.join(BASE,'data','v3','split','shards',et.replace('/','_')+'.json'),'w'), ensure_ascii=False, indent=2)
-    smanifest = {"total": len(entries), "shards": len(shards),
-                 "counts": {et: len(l) for et,l in sorted(shards.items())}}
-    json.dump(smanifest, open(os.path.join(BASE,'data','v3','split','_manifest.json'),'w'), ensure_ascii=False, indent=2)
-    # alignment
-    d_total = manifest['total']; v_total = smanifest['total']
+    """GATE 5：走 rebuild_all 的合并策略，保留分片独有标签与 manifest 元数据。"""
+    try:
+        import rebuild_all as ra
+    except ImportError:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import rebuild_all as ra
+
+    ra.CHANGED_PATHS.clear()
+    manifest = ra.rebuild_domains(entries)
+    smanifest = ra.rebuild_shards(entries)
+    d_total = manifest.get('total', -1)
+    v_total = smanifest.get('total', -1)
     return len(entries) == d_total == v_total
 
 # ===== 主程序 =====
@@ -267,6 +277,22 @@ def main():
     else:
         print(f"  ❌ schema 校验失败！停止。")
         sys.exit(1)
+
+    # GATE 3b: 采集字典 + 消费者文案质量闸
+    # 只检查 INSERT / 业务字段变化的 UPSERT；SKIP 和未修改存量不追溯。
+    print(f"\n🔒 GATE 3b: 字典 v1 + 消费者文案硬校验")
+    intake_failures = validate_intake_batch(
+        to_insert + [n for n, _ in to_upsert], anchor)
+    if intake_failures:
+        print(f"  ❌ {len(intake_failures)} 条不符合新采集规范，整批停止（未写入）：")
+        for item in intake_failures[:20]:
+            for err in item['errors'][:6]:
+                print(f"     - {item['id']} [{err['field']}/{err['code']}] {err['message']}"
+                      f"（值: {str(err.get('value'))[:60]}）")
+        if len(intake_failures) > 20:
+            print(f"     … 另有 {len(intake_failures) - 20} 条")
+        sys.exit(1)
+    print(f"  ✅ 待变更条目字典/客户阶段/消费者文案校验通过")
 
     # 汇总报告
     net_change = len(to_insert) + len(to_upsert)

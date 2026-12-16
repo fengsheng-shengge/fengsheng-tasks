@@ -21,6 +21,8 @@ jobs:
     outputs:
       labels: ${{ steps.pr.outputs.labels }}
       base: ${{ steps.pr.outputs.base }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      checkout_ref: ${{ steps.pr.outputs.checkout_ref }}
     steps:
       - name: 读取 PR 标签与目标分支
         id: pr
@@ -46,18 +48,50 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
               f.write("labels=" + json.dumps(labels, ensure_ascii=False) + "\n")
               f.write("base=" + pr["base"]["ref"] + "\n")
-          print("labels=", labels, "base=", pr["base"]["ref"])
+              f.write("head_sha=" + pr["head"]["sha"] + "\n")
+              checkout_ref = ""
+              if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+                  checkout_ref = pr["head"]["sha"]
+              f.write("checkout_ref=" + checkout_ref + "\n")
+          print("labels=", labels, "base=", pr["base"]["ref"], "head_sha=", pr["head"]["sha"])
+          if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+              dispatch_ref = os.environ.get("GITHUB_REF_NAME", "")
+              if dispatch_ref in ("main", "master"):
+                  raise SystemExit(
+                      "DISPATCH_REF_MUST_MATCH_PR_HEAD: 请用 PR 分支作为 workflow_dispatch 的 ref；"
+                      "在 main 上手动 dispatch 不会把检查关联到 PR head，且可能校验错误代码。"
+                  )
+              if dispatch_ref != pr["head"]["ref"]:
+                  raise SystemExit(
+                      f"DISPATCH_REF_MUST_MATCH_PR_HEAD: dispatch ref={dispatch_ref!r} "
+                      f"与 PR head ref={pr['head']['ref']!r} 不一致。"
+                  )
           PY
 
   contract:
     name: 数据契约 + 接口冒烟（部署前闸门）
+    needs: meta
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout PR head
         uses: actions/checkout@v4
+        with:
+          # workflow_dispatch 时取 PR head，避免在 main 上校验错误代码
+          ref: ${{ needs.meta.outputs.checkout_ref || github.sha }}
+          # 反例测试里要回放 a5451a8 的真实漂移，需要完整历史
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: 数据契约校验
         run: python3 scripts/check_data_contract.py
+
+      - name: 漂移反例自测（有漂移必失败 / 干净必通过）
+        run: python3 scripts/test_data_contract_drift.py
+
+      - name: 采集字典 v1 与入库质量闸回归
+        run: |
+          python3 -m unittest scripts.test_intake_dictionaries -v
+          python3 -m unittest scripts.test_sync_intake_gate -v
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -67,22 +101,30 @@ jobs:
       - name: Worker 接口冒烟
         run: node scripts/smoke_test_worker.mjs
 
+      - name: 同义对双写自测
+        run: node scripts/test_alias_dualwrite.mjs
+
   review-gate:
     name: 审核状态闸门
     needs: [contract, meta]
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout PR head
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.meta.outputs.checkout_ref || github.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: 主库/分片/发布库变更必须带 review-approved
         env:
           LABELS: ${{ needs.meta.outputs.labels }}
           BASE: ${{ needs.meta.outputs.base }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git fetch origin "$BASE" --depth=1
+          # persist-credentials=false 不保存 token；仅本次 fetch 进程使用临时认证头。
+          BASIC_AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic $BASIC_AUTH" fetch origin "$BASE" --depth=1
           CHANGED=$(git -c core.quotepath=false diff --name-only "origin/$BASE...HEAD")
           echo "变更文件："
           printf '%s\n' "$CHANGED"

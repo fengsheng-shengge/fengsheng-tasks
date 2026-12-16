@@ -1,0 +1,51 @@
+{
+  "dictionary": "consumer_type",
+  "title": "消费者/客户类型字典",
+  "version": "1.0.0",
+  "status": "frozen-v1",
+  "frozen_at": "2026-12-10",
+  "field": "consumer_tags",
+  "value_type": "array",
+  "required_for_changed_entry": true,
+  "required_entry_types": ["PROC", "LAW", "RISK", "CASE", "STD", "POL", "TERM", "INFO", "KNOWLEDGE", "SCRIPT", "SOP", "RULE", "LIT", "CHK"],
+  "required_except_entry_types": ["ABIL", "QUIZ", "JOB", "NAV", "CITY", "DATA", "GOV", "CERT", "FIX", "SUM"],
+  "description": "词条服务的消费者/客户角色。可多选；服务者岗位不等于消费者类型，不得把 BROKER/DESIGNER 等岗位编码直接写入此字段。",
+  "values": [
+    {"code": "buyer", "name": "买方", "aliases": ["购房客户", "买家"]},
+    {"code": "seller", "name": "卖方/业主", "aliases": ["出售客户", "卖家"]},
+    {"code": "renter", "name": "承租方/租客", "aliases": ["租户", "承租人"]},
+    {"code": "landlord", "name": "出租方/房东", "aliases": ["业主（租赁）", "出租人"]},
+    {"code": "owner", "name": "已购房业主", "aliases": ["存量业主", "资产持有人"]},
+    {"code": "elder", "name": "适老客户", "aliases": ["老人", "老年客户"]},
+    {"code": "family", "name": "家属/照护者", "aliases": ["客户家属", "子女"]},
+    {"code": "caregiver", "name": "照护服务者", "aliases": ["照护人员"]},
+    {"code": "traveler", "name": "旅居客户", "aliases": ["旅居者"]},
+    {"code": "disabled", "name": "无障碍/行动受限客户", "aliases": ["残障客户", "行动不便客户"]},
+    {"code": "child", "name": "儿童相关利益方", "aliases": ["未成年人家庭"]}
+  ],
+  "legacy_aliases": {
+    "购房客户": "buyer",
+    "买家": "buyer",
+    "卖家": "seller",
+    "出售客户": "seller",
+    "租户": "renter",
+    "承租人": "renter",
+    "房东": "landlord",
+    "出租人": "landlord",
+    "老人": "elder",
+    "老年客户": "elder",
+    "子女": "family",
+    "旅居者": "traveler"
+  },
+  "blocked_special_values": {
+    "all": {
+      "reason": "`all` 无法说明具体服务对象，禁止用于新增/修改条目；必须拆成实际客户角色。",
+      "current_handling": "存量单独计数，不自动展开为全部角色。"
+    }
+  },
+  "notes": [
+    "`child` 仅在确实涉及儿童/未成年人利益的词条使用，不代表独立交易主体。",
+    "`caregiver` 是照护服务角色，不是经纪服务者岗位；若后续确认应归入岗位字典，可在 v1.1 调整。",
+    "`owner` 与 `seller/landlord` 的区别是已持有资产、暂不交易；迁移时不得自动互换。"
+  ]
+}

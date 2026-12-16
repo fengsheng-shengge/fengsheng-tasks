@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "version": "v0.9",
+  "status": "draft",
+  "domain": "customer_type",
+  "description": "客户类型同义对（alias）表：出口层按同义组做双写，旧值继续返回，同时并列收敛目标值。本文件不修改词条数据。",
+  "authoritative_field": "consumer_tags",
+  "derived_compat_field": "tags.clientType",
+  "dual_write": true,
+  "effective_from": "2026-12-10",
+  "groups": [
+    {
+      "id": "renter_tenant",
+      "canonical": "renter",
+      "members": ["tenant", "renter"],
+      "effective_from": "2026-12-10",
+      "status": "draft",
+      "note": "tenant 与 renter 为同义异名；tenant→renter 收敛，双写期两值并列。"
+    }
+  ],
+  "not_merged": [
+    {
+      "members": ["owner", "landlord"],
+      "reason": "owner=产权人，landlord=出租人，语义不同，明确不合并。"
+    }
+  ]
+}
