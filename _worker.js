@@ -5516,6 +5516,8 @@ export default {
         '/evidence-package', '/evidence-package/',
         // 场景交付报告：当前仅本机草稿，正式客户版需独立身份与发布留痕。
         '/reports', '/reports/',
+        // b3 带看报告样板：Pages 会把 .html 308 到无扩展名路径，三条都要放行
+        '/reports/sample-b3', '/reports/sample-b3/', '/reports/sample-b3.html',
         '/knowledge/atlas', '/knowledge/atlas/',
       ]);
       const normalized = path.endsWith('/') ? path.slice(0, -1) : path;
