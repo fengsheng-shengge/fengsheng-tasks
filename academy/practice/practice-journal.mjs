@@ -90,6 +90,26 @@ export function recordPracticeAttempt(raw, input) {
       bestScore: Math.max(score, previousContext && Number.isInteger(previousContext.bestScore) ? previousContext.bestScore : 0),
       lastPracticedAt: timestamp,
     };
+    if (Array.isArray(input.choices)) {
+      contexts[contextKey].lastAttempt = {
+        timestamp,
+        sceneId,
+        score,
+        choices: input.choices.slice(0, 20).map(choice => ({
+          idx: Number.isInteger(choice && choice.idx) ? choice.idx : null,
+          text: choice && typeof choice.text === 'string'
+            ? choice.text.slice(0, 1000)
+            : (choice && typeof choice.choiceText === 'string' ? choice.choiceText.slice(0, 1000) : ''),
+          feedback: choice && choice.feedback === 'good' ? 'good' : 'bad',
+          fbText: choice && typeof choice.fbText === 'string'
+            ? choice.fbText.slice(0, 2000)
+            : (choice && typeof choice.feedbackText === 'string' ? choice.feedbackText.slice(0, 2000) : ''),
+        })),
+        entryIds: Array.isArray(input.entryIds)
+          ? [...new Set(input.entryIds.filter(id => typeof id === 'string'))].slice(0, 10)
+          : [],
+      };
+    }
   }
   if (Object.keys(contexts).length) next.contexts = contexts;
 

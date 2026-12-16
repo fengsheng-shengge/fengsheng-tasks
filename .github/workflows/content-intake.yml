@@ -128,7 +128,8 @@ jobs:
         run: |
           # persist-credentials=false 不保存 token；仅本次 fetch 进程使用临时认证头。
           BASIC_AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c "http.extraheader=AUTHORIZATION: basic $BASIC_AUTH" fetch origin "$BASE" --depth=1
+          # PR head 为 merge ref 时，浅取 base 会缺少 merge base；保留完整历史用于三点 diff。
+          git -c "http.extraheader=AUTHORIZATION: basic $BASIC_AUTH" fetch origin "$BASE"
           CHANGED=$(git -c core.quotepath=false diff --name-only "origin/$BASE...HEAD")
           echo "变更文件："
           printf '%s\n' "$CHANGED"
