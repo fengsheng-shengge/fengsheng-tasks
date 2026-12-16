@@ -425,14 +425,25 @@ a:hover{border-bottom-color:var(--green)}
         var srcTd = el('td', 'dim-src', dim.source || '');
         tr.appendChild(srcTd);
 
-        var basisTd = el('td', 'dim-basis');
         var basis = (dim.basis || []).filter(Boolean);
+        var field = (dim.field || []).filter(Boolean);
+        var basisTd = el('td', 'dim-basis');
+
+        // 判断口径与现场证据都空：合并两列，只出一个「待补」，不再各渲染一个徽标
+        if (!basis.length && !field.length) {
+          basisTd.colSpan = 2;
+          basisTd.appendChild(el('span', 'pending', '待补（判断口径与现场证据）'));
+          if (has(dim.pendingReason)) basisTd.appendChild(el('div', 'pending-note', dim.pendingReason));
+          tr.appendChild(basisTd);
+          tbody.appendChild(tr);
+          return;
+        }
+
         if (basis.length) basisTd.appendChild(basisChips(basis, index_));
         else basisTd.appendChild(el('span', 'pending', PENDING_TEXT));
         tr.appendChild(basisTd);
 
         var fieldTd = el('td', 'dim-field');
-        var field = (dim.field || []).filter(Boolean);
         if (field.length) fieldTd.appendChild(fieldChips(field));
         else {
           fieldTd.appendChild(el('span', 'pending', PENDING_TEXT));
