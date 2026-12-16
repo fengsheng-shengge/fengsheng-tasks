@@ -1688,7 +1688,7 @@
 
   /* === 2.5 即时小练懒加载骨架：占位高度≈真实题面（1440:268px / 390:379px），避免加载后跳动 === */
   .bp-quiz-pending {
-    min-height: 268px; display: flex; align-items: center; justify-content: center;
+    min-height: 305px; display: flex; align-items: center; justify-content: center;
     border: 1px dashed #c5d8e3; border-radius: 8px; padding: 10px; text-align: center;
   }
   
@@ -4748,6 +4748,10 @@
       // 🎯 动态抽题（每次切换岗位/阶段都不一样，覆盖知识点/技能/素养）
       // 首屏不拉全量题库：先把抽题闭包挂住，等「即时小练」区块接近视口再真正加载（12.5MB → 0）
       var _drawMiniQuiz = function(){
+        var _box0 = document.getElementById("lc-practice-quiz");
+        var _stageKeyNow = stageKey + "|" + currentPosition;
+        // 阶段/岗位未变且已绘制过：不重抽（反复进出视口不该换题）
+        if(_box0 && _box0.__fsQuizLoaded && _box0.__fsQuizStage === _stageKeyNow) return;
         loadQuizForRole(currentPosition).then(function(quizData){
           if(!quizData){
             document.getElementById("lc-practice-quiz").innerHTML =
@@ -4789,6 +4793,7 @@
             var _quizEl = document.getElementById("lc-practice-quiz");
             _quizEl.innerHTML = qHtml;
             _quizEl.__fsQuizLoaded = true;
+            _quizEl.__fsQuizStage = _stageKeyNow;
             // 把题目存 window 里（给 showAns 用）
             window.__fs_current_qs = questions;
           } else {
@@ -4796,6 +4801,7 @@
             _quizEl2.innerHTML =
               '<div style="color:#888;font-size:11px;margin-top:6px;">当前阶段暂无题库 → <a href="/academy/exam/?dim=' + _dim + '" target="_blank" style="color:#264653">进入完整小测</a></div>';
             _quizEl2.__fsQuizLoaded = true;
+            _quizEl2.__fsQuizStage = _stageKeyNow;
           }
         });
       };

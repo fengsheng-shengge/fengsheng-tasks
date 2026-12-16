@@ -6,16 +6,23 @@
 truth 数字源都算「数据生产区变更」。此前只看 data/entries.json 与 data/domains/，
 于是只改 data/v3/qbank/* 或 data/truth.json 的 PR 能绕过批次检查（同源盲区）。
 
+批次文件格式在交接区里并不统一，解析需覆盖真实形态：
+  - dict + entries/breakdown/questions/items：常规批次
+  - 裸条目数组（list）：旅居 C/D/E 批、适老评估专项
+  - JSONL（每行一个对象）：p1_market_data_*、school_edu_* 批
+  - 无 status 字段：caseRef 映射类，按同目录送审/审核 md 与文件名判定
+  - status="待审未落库"：待审口径，不得与主库同 PR 合并
+
 判定顺序：
   1. 未改数据生产区 → 跳过（普通页面 / 脚本 PR 不受影响）
-  2. 同 PR 带了交接区批次 → 任一批次/条目待审即失败，否则通过
+  2. 同 PR 带交接区批次 → 任一批次/条目待审即失败，否则通过
   3. 没带批次时按派生物/可追溯性豁免：
-     a. 只有 data/truth.json（由 scripts/build_truth.py 生成）→ 不要求批次，
+     a. 只有 data/truth.json（scripts/build_truth.py 生成）→ 不要求批次，
         仍由 content-intake.yml 的 review-approved 标签闸门约束
-     b. 只改 data/entries.json 或 data/domains/，且变更条目已被 base 中
-        已通过的交接区批次完整覆盖（publish_pr.py 复制批次后 diff 里可能没有
+     b. 只改 data/entries.json 或 data/domains/，且变更条目能在 base 中
+        非待审批次里找到来源（publish_pr.py 复制批次后 diff 里可能没有
         交接区文件）→ 通过
-     c. data/v3/ 真变更、或主库/分片变更无法被 base 批次覆盖 → 失败
+     c. data/v3/ 真变更、或主库/分片变更找不到来源批次 → 失败
 """
 import argparse
 import json
@@ -37,7 +44,13 @@ TRUTH_PATH = "data/truth.json"
 BATCH_DIR = "小马丫交接区/"
 
 APPROVED_MARKERS = ("approved", "已通过", "审核通过", "审核已通过")
-PENDING_MARKERS = ("待审", "未通过", "rejected", "驳回")
+PENDING_MARKERS = ("待审", "未通过", "驳回", "rejected", "未落库")
+# 批次里可能承载状态/元数据的字段
+STATUS_FIELDS = ("status", "review_status", "reviewStatus", "audit_status", "state", "publish_status")
+# 同目录下可能写审核结论的邻接文件
+REVIEW_FILE_HINTS = ("审核", "送审", "review", "approval")
+ITEM_LIST_KEYS = ("entries", "breakdown", "questions", "items", "records", "data")
+MAX_TEXT = 512 * 1024
 
 
 def changed_files(base):
@@ -55,15 +68,113 @@ def touches_data(files):
     return any(match(f, DATA_PATHS) for f in files)
 
 
-def is_pending(path):
+def read_text(path):
     try:
-        d = json.load(open(path, encoding="utf-8"))
-    except Exception as e:
-        return f"JSON 解析失败: {e}"
-    status = str(d.get("status", "")) if isinstance(d, dict) else ""
-    items = d if isinstance(d, list) else (d.get("breakdown") or d.get("entries") or [])
-    if any(m in status for m in PENDING_MARKERS):
-        return f"批次状态={status}"
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            return fh.read(MAX_TEXT)
+    except Exception:
+        return ""
+
+
+def git_show(base, path):
+    try:
+        return subprocess.check_output(
+            ["git", "-c", "core.quotepath=false", "show", f"{base}:{path}"],
+            stderr=subprocess.DEVNULL,
+        ).decode("utf-8", "ignore")[:MAX_TEXT]
+    except Exception:
+        return ""
+
+
+def git_dir_listing(base, path):
+    d = os.path.dirname(path)
+    d = (d + "/") if d else ""
+    try:
+        out = subprocess.check_output(
+            ["git", "-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", base, "--", d or "."],
+            stderr=subprocess.DEVNULL,
+        ).decode("utf-8", "ignore")
+    except Exception:
+        return []
+    return [x for x in out.splitlines() if x]
+
+
+def parse_items(text):
+    """把批次文本解析成条目数组；支持 dict / 裸数组 / JSONL。"""
+    if not text.strip():
+        return []
+    try:
+        d = json.loads(text)
+        if isinstance(d, list):
+            return [x for x in d if isinstance(x, dict)]
+        if isinstance(d, dict):
+            for k in ITEM_LIST_KEYS:
+                if isinstance(d.get(k), list):
+                    return [x for x in d[k] if isinstance(x, dict)]
+            return []
+    except Exception:
+        pass
+    # JSONL：每行一个 JSON 对象
+    items = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or not line.startswith("{"):
+            continue
+        try:
+            obj = json.loads(line)
+        except Exception:
+            continue
+        if isinstance(obj, dict):
+            items.append(obj)
+    return items
+
+
+def top_dict(text):
+    try:
+        d = json.loads(text)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def verdict_of(text):
+    """从一段文本里判定 approved / pending；无结论返回 None。"""
+    low = text.lower()
+    if any(m in text or m in low for m in PENDING_MARKERS):
+        return "pending"
+    if any(m in text or m in low for m in APPROVED_MARKERS):
+        return "approved"
+    return None
+
+
+def batch_verdict(path, text, siblings=(), read=lambda p: read_text(p)):
+    """判定批次状态：显式字段 → 邻接审核文件 → 文件名 → unknown。"""
+    d = top_dict(text)
+    for field in STATUS_FIELDS:
+        raw = d.get(field)
+        if raw not in (None, ""):
+            v = verdict_of(str(raw))
+            if v:
+                return v
+    # 邻接元数据：同目录下送审/审核说明里的结论（如「状态：待审核」「未落库待审核」）
+    for sib in siblings:
+        if os.path.dirname(sib) != os.path.dirname(path):
+            continue  # 只看同目录：别把别批的审核结论套过来
+        base_name = os.path.basename(sib)
+        if sib == path or not any(h in base_name for h in REVIEW_FILE_HINTS):
+            continue
+        if not base_name.lower().endswith((".md", ".txt", ".json")):
+            continue
+        v = verdict_of(read(sib) or "")
+        if v:
+            return v
+    # 文件名口径：第XX批_审核通过_、*_approved_*、*待审*
+    name = os.path.basename(path)
+    v = verdict_of(name)
+    return v or "unknown"
+
+
+def item_pending_reason(items):
     for e in items:
         if not isinstance(e, dict):
             continue
@@ -73,37 +184,37 @@ def is_pending(path):
     return None
 
 
+def is_pending(path):
+    """同 PR 里的批次是否待审（含 list / JSONL / 无 status / 邻接 md 判定）。"""
+    text = read_text(path)
+    items = parse_items(text)
+    try:
+        siblings = [os.path.join(os.path.dirname(path), x) for x in os.listdir(os.path.dirname(path) or ".")]
+    except Exception:
+        siblings = []
+    verdict = batch_verdict(path, text, siblings)
+    if verdict == "pending":
+        d = top_dict(text)
+        raw = next((d.get(f) for f in STATUS_FIELDS if d.get(f)), "")
+        return f"批次状态={raw}" if raw else "批次处于待审/未落库状态"
+    return item_pending_reason(items)
+
+
 def entry_map(text):
     """把数据文件解析成 {id: 规范化 JSON}；解析失败返回空字典。"""
-    try:
-        d = json.loads(text)
-    except Exception:
-        return {}
-    items = d if isinstance(d, list) else (
-        d.get("entries") or d.get("breakdown") or d.get("questions") or []
-    )
     out = {}
-    for e in items:
-        if isinstance(e, dict) and e.get("id") not in (None, ""):
+    for e in parse_items(text):
+        if e.get("id") not in (None, ""):
             out[str(e["id"])] = json.dumps(e, ensure_ascii=False, sort_keys=True)
     return out
 
 
 def head_map(path):
-    try:
-        return entry_map(open(path, encoding="utf-8").read())
-    except Exception:
-        return {}
+    return entry_map(read_text(path))
 
 
 def base_map(base, path):
-    try:
-        text = subprocess.check_output(
-            ["git", "-c", "core.quotepath=false", "show", f"{base}:{path}"]
-        ).decode("utf-8")
-    except Exception:
-        return {}
-    return entry_map(text)
+    return entry_map(git_show(base, path))
 
 
 def changed_ids(base, files):
@@ -119,46 +230,41 @@ def changed_ids(base, files):
     return ids
 
 
-def is_approved(batch):
-    if not isinstance(batch, dict):
+def looks_like_entries(items):
+    """区分「词条批次」与 caseRef 映射 / JSONL 采集稿：后者只带 id 映射，不能作为来源凭证。"""
+    if not items:
         return False
-    status = str(batch.get("status", ""))
-    if not any(m in status for m in APPROVED_MARKERS):
-        return False
-    if any(m in status for m in PENDING_MARKERS):
-        return False
-    for e in batch.get("entries") or []:
-        if not isinstance(e, dict):
-            continue
-        rs = str(e.get("reviewStatus") or e.get("review_status") or "")
-        if any(m in rs for m in PENDING_MARKERS):
-            return False
-    return True
+    hit = 0
+    for e in items:
+        if any(e.get(k) for k in ("name", "consumerQ", "consumerBenefit", "entryType", "domain")):
+            hit += 1
+    return hit * 2 >= len(items)
 
 
-def base_approved_ids(base):
-    """base（main）里已通过的交接区批次覆盖的条目 id —— 用于「批次已在主干」的可追溯豁免。"""
-    try:
-        listing = subprocess.check_output(
-            ["git", "-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", base, "--", BATCH_DIR]
-        ).decode("utf-8")
-    except subprocess.CalledProcessError:
-        return set()
+def base_batch_ids(base):
+    """base（main）里非待审批次覆盖的条目 id。真实批次多为 list / JSONL / 无 status，
+    只要不是待审口径就视为可追溯来源（是否允许合并仍由 review-approved 标签把关）。"""
+    listing = git_dir_listing(base, BATCH_DIR)  # 含 md：邻接审核结论要靠它
+    batch_paths = [p for p in listing if p.startswith(BATCH_DIR) and p.endswith(".json")]
     ids = set()
-    for path in [x for x in listing.splitlines() if x.endswith(".json")]:
-        try:
-            text = subprocess.check_output(
-                ["git", "-c", "core.quotepath=false", "show", f"{base}:{path}"]
-            ).decode("utf-8")
-            batch = json.loads(text)
-        except Exception:
+    stats = {"approved": 0, "unknown": 0, "pending": 0, "empty": 0}
+    for path in batch_paths:
+        text = git_show(base, path)
+        items = parse_items(text)
+        verdict = batch_verdict(path, text, listing, read=lambda p: git_show(base, p))
+        if verdict == "pending" or item_pending_reason(items):
+            stats["pending"] += 1
             continue
-        if not is_approved(batch):
+        if not looks_like_entries(items):
+            stats["empty"] += 1
             continue
-        for e in batch.get("entries") or []:
-            if isinstance(e, dict) and str(e.get("id") or "").strip():
-                ids.add(str(e["id"]).strip())
-    return ids
+        got = {str(e["id"]).strip() for e in items if e.get("id") not in (None, "")}
+        if not got:
+            stats["empty"] += 1
+            continue
+        ids |= got
+        stats["approved" if verdict == "approved" else "unknown"] += 1
+    return ids, stats
 
 
 def main():
@@ -206,13 +312,16 @@ def main():
         print("请把对应批次文件一并提交（审核通过后由审核人加 review-approved 标签），再重新推送。")
         return 1
 
-    # 3b. 只改主库/分片：若变更条目已被 base 中已通过批次覆盖 → 可追溯，放行
+    # 3b. 只改主库/分片：若变更条目在 base 非待审批次里有来源 → 可追溯，放行
     core_files = [f for f in data_files if match(f, CORE_PATHS)]
     touched = changed_ids(args.base, core_files)
-    covered = base_approved_ids(args.base)
+    covered, stats = base_batch_ids(args.base)
     missing = sorted(touched - covered)
     if touched and not missing:
-        print(f"✅ 变更条目（{len(touched)} 个）已被 base 中已通过批次覆盖，可追溯")
+        print(
+            f"✅ 变更条目（{len(touched)} 个）已在 base 交接区批次中可追溯"
+            f"（approved {stats['approved']} / 无 status {stats['unknown']} / 待审排除 {stats['pending']}）"
+        )
         return 0
 
     print("❌ 数据生产区变更缺少可追溯批次：")
