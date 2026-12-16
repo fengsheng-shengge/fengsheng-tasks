@@ -3700,7 +3700,7 @@
     }
     var DECOR_ROLE_KEYS = { PM_DECOR: true, DESIGNER: true, CRAFTSMAN: true };
     // 模块→默认角色：进入模块后自动选第一个可用角色
-    // V2.4: SPECIAL 默认 TRAVEL（旅居顾问）——用户习惯优先
+    // 事实口径：SPECIAL 默认 ELDER（适老顾问）；显式 ?role=TRAVEL 时以 URL 为准，保持 TRAVEL（旅居顾问）
     var MODULE_DEFAULT_ROLE = { TRANSACTION: "BROKER", SPECIAL: "ELDER", DECOR: "DESIGNER" };
     // 模块→模块 pills active 文本（供 switchModule 更新三模块 pills）
     var MODULE_LABEL_MAP = { TRANSACTION: "🏠 交易服务", SPECIAL: "🌿 特殊居住", DECOR: "🛠 家装服务" };
@@ -3817,7 +3817,8 @@
       // 1. 🆕 K-02 统一 URL 解析（getWorkspaceURLParams 已兼容所有别名）
       var up = getWorkspaceURLParams();
       var mod = up.m || (ROLE_DOMAIN_MAP[up.role]) || "TRANSACTION";
-      // V2.4: SPECIAL 模块默认 TRAVEL（旅居顾问），TRANSACTION 默认 BROKER，DECOR 默认 DESIGNER
+      // 模块默认角色：SPECIAL 默认 ELDER（适老顾问）/ TRANSACTION 默认 BROKER / DECOR 默认 DESIGNER；
+      // 显式 ?role=TRAVEL 时以 URL 为准（链接随之跟随 TRAVEL）
       var role = up.role || MODULE_DEFAULT_ROLE[mod] || "BROKER";
       // 如果 role 不属于目标模块（比如 mod=SPECIAL 但 role=BROKER），修正为该模块默认角色
       var roleMod = ROLE_DOMAIN_MAP[role];
