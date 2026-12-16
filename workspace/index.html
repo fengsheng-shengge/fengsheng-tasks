@@ -4553,9 +4553,31 @@
         n3:{dim:'DIM-3',domain:'NEW_HOME',course:'沙盘讲盘与价值呈现'},
         n4:{dim:'DIM-4',domain:'NEW_HOME',course:'样板间体验与异议处理'},
         n5:{dim:'DIM-5',domain:'NEW_HOME',course:'价格谈判与逼单技巧'},
-        n6:{dim:'DIM-6',domain:'NEW_HOME',course:'认购签约与客户服务'}
+        n6:{dim:'DIM-6',domain:'NEW_HOME',course:'认购签约与客户服务'},
+        // ELDER 适老（e1-e6 逐项显式声明，禁止按前缀兜底推导 dim）
+        e1:{dim:'DIM-1',domain:'TRANSACTION',course:'客户需求洞察与房源开发'},
+        e2:{dim:'DIM-2',domain:'TRANSACTION',course:'客户解码与需求画像'},
+        e3:{dim:'DIM-3',domain:'TRANSACTION',course:'带看方案呈现与客户沟通'},
+        e4:{dim:'DIM-4',domain:'TRANSACTION',course:'谈判斡旋与价格策略'},
+        e5:{dim:'DIM-5',domain:'TRANSACTION',course:'签约合规与风险控制'},
+        e6:{dim:'DIM-6',domain:'TRANSACTION',course:'交易履约与过户交付'},
+        // TRAVEL 旅居
+        t1:{dim:'DIM-1',domain:'TRANSACTION',course:'客户需求洞察与房源开发'},
+        t2:{dim:'DIM-2',domain:'TRANSACTION',course:'客户解码与需求画像'},
+        t3:{dim:'DIM-3',domain:'TRANSACTION',course:'带看方案呈现与客户沟通'},
+        t4:{dim:'DIM-4',domain:'TRANSACTION',course:'谈判斡旋与价格策略'},
+        t5:{dim:'DIM-5',domain:'TRANSACTION',course:'签约合规与风险控制'},
+        t6:{dim:'DIM-6',domain:'TRANSACTION',course:'交易履约与过户交付'},
+        // COMMERCIAL 商业地产
+        c1:{dim:'DIM-1',domain:'TRANSACTION',course:'客户需求洞察与房源开发'},
+        c2:{dim:'DIM-2',domain:'TRANSACTION',course:'客户解码与需求画像'},
+        c3:{dim:'DIM-3',domain:'TRANSACTION',course:'带看方案呈现与客户沟通'},
+        c4:{dim:'DIM-4',domain:'TRANSACTION',course:'谈判斡旋与价格策略'},
+        c5:{dim:'DIM-5',domain:'TRANSACTION',course:'签约合规与风险控制'},
+        c6:{dim:'DIM-6',domain:'TRANSACTION',course:'交易履约与过户交付'}
       };
-      var _dimInfo = _dimMap[stageKey] || _dimMap['b' + stageKey.replace(/[a-z]/g,'')] || {dim:'DIM-4',domain:'TRANSACTION',course:'核心能力训练'};
+      // 只按 stage key 精确查表，不再用 'b'+数字 之类的前缀兜底（会把 e3/t3/c3 误带到 b3 的 DIM-4）
+      var _dimInfo = _dimMap[stageKey] || {dim:'DIM-4',domain:'TRANSACTION',course:'核心能力训练'};
       var _dim = _dimInfo.dim;
       var _domain = _dimInfo.domain;
 
