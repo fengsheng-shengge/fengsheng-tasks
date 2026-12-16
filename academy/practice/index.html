@@ -279,18 +279,44 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0, choices: [], savedAttempt: false };
 var practiceJournal = null;
 var practiceCatalog = null;
+var decorStageLoop = null;
 var practiceSaveError = false;
 
 try {
   Promise.all([
     import('/academy/practice/practice-journal.mjs'),
-    import('/academy/practice/practice-scene-catalog.mjs')
+    import('/academy/practice/practice-scene-catalog.mjs'),
+    import('/academy/decor-stage-loop.mjs')
   ]).then(function(mods) {
     practiceJournal = mods[0];
     practiceCatalog = mods[1];
+    decorStageLoop = mods[2];
     render();
   }).catch(function() { /* 存储不可用时仍可练习，旧完成标记继续工作 */ });
 } catch (e) { /* 旧浏览器保留基础练习 */ }
+
+function currentDecorStageContext() {
+  if (!decorStageLoop || CURRENT_DOMAIN_PRACTICE !== 'DECOR') return null;
+  var params = new URLSearchParams(location.search);
+  var stageKey = params.get('stage');
+  if (!stageKey || params.get('from') !== 'home-design') return null;
+  var position = CURRENT_JOB_PRACTICE || params.get('position') || '';
+  var aliases = { DESIGNER: 'DSGN', PM_DECOR: 'MGR', CRAFTSMAN: 'TRADES' };
+  var stage = decorStageLoop.getDecorStage(aliases[position] || position, stageKey);
+  if (!stage || stage.positionId !== position) return null;
+  return stage;
+}
+
+function stageContextQuery(stage, extra) {
+  if (!decorStageLoop || !stage) return '';
+  var params = new URLSearchParams({
+    domain: 'DECOR', position: stage.positionId, stage: stage.key, from: 'home-design'
+  });
+  Object.keys(extra || {}).forEach(function(key) {
+    if (extra[key] != null && extra[key] !== '') params.set(key, extra[key]);
+  });
+  return params.toString();
+}
 
 function resetAttemptState() {
   var counter = practiceJournal ? practiceJournal.createAttemptCounter() : { goodCount: 0, choiceCount: 0 };
@@ -1300,6 +1326,9 @@ function render() {
   progress.records.forEach(function(entry) { doneMap[entry[0]] = entry[1]; });
   var profileScores = getPracticeProfileScores();
   var hasProfile = Object.keys(profileScores).length > 0;
+  var stageContext = currentDecorStageContext();
+  var stageBackHref = stageContext && decorStageLoop ? decorStageLoop.buildStageHref('/home-design/', stageContext) : '';
+  var stageBackBar = stageContext ? '<div class="stage-back-link" data-stage-key="' + practiceEsc(stageContext.key) + '" style="background:#eef4ef;border:1px solid #cbdccf;border-radius:9px;padding:9px 13px;margin-bottom:12px;font-size:12px;color:#1a3d24">📍 当前来自：<b>' + practiceEsc(stageContext.name) + '</b> · 练习记录只在完成本轮后保存为该阶段来源 · <a href="' + practiceEsc(stageBackHref) + '" style="font-weight:700;color:#1a3d24">← 返回工作台本阶段</a></div>' : '';
 
   if (!state.sceneId) {
     var hardList = HARD_SCENES_DOMAIN;
@@ -1326,6 +1355,7 @@ function render() {
       '<p class="pg-sub">练你的话术反应和价值判断 · 即时反馈 · 反复练习不丢人' +
       (totalDone > 0 ? ' · 已完成 ' + totalDone + '/' + totalAll + '（' + pct + '%）' : '') + '</p>';
 
+    html += stageBackBar;
     html += practiceRoleBarHtml() + practiceRecommendationsHtml();
 
     if (hasProfile && weakCount > 0) {
@@ -1397,6 +1427,7 @@ function render() {
     html += '<div class="pg"><h2 class="pg-h">' + scene.icon + ' ' + scene.name + '</h2>' +
       '<p class="pg-sub">' + scene.scene + ' · ' + scene.intro + '</p>' +
       practiceFallbackNoticeHtml() + '</div>';
+    html += stageBackBar;
 
     html += '<div class="chat-box"><div class="chat-hdr">' +
       '<div class="ch-title">' + scene.icon + ' ' + scene.name + '</div>' +
@@ -1485,11 +1516,26 @@ function render() {
           } else {
             // journal 可用时只写分域 journal，不再写全局 fs_practice_done
             var storedRaw = localStorage.getItem(practiceJournal.PRACTICE_JOURNAL_KEY);
+            var stageContext = currentDecorStageContext();
+            if (!stageContext && CURRENT_DOMAIN_PRACTICE === 'DECOR') {
+              var lateParams = new URLSearchParams(location.search);
+              var lateKey = lateParams.get('stage');
+              var latePosition = CURRENT_JOB_PRACTICE || lateParams.get('position') || '';
+              var lateAliases = { DESIGNER: 'DSGN', PM_DECOR: 'MGR', CRAFTSMAN: 'TRADES' };
+              if (decorStageLoop && lateKey && lateParams.get('from') === 'home-design') {
+                stageContext = decorStageLoop.getDecorStage(lateAliases[latePosition] || latePosition, lateKey);
+              }
+              if (stageContext && stageContext.positionId !== latePosition) stageContext = null;
+            }
             var nextJournal = practiceJournal.recordPracticeAttempt(storedRaw, {
               domain: CURRENT_DOMAIN_PRACTICE,
               sceneId: scene.id,
               dim: sceneDim(scene.scene),
-              score: attemptScore
+              score: attemptScore,
+              position: stageContext ? stageContext.positionId : '',
+              stage: stageContext ? stageContext.key : '',
+              choices: state.choices,
+              entryIds: stageContext ? stageContext.entryIds : []
             });
             localStorage.setItem(practiceJournal.PRACTICE_JOURNAL_KEY, JSON.stringify(nextJournal));
           }
@@ -1497,6 +1543,16 @@ function render() {
           practiceSaveError = true;
         }
       }
+
+    var resultStage = currentDecorStageContext();
+    var resultStageQuery = resultStage ? stageContextQuery(resultStage) : '';
+    var resultStageHome = resultStage && decorStageLoop ? decorStageLoop.buildStageHref('/home-design/', resultStage) : '';
+    var resultReportHref = resultStage ? '/reports/?' + stageContextQuery(resultStage, { new: 'decor-stage' }) : '';
+    var resultProfileHref = resultStage ? '/academy/profile/?' + stageContextQuery(resultStage) : practiceProfileHref();
+    var resultExamHref = resultStage ? '/academy/exam/?' + stageContextQuery(resultStage, { dim: resultStage.dim }) : practiceExamHref(scene);
+    var stageEvidenceHtml = resultStage && resultStage.entryIds.length ? '<div style="margin-top:10px;font-size:12px;color:var(--fs-muted)">📗 本阶段依据：' + resultStage.entryIds.map(function(id) {
+      return '<a href="/entry/?id=' + encodeURIComponent(id) + '" target="_blank" rel="noopener" style="color:var(--fs-green);margin-right:10px">' + practiceEsc(id) + '</a>';
+    }).join('') + '</div>' : '';
 
     var resultScore = attemptScore != null ? attemptScore : (state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100);
     var resultBadge = resultScore >= 80
@@ -1529,12 +1585,15 @@ function render() {
       '</div>' +
       (practiceSaveError ? '<div style="margin-top:10px;font-size:12px;color:var(--fs-clay)">本机存储不可用，本次训练结果未保存；你仍可继续练习。</div>' : '') +
       (reviewRows ? '<div style="margin-top:10px"><div style="font-size:12px;font-weight:700;color:var(--fs-green);margin-bottom:4px">📝 逐选项复盘</div>' + reviewRows + '</div>' : '') +
-      '<div style="background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:var(--fs-green)">💡 <b>闭环提醒</b>：练习记录只作训练证据、不折算能力分——去 <a href="' + practiceExamHref(scene) + '" style="color:var(--fs-green);font-weight:700">岗位考核</a> 考对应维度，考过 80 分才进能力画像</div>' +
+      stageEvidenceHtml +
+      '<div style="background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:var(--fs-green)">💡 <b>闭环提醒</b>：练习记录只作训练证据、不折算能力分——去 <a href="' + resultExamHref + '" style="color:var(--fs-green);font-weight:700">对应维度考核</a>；通用维度卷不是本阶段专属试卷，考核通过后按既有规则进入能力画像</div>' +
           '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">' +
-            '<a href="' + practiceExamHref(scene) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-clay);color:var(--fs-paper);font-weight:700;text-decoration:none">📝 去考核 →</a>' +
+            '<a href="' + resultExamHref + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-clay);color:var(--fs-paper);font-weight:700;text-decoration:none">📝 去考核 →</a>' +
+            (resultStageHome ? '<a class="stage-return-home" href="' + practiceEsc(resultStageHome) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;background:var(--fs-green);color:var(--fs-paper);font-weight:700;text-decoration:none">← 返回本阶段</a>' : '') +
+            (resultReportHref ? '<a href="' + practiceEsc(resultReportHref) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid #c9a962;background:#faf5ea;color:#795f2d;font-weight:700;text-decoration:none">📄 生成训练草稿</a>' : '') +
             '<button onclick="resetScene()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-green);color:var(--fs-paper)">🔄 重玩这个</button>' +
             '<button onclick="backToList()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);background:var(--fs-paper);cursor:pointer;color:var(--fs-green)">🎭 选下一个</button>' +
-            '<a href="' + practiceProfileHref() + '" style="display:inline-block;background:var(--fs-paper);color:var(--fs-green);font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);text-decoration:none">🏆 看画像</a>' +
+            '<a href="' + resultProfileHref + '" style="display:inline-block;background:var(--fs-paper);color:var(--fs-green);font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);text-decoration:none">🏆 看成长结果</a>' +
           '</div>' +
         '</div>';
     }

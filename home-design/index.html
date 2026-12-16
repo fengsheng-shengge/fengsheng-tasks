@@ -362,6 +362,24 @@
   .vi-btn-ghost:hover { background: var(--primary-bg); }
   .vi-or { font-size: 12px; color: var(--muted); }
 
+  .stage-loop-panel { margin: 0 0 14px; }
+  .stage-loop-card { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: 12px; padding: 14px 18px; }
+  .stage-loop-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .stage-loop-title { font-size: 14px; font-weight: 700; color: var(--primary); }
+  .stage-loop-note { font-size: 11px; color: var(--muted); }
+  .stage-loop-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .stage-loop-stat { background: #fafaf5; border: 1px solid #eeeae0; border-radius: 8px; padding: 8px 10px; min-width: 0; }
+  .stage-loop-stat-label { font-size: 10.5px; color: var(--muted); }
+  .stage-loop-stat-value { font-size: 13px; font-weight: 700; color: var(--ink); margin-top: 2px; overflow-wrap: anywhere; }
+  .stage-loop-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 11px; }
+  .stage-loop-btn { display: inline-block; font-size: 12px; font-weight: 700; padding: 7px 13px; border-radius: 7px; text-decoration: none; border: 1px solid var(--line); color: var(--primary); background: #fff; cursor: pointer; }
+  .stage-loop-btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .stage-loop-btn-gold { background: var(--gold-bg); border-color: rgba(201,169,98,.55); color: #795f2d; }
+  .stage-loop-related { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+  .stage-read-btn { border: 0; background: none; color: var(--primary); font: inherit; font-weight: 700; cursor: pointer; padding: 0 0 0 4px; }
+  .stage-read-btn.is-read { color: var(--success); }
+  @media (max-width: 760px) { .stage-loop-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
   /* ═══════════════════ 成长进度条 · 与 workspace 一致 ═══════════════════ */
   .growth-bar {
     background: linear-gradient(135deg, #1a3d24 0%, #2d5a3d 100%);
@@ -978,7 +996,10 @@
       </div>
     </div>
 
-    <!-- 批次 3：交付物样板入口（仅项目经理 · 隐蔽工程验收阶段渲染，常显不折叠） -->
+    <!-- 阶段学习结果与下一步：独立模块渲染，只读现有学习账本 -->
+    <div class="stage-loop-panel" id="stage-loop-panel" aria-live="polite"></div>
+
+    <!-- 交付物样板与训练记录草稿入口（按阶段渲染，常显不折叠） -->
     <div class="report-sample-slot" id="report-sample-slot" hidden></div>
 
     <!-- 搜索问题入口 -->
@@ -1813,6 +1834,184 @@ function renderStageBrowse(){
 function toggleStageBrowse(){
   document.getElementById("stage-browse").classList.toggle("collapsed");
 }
+</script>
+
+<script type="module">
+import {
+  getDecorStage,
+  buildAcademyHref,
+  buildStageHref,
+  readJson,
+  readStrictDecorExams,
+  stageLearningStatus,
+} from '/academy/decor-stage-loop.mjs';
+
+const READ_KEY = 'fs_decor_stage_reads_v1';
+let entryNames = {};
+try {
+  const response = await fetch('/data/domains/家装服务.json');
+  if (response.ok) {
+    const entries = await response.json();
+    entryNames = Object.fromEntries((Array.isArray(entries) ? entries : []).map(entry => [entry.id, entry.name]));
+  }
+} catch { /* 词条名称加载失败时仍可用已校验 ID 进入词条 */ }
+
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[ch]);
+}
+
+function storage() { try { return window.localStorage; } catch { return null; } }
+
+function readState(stage) {
+  const store = storage();
+  const readsByStage = readJson(store, READ_KEY, {});
+  const stageReads = readsByStage && typeof readsByStage === 'object' ? readsByStage[stage.positionId + '__' + stage.key] : null;
+  const care = readJson(store, 'fs_care_profile', null);
+  const courseProgress = readJson(store, 'fs_course_progress', {});
+  return stageLearningStatus({
+    stage,
+    courseProgress,
+    chapterCount: 5,
+    exams: readStrictDecorExams(store),
+    care,
+    practiceRaw: store && store.getItem('fs_practice_journal_v1'),
+    readEntryIds: Array.isArray(stageReads) ? stageReads : [],
+  });
+}
+
+function pctText(value) { return value == null ? '未记录' : value + ' 分'; }
+function readHref(id) { return '/entry/?id=' + encodeURIComponent(id); }
+
+function render(stage) {
+  const panel = document.getElementById('stage-loop-panel');
+  if (!panel || !stage) return;
+  const status = readState(stage);
+  const practiceScene = stage.sceneIds[0];
+  const practiceHref = buildAcademyHref('/academy/practice/', stage, { scene: practiceScene });
+  const examHref = buildAcademyHref('/academy/exam/', stage);
+  const careHref = buildAcademyHref('/care-test/', stage);
+  const profileHref = buildAcademyHref('/academy/profile/', stage);
+  const reportHref = buildAcademyHref('/reports/', stage, { new: 'decor-stage' });
+  const next = {
+    learn: [readHref(stage.entryIds[0]), '先读本阶段词条'],
+    practice: [practiceHref, '完成一次场景练习'],
+    exam: [examHref, '考对应维度'],
+    assess: [careHref, '完成能力测评'],
+    result: [profileHref, '查看成长结果'],
+  }[status.nextAction];
+
+  const stats = [
+    ['本阶段词条', status.knowledge.read + '/' + status.knowledge.total + ' 已确认'],
+    ['本阶段来源练习', status.practice.attempts ? status.practice.attempts + ' 次' : '未记录'],
+    ['对应维度通用考核', pctText(status.exam.pct)],
+    ['对应维度家装测评', pctText(status.care.pct)],
+  ];
+
+  panel.innerHTML = '<div class="stage-loop-card">' +
+    '<div class="stage-loop-head"><div class="stage-loop-title">本阶段训练结果 · ' + esc(stage.name) + '</div>' +
+      '<div class="stage-loop-note">只统计从当前岗位/阶段进入的练习；分数不折算能力分</div></div>' +
+    '<div class="stage-loop-stats">' + stats.map(([label, value]) =>
+      '<div class="stage-loop-stat"><div class="stage-loop-stat-label">' + label + '</div><div class="stage-loop-stat-value">' + esc(value) + '</div></div>'
+    ).join('') + '</div>' +
+    '<div class="stage-loop-actions">' +
+      '<a class="stage-loop-btn stage-loop-btn-primary" href="' + esc(next[0]) + '">' + esc(next[1]) + ' →</a>' +
+      '<a class="stage-loop-btn" href="' + esc(practiceHref) + '">🎭 练一练</a>' +
+      '<a class="stage-loop-btn" href="' + esc(examHref) + '">📝 通用维度考核</a>' +
+      '<a class="stage-loop-btn" href="' + esc(careHref) + '">📊 能力测评</a>' +
+      '<a class="stage-loop-btn" href="' + esc(profileHref) + '">🏆 学习成长</a>' +
+      '<a class="stage-loop-btn stage-loop-btn-gold" href="' + esc(reportHref) + '">📄 生成训练记录草稿</a>' +
+    '</div>' +
+    '<div class="stage-loop-related">' + esc(stage.practiceNote) +
+      (status.practice.relatedHistory.length ? ' 同场景历史成绩不会倒填为本阶段完成记录。' : '') +
+    '</div>' +
+  '</div>';
+
+  const learn = document.getElementById('lc-learn');
+  if (learn) {
+    learn.innerHTML = stage.entryIds.map(id => {
+      const isRead = status.knowledge && (readJson(storage(), READ_KEY, {})[stage.positionId + '__' + stage.key] || []).includes(id);
+      return '<a class="bp-learn-item" href="' + readHref(id) + '" target="_blank" rel="noopener">📗 ' +
+        esc(entryNames[id] || id) + '</a><button type="button" class="stage-read-btn' + (isRead ? ' is-read' : '') +
+        '" data-stage-read="' + esc(id) + '" aria-pressed="' + !!isRead + '">' + (isRead ? '✓ 已读' : '标记已读') + '</button>';
+    }).join('') +
+    '<a class="bp-learn-item" href="' + esc(buildAcademyHref('/academy/core-courses/learn/', stage)) +
+      '" target="_blank" rel="noopener">🎓 补充：' + esc(stage.dimName) + '通用维度课（非本阶段专属课）→</a>';
+    learn.querySelectorAll('[data-stage-read]').forEach(button => {
+      button.addEventListener('click', () => {
+        const store = storage();
+        if (!store) return;
+        const all = readJson(store, READ_KEY, {});
+        const key = stage.positionId + '__' + stage.key;
+        const ids = all && typeof all === 'object' && Array.isArray(all[key]) ? all[key] : [];
+        const entryId = button.getAttribute('data-stage-read');
+        all[key] = [...new Set(ids.concat(entryId))];
+        try { store.setItem(READ_KEY, JSON.stringify(all)); } catch { return; }
+        render(stage);
+      });
+    });
+  }
+  const learnCta = document.getElementById('lc-learn-cta');
+  if (learnCta) {
+    learnCta.href = readHref(stage.entryIds[0]);
+    learnCta.target = '_blank';
+    learnCta.rel = 'noopener';
+  }
+
+  const tasks = document.getElementById('lc-practice-tasks');
+  if (tasks) {
+    tasks.innerHTML =
+      '<a class="bp-practice-task" style="display:block;background:#264653;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none" href="' + esc(practiceHref) + '">🎬 相关对话练习 · ' + esc(stage.practiceMatch === 'exact' ? '直接对应场景' : '通用/相邻场景') + ' →</a>' +
+      '<a class="bp-practice-task" style="display:block;background:#c5a034;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none" href="' + esc(examHref) + '">📝 ' + esc(stage.dim + ' ' + stage.dimName) + ' · 通用维度考核（非阶段专属试卷）→</a>' +
+      '<a class="bp-practice-task" style="display:block;background:#1a3d24;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;text-decoration:none" href="' + esc(careHref) + '">📊 ' + esc(stage.dimName) + ' · 能力测评与成长建议 →</a>';
+  }
+
+  const sampleSlot = document.getElementById('report-sample-slot');
+  if (sampleSlot) {
+    const links = [];
+    if (stage.reportSample) links.push('<a class="report-sample-link" href="' + esc(stage.reportSample) + '">查看家装隐蔽验收演示样例 →</a>');
+    links.push('<a class="report-sample-link" href="' + esc(reportHref) + '">从本阶段训练记录新建人工交付草稿 →</a>');
+    sampleSlot.hidden = false;
+    sampleSlot.innerHTML = '<div class="report-sample-row">' + links.join('') +
+      '<span class="report-sample-tag">训练记录 ≠ 现场事实 / 验收结论；样例为虚构演示</span></div>';
+  }
+
+  const nextItem = document.getElementById('gb-next-item');
+  const nextSub = document.getElementById('gb-next-sub');
+  if (nextItem) nextItem.textContent = next[1];
+  if (nextSub) nextSub.textContent = stage.key.toUpperCase() + ' · ' + stage.name + ' · ' + status.knowledge.read + '/' + status.knowledge.total + ' 词条已确认';
+  if (window.__fsStageLoop) window.__fsStageLoop.status = status;
+}
+
+function renderCurrent() {
+  if (typeof currentPosition === 'undefined' || typeof currentStage === 'undefined') return;
+  const stage = getDecorStage(currentPosition, currentStage);
+  if (stage) render(stage);
+}
+
+window.renderDecorStageLoop = renderCurrent;
+window.addEventListener('storage', event => {
+  if (event.key === READ_KEY || event.key === 'fs_practice_journal_v1' || event.key === 'fs_exam_results' || event.key === 'fs_care_profile') renderCurrent();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renderCurrent(); });
+const originalSelectStage = window.selectStage;
+if (typeof originalSelectStage === 'function') {
+  window.selectStage = function(stageKey) {
+    const result = originalSelectStage.apply(this, arguments);
+    renderCurrent();
+    return result;
+  };
+}
+const originalSwitchPosition = window.switchPosition;
+if (typeof originalSwitchPosition === 'function') {
+  window.switchPosition = function(positionId) {
+    const result = originalSwitchPosition.apply(this, arguments);
+    renderCurrent();
+    return result;
+  };
+}
+renderCurrent();
 </script>
 
 

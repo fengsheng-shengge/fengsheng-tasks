@@ -561,6 +561,12 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
     <div id="dim-soft-table"></div>
   </div>
 
+  <!-- 家装三岗位 × 15 阶段：仅展示阶段来源训练记录，不参与综合分/权重计算 -->
+  <div class="dim-table" id="stage-growth-section" style="display:none">
+    <h4>家装阶段训练记录 <span style="font-size:11px;color:#999;font-weight:400">（按工作台岗位/阶段归因；练习分不折算能力分）</span></h4>
+    <div id="stage-growth-here"></div>
+  </div>
+
   <!-- 复核轨迹（时间维度）-->
   <div class="review-timeline">
     <h3> 复核轨迹 · 时间维度
@@ -1314,6 +1320,11 @@ function render() {
   renderDimTable('dim-hard-table', hard, HARD_DIMS, HARD_CODES, d);
   renderDimTable('dim-soft-table', soft, SOFT_DIMS, SOFT_CODES, d);
 
+  // ====== 家装阶段来源训练记录（独立模块；不参与五源分数） ======
+  if (typeof window.renderDecorStageGrowth === 'function') {
+    try { window.renderDecorStageGrowth(CURRENT_DOMAIN, CURRENT_POSITION); } catch (stageError) { console.warn('stage growth render failed', stageError); }
+  }
+
   // ====== 复核轨迹 ======
   renderReviewTimeline(d);
 
@@ -1875,6 +1886,63 @@ loadPositionCareer();
     });
   } catch(e) {}
 })();
+</script>
+<script type="module">
+import {
+  DECOR_POSITIONS,
+  stagesForPosition,
+  readJson,
+  readStrictDecorExams,
+  stageLearningStatus,
+  buildStageHref,
+  buildAcademyHref,
+} from '/academy/decor-stage-loop.mjs';
+
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[ch]);
+}
+
+window.renderDecorStageGrowth = function(domain, requestedPosition) {
+  const section = document.getElementById('stage-growth-section');
+  const root = document.getElementById('stage-growth-here');
+  if (!section || !root) return;
+  if (domain !== 'DECOR') { section.style.display = 'none'; root.innerHTML = ''; return; }
+  section.style.display = '';
+  const aliases = { DESIGNER: 'DSGN', PM_DECOR: 'MGR', CRAFTSMAN: 'TRADES' };
+  let position = aliases[requestedPosition] || requestedPosition || '';
+  if (!DECOR_POSITIONS[position]) position = 'DSGN';
+  const store = localStorage;
+  const reads = readJson(store, 'fs_decor_stage_reads_v1', {});
+  const exams = readStrictDecorExams(store);
+  const care = readJson(store, 'fs_care_profile', null);
+  const practiceRaw = store.getItem('fs_practice_journal_v1');
+  const roleTabs = Object.keys(DECOR_POSITIONS).map(key => {
+    const href = '/academy/profile/?domain=DECOR&position=' + encodeURIComponent(DECOR_POSITIONS[key].positionId);
+    return '<a href="' + esc(href) + '" style="display:inline-block;padding:5px 11px;margin:0 6px 8px 0;border-radius:14px;text-decoration:none;font-size:12px;font-weight:700;border:1px solid ' +
+      (key === position ? '#1a3d24;background:#1a3d24;color:#fff' : '#e8e4da;background:#faf8f2;color:#555') + '">' + esc(DECOR_POSITIONS[key].name) + '</a>';
+  }).join('');
+  const rows = stagesForPosition(position).map(stage => {
+    const key = stage.positionId + '__' + stage.key;
+    const readIds = reads && typeof reads === 'object' && Array.isArray(reads[key]) ? reads[key] : [];
+    const status = stageLearningStatus({ stage, courseProgress, chapterCount: 5, exams, care, practiceRaw, readEntryIds: readIds });
+    const homeHref = buildStageHref('/home-design/', stage);
+    const practiceHref = buildAcademyHref('/academy/practice/', stage, { scene: stage.sceneIds[0] });
+    return '<tr>' +
+      '<td style="padding:8px;border-bottom:1px solid #eee"><a href="' + esc(homeHref) + '" style="color:#1a3d24;font-weight:700;text-decoration:none">' + esc(stage.key.toUpperCase() + ' ' + stage.name) + '</a></td>' +
+      '<td style="padding:8px;border-bottom:1px solid #eee">' + status.knowledge.read + '/' + status.knowledge.total + '</td>' +
+      '<td style="padding:8px;border-bottom:1px solid #eee">' + (status.practice.attempts ? status.practice.attempts + ' 次 / 最近 ' + status.practice.lastScore + ' 分' : '未记录') + '</td>' +
+      '<td style="padding:8px;border-bottom:1px solid #eee">' + (status.exam.pct == null ? '未记录' : status.exam.pct + ' 分') + '</td>' +
+      '<td style="padding:8px;border-bottom:1px solid #eee">' + (status.care.pct == null ? '未记录' : status.care.pct + ' 分') + '</td>' +
+      '<td style="padding:8px;border-bottom:1px solid #eee"><a href="' + esc(practiceHref) + '" style="color:#8a7040;font-weight:700;text-decoration:none">继续练习 →</a></td>' +
+    '</tr>';
+  }).join('');
+  root.innerHTML = roleTabs + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;color:#555;min-width:680px">' +
+    '<thead><tr style="text-align:left;color:#999;font-size:11px"><th style="padding:6px 8px">阶段</th><th style="padding:6px 8px">词条确认</th><th style="padding:6px 8px">本阶段练习</th><th style="padding:6px 8px">通用考核</th><th style="padding:6px 8px">维度测评</th><th style="padding:6px 8px">下一步</th></tr></thead><tbody>' +
+    rows + '</tbody></table></div>' +
+    '<div style="font-size:11px;color:#999;margin-top:8px">考核为对应维度通用卷，不是阶段专属试卷；无阶段来源的历史练习只计入原有全域练习统计，不倒填到这里。缺失成绩保持“未记录”，不按 0 分处理。</div>';
+};
 </script>
 </body>
 </html>
