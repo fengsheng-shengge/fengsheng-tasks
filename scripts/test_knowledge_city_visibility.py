@@ -47,14 +47,24 @@ class TestKnowledgeCityVisibility(unittest.TestCase):
         with open(truth_path, encoding='utf-8') as handle:
             summary = json.load(handle)['summary']
         total = summary['entries_total']
-        domains = summary['domains_count']
 
-        self.assertRegex(self.html, rf'let totalEntries = {total};')
-        self.assertRegex(self.html, rf'let totalDomains = {domains};')
+        # 全库计数改由 truth-loader 注入，页面源码里不得再写死这两个变量
+        for legacy_var in ('totalEntries', 'totalDomains'):
+            self.assertNotRegex(
+                self.html,
+                rf'\b(?:let|var|const)\s+{legacy_var}\b',
+                f'{legacy_var} 应已删除，全库计数只从 data-truth 取',
+            )
+
+        # 四个口径入口统一绑定 data-truth，文本容忍占位/已渲染两种状态
         for element_id in ('heroEntryCount', 'dictStatNum', 'kbMetricEntries', 'guideEntryCount'):
-            match = re.search(rf'id="{element_id}"[^>]*>([^<]+)<', self.html)
-            self.assertIsNotNone(match, element_id)
-            self.assertEqual(match.group(1).strip(), f'{total:,}', element_id)
+            tag = re.search(rf'<[^>]*\bid="{element_id}"[^>]*>', self.html)
+            self.assertIsNotNone(tag, element_id)
+            self.assertIn('data-truth="summary.entries_total"', tag.group(0), element_id)
+
+            text = re.search(rf'\bid="{element_id}"[^>]*>([^<]+)<', self.html)
+            self.assertIsNotNone(text, element_id)
+            self.assertIn(text.group(1).strip(), ('—', f'{total:,}'), element_id)
 
     def test_block_count_loading_state_is_not_false_zero(self):
         self.assertNotIn("(block.total||0)+' 条'", self.html)
