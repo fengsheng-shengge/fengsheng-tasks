@@ -81,8 +81,8 @@ function bootTracker(options) {
     readyState: 'complete',
     title: '知识底座 | 风声聚匠星云',
     referrer: '',
-    body: {},
-    documentElement: {},
+    body: { scrollHeight: 4000, offsetHeight: 4000, clientHeight: 900 },
+    documentElement: { scrollHeight: 4000, offsetHeight: 4000, clientHeight: 900 },
     addEventListener: function (type, fn) {
       (listeners['document:' + type] = listeners['document:' + type] || []).push(fn);
     },
@@ -94,6 +94,8 @@ function bootTracker(options) {
     screen: { width: 1440, height: 900 },
     innerWidth: 1440,
     innerHeight: 900,
+    scrollY: 0,
+    pageYOffset: 0,
     crypto: { getRandomValues: function (arr) { for (let i = 0; i < arr.length; i += 1) arr[i] = i + 1; } },
     addEventListener: function (type, fn) {
       (listeners['window:' + type] = listeners['window:' + type] || []).push(fn);
@@ -147,7 +149,7 @@ function delivered(requests, type) {
 }
 
 function eventKey(evt) {
-  return (evt.uid || '') + '|' + (evt.ts || '') + '|' + (evt.type || '');
+  return (evt.uid || '') + '|' + (evt.ts || '') + '|' + (evt.type || '') + '|' + JSON.stringify(evt.data || {});
 }
 
 test('同一页面加载只发 1 条 pageview / 1 次 POST（init 不再双发）', function () {
@@ -184,12 +186,12 @@ test('发送失败重试耗尽后保留 pending，online 补发恰好 1 条且�
   assert.equal(tracker.pending().length, 0);
 });
 
-test('同 uid|ts|type 指纹重复入队只保留 1 条', function () {
+test('同 uid|ts|type|data 指纹重复入队只保留 1 条', function () {
   const tracker = bootTracker();
   tracker.runTimers();
   assert.equal(tracker.requests.length, 1);
 
-  // 同一毫秒内重复上报两次：ts/uid/type 完全相同
+  // 同一毫秒内重复上报两次：ts/uid/type/data 完全相同
   tracker.setClock(1700000005000);
   tracker.window.fsTrack('pageview', { phase: 'dup' });
   tracker.window.fsTrack('pageview', { phase: 'dup' });
@@ -200,6 +202,24 @@ test('同 uid|ts|type 指纹重复入队只保留 1 条', function () {
   const pageviews = delivered(tracker.requests, 'pageview');
   assert.equal(pageviews.length, 2, '首屏 1 条 + 重复组 1 条');
   assert.equal(new Set(pageviews.map(eventKey)).size, 2);
+});
+
+test('同毫秒内多档 scroll_depth 全部保留（data 参与指纹，不被吞成 1 条）', function () {
+  const tracker = bootTracker();
+  tracker.runTimers();
+  assert.equal(tracker.requests.length, 1, '首屏只发 1 次请求');
+
+  // 同一毫秒内一次滚动触底：25/50/75/100 四档同时入队，ts 完全相同
+  tracker.setClock(1700000005000);
+  tracker.window.scrollY = 3100;
+  tracker.fire('scroll');
+  tracker.runTimers();
+
+  const depths = delivered(tracker.requests, 'scroll_depth').map(function (evt) { return evt.data.depth; });
+  assert.deepEqual(depths, [25, 50, 75, 100], '四档深度必须各发 1 条，实际 ' + JSON.stringify(depths));
+  assert.equal(tracker.requests.length, 2, '四档深度应在 1 次 POST 内批量发出');
+  assert.equal(tracker.requests[1].body.length, 4);
+  assert.equal(tracker.pending().length, 0);
 });
 
 test('/knowledge/ 已接入 tracker.js 且不改变既有脚本顺序约束', function () {

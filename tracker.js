@@ -122,13 +122,21 @@
   var RETRY_MAX = 3;
   var RETRY_BACKOFF = 1000;
 
-  // 事件指纹 = uid + ts + type。入队判重与 flush 补发都用它，
+  // 事件指纹 = uid + ts + type + data。入队判重与 flush 补发都用它，
   // 保证同一条事件只发一次（历史缺陷：init 里 queue 与 flush 各发一次，同 ts/uid 的 pageview 双发）。
+  // data 必须参与指纹：同一毫秒内的 scroll_depth 只是 data.depth 不同，
+  // 若只按 uid|ts|type 判重，同毫秒的四档深度会被吞成一条。
   var inflight = Object.create(null);
 
   function eventKey(evt) {
     if (!evt) return '';
-    return (evt.uid || '') + '|' + (evt.ts || '') + '|' + (evt.type || '');
+    var data = '';
+    try {
+      data = JSON.stringify(evt.data || {});
+    } catch (e) {
+      data = '';
+    }
+    return (evt.uid || '') + '|' + (evt.ts || '') + '|' + (evt.type || '') + '|' + data;
   }
 
   function hasEvent(list, key) {

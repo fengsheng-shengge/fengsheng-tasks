@@ -247,6 +247,14 @@ jobs:
           set -o pipefail
           node --test tests/arch-validation.test.js 2>&1 | tee arch-validation.log
 
+      - name: 埋点去重回归（B 组）
+        run: |
+          # tracker.js 指纹去重 / 失败补发 / 知识页接入；零第三方依赖（node:vm + node:test）。
+          set -o pipefail
+          node --check tests/tracker-dedup.test.js
+          node --test tests/tracker-dedup.test.js 2>&1 | tee tracker-dedup.log
+          echo "TRACKER_DEDUP_DONE"
+
       - name: 练习页真 Chrome E2E（真 DOM / 真 localStorage）
         run: |
           # 与 deploy.yml 同口径：本地静态服务 + 无头 Chrome，跑真实页面与真实 localStorage。
