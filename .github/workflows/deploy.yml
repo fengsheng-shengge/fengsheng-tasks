@@ -55,7 +55,9 @@ jobs:
           exit 1
 
       - name: 数据契约校验
-        run: python3 scripts/check_data_contract.py
+        run: |
+          python3 scripts/check_data_contract.py
+          python3 scripts/test_domain_field_contract.py
 
       - name: 题库四口径漂移闸（T11：I-1~I-5）
         run: node scripts/check-truth.mjs
@@ -71,7 +73,9 @@ jobs:
           node-version: '20'
 
       - name: Worker 接口冒烟（stats / entries 全量 / 详情 / search / 分域）
-        run: node scripts/smoke_test_worker.mjs
+        run: |
+          node scripts/smoke_test_worker.mjs
+          node scripts/test_domain_fields.mjs
 
       - name: 同义对双写自测（tenant/renter + alias 降级）
         run: node scripts/test_alias_dualwrite.mjs
