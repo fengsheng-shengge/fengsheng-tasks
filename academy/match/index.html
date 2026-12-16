@@ -416,113 +416,11 @@ var SOFT_DIMS = ['共情能力','判断能力','责任担当','职业素养','�
 var SOFT_SHORT_NAMES = ['共情力','判断力','担当心','职业素养','服务意识'];
 var HARD_ALIASES = HARD_DIMS.map(function(name){ return [name]; });
 var ALL_DIMS = HARD_DIMS.concat(SOFT_DIMS);
-var ROLE_MODEL_SOURCE = 'generic-reference';
-var ROLE_MODEL_NOTE = '当前使用通用参考模型；岗位硬技能权重与软技能权重均非权威岗位配置。';
+var ROLE_MODEL_SOURCE = 'unloaded';
+var ROLE_MODEL_NOTE = '岗位目录与七维权重唯一来源：/data/v3/dimensions_multi.json；本页不保留第二份岗位权重。';
 
-// 岗位类型定义（硬 7 维权重）
-var ROLES = (CURRENT_DOMAIN === 'DECOR') ? [
-  {
-    key: 'designer', name: '全案设计师', icon: '🎨',
-    desc: '全案设计——平面方案、效果呈现、材料搭配、预算控制，从设计到施工交底的系统思考。',
-    hardWeights: [0.10, 0.15, 0.30, 0.25, 0.10, 0.05, 0.05],
-    softWeights: [0.20, 0.25, 0.20, 0.15, 0.20],
-    strongHard: [2, 3],
-    weakHardFix: [5, 6],
-    path: '/academy/core-courses/'
-  },
-  {
-    key: 'foreman', name: '工长交付', icon: '🔧',
-    desc: '施工交付——现场管理、工种协调、工期控制、质量验收，把设计方案落地兑现。',
-    hardWeights: [0.05, 0.05, 0.10, 0.10, 0.35, 0.25, 0.10],
-    softWeights: [0.25, 0.30, 0.25, 0.10, 0.10],
-    strongHard: [4, 5],
-    weakHardFix: [0, 1],
-    path: '/academy/core-courses/'
-  },
-  {
-    key: 'proj_mgr', name: '项目经理', icon: '📋',
-    desc: '家装项目经理——全流程把控，从客户对接到施工交付，协调设计、工长、供应商三方。',
-    hardWeights: [0.15, 0.10, 0.15, 0.15, 0.20, 0.15, 0.10],
-    softWeights: [0.25, 0.25, 0.20, 0.15, 0.15],
-    strongHard: [4, 5, 2],
-    weakHardFix: [3],
-    path: '/academy/core-courses/'
-  },
-  {
-    key: 'trades', name: '技术工人', icon: '⚒️',
-    desc: '技术工人——木工、油工、瓦工、水电等专项技术专精，手艺过硬、工期靠谱。',
-    hardWeights: [0.00, 0.05, 0.15, 0.10, 0.45, 0.15, 0.10],
-    softWeights: [0.15, 0.30, 0.25, 0.20, 0.10],
-    strongHard: [4],
-    weakHardFix: [0, 1],
-    path: '/academy/core-courses/'
-  },
-] : (CURRENT_DOMAIN === 'SPECIAL') ? [
-  {
-    key: 'elder', name: '适老顾问', icon: '👴',
-    desc: '适老化改造全流程——老人身体评估、心理需求、适老化改造方案、合规风控。',
-    hardWeights: [0.10, 0.25, 0.25, 0.15, 0.15, 0.05, 0.05],
-    softWeights: [0.35, 0.25, 0.15, 0.15, 0.10],
-    strongHard: [1, 2],
-    weakHardFix: [5, 6],
-    path: '/academy/core-courses/'
-  },
-  {
-    key: 'travel', name: '旅居顾问', icon: '🌿',
-    desc: '旅居康养全流程——旅居动机识别、健康状况评估、目的地匹配、医疗配套对接。',
-    hardWeights: [0.20, 0.15, 0.25, 0.15, 0.10, 0.10, 0.05],
-    softWeights: [0.25, 0.20, 0.25, 0.15, 0.15],
-    strongHard: [0, 2],
-    weakHardFix: [4, 5],
-    path: '/academy/core-courses/'
-  },
-  {
-    key: 'commercial', name: '商业地产顾问', icon: '🏢',
-    desc: '商业地产交易——企业选址、合规核查、产权性质、贷款限制、商改住政策。',
-    hardWeights: [0.10, 0.20, 0.15, 0.25, 0.15, 0.10, 0.05],
-    softWeights: [0.15, 0.25, 0.20, 0.25, 0.15],
-    strongHard: [3, 1],
-    weakHardFix: [5, 6],
-    path: '/academy/core-courses/'
-  },
-] : [
-  {
-    key: 'sales', name: '综合型经纪人', icon: '🏠',
-    desc: '全流程覆盖——从获客到售后都做。适合能力均衡、想全面发展的经纪人。',
-    hardWeights: [0.15, 0.10, 0.15, 0.20, 0.20, 0.10, 0.10],
-    softWeights: [0.15, 0.20, 0.20, 0.20, 0.25],
-    strongHard: [3, 4, 2],
-    weakHardFix: [],
-    path: '/academy/core-courses/'
-  },
-  {
-    key: 'acquisition', name: '获客型经纪人', icon: '📣',
-    desc: '专注线上线下引流——朋友圈运营、短视频、社区驻守。适合外向、擅长社交的。',
-    hardWeights: [0.40, 0.20, 0.05, 0.15, 0.05, 0.10, 0.05],
-    softWeights: [0.30, 0.15, 0.10, 0.15, 0.30],
-    strongHard: [0, 1],
-    weakHardFix: [3, 4],
-    path: '/academy/core-courses/'
-  },
-  {
-    key: 'negotiator', name: '谈判型经纪人', icon: '💼',
-    desc: '高价成交能手——擅长价值挖掘和谈判。业主维护 + 客户谈判双强。',
-    hardWeights: [0.10, 0.15, 0.25, 0.35, 0.10, 0.05, 0.00],
-    softWeights: [0.20, 0.30, 0.25, 0.15, 0.10],
-    strongHard: [3, 2],
-    weakHardFix: [0, 6],
-    path: '/academy/core-courses/'
-  },
-  {
-    key: 'aftersales', name: '服务型经纪人', icon: '💝',
-    desc: '老客户关系王——成交后还能维持关系，复购转介绍率特别高。',
-    hardWeights: [0.05, 0.15, 0.10, 0.10, 0.20, 0.35, 0.05],
-    softWeights: [0.30, 0.15, 0.10, 0.15, 0.30],
-    strongHard: [5, 4],
-    weakHardFix: [0, 3],
-    path: '/academy/core-courses/'
-  },
-];
+// D5：岗位目录与权重统一由 MatchScore.rolesFromConfig 从权威 JSON 读取，本页不内置任何岗位权重。
+var ROLES = [];
 
 // ======== 数据源加载 ========
 function loadScores() {
@@ -733,23 +631,50 @@ function applyRoleModel(roles, source, note) {
 }
 
 function loadAuthoritativeRoles() {
-  if (!window.MatchScore || !fetch) return;
-  fetch('/data/v3/dimensions_multi.json')
-    .then(function(response) { return response.ok ? response.json() : null; })
+  if (!window.MatchScore || !fetch) {
+    ROLES = [];
+    ROLE_MODEL_SOURCE = 'unavailable';
+    ROLE_MODEL_NOTE = '权威岗位与权重暂不可用；本页不会回退到旧岗位权重。';
+    CURRENT_INFO = loadScores();
+    renderMatchCards(CURRENT_INFO);
+    return;
+  }
+  fetch('/data/v3/dimensions_multi.json', { cache: 'no-store' })
+    .then(function(response) {
+      if (!response.ok) throw new Error('岗位标准加载失败：HTTP ' + response.status);
+      return response.json();
+    })
     .then(function(config) {
       var roles = MatchScore.rolesFromConfig(config, CURRENT_DOMAIN);
-      if (!applyRoleModel(roles, 'authoritative-hard', '硬技能权重来自权威岗位配置；软技能暂用等权参考，非岗位专属权重。')) return;
+      if (!roles.length) throw new Error('当前领域未配置权威岗位');
+      applyRoleModel(roles, 'authoritative-hard', '硬技能权重来自权威岗位配置；软技能暂用等权参考，非岗位专属权重。');
       CURRENT_INFO = loadScores();
       renderMatchCards(CURRENT_INFO);
       if (typeof window.applyDomain === 'function') window.applyDomain();
     })
-    .catch(function() { /* 保留通用参考模型并明确标注 */ });
+    .catch(function() {
+      // 权威岗位不可用时明确提示，不回退到旧岗位权重。
+      ROLES = [];
+      HARD_ALIASES = HARD_DIMS.map(function(name){ return [name]; });
+      ROLE_MODEL_SOURCE = 'unavailable';
+      ROLE_MODEL_NOTE = '权威岗位与权重暂不可用；本页不会回退到旧岗位权重。';
+      CURRENT_INFO = loadScores();
+      renderMatchCards(CURRENT_INFO);
+    });
 }
 
 function renderMatchCards(info) {
   var root = document.getElementById('match-cards');
   if (!info.hasData) {
     root.innerHTML = '<div class="empty-state">还没有能力数据<br>先走完 <b>测→学→练→考→评</b> 五步再来配<br><a href="/academy/" style="color:#1a3d24;font-weight:700">🗺️ 回到学习中心</a></div>';
+    return;
+  }
+  if (!ROLES.length) {
+    root.innerHTML = '<div class="empty-state" id="match-roles-unavailable">' +
+      (ROLE_MODEL_SOURCE === 'unloaded' ? '权威岗位加载中…' : '当前领域的权威岗位权重暂未加载') +
+      '<br>' + ROLE_MODEL_NOTE +
+      (ROLE_MODEL_SOURCE === 'unloaded' ? '' : '<br><button onclick="loadAuthoritativeRoles()">重新加载</button>') +
+      '</div>';
     return;
   }
 
@@ -759,7 +684,7 @@ function renderMatchCards(info) {
   }).sort(function(a,b){ return b.matchPct - a.matchPct; });
 
   var html = '<div class="source-note" style="font-size:12px;color:#666;background:#fff;border:1px solid #e8e4da;border-radius:8px;padding:10px 12px;margin-bottom:12px">' +
-    (ROLE_MODEL_SOURCE === 'authoritative-hard' ? '硬技能使用当前领域权威岗位权重；' : '岗位配置未加载，以下为通用参考模型；') +
+    '硬技能使用当前领域权威岗位权重（data/v3/dimensions_multi.json）；' +
     '软技能均为 5 维等权参考。匹配分只按已测来源计算，覆盖率单独展示；未测维度不计 0，也不代表已达标。' +
     (MATCH_FALLBACK_DOMAINS.indexOf(CURRENT_DOMAIN) >= 0 ? '<br><b>该领域暂无独立测评/课程内容，当前成绩主要来自通用考核与学习记录，不声称岗位专属测评。</b>' : '') +
     (MATCH_GENERIC_QUIZ_DOMAINS.indexOf(CURRENT_DOMAIN) >= 0 ? '<br><b>SPECIAL 当前使用通用交易/通用服务题库与通用课程，并非特殊居住岗位专属试卷；匹配结果仅供通用学习参考。</b>' : '') +
@@ -815,7 +740,7 @@ function renderMatchCards(info) {
 }
 
 // ======== 自定义 JD ========
-var customJDWeights = [15, 10, 15, 20, 20, 10, 10]; // 默认跟 sales 一样
+var customJDWeights = [15, 10, 15, 20, 20, 10, 10]; // 仅用于用户自行调整的自定义 JD，不是权威岗位标准
 function renderJDWeights() {
   var root = document.getElementById('jd-weights');
   var html = HARD_DIMS.map(function(n, i){
