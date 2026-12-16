@@ -100,9 +100,18 @@
         posKey:'DESIGNER' },
       { id:'R-project', name:'项目经理',   icon:'📋', primaryDims:['DIM-4','DIM-5','DIM-6','DIM-7'],
         posKey:'PM_DECOR' },
-      { id:'R-foreman', name:'工长',       icon:'🔧', primaryDims:['DIM-5','DIM-6','DIM-7'] },
       { id:'R-trades',  name:'技术工人',   icon:'⚒️', primaryDims:['DIM-5','DIM-7'],
         posKey:'CRAFTSMAN' },
+      // 工长 / 质检监理：2026-12-16 起已进权威岗位表；七维权重只读
+      // data/v3/dimensions_multi.json（无业务指定权重，暂按七维等权 provisional），
+      // 此处只登记岗位身份与目录 roleId，不复制第二份权重。
+      // 工长名称沿用工作台岗位名「工长交付」（POSITION_META.PROJ），权威表 position_name 仍为「工长」。
+      { id:'R-foreman', name:'工长交付', icon:'👷',
+        primaryDims:['DIM-1','DIM-2','DIM-3','DIM-4','DIM-5','DIM-6','DIM-7'],
+        posKey:'FOREMAN' },
+      { id:'R-qainspector', name:'质检监理', icon:'🔎',
+        primaryDims:['DIM-1','DIM-2','DIM-3','DIM-4','DIM-5','DIM-6','DIM-7'],
+        posKey:'QA_INSPECTOR' },
     ],
     // SPECIAL: 对齐 dimensions_multi.json 3 角色 + 工作台 UI 可见的 ELDER/TRAVEL
     SPECIAL: [

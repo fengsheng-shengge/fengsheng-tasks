@@ -74,11 +74,19 @@ test('ETHICS 四素养', () => {
   assert(domainConfig.includes("resp"), '缺 担责');
 });
 
-test('ROLES DECOR 含 4 岗位', () => {
+test('ROLES DECOR 含 5 岗位（工长 / 质检监理已进权威表）', () => {
+  // 依据：data/v3/dimensions_multi.json 的 DECOR 自 2026-12-16 起为
+  // DESIGNER / PM_DECOR / CRAFTSMAN / FOREMAN / QA_INSPECTOR 五岗；
+  // 工长整条补回（R-foreman / posKey=FOREMAN），质检监理同步登记。
+  const authority = JSON.parse(fs.readFileSync(path.join(ROOT,'data/v3/dimensions_multi.json'),'utf8'));
+  assert.equal(authority.domains.DECOR.positions.length, 5, '权威 DECOR 应为 5 岗');
   assert(domainConfig.includes("R-design"), '缺 全案设计师');
   assert(domainConfig.includes("R-project"), '缺 项目经理');
-  assert(domainConfig.includes("R-foreman"), '缺 工长');
   assert(domainConfig.includes("R-trades"), '缺 技术工人');
+  assert(domainConfig.includes("R-foreman"), '缺工长 R-foreman');
+  assert(domainConfig.includes("R-qainspector"), '缺质检监理 R-qainspector');
+  assert(domainConfig.includes("posKey:'FOREMAN'"), '工长 posKey 未对齐权威表');
+  assert(domainConfig.includes("posKey:'QA_INSPECTOR'"), '质检监理 posKey 未对齐权威表');
 });
 
 // ====== Layer 3: person.js ======
@@ -93,10 +101,11 @@ test('Person 类存在 + submitCareTest/submitExam/submitPractice', () => {
   assert(personJS.includes('getWeakDims'), '缺 getWeakDims');
 });
 
-test('加权聚合公式 baseline×0.3 + exam×0.4 + practice×0.3', () => {
-  assert(personJS.includes('baseline * 0.3'), 'baseline 权重不是 0.3');
-  assert(personJS.includes('exam * 0.4'), 'exam 权重不是 0.4');
-  assert(personJS.includes('practice * 0.3'), 'practice 权重不是 0.3');
+test('掌握聚合仅使用 baseline/exam，并按已存在来源归一化', () => {
+  assert(personJS.includes('value: baseline, weight: 0.3'), 'baseline 权重不是 0.3');
+  assert(personJS.includes('value: exam, weight: 0.4'), 'exam 权重不是 0.4');
+  assert(!personJS.includes('practice * 0.3'), '练习不应直接参与七维掌握分');
+  assert(personJS.includes('weightSum'), '缺少已存在来源权重归一化');
 });
 
 test('LS_KEY = fs_person_v2 + V1 迁移逻辑', () => {
@@ -133,8 +142,8 @@ test('模拟 DECOR 域 care-test → exam → practice 后能力画像正确', (
   // 维度名以 domain-config.js 配置为准（DECOR 语义已更新为家装真实场景）
   const dim3Name = DC.DIMENSIONS.DECOR.find(d => d.id === 'DIM-3').name;
   assert(dim3.dimName === dim3Name, `DIM-3 名称应为 ${dim3Name}，实际 ${dim3.dimName}`);
-  // 公式: 80*0.3 + 90*0.4 + 82*0.3 = 24 + 36 + 24.6 = 84.6 → Math.round = 85
-  assert(Math.abs(dim3.score - 85) <= 1, `DIM-3 应为 ~85 分，实际 ${dim3.score}`);
+  // D6：练习不参与掌握分；(80*0.3 + 90*0.4) / 0.7 = 85.71 → 86
+  assert(Math.abs(dim3.score - 86) <= 1, `DIM-3 应为 ~86 分，实际 ${dim3.score}`);
 });
 
 test('四素养从硬技能 eth 反向聚合', () => {
@@ -156,7 +165,7 @@ test('自动快照记录每次 submit', () => {
   assert(growth.length >= 3, `应为 3+ 条快照，实际 ${growth.length}`);
 });
 
-test('breakdown 透明化 — 每维度有 baseline/exam/practice 三来源分数', () => {
+test('breakdown 透明化 — 每维度保留 baseline/exam/practice 字段，练习不参与掌握分', () => {
   const d = profile[0];
   assert(typeof d.breakdown === 'object', '缺 breakdown 对象');
   assert('baseline' in d.breakdown, '缺 breakdown.baseline');
@@ -258,12 +267,41 @@ test('atlas 支柱区无硬编码域计数', () => {
   });
 });
 
-test('atlas 支柱域计数绑定 truth.summary.domain_counts', () => {
-  const bound = [...atlasHtml.matchAll(/data-truth="summary\.domain_counts\.([^"]+)"/g)].map(m => m[1]);
-  const expected = ['签约前','带看服务','签约中','谈判斡旋','签约后','居住中','资产持有与运营',
-    '购房','OWN','退租出售','租住','租房','房东出租','家装服务','特殊居住'];
-  expected.forEach(d => assert(bound.includes(d), `支柱区未绑定域计数: ${d}`));
-  bound.forEach(d => assert(typeof TRUTH.summary.domain_counts[d] === 'number', `truth.json 缺域计数: ${d}`));
+// 产品口径：8 张支柱卡 = 16 个域槽位（15 个唯一域，「签约中」在卡 2/卡 3 各出现一次，属预期）。
+// 旧断言只查「集合包含」，缺槽/顺序错/重复绑定都能过；这里改为逐卡有序比对。
+const PILLAR_SLOTS = [
+  ['签约前', '带看服务'],
+  ['签约中', '谈判斡旋'],
+  ['签约中', '签约后'],
+  ['居住中', '资产持有与运营'],
+  ['购房', 'OWN', '退租出售'],
+  ['租住', '租房', '房东出租'],
+  ['家装服务'],
+  ['特殊居住'],
+];
+
+test('atlas 8 张支柱卡 × 16 个域槽位逐个有序比对', () => {
+  const blocks = [...atlasHtml.matchAll(/<div class="kb-pillar-data">([\s\S]*?)<\/div>/g)];
+  assert.strictEqual(blocks.length, 8, `支柱数据行应为 8，实际 ${blocks.length}`);
+  let slotTotal = 0;
+  blocks.forEach((m, i) => {
+    const blk = m[1];
+    const slots = [...blk.matchAll(/data-truth="summary\.domain_counts\.([^"]+)"/g)].map(x => x[1]);
+    assert.deepStrictEqual(slots, PILLAR_SLOTS[i],
+      `第 ${i + 1} 张支柱卡槽位不符：期望 [${PILLAR_SLOTS[i]}]，实际 [${slots}]`);
+    slots.forEach(d => {
+      const n = TRUTH.summary.domain_counts[d];
+      assert.strictEqual(typeof n, 'number', `truth.summary.domain_counts 缺「${d}」`);
+      assert.ok(n > 0, `「${d}」计数非正数：${n}`);
+    });
+    slotTotal += slots.length;
+  });
+  assert.strictEqual(slotTotal, 16, `域槽位应为 16 个，实际 ${slotTotal}`);
+
+  // 反向：所有绑定键必须存在于 truth.domain_counts（防英文别名/拼写错误）
+  const all = [...atlasHtml.matchAll(/data-truth="summary\.domain_counts\.([^"]+)"/g)].map(m => m[1]);
+  all.forEach(d => assert.ok(d in TRUTH.summary.domain_counts, `truth 里没有域名「${d}」`));
+  assert.strictEqual(new Set(all).size, 15, `唯一域应为 15 个，实际 ${new Set(all).size}`);
 });
 
 test('atlas 全量词条数字绑定 truth.summary.entries_total', () => {
@@ -278,6 +316,423 @@ test('atlas 搜索命中数使用后端 total 并标注前 50 条内命中', () 
   assert(atlasHtml.includes('let total = Number(data.total);'), '未改用后端 total');
   assert(atlasHtml.includes("前 ' + SEARCH_PAGE_SIZE + ' 条内命中"), '缺少「前 50 条内命中」标注');
   assert(atlasHtml.includes('let serverPaged = results.length < total;'), '缺少后端分页截断判定');
+});
+
+// ====== 架构契约（CI 阻断项）：硬编码计数 / atlas 槽位 / legalRef 兼容 ======
+// 本段零第三方依赖（CI 不跑 npm ci）；data/ 与 domains/ 只读，不改数据面。
+console.log('\n========== 架构契约断言 ==========');
+const BASELINE_PATH = path.join(ROOT, 'tests/fixtures/arch-contract-baseline.json');
+const BASELINE = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
+
+// 产品页显式清单（不用 glob：新增页面是显式决策，避免临时目录被扫进来或新页面默默脱管）
+const IN_SCOPE_PAGES = [
+  'index.html', 'about/index.html',
+  'academy/index.html', 'academy/core-courses/index.html', 'academy/core-courses/learn/index.html',
+  'academy/exam/index.html', 'academy/ext-courses/index.html', 'academy/match/index.html',
+  'academy/practice/index.html', 'academy/profile/index.html',
+  'agent-academy/index.html', 'agent-assessment/index.html', 'ai-advisor/index.html',
+  'assessment/index.html', 'breeder/index.html', 'care-test/index.html', 'clients/index.html',
+  'curation/index.html', 'decoder/index.html', 'dictionary/index.html', 'entry/index.html',
+  'evidence/index.html', 'favorites/index.html', 'gate/index.html', 'history/index.html',
+  'home-design/index.html', 'ip-design/index.html',
+  'knowledge/index.html', 'knowledge/atlas/index.html', 'knowledge/quiz/index.html',
+  'mentor/index.html', 'partner/index.html', 'privacy/index.html', 'purchase/index.html',
+  'quality-test/index.html', 'reply/index.html', 'sales-champion/index.html', 'scene/index.html',
+  'search/index.html', 'shuowenjiedao/index.html', 'skills/index.html', 'standard/index.html',
+  'survey/index.html', 'terms/index.html', 'toolkit/index.html', 'trust-package/index.html',
+  'workspace/index.html', 'wotu/index.html',
+];
+
+// ---- 公共骨架：去噪（保留行号）→ 栈式扫描 → 块级文本聚合 → 绑定判定 ----
+const INLINE_TAGS = new Set(['span', 'b', 'strong', 'em', 'i', 'u', 'a', 'code', 'small', 'mark', 'sup',
+  'sub', 'font', 'label', 'abbr', 'time', 'big', 'tt', 's', 'q', 'cite', 'var', 'kbd', 'samp', 'del', 'ins', 'bdi', 'bdo']);
+const VOID_TAGS = new Set(['br', 'img', 'hr', 'input', 'meta', 'link', 'source', 'area', 'base', 'col', 'embed', 'param', 'track', 'wbr']);
+
+// 注释/script/style 替换为等长空白：偏移不变，行号可直接反查
+function stripForScan(html) {
+  return html.replace(/<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script\s*>|<style\b[\s\S]*?<\/style\s*>/gi,
+    m => m.replace(/[^\n]/g, ' '));
+}
+
+function makeLineAt(text) {
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) if (text[i] === '\n') starts.push(i + 1);
+  return pos => {
+    let lo = 0, hi = starts.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= pos) lo = mid; else hi = mid - 1; }
+    return lo + 1;
+  };
+}
+
+// truth-loader 的 LEGACY_MAP 键：这些 id 的元素会在运行时被 truth 值覆盖
+const LEGACY_BOUND_IDS = (() => {
+  const src = fs.readFileSync(path.join(ROOT, 'assets/truth-loader.js'), 'utf8');
+  const ids = new Set();
+  for (const m of src.matchAll(/'([A-Za-z0-9_-]+)'\s*:\s*'summary\./g)) ids.add(m[1]);
+  for (const m of src.matchAll(/"([A-Za-z0-9_-]+)"\s*:\s*"summary\./g)) ids.add(m[1]);
+  return ids;
+})();
+
+// 本页脚本里会被写入的 id（含别名写法与写入助手）也算运行时绑定
+function pageBoundIds(html) {
+  const ids = new Set();
+  const ASSIGN = /\.(?:textContent|innerHTML|innerText|value)\s*\+?=/;
+  for (const m of html.matchAll(/getElementById\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+    const tail = html.slice(m.index, m.index + 700);
+    if (ASSIGN.test(tail) || /truth|self_test|entries_total|domain_counts|quiz_|exam_/.test(tail)) ids.add(m[1]);
+  }
+  for (const m of html.matchAll(/(?:var|let|const)\s+([\w$]+)\s*=\s*(?:document\.)?getElementById\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+    const re = new RegExp('\\b' + m[1].replace(/\$/g, '\\$') + '\\.(?:textContent|innerHTML|innerText|value)\\s*\\+?=');
+    if (re.test(html)) ids.add(m[2]);
+  }
+  for (const m of html.matchAll(/\(\s*['"]([\w-]+)['"]\s*,\s*function\s*\(\s*([\w$]+)\s*\)\s*\{\s*\2\.(?:textContent|innerHTML)/g)) {
+    ids.add(m[1]);
+  }
+  return ids;
+}
+
+// 块级文本聚合：把同一容器内的连续 inline 片段 join 起来再匹配。
+// 必须 join：atlas 的写法是 <b data-truth="...">—</b> 条 / <span>6,413</span> 条，
+// 「数字」与「单位」分属两个 text node，逐节点匹配会漏报。
+function scanBlocks(html, boundIds) {
+  const text = stripForScan(html);
+  const lineAt = makeLineAt(text);
+  const blocks = [];
+  let cur = { text: '', segs: [] };
+  let stack = [];
+  const flush = () => { if (cur.text.trim()) blocks.push(cur); cur = { text: '', segs: [] }; };
+  const nearestIdBound = () => {
+    for (let i = stack.length - 1; i >= 0; i--) if (stack[i].id) return boundIds.has(stack[i].id);
+    return false;
+  };
+  const hasTruth = () => stack.some(s => s.dataTruth);
+  const re = /<[^>]*>|[^<]+/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const tok = m[0];
+    if (tok[0] === '<') {
+      const close = /^<\/\s*([a-zA-Z0-9-]+)/.exec(tok);
+      if (close) {
+        const name = close[1].toLowerCase();
+        if (!INLINE_TAGS.has(name)) flush();
+        for (let i = stack.length - 1; i >= 0; i--) if (stack[i].tag === name) { stack = stack.slice(0, i); break; }
+      } else {
+        const open = /^<([a-zA-Z0-9-]+)/.exec(tok);
+        if (!open) continue;
+        const name = open[1].toLowerCase();
+        if (!INLINE_TAGS.has(name)) flush();
+        if (!VOID_TAGS.has(name)) {
+          const idm = /\bid\s*=\s*["']([^"']+)["']/.exec(tok);
+          stack.push({ tag: name, id: idm ? idm[1] : null, dataTruth: /\bdata-truth\s*=/.test(tok) });
+        }
+      }
+    } else {
+      const norm = tok.normalize('NFKC').replace(/[\u00a0\u3000]/g, ' ');
+      cur.segs.push({ start: cur.text.length, end: cur.text.length + norm.length, line: lineAt(m.index), bound: hasTruth() || nearestIdBound() });
+      cur.text += norm;
+    }
+  }
+  flush();
+  return blocks;
+}
+
+// ---- 断言一：任意标签的硬编码计数 ----
+const COUNT_RE = /(?<![\d.,第vV¥%])(\d{1,3}(?:,\d{3})+|\d+)\s*(条|个|题|域|篇|位|门|套|家|项)/g;
+const TRUTH_HEADLINE = {
+  entries_total: TRUTH.summary.entries_total,
+  domains_count: TRUTH.summary.domains_count,
+  self_test_total: TRUTH.summary.self_test_total,
+  exam_cap: TRUTH.summary.exam_cap,
+  quiz_files_total: TRUTH.summary.quiz_files_total,
+  quiz_files_count: TRUTH.summary.quiz_files_count,
+  exam_transaction_core_questions: TRUTH.summary.exam_transaction_core_questions,
+  exam_decor_questions: TRUTH.summary.exam_decor_questions,
+  decor_service_entries: TRUTH.summary.domain_counts['家装服务'],
+};
+const TRUTH_HEADLINE_VALUES = new Set(Object.values(TRUTH_HEADLINE));
+
+function scanCounts() {
+  const findings = [];
+  for (const page of IN_SCOPE_PAGES) {
+    const filePath = path.join(ROOT, page);
+    if (!fs.existsSync(filePath)) continue;   // 缺失页面由下方「扫描清单完整性」断言单独报红
+    const html = fs.readFileSync(filePath, 'utf8');
+    const lineAt = makeLineAt(html);
+    const boundIds = new Set([...LEGACY_BOUND_IDS, ...pageBoundIds(html)]);
+    const blocks = scanBlocks(html, boundIds);
+    // 值断言覆盖的行不走白名单（care-test 的 215 由 truth 直接断言）
+    const valueLines = new Set();
+    for (const va of BASELINE.value_assertions.filter(v => v.file === page)) {
+      for (const p of va.patterns) {
+        for (const m of html.matchAll(new RegExp(p, 'g'))) valueLines.add(lineAt(m.index));
+      }
+    }
+    for (const blk of blocks) {
+      COUNT_RE.lastIndex = 0;
+      let m;
+      while ((m = COUNT_RE.exec(blk.text))) {
+        const digitOffset = m.index + m[0].indexOf(m[1]);
+        const seg = blk.segs.find(s => digitOffset >= s.start && digitOffset < s.end) || blk.segs[0];
+        const line = seg ? seg.line : 1;
+        if (valueLines.has(line)) continue;
+        const before = blk.text.slice(Math.max(0, m.index - 3), m.index);
+        const before12 = blk.text.slice(Math.max(0, m.index - 12), m.index);
+        if (/第\s*$/.test(before)) continue;                          // 法条条号：第585条
+        if (/\d\s*[-~～]\s*$/.test(before)) continue;                  // 区间：3-5 门
+        if (/(?:19|20)\d{2}-\d{1,2}-\s*$/.test(before12)) continue;    // 日期：2026-11-24 家
+        const afterUnit = blk.text.slice(m.index + m[0].length, m.index + m[0].length + 4);
+        if (/^(分钟|天|小时|年|月|日|px|%|个\/|项\/)/.test(afterUnit)) continue;
+        if (/^-\d/.test(afterUnit)) continue;                          // 区间后半段
+        const value = Number(m[1].replace(/,/g, ''));
+        if (value === 0) continue;                                     // 初始为 0 的运行时占位计数器
+        const snippet = blk.text.slice(Math.max(0, m.index - 20), Math.min(blk.text.length, m.index + m[0].length + 12))
+          .replace(/\s+/g, ' ').trim();
+        findings.push({
+          file: page, line, snippet, number: value, unit: m[2],
+          bound: !!(seg && seg.bound),
+          truth_key: Object.keys(TRUTH_HEADLINE).find(k => TRUTH_HEADLINE[k] === value) || null,
+        });
+      }
+    }
+  }
+  return findings;
+}
+
+// ---- 断言三：Array.isArray(legalRef) 静态扫描 ----
+const LEGALREF_FILES = [
+  'entry/index.html', 'scene/index.html', 'curation/index.html', 'workspace/index.html',
+  'evidence/index.html', 'knowledge/index.html', 'knowledge/atlas/index.html',
+  'lib/evidence/data-adapter.js', '_worker.js',
+];
+function scanLegalRef() {
+  // 匹配键 = file + code 指纹（空白归一），line 只作报错提示，不参与判定：
+  // 页面只上下挪行、不改代码时不再误红。
+  const fp = (file, code) => `${file}|${String(code).replace(/\s+/g, ' ').trim()}`;
+  const safe = new Set(BASELINE.legalref_safe.map(x => fp(x.file, x.code)));
+  const known = new Set();
+  BASELINE.known_baseline.filter(x => x.kind === 'legalref_guard')
+    .forEach(x => (x.code || []).forEach(c => known.add(fp(x.file, c))));
+  const findings = [];
+  for (const file of LEGALREF_FILES) {
+    const lines = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n');
+    lines.forEach((code, i) => {
+      if (!/[A-Za-z_$][\w$]*\.legalRef\b/.test(code)) return;
+      const key = fp(file, code);
+      let cls;
+      if (/Array\.isArray\(\s*(?:[A-Za-z_$][\w$]*\.)?legalRef\b/.test(code)) cls = 'safe_rule';
+      else if (/(asRefList|toRefList|ensureArray|toRefText|normalizeRef|nonEmpty\()/.test(code)) cls = 'safe_rule';
+      else if (safe.has(key)) cls = 'safe_baseline';
+      else if (known.has(key)) cls = 'known';
+      else cls = 'unknown';
+      findings.push({ file, line: i + 1, code: code.trim(), cls });
+    });
+  }
+  return findings;
+}
+
+const COUNT_FINDINGS = scanCounts();
+const LEGALREF_FINDINGS = scanLegalRef();
+
+// 维护用：重生成 count_allowlist / 查看 legalRef 扫描结果
+if (process.argv.includes('--print-missing')) {
+  console.log(JSON.stringify(COUNT_FINDINGS.filter(f => !f.bound), null, 2));
+  process.exit(0);
+}
+if (process.argv.includes('--print-legalref')) {
+  console.log(JSON.stringify(LEGALREF_FINDINGS.filter(f => f.cls === 'unknown'), null, 2));
+  process.exit(0);
+}
+
+const emitError = (file, line, code, msg) => console.log(`::error file=${file},line=${line}::[${code}] ${msg}`);
+const ALLOW = new Map(BASELINE.count_allowlist.map(x => [`${x.file}|${x.snippet}`, x]));
+
+test('扫描清单完整性：48 个产品页必须全部存在', () => {
+  assert.strictEqual(IN_SCOPE_PAGES.length, 48, `扫描清单应为 48 个产品页，实际 ${IN_SCOPE_PAGES.length}（新增页面属显式决策，需同步基线）`);
+  const missing = IN_SCOPE_PAGES.filter(p => !fs.existsSync(path.join(ROOT, p)));
+  missing.forEach(p => emitError(p, 1, 'PAGE_MISSING', '扫描清单中的页面不存在'));
+  assert.strictEqual(missing.length, 0, `扫描清单页面缺失：${missing.join(', ')}`);
+});
+
+test('硬编码计数：未绑定且未登记的「数字+计数单位」必须为零', () => {
+  const violations = [];
+  const used = new Set();
+  for (const f of COUNT_FINDINGS) {
+    if (f.bound) continue;
+    const key = `${f.file}|${f.snippet}`;
+    if (ALLOW.has(key)) { used.add(key); continue; }
+    const code = f.truth_key ? 'HARDCODED_TRUTH_COUNT' : 'UNREGISTERED_COUNT';
+    violations.push(`${f.file}:${f.line} [${code}] "${f.snippet}"（${f.number} ${f.unit}）`);
+    emitError(f.file, f.line, code, `未绑定且未登记：${f.snippet}`);
+  }
+  assert.strictEqual(violations.length, 0,
+    `发现 ${violations.length} 处未绑定/未登记的硬编码计数（应改 data-truth 绑定，或登记进 tests/fixtures/arch-contract-baseline.json）：\n     ` + violations.join('\n     '));
+  // 基线条目失效只提示，不阻断（页面删数字属改进，基线可随后清理）
+  BASELINE.count_allowlist.forEach(x => {
+    if (!used.has(`${x.file}|${x.snippet}`)) console.log(`     ⚠️ 基线已失效（建议删除）：${x.file}:${x.line} "${x.snippet}"`);
+  });
+});
+
+test('care-test 自测题库数从 truth.self_test_total 读值断言（不许白名单跳过）', () => {
+  const va = BASELINE.value_assertions.find(x => x.id === 'care-test-self-test-total');
+  assert.ok(va, '缺 care-test-self-test-total 值断言');
+  const expect = TRUTH.summary.self_test_total;
+  assert.strictEqual(va.expected, expect, `基线 expected=${va.expected} 与 truth.summary.self_test_total=${expect} 不一致，请同步基线`);
+  const html = fs.readFileSync(path.join(ROOT, va.file), 'utf8');
+  let hits = 0;
+  for (const p of va.patterns) {
+    for (const m of html.matchAll(new RegExp(p, 'g'))) {
+      hits++;
+      assert.strictEqual(Number(m[1]), expect,
+        `${va.file} 出现 ${m[1]}，但 truth.summary.self_test_total=${expect}：「${m[0].trim()}」`);
+    }
+  }
+  assert.ok(hits >= 2, `值断言命中 ${hits} 处，至少应为 2 处（正文/脚本常量），文案可能被改动`);
+  const whitelisted = BASELINE.count_allowlist.some(x => x.file === va.file && x.number === expect);
+  assert.ok(!whitelisted, `${va.file} 的 ${expect} 不得进 count_allowlist 白名单`);
+});
+
+test('atlas 家装支柱卡子项加总与已知缺陷基线一致（只登记不修业务）', () => {
+  const known = BASELINE.known_baseline.find(x => x.kind === 'atlas_subitems');
+  assert.ok(known, '缺 atlas-pillar7-subitems 基线');
+  const blocks = [...atlasHtml.matchAll(/<div class="kb-pillar-data">([\s\S]*?)<\/div>/g)].map(m => m[1]);
+  assert.strictEqual(blocks.length, 8, `支柱数据行应为 8，实际 ${blocks.length}`);
+  let checked = 0;
+  blocks.forEach((blk, i) => {
+    if (/data-truth-partial="1"/.test(blk)) return;                  // 已显式标记不完整 → 放行
+    const paren = blk.match(/（([^）]*)）/);
+    if (!paren) return;
+    const nums = [...paren[1].matchAll(/(\d{1,4})/g)].map(m => Number(m[1]));
+    if (nums.length < 2) return;                                     // 不是「a + b + c」结构
+    checked++;
+    const sum = nums.reduce((a, b) => a + b, 0);
+    const slots = [...blk.matchAll(/data-truth="summary\.domain_counts\.([^"]+)"/g)].map(m => m[1]);
+    const domainTotal = slots.reduce((a, d) => a + (TRUTH.summary.domain_counts[d] || 0), 0);
+    if (sum === domainTotal) return;                                 // 可加总 → 通过
+    assert.strictEqual(i + 1, known.block_index,
+      `第 ${i + 1} 张支柱卡子项合计 ${sum} ≠ 域总数 ${domainTotal}，且未标 data-truth-partial`);
+    assert.deepStrictEqual(nums, known.subitems,
+      `第 ${i + 1} 张卡子项已变化（${nums}），与基线 ${known.subitems} 不符，请复核 fix_plan`);
+    assert.strictEqual(sum, known.sum, `子项合计 ${sum} 与基线 ${known.sum} 不符`);
+    assert.strictEqual(domainTotal, known.domain_total, `域总数 ${domainTotal} 与基线 ${known.domain_total} 不符，truth 口径已变`);
+    console.log(`     ⚠️ 已知缺陷（${known.id}）：子项合计 ${sum} ≠ 域总数 ${domainTotal}，见 fix_plan`);
+  });
+  assert.ok(checked >= 1, '未找到任何「a + b + c」式子项，扫描规则可能失效');
+});
+
+test('legalRef 静态扫描：所有读取点必须已归一或已登记', () => {
+  const unknown = LEGALREF_FINDINGS.filter(f => f.cls === 'unknown');
+  unknown.forEach(f => emitError(f.file, f.line, 'LEGALREF_UNGUARDED', `未归一的 legalRef 读取：${f.code}`));
+  assert.strictEqual(unknown.length, 0,
+    `发现 ${unknown.length} 处未归一/未登记的 legalRef 读取：\n     ` +
+    unknown.map(f => `${f.file}:${f.line} ${f.code}`).join('\n     '));
+  // 已登记的待修缺陷若消失，提示更新基线（不阻断：修复是好事）
+  BASELINE.known_baseline.filter(x => x.kind === 'legalref_guard' && x.status === 'pending_fix').forEach(x => {
+    const still = LEGALREF_FINDINGS.some(f => f.file === x.file && f.cls === 'known');
+    if (!still) console.log(`     ⚠️ ${x.id} 疑似已修复，可从 known_baseline 移除`);
+  });
+});
+
+test('legalRef 运行期四态：string / array / [] / null 不抛错、空值不产证据、数组不丢内容', () => {
+  const A = require(path.join(ROOT, 'lib/evidence/data-adapter.js'));
+  const cases = [
+    ['string', '《民法典》第585条'],
+    ['array', ['《民法典》第585条', '《合同法》第52条']],
+    ['empty', []],
+    ['null', null],
+  ];
+  cases.forEach(([label, legalRef]) => {
+    let out;
+    assert.doesNotThrow(() => {
+      out = A.adaptEntry({ id: 'T-' + label, name: 'x', entryType: 'PROC', authority: 'official', legalRef });
+    }, `${label}: adaptEntry 不应抛异常`);
+    const laws = (out.evidence || []).filter(x => x.type === 'law');
+    if (label === 'empty' || label === 'null') {
+      assert.strictEqual(laws.length, 0, `${label}: 空值不应产出法条证据`);
+      return;
+    }
+    assert.ok(laws.length >= 1, `${label}: 应产出法条证据`);
+    const joined = laws.map(x => x.title + '|' + x.source_name).join(' ').replace(/[《》\s；]/g, '');
+    [].concat(legalRef).forEach(t => {
+      const core = t.replace(/[《》\s]/g, '').slice(0, 4);
+      assert.ok(joined.includes(core), `${label}: 输入片段「${t}」在输出中丢失`);
+    });
+  });
+  // 契约面：OpenAPI schema 必须维持 array（消费方按 string 写才是缺陷根因）
+  const worker = fs.readFileSync(path.join(ROOT, '_worker.js'), 'utf8');
+  assert.ok(/legalRef:\s*\{\s*type:\s*'array'/.test(worker), '_worker.js OpenAPI schema 未声明 legalRef 为 array');
+});
+
+test('已知缺陷基线完整：4 处 legalRef + atlas 子项均带 fix_plan', () => {
+  const legal = BASELINE.known_baseline.filter(x => x.kind === 'legalref_guard');
+  assert.strictEqual(legal.length, 4, `legalRef 已知缺陷应登记 4 处，实际 ${legal.length}`);
+  ['scene/index.html', 'entry/index.html', 'curation/index.html', 'workspace/index.html'].forEach(file => {
+    const hit = legal.find(x => x.file === file);
+    assert.ok(hit, `缺 ${file} 的 legalRef 已知缺陷登记`);
+    assert.ok(hit.fix_plan && hit.fix_plan.length > 10, `${file} 缺 fix_plan`);
+    assert.ok(['pending_fix', 'resolved_on_main'].includes(hit.status), `${file} status 非法：${hit.status}`);
+  });
+  const atlasDefect = BASELINE.known_baseline.find(x => x.kind === 'atlas_subitems');
+  assert.ok(atlasDefect && atlasDefect.fix_plan, 'atlas 家装子项缺 fix_plan');
+});
+
+// ====== dictionary 全量 vs 筛选口径 ======
+console.log('\n========== dictionary 全量/筛选口径 ==========');
+const DICT_FILE = 'dictionary/index.html';
+const dictHtml = fs.readFileSync(path.join(ROOT, DICT_FILE), 'utf8');
+const dictLineAt = pos => makeLineAt(dictHtml)(pos);
+
+// 定位键 = file + 函数体代码指纹；line 只在报错时用于定位，页面上下挪行不影响判定
+function dictFunctionSource(name) {
+  const marker = 'function ' + name + '(';
+  const start = dictHtml.indexOf(marker);
+  assert.notStrictEqual(start, -1, `${DICT_FILE} 缺函数 ${name}`);
+  assert.strictEqual(dictHtml.indexOf(marker, start + 1), -1, `${DICT_FILE} 出现重复函数 ${name}`);
+  let depth = 0;
+  for (let i = dictHtml.indexOf('{', start); i < dictHtml.length; i++) {
+    if (dictHtml[i] === '{') depth++;
+    else if (dictHtml[i] === '}') {
+      depth--;
+      if (depth === 0) return { source: dictHtml.slice(start, i + 1), line: dictLineAt(start) };
+    }
+  }
+  assert.fail(`${DICT_FILE} 函数 ${name} 未闭合`);
+}
+
+function dictFail(loc, code, msg) {
+  emitError(DICT_FILE, loc.line, code, msg);
+  assert.fail(`${DICT_FILE}:${loc.line} [${code}] ${msg}`);
+}
+
+test('dictionary 全量数字绑定 truth.summary.entries_total，不硬编码', () => {
+  const total = dictFunctionSource('getEntriesTotal');
+  const count = dictFunctionSource('renderCount');
+  if (!total.source.includes('summary.entries_total')) dictFail(total, 'DICT_TOTAL_UNBOUND', 'getEntriesTotal 未读取 truth.summary.entries_total');
+  if (!count.source.includes('getEntriesTotal()')) dictFail(count, 'DICT_TOTAL_UNBOUND', 'renderCount 未使用 getEntriesTotal()');
+  if (/6,413/.test(total.source) || /6,413/.test(count.source)) dictFail(count, 'DICT_TOTAL_HARDCODED', 'renderCount/getEntriesTotal 仍硬编码 6,413');
+  if (!/data-truth="summary\.entries_total"/.test(dictHtml)) dictFail({ line: 1 }, 'DICT_TOTAL_UNBOUND', 'hero 数字未绑定 data-truth="summary.entries_total"');
+});
+
+test('dictionary 筛选计数带「已筛选」标识，阶段 chip 标注不可相加', () => {
+  const count = dictFunctionSource('renderCount');
+  if (!count.source.includes('已筛选')) dictFail(count, 'DICT_FILTER_UNMARKED', 'renderCount 筛选计数缺「已筛选」标识');
+  if (!count.source.includes('（全量）')) dictFail(count, 'DICT_TOTAL_UNMARKED', 'renderCount 无筛选时未标注（全量）');
+  const summary = dictFunctionSource('renderSummary');
+  if (!summary.source.includes('阶段为岗位六阶段标签，可多选、不可相加')) dictFail(summary, 'DICT_STAGE_NOTE_MISSING', 'renderSummary 缺阶段口径说明');
+});
+
+test('dictionary 筛选态 h1 不显示「全量词典」', () => {
+  const h1 = dictHtml.match(/<h1[^>]*id="dictHeading"[^>]*>\s*([^<]*?)\s*<\/h1>/);
+  if (!h1) dictFail({ line: 1 }, 'DICT_H1_MISSING', 'h1 缺 id="dictHeading"');
+  if (h1[1] !== '全量词典') dictFail({ line: 1 }, 'DICT_H1_DEFAULT', `h1 默认文案应为「全量词典」，实际「${h1[1]}」`);
+  const heading = dictFunctionSource('renderHeading');
+  if (!heading.source.includes('dictHeadingText(')) dictFail(heading, 'DICT_H1_UNBOUND', 'renderHeading 未使用 dictHeadingText()');
+  const text = dictFunctionSource('dictHeadingText');
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(text.source + '\nthis.headingFor = dictHeadingText;', sandbox);
+  if (sandbox.headingFor(false) !== '全量词典') dictFail(text, 'DICT_H1_DEFAULT', '无筛选时 h1 应为「全量词典」');
+  if (sandbox.headingFor(true) !== '筛选结果') dictFail(text, 'DICT_H1_FILTERED', '筛选态 h1 应为「筛选结果」');
+  if (sandbox.headingFor(true).includes('全量词典')) dictFail(text, 'DICT_H1_FILTERED', '筛选态 h1 仍含「全量词典」');
 });
 
 // ====== 汇总 ======

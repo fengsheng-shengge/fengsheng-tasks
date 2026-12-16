@@ -476,7 +476,13 @@
 
   // fetch entry
   fetch('/api/entry?id=' + encodeURIComponent(id))
-    .then(r => r.json())
+    .then(r => {
+      // 404 的 JSON 也带 id 字段，直接 r.json() 会被当成正常条目渲染出「未命名依据」空壳；
+      // 这里让 404 返回 null 走下面的「依据不存在」分支，其余非 2xx 走「加载失败」
+      if(r.status === 404) return null;
+      if(!r.ok) throw new Error('接口返回 HTTP ' + r.status);
+      return r.json();
+    })
     .then(data => {
       loading.remove();
       if(!data || !data.id){
