@@ -36,6 +36,7 @@ export function resolvePositionId(ctx) {
     normalizePositionId(ctx.domainMemory),
     normalizePositionId(ctx.workspace),
   ];
+  // 家装五岗位已全部进权威表（2026-12-16 补 FOREMAN / QA_INSPECTOR），候选一律按权威列表放行。
   for (const candidate of candidates) {
     if (candidate && list.includes(candidate)) return candidate;
   }
@@ -56,29 +57,73 @@ export function topWeightDims(weights, limit = 3) {
 }
 
 /**
- * 硬技能课程按岗位权重降序；同权重保持原始顺序。
- * 无权重或课程无 dim 时保持原顺序，且不修改入参数组。
+ * 硬技能课程排序：画像弱项（<70）优先，其次按岗位权重降序；同条件保持原始顺序。
+ * 画像缺省时退化为纯岗位权重排序，不修改入参数组。
  */
-export function rankCourses(courses, weights) {
+export function rankCourses(courses, weights, scores) {
   const list = Array.isArray(courses) ? courses : [];
+  const scoreMap = scores && typeof scores === 'object' ? scores : {};
+  const isWeak = (dim) => typeof scoreMap[dim] === 'number' && scoreMap[dim] < 70;
   return list
     .map((course, index) => ({ course, index }))
     .sort((a, b) => {
-      const wa = Number(weights && weights[a.course.dim]) || 0;
-      const wb = Number(weights && weights[b.course.dim]) || 0;
+      const dimA = a.course.dim, dimB = b.course.dim;
+      const weakA = isWeak(dimA), weakB = isWeak(dimB);
+      if (weakA !== weakB) return weakA ? -1 : 1;
+      if (weakA && weakB && scoreMap[dimA] !== scoreMap[dimB]) return scoreMap[dimA] - scoreMap[dimB];
+      const wa = Number(weights && weights[dimA]) || 0;
+      const wb = Number(weights && weights[dimB]) || 0;
       if (wb !== wa) return wb - wa;
       return a.index - b.index;
     })
     .map((x) => x.course);
 }
 
+export function rankPracticeScenes(scenes, ctx = {}) {
+  const list = Array.isArray(scenes) ? scenes : [];
+  const weights = ctx.weights && typeof ctx.weights === 'object' ? ctx.weights : null;
+  const scores = ctx.scores && typeof ctx.scores === 'object' ? ctx.scores : {};
+  const hasRole = !!weights && Object.keys(weights).length > 0;
+  const hasProfile = Object.keys(scores).length > 0;
+  const dimOf = (scene) => {
+    const match = String(scene && scene.scene || '').match(/(?:DIM|SOFT)-\d+/);
+    return match ? match[0] : '';
+  };
+  const scoreOf = (scene) => {
+    const dim = dimOf(scene);
+    return dim && scores[dim] != null ? Number(scores[dim]) : 999;
+  };
+  return list.map((scene, index) => ({ scene, index, dim: dimOf(scene) })).sort((a, b) => {
+    if (hasRole) {
+      const wa = Number(weights[a.dim]) || 0;
+      const wb = Number(weights[b.dim]) || 0;
+      if (wb !== wa) return wb - wa;
+    }
+    if (hasProfile) {
+      const sa = scoreOf(a.scene);
+      const sb = scoreOf(b.scene);
+      if (sa !== sb) return sa - sb;
+    }
+    return a.index - b.index;
+  }).map((item) => item.scene);
+}
+
 export function buildAcademyHref(path, domain, positionId, options = {}) {
-  const params = new URLSearchParams();
+  const raw = String(path || '');
+  const hashIndex = raw.indexOf('#');
+  const hash = hashIndex >= 0 ? raw.slice(hashIndex) : '';
+  const withoutHash = hashIndex >= 0 ? raw.slice(0, hashIndex) : raw;
+  const queryIndex = withoutHash.indexOf('?');
+  const base = queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash;
+  const params = new URLSearchParams(queryIndex >= 0 ? withoutHash.slice(queryIndex + 1) : '');
   if (domain) params.set('domain', domain);
+  else params.delete('domain');
   if (positionId) params.set('position', positionId);
+  else params.delete('position');
   if (options.focus) params.set('focus', String(options.focus));
+  if (options.dim) params.set('dim', String(options.dim));
   const query = params.toString();
-  return path + (query ? '?' + query : '');
+  return base + (query ? '?' + query : '') + hash;
 }
 
 export function readPositionStorage(storage, domain) {

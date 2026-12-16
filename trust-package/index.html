@@ -186,6 +186,11 @@
     <span class="badge">风声信任体系 v1.0</span>
   </header>
 
+  <!-- 审计 2026-12-14 P2-5：页面此前展示模拟分数与虚构顾问业绩且未标注 -->
+  <div style="margin:0 0 16px;padding:12px 14px;border:1px solid #e8d9b0;background:#fdf9ef;border-radius:10px;font-size:12.5px;line-height:1.7;color:#7a5c1e">
+    <b>⚠️ 演示数据</b>：本页分数由界面占位算法生成，顾问卡为虚构示例，均未接入真实测评与真实顾问。页面内容仅用于界面演示，不构成任何个人业绩或信任背书。
+  </div>
+
   <!-- 信任总分 -->
   <div class="card">
     <h2><span class="dot"></span>信任综合分</h2>
@@ -217,15 +222,14 @@
     </div>
   </div>
 
-  <!-- 销冠推荐 -->
-  <div class="section-title">销冠推荐顾问</div>
+  <!-- 销冠推荐（虚构示例，仅界面演示） -->
+  <div class="section-title">顾问卡 · 界面示例（虚构）</div>
   <div class="recommend-banner" id="agentBanner">
     <div class="avatar">👤</div>
     <div class="info">
-      <div class="name">望京南 · 李姐</div>
-      <div class="tag">7年销冠 · 学区房成交 62% · 信任分 92</div>
+      <div class="name">示例顾问（虚构）</div>
+      <div class="tag">姓名、年限与业绩均为演示占位，不代表真实顾问；接入真实数据前不展示具体分值</div>
     </div>
-    <button class="cta" onclick="alert('预约功能开发中')">预约</button>
   </div>
 
   <!-- 已掌握的信任动作 -->
@@ -272,12 +276,19 @@
 // ========== 信任分计算 ==========
 // 规则引擎版本：基于模拟数据，后续接测评 API
 function calcTrustScore() {
-  // 从本地存储读取（模拟），或者给默认值
+  // 从本地存储读取真实测评结果；未接入时不给绝对分值（审计 P2-5）
   const d = JSON.parse(localStorage.getItem('trust_data') || '{}');
-  const assess = d.assess ?? 82;   // 测评
-  const learn = d.learn ?? 45;     // 学习
-  const practice = d.practice ?? 30; // 练习
-  const exam = d.exam ?? 60;       // 考核
+  const hasData = ['assess', 'learn', 'practice', 'exam'].some((k) => typeof d[k] === 'number');
+  if (!hasData) {
+    document.getElementById('trustScore').textContent = '--';
+    document.getElementById('trustBar').style.width = '0%';
+    document.getElementById('trustLevel').textContent = '演示数据 · 未接入测评';
+    return;
+  }
+  const assess = d.assess;   // 测评
+  const learn = d.learn;     // 学习
+  const practice = d.practice; // 练习
+  const exam = d.exam;       // 考核
 
   const score = Math.round(
     assess * 0.3 + learn * 0.2 + practice * 0.2 + exam * 0.3
