@@ -189,7 +189,9 @@ a{text-decoration:none;color:inherit}
 }
 
 /* 学习画像 · 风声 VI 收敛：仅调整展示，不改变评价逻辑 */
-:root{--fs-ink:#1a1a1a;--fs-red:#c46a3a;--fs-green:#3d5a3e;--fs-orange:#f5a623;--fs-paper:#f7f4ef;--fs-line:#e8e4d9;--fs-muted:#555}
+:root{--fs-ink:#1a1a1a;--fs-red:#c46a3a;--fs-green:#3d5a3e;--fs-orange:#f5a623;--fs-gold:#f5a623;--fs-paper:#f7f4ef;--fs-line:#e8e4d9;--fs-muted:#555}
+/* P2 焦点环统一（C 组复核）：a/button 用品牌金 focus-visible，不落回 UA 默认 outline */
+a:focus-visible,button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--fs-gold);outline-offset:2px}
 body{background:var(--fs-paper);color:var(--fs-ink)}
 .fs-top-nav{background:var(--fs-paper);border-color:var(--fs-line)}
 .fs-top-mark,.ds-tab.active{background:var(--fs-green)}
@@ -375,7 +377,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
   <div class="fs-top-actions">
     <div class="domain-switcher" id="domain-switcher">
       <span class="ds-label">领域</span>
-      <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr">交易</a>
+      <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr" aria-current="page">交易</a>
       <a class="ds-tab ds-asset" href="?domain=ASSET" data-domain="ASSET" onclick="return switchDomain('ASSET')" id="ds-asset">资产</a>
       <a class="ds-tab ds-decor" href="?domain=DECOR" data-domain="DECOR" onclick="return switchDomain('DECOR')" id="ds-decor">家装</a>
       <a class="ds-tab ds-after" href="?domain=AFTER" data-domain="AFTER" onclick="return switchDomain('AFTER')" id="ds-after">后市场</a>
@@ -391,7 +393,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
   <a href="/academy/core-courses/"><span class="ls-name">学</span>核心课</a>
   <a href="/academy/practice/"><span class="ls-name">练</span>场景</a>
   <a href="/academy/exam/"><span class="ls-name">考</span>考核</a>
-  <a class="hl" href="/academy/profile/"><span class="ls-name">评</span>画像</a>
+  <a class="hl" href="/academy/profile/" aria-current="page"><span class="ls-name">评</span>画像</a>
   <a href="/academy/match/"><span class="ls-name">配</span>岗位</a>
 </div>
 
@@ -2181,7 +2183,12 @@ loadPositionCareer();
     var ids={TRANSACTION:'tr',ASSET:'asset',DECOR:'decor',AFTER:'after',SPECIAL:'special'};
     Object.keys(ids).forEach(function(domain){
       var el=document.getElementById('ds-'+ids[domain]);
-      if(el) el.classList.toggle('active', CURRENT_DOMAIN===domain);
+      if(el){
+        el.classList.toggle('active', CURRENT_DOMAIN===domain);
+        // P2：激活页签与 core-courses 同口径标记 aria-current
+        if(CURRENT_DOMAIN===domain) el.setAttribute('aria-current','page');
+        else el.removeAttribute('aria-current');
+      }
     });
     syncDomainTabHrefs();
     var DEFAULT='TRANSACTION';

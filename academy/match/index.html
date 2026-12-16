@@ -10,6 +10,9 @@
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#f7f5f0;color:#2b2b2b;line-height:1.6}
 a{text-decoration:none;color:inherit}
+/* P2 焦点环统一（C 组复核）：补品牌金变量 + a/button 统一 focus-visible，不落回 UA 默认 outline */
+:root{--fs-gold:#f5a623}
+a:focus-visible,button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--fs-gold);outline-offset:2px}
 
 /* nav */
 .fs-top-nav{position:sticky;top:0;z-index:100;background:#f7f5f0;border-bottom:1px solid #e8e4da;padding:10px 32px;display:flex;align-items:center;gap:20px}
@@ -290,7 +293,7 @@ a{text-decoration:none;color:inherit}
   <div class="fs-top-actions">
     <div class="domain-switcher" id="domain-switcher">
       <span class="ds-label">领域</span>
-      <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr">交易</a>
+      <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr" aria-current="page">交易</a>
       <a class="ds-tab ds-asset" href="?domain=ASSET" data-domain="ASSET" onclick="return switchDomain('ASSET')" id="ds-asset">资产</a>
       <a class="ds-tab ds-decor" href="?domain=DECOR" data-domain="DECOR" onclick="return switchDomain('DECOR')" id="ds-decor">家装</a>
       <a class="ds-tab ds-after" href="?domain=AFTER" data-domain="AFTER" onclick="return switchDomain('AFTER')" id="ds-after">后市场</a>
@@ -307,7 +310,7 @@ a{text-decoration:none;color:inherit}
   <a href="/academy/practice/"><span class="ls-name">练</span>场景</a>
   <a href="/academy/exam/"><span class="ls-name">考</span>考核</a>
   <a href="/academy/profile/"><span class="ls-name">评</span>画像</a>
-  <a class="hl" href="/academy/match/"><span class="ls-name">配</span>岗位</a>
+  <a class="hl" href="/academy/match/" aria-current="page"><span class="ls-name">配</span>岗位</a>
 </div>
 
 <div class="pg">
@@ -1166,7 +1169,12 @@ function closeRoleDetail() { document.getElementById('role-overlay').classList.r
     var ids={TRANSACTION:'tr',ASSET:'asset',DECOR:'decor',AFTER:'after',SPECIAL:'special'};
     Object.keys(ids).forEach(function(domain){
       var el=document.getElementById('ds-'+ids[domain]);
-      if(el) el.classList.toggle('active', CURRENT_DOMAIN===domain);
+      if(el){
+        el.classList.toggle('active', CURRENT_DOMAIN===domain);
+        // P2：激活页签与 core-courses 同口径标记 aria-current
+        if(CURRENT_DOMAIN===domain) el.setAttribute('aria-current','page');
+        else el.removeAttribute('aria-current');
+      }
     });
     window.syncDomainTabHrefs();
     window.syncMatchContextLinks();

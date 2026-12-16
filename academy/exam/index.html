@@ -46,7 +46,8 @@ a{text-decoration:none;color:inherit}
 .role-chip{display:inline-block;padding:5px 14px;border:1px solid var(--fs-line);background:var(--fs-paper);color:var(--fs-muted);border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;transition:background .15s,border-color .15s,color .15s}
 .role-chip:hover{background:var(--fs-line);border-color:var(--fs-green);color:var(--fs-green)}
 .role-chip.active{background:var(--fs-green);color:var(--fs-paper);border-color:var(--fs-green)}
-#exam-domain-select:focus-visible,.role-chip:focus-visible{outline:2px solid var(--fs-gold);outline-offset:2px}
+/* P2 焦点环统一（C 组复核）：页签/链接/按钮一律用品牌金，不落回 UA 默认 outline */
+#exam-domain-select:focus-visible,.role-chip:focus-visible,a:focus-visible,button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--fs-gold);outline-offset:2px}
 #history-panel{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center}
 #history-panel.show{display:flex}
 #history-panel-box{background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:20px;width:min(600px,92vw);max-height:80vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.2)}
@@ -254,7 +255,7 @@ a{text-decoration:none;color:inherit}
   <div class="fs-top-actions">
     <div class="domain-switcher" id="domain-switcher">
       <span class="ds-label">领域</span>
-      <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr">交易</a>
+      <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr" aria-current="page">交易</a>
       <a class="ds-tab ds-asset" href="?domain=ASSET" data-domain="ASSET" onclick="return switchDomain('ASSET')" id="ds-asset">资产</a>
       <a class="ds-tab ds-decor" href="?domain=DECOR" data-domain="DECOR" onclick="return switchDomain('DECOR')" id="ds-decor">家装</a>
       <a class="ds-tab ds-after" href="?domain=AFTER" data-domain="AFTER" onclick="return switchDomain('AFTER')" id="ds-after">后市场</a>
@@ -269,13 +270,14 @@ a{text-decoration:none;color:inherit}
   <a href="/care-test/"><span class="ls-name">测</span>测评</a>
   <a href="/academy/core-courses/"><span class="ls-name">学</span>核心课</a>
   <a href="/academy/practice/"><span class="ls-name">练</span>场景</a>
-  <a class="hl" href="/academy/exam/"><span class="ls-name">考</span>考核</a>
+  <a class="hl" href="/academy/exam/" aria-current="page"><span class="ls-name">考</span>考核</a>
   <a href="/academy/profile/"><span class="ls-name">评</span>画像</a>
   <a href="/academy/match/"><span class="ls-name">配</span>岗位</a>
 </div>
 
 <div class="pg">
-  <h2 class="pg-h">岗位考核</h2>
+  <!-- P2：本页此前无 h1，仅有 h2，标题层级从「岗位考核」直接跃到正文；原 h2 就地升为 h1，视觉不变、不重复 -->
+  <h1 class="pg-h">岗位考核</h1>
   <p class="pg-sub">12 维度 · 硬技能 7 维 + 软技能 5 维 · <b>每次开考从该维备选池随机抽题（交易每维 10 题、家装每维 5 题）</b>（题库合并后每维约 20 题备选）· 按买家/卖家/租客/业主/投资客差异化出题 · 选项自动打乱 · 过 80 分才回写到 <a href="/academy/profile/" style="color:#3d5a3e;font-weight:600">能力画像</a></p>
 
   <!-- ========== 为什么要考 / 考完能干啥 / 有啥帮助 ========== -->
@@ -2066,13 +2068,16 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
     var ids={TRANSACTION:'tr',ASSET:'asset',DECOR:'decor',AFTER:'after',SPECIAL:'special'};
     Object.keys(ids).forEach(function(key){
       var el=document.getElementById('ds-'+ids[key]);
-      if(el) el.classList.toggle('active', domain===key);
+      if(el){
+        el.classList.toggle('active', domain===key);
+        // P2：激活页签与 core-courses 同口径标记 aria-current
+        if(domain===key) el.setAttribute('aria-current','page');
+        else el.removeAttribute('aria-current');
+      }
     });
     syncDomainTabHrefs();
     syncExamContextLinks();
-    var h1=document.querySelector('h1');
-    if(h1){ var old=h1.textContent.replace(/^[交易家装].*?服务.*?中心.*?/, ''); 
-           h1.textContent=(CURRENT_DOMAIN==='DECOR'?'家装服务':CURRENT_DOMAIN==='SPECIAL'?'特殊居住':'交易服务')+' · '+h1.textContent.split('· ')[1]||h1.textContent; }
+    // P2：原逻辑改写 h1 文本（页面此前没有 h1，这段从未生效且会把新 h1 拼成「交易服务 · undefined」），已删除
     // 角色筛选器动态渲染：DECOR=家装客户类型 / SPECIAL=特殊居住客户类型 / TRANSACTION=买卖租角色
     var ROLES = CURRENT_DOMAIN === 'DECOR' ? [
       {key:'all', label:'全部客户'},

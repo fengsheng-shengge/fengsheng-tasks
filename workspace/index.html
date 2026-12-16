@@ -81,6 +81,8 @@
     border-bottom-color: var(--gold);
     font-weight: 600;
   }
+  .domain-tab[aria-disabled="true"] { cursor: not-allowed; }
+  .domain-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 
   /* ===== V1.6 三段选择带：模块 › 角色 › 旅程段（消费者放阶段卡内）===== */
@@ -995,6 +997,14 @@
     font-weight: 600;
     cursor: pointer;
   }
+  .ability-links {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .ability-go-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   .ability-subtitle {
     font-size: 12px;
     color: var(--muted);
@@ -1845,8 +1855,9 @@
   <div class="domain-tabs" id="domain-tabs">
     <div class="domain-tab active" data-domain="TRANSACTION" data-phase="NOW">🏠 交易服务</div>
     <div class="domain-tab" data-domain="DECOR" data-phase="NOW">🛠 家装服务</div>
-    <div class="domain-tab" data-domain="ASSET" data-phase="P2">🔑 资产运营 <span class="domain-tag">即将</span></div>
-    <div class="domain-tab" data-domain="AFTER" data-phase="P2">🔧 后市场服务 <span class="domain-tag">即将</span></div>
+    <!-- P2：未开放领域用 aria-disabled 明示，点击/回车给 toast，不再静默 -->
+    <div class="domain-tab" data-domain="ASSET" data-phase="P2" role="button" tabindex="0" aria-disabled="true" title="资产运营领域筹备中，暂不可用">🔑 资产运营 <span class="domain-tag">即将</span></div>
+    <div class="domain-tab" data-domain="AFTER" data-phase="P2" role="button" tabindex="0" aria-disabled="true" title="后市场服务领域筹备中，暂不可用">🔧 后市场服务 <span class="domain-tag">即将</span></div>
     <div class="domain-tab" data-domain="SPECIAL" data-phase="NOW">🌿 特殊居住</div>
   </div>
 
@@ -2163,7 +2174,11 @@
     <div class="ability-section">
       <div class="ability-header">
         <div class="ability-title">📊 你的能力画像</div>
-        <a id="ability-go-btn" class="ability-go-btn" href="/care-test/">去做测评 →</a>
+        <div class="ability-links">
+          <!-- P2：练的直达入口，domain/position 由 renderPosition 按当前岗位回填 -->
+          <a id="practice-entry-link" class="ability-go-btn" href="/academy/practice/">去练场景 →</a>
+          <a id="ability-go-btn" class="ability-go-btn" href="/care-test/">去做测评 →</a>
+        </div>
       </div>
       <div class="ability-subtitle">按客户服务全流程的7个维度，帮你看清哪里强、哪里弱、该补什么</div>
       
@@ -3726,18 +3741,25 @@
 
     // 领域 Tab 事件绑定（放在 IIFE 初始化前）
     function bindDomainTabs(){
+      function activateDomainTab(tab){
+        var dom = tab.getAttribute("data-domain");
+        if(dom === "ASSET" || dom === "AFTER"){
+          // 审计 2026-12-14 P2-6 / 2026-12-17 P2：未开放领域必须有明确反馈，
+          // 鼠标点击与键盘 Enter/Space 同一条路径，不再静默。
+          var label = tab.textContent.replace("即将", "").trim();
+          if(typeof flashToast === "function") flashToast(label + "领域筹备中，暂不可用");
+          return;
+        }
+        if(dom === "DECOR"){ location.href = "/home-design/"; return; }
+        // TRANSACTION / SPECIAL → 走统一 switchModule
+        if(typeof switchModule === "function"){ switchModule(dom); }
+      }
       document.querySelectorAll(".domain-tab[data-domain]").forEach(function(tab){
-        tab.addEventListener("click", function(e){
-          var dom = tab.getAttribute("data-domain");
-          if(dom === "ASSET" || dom === "AFTER"){
-            // 审计 2026-12-14 P2-6：此前静默 return，点击无任何反馈
-            var label = tab.textContent.replace("即将", "").trim();
-            if(typeof flashToast === "function") flashToast(label + "领域筹备中，暂不可用");
-            return;
-          }
-          if(dom === "DECOR"){ location.href = "/home-design/"; return; }
-          // TRANSACTION / SPECIAL → 走统一 switchModule
-          if(typeof switchModule === "function"){ switchModule(dom); }
+        tab.addEventListener("click", function(){ activateDomainTab(tab); });
+        tab.addEventListener("keydown", function(e){
+          if(e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
+          e.preventDefault();
+          activateDomainTab(tab);
         });
       });
     }
@@ -5102,6 +5124,13 @@
         "的7维度专项测评——10分钟出能力报告，告诉你哪里强哪里弱，该先补什么。";
       if(tipText) tipText.textContent = tipMsg;
       if(goBtn) goBtn.href = "/care-test/?domain=" + domainId + "&position=" + position.position_id;
+
+      // 🆕 P2：「练」直达入口跟随当前域 + 岗位（沿用 ?domain=&position= 约定，不硬编码岗位）
+      var practiceEntry = document.getElementById("practice-entry-link");
+      if(practiceEntry){
+        practiceEntry.href = "/academy/practice/?domain=" + encodeURIComponent(domainId)
+          + "&position=" + encodeURIComponent(position.position_id);
+      }
 
       // 🆕 岗位切换 → 加载该岗位固定 Timeline + 全板刷新
       switchPositionTimeline(position.position_id);
