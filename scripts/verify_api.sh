@@ -99,7 +99,7 @@ done
 
 # ---------- 4. 知识核心数据完整性 ----------
 # 口径单一事实源：总条目 / 域数一律取 /api/knowledge-stats 的实测值，脚本内不写死数字
-# （历史硬编码 6368/37 已在 6413 条口径上线后失效）。接口地址可用环境变量覆盖，
+# （历史硬编码口径已随 6413 条上线失效）。接口地址可用环境变量覆盖，
 # 便于灰度域名或路径前缀联调，域名仍由 --base / BASE_URL 参数化。
 STATS_ENDPOINT="${STATS_ENDPOINT:-/api/knowledge-stats}"
 ENTRIES_ENDPOINT="${ENTRIES_ENDPOINT:-/api/entries?limit=10000}"
