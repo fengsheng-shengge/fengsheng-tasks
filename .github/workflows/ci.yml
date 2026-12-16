@@ -253,6 +253,18 @@ jobs:
           node --test scripts/test_decor_practice_e2e.mjs 2>&1 | tee practice-e2e.log
           echo "PRACTICE_E2E_DONE"
 
+      - name: 样板报告回归（b3 / lease / decor）
+        run: |
+          # 三支样板测试用 jsdom 解析页面，必须有 node_modules；本 job 其余步骤零依赖，
+          # 只在这一步按 lockfile 装依赖，不新增 job / check 名。
+          set -o pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --check scripts/test_report_sample_b3.mjs
+          node --check scripts/test_report_sample_lease.mjs
+          node --check scripts/test_report_sample_decor.mjs
+          node --test scripts/test_report_sample_b3.mjs scripts/test_report_sample_lease.mjs scripts/test_report_sample_decor.mjs 2>&1 | tee report-sample.log
+          echo "REPORT_SAMPLE_DONE"
+
       - name: 结果写入 Job Summary
         if: always()
         run: |
@@ -265,6 +277,12 @@ jobs:
               echo '## 练习页真 Chrome E2E'
               echo '```'
               tail -40 practice-e2e.log
+              echo '```'
+            fi
+            if [ -f report-sample.log ]; then
+              echo '## 样板报告回归（b3 / lease / decor）'
+              echo '```'
+              tail -20 report-sample.log
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"

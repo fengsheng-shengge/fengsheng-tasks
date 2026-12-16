@@ -928,12 +928,22 @@ function decorAnswerReview(rows) {
     });
   });
   if (!answers.length) return '<div style="color:#888;font-size:11px">旧练习记录只有总分，未保存逐题选项；新完成的练习会保留本次选择与反馈。</div>';
-  return '<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700;color:#1a3d24">最近一次逐题回顾（' + answers.length + ' 次选择）</summary>' +
-    answers.map(function (item, index) {
-      var answer = item.answer;
-      return '<div style="border-top:1px solid #eee;padding:8px 0;font-size:11.5px;line-height:1.7">' +
-        '<b>' + (answer.correct ? '✓' : '⚠') + ' ' + PracticeScenes.sceneName(rowSceneId(item), item.sceneName) + ' · 第 ' + (index + 1) + ' 次选择</b><br>' +
-        '选择：' + escapeProfileHtml(answer.choiceText || '未记录选项') + '<br>反馈：' + escapeProfileHtml(answer.fbText || '未保存反馈') + '</div>';
+  // 空文本的选择/反馈不再用占位文案兜底：没有内容的行不渲染，避免空壳回顾。
+  var visible = [];
+  answers.forEach(function (item) {
+    var answer = item.answer || {};
+    var choiceText = String(answer.choiceText == null ? '' : answer.choiceText).trim();
+    var fbText = String(answer.fbText == null ? '' : answer.fbText).trim();
+    if (!choiceText && !fbText) return;
+    visible.push({ sceneName: item.sceneName, answer: answer, choiceText: choiceText, fbText: fbText });
+  });
+  if (!visible.length) return '<div style="color:#888;font-size:11px">最近一次练习没有可回顾的选项记录。</div>';
+  return '<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700;color:#1a3d24">最近一次逐题回顾（' + visible.length + ' 次选择）</summary>' +
+    visible.map(function (item, index) {
+      return '<div class="profile-review-row" style="border-top:1px solid #eee;padding:8px 0;font-size:11.5px;line-height:1.7">' +
+        '<b>' + (item.answer.correct ? '✓' : '⚠') + ' ' + PracticeScenes.sceneName(rowSceneId(item), item.sceneName) + ' · 第 ' + (index + 1) + ' 次选择</b><br>' +
+        (item.choiceText ? '选择：' + escapeProfileHtml(item.choiceText) + '<br>' : '') +
+        (item.fbText ? '反馈：' + escapeProfileHtml(item.fbText) : '') + '</div>';
     }).join('') + '</details>';
 }
 
