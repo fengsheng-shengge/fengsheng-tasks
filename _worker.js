@@ -9,7 +9,6 @@
 //   + issue #208: MP_verify + /api/health routing
 
 const COZE_API = 'https://api.coze.cn';
-const BOT_ID_PLACEHOLDER = '***MASKED***';
 const WX_API = 'https://api.weixin.qq.com/sns/jscode2session';
 
 // ============================================================
@@ -22,6 +21,21 @@ const RATE_MAX_GLOBAL = 120;
 const MAX_PAYLOAD_SIZE = 64 * 1024;
 const BANNED_IPS = new Map();
 const BAN_DURATION_MS = 3600_000;
+
+// ============================================================
+//  埋点字段白名单（2026-11-05 · 防止 /api/events 被灌入脏分组键）
+//  背景：/api/events 是公开 POST 接口，product/page 完全由客户端决定，
+//        攻击者用 `" union select 1,2,...,N-- ` 灌入 events 表，
+//        直接污染 /api/stats/summary 的 per_product 聚合。
+//  product 是机器标识（URL 路径派生 / 小程序固定 'mini-program'）→ 严格白名单；
+//  page 是路径形态 → 允许字母数字与 - _ . % / : ;
+//  合法的中文标题/URL 走 title/data/url 字段，不受此约束。
+// ============================================================
+const VALID_PRODUCT_RE = /^[A-Za-z0-9_%.\-]{1,64}$/;
+const VALID_PAGE_RE = /^[A-Za-z0-9_%.\-/:]{1,256}$/;
+// uid 是 COUNT(DISTINCT uid) 的维度键，event_type 是 GROUP BY 键 —— 同样要白名单
+const VALID_UID_RE = /^[A-Za-z0-9_.\-]{1,64}$/;
+const VALID_EVENT_TYPE_RE = /^[A-Za-z0-9_\-]{1,32}$/;
 
 // Malicious tool / scanner UAs — block outright
 const MALICIOUS_UA_PATTERNS = [
@@ -105,7 +119,87 @@ const SECURITY_HEADERS = {
   'Cross-Origin-Resource-Policy': 'same-origin',
 };
 
-const CSP_HEADER_STATIC = "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+const CSP_HEADER_STATIC = "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https: blob:; font-src 'self' data: https:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+
+const FS_VI_EXCLUDED_PREFIXES = [
+  '/fs-mini-program/', '/docs/', '/prototype/', '/design-prototype/',
+  '/design-prototype-v2.1/', '/home-design/', '/风声管理/', '/工单/',
+  '/lib/evidence/', '/.vi-preview/',
+];
+
+function fsPageGroup(pathname) {
+  let decoded = pathname;
+  try { decoded = decodeURIComponent(pathname); } catch { /* 保留原始路径 */ }
+  if (FS_VI_EXCLUDED_PREFIXES.some(prefix => decoded.startsWith(prefix))) return null;
+  if (decoded === '/' || decoded === '/index.html') return 'brand';
+  if (['/about', '/wotu', '/partner', '/ai-advisor', '/sales-champion', '/shuowenjiedao'].some(p => decoded === p || decoded === p + '/')) {
+    return 'brand-sub';
+  }
+  if (decoded.startsWith('/knowledge') || decoded.startsWith('/dictionary')
+    || decoded.startsWith('/entry') || decoded.startsWith('/search')
+    || decoded.startsWith('/standard') || decoded.startsWith('/evidence')) {
+    return 'knowledge';
+  }
+  return 'utility';
+}
+
+// 某些本地报告页通过 meta CSP 禁止外部样式；仅开放本站 CSS，不改变脚本/连接策略。
+function allowFsViStyleInCsp(html) {
+  return html.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^>]*>/gi, tag => {
+    return tag.replace(/\bcontent\s*=\s*(["'])([\s\S]*?)\1/i, (match, quote, csp) => {
+      let next;
+      if (/style-src/i.test(csp)) {
+        next = csp.replace(/style-src\s+[^;]*/i, directive => `${directive} 'self'`);
+      } else if (/default-src/i.test(csp)) {
+        next = csp.replace(/default-src\s+[^;]*;?/i, directive => `${directive} style-src 'self' 'unsafe-inline';`);
+      } else {
+        next = `${csp}; style-src 'self' 'unsafe-inline'`;
+      }
+      return `content=${quote}${next}${quote}`;
+    });
+  });
+}
+
+// 统一 VI 只处理正式 HTML 文档；不改 API、独立小程序构建或二进制资源。
+async function applyFsVi(resp, pathname) {
+  const contentType = resp.headers.get('Content-Type') || '';
+  if (!contentType.includes('text/html')) return resp;
+  const group = fsPageGroup(pathname);
+  if (!group) return resp;
+  const original = resp.clone();
+  const html = await resp.text();
+  if (html.includes('data-fs-vi="v1"')) return original;
+  if (/<meta[^>]+name=["']fs-vi["'][^>]*>/i.test(html)) return original;
+
+  const snippet = '<meta name="fs-vi" content="v1"><link rel="stylesheet" href="/assets/fs-vi.css?v=20261212-5">';
+  let transformed = allowFsViStyleInCsp(html);
+  if (/<\/head>/i.test(transformed)) {
+    transformed = transformed.replace(/<\/head>/i, snippet + '</head>');
+  } else if (/<head[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<head[^>]*>/i, match => match + snippet);
+  } else {
+    transformed = snippet + transformed;
+  }
+  if (/<html[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<html([^>]*)>/i, (match, attrs) => {
+      const nextAttrs = /\bdata-fs-vi=/i.test(attrs) ? attrs : `${attrs} data-fs-vi="v1"`;
+      if (/\bdata-fs-page=/i.test(nextAttrs)) return `<html${nextAttrs}>`;
+      return `<html${nextAttrs} data-fs-page="${group}">`;
+    });
+  }
+  if (/<body[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<body([^>]*)>/i, (match, attrs) => {
+      if (/\bdata-fs-page=/i.test(attrs)) return match;
+      return `<body${attrs} data-fs-page="${group}">`;
+    });
+  }
+  const headers = new Headers(resp.headers);
+  headers.delete('Content-Length');
+  headers.delete('Content-Encoding');
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+  return new Response(transformed, { status: resp.status, statusText: resp.statusText, headers });
+}
 
 function applySecurityHeaders(resp, isHtml = false) {
   const newResp = new Response(resp.body, resp);
@@ -158,6 +252,16 @@ function checkRateLimit(request) {
 }
 
 function checkGlobalRateLimit(request) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  // 只对 API / 搜索 / 内部工具 做全局限流，普通 HTML 页面放行
+  const isPageRequest = !path.startsWith('/api/') && !path.startsWith('/mentor-api/')
+    && !path.startsWith('/search') && !path.startsWith('/gate')
+    && !path.startsWith('/evidence')
+    && !path.startsWith('/wotu/')
+    && path !== '/workspace/' && path !== '/home-design/' && path !== '/wotu';  // 工作台核心路径永远放行
+  if (isPageRequest) return true;
+
   const ip = getClientIP(request);
   const now = Date.now();
   const key = `global_${ip}`;
@@ -227,6 +331,56 @@ function isSuspiciousQueryString(queryString) {
 }
 
 // ============================================================
+//  Layer 7.6: 注入类 payload 检测（SQLi / XSS / 命令注入 / 模板注入）
+//  2026-11-05 · 补 WAF 盲区
+//  盲区原文：SQLi/XSS 规则只在 isSuspiciousQueryString(url.search) 里生效，
+//            即只看 URL query；POST body 完全没有被检查。
+//  后果实测：10 条 `" union select 1,2,...,10-- ` 探针经 /api/events 的
+//            body 直接写进 D1 events 表，污染 /api/stats/summary 的
+//            per_product 聚合（2026-08-12 运维报告已记为 P1「攻击 Payload
+//            未清理」，至今未闭环）。
+//  本函数只做「高置信度」判定，避免误伤正常中文标题与埋点 JSON。
+// ============================================================
+const INJECTION_PAYLOAD_PATTERNS = [
+  // === SQL 注入 ===
+  /union\s+select/i,
+  /\bselect\b[^;]{0,120}\bfrom\b/i,
+  /\bor\s+1\s*=\s*1/i,
+  /['"`]\s*--/,
+  /\bdrop\s+table\b/i,
+  /\binsert\s+into\b/i,
+  /\bdelete\s+from\b/i,
+  /\bsleep\s*\(/i,
+  /\bbenchmark\s*\(/i,
+  /\bwaitfor\s+delay\b/i,
+  /\bxp_cmdshell\b/i,
+  /\bgroup\s+by\b[^;]{0,80}\bselect\b/i,
+  // === XSS ===
+  /<script/i,
+  /<\/script/i,
+  /javascript\s*:/i,
+  /\bon(?:error|load|mouseover)\s*=/i,
+  /\bdocument\s*\.\s*(cookie|location)/i,
+  // === 模板注入 / 原型污染 ===
+  /\$\{[^}]{0,200}\}/,
+  /__proto__/,
+  /constructor\s*\(/,
+  // === 命令注入 ===
+  /;\s*(?:cat|rm|wget|curl|nc|bash|sh)\s/i,
+  /\|\s*(?:sh|bash)\b/i,
+  /\/(?:bin|usr)\/bin\/(?:sh|bash)/i,
+];
+
+function isSuspiciousPayload(text) {
+  if (!text || typeof text !== 'string') return false;
+  const t = text.length > 8192 ? text.slice(0, 8192) : text;
+  for (const pattern of INJECTION_PAYLOAD_PATTERNS) {
+    if (pattern.test(t)) return true;
+  }
+  return false;
+}
+
+// ============================================================
 //  Layer 7.5: Log4Shell / fastjson JNDI 注入专项防御 (P1 紧急)
 //  部署：2026-08-05 · 5 payload 持续污染 events 表
 //  覆盖：
@@ -287,6 +441,33 @@ function isLog4ShellAttack(input) {
   return null;
 }
 
+// 有上限地读取请求体（2026-11-05）
+// 原实现用 Content-Length 判断是否读 body，但 chunked 传输（无 Content-Length）
+// 会让 body 检查整体失效 —— 扫描器最常用的就是 chunked。
+// 这里改成直接读流，最多读 64KB，读完即 cancel。
+async function readBodyCapped(request, maxBytes) {
+  try {
+    const stream = request.clone().body;
+    if (!stream) return null;
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    let bytes = 0;
+    while (bytes < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      const take = Math.min(value.length, maxBytes - bytes);
+      text += decoder.decode(value.subarray(0, take), { stream: true });
+      bytes += take;
+    }
+    try { await reader.cancel(); } catch (e) { /* ignore */ }
+    return text;
+  } catch (e) {
+    return null;
+  }
+}
+
 async function checkLog4ShellWAF(request) {
   let url;
   try { url = new URL(request.url); } catch (e) { return null; }
@@ -310,16 +491,20 @@ async function checkLog4ShellWAF(request) {
     attack = isLog4ShellAttack(key + ': ' + value);
     if (attack) return { source: 'header.' + key, ...attack };
   }
-  // 4. Body (POST/PUT/PATCH) — 限制大小，先 clone
+  // 4. Body (POST/PUT/PATCH) — 最多读 64KB（流式限长，不依赖 Content-Length）
   if (request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH') {
-    const contentLength = parseInt(request.headers.get('Content-Length') || '0');
-    if (contentLength > 0 && contentLength < 65536) {
-      try {
-        const cloned = request.clone();
-        const bodyText = await cloned.text();
-        attack = isLog4ShellAttack(bodyText);
-        if (attack) return { source: 'body', ...attack };
-      } catch (e) { /* body 读取失败不阻断 */ }
+    const bodyText = await readBodyCapped(request, 65536);
+    if (bodyText) {
+      attack = isLog4ShellAttack(bodyText);
+      if (attack) return { source: 'body', ...attack };
+      // 2026-11-05 补盲区：body 也要过注入检测（原先只看 query）
+      // 只对机器生成的埋点端点生效 —— /api/feedback 等自由文本接口的
+      // body 是用户留言，英文句子可能被误判（例如 "select ... from"），
+      // 那里误判一次就会封禁整个出口 IP，得不偿失。
+      const p = url.pathname.replace(/\/+$/, '');
+      if ((p === '/api/events' || p === '/api/event') && isSuspiciousPayload(bodyText)) {
+        return { source: 'body.injection', pattern: 'injection-payload', reason: 'injection-payload' };
+      }
     }
   }
   return null;
@@ -328,7 +513,8 @@ async function checkLog4ShellWAF(request) {
 function jsonResponse(data, status = 200, headers = {}) {
   const responseHeaders = {
     'Content-Type': 'application/json;charset=UTF-8',
-    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Origin': 'https://fengsheng.tech',
+    'Vary': 'Origin',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
@@ -337,6 +523,155 @@ function jsonResponse(data, status = 200, headers = {}) {
     ...headers,
   };
   return new Response(JSON.stringify(data), { status, headers: responseHeaders });
+}
+
+// ============================================================
+//  OpenAPI 3.1 机读规范（审计 2026-12-14 P1-1）
+//  此前 /openapi.json 未注册路由，落入 SPA 兜底返回首页 HTML（200 + text/html）。
+//  这里返回真实 JSON，覆盖知识底座对外声明的 7 个端点，且与页面端点表同源。
+// ============================================================
+function buildOpenApiSpec() {
+  const entrySchema = {
+    type: 'object',
+    properties: {
+      id: { type: 'string' },
+      name: { type: 'string' },
+      domain: { type: 'string' },
+      authority: { type: 'string' },
+      source: { type: 'string' },
+      lastVerified: { type: 'string' },
+      legalRef: { type: 'array', items: { type: 'string' } },
+    },
+  };
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: '风声聚匠星云 · 知识底座 API',
+      version: '1.0.0',
+      description: '知识底座公开读接口。站内同源请求免鉴权；外部调用需申请 Bearer Token，并携带 Origin: https://fengsheng.tech 或 Authorization: Bearer <TOKEN>。',
+      contact: { name: '风声团队', url: 'https://fengsheng.tech/knowledge/atlas/#api-open' },
+    },
+    servers: [{ url: 'https://fengsheng.tech', description: '生产环境' }],
+    security: [{ bearerAuth: [] }, { sameOrigin: [] }],
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: 'http', scheme: 'bearer', description: '对外接入 Token（申请制）' },
+        sameOrigin: { type: 'apiKey', in: 'header', name: 'Origin', description: '固定值 https://fengsheng.tech，站内同源免鉴权' },
+      },
+      schemas: {
+        Entry: entrySchema,
+        Error: { type: 'object', properties: { error: { type: 'string' } } },
+      },
+    },
+    paths: {
+      '/api/knowledge-stats': {
+        get: {
+          summary: '全库统计',
+          operationId: 'getKnowledgeStats',
+          responses: {
+            200: {
+              description: '总条数 / 域计数 / 样本',
+              content: { 'application/json': { schema: { type: 'object', properties: {
+                total_entries: { type: 'integer' },
+                total_domains: { type: 'integer' },
+                updated_at: { type: 'string' },
+              } } } },
+            },
+            401: { description: '未授权', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/entries': {
+        get: {
+          summary: '按域取词条',
+          operationId: 'listEntries',
+          parameters: [
+            { name: 'domain', in: 'query', required: false, schema: { type: 'string' } },
+            { name: 'offset', in: 'query', required: false, schema: { type: 'integer', minimum: 0 } },
+            { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 100 } },
+          ],
+          responses: {
+            200: { description: '词条数组', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' },
+              entries: { type: 'array', items: { $ref: '#/components/schemas/Entry' } },
+            } } } } },
+            401: { description: '未授权', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/entry': {
+        get: {
+          summary: '单条词条详情',
+          operationId: 'getEntry',
+          parameters: [{ name: 'id', in: 'query', required: true, schema: { type: 'string' } }],
+          responses: {
+            200: { description: '完整词条（含引证字段）', content: { 'application/json': { schema: { $ref: '#/components/schemas/Entry' } } } },
+            404: { description: '词条不存在', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/search/v2': {
+        get: {
+          summary: '全文检索',
+          operationId: 'searchV2',
+          parameters: [{ name: 'q', in: 'query', required: true, schema: { type: 'string' } }],
+          responses: {
+            200: { description: '命中词条 + 高亮', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' },
+              results: { type: 'array', items: { $ref: '#/components/schemas/Entry' } },
+            } } } } },
+          },
+        },
+      },
+      '/api/dictionary': {
+        get: {
+          summary: '业务字典',
+          operationId: 'getDictionary',
+          parameters: [
+            { name: 'page', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+            { name: 'pageSize', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+          ],
+          responses: {
+            200: { description: '词条 + 筛选维度', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' }, page: { type: 'integer' }, hasMore: { type: 'boolean' },
+            } } } } },
+          },
+        },
+      },
+      '/api/scene/entries': {
+        get: {
+          summary: '场景词条包',
+          operationId: 'getSceneEntries',
+          parameters: [
+            { name: 'clientType', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'stage', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'page', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+            { name: 'pageSize', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+          ],
+          responses: {
+            200: { description: '场景 × 生命周期词条', content: { 'application/json': { schema: { type: 'object' } } } },
+            400: { description: '参数缺失', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/stats/evidence': {
+        get: {
+          summary: '循证统计',
+          operationId: 'getEvidenceStats',
+          responses: {
+            200: { description: 'authority 五值 + 治理指标（可复算）', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' },
+              court: { type: 'integer' },
+              court_with_case: { type: 'integer' },
+              real_case_total: { type: 'integer' },
+              pending_review: { type: 'integer' },
+              authority: { type: 'object' },
+            } } } } },
+          },
+        },
+      },
+    },
+  };
 }
 
 async function parseBodyJson(request) {
@@ -504,7 +839,7 @@ const ERROR_THRESHOLD = 20;        // 20 errors/min → degraded
 let _degradedMode = false;
 let _degradedUntil = 0;
 const DEGRADED_DURATION_MS = 60_000; // 1 min degraded
-const _startTime = Date.now(); // Worker cold-start timestamp
+let _startTime = 0; // 本 isolate 首次请求时间（0 = 尚未初始化）；Worker 无进程级启动时间
 
 function recordError() {
   const now = Date.now();
@@ -602,6 +937,96 @@ function capResponseSize(resp) {
 }
 
 // ============================================================
+//  Layer 8: API Bearer Token Auth — 防脚本/爬虫直连读数据
+//  放行条件（OR）：
+//    1. 同源浏览器请求 — Origin=https://fengsheng.tech 或 Sec-Fetch-Site=same-origin
+//       （curl/脚本不带 Origin header，浏览器跨站会被 CORS 拦）
+//    2. Bearer Token 匹配 env.API_BEARER_TOKEN
+//       （env 未配置时永不匹配，等价于只放行同源）
+//  覆盖：S3（知识读接口）+ S4（统计/支付/管理）
+//  不覆盖：S1（健康）+ S2（写操作）+ S5（交互型）
+//  2026-11-20 · 生哥 P0 安全修复（周检实测 API 裸奔）
+// ============================================================
+
+// 需要鉴权的 API 路径前缀（按具体→前缀排序，避免 startsWith 歧义）
+const AUTH_REQUIRED_API_PREFIXES = [
+  '/api/events',           // KR4.3 只写 token：写接口防脚本直连（2026-11-21 从 PUBLIC 迁入）
+  '/api/event',            // KR4.3 同上（单数形式）
+  '/api/entries',          // 知识条目（含 domain/offset/limit 分页）
+  '/api/entry',            // 条目详情 + related + mini（前缀也匹配 /api/entries）
+  '/api/search',           // 搜索 v1 + v2 + suggest
+  '/api/knowledge-stats',  // 域统计
+  '/api/scene',            // 场景详情 + 场景条目（匹配 scene/detail scene/entries）
+  '/api/dictionary',       // 字典 + 导出
+  '/api/stats',            // 统计汇总（含 summary/daily/pages/events 子路由）
+  '/api/mp-stats',         // 小程序统计
+  '/api/chats',            // Chat 计数
+  '/api/internal-gate',    // 内部口令闸门
+  '/api/admin/agents',     // 管理接口
+];
+
+// 公开 API 路径（Set.has 精确匹配，永远不需要鉴权）
+const PUBLIC_API_PREFIXES = new Set([
+  // S1 健康检查
+  '/api/health', '/api/heartbeat', '/api/stats/health', '/api/ai-advisor/health',
+  // S2 写操作（已有 IP ban + 限流 + WAF + 白名单）
+  '/api/feedback', '/api/feedback-external',
+  '/api/partner-intent', '/api/lead', '/api/feishu/event',
+  '/api/chat', '/mentor-api/chat', '/api/ai-advisor',
+  // S5 交互型 + 登录 + 二维码
+  '/api/auth/wx-login', '/api/wx-login', '/api/wxacode',
+  '/api/decode', '/api/assess', '/api/callback',
+  '/api/daily', '/api/quality-check', '/api/rating', '/api/experience',
+  '/api/verify', '/api/ip-design',
+  // 支付回调（第三方服务端调用，无法带 Token）
+  '/mentor-api/payment',
+  // V2.2 Issue #258: 循证公开 API 契约
+  '/api/scene-cards', '/api/wotu/packs', '/api/stats/evidence',
+  '/api/wotu/signup', '/api/wotu/apply',
+  '/api/entry', '/api/entry/related',
+]);
+
+function requiresApiAuth(path) {
+  if (PUBLIC_API_PREFIXES.has(path)) return false;
+  return AUTH_REQUIRED_API_PREFIXES.some(p => path.startsWith(p));
+}
+
+function isSameOriginBrowser(request) {
+  const origin = request.headers.get('Origin') || '';
+  const secFetchSite = request.headers.get('Sec-Fetch-Site') || '';
+  return origin === 'https://fengsheng.tech' || secFetchSite === 'same-origin';
+}
+
+function checkApiAuth(request, env) {
+  // 放行条件 1：同源浏览器 fetch（自有前端页面，无感）
+  if (isSameOriginBrowser(request)) return true;
+  // 放行条件 2：Bearer Token 匹配 Cloudflare Secret
+  const auth = request.headers.get('Authorization') || '';
+  if (auth.startsWith('Bearer ')) {
+    const token = auth.slice(7).trim();
+    if (token && env.API_BEARER_TOKEN && token === env.API_BEARER_TOKEN) {
+      return true;
+    }
+  }
+  // 放行条件 3：小程序专用通道（X-From header + 小程序专属 token）
+  //   小程序走 WeChat service worker（servicewechat.com/<appid>），
+  //   不带 fengsheng.tech Origin → 同源判定失败；也不发 Sec-Fetch-Site。
+  //   用自定义 header 识别身份 + 独立 token（env.API_MINI_PROGRAM_TOKEN）校验，
+  //   便于独立吊销（mini token 泄露不影响 web）。token 未配置时回退到 API_BEARER_TOKEN。
+  const xFrom = request.headers.get('X-From') || '';
+  if (xFrom === 'fengsheng-mini-program') {
+    if (auth.startsWith('Bearer ')) {
+      const token = auth.slice(7).trim();
+      const requiredMiniToken = env.API_MINI_PROGRAM_TOKEN || env.API_BEARER_TOKEN;
+      if (token && requiredMiniToken && token === requiredMiniToken) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// ============================================================
 //  JWT helpers
 // ============================================================
 
@@ -643,15 +1068,15 @@ function base64urlToArrayBuffer(b64u) {
   return bytes;
 }
 
-async function generateToken(openid, env) {
-  const secret = env.JWT_SECRET;
+async function generateToken(openid, env, ttlSeconds = 86400 * 7, secretOverride) {
+  const secret = secretOverride || env.JWT_SECRET;
   if (!secret) throw new Error('JWT_SECRET not configured');
   const header = base64urlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const now = Math.floor(Date.now() / 1000);
   const payload = base64urlEncode(JSON.stringify({
     openid,
     iat: now,
-    exp: now + 86400 * 7,
+    exp: now + ttlSeconds,
     jti: crypto.randomUUID ? crypto.randomUUID() : openid + '_' + now,
   }));
   const encoder = new TextEncoder();
@@ -664,8 +1089,8 @@ async function generateToken(openid, env) {
   return `${header}.${payload}.${sig}`;
 }
 
-async function verifyToken(token, env) {
-  const secret = env.JWT_SECRET;
+async function verifyToken(token, env, secretOverride) {
+  const secret = secretOverride || env.JWT_SECRET;
   if (!secret) return null;
   try {
     const parts = token.split('.');
@@ -686,6 +1111,18 @@ async function verifyToken(token, env) {
     if (payload.exp && payload.exp < now) return null;
     return payload;
   } catch { return null; }
+}
+
+// 门禁 Cookie 专用签名密钥：由口令派生（key separation），无需额外配置 JWT_SECRET
+async function deriveGateSecret(env) {
+  const base = env.INTERNAL_GATE_TOKEN || env.DASHBOARD_TOKEN;
+  if (!base) return null;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw', enc.encode(base), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode('fs_internal_gate_v1'));
+  return arrayBufferToBase64url(sig);
 }
 
 // ============================================================
@@ -786,10 +1223,10 @@ async function handleWxLogin(request, env) {
     const body = await request.json();
     const { code } = body;
     if (!code) return jsonResponse({ error: 'code is required' }, 400);
-    const WX_APPID = env.WX_APPID || 'wxb87aa256991cc9c6';
+    const WX_APPID = env.WX_APPID;
     const WX_SECRET = env.WX_SECRET;
-    if (!WX_SECRET) {
-      console.error('WX_SECRET not configured');
+    if (!WX_APPID || !WX_SECRET) {
+      console.error('WX_APPID or WX_SECRET not configured');
       return jsonResponse({ error: 'server config error' }, 500);
     }
     const wxUrl = `${WX_API}?appid=${WX_APPID}&secret=${WX_SECRET}&js_code=${code}&grant_type=authorization_code`;
@@ -810,12 +1247,88 @@ async function handleWxLogin(request, env) {
 }
 
 // ============================================================
+//  V2.2 K-13: 沃土实训营报名 API
+// ============================================================
+const VALID_WOTU_JOBS = new Set(['broker', 'lease', 'new_home']);
+const VALID_PHONE_RE = /^1[3-9]\d{9}$/;
+
+async function handleWotuSignup(request, env) {
+  try {
+    const body = await parseBodyJson(request);
+    if (!body) return jsonResponse({ ok: false, error: '请求体为空' }, 400);
+
+    // 字段提取 & trim
+    const name = (body.name || '').toString().trim();
+    const phone = (body.phone || '').toString().trim();
+    const job = (body.job || '').toString().trim();
+    const city = (body.city || '').toString().trim();
+    const gradYear = (body.grad_year || body.gradYear || '').toString().trim();
+
+    // 必填校验
+    if (!name || name.length < 2) return jsonResponse({ ok: false, error: '请输入有效姓名（至少 2 个字）' }, 400);
+    if (!VALID_PHONE_RE.test(phone)) return jsonResponse({ ok: false, error: '手机号格式不正确（需要 11 位 1 开头）' }, 400);
+    if (!job || !VALID_WOTU_JOBS.has(job)) return jsonResponse({ ok: false, error: '请选择有效岗位' }, 400);
+    if (!city || city.length < 1) return jsonResponse({ ok: false, error: '请输入所在城市' }, 400);
+
+    // 可选字段校验
+    if (gradYear && !/^\d{4}$/.test(gradYear)) return jsonResponse({ ok: false, error: '毕业年份请输入 4 位数字' }, 400);
+
+    // 生成报名 ID
+    const ts = Date.now();
+    const signupId = 'WTU-' + ts.toString().slice(-8);
+
+    // 构建记录
+    const record = {
+      signupId,
+      name,
+      phone,
+      job,
+      city,
+      grad_year: gradYear || null,
+      client_ip: getClientIP(request),
+      ua: request.headers.get('User-Agent') || '',
+      ts,
+      created_at: Math.floor(ts / 1000),
+    };
+
+    // 持久化：优先 D1 → fallback KV → fallback console
+    let persisted = false;
+    // 尝试 KV 存储（先 WOTU_SIGNUPS，再 PARTNER_LEADS）
+    const kvBindings = [env.WOTU_SIGNUPS, env.PARTNER_LEADS];
+    for (const kv of kvBindings) {
+      if (kv) {
+        try {
+          const key = `wotu:${record.ts}:${Math.random().toString(36).slice(2, 6)}`;
+          await kv.put(key, JSON.stringify(record), { expirationTtl: 60 * 60 * 24 * 365 });
+          persisted = true;
+          break;
+        } catch (err) {
+          console.error('wotu_signup: KV put failed:', err.message);
+        }
+      }
+    }
+    if (!persisted) {
+      console.log('[WOTU SIGNUP] (not persisted, logging):', JSON.stringify(record));
+    }
+
+    return jsonResponse({ ok: true, signupId, persisted });
+  } catch (e) {
+    console.error('WotuSignup error:', e);
+    return jsonResponse({ ok: false, error: '服务繁忙，请稍后重试' }, 500);
+  }
+}
+
+// ============================================================
 //  WeChat Mini Program QR Code (getwxacodeunlimit)
 // ============================================================
 async function handleWxQrCode(request, env) {
   try {
-    const MP_APPID = env.MP_APPID || 'wxd4ccbb319a00bb89';
-    const MP_SECRET = env.MP_SECRET || '88ae703ebd7ffdca7cfdf44b5d13ec22';
+    const MP_APPID = env.MP_APPID;
+    const MP_SECRET = env.MP_SECRET;
+    if (!MP_APPID || !MP_SECRET) {
+      console.error('MP_APPID or MP_SECRET not configured');
+      return jsonResponse({ error: 'server config error' }, 500);
+    }
 
     // Get access_token
     const tokenUrl = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${MP_APPID}&secret=${MP_SECRET}`;
@@ -860,7 +1373,8 @@ async function handleWxQrCode(request, env) {
         headers: {
           'Content-Type': contentType,
           'Cache-Control': 'public, max-age=86400',
-          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Origin': 'https://fengsheng.tech',
+          'Vary': 'Origin',
         },
       });
     } else {
@@ -875,7 +1389,156 @@ async function handleWxQrCode(request, env) {
   }
 }
 
-async function handleChat(request, env, authenticatedOpenid, resolvedBotId) {
+// ============================================================
+//  WeChat Mini Program Stats (datacube API + D1 fallback)
+// ============================================================
+async function handleMpStats(request, env) {
+  const MP_APPID = env.MP_APPID;
+  const MP_SECRET = env.MP_SECRET;
+
+  // Try WeChat API first if configured
+  let wxData = { mp_users: 0, source: 'no_config' };
+  if (MP_APPID && MP_SECRET) {
+    try {
+      const tokenUrl = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${MP_APPID}&secret=${MP_SECRET}`;
+      const tokenResp = await fetchWithTimeout(tokenUrl, {}, 10_000);
+      const tokenData = await tokenResp.json();
+
+      if (!tokenData.errcode && tokenData.access_token) {
+        const accessToken = tokenData.access_token;
+        const now = new Date();
+        const yesterday = new Date(now.getTime() - 86400_000);
+        const ydStr = yesterday.getFullYear() + String(yesterday.getMonth()+1).padStart(2,'0') + String(yesterday.getDate()).padStart(2,'0');
+        const sevenDaysAgo = new Date(now.getTime() - 7 * 86400_000);
+        const sdStr = sevenDaysAgo.getFullYear() + String(sevenDaysAgo.getMonth()+1).padStart(2,'0') + String(sevenDaysAgo.getDate()).padStart(2,'0');
+
+        // Try getusercumulate (requires verified miniprogram)
+        const cumulateUrl = `https://api.weixin.qq.com/datacube/getusercumulate?access_token=${accessToken}`;
+        const cumulateResp = await fetchWithTimeout(cumulateUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ begin_date: sdStr, end_date: ydStr }),
+        }, 10_000);
+        const cumulateData = await cumulateResp.json();
+
+        let mpUsers = 0;
+        if (cumulateData.list && cumulateData.list.length > 0) {
+          const lastEntry = cumulateData.list[cumulateData.list.length - 1];
+          mpUsers = lastEntry.cumulate_user || 0;
+        }
+
+        // Daily visit trend
+        const trendUrl = `https://api.weixin.qq.com/datacube/getdailyvisittrend?access_token=${accessToken}`;
+        const trendResp = await fetchWithTimeout(trendUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ begin_date: ydStr, end_date: ydStr }),
+        }, 10_000);
+        const trendData = await trendResp.json();
+
+        let mpPV = 0, mpUV = 0, mpSessions = 0;
+        if (trendData.list && trendData.list.length > 0) {
+          const latest = trendData.list[trendData.list.length - 1];
+          mpPV = latest.visit_pv || 0;
+          mpUV = latest.visit_uv || 0;
+          mpSessions = latest.session_cnt || 0;
+        }
+
+        wxData = {
+          mp_users: mpUsers,
+          mp_pv_yesterday: mpPV,
+          mp_uv_yesterday: mpUV,
+          mp_sessions_yesterday: mpSessions,
+          query_date: ydStr,
+          source: mpUsers > 0 ? 'wechat_api' : 'wechat_api_empty',
+          wechat_errcode_trend: trendData.errcode || 0,
+          wechat_errcode_cumulate: cumulateData.errcode || 0,
+        };
+      }
+    } catch (e) {
+      console.error('MP WeChat API error:', e.message);
+      wxData = { mp_users: 0, source: 'wechat_error', error: e.message };
+    }
+  }
+
+  // Also get D1-based stats as fallback
+  let d1Data = { mp_users: 0, mp_pv: 0, source: 'd1_empty' };
+  if (env.DB) {
+    try {
+      // 小程序用户判定：tracker.js 只上报 uid/product/page/data，url 与 source 恒为空，
+      // 故只能用 product='mini-program' 判定（原 wx_/o_/pages/ 判据实测命中 0 条）
+      let mpUsersD1, mpPVD1;
+      if (await isRollupReady(env)) {
+        // ---- 物化路径：读取量约 1 行（原 2.7 万行）----
+        const mp = await env.DB.prepare(
+          "SELECT pv_users AS users, pv FROM stats_product WHERE product = 'mini-program'"
+        ).first();
+        mpUsersD1 = { c: mp?.users || 0 };
+        mpPVD1 = { c: mp?.pv || 0 };
+      } else {
+        // ---- 未回填就绪：单次全表扫描（旧实现是 2 次全表扫）----
+        const r = await env.DB.prepare(
+          "SELECT COUNT(DISTINCT CASE WHEN event_type='pageview' THEN uid END) AS users, " +
+          "SUM(CASE WHEN event_type='pageview' THEN 1 ELSE 0 END) AS pv " +
+          "FROM events WHERE product = 'mini-program'"
+        ).first();
+        mpUsersD1 = { c: r?.users || 0 };
+        mpPVD1 = { c: r?.pv || 0 };
+      }
+      d1Data = {
+        mp_users: mpUsersD1?.c || 0,
+        mp_pv: mpPVD1?.c || 0,
+        source: 'd1',
+      };
+    } catch (e) {
+      console.error('MP D1 stats error:', e.message);
+    }
+  }
+
+  // Merge: prefer WeChat API, fallback to D1, fallback to env var
+  const mpUsers = wxData.mp_users || d1Data.mp_users || parseInt(env.MP_USER_COUNT || '0', 10) || 0;
+  const finalSource = wxData.mp_users > 0 ? 'wechat_api' : (d1Data.mp_users > 0 ? 'd1' : 'env_fallback');
+
+  return jsonResponse({
+    mp_users: mpUsers,
+    mp_pv_yesterday: wxData.mp_pv_yesterday || 0,
+    mp_uv_yesterday: wxData.mp_uv_yesterday || 0,
+    mp_sessions_yesterday: wxData.mp_sessions_yesterday || 0,
+    mp_d1_users: d1Data.mp_users,
+    mp_d1_pv: d1Data.mp_pv,
+    query_date: wxData.query_date || new Date(Date.now() - 86400_000).toISOString().split('T')[0].replace(/-/g,''),
+    updated: new Date().toISOString().split('T')[0],
+    source: finalSource,
+    wx_source: wxData.source,
+    d1_source: d1Data.source,
+  });
+}
+
+async function handleMentorFallback(env, message) {
+  // 本地关键词兜底：Coze 不可用时，拉前 5 条匹配条目，拼成可读回复
+  const qLower = (message || '').toLowerCase().trim();
+  if (!qLower) return '我还没听清您想说什么，能再描述一下吗？';
+  let all = [];
+  try { all = await loadAllEntries(env); } catch(e) { /* entries 拉不动 → 返回通用提示 */ }
+  const hits = [];
+  for (const e of all) {
+    const hay = [e.name, e.detail, e.ola, e.oneLineAnswer, e.consumerQ, JSON.stringify(e.alias||[])]
+      .filter(Boolean).join(' ').toLowerCase();
+    if (hay.includes(qLower)) hits.push(e);
+    if (hits.length >= 5) break;
+  }
+  if (!hits.length) {
+    return `我目前的 AI 推理暂不可用，但我在知识底座里没找到和"${message}"直接匹配的条目。您可以试试具体说"违约金怎么算"、"首付贷合法吗"这类问题，或者去 /knowledge/ 搜一下。`;
+  }
+  const intro = `我目前的 AI 推理暂不可用，但在知识底座里找到了 ${hits.length} 条和您的问题相关的依据：\n\n`;
+  const body = hits.map((h, i) => {
+    const snippet = (h.ola || h.oneLineAnswer || h.detail || '').slice(0, 80);
+    return `${i+1}. ${h.name || h.id}\n   ${snippet}${snippet.length >= 78 ? '...' : ''}\n   → https://fengsheng.tech/evidence/${h.id}`;
+  }).join('\n\n');
+  return intro + body;
+}
+
+async function handleChat(request, env, authenticatedOpenid, resolvedBotId, ctx) {
   try {
     const body = await request.json();
     const { message, conversation_id } = body;
@@ -884,8 +1547,9 @@ async function handleChat(request, env, authenticatedOpenid, resolvedBotId) {
     }
     const PAT_TOKEN = env.COZE_PAT_TOKEN;
     if (!PAT_TOKEN) {
-      console.error('COZE_PAT_TOKEN not configured');
-      return jsonResponse({ error: 'server config error' }, 500);
+      console.warn('[mentor] COZE_PAT_TOKEN missing — returning local fallback');
+      const fallback = await handleMentorFallback(env, message);
+      return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
     }
     const reqBody = {
       bot_id: resolvedBotId,
@@ -899,6 +1563,30 @@ async function handleChat(request, env, authenticatedOpenid, resolvedBotId) {
       }],
     };
     if (conversation_id) reqBody.conversation_id = conversation_id;
+
+    // 异步写入事件，不阻塞响应
+    if (env.DB) {
+      ctx.waitUntil((async () => {
+        try {
+          const url = new URL(request.url);
+          await env.DB.prepare(
+            'INSERT INTO events (uid, event_type, product, page, data, ts, created_at) VALUES (?, ?, ?, ?, ?, ?, unixepoch())'
+          ).bind(
+            authenticatedOpenid || 'web_user',
+            'chat',
+            'mentor',
+            url.pathname || '/',
+            JSON.stringify({ message: (message || '').slice(0, 200), conversation_id: conversation_id || null }),
+            Date.now()
+          ).run();
+          // 统计物化层：这条是 'chat' 类型事件，计数必须与 events 一致
+          await updateRollupForEvent(env, authenticatedOpenid || 'web_user', 'chat', 'mentor');
+        } catch (dbErr) {
+          console.error('chat event write failed:', dbErr.message);
+        }
+      })());
+    }
+
     const cozeResp = await fetchWithTimeout(`${COZE_API}/v3/chat`, {
       method: 'POST',
       headers: {
@@ -909,15 +1597,39 @@ async function handleChat(request, env, authenticatedOpenid, resolvedBotId) {
     }, 30_000);
     if (!cozeResp.ok) {
       const errText = await cozeResp.text();
-      console.error('Coze API error:', cozeResp.status, errText);
-      return jsonResponse({ error: 'Coze API error', status: cozeResp.status }, 502);
+      console.warn('[mentor] Coze non-ok:', cozeResp.status, errText.slice(0,200));
+      const fallback = await handleMentorFallback(env, message);
+      return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
     }
-    return new Response(cozeResp.body, {
+    // 预读 body：Coze 可能返回 HTTP 200 但 body 是错误 JSON（token 过期等），不是 SSE
+    const rawText = await cozeResp.text();
+    const trimmed = rawText.trim();
+    if (trimmed.startsWith('{')) {
+      try {
+        const errObj = JSON.parse(trimmed);
+        if (errObj.code && errObj.msg) {
+          // Coze 业务错误：token 过期 / bot 不存在等
+          console.warn('[mentor] Coze business error:', errObj.code, errObj.msg);
+          const fallback = await handleMentorFallback(env, message);
+          return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
+        }
+      } catch(_) {} // 不是 JSON，当作 SSE 继续
+    }
+    // 是合法 SSE → 用 ReadableStream 包装返回
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(rawText));
+        controller.close();
+      }
+    });
+    return new Response(stream, {
       headers: {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache',
         'Connection': 'keep-alive',
-        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Origin': 'https://fengsheng.tech',
+        'Vary': 'Origin',
       },
     });
   } catch (e) {
@@ -929,17 +1641,53 @@ async function handleChat(request, env, authenticatedOpenid, resolvedBotId) {
 async function handleFeedback(request, env) {
   try {
     const body = await request.json();
-    const { uid, type, content, product, rating } = body;
-    if (!content || !content.trim()) {
-      return jsonResponse({ error: 'content is required' }, 400);
+    // 兼容新旧字段名：前端旧版用 module/score，新版用 product/rating
+    const { uid, type, content, product, rating, module: oldModule, score, source,
+      entry_id, issue_type, page_url, scene_code, contact } = body;
+    if (product === 'knowledge' || type === 'knowledge_entry_feedback' || type === 'knowledge_gap') {
+      const allowedIssues = ['error', 'outdated', 'missing', 'case_unverified', 'other'];
+      const normalizedIssue = String(issue_type || 'other');
+      const normalizedContent = typeof content === 'string' ? content.trim() : '';
+      const normalizedEntryId = typeof entry_id === 'string' ? entry_id.trim().slice(0, 80) : '';
+      if (!allowedIssues.includes(normalizedIssue)) {
+        return jsonResponse({ ok: false, error: 'INVALID_ISSUE_TYPE' }, 400);
+      }
+      if (normalizedContent.length < 5 || normalizedContent.length > 2000) {
+        return jsonResponse({ ok: false, error: '反馈内容需为 5–2000 个字符' }, 400);
+      }
+      if (normalizedEntryId && !/^[A-Za-z0-9_.:-]{1,80}$/.test(normalizedEntryId)) {
+        return jsonResponse({ ok: false, error: 'INVALID_ENTRY_ID' }, 400);
+      }
+      const normalizedUrl = typeof page_url === 'string' ? page_url.slice(0, 500) : '';
+      const normalizedScene = typeof scene_code === 'string' ? scene_code.slice(0, 80) : '';
+      const normalizedContact = typeof contact === 'string' ? contact.trim().slice(0, 200) : '';
+      const eventUid = typeof uid === 'string' ? uid.slice(0, 120) : 'anonymous';
+      const eventType = normalizedEntryId ? 'knowledge_entry_feedback' : 'knowledge_gap';
+      if (env.DB) {
+        await env.DB.prepare(
+          'INSERT INTO events (uid, event_type, product, data, ts, created_at) VALUES (?, ?, ?, ?, ?, unixepoch())'
+        ).bind(eventUid, eventType, 'knowledge', JSON.stringify({
+          content: normalizedContent, issue_type: normalizedIssue, entry_id: normalizedEntryId,
+          page_url: normalizedUrl, scene_code: normalizedScene, contact: normalizedContact,
+          source: 'knowledge_web', status: 'pending_review',
+        }), Date.now()).run();
+        await updateRollupForEvent(env, eventUid, eventType, 'knowledge');
+      }
+      return jsonResponse({ ok: true, message: '反馈已进入审核队列，不会直接修改正式词条。' });
     }
+    // content 为可选字段，空文本时用默认值兜底
+    const eventContent = (content && content.trim()) ? content.trim() : '(用户提交评分反馈)';
     const eventType = type || 'feedback';
     const eventUid = uid || 'anonymous';
-    const eventProduct = product || 'general';
+    const eventProduct = product || oldModule || 'general';
+    const eventRating = rating !== undefined ? rating : (score !== undefined ? score : null);
+    const eventSource = source || 'web';
     if (env.DB) {
       await env.DB.prepare(
         'INSERT INTO events (uid, event_type, product, data, ts, created_at) VALUES (?, ?, ?, ?, ?, unixepoch())'
-      ).bind(eventUid, eventType, eventProduct, JSON.stringify({ content: content.trim(), rating: rating || null }), Date.now()).run();
+      ).bind(eventUid, eventType, eventProduct, JSON.stringify({ content: eventContent, rating: eventRating, source: eventSource }), Date.now()).run();
+      // 统计物化层：反馈事件同样计入 events，计数必须同步
+      await updateRollupForEvent(env, eventUid, eventType, eventProduct);
     }
     return jsonResponse({ ok: true, message: '反馈已收到，感谢！' });
   } catch (err) {
@@ -947,31 +1695,48 @@ async function handleFeedback(request, env) {
   }
 }
 
-async function handleFeedbackExternal(request, env) {
+async function handleFeedbackExternal(request, env, ctx) {
+  // 2026-12-15: 本端点只接受 POST。
+  // 此前 GET / HEAD 也落到 request.json()，空 body 抛 "Unexpected end of JSON input" → 500。
+  if (request.method !== 'POST') {
+    return jsonResponse({ ok: false, error: 'method not allowed' }, 405, { Allow: 'POST, OPTIONS' });
+  }
+  let body;
   try {
-    const body = await request.json();
-    const web3Key = env.WEB3FORMS_KEY || '27c926eb-07d8-4a71-8bf8-f30ad73f8e39';
-    const formsubmitKey = env.FORMSUBMIT_KEY || 'd818fa3cece5258aea8205bd492316de';
-    const payload = { access_key: web3Key, ...body };
-    fetch('https://api.web3forms.com/submit', {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: '请求体不是合法 JSON' }, 400);
+  }
+  if (!body) return jsonResponse({ ok: false, error: '请求体为空' }, 400);
+  const web3Key = env.WEB3FORMS_KEY;
+  const formsubmitKey = env.FORMSUBMIT_KEY;
+  const payload = { access_key: web3Key, ...body };
+  const fsPayload = {
+    ...body,
+    _replyto: body._replyto || 'feedback@fengsheng.tech',
+    _subject: body._subject || '风声用户反馈',
+  };
+  // 外发只是 best-effort 转发：交给 waitUntil 后台跑，并各自带 5s 超时。
+  // 之前是裸 fetch 不 await 不设超时 —— Worker 会把未结束的子请求挂到上游超时为止，
+  // 浏览器侧表现为 POST 长期 pending，按 networkidle 判定的爬虫因此误报「接口超时」。
+  const dispatch = Promise.allSettled([
+    fetchWithTimeout('https://api.web3forms.com/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-    }).catch(() => {});
-    const fsPayload = {
-      ...body,
-      _replyto: body._replyto || 'feedback@fengsheng.tech',
-      _subject: body._subject || '风声用户反馈',
-    };
-    fetch(`https://formsubmit.co/ajax/${formsubmitKey}`, {
+    }, 5_000),
+    fetchWithTimeout(`https://formsubmit.co/ajax/${formsubmitKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify(fsPayload),
-    }).catch(() => {});
-    return jsonResponse({ ok: true });
-  } catch (err) {
-    return jsonResponse({ error: '反馈提交失败: ' + err.message }, 500);
+    }, 5_000),
+  ]);
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(dispatch);
+  } else {
+    await dispatch;
   }
+  return jsonResponse({ ok: true });
 }
 
 async function handleEvent(request, env) {
@@ -996,14 +1761,34 @@ async function handleEvent(request, env) {
       const stmt = env.DB.prepare(
         'INSERT OR IGNORE INTO events (uid, event_type, url, page, product, title, referrer, utm_source, utm_medium, utm_campaign, ref, source, ua, screen, vp, locale, data, ts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       );
-      const batch = trackingEvents.map((e) => {
+      // 2026-11-05 写入层加固：
+      //   uid / event_type / product / page 都是聚合维度键，不可信 → 整条丢弃，不入库；
+      //   page 不可信时只清空 page（该条仍入库，但退化为不参与 page 聚合，
+      //   避免误伤正常事件的其它维度）。
+      //   title/url/referrer/data 是自由文本且不参与任何 GROUP BY，不做白名单。
+      let skipped = 0;
+      let clearedPage = 0;
+      const accepted = [];
+      for (const e of trackingEvents) {
+        const uid = String(e.uid || 'anon').slice(0, 64);
+        const eventType = String(e.type || e.event_type || 'event').slice(0, 32);
+        const product = String(e.product || '').slice(0, 64);
+        const page = String(e.page || '').slice(0, 256);
+        if (!VALID_UID_RE.test(uid)) { skipped++; continue; }
+        if (!VALID_EVENT_TYPE_RE.test(eventType)) { skipped++; continue; }
+        if (product && !VALID_PRODUCT_RE.test(product)) { skipped++; continue; }
+        let safePage = page;
+        if (page && !VALID_PAGE_RE.test(page)) { safePage = ''; clearedPage++; }
+        accepted.push({ e, uid, eventType, product, page: safePage });
+      }
+      const batch = accepted.map(({ e, uid, eventType, product, page }) => {
         const ts = e.ts || Date.now();
         return stmt.bind(
-          (e.uid || 'anon').slice(0, 64),
-          (e.type || e.event_type || 'event').slice(0, 32),
+          uid,
+          eventType,
           (e.url || '').slice(0, 512),
-          (e.page || '').slice(0, 256),
-          (e.product || '').slice(0, 64),
+          page,
+          product,
           (e.title || '').slice(0, 256),
           (e.referrer || '').slice(0, 512),
           (e.utm_source || '').slice(0, 128),
@@ -1020,44 +1805,491 @@ async function handleEvent(request, env) {
           Math.floor(ts / 1000)
         );
       });
-      await env.DB.batch(batch);
-      console.log(`events: wrote ${trackingEvents.length} event(s)`);
+      try {
+        if (batch.length) await env.DB.batch(batch);
+      } catch (e) {
+        // 2026-11-05：写入失败原来被 catch 吞掉只回 {ok:true}，
+        // 调用方以为写成功了 —— 埋点在 D1 出问题时就是这样悄悄丢掉的。
+        console.error('events: DB write failed', e.message);
+        return jsonResponse({ ok: false, stored: 0, skipped, page_cleared: clearedPage, error: String(e && e.message || e) }, 503);
+      }
+      // 2026-11-05 统计物化层：增量维护 stats_* 表（写 events 之后单独一批）。
+      // 单独一批的理由：① 物化层故障绝不能连累埋点数据本身；
+      // ② 事件批次可能很大，混在一起会撞 D1 单请求语句数上限。
+      // 物化层万一漂移，由每日重建任务（d1-stats-rollup.yml）从 events 全量重算兜底。
+      if (batch.length) {
+        try {
+          if (await rollupTablesExist(env)) {
+            const rollupStmts = buildRollupStatements(env, accepted);
+            for (let i = 0; i < rollupStmts.length; i += 100) {
+              await env.DB.batch(rollupStmts.slice(i, i + 100));
+            }
+          }
+        } catch (e) {
+          console.error('stats rollup: 增量维护失败（每日重建任务会自动修复，不影响埋点）:', e.message);
+        }
+      }
+      if (skipped || clearedPage) {
+        console.warn(`events: rejected ${skipped} event(s) with invalid product, cleared page on ${clearedPage} event(s)`);
+      }
+      console.log(`events: wrote ${batch.length} event(s), skipped ${skipped}, page-cleared ${clearedPage}`);
+      return jsonResponse({ ok: true, stored: batch.length, skipped, page_cleared: clearedPage });
     } else if (trackingEvents.length) {
       console.log(`events: received ${trackingEvents.length} event(s) (no DB, not persisted)`);
     }
   } catch (e) {
     console.error('events: write failed', e.message);
+    return jsonResponse({ ok: false, error: String(e && e.message || e) }, 503);
   }
   return jsonResponse({ ok: true });
+}
+
+// ============================================================
+//  统计接口缓存层（2026-11-05）
+//  事故：/api/stats/summary 等接口每次都全表扫 events（1.5 万行），
+//        而 management 页每 5 分钟轮询一次 /api/stats/daily，
+//        叠加日常访问 → 单日 rows read 直接打穿 D1 免费额度上限（500 万/天），
+//        17:40 起所有统计接口开始报 "exceeded D1's free tier daily row read limit"，
+//        看板读数全变 0，且因为异常被吞成 "no database configured"，排查一度无从下手。
+//  对策：① 统计类 GET 接口加 5 分钟共享缓存（caches.default，跨 isolate 命中）
+//        ② isolate 内再存一份 memo，命中则完全不碰 D1
+//        ③ 失败响应（含 error 字段）不进缓存，避免把错误缓存住
+// ============================================================
+const STATS_CACHE_TTL = 900; // 秒（15 分钟：288 次/天会打穿 500 万行额度，96 次/天安全）
+const _statsMemo = new Map(); // key → { at, body }
+
+function statsCacheKey(url) {
+  return url.origin + url.pathname + '?' + url.search;
+}
+
+// 所有 stats 缓存快路径都需要 CORS 头（因为没走 jsonResponse）
+const STATS_CORS_HEADERS = {
+  'Access-Control-Allow-Origin': 'https://fengsheng.tech',
+  'Vary': 'Origin',
+};
+
+async function handleStatsCached(request, env, ctx, handler) {
+  const url = new URL(request.url);
+  const key = statsCacheKey(url);
+
+  // ① 预算闸门（2026-11-05）—— 必须放在所有缓存检查之前。
+  //   原因：命中缓存虽然不读 D1，但「命中缓存」说明调用方仍在高频请求；
+  //   真正的风险是缓存未命中时打 D1。放在最前面可以保证
+  //   「超预算 → 一律不打 D1」这条不变量不被任何路径绕过。
+  //   不依赖知道调用方是谁，只看「今天 D1 已经读了多少行」。
+  const est = estimateRowsForEndpoint(url.pathname, url.searchParams);
+  const budget = await reserveBudget(env, est);
+  if (!budget.ok) {
+    console.warn(`stats budget exhausted: ${url.pathname} est=${budget.est} used=${budget.used}/${D1_DAILY_ROW_BUDGET}`);
+    // 有旧缓存就回旧缓存（标注降级），没有就返回空结果 + 明确说明
+    let stale = null;
+    let cache0 = null;
+    try { cache0 = caches.default; } catch (e) { cache0 = null; }
+    if (cache0) {
+      try {
+        const hit = await cache0.match(new Request(url.toString(), { method: 'GET' }));
+        if (hit) stale = await hit.text();
+      } catch (e) { /* ignore */ }
+    }
+    const body = stale || JSON.stringify({
+      degraded: true,
+      reason: 'd1_daily_row_budget_exhausted',
+      budget_used: budget.used,
+      budget_limit: D1_DAILY_ROW_BUDGET,
+      budget_reset_at: 'next UTC midnight',
+      note: '今日 D1 行读取预算已用尽，本接口暂停查询以保住写入链路（数据明天自动恢复）',
+    });
+    return applySecurityHeaders(new Response(body, { status: 200, headers: {
+      'Content-Type': 'application/json;charset=UTF-8',
+      ...STATS_CORS_HEADERS,
+      'X-Stats-Cache': stale ? 'STALE' : 'BUDGET-SKIP',
+      'X-D1-Budget-Used': String(budget.used),
+    } }));
+  }
+
+  // ② isolate 内 memo
+  const memo = _statsMemo.get(key);
+  if (memo && Date.now() - memo.at < STATS_CACHE_TTL * 1000) {
+    const r = new Response(memo.body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'MEMO', 'X-D1-Budget-Used': String(budget.used) } });
+    return applySecurityHeaders(r);
+  }
+
+  // ③ Cloudflare 共享缓存
+  let cache = null;
+  try { cache = caches.default; } catch (e) { cache = null; }
+  if (cache) {
+    try {
+      const hit = await cache.match(new Request(url.toString(), { method: 'GET' }));
+      if (hit) {
+        const body = await hit.text();
+        _statsMemo.set(key, { at: Date.now(), body });
+        return applySecurityHeaders(new Response(body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'HIT', 'X-D1-Budget-Used': String(budget.used) } }));
+      }
+    } catch (e) { /* 缓存不可用则直连 D1 */ }
+  }
+
+  const res = await handler(request, env);
+  const text = await res.clone().text();
+  const isError = /"error"\s*:/.test(text) || /no database configured/.test(text);
+  if (!isError) {
+    _statsMemo.set(key, { at: Date.now(), body: text });
+    if (cache) {
+      try {
+        const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${STATS_CACHE_TTL}` } });
+        ctx.waitUntil(cache.put(new Request(url.toString(), { method: 'GET' }), put));
+      } catch (e) { /* ignore */ }
+    }
+  }
+  const out = new Response(text, { status: res.status, headers: res.headers });
+  out.headers.set('X-Stats-Cache', isError ? 'BYPASS' : 'MISS');
+  out.headers.set('X-D1-Budget-Used', String(budget.used));
+  return out;
+}
+
+// 估算某个端点单次请求会读多少行（用于预算预扣）
+// 数值来自 2026-11-05 生产实测（events 15,313 行）：
+//   物化路径的接口读几百行；日期范围过滤的接口读「近 N 天行数」；
+//   未走物化/无过滤的接口按整表算。
+function estimateRowsForEndpoint(pathname, params) {
+  const EVENTS_TOTAL = 15313; // 生产实测行数
+  const days = Math.min(Math.max(parseInt(params.get('days') || '7', 10) || 7, 1), 90);
+  const perDay = Math.ceil(EVENTS_TOTAL / 107); // 107 天（本地复现库口径）
+  switch (pathname) {
+    case '/api/stats':
+      return 1200;                    // 物化路径：stats_totals + stats_uid(1115) + 当日
+    case '/api/stats/summary':
+      return 1300;                    // 物化路径：stats_product + stats_uid
+    case '/api/chats':
+      return 800;                     // 物化路径：stats_totals + stats_uid
+    case '/api/mp-stats':
+      return 50;                      // stats_product 单行
+    case '/api/stats/pages':
+    case '/api/stats/events':
+    case '/api/stats/daily':
+      return perDay * days + 200;     // 日期范围过滤：近 N 天行数
+    case '/api/stats/health':
+      return 500;                     // created_at 范围扫描（24h）
+    default:
+      return 2000;                    // 保守值
+  }
+}
+
+// ============================================================
+//  D1 每日行读取预算闸门（2026-11-05）
+// ------------------------------------------------------------
+//  事故教训：Cloudflare GraphQL analytics 实测，72 小时内 fengsheng-events
+//  被读 1303 万行 / 仅 1536 次查询 → 平均每次查询读 8495 行。
+//  500 万行/天的免费额度被 590 次查询就打穿，且查询方在本仓库之外 ——
+//  光靠改代码、加索引挡不住「高频 + 大扫描」的组合。
+//
+//  这一层是最后一道防线：不依赖知道调用方是谁，只看「今天已经读了多少」。
+//
+//  机制：
+//  · 用 KV 记录当日累计「预估读取行数」，KV 读写不消耗 D1 额度，
+//    所以 D1 锁死期间闸门依然可用（这是关键 —— 用 D1 记账的话锁死就失效了）。
+//  · 每个会读 events 表的接口在执行前先「预扣」本次查询的预估行数，
+//    扣完超过预算（默认 400 万，留 20% 余量）→ 直接返回降级数据，不再打 D1。
+//  · 预算按 UTC 日重置（D1 额度也是 UTC 日重置，两边对齐）。
+//
+//  降级行为：返回上一次成功的缓存值（若有），否则返回空数组 + 明确说明。
+//  宁可少一点数据，也不要把额度彻底打死 —— 打死之后连写入都失败。
+// ============================================================
+
+const D1_DAILY_ROW_BUDGET = 4_000_000; // 预留 20% 余量（免费额度 500 万/天）
+const D1_BUDGET_KV_KEY = 'd1_row_budget_utc_day';
+let _budgetMemo = { day: '', used: 0, at: 0 };
+
+function utcDayKey() {
+  return new Date().toISOString().slice(0, 10); // YYYY-MM-DD（UTC）
+}
+
+// 读当日已用预算。
+// 关键：每次都直接读 KV（不用 isolate 内存做读缓存）。
+// 原因：isolate 内存里的值会落后于 KV（多 isolate 并发时必然落后），
+// 用内存值判断预算会「低估已用量」→ 以为还有额度 → 继续打 D1 → 再次打穿。
+// KV 读很便宜（不消耗 D1 额度），拿真值的代价可以接受。
+async function getBudgetUsed(env) {
+  const day = utcDayKey();
+  let used = 0;
+  if (env && env.FEEDBACK_KV) {
+    try {
+      const raw = await env.FEEDBACK_KV.get(D1_BUDGET_KV_KEY);
+      if (raw) {
+        const obj = JSON.parse(raw);
+        if (obj && obj.day === day) used = Number(obj.used) || 0;
+      }
+    } catch (e) { /* KV 不可用则退回内存计数 */ }
+  }
+  _budgetMemo = { day, used, at: Date.now() };
+  return { day, used };
+}
+
+// 预扣本次查询的预估行数；返回 true 表示预算充足、可以打 D1
+async function reserveBudget(env, estimatedRows) {
+  const est = Math.max(1, Math.min(Number(estimatedRows) || 1, 1_000_000));
+  const { day, used } = await getBudgetUsed(env);
+  const next = used + est;
+  if (next > D1_DAILY_ROW_BUDGET) {
+    return { ok: false, used, day, est, remaining: Math.max(0, D1_DAILY_ROW_BUDGET - used) };
+  }
+  // 内存先记（isolate 内立刻生效），KV 持久化
+  _budgetMemo = { day, used: next, at: Date.now() };
+  if (env && env.FEEDBACK_KV) {
+    try {
+      // 用 KV 里的旧值 + est 累加，而不是写内存值：
+      // isolate 内存可能落后于 KV（多 isolate 并发时），
+      // 直接写内存值会「丢账」→ 预算被低估 → 又打穿额度。
+      const raw = await env.FEEDBACK_KV.get(D1_BUDGET_KV_KEY);
+      let kvUsed = used;
+      let kvDay = day;
+      if (raw) {
+        try {
+          const obj = JSON.parse(raw);
+          if (obj && obj.day === day) kvUsed = Number(obj.used) || 0;
+          else if (obj && obj.day) kvDay = obj.day;
+        } catch (e) { /* ignore */ }
+      }
+      const finalUsed = Math.max(next, kvUsed + est);
+      _budgetMemo = { day, used: finalUsed, at: Date.now() };
+      await env.FEEDBACK_KV.put(D1_BUDGET_KV_KEY, JSON.stringify({ day, used: finalUsed }));
+      return { ok: true, used: finalUsed, day, est, remaining: D1_DAILY_ROW_BUDGET - finalUsed };
+    } catch (e) {
+      // KV 写失败：内存计数仍然生效（单 isolate 内正确），只是跨 isolate 精度下降
+      return { ok: true, used: next, day, est, remaining: D1_DAILY_ROW_BUDGET - next };
+    }
+  }
+  return { ok: true, used: next, day, est, remaining: D1_DAILY_ROW_BUDGET - next };
+}
+
+// ============================================================
+//  统计物化层（2026-11-05）— D1 免费额度根治
+// ------------------------------------------------------------
+//  事故根因（本地复现库 EXPLAIN QUERY PLAN 实测）：
+//    /api/stats         9 条 SQL，其中 6 条无任何日期过滤 → 全表/全索引扫描
+//    /api/stats/summary 4 条 SQL，含 SCAN events USING COVERING INDEX idx_events_uid
+//    /api/chats         7 条 SQL，含 2 条全表 COUNT + 3 条 ts>=? 范围查询
+//    单个 /api/stats 请求即读 8.2 万行（events 1.37 万行 × 6 条全表 SQL），
+//    叠加 15 分钟缓存未命中 + 外部调用 → 日 rows read 打穿免费额度 500 万/天。
+//
+//  根治方案：写入侧增量维护物化表，统计接口改读物化表。
+//    单请求读取量：8.2 万行 → 约 1 千行（降 60~90 倍）。
+//
+//  物化表：
+//    stats_totals       全局计数（1 行）        pv / chats / feedback / clicks / events
+//    stats_product      分产品计数（47 行）     含 users / pv_users 去重用户数
+//    stats_uid          全局去重用户（731 行）  pv / chat 标记
+//    stats_uid_prod     产品维度去重（写入用）  供触发器累加 users
+//    stats_uid_prod_pv  产品维度 pageview 去重   供触发器累加 pv_users
+//    stats_meta         就绪标记 rollup_ready    未回填前统计接口回落旧路径
+//
+//  口径不变：UV 仍为 COUNT(DISTINCT uid)，不擅自改数（口径拆分仍在待拍板，不在本次动）。
+// ============================================================
+
+const CHAT_TYPES_SQL = "('chat', 'mentor_chat', 'coze_chat_open')";
+
+function isChatEventType(t) {
+  return t === 'chat' || t === 'mentor_chat' || t === 'coze_chat_open';
+}
+
+// 物化表是否已建（未建则事件写入自动降级为「只写 events」，不阻塞埋点）
+let _rollupTablesState = { at: 0, ok: false };
+async function rollupTablesExist(env) {
+  const s = _rollupTablesState;
+  if (Date.now() - s.at < 300_000) return s.ok;
+  let ok = false;
+  try {
+    const r = await env.DB.prepare(
+      "SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table' AND name IN ('stats_totals','stats_product','stats_uid','stats_uid_prod','stats_uid_prod_pv')"
+    ).first();
+    ok = Number(r?.c || 0) === 5;
+  } catch (e) {
+    ok = false;
+  }
+  _rollupTablesState = { at: Date.now(), ok };
+  return ok;
+}
+
+// 物化层是否已回填就绪（未就绪时统计接口回落「单次全表扫描」路径，保证数字正确）
+async function isRollupReady(env) {
+  try {
+    const r = await env.DB.prepare("SELECT value FROM stats_meta WHERE key = 'rollup_ready'").first();
+    return !!(r && r.value);
+  } catch (e) {
+    return false;
+  }
+}
+
+// 依据本批事件生成物化层增量维护语句
+// 顺序有讲究：stats_product 必须在 stats_uid_prod 之前 —— 后者的插入触发器
+// 要 UPDATE 已存在的 stats_product 行（users / pv_users 累加）。
+function buildRollupStatements(env, accepted) {
+  const totals = { pv: 0, chats: 0, feedback: 0, clicks: 0, events: 0 };
+  const perProduct = new Map();
+  const perUid = new Map();
+  const uidProd = new Set();
+  const uidProdPv = new Set();
+  for (const ev of accepted) {
+    const t = ev.eventType;
+    const isPv = t === 'pageview';
+    const isChat = isChatEventType(t);
+    const isFb = t === 'reply_submit';
+    const isCk = t === 'click';
+    totals.pv += isPv ? 1 : 0;
+    totals.chats += isChat ? 1 : 0;
+    totals.feedback += isFb ? 1 : 0;
+    totals.clicks += isCk ? 1 : 0;
+    totals.events += 1;
+    let pc = perProduct.get(ev.product);
+    if (!pc) { pc = { pv: 0, chats: 0, feedback: 0, clicks: 0, events: 0 }; perProduct.set(ev.product, pc); }
+    pc.pv += isPv ? 1 : 0;
+    pc.chats += isChat ? 1 : 0;
+    pc.feedback += isFb ? 1 : 0;
+    pc.clicks += isCk ? 1 : 0;
+    pc.events += 1;
+    let uc = perUid.get(ev.uid);
+    if (!uc) { uc = { pv: 0, chat: 0 }; perUid.set(ev.uid, uc); }
+    if (isPv) uc.pv = 1;
+    if (isChat) uc.chat = 1;
+    const key = ev.uid + '\u0001' + ev.product;
+    uidProd.add(key);
+    if (isPv) uidProdPv.add(key);
+  }
+  const stmts = [];
+  // ① 全局计数（id=1 单行）
+  stmts.push(env.DB.prepare(
+    'INSERT INTO stats_totals (id, pv, chats, feedback, clicks, events) VALUES (1, ?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(id) DO UPDATE SET pv = stats_totals.pv + excluded.pv, chats = stats_totals.chats + excluded.chats, ' +
+    'feedback = stats_totals.feedback + excluded.feedback, clicks = stats_totals.clicks + excluded.clicks, events = stats_totals.events + excluded.events'
+  ).bind(totals.pv, totals.chats, totals.feedback, totals.clicks, totals.events));
+  // ② 分产品计数（users / pv_users 由触发器维护）
+  for (const [product, c] of perProduct) {
+    stmts.push(env.DB.prepare(
+      'INSERT INTO stats_product (product, users, pv_users, pv, chats, feedback, clicks, events) VALUES (?, 0, 0, ?, ?, ?, ?, ?) ' +
+      'ON CONFLICT(product) DO UPDATE SET pv = stats_product.pv + excluded.pv, chats = stats_product.chats + excluded.chats, ' +
+      'feedback = stats_product.feedback + excluded.feedback, clicks = stats_product.clicks + excluded.clicks, events = stats_product.events + excluded.events'
+    ).bind(product, c.pv, c.chats, c.feedback, c.clicks, c.events));
+  }
+  // ③ 全局去重用户（uv / total_users / unique_chat_users）
+  for (const [uid, u] of perUid) {
+    stmts.push(env.DB.prepare(
+      'INSERT INTO stats_uid (uid, pv, chat) VALUES (?, ?, ?) ' +
+      'ON CONFLICT(uid) DO UPDATE SET pv = MAX(stats_uid.pv, excluded.pv), chat = MAX(stats_uid.chat, excluded.chat)'
+    ).bind(uid, u.pv, u.chat));
+  }
+  // ④ 产品维度去重集合（供触发器累加 users / pv_users；INSERT OR IGNORE 保证同一对只触发一次）
+  const insProd = env.DB.prepare('INSERT OR IGNORE INTO stats_uid_prod (uid, product) VALUES (?, ?)');
+  for (const key of uidProd) {
+    const i = key.indexOf('\u0001');
+    stmts.push(insProd.bind(key.slice(0, i), key.slice(i + 1)));
+  }
+  const insProdPv = env.DB.prepare('INSERT OR IGNORE INTO stats_uid_prod_pv (uid, product) VALUES (?, ?)');
+  for (const key of uidProdPv) {
+    const i = key.indexOf('\u0001');
+    stmts.push(insProdPv.bind(key.slice(0, i), key.slice(i + 1)));
+  }
+  return stmts;
+}
+
+// 供非 tracker 的写入路径复用：写完 events 后增量维护物化层
+// 物化层失败绝不影响主流程（埋点/聊天/反馈的可用性优先），漂移由每日重建兜底。
+async function updateRollupForEvent(env, uid, eventType, product) {
+  try {
+    if (!await rollupTablesExist(env)) return;
+    const stmts = buildRollupStatements(env, [{
+      uid: String(uid == null ? '' : uid).slice(0, 64),
+      eventType: String(eventType == null ? 'event' : eventType).slice(0, 32),
+      product: String(product == null ? '' : product).slice(0, 64),
+    }]);
+    for (let i = 0; i < stmts.length; i += 100) {
+      await env.DB.batch(stmts.slice(i, i + 100));
+    }
+  } catch (e) {
+    console.error('stats rollup: 增量维护失败（每日重建任务会自动修复，不影响主流程）:', e.message);
+  }
 }
 
 async function handleStats(request, env) {
   const now = new Date().toISOString().split('T')[0];
   if (env.DB) {
     try {
-      const uvResult = await env.DB.prepare(
-        "SELECT COUNT(DISTINCT uid) as uv FROM events WHERE event_type = 'pageview'"
-      ).first();
-      const pvResult = await env.DB.prepare(
-        "SELECT COUNT(*) as pv FROM events WHERE event_type = 'pageview'"
-      ).first();
-      const chatResult = await env.DB.prepare(
-        "SELECT COUNT(*) as chats FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open')"
-      ).first();
+      const todayStart = Math.floor(new Date(now + 'T00:00:00Z').getTime() / 1000);
+
       const lastEvent = await env.DB.prepare(
         "SELECT ts FROM events ORDER BY ts DESC LIMIT 1"
       ).first();
+
+      if (await isRollupReady(env)) {
+        // ---- 物化路径：读取量约 1 千行（原 8.2 万行）----
+        const totals = await env.DB.prepare(
+          "SELECT pv, chats, feedback FROM stats_totals WHERE id = 1"
+        ).first();
+        const uidAgg = await env.DB.prepare(
+          "SELECT SUM(pv) AS uv, SUM(chat) AS chat_users FROM stats_uid"
+        ).first();
+        const mp = await env.DB.prepare(
+          "SELECT users, pv FROM stats_product WHERE product = 'mini-program'"
+        ).first();
+        // 当日指标仍走 created_at 范围扫描（只读当天行，几十行）
+        const today = await env.DB.prepare(
+          "SELECT COUNT(DISTINCT CASE WHEN event_type='pageview' THEN uid END) AS uv, " +
+          "SUM(CASE WHEN event_type='pageview' THEN 1 ELSE 0 END) AS pv, " +
+          "SUM(CASE WHEN event_type IN ('chat','mentor_chat','coze_chat_open') THEN 1 ELSE 0 END) AS chats " +
+          "FROM events WHERE created_at >= ?"
+        ).bind(todayStart).first();
+        return jsonResponse({
+          uv: uidAgg?.uv || 0,
+          total_users: uidAgg?.uv || 0,
+          pv: totals?.pv || 0,
+          chats: totals?.chats || 0,
+          last_event_ts: lastEvent?.ts || null,
+          updated: now,
+          source: 'db',
+          today_uv: today?.uv || 0,
+          today_pv: today?.pv || 0,
+          today_chats: today?.chats || 0,
+          mp_users: mp?.users || 0,
+          mp_pv: mp?.pv || 0,
+          feedback_count: totals?.feedback || 0,
+        });
+      }
+
+      // ---- 未回填就绪：单次全表扫描算完所有指标（旧实现是 6 次全表扫）----
+      const r = await env.DB.prepare(
+        "SELECT COUNT(DISTINCT CASE WHEN event_type='pageview' THEN uid END) AS uv, " +
+        "SUM(CASE WHEN event_type='pageview' THEN 1 ELSE 0 END) AS pv, " +
+        "SUM(CASE WHEN event_type IN ('chat','mentor_chat','coze_chat_open') THEN 1 ELSE 0 END) AS chats, " +
+        "COUNT(DISTINCT CASE WHEN event_type='pageview' AND created_at>=? THEN uid END) AS today_uv, " +
+        "SUM(CASE WHEN event_type='pageview' AND created_at>=? THEN 1 ELSE 0 END) AS today_pv, " +
+        "SUM(CASE WHEN event_type IN ('chat','mentor_chat','coze_chat_open') AND created_at>=? THEN 1 ELSE 0 END) AS today_chats, " +
+        "COUNT(DISTINCT CASE WHEN product='mini-program' THEN uid END) AS mp_users, " +
+        "SUM(CASE WHEN event_type='pageview' AND product='mini-program' THEN 1 ELSE 0 END) AS mp_pv, " +
+        "SUM(CASE WHEN event_type='reply_submit' THEN 1 ELSE 0 END) AS feedback_count " +
+        "FROM events"
+      ).bind(todayStart, todayStart, todayStart).first();
+
       return jsonResponse({
-        uv: uvResult?.uv || 0,
-        total_users: uvResult?.uv || 0,
-        pv: pvResult?.pv || 0,
-        chats: chatResult?.chats || 0,
+        uv: r?.uv || 0,
+        total_users: r?.uv || 0,
+        pv: r?.pv || 0,
+        chats: r?.chats || 0,
         last_event_ts: lastEvent?.ts || null,
         updated: now,
         source: 'db',
+        today_uv: r?.today_uv || 0,
+        today_pv: r?.today_pv || 0,
+        today_chats: r?.today_chats || 0,
+        mp_users: r?.mp_users || 0,
+        mp_pv: r?.mp_pv || 0,
+        feedback_count: r?.feedback_count || 0,
       });
     } catch (e) {
       console.error('stats: DB query failed', e.message);
+      return jsonResponse({
+        uv: null, total_users: null, pv: null, chats: null,
+        last_event_ts: null, updated: now,
+        note: 'D1 query failed — 看 error 字段的真实原因（2026-11-05 起不再伪装成 no database configured）',
+        error: e.message,
+      });
     }
   }
   return jsonResponse({
@@ -1077,33 +2309,52 @@ async function handleChats(request, env, ctx) {
   const today = now.split('T')[0];
   if (env.DB) {
     try {
-      let totalChats, recentChats;
-      if (sinceParam) {
-        const sinceDays = parseInt(sinceParam) || 0;
-        const sinceTs = sinceDays > 0
-          ? Math.floor((Date.now() - sinceDays * 86400_000) / 1000)
-          : 0;
+      const todayStart = Math.floor(new Date(today + 'T00:00:00Z').getTime() / 1000);
+      // 2026-11-05 单位修正：原实现拿「秒级阈值」去比「毫秒级 ts」，条件恒真
+      //   → chats_today 实际等于总量、since=N 天过滤形同虚设。
+      // 统一改用 created_at（秒级，与 todayStart 同单位），口径名称与实际值重新对齐。
+      const sinceDays = sinceParam ? (parseInt(sinceParam) || 0) : 0;
+      const hasSince = sinceDays > 0;
+      const sinceSec = hasSince ? Math.floor((Date.now() - sinceDays * 86400_000) / 1000) : 0;
+
+      const rollup = await isRollupReady(env);
+      let totalChats, recentChats, uniqueChatUsers;
+      if (hasSince) {
+        // 带 since：必须与 since 同口径，物化层（全量）不能直接用
         totalChats = await env.DB.prepare(
-          "SELECT COUNT(*) as c FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') AND ts >= ?"
-        ).bind(sinceTs).first();
+          "SELECT COUNT(*) as c FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') AND created_at >= ?"
+        ).bind(sinceSec).first();
+        uniqueChatUsers = await env.DB.prepare(
+          "SELECT COUNT(DISTINCT uid) as c FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') AND created_at >= ?"
+        ).bind(sinceSec).first();
         recentChats = await env.DB.prepare(
-          "SELECT uid, event_type, product, ts FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') AND ts >= ? ORDER BY ts DESC LIMIT 10"
-        ).bind(sinceTs).all();
+          "SELECT uid, event_type, product, ts FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') AND created_at >= ? ORDER BY ts DESC LIMIT 10"
+        ).bind(sinceSec).all();
+      } else if (rollup) {
+        // ---- 物化路径：读取量约 750 行（原 4.1 万行）----
+        const totals = await env.DB.prepare("SELECT chats FROM stats_totals WHERE id = 1").first();
+        const uidAgg = await env.DB.prepare("SELECT SUM(chat) AS chat_users FROM stats_uid").first();
+        totalChats = { c: totals?.chats || 0 };
+        uniqueChatUsers = { c: uidAgg?.chat_users || 0 };
+        recentChats = await env.DB.prepare(
+          "SELECT uid, event_type, product, ts FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') ORDER BY ts DESC LIMIT 10"
+        ).all();
       } else {
-        totalChats = await env.DB.prepare(
-          "SELECT COUNT(*) as c FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open')"
+        // ---- 未回填就绪：单次全表扫描（旧实现是 2 次全表 COUNT）----
+        const agg = await env.DB.prepare(
+          "SELECT SUM(CASE WHEN event_type IN ('chat','mentor_chat','coze_chat_open') THEN 1 ELSE 0 END) AS chats, " +
+          "COUNT(DISTINCT CASE WHEN event_type IN ('chat','mentor_chat','coze_chat_open') THEN uid END) AS chat_users " +
+          "FROM events"
         ).first();
+        totalChats = { c: agg?.chats || 0 };
+        uniqueChatUsers = { c: agg?.chat_users || 0 };
         recentChats = await env.DB.prepare(
           "SELECT uid, event_type, product, ts FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') ORDER BY ts DESC LIMIT 10"
         ).all();
       }
-      const todayStart = Math.floor(new Date(today + 'T00:00:00Z').getTime() / 1000);
       const todayChats = await env.DB.prepare(
-        "SELECT COUNT(*) as c FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') AND ts >= ?"
+        "SELECT COUNT(*) as c FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') AND created_at >= ?"
       ).bind(todayStart).first();
-      const uniqueChatUsers = await env.DB.prepare(
-        "SELECT COUNT(DISTINCT uid) as c FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open')"
-      ).first();
       const lastChatTs = await env.DB.prepare(
         "SELECT ts FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') ORDER BY ts DESC LIMIT 1"
       ).first();
@@ -1138,24 +2389,47 @@ async function handleStatsSummary(request, env) {
   const now = new Date().toISOString().split('T')[0];
   if (env.DB) {
     try {
-      const totalUsers = await env.DB.prepare(
-        "SELECT COUNT(DISTINCT uid) as total_users FROM events"
-      ).first();
-      const totalPageviews = await env.DB.prepare(
-        "SELECT COUNT(*) as total_pageviews FROM events WHERE event_type = 'pageview'"
-      ).first();
-      const totalFeedback = await env.DB.prepare(
-        "SELECT COUNT(*) as total_feedback FROM events WHERE event_type = 'reply_submit'"
+      if (await isRollupReady(env)) {
+        // ---- 物化路径：读取量约 780 行（原 5.5 万行）----
+        const totals = await env.DB.prepare(
+          "SELECT pv, feedback FROM stats_totals WHERE id = 1"
+        ).first();
+        const totalUsers = await env.DB.prepare(
+          "SELECT COUNT(*) AS total_users FROM stats_uid"
+        ).first();
+        const perProduct = await env.DB.prepare(
+          "SELECT product, users, pv AS pageviews, feedback, clicks, 0 AS actions " +
+          "FROM stats_product WHERE product != '' ORDER BY product"
+        ).all();
+        const users = totalUsers?.total_users || 0;
+        const fb = totals?.feedback || 0;
+        const fbRate = users > 0 ? Math.round(fb / users * 10000) / 100 : 0;
+        return jsonResponse({
+          total_users: users,
+          total_pageviews: totals?.pv || 0,
+          total_feedback: fb,
+          feedback_rate_pct: fbRate,
+          per_product: perProduct?.results || [],
+          updated: now,
+          source: 'db',
+        });
+      }
+      // ---- 未回填就绪：单次全表扫描（旧的 3 条各扫一遍）----
+      const agg = await env.DB.prepare(
+        "SELECT COUNT(DISTINCT uid) AS total_users, " +
+        "SUM(CASE WHEN event_type='pageview' THEN 1 ELSE 0 END) AS total_pageviews, " +
+        "SUM(CASE WHEN event_type='reply_submit' THEN 1 ELSE 0 END) AS total_feedback " +
+        "FROM events"
       ).first();
       const perProduct = await env.DB.prepare(
-        "SELECT product, COUNT(DISTINCT uid) as users, COUNT(CASE WHEN event_type='pageview' THEN 1 END) as pageviews, COUNT(CASE WHEN event_type='reply_submit' THEN 1 END) as feedback, COUNT(CASE WHEN event_type='click' THEN 1 END) as clicks, 0 as actions FROM events WHERE product != '' GROUP BY product"
+        "SELECT product, COUNT(DISTINCT uid) as users, COUNT(CASE WHEN event_type='pageview' THEN 1 END) as pageviews, COUNT(CASE WHEN event_type='reply_submit' THEN 1 END) as feedback, COUNT(CASE WHEN event_type='click' THEN 1 END) as clicks, 0 as actions FROM events WHERE product != '' GROUP BY product ORDER BY product"
       ).all();
-      const users = totalUsers?.total_users || 0;
-      const fb = totalFeedback?.total_feedback || 0;
+      const users = agg?.total_users || 0;
+      const fb = agg?.total_feedback || 0;
       const fbRate = users > 0 ? Math.round(fb / users * 10000) / 100 : 0;
       return jsonResponse({
         total_users: users,
-        total_pageviews: totalPageviews?.total_pageviews || 0,
+        total_pageviews: agg?.total_pageviews || 0,
         total_feedback: fb,
         feedback_rate_pct: fbRate,
         per_product: perProduct?.results || [],
@@ -1164,6 +2438,12 @@ async function handleStatsSummary(request, env) {
       });
     } catch (e) {
       console.error('stats/summary: DB query failed', e.message);
+      return jsonResponse({
+        total_users: 0, total_pageviews: 0, total_feedback: 0, feedback_rate_pct: 0,
+        per_product: [], updated: now,
+        note: 'D1 query failed — 看 error 字段的真实原因（2026-11-05 起不再伪装成 no database configured）',
+        error: e.message,
+      });
     }
   }
   return jsonResponse({
@@ -1212,6 +2492,90 @@ async function handleStatsDaily(request, env) {
   return jsonResponse({ daily: [], updated: now, note: 'no database configured' });
 }
 
+async function handleStatsPages(request, env) {
+  const url = new URL(request.url);
+  const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '7', 10) || 7, 1), 90);
+  const product = (url.searchParams.get('product') || '').trim();
+  const now = new Date().toISOString().split('T')[0];
+  if (env.DB) {
+    try {
+      let sql = `SELECT page,
+        COUNT(CASE WHEN event_type='pageview' THEN 1 END) AS pageviews,
+        COUNT(DISTINCT CASE WHEN event_type='pageview' THEN uid END) AS uv,
+        COUNT(CASE WHEN event_type='click' THEN 1 END) AS clicks
+        FROM events
+        WHERE created_at >= unixepoch('now', ?) AND page != ''`;
+      const bind = [`-${days} days`];
+      if (product) { sql += ` AND product = ?`; bind.push(product); }
+      // 2026-11-05：加 page ASC 作为二级排序键。
+      // 原因：新增 idx_events_page_created 索引后，GROUP BY page 的执行计划变了，
+      //   并列 pageviews 值的相对顺序会跟着变（实测 '/showing-report/' 与
+      //   '/assessment/' 都是 1003，改前后者排第 6、改后排第 5）。
+      //   数据本身没变（差集为空），但输出顺序不稳定会让前后端对不上。
+      //   加二级键让排序确定，与是否有索引无关。
+      sql += ` GROUP BY page ORDER BY pageviews DESC, page ASC`;
+      const res = await env.DB.prepare(sql).bind(...bind).all();
+      return jsonResponse({
+        pages: res?.results || [],
+        days,
+        product: product || null,
+        updated: now,
+        source: 'db',
+      });
+    } catch (e) {
+      // 2026-11-05：原来这里只 console.error 然后往下走到末尾的
+      // 「no database configured」分支 —— 异常被吞成「没配数据库」。
+      // 后果：2026-11-05 D1 额度锁死期间，看板上 /api/stats/pages 显示空数组，
+      // 看板上像「没有数据」，实际是「额度超限读不到」，排查方向直接跑偏。
+      // 改为如实回传 error 字段（与 /api/stats、/api/chats 的做法一致）。
+      console.error('stats/pages: DB query failed', e.message);
+      return jsonResponse({
+        pages: [], days, product: product || null, updated: now,
+        source: 'db_error',
+        note: 'D1 query failed — 看 error 字段的真实原因',
+        error: e.message,
+      }, 500);
+    }
+  }
+  return jsonResponse({ pages: [], days, product: product || null, updated: now, note: 'no database configured' });
+}
+
+async function handleStatsEvents(request, env) {
+  const url = new URL(request.url);
+  const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '7', 10) || 7, 1), 90);
+  const product = (url.searchParams.get('product') || '').trim();
+  const now = new Date().toISOString().split('T')[0];
+  if (env.DB) {
+    try {
+      let sql = `SELECT event_type, COUNT(*) AS count
+        FROM events
+        WHERE created_at >= unixepoch('now', ?)`;
+      const bind = [`-${days} days`];
+      if (product) { sql += ` AND product = ?`; bind.push(product); }
+      // 2026-11-05：同样加 event_type ASC 二级排序键，理由同 handleStatsPages。
+      sql += ` GROUP BY event_type ORDER BY count DESC, event_type ASC`;
+      const res = await env.DB.prepare(sql).bind(...bind).all();
+      return jsonResponse({
+        events: res?.results || [],
+        days,
+        product: product || null,
+        updated: now,
+        source: 'db',
+      });
+    } catch (e) {
+      // 2026-11-05：同 handleStatsPages —— 原来异常被吞成「no database configured」，
+      // 额度锁死时看板显示「无数据」而不是「读不到」，排查方向会被带偏。
+      console.error('stats/events: DB query failed', e.message);
+      return jsonResponse({
+        events: [], days, product: product || null, updated: now,
+        source: 'db_error',
+        note: 'D1 query failed — 看 error 字段的真实原因',
+        error: e.message,
+      }, 500);
+    }
+  }
+  return jsonResponse({ events: [], days, product: product || null, updated: now, note: 'no database configured' });
+}
 async function handleStatsHealth(request, env) {
   const now = new Date().toISOString();
   const base = {
@@ -1222,7 +2586,7 @@ async function handleStatsHealth(request, env) {
     degraded_mode: _degradedMode,
     error_count: _errorCount,
     updated: now,
-    version: 'v20260802-1210',
+    version: 'v20261120-prod',
   };
   if (!env.DB) {
     return jsonResponse({ ...base, status: 'degraded', db: 'not_configured' });
@@ -1233,7 +2597,18 @@ async function handleStatsHealth(request, env) {
   try {
     const lastEvent = await safeD1First(env.DB, "SELECT ts, event_type, product FROM events ORDER BY ts DESC LIMIT 1");
     const count24h = await safeD1First(env.DB, "SELECT COUNT(*) as cnt FROM events WHERE created_at >= unixepoch('now', '-1 days')", [], { cnt: 0 });
-    const feedbackCount = await safeD1First(env.DB, "SELECT COUNT(*) as cnt FROM events WHERE event_type = 'reply_submit'", [], { cnt: 0 });
+    let totalEvents, feedbackCount;
+    if (await isRollupReady(env)) {
+      // ---- 物化路径：读取量 1 行 ----
+      const t = await safeD1First(env.DB, "SELECT events, feedback FROM stats_totals WHERE id = 1", [], { events: 0, feedback: 0 });
+      totalEvents = { cnt: t?.events || 0 };
+      feedbackCount = { cnt: t?.feedback || 0 };
+    } else {
+      // ---- 未回填就绪：单次全表扫描（旧实现是 1 次全表扫 + 1 次全表扫）----
+      const agg = await safeD1First(env.DB, "SELECT COUNT(*) AS total, SUM(CASE WHEN event_type='reply_submit' THEN 1 ELSE 0 END) AS fb FROM events", [], { total: 0, fb: 0 });
+      totalEvents = { cnt: agg?.total || 0 };
+      feedbackCount = { cnt: agg?.fb || 0 };
+    }
     return jsonResponse({
       ...base,
       status: _degradedMode ? 'degraded' : 'ok',
@@ -1241,7 +2616,7 @@ async function handleStatsHealth(request, env) {
       db_connected: true,
       last_event: lastEvent || null,
       events_24h: count24h?.cnt || 0,
-      events_count: count24h?.cnt || 0,
+      events_count: totalEvents?.cnt || 0,
       feedback_count: feedbackCount?.cnt || 0,
     });
   } catch (e) {
@@ -1253,11 +2628,16 @@ async function handleStatsHealth(request, env) {
 // Enhanced heartbeat: comprehensive health check for external monitoring
 async function handleHeartbeat(request, env, ctx) {
   const now = new Date().toISOString();
+  // Worker 没有进程级 uptime，唯一真实可用的运行时长是当前 isolate 的存活时间。
+  // 冷启动标记缺失/无效时以本次请求为起点；绝不用 Date.now()/1000 充数
+  // （那是指时间戳，监控会把它读成十几年的运行时长）。
+  if (!(_startTime > 0)) _startTime = Date.now();
+  const uptimeSeconds = Math.max(0, (Date.now() - _startTime) / 1000);
   const checks = {
     status: 'ok',
     version: 'v20260804-1930',
     timestamp: now,
-    uptime_seconds: (Date.now() - _startTime) / 1000,
+    uptime_seconds: uptimeSeconds,
     circuit_breaker: _d1CircuitOpen ? 'open' : 'closed',
     degraded_mode: _degradedMode,
     checks: {}
@@ -1267,7 +2647,7 @@ async function handleHeartbeat(request, env, ctx) {
   try {
     const manifest = await loadManifest(env);
     if (manifest && manifest.total) {
-      checks.checks.manifest = { ok: true, total_entries: manifest.total, domains: (manifest.domains || []).length };
+      checks.checks.manifest = { ok: true, total_entries: manifest.total, domains: manifestDomainNames(manifest).length };
     } else {
       checks.checks.manifest = { ok: false, error: 'manifest empty or null' };
       checks.status = 'degraded';
@@ -1277,11 +2657,13 @@ async function handleHeartbeat(request, env, ctx) {
     checks.status = 'degraded';
   }
 
-  // Check 2: Domain data (spot-check one domain)
+  // Check 2: Domain data (spot-check the first domain from manifest — never hardcode a domain name)
   try {
-    const sample = await loadDomainEntries(env, '签约前');
+    const manifest = await loadManifest(env);
+    const sampleDomain = manifestDomainNames(manifest)[0];
+    const sample = sampleDomain ? await loadDomainEntries(env, sampleDomain) : [];
     if (sample && sample.length > 0) {
-      checks.checks.domain_data = { ok: true, sample_domain: '签约前', entry_count: sample.length };
+      checks.checks.domain_data = { ok: true, sample_domain: sampleDomain, entry_count: sample.length };
     } else {
       checks.checks.domain_data = { ok: false, error: 'domain data empty' };
       checks.status = 'degraded';
@@ -1367,23 +2749,59 @@ async function handleAdminAgents(request, env) {
   // Layer A: 鉴权（防止 4 数字员工列表泄漏·7.31 23:30 小鱼儿代修·P0 雷修复 #1/2）
   const authHeader = request.headers.get('Authorization') || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-  const expectedToken = (env && env.DASHBOARD_TOKEN) || '07dc894ef8c6828c861803dd4326118d795f6912ebc1ec0e';
+  const expectedToken = env && env.DASHBOARD_TOKEN;
+  if (!expectedToken) {
+    console.error('DASHBOARD_TOKEN not configured');
+    return jsonResponse({ ok: false, error: 'server config error' }, 500);
+  }
   if (!token || token !== expectedToken) {
     return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
   }
   return jsonResponse({
     ok: true,
     agents: [
-      { id: 'xiaoyu', name: '小鱼儿', role: '产品运营', status: 'active' },
-      { id: 'xiaodou', name: '小豆子', role: '技术开发', status: 'active' },
-      { id: 'xiaojiu', name: '小酒窝儿', role: '设计评审', status: 'active' },
-      { id: 'xiaoke', name: '小扣子', role: '底层执行', status: 'active' },
+      { id: 'xiaoyu', name: '统筹调度', role: '产品运营', status: 'active' },
+      { id: 'xiaodou', name: '小程序端产品', role: '技术开发', status: 'active' },
+      { id: 'xiaojiu', name: '品控审核', role: '设计评审', status: 'active' },
+      { id: 'xiaoke', name: '网站端开发', role: '底层执行', status: 'active' },
     ],
   });
 }
 
+// ============================================================
+//  内部页访问门禁（P0 收口）：口令换取签名 Cookie
+// ============================================================
+async function handleInternalGate(request, env) {
+  if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'method not allowed' }, 405);
+  try {
+    const body = await parseBodyJson(request);
+    const pass = body && body.pass ? String(body.pass) : '';
+    const expected = env.INTERNAL_GATE_TOKEN || env.DASHBOARD_TOKEN;
+    const gateSecret = await deriveGateSecret(env);
+    if (!expected || !gateSecret) {
+      console.error('INTERNAL_GATE_TOKEN / DASHBOARD_TOKEN not configured');
+      return jsonResponse({ ok: false, error: 'server config error' }, 500);
+    }
+    if (!pass || pass !== expected) {
+      return jsonResponse({ ok: false, error: '口令不正确' }, 401);
+    }
+    const token = await generateToken('internal', env, 43200, gateSecret);
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Set-Cookie': `fs_internal=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200`,
+        'Cache-Control': 'no-store',
+      },
+    });
+  } catch (e) {
+    console.error('InternalGate error:', e);
+    return jsonResponse({ ok: false, error: e.message }, 500);
+  }
+}
+
 async function handlePartnerIntent(request, env) {
-  if (request.method === 'GET') return jsonResponse({ ok: true, title: '风声·合作意向', fields: ['name', 'phone', 'company', 'intent', 'message'] });
+  if (request.method === 'GET') return jsonResponse({ ok: true, title: '风声信息咨询·合作意向', fields: ['name', 'phone', 'company', 'intent', 'message'] });
   if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'method not allowed' }, 405);
   const data = await parseBodyJson(request);
   if (!data) return jsonResponse({ ok: false, error: 'invalid body' }, 400);
@@ -1409,7 +2827,7 @@ async function handlePartnerIntent(request, env) {
 }
 
 async function handleIpDesign(request, env) {
-  if (request.method === 'GET') return jsonResponse({ ok: true, title: '风声·IP 角色设计', supported_styles: SUPPORTED_STYLES });
+  if (request.method === 'GET') return jsonResponse({ ok: true, title: '风声信息咨询·IP 角色设计', supported_styles: SUPPORTED_STYLES });
   if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'method not allowed' }, 405);
   const data = await parseBodyJson(request);
   if (!data) return jsonResponse({ ok: false, error: 'invalid body' }, 400);
@@ -1493,6 +2911,98 @@ async function loadManifest(env) {
   }
 }
 
+// manifest v2.0: domains 是域数量(number), files/counts 是映射；
+// v1: domains 是 [{domain,count,...}] 或字符串数组。统一取出域名列表。
+function manifestDomainNames(manifest) {
+  if (!manifest) return [];
+  if (Array.isArray(manifest.domains)) {
+    return manifest.domains.map(d => typeof d === 'string' ? d : (d.domain || d)).filter(Boolean);
+  }
+  return Object.keys(manifest.files || manifest.counts || {});
+}
+
+// ============================================================
+//  Customer type alias（D-02 同义对双写）
+//  出口层按 alias 表把同义组内的值互补并列；alias 缺失/损坏时原样返回。
+// ============================================================
+const ALIAS_PATH = '/data/alias/customer_type.v0.9.json';
+const ALIAS_CACHE_TTL = 300_000;   // 5 minutes
+const EMPTY_ALIAS = Object.freeze({ enabled: false, groups: [] });
+let _aliasCache = null;
+let _aliasCacheTime = 0;
+
+function buildCustomerTypeAlias(raw) {
+  if (!raw || typeof raw !== 'object' || raw.dual_write !== true) return EMPTY_ALIAS;
+  const today = new Date().toISOString().slice(0, 10);
+  const groups = [];
+  for (const group of Array.isArray(raw.groups) ? raw.groups : []) {
+    if (!group || typeof group !== 'object' || !Array.isArray(group.members)) continue;
+    if (group.effective_from && String(group.effective_from) > today) continue;
+    if (group.status && group.status !== 'draft' && group.status !== 'active') continue;
+    const members = [...new Set(group.members.filter(m => typeof m === 'string' && m))];
+    if (members.length < 2) continue;
+    groups.push({ members });
+  }
+  return groups.length ? { enabled: true, groups } : EMPTY_ALIAS;
+}
+
+async function loadCustomerTypeAlias(env) {
+  if (_aliasCache && Date.now() - _aliasCacheTime < ALIAS_CACHE_TTL) {
+    return _aliasCache;
+  }
+  try {
+    const resp = await env.ASSETS.fetch(new Request(`https://fakehost${ALIAS_PATH}`));
+    _aliasCache = resp.ok ? buildCustomerTypeAlias(await resp.json()) : EMPTY_ALIAS;
+  } catch (e) {
+    console.error('loadCustomerTypeAlias failed, fallback to passthrough:', e.message);
+    _aliasCache = EMPTY_ALIAS;
+  }
+  _aliasCacheTime = Date.now();
+  return _aliasCache;
+}
+
+// 同义组内互补：出现任一成员时，把组内其余成员并列补上（保留原值与原顺序）。
+function expandSynonymValues(values, alias) {
+  if (!alias.enabled || !Array.isArray(values) || !values.length) return values;
+  const out = values.slice();
+  const seen = new Set(out);
+  for (const value of values) {
+    for (const group of alias.groups) {
+      if (!group.members.includes(value)) continue;
+      for (const member of group.members) {
+        if (!seen.has(member)) {
+          seen.add(member);
+          out.push(member);
+        }
+      }
+    }
+  }
+  return out.length === values.length ? values : out;
+}
+
+function dualWriteCustomerType(entry, alias) {
+  if (!alias.enabled || !entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+  let changed = false;
+  let consumerTags = entry.consumer_tags;
+  if (Array.isArray(consumerTags)) {
+    const expanded = expandSynonymValues(consumerTags, alias);
+    if (expanded !== consumerTags) {
+      consumerTags = expanded;
+      changed = true;
+    }
+  }
+  let tags = entry.tags;
+  if (tags && typeof tags === 'object' && !Array.isArray(tags) && tags.clientType !== undefined) {
+    const raw = Array.isArray(tags.clientType) ? tags.clientType : [tags.clientType];
+    const expanded = expandSynonymValues(raw, alias);
+    if (expanded !== raw) {
+      tags = { ...tags, clientType: expanded };
+      changed = true;
+    }
+  }
+  return changed ? { ...entry, consumer_tags: consumerTags, tags } : entry;
+}
+
 async function loadDomainEntries(env, domain) {
   const cached = _domainCache.get(domain);
   if (cached && Date.now() - cached.time < DOMAIN_CACHE_TTL) {
@@ -1505,8 +3015,18 @@ async function loadDomainEntries(env, domain) {
     const resp = await env.ASSETS.fetch(new Request(`https://fakehost/data/domains/${filename}`));
     if (!resp.ok) return [];
     const entries = await resp.json();
-    _domainCache.set(domain, { entries, time: Date.now() });
-    return entries;
+    const alias = await loadCustomerTypeAlias(env);
+    let decorated = entries;
+    if (alias.enabled && Array.isArray(entries)) {
+      try {
+        decorated = entries.map(e => dualWriteCustomerType(e, alias));
+      } catch (e) {
+        console.error(`dualWriteCustomerType(${domain}) failed, fallback to raw:`, e.message);
+        decorated = entries;
+      }
+    }
+    _domainCache.set(domain, { entries: decorated, time: Date.now() });
+    return decorated;
   } catch (e) {
     console.error(`loadDomainEntries(${domain}) failed:`, e.message);
     return [];
@@ -1519,10 +3039,10 @@ async function loadAllEntries(env) {
     const manifest = await loadManifest(env);
     if (!manifest) return [];
     const all = [];
-    const domains = manifest.domains || [];
+    const domainNames = manifestDomainNames(manifest);
     // Load in parallel, 4 at a time
-    for (let i = 0; i < domains.length; i += 4) {
-      const batch = domains.slice(i, i + 4).map(d => loadDomainEntries(env, d));
+    for (let i = 0; i < domainNames.length; i += 4) {
+      const batch = domainNames.slice(i, i + 4).map(name => loadDomainEntries(env, name));
       const results = await Promise.all(batch);
       results.forEach(r => r.forEach(e => all.push(e)));
     }
@@ -1537,7 +3057,7 @@ async function loadAllEntries(env) {
 async function computeEntriesETag(env) {
   const manifest = await loadManifest(env);
   if (!manifest) return null;
-  return `"${manifest.total}-${Object.keys(manifest.counts).length}"`;
+  return `"${manifest.total}-${manifestDomainNames(manifest).length}"`;
 }
 
 function addETag(resp, etag) {
@@ -1553,7 +3073,7 @@ async function handleEntries(request, env, ctx) {
   const domainParam = validateDomainParam(url.searchParams.get('domain'));
   const limitParam = url.searchParams.get('limit');
   const parsedLimit = limitParam !== null ? parseInt(limitParam, 10) : 50;
-  const limit = isNaN(parsedLimit) ? 50 : Math.min(Math.max(parsedLimit, 0), 200);
+  const limit = isNaN(parsedLimit) ? 50 : Math.min(Math.max(parsedLimit, 0), 10000);
   const offset = Math.min(Math.max(parseInt(url.searchParams.get('offset') || '0') || 0, 0), 10000);
   const subSceneParam = sanitizeQueryParam(url.searchParams.get('subScene') || '', 128) || null;
 
@@ -1569,7 +3089,7 @@ async function handleEntries(request, env, ctx) {
   }
 
   // Cache key includes all filter params
-  const cacheKeyStr = `https://cache.local/v5/api/entries?domain=${domainParam || ''}&limit=${limit}&offset=${offset}&subScene=${subSceneParam || ''}&ct=${clientTypeParam || ''}&st=${stageParam || ''}&ly=${layerParam || ''}&gb=${groupByParam || ''}`;
+  const cacheKeyStr = `https://cache.local/v11/api/entries?domain=${domainParam || ''}&limit=${limit}&offset=${offset}&subScene=${subSceneParam || ''}&ct=${clientTypeParam || ''}&st=${stageParam || ''}&ly=${layerParam || ''}&gb=${groupByParam || ''}`;
   const cacheKey = new Request(cacheKeyStr);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
@@ -1580,12 +3100,8 @@ async function handleEntries(request, env, ctx) {
   if (domainParam) {
     entries = await loadDomainEntries(env, domainParam);
   } else {
-    // If any tag filter is specified without domain, load all entries
-    if (clientTypeParam || stageParam || layerParam) {
-      entries = await loadAllEntries(env);
-    } else {
-      entries = [];
-    }
+    // No domain filter → load full entries (supports tag filtering on top)
+    entries = await loadAllEntries(env);
   }
 
   // Sub-scene metadata from manifest (fast, no extra loading)
@@ -1670,7 +3186,7 @@ async function handleEntries(request, env, ctx) {
     if (!domainParam) delete respData.subScene;
     const resp = jsonResponse(respData);
     const cachedResp = new Response(resp.body, resp);
-    cachedResp.headers.set('Cache-Control', 'public, max-age=300, s-maxage=600');
+    cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
     addETag(cachedResp, await computeEntriesETag(env));
     if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
     return cachedResp;
@@ -1702,57 +3218,88 @@ async function handleEntries(request, env, ctx) {
 
   const resp = jsonResponse(respData);
   const cachedResp = new Response(resp.body, resp);
-  cachedResp.headers.set('Cache-Control', 'public, max-age=300, s-maxage=600');
+  cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
   addETag(cachedResp, await computeEntriesETag(env));
   if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
   return cachedResp;
 }
 
 async function handleKnowledgeStats(request, env, ctx) {
-  const cache = caches.default;
-  const cacheKey = new Request('https://cache.local/v4/api/knowledge-stats');
-  const cached = await cache.match(cacheKey);
-  if (cached) return cached;
-
-  // Use manifest only — no need to load all entries
+  // 注意：不再走 caches.default 全局缓存，避免与 entries 接口数据不一致
+  // 只依赖 loadManifest 内部的 10min 内存缓存，与 /api/entries 保持同步
   const manifest = await loadManifest(env);
   if (!manifest) {
     return jsonResponse({ total_entries: 0, total_domains: 0, domains: [], updated: new Date().toISOString() });
   }
 
-  // Sort by count desc, pick top 3 domains for samples
-  const sortedByCount = [...manifest.domains].sort((a, b) => (manifest.counts[b] || 0) - (manifest.counts[a] || 0));
-  const topDomains = sortedByCount.slice(0, 3);
+  // 🆕 V2 修复：一次性 loadAllEntries（已走 _domainCache 内存缓存），
+  //  然后在内存里按 domain 分组 → 每个域取 top-3 sample + subScene 分组统计。
+  //  之前只给 top-3 大域发 samples，34 个域全是空的！
+  const all = await loadAllEntries(env);
+  // 按 domain 分组
+  const byDomain = {};
+  for (const e of all) {
+    const d = e.domain || e.sceneDomain || '未分类';
+    if (!byDomain[d]) byDomain[d] = [];
+    byDomain[d].push(e);
+  }
 
-  // Load samples from top 3 domains in parallel
-  const sampleMap = {};
-  const sampleResults = await Promise.all(topDomains.map(d => loadDomainEntries(env, d)));
-  topDomains.forEach((d, i) => {
-    const entries = sampleResults[i] || [];
-    sampleMap[d] = entries.slice(0, 3).map(e => ({
+  // 构建 sampleMap + subSceneMap
+  const sampleMap = {};   // domain → [{id, name}]
+  const subSceneMap = {}; // domain → [{name, count}]
+  for (const [d, entries] of Object.entries(byDomain)) {
+    // sample: 取 severity=hard 优先，其次 authority 高的，再兜底前 3 条
+    const sortedEntries = [...entries].sort((a, b) => {
+      const aHard = (a.severity === 'hard') ? 0 : 1;
+      const bHard = (b.severity === 'hard') ? 0 : 1;
+      if (aHard !== bHard) return aHard - bHard;
+      const aLvl = {official: 0, court: 1, industry: 2, data: 3, derived: 4}[a.authority] ?? 5;
+      const bLvl = {official: 0, court: 1, industry: 2, data: 3, derived: 4}[b.authority] ?? 5;
+      return aLvl - bLvl;
+    });
+    sampleMap[d] = sortedEntries.slice(0, 3).map(e => ({
       id: e.id,
       name: e.name || e.title || e.id,
     }));
-  });
 
-  const domains = sortedByCount.map(d => ({
-    domain: d,
-    count: manifest.counts[d] || 0,
-    samples: (sampleMap[d] || []).map(e => e.name),
-    sample_ids: (sampleMap[d] || []).map(e => e.id),
-  }));
+    // sub_scenes: 按 subScene 字段分组计数（前 8 个）
+    const scCount = {};
+    for (const e of entries) {
+      const sc = e.subScene || '未分类';
+      scCount[sc] = (scCount[sc] || 0) + 1;
+    }
+    subSceneMap[d] = Object.entries(scCount)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([name, count]) => ({ name, count }));
+  }
+
+  // 按 count desc 排序（v1 数组 / v2 files 映射均兼容）
+  const domainNames = manifestDomainNames(manifest);
+  const sortedByCount = [...domainNames].sort((ak, bk) =>
+    (manifest.counts[bk] || 0) - (manifest.counts[ak] || 0)
+  );
+
+  const domains = sortedByCount.map(domainStr => {
+    return {
+      domain: domainStr,
+      count: manifest.counts[domainStr] || 0,
+      samples: (sampleMap[domainStr] || []).map(e => e.name),
+      sample_ids: (sampleMap[domainStr] || []).map(e => e.id),
+      sub_scenes: subSceneMap[domainStr] || [],
+    };
+  });
 
   const resp = jsonResponse({
     total_entries: manifest.total,
-    total_domains: manifest.domains.length,
+    total_domains: domainNames.length,
     domains,
     updated: new Date().toISOString(),
   });
-  const cachedResp = new Response(resp.body, resp);
-  cachedResp.headers.set('Cache-Control', 'public, max-age=600, s-maxage=1800');
-  addETag(cachedResp, await computeEntriesETag(env));
-  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
-  return cachedResp;
+  // 客户端 5min 缓存，Cloudflare 边缘不缓存（与 entries 保持同步）
+  resp.headers.set('Cache-Control', 'public, max-age=300, s-maxage=0');
+  addETag(resp, await computeEntriesETag(env));
+  return resp;
 }
 
 // Server-side search (issue #215): search across all domains
@@ -1792,7 +3339,7 @@ async function handleSearch(request, env, ctx) {
   }
 
   // Cache key includes filters
-  const cacheKeyStr = 'https://cache.local/v5/api/search?q=' + encodeURIComponent(q.slice(0, 20)) +
+  const cacheKeyStr = 'https://cache.local/v10/api/search?q=' + encodeURIComponent(q.slice(0, 20)) +
     '&d=' + (domainParam || '') + '&ct=' + (clientTypeParam || '') + '&st=' + (stageParam || '') + '&ly=' + (layerParam || '');
   const cacheKey = new Request(cacheKeyStr);
   const cache = caches.default;
@@ -1820,7 +3367,7 @@ async function handleSearch(request, env, ctx) {
   const qLower = q.toLowerCase();
   const results = [];
   const maxResults = 100;
-  const domains = domainParam ? [domainParam] : (manifest.domains || []);
+  const domains = domainParam ? [domainParam] : manifestDomainNames(manifest);
 
   for (const domain of domains) {
     const entries = await loadDomainEntries(env, domain);
@@ -1921,7 +3468,7 @@ async function handleEntryDetail(request, env, ctx) {
     return jsonResponse({ error: 'Missing ?id=ENTRY_ID parameter' }, 400);
   }
 
-  const cacheKey = new Request('https://cache.local/v5/api/entry?id=' + encodeURIComponent(id));
+  const cacheKey = new Request('https://cache.local/v10/api/entry?id=' + encodeURIComponent(id));
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -1943,7 +3490,7 @@ async function handleEntryDetail(request, env, ctx) {
       .map(e => ({
         id: e.id,
         name: e.name,
-        oneLineAnswer: e.oneLineAnswer || '',
+        oneLineAnswer: e.ola || e.oneLineAnswer || '',
         severity: e.severity || '',
         entryType: e.entryType || '',
       }));
@@ -1961,6 +3508,7 @@ async function handleEntryDetail(request, env, ctx) {
 
   const respData = {
     ...entry,
+    oneLineAnswer: entry.ola || entry.oneLineAnswer || '',
     layerPath,
     relatedEntriesResolved: related,
   };
@@ -1982,7 +3530,7 @@ async function handleSearchSuggest(request, env, ctx) {
     return jsonResponse({ query: '', suggestions: [] });
   }
 
-  const cacheKey = new Request('https://cache.local/v5/api/search/suggest?q=' + encodeURIComponent(q.slice(0, 20)));
+  const cacheKey = new Request('https://cache.local/v10/api/search/suggest?q=' + encodeURIComponent(q.slice(0, 20)));
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -1994,7 +3542,7 @@ async function handleSearchSuggest(request, env, ctx) {
   const suggestions = [];
   const maxSuggestions = 10;
   const seen = new Set();
-  const domains = manifest.domains || [];
+  const domains = manifestDomainNames(manifest);
 
   for (const domain of domains) {
     if (suggestions.length >= maxSuggestions) break;
@@ -2014,7 +3562,7 @@ async function handleSearchSuggest(request, env, ctx) {
         suggestions.push({
           id: e.id,
           name: e.name,
-          oneLineAnswer: e.oneLineAnswer || '',
+          oneLineAnswer: e.ola || e.oneLineAnswer || '',
           domain: e.domain || '',
           subScene: e.subScene || '',
           severity: e.severity || '',
@@ -2037,6 +3585,26 @@ async function handleSearchSuggest(request, env, ctx) {
 //  P0 Batch2: Scene Detail (落地规格 API#2)
 //  GET /api/scene/detail?clientType=buyer&stage=pre&sceneDomain=购房
 // ============================================================
+function evidenceChainFields(e) {
+  return {
+    legalRef: e.legalRef || '',
+    caseRef: e.caseRef || '',
+    dataRef: e.dataRef || '',
+    dataSource: e.dataSource == null ? null : e.dataSource,
+    source: e.source || '',
+    source_url: e.source_url || '',
+    lastVerified: e.lastVerified || '',
+    authority: e.authority || null,
+    caveat: e.caveat || null,
+    evidence: Array.isArray(e.evidence) ? e.evidence : [],
+    l3_blocked: !!e.l3_blocked,
+    b_level_tag: !!e.b_level_tag,
+    stance: ['buyer', 'seller', 'neutral'].includes(e.stance) ? e.stance : null,
+    signedBy: e.signedBy || '',
+    verifiedBy: e.verifiedBy || '',
+  };
+}
+
 async function handleSceneDetail(request, env, ctx) {
   const url = new URL(request.url);
   const clientType = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64);
@@ -2046,7 +3614,7 @@ async function handleSceneDetail(request, env, ctx) {
     return jsonResponse({ error: 'clientType and stage are required', hint: '?clientType=buyer&stage=pre' }, 400);
   }
 
-  const cacheKey = new Request(`https://cache.local/v7/api/scene/detail?ct=${clientType}&st=${stage}&sd=${sceneDomain}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/scene/detail?ct=${clientType}&st=${stage}&sd=${sceneDomain}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -2089,8 +3657,13 @@ async function handleSceneDetail(request, env, ctx) {
       label: layerLabels[layer],
       count: items.length,
       entries: items.slice(0, 50).map(e => ({
-        id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
+        id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
         entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
+        consumerQ: e.consumerQ || '',
+        // 🆕 蓝图 C1 深化：EvidenceLink 需要的证据链原始字段（与 search v2 对齐）
+        ...evidenceChainFields(e),
+        ola: e.ola || e.oneLineAnswer || null,
+        tags: e.tags || {},
       })),
     };
   }).filter(g => g.count > 0);
@@ -2145,7 +3718,7 @@ async function handleSceneEntries(request, env, ctx) {
   const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1);
   const pageSize = Math.min(Math.max(parseInt(url.searchParams.get('pageSize') || '20', 10) || 20, 1), 100);
 
-  const cacheKey = new Request(`https://cache.local/v5/api/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}&p=${page}&ps=${pageSize}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}&p=${page}&ps=${pageSize}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -2174,10 +3747,14 @@ async function handleSceneEntries(request, env, ctx) {
   const totalPages = Math.ceil(total / pageSize);
   const offset = (page - 1) * pageSize;
   const paged = filtered.slice(offset, offset + pageSize).map(e => ({
-    id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
+    id: e.id, name: e.name, alias: e.alias || [], oneLineAnswer: e.ola || e.oneLineAnswer || '',
     entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
     consumerQ: e.consumerQ || '', subScene: e.subScene || '',
-    layer: (e.tags || {}).layer || '',
+    layer: (e.tags || {}).layer || '', tags: e.tags || {},
+    cp: e.cp || [],
+    // Evidence chain fields (与 search v2 / scene detail 对齐)
+    ...evidenceChainFields(e),
+    ola: e.ola || '',
   }));
 
   const resp = jsonResponse({
@@ -2222,7 +3799,7 @@ async function handleSearchV2(request, env, ctx) {
     SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
   }
 
-  const cacheKey = new Request(`https://cache.local/v6/api/search/v2?q=${encodeURIComponent(q.slice(0, 30))}&et=${entryType || ''}&sev=${severity || ''}&ly=${layer || ''}&dom=${domain || ''}&p=${page}&ps=${pageSize}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/search/v2?q=${encodeURIComponent(q.slice(0, 30))}&et=${entryType || ''}&sev=${severity || ''}&ly=${layer || ''}&dom=${domain || ''}&p=${page}&ps=${pageSize}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -2265,9 +3842,14 @@ async function handleSearchV2(request, env, ctx) {
 
     if (score > 0) {
       results.push({
-        id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
+        id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
         entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
         consumerQ: e.consumerQ || '', subScene: e.subScene || '',
+        // 🆕 V2.2: 补 domain 字段 — 前端域筛选/UI 展示需要
+        domain: e.domain || e.sceneDomain || '',
+        // 🆕 证据链原始字段（EvidenceAdapter.migrateOldEntry 需要）
+        ...evidenceChainFields(e),
+        ola: e.ola || '', tags: e.tags || {},
         score, highlights,
       });
     }
@@ -2333,7 +3915,7 @@ async function handleEntryRelated(request, env, ctx) {
   const limitParam = parseInt(url.searchParams.get('limit') || '10', 10);
   const limit = Math.min(Math.max(limitParam, 1), 30);
 
-  const cacheKey = new Request(`https://cache.local/v5/api/entry/related?id=${encodeURIComponent(id)}&limit=${limit}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/entry/related?id=${encodeURIComponent(id)}&limit=${limit}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -2469,35 +4051,100 @@ async function handleEntryRelated(request, env, ctx) {
 //  GET /api/dictionary?clientType=buyer&stage=pre&layer=qi&entryType=LAW&severity=hard&priority=P0
 //    &keyword=定金&page=1&pageSize=20&sort=priority&order=asc
 // ============================================================
+// 新域字典字段：仅当条目真实携带时透传，缺失不补空值（迁移过渡期允许全库缺失）。
+const OPTIONAL_DOMAIN_FIELDS = ['trade_class', 'trade_parent', 'domain_source', 'dispute_not_migrated'];
+
+function pickOptionalDomainFields(entry) {
+  if (!entry || typeof entry !== 'object') return {};
+  const out = {};
+  for (const key of OPTIONAL_DOMAIN_FIELDS) {
+    if (entry[key] !== undefined && entry[key] !== null) out[key] = entry[key];
+  }
+  return out;
+}
+
+async function loadDictionaryQueryModules() {
+  try {
+    return await Promise.all([
+      import('./lib/knowledge/dictionary-filter.mjs'),
+      import('./lib/knowledge/entry-query.mjs'),
+    ]);
+  } catch (error) {
+    // 本地旧冒烟脚本只把 _worker.js 复制到临时目录；仅在 Node 下按工作目录回退。
+    if (typeof process === 'undefined' || typeof process.cwd !== 'function') throw error;
+    const rootUrl = new URL(`file://${process.cwd().replace(/\/+$/, '')}/`).href;
+    return Promise.all([
+      import(`${rootUrl}lib/knowledge/dictionary-filter.mjs`),
+      import(`${rootUrl}lib/knowledge/entry-query.mjs`),
+    ]);
+  }
+}
+
+// 业务场景分组映射：列表、筛选与导出共用；未知分组保持“不增加限制”的旧行为。
+const SUBSCENE_GROUPS = {
+  '带看匹配': ['需求确认', '房源匹配', '带看服务', '价格评估', '资格审查', '看房接待', '房源包装', '房源评估', '家庭画像与需求预判', '商圈分析与服务'],
+  '谈判斡旋': ['谈判斡旋', '议价谈判', '客户解码'],
+  '合同签署': ['合同审查', '合同条款', '合同签署', '网签备案', '资金监管', '付款方式', '定金订金', '阴阳合同', '税费计算', '税费缴纳', '税务筹划', '继承赠与', 'transfer_gift'],
+  '交易办理': ['贷款办理', '产权登记', '过户交房', '融资贷款', '抵押贷款', '贷款还款', '购房·贷款办理', '购房·整装服务', '资格审查', '贷款不批合同解除', '贷款审批失败退定金', '公积金贷款失败'],
+  '交房售后': ['交房流程', '交房验房', '售后服务', '权属维护'],
+  '纠纷处理': ['纠纷', '纠纷处理', '纠纷处置', '维权', '租客纠纷应对', '邻里纠纷', '物业费纠纷', '跳单后果', '跳单抗辩', '跳单认定', '跳单调解', 'dispute'],
+  '出租管理': ['出租管理', '租赁管理', '退租', '出租', '租住·租期内服务', '租住·续约谈判', '租住·转租换租', '租赁法规', '出租定价与空置控制', '租客筛选与背调', '租赁合同与押金约定', '转租纠纷', '押金保护新规'],
+  '业主服务': ['出售管理', '出售决策', '出售', '房屋维护', '房屋维护维修', '房产改造', '装修', '装修装饰', '资产运营', '空置期管理', '出售委托', '出售咨询', '委托托管与维修责任', '委托管理模式', '托管合同与风险', '代运营服务', '便民服务'],
+  '职业发展': ['职业发展', '考试', '考试考证', '资格考试', '技能', '成长', '成长发展', '专业技能', '通用基础'],
+  '合规风控': ['合规经营', '合规', '风险识别', '安全保障', '保险', '保险保障', '政策', '政策应对', '调控政策', '不动产法律', '法规政策'],
+  '社区服务': ['社区关系维护', '社区治理', '社区治理参与', '社区活动与口碑', '邻里关系', '物业管理', '社区服务', '公共收益归属', '公共设施维修', '物业管理'],
+  '学区教育': ['学区房', '学区政策', '学校评估', '教育规划'],
+};
+
 async function handleDictionary(request, env, ctx) {
   const url = new URL(request.url);
+  const [dictionaryFilter, entryQuery] = await loadDictionaryQueryModules();
+  const {
+    businessLineDomains,
+    filterDictionaryEntries,
+    isBusinessLine,
+  } = dictionaryFilter;
+  const {
+    asArray,
+    clientTypesForQuery,
+    entryDomain,
+    entryLayer,
+    stagesForQuery,
+  } = entryQuery;
+
+  // 业务线域筛选：all/缺省不限制；指定业务线必须读取有效 domains 配置。
+  const requestedBusinessLine = sanitizeQueryParam(url.searchParams.get('businessLine') || url.searchParams.get('bl') || '', 32) || null;
+  const businessLine = requestedBusinessLine === 'all' ? null : requestedBusinessLine;
+  if (businessLine && !isBusinessLine(businessLine)) {
+    return jsonResponse({
+      error: '无效的 businessLine',
+      code: 'INVALID_BUSINESS_LINE',
+      allowed: ['purchase', 'lease', 'decor', 'owner', 'career', 'cross'],
+    }, 400);
+  }
+  let sceneConfig = null;
+  if (businessLine) {
+    sceneConfig = await loadAssetJson(env, '/data/knowledge-scenes.json');
+    if (!businessLineDomains(sceneConfig, businessLine)) {
+      return jsonResponse({
+        error: '业务线场景配置不可用，拒绝在缺少 domains 映射时查询全库',
+        code: 'BUSINESS_LINE_CONFIG_UNAVAILABLE',
+        businessLine,
+      }, 503);
+    }
+  }
 
   // 7-dimension filters (新增 domain/场景域)
   const clientType = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64) || null;
   const stage = sanitizeQueryParam(url.searchParams.get('stage') || '', 64) || null;
   const layer = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
   const domain = sanitizeQueryParam(url.searchParams.get('domain') || '', 64) || null;
+  const subScene = sanitizeQueryParam(url.searchParams.get('subScene') || '', 128) || null;
   const entryType = sanitizeQueryParam(url.searchParams.get('entryType') || '', 64) || null;
   const severity = sanitizeQueryParam(url.searchParams.get('severity') || '', 64) || null;
   const priority = sanitizeQueryParam(url.searchParams.get('priority') || '', 64) || null;
   const subSceneGroup = sanitizeQueryParam(url.searchParams.get('subSceneGroup') || '', 64) || null;
   const keyword = sanitizeQueryParam(url.searchParams.get('keyword') || '', 128) || null;
-
-  // 业务场景分组映射
-  const SUBSCENE_GROUPS = {
-    '带看匹配': ['需求确认', '房源匹配', '带看服务', '价格评估', '资格审查', '看房接待', '房源包装', '房源评估', '家庭画像与需求预判', '商圈分析与服务'],
-    '谈判斡旋': ['谈判斡旋', '议价谈判', '客户解码'],
-    '合同签署': ['合同审查', '合同条款', '合同签署', '网签备案', '资金监管', '付款方式', '定金订金', '阴阳合同', '税费计算', '税费缴纳', '税务筹划', '继承赠与'],
-    '交易办理': ['贷款办理', '产权登记', '过户交房', '融资贷款', '抵押贷款', '贷款还款', '购房·贷款办理', '购房·整装服务', '资格审查', '贷款不批合同解除', '贷款审批失败退定金', '公积金贷款失败'],
-    '交房售后': ['交房流程', '交房验房', '售后服务', '权属维护'],
-    '纠纷处理': ['纠纷', '纠纷处理', '纠纷处置', '维权', '租客纠纷应对', '邻里纠纷', '物业费纠纷', '跳单后果', '跳单抗辩', '跳单认定', '跳单调解'],
-    '出租管理': ['出租管理', '租赁管理', '退租', '出租', '租住·租期内服务', '租住·续约谈判', '租住·转租换租', '租赁法规', '出租定价与空置控制', '租客筛选与背调', '租赁合同与押金约定', '转租纠纷', '押金保护新规'],
-    '业主服务': ['出售管理', '出售决策', '出售', '房屋维护', '房屋维护维修', '房产改造', '装修', '装修装饰', '资产运营', '空置期管理', '出售委托', '出售咨询', '委托托管与维修责任', '委托管理模式', '托管合同与风险', '代运营服务', '便民服务'],
-    '职业发展': ['职业发展', '考试', '考试考证', '资格考试', '技能', '成长', '成长发展', '专业技能', '通用基础'],
-    '合规风控': ['合规经营', '合规', '风险识别', '安全保障', '保险', '保险保障', '政策', '政策应对', '调控政策', '不动产法律', '法规政策'],
-    '社区服务': ['社区关系维护', '社区治理', '社区治理参与', '社区活动与口碑', '邻里关系', '物业管理', '社区服务', '公共收益归属', '公共设施维修', '物业管理'],
-    '学区教育': ['学区房', '学区政策', '学校评估', '教育规划'],
-  };
 
   // Pagination
   const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1);
@@ -2507,55 +4154,34 @@ async function handleDictionary(request, env, ctx) {
   const sort = ['priority', 'severity', 'name'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : 'priority';
   const order = url.searchParams.get('order') === 'desc' ? 'desc' : 'asc';
 
-  const cacheKey = new Request(`https://cache.local/v7/api/dictionary?ct=${clientType || ''}&st=${stage || ''}&ly=${layer || ''}&dom=${domain || ''}&et=${entryType || ''}&sev=${severity || ''}&pri=${priority || ''}&sg=${subSceneGroup || ''}&kw=${keyword || ''}&p=${page}&ps=${pageSize}&sort=${sort}&order=${order}`);
+  const cacheKey = new Request(`https://cache.local/v11/api/dictionary?bl=${businessLine || ''}&ct=${clientType || ''}&st=${stage || ''}&ly=${layer || ''}&dom=${domain || ''}&ss=${subScene || ''}&et=${entryType || ''}&sev=${severity || ''}&pri=${priority || ''}&sg=${subSceneGroup || ''}&kw=${keyword || ''}&p=${page}&ps=${pageSize}&sort=${sort}&order=${order}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
 
   const allEntries = await loadAllEntries(env);
+  const customerAlias = await loadCustomerTypeAlias(env);
+  const aliasGroups = customerAlias.enabled ? customerAlias.groups.map(group => group.members) : [];
 
-  // Apply 7-dimension filters
-  let filtered = allEntries.filter(e => {
-    const tags = e.tags || {};
-    if (clientType) {
-      const ct = tags.clientType;
-      if (Array.isArray(ct)) { if (!ct.includes(clientType)) return false; }
-      else if (ct !== clientType) return false;
+  // Apply businessLine + tag-aware dimensions + keyword (all dimensions AND).
+  let filtered;
+  try {
+    filtered = filterDictionaryEntries(allEntries, {
+      businessLine, clientType, stage, layer, domain, subScene,
+      entryType, severity, priority, subSceneGroup, keyword,
+    }, sceneConfig, { subSceneGroups: SUBSCENE_GROUPS, aliasGroups });
+  } catch (error) {
+    if (error && error.code === 'INVALID_BUSINESS_LINE') {
+      return jsonResponse({ error: '无效的 businessLine', code: error.code }, 400);
     }
-    if (stage) {
-      const st = tags.stage;
-      if (Array.isArray(st)) { if (!st.includes(stage)) return false; }
-      else if (st !== stage) return false;
+    if (error && error.code === 'BUSINESS_LINE_CONFIG_UNAVAILABLE') {
+      return jsonResponse({
+        error: '业务线场景配置不可用，拒绝在缺少 domains 映射时查询全库',
+        code: error.code,
+        businessLine,
+      }, 503);
     }
-    if (layer) {
-      const ly = tags.layer;
-      if (Array.isArray(ly)) { if (!ly.includes(layer)) return false; }
-      else if (ly !== layer) return false;
-    }
-    if (domain) {
-      const d = e.domain || e.sceneDomain || '';
-      if (d !== domain) return false;
-    }
-    if (entryType && e.entryType !== entryType) return false;
-    if (severity && e.severity !== severity) return false;
-    if (priority && e.priority !== priority) return false;
-    if (subSceneGroup) {
-      const sceneValues = SUBSCENE_GROUPS[subSceneGroup];
-      if (sceneValues) {
-        if (!sceneValues.includes(e.subScene || '')) return false;
-      }
-    }
-    return true;
-  });
-
-  // Keyword search (simple inclusion match across key fields)
-  if (keyword) {
-    const kw = keyword.toLowerCase();
-    filtered = filtered.filter(e => {
-      const fields = [e.name, e.detail, e.oneLineAnswer, e.consumerQ, e.ownerQ, e.subScene,
-        ...(e.alias || []), ...(e.cp || [])].filter(Boolean).map(String);
-      return fields.some(f => f.toLowerCase().includes(kw));
-    });
+    throw error;
   }
 
   const total = filtered.length;
@@ -2575,25 +4201,32 @@ async function handleDictionary(request, env, ctx) {
   const offset = (page - 1) * pageSize;
   const pageEntries = filtered.slice(offset, offset + pageSize);
 
-  // Build filter enumerations from ALL entries (not just filtered)
-  const allTags = allEntries.reduce((acc, e) => {
-    const tags = e.tags || {};
-    if (tags.clientType) { const v = Array.isArray(tags.clientType) ? tags.clientType : [tags.clientType]; v.forEach(x => acc.clientTypes.add(x)); }
-    if (tags.stage) { const v = Array.isArray(tags.stage) ? tags.stage : [tags.stage]; v.forEach(x => acc.stages.add(x)); }
-    if (tags.layer) { const v = Array.isArray(tags.layer) ? tags.layer : [tags.layer]; v.forEach(x => acc.layers.add(x)); }
-    const d = e.domain || e.sceneDomain || '';
-    if (d) acc.domains.add(d);
-    if (e.entryType) acc.entryTypes.add(e.entryType);
-    if (e.severity) acc.severities.add(e.severity);
-    if (e.priority) acc.priorities.add(e.priority);
-    return acc;
-  }, { clientTypes: new Set(), stages: new Set(), layers: new Set(), domains: new Set(), entryTypes: new Set(), severities: new Set(), priorities: new Set() });
+  // Build filter enumerations from ALL entries (not just filtered).
+  // Keep option values aligned with the same current-field/fallback semantics.
+  const allTags = {
+    clientTypes: new Set(), stages: new Set(), layers: new Set(), domains: new Set(),
+    entryTypes: new Set(), severities: new Set(), priorities: new Set(),
+  };
+  for (const e of allEntries) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) continue;
+    clientTypesForQuery(e, null, aliasGroups).forEach(value => allTags.clientTypes.add(value));
+    // agent 是服务者筛选维度，不属于 consumer_tags；保留旧标签枚举。
+    clientTypesForQuery(e, 'agent').forEach(value => allTags.clientTypes.add(value));
+    stagesForQuery(e, null).forEach(value => allTags.stages.add(value));
+    asArray(entryLayer(e)).forEach(value => allTags.layers.add(value));
+    const domainValue = entryDomain(e);
+    if (domainValue) allTags.domains.add(domainValue);
+    if (e.entryType) allTags.entryTypes.add(e.entryType);
+    if (e.severity) allTags.severities.add(e.severity);
+    if (e.priority) allTags.priorities.add(e.priority);
+  }
 
   const slimEntries = pageEntries.map(e => ({
-    id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
+    id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
     entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
-    subScene: e.subScene || '', layer: (e.tags || {}).layer || '',
+    subScene: e.subScene || '', layer: entryLayer(e) || '',
     consumerQ: e.consumerQ || '',
+    ...pickOptionalDomainFields(e),
   }));
 
   const respData = {
@@ -2611,14 +4244,15 @@ async function handleDictionary(request, env, ctx) {
       priorities: [...allTags.priorities].sort(),
       subSceneGroups: Object.keys(SUBSCENE_GROUPS).sort(),
     },
-    appliedFilters: { clientType, stage, layer, domain, entryType, severity, priority, subSceneGroup, keyword },
+    businessLine,
+    appliedFilters: { businessLine, clientType, stage, layer, domain, subScene, entryType, severity, priority, subSceneGroup, keyword },
     sort: { field: sort, order },
     entries: slimEntries,
   };
 
   const resp = jsonResponse(respData);
   const cachedResp = new Response(resp.body, resp);
-  cachedResp.headers.set('Cache-Control', 'public, max-age=300, s-maxage=600');
+  cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
   if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
   return cachedResp;
 }
@@ -2638,7 +4272,7 @@ async function handleDailyV2(request, env, ctx) {
   const today = new Date().toISOString().slice(0, 10);
   const seed = today + clientType + (stage || '');
 
-  const cacheKey = new Request(`https://cache.local/v5/api/daily/v2?ct=${clientType}&st=${stage || ''}&count=${count}&date=${today}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/daily/v2?ct=${clientType}&st=${stage || ''}&count=${count}&date=${today}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -2696,7 +4330,7 @@ async function handleDailyV2(request, env, ctx) {
     return {
       id: e.id,
       name: e.name,
-      oneLineAnswer: e.oneLineAnswer || '',
+      oneLineAnswer: e.ola || e.oneLineAnswer || '',
       entryType: e.entryType || '',
       severity: e.severity || '',
       priority: e.priority || '',
@@ -2776,6 +4410,7 @@ async function handleDictionaryExport(request, env, ctx) {
       const d = e.domain || e.sceneDomain || '';
       if (d !== filters.domain) return false;
     }
+    if (filters.subScene && (e.subScene || '') !== filters.subScene) return false;
     if (filters.entryType && e.entryType !== filters.entryType) return false;
     if (filters.severity && e.severity !== filters.severity) return false;
     if (filters.priority && e.priority !== filters.priority) return false;
@@ -2820,6 +4455,12 @@ async function handleDictionaryExport(request, env, ctx) {
         case 'priority': row.priority = e.priority || ''; break;
         case 'layer': row.layer = layerLabels[(e.tags || {}).layer] || (e.tags || {}).layer || ''; break;
         case 'subScene': row.subScene = e.subScene || ''; break;
+        case 'trade_class':
+        case 'trade_parent':
+        case 'domain_source':
+        case 'dispute_not_migrated':
+          if (e[f] !== undefined && e[f] !== null) row[f] = e[f];
+          break;
         case 'consumerQ': row.consumerQ = e.consumerQ || ''; break;
         case 'ownerQ': row.ownerQ = e.ownerQ || ''; break;
         case 'legalRef': row.legalRef = e.legalRef || ''; break;
@@ -2836,7 +4477,8 @@ async function handleDictionaryExport(request, env, ctx) {
     // Build CSV
     const headers = fields.map(f => `"${f}"`).join(',');
     const csvRows = rows.map(r => fields.map(f => {
-      const val = String(r[f] || '').replace(/"/g, '""');
+      const raw = r[f];
+      const val = (raw === undefined || raw === null ? '' : String(raw)).replace(/"/g, '""');
       return `"${val}"`;
     }).join(','));
     const csv = '\uFEFF' + headers + '\n' + csvRows.join('\n'); // UTF-8 BOM for Excel
@@ -2935,7 +4577,7 @@ async function handleMiniSceneEntries(request, env, ctx) {
     return jsonResponse({ error: 'clientType and stage are required', hint: '?clientType=buyer&stage=pre' }, 400);
   }
 
-  const cacheKey = new Request(`https://cache.local/v5/api/mini/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/mini/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -2961,11 +4603,11 @@ async function handleMiniSceneEntries(request, env, ctx) {
     const entryLayer = (e.tags || {}).layer || '';
     const isQi = entryLayer === 'qi' || (Array.isArray(entryLayer) && entryLayer.includes('qi'));
     return {
-      id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
+      id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
       entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
       layer: entryLayer, subScene: e.subScene || '', consumerQ: e.consumerQ || '',
       // shareCardUrl for qi-layer entries (mini program path)
-      shareCardUrl: isQi ? `weixin://dl/business/?appid=wxd4ccbb319a00bb89&path=pages/entry/detail&query=id%3D${encodeURIComponent(e.id)}&env_version=release` : null,
+      shareCardUrl: isQi ? `weixin://dl/business/?appid=${env.MP_APPID || ''}&path=pages/entry/detail&query=id%3D${encodeURIComponent(e.id)}&env_version=release` : null,
     };
   });
 
@@ -2978,7 +4620,7 @@ async function handleMiniSceneEntries(request, env, ctx) {
 
   const resp = jsonResponse(respData);
   const cachedResp = new Response(resp.body, resp);
-  cachedResp.headers.set('Cache-Control', 'public, max-age=300, s-maxage=600');
+  cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
   if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
   return cachedResp;
 }
@@ -3004,7 +4646,7 @@ async function handleMiniEntryDetail(request, env, ctx) {
     return jsonResponse({ error: 'Missing entry id', hint: '/api/mini/entry/ENTRY_ID or ?id=ENTRY_ID' }, 400);
   }
 
-  const cacheKey = new Request(`https://cache.local/v5/api/mini/entry/${encodeURIComponent(id)}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/mini/entry/${encodeURIComponent(id)}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3021,7 +4663,7 @@ async function handleMiniEntryDetail(request, env, ctx) {
   if (entry.relatedEntries && entry.relatedEntries.length > 0) {
     const idSet = new Set(entry.relatedEntries);
     related = allEntries.filter(e => idSet.has(e.id)).map(e => ({
-      id: e.id, name: e.name, oneLineAnswer: e.oneLineAnswer || '',
+      id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
       entryType: e.entryType || '', severity: e.severity || '', layer: (e.tags || {}).layer || '',
     }));
   }
@@ -3052,12 +4694,21 @@ async function handleMiniEntryDetail(request, env, ctx) {
 //  Main entry point
 // ============================================================
 
+export { applyFsVi, fsPageGroup };
+
 export default {
   async fetch(request, env, ctx) {
     // ===== CRASH SHIELD: Global try-catch prevents worker death =====
     try {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    // Layer -1: Query-param 级别路由修正（在 rate limit 之前！JS 还没执行就搞定）
+    // /workspace/?domain=DECOR 或 /workspace/?m=DECOR → 301 /home-design/
+    if ((path === '/workspace/' || path === '/workspace')
+        && (url.searchParams.get('domain') === 'DECOR' || url.searchParams.get('m') === 'DECOR')) {
+      return Response.redirect('https://fengsheng.tech/home-design/', 301);
+    }
 
     // Periodic memory cleanup (cheap, runs max once per 5 min)
     cleanupRateLimitMaps();
@@ -3072,7 +4723,7 @@ export default {
       if (content) {
         return new Response(content, {
           status: 200,
-          headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' },
+          headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': 'https://fengsheng.tech', 'Vary': 'Origin' },
         });
       }
       try {
@@ -3083,7 +4734,7 @@ export default {
           const text = await assetResp.text();
           return new Response(text, {
             status: 200,
-            headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' },
+            headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': 'https://fengsheng.tech', 'Vary': 'Origin' },
           });
         }
       } catch (e) { /* fall through */ }
@@ -3094,6 +4745,20 @@ export default {
       });
     }
 
+    // Layer 0.1: 百度站点校验文件（审计 #370 B1）
+    // 必须早于 Layer 3/4 的恶意 UA 与 AI Scraper 拦截：Baiduspider 命中 /Baiduspider/i 会被 403，
+    // 而 robots.txt 对 Baiduspider 是 Allow，两者矛盾。该文件是纯静态 token，无需经过 UA 规则。
+    if (path === '/baidu_verify_codeva-8VhZ6pqDmC.html') {
+      return new Response('ce3ca0b009d08bad33686494aec23474', {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    }
+
     // Layer 0.5: API paths bypass UA/bot detection
     const isAPIPath = path.startsWith('/api/') || path.startsWith('/mentor-api/');
     const isIpDesignApi = path === '/ip-design' && (request.method === 'POST' || request.method === 'OPTIONS');
@@ -3101,6 +4766,13 @@ export default {
     // Layer 0.6: Host header validation — prevent DNS rebinding
     if (!validateHostHeader(request)) {
       return new Response('Invalid Host', { status: 400, headers: { 'Content-Type': 'text/plain' } });
+    }
+
+    // OpenAPI 机读规范（审计 #370 B2）
+    // 必须早于 Layer 3/4 UA 拦截：python-requests / PostmanRuntime / Go-http-client / axios /
+    // node-fetch / okhttp 等非浏览器 UA 命中 AI Scraper 规则会 403，导致规范不可机读。
+    if (path === '/openapi.json' || path === '/api/openapi.json') {
+      return jsonResponse(buildOpenApiSpec(), 200, { 'Cache-Control': 'public, max-age=300' });
     }
 
     // Layer 0.7: Degraded mode — if too many errors, serve minimal responses
@@ -3156,7 +4828,7 @@ export default {
     const log4shellAttack = await checkLog4ShellWAF(request);
     if (log4shellAttack) {
       banIP(clientIP);
-      console.error(`[WAF] Log4Shell/JNDI attack blocked: ip=${clientIP} source=${log4shellAttack.source} pattern=${log4shellAttack.pattern} ua=${ua.slice(0,80)} path=${path}`);
+      console.error(`[WAF] 注入类攻击已拦截: ip=${clientIP} source=${log4shellAttack.source} pattern=${log4shellAttack.pattern} ua=${ua.slice(0,80)} path=${path}`);
       return new Response('Forbidden', {
         status: 403,
         headers: {
@@ -3180,27 +4852,109 @@ export default {
       return jsonResponse({ error: '请求体过大' }, 413);
     }
 
-    // Resolve BOT_ID from env
-    const resolvedBotId = env.FS_BOT_ID || BOT_ID_PLACEHOLDER;
-
     // CORS preflight for API routes
     if (request.method === 'OPTIONS' && (isAPIPath || isIpDesignApi)) {
       return new Response(null, {
         headers: {
-          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Origin': 'https://fengsheng.tech',
+          'Vary': 'Origin',
           'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization',
         },
       });
     }
 
+    // Layer 8: API Bearer Token Auth（S3/S4 数据接口防脚本直读）
+    // OPTIONS preflight 已在上方 return，不会走到这里
+    if (path.startsWith('/api/') || path.startsWith('/mentor-api/')) {
+      if (requiresApiAuth(path) && !checkApiAuth(request, env)) {
+        return jsonResponse(
+          { error: 'unauthorized', hint: '请携带有效的 API Token 或从站内页面访问' },
+          401,
+          { 'WWW-Authenticate': 'Bearer realm="fengsheng-api"' }
+        );
+      }
+    }
+
+    // 知识底座 API 入口（审计 P1-1：/knowledge/api/ 此前 404）
+    // 收敛到 atlas 页的「开放数据 · API」区块，避免出现第二个规范页。
+    if (path === '/knowledge/api' || path === '/knowledge/api/') {
+      return Response.redirect('https://fengsheng.tech/knowledge/atlas/#api-open', 301);
+    }
+
     // Orphaned pages redirect
-    const orphanedPaths = ['/guide/', '/mini-program/', '/knowledge-v3-fourpillars/'];
+    const orphanedPaths = ['/guide/', '/mini-program/', '/knowledge-v3-fourpillars/', '/clients/', '/clients'];
     for (const orphanPath of orphanedPaths) {
       if (path === orphanPath || path.startsWith(orphanPath)) {
         return Response.redirect('https://fengsheng.tech/', 301);
       }
     }
+    // Dead links → specific targets
+    if (path === '/practice/' || path === '/practice') {
+      return Response.redirect('https://fengsheng.tech/knowledge/quiz/', 301);
+    }
+    if (path === '/quiz/' || path === '/quiz') {
+      return Response.redirect('https://fengsheng.tech/knowledge/quiz/', 301);
+    }
+
+    // V1.6 路由收敛（按方案 v1.1 第四节 18 条处置）
+    // 12 个月 301 兼容旧链接
+    const v16RouteMap = {
+      // 孤儿页 → 活路由
+      '/assessment':    '/care-test/',      '/assessment/':   '/care-test/',
+      '/reply':         '/decoder/',         '/reply/':        '/decoder/',
+      '/breeder':       '/academy/',         '/breeder/':      '/academy/',
+      // 全量词典保留独立 URL；/knowledge/ 承接场景首页。
+      // scene / curation / decoder / toolkit / standard 都独立存在，不加 301
+      // skills 归档 → 直接 301 到 toolkit
+      '/skills':        '/toolkit/',         '/skills/':       '/toolkit/',
+      // methods 方案设想迁移地址 → 实际长文仍在 /toolkit/methodology/
+      '/methods':       '/toolkit/methodology/',  '/methods/':  '/toolkit/methodology/',
+    };
+    if (v16RouteMap[path]) {
+      return Response.redirect(`https://fengsheng.tech${v16RouteMap[path]}`, 301);
+    }
+
+    // V2.2 K-05: /evidence/ENTRY_ID → /evidence/?id=ENTRY_ID
+    // 支持友好 URL（slug 风格）和 query param 风格并存
+    const evMatch = path.match(/^\/evidence\/([A-Za-z0-9_-]+)\/?$/);
+    if (evMatch) {
+      const evId = evMatch[1];
+      const evQuery = url.searchParams.toString();
+      const evTarget = '/evidence/?id=' + encodeURIComponent(evId) + (evQuery ? '&' + evQuery : '');
+      return Response.redirect('https://fengsheng.tech' + evTarget, 301);
+    }
+    // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
+    // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
+    const wotuJobs = ['broker', 'lease', 'new_home'];
+    const wotuMatch = path.match(/^\/wotu\/(broker|lease|new_home)\/?$/);
+    if (wotuMatch) {
+      const wotuJob = wotuMatch[1];
+      const wotuQuery = url.searchParams.toString();
+      const wotuTarget = '/wotu/?job=' + wotuJob + (wotuQuery ? '&' + wotuQuery : '');
+      return Response.redirect('https://fengsheng.tech' + wotuTarget, 301);
+    }
+
+
+    // V2.2 K-05: evidence 独立依据页 — 直接 Worker 返回（不依赖 Pages 部署）
+    if (path === '/evidence/' || path.startsWith('/evidence/?') || path === '/evidence') {
+      // evidence 是纯静态页面，不需要 Pages
+      const evHtmlBinary = atob('PCFET0NUWVBFIGh0bWw+CjxodG1sIGxhbmc9InpoLUNOIj4KPGhlYWQ+CjxtZXRhIGNoYXJzZXQ9IlVURi04Ij4KPG1ldGEgbmFtZT0idmlld3BvcnQiIGNvbnRlbnQ9IndpZHRoPWRldmljZS13aWR0aCwgaW5pdGlhbC1zY2FsZT0xLjAiPgo8dGl0bGU+5b6q6K+B5L6d5o2uIMK3IOmjjuWjsOiBmuWMoOaYn+S6kTwvdGl0bGU+CjxzdHlsZT4KICAvKiDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZAKICAgICDkuLvpopjlj5jph48gwrcg5LiOIHdvcmtzcGFjZSDlrozlhajkuIDoh7QKICAgICDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZAgKi8KICAqIHsgbWFyZ2luOiAwOyBwYWRkaW5nOiAwOyBib3gtc2l6aW5nOiBib3JkZXItYm94OyB9CiAgOnJvb3QgewogICAgLS1wcmltYXJ5OiAjMWEzZDI0OwogICAgLS1wcmltYXJ5LWxpZ2h0OiAjMmQ1YTNkOwogICAgLS1wcmltYXJ5LWRhcms6ICMxMjI5MWE7CiAgICAtLXByaW1hcnktYmc6ICNlOGYwZTk7CiAgICAtLWdvbGQ6ICNjOWE5NjI7CiAgICAtLWdvbGQtYmc6ICNmYWY1ZWE7CiAgICAtLWluazogIzFhMWExYTsKICAgIC0tYm9keTogIzU1NTsKICAgIC0tbXV0ZWQ6ICM5OTk7CiAgICAtLWxpbmU6ICNlOGU0ZGE7CiAgICAtLWJnOiAjZjdmNWYwOwogICAgLS1jYXJkOiAjZmZmZmZmOwogICAgLS13YXJuaW5nOiAjZTY3ZTIyOwogICAgLS1zdWNjZXNzOiAjMjdhZTYwOwogICAgLS1kYW5nZXI6ICNjMDM5MmI7CiAgfQogIGJvZHkgewogICAgZm9udC1mYW1pbHk6IC1hcHBsZS1zeXN0ZW0sICJQaW5nRmFuZyBTQyIsICJNaWNyb3NvZnQgWWFIZWkiLCBzYW5zLXNlcmlmOwogICAgYmFja2dyb3VuZDogdmFyKC0tYmcpOwogICAgY29sb3I6IHZhcigtLWluayk7CiAgICBsaW5lLWhlaWdodDogMS43OwogICAgcGFkZGluZzogMDsKICB9CgogIC8qIE5hdiAqLwogIC5uYXYgewogICAgYmFja2dyb3VuZDogdmFyKC0tcHJpbWFyeSk7CiAgICBjb2xvcjogd2hpdGU7CiAgICBwYWRkaW5nOiAxMnB4IDI0cHg7CiAgICBkaXNwbGF5OiBmbGV4OwogICAgYWxpZ24taXRlbXM6IGNlbnRlcjsKICAgIGdhcDogMjBweDsKICAgIHBvc2l0aW9uOiBzdGlja3k7CiAgICB0b3A6IDA7CiAgICB6LWluZGV4OiAxMDA7CiAgfQogIC5uYXYgLmJyYW5kIHsgZm9udC13ZWlnaHQ6IDcwMDsgZm9udC1zaXplOiAxNXB4OyB9CiAgLm5hdiAuYnJlYWRjcnVtYiB7CiAgICBjb2xvcjogcmdiYSgyNTUsMjU1LDI1NSwwLjcpOwogICAgZm9udC1zaXplOiAxM3B4OwogIH0KICAubmF2IC5icmVhZGNydW1iIGEgeyBjb2xvcjogcmdiYSgyNTUsMjU1LDI1NSwwLjkpOyB0ZXh0LWRlY29yYXRpb246IG5vbmU7IH0KICAubmF2IC5icmVhZGNydW1iIGE6aG92ZXIgeyB0ZXh0LWRlY29yYXRpb246IHVuZGVybGluZTsgfQogIC5uYXYgLnNwYWNlciB7IGZsZXg6IDE7IH0KICAubmF2IC5iYWNrLWJ0biB7CiAgICBiYWNrZ3JvdW5kOiByZ2JhKDI1NSwyNTUsMjU1LDAuMTUpOwogICAgY29sb3I6IHdoaXRlOwogICAgYm9yZGVyOiBub25lOwogICAgcGFkZGluZzogNnB4IDE0cHg7CiAgICBib3JkZXItcmFkaXVzOiA2cHg7CiAgICBjdXJzb3I6IHBvaW50ZXI7CiAgICBmb250LXNpemU6IDEzcHg7CiAgICB0ZXh0LWRlY29yYXRpb246IG5vbmU7CiAgfQogIC5uYXYgLmJhY2stYnRuOmhvdmVyIHsgYmFja2dyb3VuZDogcmdiYSgyNTUsMjU1LDI1NSwwLjI1KTsgfQoKICAvKiBDb250YWluZXIgKi8KICAuY29udGFpbmVyIHsKICAgIG1heC13aWR0aDogOTAwcHg7CiAgICBtYXJnaW46IDAgYXV0bzsKICAgIHBhZGRpbmc6IDI0cHggMjBweCA2MHB4OwogIH0KCiAgLyogTG9hZGluZyAqLwogIC5sb2FkaW5nIHsKICAgIHRleHQtYWxpZ246IGNlbnRlcjsKICAgIHBhZGRpbmc6IDgwcHggMjBweDsKICAgIGNvbG9yOiB2YXIoLS1tdXRlZCk7CiAgfQogIC5sb2FkaW5nIC5zcGlubmVyIHsKICAgIHdpZHRoOiAzNnB4OyBoZWlnaHQ6IDM2cHg7CiAgICBib3JkZXI6IDNweCBzb2xpZCB2YXIoLS1saW5lKTsKICAgIGJvcmRlci10b3AtY29sb3I6IHZhcigtLXByaW1hcnkpOwogICAgYm9yZGVyLXJhZGl1czogNTAlOwogICAgYW5pbWF0aW9uOiBzcGluIDAuOHMgbGluZWFyIGluZmluaXRlOwogICAgbWFyZ2luOiAwIGF1dG8gMTZweDsKICB9CiAgQGtleWZyYW1lcyBzcGluIHsgdG8geyB0cmFuc2Zvcm06IHJvdGF0ZSgzNjBkZWcpOyB9IH0KCiAgLyogRXJyb3IgKi8KICAuZXJyb3ItYm94IHsKICAgIGJhY2tncm91bmQ6ICNmZmY1ZjU7CiAgICBib3JkZXI6IDFweCBzb2xpZCAjZmNjOwogICAgYm9yZGVyLXJhZGl1czogMTBweDsKICAgIHBhZGRpbmc6IDI0cHg7CiAgICB0ZXh0LWFsaWduOiBjZW50ZXI7CiAgICBjb2xvcjogdmFyKC0tZGFuZ2VyKTsKICB9CiAgLmVycm9yLWJveCBoMyB7IG1hcmdpbi1ib3R0b206IDhweDsgfQogIC5lcnJvci1ib3ggYSB7CiAgICBjb2xvcjogdmFyKC0tcHJpbWFyeSk7CiAgICB0ZXh0LWRlY29yYXRpb246IHVuZGVybGluZTsKICB9CgogIC8qIEhlcm8gY2FyZCAqLwogIC5oZXJvLWNhcmQgewogICAgYmFja2dyb3VuZDogdmFyKC0tY2FyZCk7CiAgICBib3JkZXItcmFkaXVzOiAxNHB4OwogICAgcGFkZGluZzogMzJweDsKICAgIGJveC1zaGFkb3c6IDAgMnB4IDEycHggcmdiYSgwLDAsMCwwLjA2KTsKICAgIG1hcmdpbi1ib3R0b206IDIwcHg7CiAgICBib3JkZXItdG9wOiA0cHggc29saWQgdmFyKC0tcHJpbWFyeSk7CiAgfQogIC5oZXJvLWNhcmQgLnR5cGUtYmFkZ2UgewogICAgZGlzcGxheTogaW5saW5lLWJsb2NrOwogICAgcGFkZGluZzogNHB4IDEycHg7CiAgICBib3JkZXItcmFkaXVzOiAyMHB4OwogICAgZm9udC1zaXplOiAxMnB4OwogICAgZm9udC13ZWlnaHQ6IDYwMDsKICAgIG1hcmdpbi1ib3R0b206IDEycHg7CiAgfQogIC50eXBlLUxBVyB7IGJhY2tncm91bmQ6ICNlOGYwZmY7IGNvbG9yOiAjMWEzZDhmOyB9CiAgLnR5cGUtQ0FTRSB7IGJhY2tncm91bmQ6ICNmZmYwZTg7IGNvbG9yOiAjYjg1NDFhOyB9CiAgLnR5cGUtUklTSyB7IGJhY2tncm91bmQ6ICNmZmU4ZTg7IGNvbG9yOiB2YXIoLS1kYW5nZXIpOyB9CiAgLnR5cGUtU1REIHsgYmFja2dyb3VuZDogI2U4ZjVlODsgY29sb3I6IHZhcigtLXN1Y2Nlc3MpOyB9CiAgLnR5cGUtUFJPQyB7IGJhY2tncm91bmQ6ICNmMGU4ZmY7IGNvbG9yOiAjNWEyYThmOyB9CiAgLnR5cGUtU0NSSVBUIHsgYmFja2dyb3VuZDogI2ZmZjhlODsgY29sb3I6ICM4ZjZhMWE7IH0KICAudHlwZS1KT0IgeyBiYWNrZ3JvdW5kOiAjZThmNWZmOyBjb2xvcjogIzFhNWE4ZjsgfQogIC50eXBlLUFCSUwgeyBiYWNrZ3JvdW5kOiB2YXIoLS1wcmltYXJ5LWJnKTsgY29sb3I6IHZhcigtLXByaW1hcnktZGFyayk7IH0KICAudHlwZS1LTk9XTEVER0UgeyBiYWNrZ3JvdW5kOiB2YXIoLS1nb2xkLWJnKTsgY29sb3I6ICM2YjUwMTU7IH0KICAudHlwZS1kZWZhdWx0IHsgYmFja2dyb3VuZDogI2YwZjBmMDsgY29sb3I6ICM1NTU7IH0KCiAgLmhlcm8tY2FyZCBoMSB7CiAgICBmb250LXNpemU6IDI0cHg7CiAgICBmb250LXdlaWdodDogNzAwOwogICAgbWFyZ2luLWJvdHRvbTogMTJweDsKICAgIGNvbG9yOiB2YXIoLS1pbmspOwogICAgbGluZS1oZWlnaHQ6IDEuNDsKICB9CiAgLmhlcm8tY2FyZCAubWV0YSB7CiAgICBkaXNwbGF5OiBmbGV4OwogICAgZmxleC13cmFwOiB3cmFwOwogICAgZ2FwOiAxMnB4IDIwcHg7CiAgICBmb250LXNpemU6IDEzcHg7CiAgICBjb2xvcjogdmFyKC0tYm9keSk7CiAgICBtYXJnaW4tdG9wOiAxNnB4OwogICAgcGFkZGluZy10b3A6IDE2cHg7CiAgICBib3JkZXItdG9wOiAxcHggc29saWQgdmFyKC0tbGluZSk7CiAgfQogIC5oZXJvLWNhcmQgLm1ldGEgLnNldmVyaXR5IHsKICAgIGZvbnQtd2VpZ2h0OiA2MDA7CiAgICBwYWRkaW5nOiAycHggMTBweDsKICAgIGJvcmRlci1yYWRpdXM6IDRweDsKICB9CiAgLnNldmVyaXR5LWhhcmQgeyBiYWNrZ3JvdW5kOiAjZmZlOGU4OyBjb2xvcjogdmFyKC0tZGFuZ2VyKTsgfQogIC5zZXZlcml0eS1tZWRpdW0geyBiYWNrZ3JvdW5kOiAjZmZmNWU4OyBjb2xvcjogdmFyKC0td2FybmluZyk7IH0KICAuc2V2ZXJpdHktc29mdCB7IGJhY2tncm91bmQ6ICNlOGY1ZTg7IGNvbG9yOiB2YXIoLS1zdWNjZXNzKTsgfQoKICAvKiBEZXRhaWwgKi8KICAuZGV0YWlsLWNhcmQgewogICAgYmFja2dyb3VuZDogdmFyKC0tY2FyZCk7CiAgICBib3JkZXItcmFkaXVzOiAxNHB4OwogICAgcGFkZGluZzogMjhweDsKICAgIGJveC1zaGFkb3c6IDAgMnB4IDEycHggcmdiYSgwLDAsMCwwLjA2KTsKICAgIG1hcmdpbi1ib3R0b206IDIwcHg7CiAgfQogIC5kZXRhaWwtY2FyZCBoMiB7CiAgICBmb250LXNpemU6IDE2cHg7CiAgICBmb250LXdlaWdodDogNzAwOwogICAgY29sb3I6IHZhcigtLXByaW1hcnkpOwogICAgbWFyZ2luLWJvdHRvbTogMTZweDsKICAgIGRpc3BsYXk6IGZsZXg7CiAgICBhbGlnbi1pdGVtczogY2VudGVyOwogICAgZ2FwOiA4cHg7CiAgfQogIC5kZXRhaWwtY2FyZCBoMjo6YmVmb3JlIHsKICAgIGNvbnRlbnQ6ICcnOwogICAgd2lkdGg6IDRweDsgaGVpZ2h0OiAxOHB4OwogICAgYmFja2dyb3VuZDogdmFyKC0tcHJpbWFyeSk7CiAgICBib3JkZXItcmFkaXVzOiAycHg7CiAgfQogIC5kZXRhaWwtY2FyZCBwIHsKICAgIGNvbG9yOiB2YXIoLS1ib2R5KTsKICAgIGZvbnQtc2l6ZTogMTVweDsKICAgIGxpbmUtaGVpZ2h0OiAxLjg7CiAgICBtYXJnaW4tYm90dG9tOiAxMnB4OwogIH0KICAuZGV0YWlsLWNhcmQgLmRldGFpbC1jb250ZW50IHsKICAgIGZvbnQtc2l6ZTogMTVweDsKICAgIGxpbmUtaGVpZ2h0OiAxLjk7CiAgICBjb2xvcjogdmFyKC0taW5rKTsKICB9CgogIC8qIExhdy9DYXNlIHJlZnMgKi8KICAucmVmLWxpc3QgewogICAgbGlzdC1zdHlsZTogbm9uZTsKICB9CiAgLnJlZi1saXN0IGxpIHsKICAgIHBhZGRpbmc6IDEwcHggMTRweDsKICAgIGJhY2tncm91bmQ6IHZhcigtLXByaW1hcnktYmcpOwogICAgYm9yZGVyLXJhZGl1czogOHB4OwogICAgbWFyZ2luLWJvdHRvbTogOHB4OwogICAgZm9udC1zaXplOiAxNHB4OwogICAgY29sb3I6IHZhcigtLXByaW1hcnktZGFyayk7CiAgfQogIC5yZWYtbGlzdCBsaS5lbXB0eSB7CiAgICBiYWNrZ3JvdW5kOiAjZjVmNWY1OwogICAgY29sb3I6IHZhcigtLW11dGVkKTsKICAgIGZvbnQtc3R5bGU6IGl0YWxpYzsKICB9CgogIC8qIFRhZ3MgKi8KICAudGFnLWdyb3VwIHsgZGlzcGxheTogZmxleDsgZmxleC13cmFwOiB3cmFwOyBnYXA6IDhweDsgfQogIC50YWcgewogICAgZGlzcGxheTogaW5saW5lLWJsb2NrOwogICAgcGFkZGluZzogNHB4IDEycHg7CiAgICBiYWNrZ3JvdW5kOiB2YXIoLS1iZyk7CiAgICBib3JkZXI6IDFweCBzb2xpZCB2YXIoLS1saW5lKTsKICAgIGJvcmRlci1yYWRpdXM6IDE2cHg7CiAgICBmb250LXNpemU6IDEycHg7CiAgICBjb2xvcjogdmFyKC0tYm9keSk7CiAgfQogIC50YWcubW9kdWxlLVRSQU5TQUNUSU9OIHsgYmFja2dyb3VuZDogI2U4ZjBlOTsgY29sb3I6IHZhcigtLXByaW1hcnkpOyBib3JkZXItY29sb3I6IHZhcigtLXByaW1hcnktYmcpOyB9CiAgLnRhZy5tb2R1bGUtU1VQUE9SVCB7IGJhY2tncm91bmQ6ICNlOGYwZmY7IGNvbG9yOiAjMWEzZDhmOyBib3JkZXItY29sb3I6ICNkMGUwZjA7IH0KICAudGFnLm1vZHVsZS1BU1NFVCB7IGJhY2tncm91bmQ6IHZhcigtLWdvbGQtYmcpOyBjb2xvcjogIzZiNTAxNTsgYm9yZGVyLWNvbG9yOiAjZjBlMGMwOyB9CgogIC8qIFJlbGF0ZWQgZW50cmllcyAqLwogIC5yZWxhdGVkLWxpc3QgeyBsaXN0LXN0eWxlOiBub25lOyB9CiAgLnJlbGF0ZWQtbGlzdCBsaSB7CiAgICBwYWRkaW5nOiAxMnB4IDE2cHg7CiAgICBiYWNrZ3JvdW5kOiB2YXIoLS1iZyk7CiAgICBib3JkZXItcmFkaXVzOiA4cHg7CiAgICBtYXJnaW4tYm90dG9tOiA4cHg7CiAgICBmb250LXNpemU6IDE0cHg7CiAgfQogIC5yZWxhdGVkLWxpc3QgbGkgYSB7CiAgICBjb2xvcjogdmFyKC0tcHJpbWFyeSk7CiAgICB0ZXh0LWRlY29yYXRpb246IG5vbmU7CiAgICBmb250LXdlaWdodDogNjAwOwogIH0KICAucmVsYXRlZC1saXN0IGxpIGE6aG92ZXIgeyB0ZXh0LWRlY29yYXRpb246IHVuZGVybGluZTsgfQogIC5yZWxhdGVkLWxpc3QgbGkgLnJlbGF0ZWQtdHlwZSB7CiAgICBkaXNwbGF5OiBpbmxpbmUtYmxvY2s7CiAgICBwYWRkaW5nOiAxcHggOHB4OwogICAgZm9udC1zaXplOiAxMXB4OwogICAgYm9yZGVyLXJhZGl1czogM3B4OwogICAgbWFyZ2luLWxlZnQ6IDhweDsKICAgIGJhY2tncm91bmQ6ICNkZGQ7CiAgICBjb2xvcjogIzU1NTsKICB9CgogIC8qIEFjdGlvbnMgKi8KICAuYWN0aW9ucy1iYXIgewogICAgYmFja2dyb3VuZDogdmFyKC0tY2FyZCk7CiAgICBib3JkZXItcmFkaXVzOiAxNHB4OwogICAgcGFkZGluZzogMTZweCAyMHB4OwogICAgYm94LXNoYWRvdzogMCAycHggMTJweCByZ2JhKDAsMCwwLDAuMDYpOwogICAgZGlzcGxheTogZmxleDsKICAgIGdhcDogMTJweDsKICAgIHBvc2l0aW9uOiBzdGlja3k7CiAgICBib3R0b206IDIwcHg7CiAgfQogIC5hY3Rpb25zLWJhciBidXR0b24sIC5hY3Rpb25zLWJhciBhIHsKICAgIHBhZGRpbmc6IDEwcHggMjBweDsKICAgIGJvcmRlci1yYWRpdXM6IDhweDsKICAgIGJvcmRlcjogbm9uZTsKICAgIGZvbnQtc2l6ZTogMTRweDsKICAgIGN1cnNvcjogcG9pbnRlcjsKICAgIHRleHQtZGVjb3JhdGlvbjogbm9uZTsKICAgIGRpc3BsYXk6IGlubGluZS1mbGV4OwogICAgYWxpZ24taXRlbXM6IGNlbnRlcjsKICAgIGdhcDogNnB4OwogIH0KICAuYnRuLXByaW1hcnkgeyBiYWNrZ3JvdW5kOiB2YXIoLS1wcmltYXJ5KTsgY29sb3I6IHdoaXRlOyB9CiAgLmJ0bi1wcmltYXJ5OmhvdmVyIHsgYmFja2dyb3VuZDogdmFyKC0tcHJpbWFyeS1saWdodCk7IH0KICAuYnRuLWdob3N0IHsgYmFja2dyb3VuZDogdHJhbnNwYXJlbnQ7IGNvbG9yOiB2YXIoLS1ib2R5KTsgYm9yZGVyOiAxcHggc29saWQgdmFyKC0tbGluZSk7IH0KICAuYnRuLWdob3N0OmhvdmVyIHsgYmFja2dyb3VuZDogdmFyKC0tYmcpOyB9CiAgLmFjdGlvbnMtYmFyIC5zcGFjZXIgeyBmbGV4OiAxOyB9CgogIEBtZWRpYSAobWF4LXdpZHRoOiA2MDBweCkgewogICAgLmNvbnRhaW5lciB7IHBhZGRpbmc6IDE2cHggMTJweCA4MHB4OyB9CiAgICAuaGVyby1jYXJkLCAuZGV0YWlsLWNhcmQgeyBwYWRkaW5nOiAyMHB4OyB9CiAgICAuaGVyby1jYXJkIGgxIHsgZm9udC1zaXplOiAyMHB4OyB9CiAgICAuYWN0aW9ucy1iYXIgeyBmbGV4LXdyYXA6IHdyYXA7IH0KICB9Cjwvc3R5bGU+Cgo8IS0tIFYyLjIg56e75Yqo56uv5YWo5bGA6KGl5LiBIC0tPgo8bWV0YSBuYW1lPSJ2aWV3cG9ydCIgY29udGVudD0id2lkdGg9ZGV2aWNlLXdpZHRoLCBpbml0aWFsLXNjYWxlPTEsIHZpZXdwb3J0LWZpdD1jb3ZlciI+CjxzdHlsZSBpZD0iX19mc19tb2JpbGVfcGF0Y2giPgogIC8qID09PSAxLiDln7rnoYDkv53miqTvvJrnpoHmraLmqKrlkJHmuqLlh7ogPT09ICovCiAgaHRtbCwgYm9keSB7IG1heC13aWR0aDogMTAwdnc7IG92ZXJmbG93LXg6IGhpZGRlbjsgLXdlYmtpdC10ZXh0LXNpemUtYWRqdXN0OiAxMDAlOyB9CiAgYm9keSB7IG1pbi1oZWlnaHQ6IDEwMGR2aDsgfQogIAogIC8qID09PSAyLiDlm77niYfop4bpopHpmLLlrr3muqLlh7ogPT09ICovCiAgaW1nLCB2aWRlbywgY2FudmFzLCBzdmcsIGlmcmFtZSwgb2JqZWN0LCBlbWJlZCB7IG1heC13aWR0aDogMTAwJTsgaGVpZ2h0OiBhdXRvOyB9CiAgCiAgLyogPT09IDMuIOinpuaOp+ebruaghyDiiaUgNDRweCAoQXBwbGUg5o6o6I2QKSA9PT0gKi8KICBAbWVkaWEgKG1heC13aWR0aDogNzY4cHgpIHsKICAgIGEsIGJ1dHRvbiwgW3JvbGU9ImJ1dHRvbiJdLCBpbnB1dCwgc2VsZWN0LCB0ZXh0YXJlYSB7CiAgICAgIG1pbi1oZWlnaHQ6IDQ0cHg7CiAgICAgIGZvbnQtc2l6ZTogbWF4KDE0cHgsIDFyZW0pOyAvKiDpgb/lhY0gaU9TIOiHquWKqOaUvuWkpyAqLwogICAgfQogICAgaW5wdXRbdHlwZT0idGV4dCJdLCBpbnB1dFt0eXBlPSJ0ZWwiXSwgaW5wdXRbdHlwZT0iZW1haWwiXSwgc2VsZWN0LCB0ZXh0YXJlYSB7CiAgICAgIGZvbnQtc2l6ZTogMTZweCAhaW1wb3J0YW50OyAvKiBpT1Mg6IGa54Sm5LiN5pS+5aSnICovCiAgICB9CiAgICAuanMtYWQsIC50b3BiYXIsIC50b3AtbmF2IHsgbWluLWhlaWdodDogNDhweDsgfQogIH0KICAKICAvKiA9PT0gNC4gNDgwcHgg5pat54K577ya5qC45b+D5oqY5Y+gID09PSAqLwogIEBtZWRpYSAobWF4LXdpZHRoOiA0ODBweCkgewogICAgLyog56aB5q2i5qiq5ZCR5rua5Yqo5YWc5bqVICovCiAgICAqIHsgbWF4LXdpZHRoOiAxMDAlOyBib3gtc2l6aW5nOiBib3JkZXItYm94OyB9CiAgICAKICAgIC8qIOWbuuWumi/nspjmgKfpobbpg6jmoI8g5qGM6Z2i5a695bqm5by65Yi25pS25pWbICovCiAgICAudG9wLW5hdiwgLnRvcGJhciwgLmZzLXRvcC1uYXYsIC5tZW50b3ItdG9wLWJhciwgCiAgICBbY2xhc3MqPSJ0b3AtbmF2Il0sIFtjbGFzcyo9InRvcGJhciJdLCBbY2xhc3MqPSJmaXhlZC10b3AiXSwKICAgIC5yb2xlLWJhbm5lciwgLnRocmVlLXN0ZXAtYmFyLCAudmFsdWUtaW50cm8sIC5ncm93dGgtYmFyLAogICAgLnNlYXJjaC1zZWN0aW9uLCAuZmlsdGVyLXpvbmUsIC5wcm9vZi1zdHJpcCwgLnByb29mLWNhcmRzLAogICAgLmtiLXRydXN0LWdyaWQsIC5rYi10cnVzdC1jYXJkLCAucGlsbGFyLWljb25zLCAuc3RhdHMsCiAgICAuZnMtZ3VpZGUtcGFuZWwgewogICAgICB3aWR0aDogMTAwJSAhaW1wb3J0YW50OwogICAgICBtYXgtd2lkdGg6IDEwMHZ3ICFpbXBvcnRhbnQ7CiAgICAgIG92ZXJmbG93LXg6IGhpZGRlbiAhaW1wb3J0YW50OwogICAgfQogICAgCiAgICAvKiDmsYnloKHoj5zljZXmm7/ku6PvvJrlpoLmnpzmnIkgLm5hdi1saW5rcyDov5nnsbvlm7rlrprlrr3luqYgZGl277yM5pS55Li6IGF1dG8tZmxvdyAqLwogICAgLmRvbWFpbi10YWJzLCAuc2tpbGwtdGFicywgLnN0YWdlLXRhYnMsIC5tb2R1bGUtdGFicywKICAgIFtjbGFzcyo9Ii10YWJzIl0sIFtjbGFzcyo9Ii1saW5rcyJdLCBbY2xhc3MqPSItbmF2LWxpbmtzIl0gewogICAgICBmbGV4LXdyYXA6IHdyYXAgIWltcG9ydGFudDsKICAgICAgbWF4LXdpZHRoOiAxMDB2dyAhaW1wb3J0YW50OwogICAgfQogICAgCiAgICAvKiDkuKTliJfnvZHmoLzpmY3kuLrljZXliJcgKi8KICAgIFtjbGFzcyo9ImdyaWQtMiJdLCBbY2xhc3MqPSItZ3JpZC0yIl0geyBncmlkLXRlbXBsYXRlLWNvbHVtbnM6IDFmciAhaW1wb3J0YW50OyB9CiAgICAKICAgIC8qIOS4ieWIl+WPiuS7peS4iumZjeS4uuWNleWIl+aIluWPjOWIlyAqLwogICAgW2NsYXNzKj0iZ3JpZC0zIl0sIFtjbGFzcyo9Ii1ncmlkLTMiXSwgCiAgICBbY2xhc3MqPSJncmlkLTQiXSwgW2NsYXNzKj0iLWdyaWQtNCJdLAogICAgW2NsYXNzKj0iZ3JpZC01Il0sIFtjbGFzcyo9Ii1ncmlkLTUiXSB7IGdyaWQtdGVtcGxhdGUtY29sdW1uczogMWZyICFpbXBvcnRhbnQ7IH0KICAgIAogICAgLyogaGVybyDmoIfpopjnvKnlrZflj7cgKi8KICAgIGgxLCAuaGVybyBoMSB7IGZvbnQtc2l6ZTogMS42cmVtICFpbXBvcnRhbnQ7IGxpbmUtaGVpZ2h0OiAxLjMgIWltcG9ydGFudDsgfQogICAgaDIgeyBmb250LXNpemU6IDEuM3JlbSAhaW1wb3J0YW50OyB9CiAgICBoMyB7IGZvbnQtc2l6ZTogMS4xNXJlbSAhaW1wb3J0YW50OyB9CiAgICAKICAgIC8qIOaQnOe0ouahhuWFqOWuvSAqLwogICAgaW5wdXRbdHlwZT0ic2VhcmNoIl0sIC5zZWFyY2gtaW5wdXQsIC5mcy1zZWFyY2gtaW5wdXQgeyB3aWR0aDogMTAwJSAhaW1wb3J0YW50OyBtYXgtd2lkdGg6IDEwMCUgIWltcG9ydGFudDsgfQogIH0KICAKICAvKiA9PT0gNS4gMzc1cHgg5pat54K577ya57uI5p6B5pS25pWbID09PSAqLwogIEBtZWRpYSAobWF4LXdpZHRoOiAzNzVweCkgewogICAgLmhlcm8gaDEgeyBmb250LXNpemU6IDEuNHJlbSAhaW1wb3J0YW50OyB9CiAgICAuc2VjdGlvbi10aXRsZSB7IGZvbnQtc2l6ZTogMS4xNXJlbSAhaW1wb3J0YW50OyB9CiAgICBoMSwgLmhlcm8gaDEgeyBmb250LXNpemU6IDEuNHJlbSAhaW1wb3J0YW50OyB9CiAgICAuY2FyZS1ncmlkLCAuYmVuZWZpdHMsIC5tZW50b3JzIHsgZ3JpZC10ZW1wbGF0ZS1jb2x1bW5zOiAxZnIgIWltcG9ydGFudDsgfQogICAgLmNhcmUtZ3JpZCA+ICosIC5iZW5lZml0cyA+ICogeyBncmlkLWNvbHVtbjogc3BhbiAxICFpbXBvcnRhbnQ7IH0KICB9CiAgCiAgLyogPT09IDYuIHNhZmUtYXJlYS1pbnNldCAoaVBob25lKSA9PT0gKi8KICBAc3VwcG9ydHMgKHBhZGRpbmc6IG1heCgwcHgpKSB7CiAgICAudG9wYmFyLCAudG9wLW5hdiwgLmZzLXRvcC1uYXYgeyBwYWRkaW5nLXRvcDogbWF4KDE2cHgsIGVudihzYWZlLWFyZWEtaW5zZXQtdG9wKSk7IH0KICB9CiAgCiAgLyogPT09IDcuIOemgeatoueUqOaIt+e8qeaUvueahCB2aWV3cG9ydCDoh6rliqjooaXlhYXvvIjlpoLmnpzpobXpnaLmnIkgdXNlci1zY2FsYWJsZT1ubyDlsLHljrvmjonvvIk9PT0gKi8KPC9zdHlsZT4KCjwvaGVhZD4KPGJvZHk+Cgo8IS0tIE5hdiAtLT4KPG5hdiBjbGFzcz0ibmF2Ij4KICA8c3BhbiBjbGFzcz0iYnJhbmQiPvCfjL8g6aOO5aOw6IGa5Yyg5pif5LqRPC9zcGFuPgogIDxzcGFuIGNsYXNzPSJicmVhZGNydW1iIj4KICAgIDxhIGhyZWY9Ii8iPummlumhtTwvYT4gLwogICAgPGEgaHJlZj0iL3dvcmtzcGFjZS8iPuW3peS9nOWPsDwvYT4gLwogICAg5b6q6K+B5L6d5o2uCiAgPC9zcGFuPgogIDxzcGFuIGNsYXNzPSJzcGFjZXIiPjwvc3Bhbj4KICA8YSBjbGFzcz0iYmFjay1idG4iIGhyZWY9ImphdmFzY3JpcHQ6aGlzdG9yeS5iYWNrKCkiPuKGkCDov5Tlm548L2E+CjwvbmF2PgoKPCEtLSBNYWluIC0tPgo8ZGl2IGNsYXNzPSJjb250YWluZXIiIGlkPSJtYWluIj4KICA8IS0tIExvYWRpbmcgc3RhdGUgLS0+CiAgPGRpdiBjbGFzcz0ibG9hZGluZyIgaWQ9ImxvYWRpbmciPgogICAgPGRpdiBjbGFzcz0ic3Bpbm5lciI+PC9kaXY+CiAgICA8cD7mraPlnKjliqDovb3lvqror4Hkvp3mja7igKY8L3A+CiAgPC9kaXY+CjwvZGl2PgoKPCEtLSBWMi4yIElzc3VlICMyNTgg5LiD5LqL5Lu25Z+L54K5IFNESyAtLT4KPHNjcmlwdCBzcmM9Ii90cmFja2VyLmpzIiBkZWZlcj48L3NjcmlwdD4KPHNjcmlwdD4KKGZ1bmN0aW9uKCl7CiAgZnVuY3Rpb24gZnNUcmFja1NhZmUobmFtZSwgZGF0YSkgeyB0cnkgeyBpZiAodHlwZW9mIHdpbmRvdy5mc1RyYWNrID09PSAnZnVuY3Rpb24nKSB3aW5kb3cuZnNUcmFjayhuYW1lLCBkYXRhIHx8IHt9KTsgfSBjYXRjaChlKXt9IH0KCiAgLy8g5LuOIFVSTCDlj5YgaWTvvIjmlK/mjIEgL2V2aWRlbmNlLz9pZD1YWFgg5ZKMIC9ldmlkZW5jZS9YWFgg6KKrIHJld3JpdGUg6L+H5p2l77yJCiAgY29uc3QgcGFyYW1zID0gbmV3IFVSTFNlYXJjaFBhcmFtcyhsb2NhdGlvbi5zZWFyY2gpOwogIGNvbnN0IGlkID0gcGFyYW1zLmdldCgnaWQnKSB8fCBwYXJhbXMuZ2V0KCdlbnRyeScpOwoKICBjb25zdCBtYWluID0gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ21haW4nKTsKICBjb25zdCBsb2FkaW5nID0gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2xvYWRpbmcnKTsKCiAgLy8g5rKh5pyJIGlkIOKGkiDlj4vlpb3mj5DnpLoKICBpZighaWQpewogICAgbG9hZGluZy5yZW1vdmUoKTsKICAgIG1haW4uaW5uZXJIVE1MID0gYAogICAgICA8ZGl2IGNsYXNzPSJlcnJvci1ib3giPgogICAgICAgIDxoMz7wn5SNIOe8uuWwkeS+neaNriBJRDwvaDM+CiAgICAgICAgPHA+6K+36YCa6L+H5bel5L2c5Y+wIEV2aWRlbmNlIOWMuueCueWHu+WFt+S9k+S+neaNruadoeebrui/m+WFpeatpOmhtemdouOAgjwvcD4KICAgICAgICA8cCBzdHlsZT0ibWFyZ2luLXRvcDoxMnB4OyI+PGEgaHJlZj0iL3dvcmtzcGFjZS8iPuKGkCDlm57liLDlt6XkvZzlj7A8L2E+PC9wPgogICAgICA8L2Rpdj5gOwogICAgcmV0dXJuOwogIH0KCiAgLy8gZmV0Y2ggZW50cnkKICBmZXRjaCgnL2FwaS9lbnRyeT9pZD0nICsgZW5jb2RlVVJJQ29tcG9uZW50KGlkKSkKICAgIC50aGVuKHIgPT4gci5qc29uKCkpCiAgICAudGhlbihkYXRhID0+IHsKICAgICAgbG9hZGluZy5yZW1vdmUoKTsKICAgICAgaWYoIWRhdGEgfHwgIWRhdGEuaWQpewogICAgICAgIG1haW4uaW5uZXJIVE1MID0gYAogICAgICAgICAgPGRpdiBjbGFzcz0iZXJyb3ItYm94Ij4KICAgICAgICAgICAgPGgzPuKdjCDkvp3mja7kuI3lrZjlnKg8L2gzPgogICAgICAgICAgICA8cD5JRCA8Y29kZT4ke2lkfTwvY29kZT4g5Zyo55+l6K+G5bqV5bqn5Lit5pyq5om+5Yiw44CCPC9wPgogICAgICAgICAgICA8cCBzdHlsZT0ibWFyZ2luLXRvcDoxMnB4OyI+PGEgaHJlZj0iL3dvcmtzcGFjZS8iPuKGkCDlm57liLDlt6XkvZzlj7A8L2E+PC9wPgogICAgICAgICAgPC9kaXY+YDsKICAgICAgICByZXR1cm47CiAgICAgIH0KICAgICAgcmVuZGVyRW50cnkoZGF0YSk7CiAgICAgIC8vIGZldGNoIHJlbGF0ZWQKICAgICAgZmV0Y2hSZWxhdGVkKGlkKTsKICAgIH0pCiAgICAuY2F0Y2goZXJyID0+IHsKICAgICAgbG9hZGluZy5yZW1vdmUoKTsKICAgICAgbWFpbi5pbm5lckhUTUwgPSBgCiAgICAgICAgPGRpdiBjbGFzcz0iZXJyb3ItYm94Ij4KICAgICAgICAgIDxoMz7imqDvuI8g5Yqg6L295aSx6LSlPC9oMz4KICAgICAgICAgIDxwPiR7ZXJyLm1lc3NhZ2UgfHwgJ+e9kee7nOW8guW4uO+8jOivt+eojeWQjumHjeivlSd9PC9wPgogICAgICAgICAgPHAgc3R5bGU9Im1hcmdpbi10b3A6MTJweDsiPjxhIGhyZWY9ImphdmFzY3JpcHQ6bG9jYXRpb24ucmVsb2FkKCkiPvCflIQg5Yi35pawPC9hPiDCtyA8YSBocmVmPSIvd29ya3NwYWNlLyI+4oaQIOW3peS9nOWPsDwvYT48L3A+CiAgICAgICAgPC9kaXY+YDsKICAgIH0pOwoKICBmdW5jdGlvbiByZW5kZXJFbnRyeShlKXsKICAgIC8vIGhlcm8gY2FyZAogICAgY29uc3QgaGVybyA9IGAKICAgICAgPGRpdiBjbGFzcz0iaGVyby1jYXJkIj4KICAgICAgICAke3R5cGVCYWRnZShlLmVudHJ5VHlwZSl9CiAgICAgICAgPGgxPiR7ZS5uYW1lIHx8IGUudGl0bGUgfHwgJ+acquWRveWQjeS+neaNrid9PC9oMT4KICAgICAgICA8ZGl2IGNsYXNzPSJtZXRhIj4KICAgICAgICAgICR7ZS5zZXZlcml0eSA/IGA8c3BhbiBjbGFzcz0ic2V2ZXJpdHkgc2V2ZXJpdHktJHtlLnNldmVyaXR5fSI+JHtzZXZlcml0eUxhYmVsKGUuc2V2ZXJpdHkpfTwvc3Bhbj5gIDogJyd9CiAgICAgICAgICA8c3Bhbj7wn4aUICR7ZS5pZH08L3NwYW4+CiAgICAgICAgICAke2Uuc291cmNlID8gYDxzcGFuPvCfk5og5p2l5rqQOiAke2Uuc291cmNlfTwvc3Bhbj5gIDogJyd9CiAgICAgICAgICAke2UubGFzdFZlcmlmaWVkID8gYDxzcGFuPuKchSDmoLjlrp46ICR7ZS5sYXN0VmVyaWZpZWR9PC9zcGFuPmAgOiAnJ30KICAgICAgICA8L2Rpdj4KICAgICAgPC9kaXY+YDsKCiAgICAvLyBkZXRhaWwgY2FyZAogICAgbGV0IGRldGFpbEh0bWwgPSAnJzsKICAgIGlmKGUuZGV0YWlsKXsKICAgICAgZGV0YWlsSHRtbCArPSBgCiAgICAgICAgPGRpdiBjbGFzcz0iZGV0YWlsLWNhcmQiPgogICAgICAgICAgPGgyPvCfk5Yg6K+m57uG6K+05piOPC9oMj4KICAgICAgICAgIDxkaXYgY2xhc3M9ImRldGFpbC1jb250ZW50Ij4ke2Zvcm1hdERldGFpbChlLmRldGFpbCl9PC9kaXY+CiAgICAgICAgPC9kaXY+YDsKICAgIH0KCiAgICAvLyDms5Xlvovkvp3mja4gLyDmoYjkvovlj4LogIMKICAgIGlmKGUubGVnYWxSZWYgJiYgKEFycmF5LmlzQXJyYXkoZS5sZWdhbFJlZikgPyBlLmxlZ2FsUmVmLmxlbmd0aCA6IGUubGVnYWxSZWYpKXsKICAgICAgY29uc3QgcmVmcyA9IEFycmF5LmlzQXJyYXkoZS5sZWdhbFJlZikgPyBlLmxlZ2FsUmVmIDogW2UubGVnYWxSZWZdOwogICAgICBkZXRhaWxIdG1sICs9IGAKICAgICAgICA8ZGl2IGNsYXNzPSJkZXRhaWwtY2FyZCI+CiAgICAgICAgICA8aDI+4pqW77iPIOazleW+i+S+neaNrjwvaDI+CiAgICAgICAgICA8dWwgY2xhc3M9InJlZi1saXN0Ij4KICAgICAgICAgICAgJHtyZWZzLm1hcChyID0+IGA8bGk+JHtyfTwvbGk+YCkuam9pbignJyl9CiAgICAgICAgICA8L3VsPgogICAgICAgIDwvZGl2PmA7CiAgICB9CgogICAgaWYoZS5jYXNlUmVmICYmIChBcnJheS5pc0FycmF5KGUuY2FzZVJlZikgPyBlLmNhc2VSZWYubGVuZ3RoIDogZS5jYXNlUmVmKSAmJiAhU3RyaW5nKGUuY2FzZVJlZikuaW5jbHVkZXMoJ+W+heihpeWFhScpKXsKICAgICAgY29uc3QgY2FzZXMgPSBBcnJheS5pc0FycmF5KGUuY2FzZVJlZikgPyBlLmNhc2VSZWYgOiBbZS5jYXNlUmVmXTsKICAgICAgZGV0YWlsSHRtbCArPSBgCiAgICAgICAgPGRpdiBjbGFzcz0iZGV0YWlsLWNhcmQiPgogICAgICAgICAgPGgyPvCfj5vvuI8g55u45YWz5Yik5L6LPC9oMj4KICAgICAgICAgIDx1bCBjbGFzcz0icmVmLWxpc3QiPgogICAgICAgICAgICAke2Nhc2VzLm1hcChjID0+IGA8bGk+JHtjfTwvbGk+YCkuam9pbignJyl9CiAgICAgICAgICA8L3VsPgogICAgICAgIDwvZGl2PmA7CiAgICB9CgogICAgLy8g5qCH562+CiAgICBjb25zdCBhbGxUYWdzID0gW107CiAgICAoZS5tb2R1bGVfdGFncyB8fCBbXSkuZm9yRWFjaCh0ID0+IGFsbFRhZ3MucHVzaCh7Y2xzOidtb2R1bGUtJyt0LCBsYWJlbDon5qih5Z2XOiAnK3R9KSk7CiAgICAoZS5zdGFnZV90YWdzIHx8IFtdKS5mb3JFYWNoKHQgPT4gYWxsVGFncy5wdXNoKHtjbHM6J3N0YWdlJywgbGFiZWw6J+mYtuautTogJyt0fSkpOwogICAgKGUuY29uc3VtZXJfdGFncyB8fCBbXSkuZm9yRWFjaCh0ID0+IGFsbFRhZ3MucHVzaCh7Y2xzOidjb25zdW1lcicsIGxhYmVsOiflr7nosaE6ICcrdH0pKTsKICAgIGlmKGFsbFRhZ3MubGVuZ3RoKXsKICAgICAgZGV0YWlsSHRtbCArPSBgCiAgICAgICAgPGRpdiBjbGFzcz0iZGV0YWlsLWNhcmQiPgogICAgICAgICAgPGgyPvCfj7fvuI8g5qCH562+PC9oMj4KICAgICAgICAgIDxkaXYgY2xhc3M9InRhZy1ncm91cCI+CiAgICAgICAgICAgICR7YWxsVGFncy5tYXAodCA9PiBgPHNwYW4gY2xhc3M9InRhZyAke3QuY2xzfSI+JHt0LmxhYmVsfTwvc3Bhbj5gKS5qb2luKCcnKX0KICAgICAgICAgIDwvZGl2PgogICAgICAgIDwvZGl2PmA7CiAgICB9CgogICAgLy8g5pON5L2c5qCPCiAgICBjb25zdCBhY3Rpb25zID0gYAogICAgICA8ZGl2IGNsYXNzPSJhY3Rpb25zLWJhciI+CiAgICAgICAgPGJ1dHRvbiBjbGFzcz0iYnRuLWdob3N0IiBvbmNsaWNrPSJoaXN0b3J5LmJhY2soKSI+4oaQIOi/lOWbnjwvYnV0dG9uPgogICAgICAgIDxzcGFuIGNsYXNzPSJzcGFjZXIiPjwvc3Bhbj4KICAgICAgICA8YSBjbGFzcz0iYnRuLWdob3N0IiBocmVmPSIvd29ya3NwYWNlLz9laWQ9JHtlLmlkfSI+8J+UlyDlt6XkvZzlj7DkuIrkuIvmloc8L2E+CiAgICAgICAgPGJ1dHRvbiBjbGFzcz0iYnRuLXByaW1hcnkiIG9uY2xpY2s9ImNvcHlMaW5rKCkiPvCfk4sg5aSN5Yi26ZO+5o6lPC9idXR0b24+CiAgICAgIDwvZGl2PmA7CgogICAgbWFpbi5pbm5lckhUTUwgPSBoZXJvICsgZGV0YWlsSHRtbCArIGA8ZGl2IGlkPSJyZWxhdGVkIj48L2Rpdj5gICsgYWN0aW9uczsKICB9CgogIGZ1bmN0aW9uIGZldGNoUmVsYXRlZChpZCl7CiAgICBmZXRjaCgnL2FwaS9lbnRyeS9yZWxhdGVkP2lkPScgKyBlbmNvZGVVUklDb21wb25lbnQoaWQpICsgJyZsaW1pdD04JykKICAgICAgLnRoZW4ociA9PiByLmpzb24oKSkKICAgICAgLnRoZW4oZGF0YSA9PiB7CiAgICAgICAgY29uc3QgY29udGFpbmVyID0gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3JlbGF0ZWQnKTsKICAgICAgICBpZighY29udGFpbmVyIHx8ICFkYXRhIHx8ICFkYXRhLnJlbGF0ZWQgfHwgIWRhdGEucmVsYXRlZC5sZW5ndGgpIHJldHVybjsKICAgICAgICBjb25zdCBpdGVtcyA9IGRhdGEucmVsYXRlZC5tYXAociA9PiBgCiAgICAgICAgICA8bGk+CiAgICAgICAgICAgIDxhIGhyZWY9Ii9ldmlkZW5jZS8ke3IuaWR9Ij4ke3IubmFtZSB8fCByLnRpdGxlIHx8IHIuaWR9PC9hPgogICAgICAgICAgICA8c3BhbiBjbGFzcz0icmVsYXRlZC10eXBlIj4ke3IuZW50cnlUeXBlIHx8ICcnfTwvc3Bhbj4KICAgICAgICAgIDwvbGk+YCkuam9pbignJyk7CiAgICAgICAgY29udGFpbmVyLmlubmVySFRNTCA9IGAKICAgICAgICAgIDxkaXYgY2xhc3M9ImRldGFpbC1jYXJkIj4KICAgICAgICAgICAgPGgyPvCflJcg55u45YWz5L6d5o2uPC9oMj4KICAgICAgICAgICAgPHVsIGNsYXNzPSJyZWxhdGVkLWxpc3QiPiR7aXRlbXN9PC91bD4KICAgICAgICAgIDwvZGl2PmA7CiAgICAgIH0pCiAgICAgIC5jYXRjaCgoKT0+e30pOyAvLyByZWxhdGVkIOWKoOi9veWksei0peS4jeW9seWTjeS4u+WGheWuuQogIH0KCiAgZnVuY3Rpb24gdHlwZUJhZGdlKHQpewogICAgY29uc3QgY2xzID0gJ3R5cGUtJyArICh0IHx8ICdkZWZhdWx0Jyk7CiAgICBjb25zdCBsYWJlbE1hcCA9IHsKICAgICAgTEFXOiAn8J+TnCDms5Xlvovkvp3mja4nLCBDQVNFOiAn8J+Pm++4jyDliKTkvosnLCBSSVNLOiAn4pqg77iPIOmjjumZqeaPkOekuicsCiAgICAgIFNURDogJ/Cfk48g6KGM5Lia5qCH5YeGJywgUFJPQzogJ/Cfk4sg5pyN5Yqh5rWB56iLJywgU0NSSVBUOiAn8J+SrCDor53mnK/mqKHmnb8nLAogICAgICBKT0I6ICfwn5OLIOS9nOS4muaMh+WvvCcsIEFCSUw6ICfwn46vIOiDveWKm+mhuScsIEtOT1dMRURHRTogJ/Cfk5og55+l6K+G54K5JywKICAgICAgUE9MOiAn8J+TiyDmlL/nrZYnLCBEQVRBOiAn8J+TiiDmlbDmja4nLCBTVU06ICfwn5OLIOaRmOimgScKICAgIH07CiAgICByZXR1cm4gYDxzcGFuIGNsYXNzPSJ0eXBlLWJhZGdlICR7Y2xzfSI+JHtsYWJlbE1hcFt0XSB8fCAodCB8fCAn5L6d5o2uJyl9PC9zcGFuPmA7CiAgfQoKICBmdW5jdGlvbiBzZXZlcml0eUxhYmVsKHMpewogICAgcmV0dXJuIHtoYXJkOifwn5S0IOehrOe6puadn++8iOW/hemhu+mBteWuiO+8iScsIG1lZGl1bTon8J+foSDkuK3po47pmanvvIjlu7rorq7pgbXlrojvvIknLCBzb2Z0Oifwn5+iIOi9r+WPguiAg++8iOWPr+WPguiAg++8iSd9W3NdIHx8IHM7CiAgfQoKICBmdW5jdGlvbiBmb3JtYXREZXRhaWwodGV4dCl7CiAgICAvLyDnroDljZXmjaLooYzlpITnkIYKICAgIHJldHVybiBTdHJpbmcodGV4dCkucmVwbGFjZSgvXG4vZywgJzxicj4nKTsKICB9CgogIHdpbmRvdy5jb3B5TGluayA9IGZ1bmN0aW9uKCl7CiAgICBjb25zdCB1cmwgPSBsb2NhdGlvbi5vcmlnaW4gKyAnL2V2aWRlbmNlLycgKyBpZDsKICAgIGZzVHJhY2tTYWZlKCdhY3Rpb25fY29weScsIHsgYWN0aW9uOiAnZXZpZGVuY2VfbGluaycsIHJlZl9pZDogaWQsIGxlbmd0aDogdXJsLmxlbmd0aCB9KTsKICAgIG5hdmlnYXRvci5jbGlwYm9hcmQud3JpdGVUZXh0KHVybCkudGhlbigoKT0+ewogICAgICBjb25zdCBidG4gPSBkb2N1bWVudC5xdWVyeVNlbGVjdG9yKCcuYnRuLXByaW1hcnknKTsKICAgICAgY29uc3Qgb3JpZyA9IGJ0bi50ZXh0Q29udGVudDsKICAgICAgYnRuLnRleHRDb250ZW50ID0gJ+KchSDlt7LlpI3liLYnOwogICAgICBzZXRUaW1lb3V0KCgpPT4gYnRuLnRleHRDb250ZW50ID0gb3JpZywgMTUwMCk7CiAgICB9KTsKICB9OwoKICAvLyBWMi4yIOS4g+S6i+S7tuWfi+eCuTogZXZpZGVuY2VfY2xpY2vvvIjpobXpnaLliqDovb3ljbPnrpfkuIDmrKEgZXZpZGVuY2Ug5p+l55yL77yJCiAgZnNUcmFja1NhZmUoJ2V2aWRlbmNlX2NsaWNrJywgeyByZWZfaWQ6IGlkIHx8ICcnLCBmcm9tOiAnZXZpZGVuY2VfcGFnZV9vcGVuJyB9KTsKCiAgLy8g5YWz6IGU6K+B5o2u54K55Ye75Luj55CGCiAgZG9jdW1lbnQuYWRkRXZlbnRMaXN0ZW5lcignY2xpY2snLCBmdW5jdGlvbihldil7CiAgICB2YXIgZWwgPSBldi50YXJnZXQ7CiAgICB3aGlsZShlbCAmJiBlbCAhPT0gZG9jdW1lbnQpewogICAgICBpZihlbC50YWdOYW1lID09PSAnQScgJiYgZWwuaHJlZiAmJiBlbC5ocmVmLmluZGV4T2YoJy9ldmlkZW5jZS8nKSAhPT0gLTEgJiYgZWwuaHJlZi5pbmRleE9mKCdpZD0nKSAhPT0gLTEpewogICAgICAgIHZhciBtID0gZWwuaHJlZi5tYXRjaCgvWz8mXWlkPShbXiYjXSspLyk7CiAgICAgICAgaWYobSl7IGZzVHJhY2tTYWZlKCdldmlkZW5jZV9jbGljaycsIHsgcmVmX2lkOiBkZWNvZGVVUklDb21wb25lbnQobVsxXSksIGZyb206ICdyZWxhdGVkX2V2aWRlbmNlJyB9KTsgfQogICAgICAgIHJldHVybjsKICAgICAgfQogICAgICBlbCA9IGVsLnBhcmVudEVsZW1lbnQ7CiAgICB9CiAgfSwgdHJ1ZSk7CgogIC8vIOabtOaWsOagh+mimAogIGRvY3VtZW50LnRpdGxlID0gJ+S+neaNriAnICsgaWQgKyAnIMK3IOmjjuWjsOiBmuWMoOaYn+S6kSc7Cn0pKCk7Cjwvc2NyaXB0PgoKPC9ib2R5Pgo8L2h0bWw+Cg==');
+      const evHtml = new TextDecoder('utf-8').decode(
+        Uint8Array.from(evHtmlBinary, c => c.charCodeAt(0))
+      );
+      return new Response(evHtml, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=60'
+        }
+      });
+    }
+
+    // home-design 独立存在（方案 v1.1: "合并前两模板并存"）
+    // 不 301 → workspace/?m=DECOR，避免死循环（workspace init 会跳回来）
+    // workspace 三段选择带里点 DECOR 模块 → 手动 location.href = "/home-design/"
 
     // IP Design POST (before trailing-slash redirect)
     if (path === '/ip-design' && request.method === 'POST') {
@@ -3208,9 +4962,35 @@ export default {
     }
 
     // Trailing-slash redirects
-    const trailingSlashRedirects = ['/knowledge', '/mentor', '/ip-design', '/reply', '/assessment', '/breeder', '/s1-report', '/partner', '/care-test', '/quality-test'];
+    const trailingSlashRedirects = ['/knowledge', '/mentor', '/ip-design', '/reply', '/assessment', '/agent-assessment', '/breeder', '/s1-report', '/partner', '/care-test', '/quality-test', '/workspace', '/wotu'];
     if (trailingSlashRedirects.includes(path)) {
       return Response.redirect(`https://fengsheng.tech${path}/`, 301);
+    }
+
+    // Path rewrites (alias routes → actual content path)
+    const pathRewrites = {
+      '/showing-report': '/s1-report/',
+      '/showing-report/': '/s1-report/',
+      // P0-4 学习成长 → 新占位页 /academy/（原指向 agent-academy 数字员工宣传页，暂不展示）
+      '/academy': '/academy/',
+    };
+    if (pathRewrites[path]) {
+      const rewriteUrl = new URL(pathRewrites[path], request.url);
+      const rewriteReq = new Request(rewriteUrl, request);
+      return env.ASSETS.fetch(rewriteReq);
+    }
+
+    // 重复/遗留页收敛（P0）：根级 .html 旧路由 301 到目录式规范路由
+    const legacyPageRedirects = {
+      '/privacy.html': '/privacy/',
+      '/terms.html': '/terms/',
+      '/agreement': '/terms/',
+      '/agreement/': '/terms/',
+      '/agreement.html': '/terms/',
+      '/assessment.html': '/assessment/',   // B2 修复 2026-10-20：收敛到公开能力测评页，原误指 /quality-test/
+    };
+    if (legacyPageRedirects[path]) {
+      return Response.redirect(`https://fengsheng.tech${legacyPageRedirects[path]}`, 301);
     }
 
     // ===== API Routes =====
@@ -3223,6 +5003,11 @@ export default {
     // WeChat login
     if (path === '/api/auth/wx-login' && request.method === 'POST') {
       return handleWxLogin(request, env);
+    }
+
+    // V2.2 K-13: 沃土实训营报名
+    if (path === '/api/wotu/signup' && request.method === 'POST') {
+      return handleWotuSignup(request, env);
     }
 
     // Mentor chat (authenticated + anonymous)
@@ -3239,13 +5024,31 @@ export default {
         const uaStr = request.headers.get('User-Agent') || '';
         openid = 'web_' + await simpleHash(ip + uaStr);
       }
-      return handleChat(request, env, openid, resolvedBotId);
+      const resolvedBotId = env.FS_BOT_ID;
+      if (!resolvedBotId) {
+        console.warn('[mentor] FS_BOT_ID missing — returning local fallback');
+        try {
+          const body = await request.json();
+          const fallback = await handleMentorFallback(env, body.message || '');
+          return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
+        } catch(_) {
+          return jsonResponse({ reply: '开单导师暂不可用，请稍后再试', mode: 'error' }, 503);
+        }
+      }
+      return handleChat(request, env, openid, resolvedBotId, ctx);
     }
 
     // Legacy /api/chat
     if (path === '/api/chat') {
       if (request.method === 'GET') return jsonResponse({ ok: true, bot_id: 'pending', hint: 'POST with message' });
-      if (request.method === 'POST') return handleChat(request, env, null, resolvedBotId);
+      if (request.method === 'POST') {
+        const resolvedBotId = env.FS_BOT_ID;
+        if (!resolvedBotId) {
+          console.error('FS_BOT_ID not configured');
+          return jsonResponse({ error: 'server config error' }, 500);
+        }
+        return handleChat(request, env, null, resolvedBotId, ctx);
+      }
     }
 
     // Event tracking (support both singular and plural for mini-program tracker)
@@ -3254,18 +5057,23 @@ export default {
       return handleEvent(request, env);
     }
 
-    // Stats
-    if (path === '/api/stats') return handleStats(request, env);
-    if (path === '/api/stats/summary') return handleStatsSummary(request, env);
-    if (path === '/api/stats/daily') return handleStatsDaily(request, env);
-    if (path === '/api/stats/health') return handleStatsHealth(request, env);
+    // Stats（统计类接口走缓存层，避免高频轮询把 D1 免费额度打穿）
+    if (path === '/api/stats') return handleStatsCached(request, env, ctx, handleStats);
+    if (path === '/api/stats/summary') return handleStatsCached(request, env, ctx, handleStatsSummary);
+    if (path === '/api/stats/daily') return handleStatsCached(request, env, ctx, handleStatsDaily);
+    if (path === '/api/stats/health') return handleStatsCached(request, env, ctx, handleStatsHealth);
+    if (path === '/api/stats/pages') return handleStatsCached(request, env, ctx, handleStatsPages);
+    if (path === '/api/stats/events') return handleStatsCached(request, env, ctx, handleStatsEvents);
+    if (path === '/api/mp-stats') return handleStatsCached(request, env, ctx, handleMpStats);
+
+
 
     // Feedback
     if (path === '/api/feedback') {
       if (request.method !== 'POST') return jsonResponse({ ok: true, hint: 'POST to submit feedback' });
       return handleFeedback(request, env);
     }
-    if (path === '/api/feedback-external') return handleFeedbackExternal(request, env);
+    if (path === '/api/feedback-external') return handleFeedbackExternal(request, env, ctx);
 
     // Decode (六步解码)
     if (path === '/api/decode') return handleDecode(request, 1);
@@ -3292,6 +5100,9 @@ export default {
 
     // Admin agents
     if (path === '/api/admin/agents') return handleAdminAgents(request);
+
+    // Internal gate（口令 → 签名 Cookie）
+    if (path === '/api/internal-gate') return handleInternalGate(request, env);
 
     // Partner intent
     if (path === '/api/partner-intent') return handlePartnerIntent(request, env);
@@ -3324,6 +5135,89 @@ export default {
     // /api/chats — dedicated chat count endpoint (fix chats=0 root cause)
     if (path === '/api/chats') return handleChats(request, env, ctx);
 
+    // V2.2 Issue #258 API 契约对齐（alias / 新增）
+    // GET /api/scene-cards — 读取 data/v3/scene_cards.json
+    if (path === '/api/scene-cards') {
+      try {
+        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/data/v3/scene_cards.json'));
+        if (assetResp.ok) {
+          const text = await assetResp.text();
+          return jsonResponse({ version: '1.0', generated_at: new Date().toISOString().slice(0,10), count: (text.match(/\"id\"/g)||[]).length, data: JSON.parse(text) });
+        }
+        return jsonResponse({ error: 'scene_cards not found' }, 404);
+      } catch (e) { return jsonResponse({ error: e.message }, 500); }
+    }
+    // GET /api/wotu/packs — 读取 data/v3/packs.json
+    if (path === '/api/wotu/packs') {
+      try {
+        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/data/v3/packs.json'));
+        if (assetResp.ok) {
+          return new Response(await assetResp.text(), {
+            status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Access-Control-Allow-Origin': 'https://fengsheng.tech', 'Cache-Control': 'public, max-age=300' }
+          });
+        }
+        return jsonResponse({ error: 'packs not found' }, 404);
+      } catch (e) { return jsonResponse({ error: e.message }, 500); }
+    }
+    // GET /api/stats/evidence — 证据统计（主库 6,269 口径：verifiable + authority 五值 + 治理指标，可复算）
+    if (path === '/api/stats/evidence') {
+      try {
+        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/data/entries.json'));
+        if (assetResp.ok) {
+          const entries = JSON.parse(await assetResp.text());
+          const total = entries.length;
+          const nonEmpty = v => Array.isArray(v) ? v.length > 0 : (v != null && String(v).trim() !== '' && !/待补充|未采/.test(String(v)));
+          const authority = { official: 0, court: 0, industry: 0, data: 0, derived: 0 };
+          let verifiable = 0, pendingReview = 0, courtWithCase = 0, realCase = 0, legalRefCov = 0, sourceCov = 0;
+          const CASE_PAT = /\(20\d{2}\)[^\s]*第?\d+|（20\d{2}）[^\s]*第?\d+/;
+          const byDomain = {};
+          for (const e of entries) {
+            if (!e) continue;
+            if (nonEmpty(e.legalRef) || nonEmpty(e.caseRef) || nonEmpty(e.dataRef)) verifiable++;
+            if (e.authority && authority[e.authority] != null) authority[e.authority]++;
+            if (String(e.authority_note || '').includes('法源待复核')) pendingReview++;
+            if (nonEmpty(e.legalRef)) legalRefCov++;
+            if (nonEmpty(e.source)) sourceCov++;
+            if (e.authority === 'court' && CASE_PAT.test(String(e.caseRef || ''))) courtWithCase++;
+            if (CASE_PAT.test(String(e.caseRef || ''))) realCase++;
+            const dk = e.domain || 'unknown';
+            byDomain[dk] = (byDomain[dk] || 0) + 1;
+          }
+          const authSum = authority.official + authority.court + authority.industry + authority.data + authority.derived;
+          return new Response(JSON.stringify({
+            total,
+            verifiable,
+            verifiable_rate: total ? +(verifiable / total * 100).toFixed(1) : 0,
+            authority,
+            authority_coverage: total ? +(authSum / total * 100).toFixed(2) : 0,
+            pending_review: pendingReview,
+            court_entries: authority.court,
+            court_with_case: courtWithCase,
+            real_case_total: realCase,
+            legal_ref_coverage: total ? +(legalRefCov / total * 100).toFixed(1) : 0,
+            source_coverage: total ? +(sourceCov / total * 100).toFixed(1) : 0,
+            by_domain: byDomain
+          }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Access-Control-Allow-Origin': 'https://fengsheng.tech', 'Cache-Control': 'public, max-age=300' }
+          });
+        }
+        return jsonResponse({ error: 'entries not found' }, 404);
+      } catch (e) { return jsonResponse({ error: e.message }, 500); }
+    }
+    // POST /api/wotu/apply — alias 到 handleWotuSignup
+    if (path === '/api/wotu/apply' && request.method === 'POST') {
+      return handleWotuSignup(request, env);
+    }
+    // GET /api/evidence/{id} — path-based alias 到 /api/entry?id={id}
+    const evPathMatch = path.match(/^\/api\/evidence\/([A-Za-z0-9_-]+)\/?$/);
+    if (evPathMatch) {
+      const newUrl = new URL('/api/entry?id=' + encodeURIComponent(evPathMatch[1]), request.url);
+      newUrl.search = request.url.split('?')[1] || '';
+      const newReq = new Request(newUrl, request);
+      return handleEntryDetail(newReq, env, ctx);
+    }
+
     // /api/mini/entry/:id — path-based routing
     if (path.startsWith('/api/mini/entry/')) return handleMiniEntryDetail(request, env, ctx);
     // /api/mini/entry fallback (?id=XXX)
@@ -3337,6 +5231,24 @@ export default {
     // WeChat Mini Program QR Code
     if (path === '/api/wxacode' && request.method === 'GET') {
       return handleWxQrCode(request, env);
+    }
+
+    // Feishu event webhook (for real-time message subscription)
+    if (path === '/api/feishu/event' && request.method === 'POST') {
+      return handleFeishuEvent(request, env);
+    }
+
+    // ===== P1: AI 顾问（规则版零模型 + Workers AI 可选）=====
+    if (path === '/api/ai-advisor' && request.method === 'POST') {
+      return handleAiAdvisor(request, env);
+    }
+    if (path === '/api/ai-advisor/health') {
+      return jsonResponse({ ok: true, mode: 'rule-engine', version: 'v1' });
+    }
+
+    // ===== P1: 留资 API =====
+    if (path === '/api/lead' && request.method === 'POST') {
+      return handleLead(request, env);
     }
 
     // ===== Mentor Payment Routes =====
@@ -3422,22 +5334,33 @@ export default {
         }
         const { out_trade_no, trade_status, trade_no, buyer_logon_id, buyer_pay_amount } = params;
         if (!out_trade_no) return new Response('fail', { status: 400 });
-        if (trade_status === 'TRADE_SUCCESS' || trade_status === 'TRADE_FINISHED') {
-          if (env.PAYMENT_ORDERS) {
-            const orderStr = await env.PAYMENT_ORDERS.get(out_trade_no);
-            if (orderStr) {
-              const order = JSON.parse(orderStr);
-              if (order.status !== 'paid') {
-                order.status = 'paid';
-                order.trade_no = trade_no;
-                order.paid_at = Date.now();
-                if (buyer_pay_amount) order.paid_amount = parseFloat(buyer_pay_amount);
-                if (buyer_logon_id) order.buyer = buyer_logon_id.slice(0, 8) + '***';
-                await env.PAYMENT_ORDERS.put(out_trade_no, JSON.stringify(order));
-                console.log(`Payment success: ${out_trade_no}, paid: ${buyer_pay_amount || 'unknown'}`);
-              }
-            }
-          }
+        if (trade_status !== 'TRADE_SUCCESS' && trade_status !== 'TRADE_FINISHED') {
+          // 非终态（WAIT_BUYER_PAY / PENDING / CLOSED 等）：支付宝会发，不用处理但必须 ack
+          return new Response('success', { headers: { 'Content-Type': 'text/plain' } });
+        }
+
+        // 终态：TRADE_SUCCESS 或 TRADE_FINISHED
+        if (!env.PAYMENT_ORDERS) {
+          console.error('[mentor] PAYMENT_ORDERS KV not configured, cannot persist payment');
+          return new Response('fail', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+        }
+
+        const orderStr = await env.PAYMENT_ORDERS.get(out_trade_no);
+        if (!orderStr) {
+          // KV 里找不到这个订单号 → init 还没写入，返回 fail 让支付宝重试（最多 8 次）
+          console.warn(`[mentor] payment notify: out_trade_no ${out_trade_no} not in KV, asking Alipay to retry`);
+          return new Response('fail', { headers: { 'Content-Type': 'text/plain' } });
+        }
+
+        const order = JSON.parse(orderStr);
+        if (order.status !== 'paid') {
+          order.status = 'paid';
+          order.trade_no = trade_no;
+          order.paid_at = Date.now();
+          if (buyer_pay_amount) order.paid_amount = parseFloat(buyer_pay_amount);
+          if (buyer_logon_id) order.buyer = buyer_logon_id.slice(0, 8) + '***';
+          await env.PAYMENT_ORDERS.put(out_trade_no, JSON.stringify(order));
+          console.log(`Payment success: ${out_trade_no}, paid: ${buyer_pay_amount || 'unknown'}`);
         }
         return new Response('success', { headers: { 'Content-Type': 'text/plain' } });
       } catch (err) {
@@ -3451,8 +5374,9 @@ export default {
       return jsonResponse({ error: 'Not found', path }, 404);
     }
 
-    // Block direct access to data files — use API endpoints instead
-    if (path === '/data/entries.json' || path.startsWith('/data/domains/')) {
+    // Block direct access to large data files — use API endpoints instead
+    // 原始意图只 block entries.json（17MB），workspace/knowledge 前端需要直接读其他 data 文件
+    if (path === '/data/entries.json') {
       return jsonResponse({
         error: 'Direct file access forbidden',
         hint: 'Use /api/entries?domain=xxx&limit=50 for paginated results (supports clientType/stage/layer filters & groupBy)',
@@ -3463,12 +5387,82 @@ export default {
       }, 403);
     }
 
+    // Block internal documents — Pages deploys the whole repo root, so internal
+    // notes/specs/memory would otherwise be publicly readable (P0 fix 2026.10.20)
+    let decodedPath = path;
+    try { decodedPath = decodeURIComponent(path); } catch (e) { /* keep raw path */ }
+    const INTERNAL_PREFIXES = [
+      '/.github/', '/docs/', '/风声管理/', '/工单/', '/知识底座生产/', '/小马丫交接区/',
+      '/ralph_memory/', '/org-rules/', '/outputs/', '/prototype/', '/migrations/', '/ops/',
+      '/fs-mini-program/', '/fengsheng-conversion-rca-20260812/', '/fengsheng-ops-report-20260812/',
+    ];
+    const INTERNAL_FILES = new Set([
+      '/MEMORY_PACKAGE.md', '/ENV_VARS.md', '/README.md',
+      '/DEPLOY_TIMESTAMP', '/DEPLOY_TRIGGER', '/.deploy-trigger', '/.gitattributes',
+    ]);
+    if (INTERNAL_PREFIXES.some((p) => decodedPath.startsWith(p)) || INTERNAL_FILES.has(decodedPath)) {
+      return new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain' } });
+    }
+
+    // ===== 内部页访问门禁：无有效 Cookie 则跳转口令页 =====
+    const PROTECTED_PAGES = new Set([
+      '/dashboard', '/dashboard/',
+      '/agent-assessment', '/agent-assessment/',
+      '/management', '/management/',
+      // 2026-12-15 T05：演示态内部页纳入门禁（管理者看板 / 设计原型，含子页）
+      '/dashboard-manager',
+      '/design-prototype',
+      '/design-prototype-v2.1',
+      // 2026-11-25 移除 standard 的门禁：它是面向公众的产品页（能力标准对外公开）
+      // '/standard', '/standard/',
+      // 2026-11-24 移除 quality-test/survey 的门禁：它们是面向公众的产品页（canonical+og 完整），
+      // reply/skills 等公共页面都引用了 survey，用户点进去会被 gate 墙挡住 → "进不去"
+      // '/quality-test', '/quality-test/',
+      // 2026-12-15 T04 移除 s1-report 的门禁：对外体验版页面（只保留体验额度，不出现价格）
+      // '/s1-report', '/s1-report/',
+      // 2026-12-15 T05 移除 /okr：该页已下线（死路径），不再登记门禁
+      // '/survey', '/survey/',
+    ]);
+    // 目录前缀门禁：子页（如 /design-prototype/ai-advisor.html）同样需要口令
+    // v2.1 目录含「.」，不会被 SPA 兜底 404 拦住，必须显式列前缀，否则可绕过门禁
+    const PROTECTED_PREFIXES = ['/dashboard-manager/', '/design-prototype/', '/design-prototype-v2.1/'];
+    const isProtectedPath = PROTECTED_PAGES.has(decodedPath)
+      || PROTECTED_PAGES.has(decodedPath.endsWith('/') ? decodedPath : `${decodedPath}/`)
+      || PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));
+    if (isProtectedPath) {
+      const cookieHeader = request.headers.get('Cookie') || '';
+      const gm = cookieHeader.match(/(?:^|;\s*)fs_internal=([^;]+)/);
+      let gateOk = false;
+      if (gm) {
+        try {
+          const gateSecret = await deriveGateSecret(env);
+          const payload = gateSecret
+            ? await verifyToken(decodeURIComponent(gm[1]), env, gateSecret)
+            : null;
+          if (payload && payload.openid === 'internal') gateOk = true;
+        } catch (e) { /* 无效 Cookie 视为未登录 */ }
+      }
+      if (!gateOk) {
+        return Response.redirect(`https://fengsheng.tech/gate?next=${encodeURIComponent(decodedPath)}`, 302);
+      }
+    }
+
+    // 词条深链 /entry/<id>：内部改写到 /entry/?id=<id>，保证静态托管也能命中词条页
+    let assetRequest = request;
+    const entryDeepMatch = decodedPath.match(/^\/entry\/([A-Za-z0-9._-]+)\/?$/);
+    if (entryDeepMatch) {
+      const entryUrl = new URL(request.url);
+      entryUrl.pathname = '/entry/';
+      entryUrl.searchParams.set('id', entryDeepMatch[1]);
+      assetRequest = new Request(entryUrl.toString(), request);
+    }
+
     // All other requests → static assets (with security headers)
     let assetResp;
     try {
       // Promise.race: timeout for ASSETS binding (internal, not HTTP fetch)
       assetResp = await Promise.race([
-        env.ASSETS.fetch(request),
+        env.ASSETS.fetch(assetRequest),
         new Promise((_, reject) => setTimeout(() => reject(new Error('ASSETS_TIMEOUT')), 15_000)),
       ]);
     } catch (e) {
@@ -3497,22 +5491,64 @@ export default {
     // SPA fallback detection: HTML for a route without file extension
     if (isHtml && !path.includes('.')) {
       const KNOWN_ROUTES = new Set([
-        '/', '/about', '/agent-academy', '/assessment', '/breeder', '/care-test',
-        '/clients', '/dashboard', '/decoder', '/dictionary', '/entry', '/favorites', '/history',
+        '/', '/about', '/agent-academy', '/assessment', '/agent-assessment', '/breeder', '/care-test',
+        '/curation', '/dashboard', '/dashboard-manager', '/decoder', '/dictionary', '/entry', '/favorites', '/history',
         '/ip-design', '/knowledge', '/management',
-        '/mentor', '/partner', '/privacy', '/quality-test', '/reply',
+        '/mentor', '/partner', '/privacy', '/purchase', '/quality-test', '/reply',
         '/s1-report', '/scene', '/search', '/shuowenjiedao', '/skills', '/standard', '/survey',
-        '/terms', '/showing-report', '/dict', '/guide', '/decode',
-        '/agreement', '/okr', '/docs',
-        '/breeder/', '/care-test/', '/about/', '/agent-academy/',
-        '/clients/', '/dictionary/', '/favorites/', '/history/', '/entry/', '/scene/', '/search/',
+        '/terms', '/showing-report', '/dict', '/decode', '/workspace/',
+        '/agreement', '/docs', '/toolkit', '/knowledge/quiz',
+        '/knowledge/quiz/', '/toolkit/methodology', '/toolkit/methodology/',
+        '/gate', '/gate/',
+        '/breeder/', '/care-test/', '/about/', '/agent-academy/', '/curation/', '/dashboard-manager/', '/purchase/', '/toolkit/',
+        '/dictionary/', '/favorites/', '/history/', '/entry/', '/scene/', '/search/',
+        '/assessment/', '/s1-report/', '/showing-report/', '/agent-assessment/',
+        '/academy', '/academy/',
+        // 学习成长子路径（P0-4 · 2026-11-22 上线）
+        '/academy/core-courses', '/academy/core-courses/',
+        '/academy/core-courses/learn', '/academy/core-courses/learn/',
+        '/academy/practice', '/academy/practice/',
+        '/academy/practice/chat', '/academy/practice/chat/',
+        '/academy/exam', '/academy/exam/',
+        '/academy/profile', '/academy/profile/',
+        '/academy/match', '/academy/match/',
+        '/academy/ext-courses', '/academy/ext-courses/',
+        '/design-prototype', '/design-prototype/',
+        // 家装服务工作台（DECOR 领域 · 2026-11-23 重建为 SPA 范式）
+        '/home-design', '/home-design/',
+        // 预备经纪人招生（沃土计划）
+        '/wotu', '/wotu/',
+        // P1: 门店智能接待新页面
+        '/ai-advisor', '/ai-advisor/', '/trust-package', '/trust-package/',
+        '/sales-champion', '/sales-champion/',
+        // 证据包导出（蓝图 P4 · #245）
+        '/evidence-package', '/evidence-package/',
+        // 场景交付报告：当前仅本机草稿，正式客户版需独立身份与发布留痕。
+        '/reports', '/reports/',
+        // b3 带看报告样板：Pages 会把 .html 308 到无扩展名路径，三条都要放行
+        '/reports/sample-b3', '/reports/sample-b3/', '/reports/sample-b3.html',
+        // d5 家装隐蔽验收样板：同上，.html 与无扩展名、尾斜杠三条都放行
+        '/reports/sample-decor', '/reports/sample-decor/', '/reports/sample-decor.html',
+        // l2 租赁首次看房样板：同上，.html 与无扩展名、尾斜杠三条都放行
+        '/reports/sample-l2', '/reports/sample-l2/', '/reports/sample-l2.html',
+        '/knowledge/atlas', '/knowledge/atlas/',
       ]);
       const normalized = path.endsWith('/') ? path.slice(0, -1) : path;
-      if (!KNOWN_ROUTES.has(path) && !KNOWN_ROUTES.has(normalized) && !KNOWN_ROUTES.has(normalized + '/')) {
+      // 词条深链 /entry/<id> 与 /entry/<id>/ 均放行（页面会从 pathname 解析 id）
+      const isEntryDeepLink = /^\/entry\/[A-Za-z0-9._-]+\/?$/.test(decodedPath);
+      if (!isEntryDeepLink && !KNOWN_ROUTES.has(path) && !KNOWN_ROUTES.has(normalized) && !KNOWN_ROUTES.has(normalized + '/')) {
         return notFoundResponse();
       }
     }
-    return applySecurityHeaders(assetResp, isHtml);
+    const viResp = isHtml && !path.startsWith('/fs-mini-program/')
+      ? await applyFsVi(assetResp, path)
+      : assetResp;
+    const finalResp = applySecurityHeaders(viResp, isHtml);
+    // 演示态/内部页：即使通过口令也禁止被搜索引擎收录
+    if (isProtectedPath) {
+      finalResp.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+    }
+    return finalResp;
 
     // ===== CRASH SHIELD: Catch unhandled errors =====
     } catch (err) {
@@ -3596,5 +5632,354 @@ async function handleExperience(request, env, ctx) {
     } catch (e) {}
   }
   return jsonResponse({ ok: true, received: { name, scenario, score, comment }, ts: Date.now() });
+}
+
+// ============================================================
+//  Feishu event webhook handler
+//  Handles url_verification challenge + event forwarding
+// ============================================================
+async function handleFeishuEvent(request, env) {
+  try {
+    // 1. Parse request body
+    const body = await parseBodyJson(request);
+    if (!body) {
+      return jsonResponse({ ok: false, error: 'invalid body' }, 400);
+    }
+
+    // 2. Handle url_verification challenge (Feishu webhook validation)
+    if (body.type === 'url_verification') {
+      console.log('Feishu event: url_verification challenge received');
+      return jsonResponse({ challenge: body.challenge });
+    }
+
+    // 3. Handle actual events
+    const eventType = body.header?.event_type || body.event?.type || 'unknown';
+    const eventId = body.header?.event_id || body.event?.event_id || 'unknown';
+    console.log(`Feishu event received: type=${eventType}, id=${eventId}`);
+
+    // 4. Handle im.message.receive_v1 — new group chat message
+    if (eventType === 'im.message.receive_v1') {
+      const event = body.event || body;
+      const message = event.message || {};
+      const sender = event.sender || {};
+      const chatId = message.chat_id || event.chat_id || '';
+      const senderId = sender.sender_id?.open_id || sender.open_id || message.sender?.id || '';
+      const msgType = message.message_type || event.message_type || '';
+      const content = message.content || event.content || '';
+
+      // Log the message for debugging
+      console.log(`Feishu IM message: chat=${chatId}, sender=${senderId}, type=${msgType}, content=${content.slice(0, 200)}`);
+
+      // Store in D1 events table for later processing
+      if (env.DB) {
+        try {
+          await env.DB.prepare(
+            'INSERT INTO events (uid, event_type, data, created_at, ip) VALUES (?, ?, ?, ?, ?)'
+          ).bind(
+            senderId,
+            'feishu_message',
+            JSON.stringify({ chat_id: chatId, message_type: msgType, content: content.slice(0, 2000), event_id: eventId }),
+            Math.floor(Date.now() / 1000),
+            'feishu_webhook'
+          ).run();
+        } catch (e) {
+          console.error('Failed to store feishu event:', e.message);
+        }
+      }
+
+      // TODO: Process the message — reply in group chat, trigger actions, etc.
+      // This will be enhanced in subsequent iterations
+    }
+
+    // 5. Return success (acknowledge receipt)
+    return jsonResponse({ ok: true, received: eventType });
+  } catch (e) {
+    console.error('Feishu event handler error:', e.message);
+    // Always return 200 for url_verification even on error
+    return jsonResponse({ ok: false, error: 'internal error' }, 500);
+  }
+}
+
+// ============================================================
+// P1: AI 顾问 — 规则引擎版（零模型成本，可接 Workers AI 扩展）
+// ============================================================
+
+/**
+ * POST /api/ai-advisor
+ * 消费者提问 → 规则引擎匹配 question_map → SOP → KB 追溯 → 红线拦截
+ *
+ * Request body:
+ *   { "message": "我想买房但预算不够怎么办", "clientType": "buyer" }
+ *
+ * Response:
+ *   {
+ *     match: { skill_standard, title, sop_ref, dim_name },
+ *     sop: { tier, ai_can, human_must },
+ *     knowledge: [{ id, name, source, cap_skills }],
+ *     redline: [],          // 触发的红线编号
+ *     can_respond: true,     // AI 能否直接回答
+ *     fallback: null         // 不能回答时建议给经纪人的提示
+ *   }
+ */
+async function handleAiAdvisor(request, env) {
+  if (request.method !== 'POST') return jsonResponse({ error: 'POST only' }, 405);
+  if (!env.ASSETS) return jsonResponse({ error: 'env.ASSETS 未配置' }, 500);
+
+  const body = await parseBodyJson(request);
+  if (!body || !body.message || typeof body.message !== 'string') {
+    return jsonResponse({ ok: false, error: '请发送 {"message": "您的问题"}', hint: 'message 字段必填' }, 400);
+  }
+
+  const message = body.message.trim().slice(0, 200);
+  const clientType = body.clientType || '';
+  const stage = body.stage || '';
+
+  // 1. 加载 question_map + sales-sop + domain entries
+  const [qmap, sop, manifest] = await Promise.all([
+    loadAssetJson(env, '/data/v3/question_map.json'),
+    loadAssetJson(env, '/data/v3/sales-sop.json'),
+    loadAssetJson(env, '/data/domains/_manifest.json'),
+  ]);
+
+  if (!qmap || !qmap.mapping) {
+    return jsonResponse({ ok: false, error: '知识库加载失败' }, 503);
+  }
+
+  // 2. 红线检查（6 条）— 任何一条触发即停机
+  const REDLINES = sop?.redlines_global || [
+    'RED-01: 系统不做最终决策',
+    'RED-02: 系统不碰价格谈判',
+    'RED-03: 系统不做强留资',
+    'RED-04: 系统不碰隐私信息',
+    'RED-05: 系统不承诺学区/政策',
+    'RED-06: 所有输出必须可追溯',
+  ];
+
+  const redlineHits = [];
+  const msg = message.toLowerCase();
+  const REDLINE_CHECKS = [
+    { id: 'RED-02', pattern: /(多少钱一平米|单价|总价|报价|价格|优惠多少|能便宜|能降)/, msg: '价格/报价类问题，系统只能给市场行情不能谈价' },
+    { id: 'RED-03', pattern: /(手机号|留个电话|加个微信|约看房|什么时候来看|地址发我)/, msg: '强留资/邀约类问题，必须真人经纪人跟进' },
+    { id: 'RED-05', pattern: /(肯定|保证|承诺|百分百|一定|对口学区|学区肯定|政策不会变|以后不会变)/, msg: '承诺类表述触发红线，系统不能给确定性承诺' },
+    { id: 'RED-04', pattern: /(身份证|银行卡号|密码|征信报告|银行流水|收入证明|隐私)/, msg: '隐私信息类问题，请当面沟通' },
+  ];
+
+  for (const check of REDLINE_CHECKS) {
+    if (check.pattern.test(msg)) {
+      redlineHits.push({ id: check.id, reason: check.msg });
+    }
+  }
+
+  // 3. question_map 匹配
+  const questions = qmap.mapping;
+  const scored = questions.map(q => {
+    let score = 0;
+    let hitKw = null;
+    const text = msg;
+    for (const kw of q.keywords || []) {
+      const k = kw.toLowerCase();
+      if (k && text.includes(k)) {
+        score += k.length >= 4 ? 3 : 2; // 长关键词权重更高
+        hitKw = hitKw || k;
+      }
+    }
+    // clientType 匹配加分
+    if (clientType && q.consumer && (
+      (clientType === 'buyer' && q.consumer === 'buyer') ||
+      (clientType === 'seller' && q.consumer === 'seller')
+    )) score += 1;
+    return { q, score, hitKw };
+  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+
+  const bestMatch = scored[0] || null;
+
+  // 4. 加载相关知识条目（从 domain files 聚合）
+  const knowledge = [];
+  if (manifest && bestMatch) {
+    const targetCapSkill = bestMatch.q.skill_standard;
+    const domains = manifestDomainNames(manifest);
+
+    // 遍历所有 domain 文件，找 cap_skills 包含该 CAP-SKILL 的条目
+    for (const domName of domains) {
+      try {
+        const filename = manifest.files[domName];
+        const entries = await loadAssetJson(env, `/data/domains/${encodeURIComponent(filename)}`);
+        if (!Array.isArray(entries)) continue;
+        const matched = entries
+          .filter(e => e.cap_skills && e.cap_skills.includes(targetCapSkill))
+          .slice(0, 3);
+        matched.forEach(e => knowledge.push({
+          id: e.id,
+          name: e.name,
+          alias: (e.alias || []).slice(0, 2),
+          domain: e.domain,
+          source: e.source || '',
+          dataRef: e.dataRef || '',
+          caseRef: e.caseRef || '',
+          hasDetail: !!(e.detail && e.detail.length > 100),
+        }));
+      } catch (e) { /* 跳过加载失败的 domain */ }
+    }
+  }
+
+  // 5. SOP 动作匹配
+  let sopAction = null;
+  if (sop && bestMatch) {
+    const targetSopId = bestMatch.q.sop_ref;
+    const allActions = [
+      ...(sop.actions || []),
+      ...(sop.trust_actions || []),
+    ];
+    sopAction = allActions.find(a => a.id === targetSopId) || null;
+  }
+
+  // 6. 判断 AI 能否回答
+  const L3_HUMAN_ONLY = 'human_only';
+  const canRespond = redlineHits.length === 0 &&
+    sopAction?.tier !== L3_HUMAN_ONLY &&
+    bestMatch !== null;
+
+  const response = {
+    ok: true,
+    version: 'v1-rule-engine',
+    timestamp: new Date().toISOString(),
+    input: {
+      message: message.slice(0, 50),
+      clientType,
+    },
+    redline: {
+      triggered: redlineHits,
+      total_checked: 6,
+    },
+    match: bestMatch ? {
+      skill_standard: bestMatch.q.skill_standard,
+      title: bestMatch.q.title,
+      score: bestMatch.score,
+      hit_keyword: bestMatch.hitKw,
+      dim_id: bestMatch.q.dim_id,
+      dim_name: bestMatch.q.dim_name,
+      stage: bestMatch.q.stage,
+      consumer: bestMatch.q.consumer,
+      sop_ref: bestMatch.q.sop_ref,
+      solution: bestMatch.q.solution || '',
+      speech_variants: (bestMatch.q.speech_variants || []).slice(0, 2),
+    } : null,
+    sop: sopAction ? {
+      id: sopAction.id,
+      tier: sopAction.tier,
+      name: sopAction.name,
+      ai_can: sopAction.ai_can || [],
+      human_must: sopAction.human_must || [],
+      trust_level: sopAction.trust_level || sopAction.level,
+    } : null,
+    knowledge: knowledge.slice(0, 5),
+    can_respond: canRespond,
+    human_handoff: !canRespond ? {
+      reason: redlineHits.length > 0
+        ? `触发红线：${redlineHits.map(r => r.id).join(', ')}`
+        : sopAction?.tier === L3_HUMAN_ONLY ? '共情类问题必须真人' : '未匹配到 SOP 动作',
+      suggested_action: redlineHits.length > 0
+        ? '建议经纪人跟进'
+        : sopAction?.human_must?.[0] || '建议经纪人跟进',
+    } : null,
+    trace: {
+      sop_version: sop?.version || 'unknown',
+      question_map_version: qmap.version || 'unknown',
+      checked_redlines: REDLINES.map(r => typeof r === 'string' ? r.split(':')[0] : r.id || r).join(','),
+    },
+  };
+
+  return jsonResponse(response);
+}
+
+/**
+ * POST /api/lead — 留资 API
+ * 接收消费者线索，写入 KV（如果有）或返回 mock 成功
+ */
+async function handleLead(request, env) {
+  if (request.method !== 'POST') return jsonResponse({ error: 'POST only' }, 405);
+
+  const body = await parseBodyJson(request);
+  if (!body) return jsonResponse({ ok: false, error: 'invalid body' }, 400);
+
+  // 字段校验
+  const name = sanitizeString(body.name, 30);
+  const phone = sanitizeString(body.phone || body.tel || body.mobile, 20);
+  const intent = sanitizeString(body.intent || body.need, 100);
+  const source = sanitizeString(body.source, 50) || 'ai-advisor';
+
+  if (!name && !phone) {
+    return jsonResponse({ ok: false, error: '至少提供姓名或电话', hint: 'name / phone 二选一' }, 400);
+  }
+
+  // 手机号格式轻量校验（不严格匹配，避免误伤）
+  if (phone && !/^[\d-+ ]{8,20}$/.test(phone)) {
+    return jsonResponse({ ok: false, error: '手机号格式不太对', hint: '请检查手机号' }, 400);
+  }
+
+  const lead = {
+    id: 'lead_' + await simpleHash(`${Date.now()}-${phone || name}`),
+    name,
+    phone,
+    intent,
+    source,
+    clientType: body.clientType || 'unknown',
+    stage: body.stage || '',
+    message: sanitizeString(body.message, 500) || '',
+    ua: sanitizeString(request.headers.get('User-Agent'), 200) || '',
+    ip: sanitizeString(request.headers.get('CF-Connecting-IP'), 40) || '',
+    created_at: new Date().toISOString(),
+  };
+
+  // 写入 KV（如果配置了）
+  let storage_status = 'mock';
+  try {
+    if (env.LEAD_KV) {
+      await env.LEAD_KV.put(lead.id, JSON.stringify(lead), { expirationTtl: 365 * 24 * 3600 });
+      storage_status = 'kv-stored';
+    } else if (env.DB) {
+      await env.DB.prepare(
+        "INSERT INTO leads (id, name, phone, intent, source, client_type, stage, message, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(lead.id, lead.name, lead.phone, lead.intent, lead.source, lead.clientType, lead.stage, lead.message, lead.ip, lead.created_at).run();
+      storage_status = 'db-stored';
+    }
+  } catch (e) {
+    console.error('Lead storage failed:', e.message);
+    storage_status = 'error:' + e.message.slice(0, 50);
+  }
+
+  // 事件上报（如果有 DB）
+  try {
+    if (env.DB) {
+      await env.DB.prepare(
+        "INSERT INTO events (event_type, uid, data, created_at) VALUES (?, ?, ?, ?)"
+      ).bind('lead_submit', lead.id, JSON.stringify({ source, intent: lead.intent }), lead.created_at).run();
+    }
+  } catch (e) { /* events 表可能不存在，忽略 */ }
+
+  return jsonResponse({
+    ok: true,
+    lead_id: lead.id,
+    storage: storage_status,
+    message: '已收到，稍后经纪人会联系您',
+  });
+}
+
+// AI 顾问辅助：从 ASSETS 加载 JSON
+async function loadAssetJson(env, path) {
+  try {
+    const resp = await env.ASSETS.fetch(new Request(`https://fakehost${path}`));
+    if (!resp.ok) return null;
+    return await resp.json();
+  } catch (e) {
+    console.error(`loadAssetJson(${path}) failed:`, e.message);
+    return null;
+  }
+}
+
+// 字符串安全清洗
+function sanitizeString(str, maxLen) {
+  if (!str) return '';
+  return String(str).replace(/[<>"']/g, '').trim().slice(0, maxLen || 100);
 }
 

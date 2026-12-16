@@ -134,6 +134,8 @@
           <view class="trust-rate-cap">信任度 {{ trustScore }}/5 · 存档案将记录本次信任度</view>
         </view>
         <button class="btn-green" @tap="saveCuration">✓ 保存到我的客户档案</button>
+        <!-- 叠加式升级：刚做完策展（付出）→ 立刻签承诺拿承诺卡（回报） -->
+        <button class="btn-orange" @tap="goPledge">🎖️ 签本次服务承诺 · 生成承诺卡 →</button>
         <button class="btn-line" open-type="share" @tap="setShareCurate">分享给客户</button>
         <button class="btn-line" @tap="copyCurateLink">复制小程序链接给客户</button>
       </scroll-view>
@@ -215,6 +217,8 @@ export default {
   },
   methods: {
     personaOf(c) { return (personaMap[c.pkey] || personaMap.red).tag },
+    // 叠加式升级：策展结果页签承诺 → 承诺确认（正反馈闭环入口）
+    goPledge() { uni.navigateTo({ url: '/pages/pledge/index' }) },
     openPrep() {
       uni.navigateTo({ url: '/package-curation/pages/curate-prep/index' })
     },

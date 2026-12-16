@@ -1,0 +1,149 @@
+name: 内容入库 PR 审核闸门
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR 编号（自动开 PR 后由发布流程传入）'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  meta:
+    name: PR 元数据
+    runs-on: ubuntu-latest
+    outputs:
+      labels: ${{ steps.pr.outputs.labels }}
+      base: ${{ steps.pr.outputs.base }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      checkout_ref: ${{ steps.pr.outputs.checkout_ref }}
+    steps:
+      - name: 读取 PR 标签与目标分支
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          repo = os.environ["GITHUB_REPOSITORY"]
+          number = os.environ["PR_NUMBER"]
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/pulls/{number}",
+              headers={
+                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "content-intake",
+              },
+          )
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              pr = json.loads(resp.read().decode())
+          labels = [x["name"] for x in pr.get("labels", [])]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("labels=" + json.dumps(labels, ensure_ascii=False) + "\n")
+              f.write("base=" + pr["base"]["ref"] + "\n")
+              f.write("head_sha=" + pr["head"]["sha"] + "\n")
+              checkout_ref = ""
+              if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+                  checkout_ref = pr["head"]["sha"]
+              f.write("checkout_ref=" + checkout_ref + "\n")
+          print("labels=", labels, "base=", pr["base"]["ref"], "head_sha=", pr["head"]["sha"])
+          if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+              dispatch_ref = os.environ.get("GITHUB_REF_NAME", "")
+              if dispatch_ref in ("main", "master"):
+                  raise SystemExit(
+                      "DISPATCH_REF_MUST_MATCH_PR_HEAD: 请用 PR 分支作为 workflow_dispatch 的 ref；"
+                      "在 main 上手动 dispatch 不会把检查关联到 PR head，且可能校验错误代码。"
+                  )
+              if dispatch_ref != pr["head"]["ref"]:
+                  raise SystemExit(
+                      f"DISPATCH_REF_MUST_MATCH_PR_HEAD: dispatch ref={dispatch_ref!r} "
+                      f"与 PR head ref={pr['head']['ref']!r} 不一致。"
+                  )
+          PY
+
+  contract:
+    name: 数据契约 + 接口冒烟（部署前闸门）
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          # workflow_dispatch 时取 PR head，避免在 main 上校验错误代码
+          ref: ${{ needs.meta.outputs.checkout_ref || github.sha }}
+          # 反例测试里要回放 a5451a8 的真实漂移，需要完整历史
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 数据契约校验
+        run: |
+          python3 scripts/check_data_contract.py
+          python3 scripts/test_domain_field_contract.py
+
+      - name: 漂移反例自测（有漂移必失败 / 干净必通过）
+        run: python3 scripts/test_data_contract_drift.py
+
+      - name: 采集字典 v1 与入库质量闸回归
+        run: |
+          python3 -m unittest scripts.test_intake_dictionaries -v
+          python3 -m unittest scripts.test_sync_intake_gate -v
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Worker 接口冒烟
+        run: |
+          node scripts/smoke_test_worker.mjs
+          node scripts/test_domain_fields.mjs
+
+      - name: 同义对双写自测
+        run: node scripts/test_alias_dualwrite.mjs
+
+  review-gate:
+    name: 审核状态闸门
+    needs: [contract, meta]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.checkout_ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 主库/分片/发布库变更必须带 review-approved
+        env:
+          LABELS: ${{ needs.meta.outputs.labels }}
+          BASE: ${{ needs.meta.outputs.base }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # persist-credentials=false 不保存 token；仅本次 fetch 进程使用临时认证头。
+          BASIC_AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          # PR head 为 merge ref 时，浅取 base 会缺少 merge base；保留完整历史用于三点 diff。
+          git -c "http.extraheader=AUTHORIZATION: basic $BASIC_AUTH" fetch origin "$BASE"
+          CHANGED=$(git -c core.quotepath=false diff --name-only "origin/$BASE...HEAD")
+          echo "变更文件："
+          printf '%s\n' "$CHANGED"
+          if printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/|知识底座生产/)'; then
+            if ! printf '%s' "$LABELS" | grep -q '"review-approved"'; then
+              echo "::error::修改主库/分片/发布库的 PR 必须带 review-approved 标签（审核通过后由审核人添加）。"
+              exit 1
+            fi
+            echo "✅ 已带 review-approved 标签"
+          else
+            echo "未改主库/分片/发布库，跳过审核标签检查"
+          fi
+
+      - name: 待审批次不得与主库同 PR 合并
+        env:
+          BASE: ${{ needs.meta.outputs.base }}
+        run: python3 scripts/check_intake_status.py --base "origin/$BASE"

@@ -3,29 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>风声 · 词条详情</title>
+<title>风声聚匠星云 · 词条详情</title>
 <meta name="description" content="风声词条详情页 · 定义 · 要点 · 关联 · 道法术器">
 <style>
 :root {
-  --p: #3d5a3e;
-  --p-light: #5a7d5b;
-  --fire: #c46a3a;
-  --fire-light: #e08a3c;
-  --cream: #f7f4ef;
-  --cream-deep: #ede7dc;
+  --p: #1a3d24;
+  --p-light: #2d5a3d;
+  --fire: #1a3d24;
+  --fire-light: #c9a962;
+  --cream: #f7f5f0;
+  --cream-deep: #e6ede7;
   --ink: #1a2b26;
   --ink-soft: #5a6b65;
   --wood: #c8956d;
-  --p-d: #2c4430;
-  --line: rgba(61,90,62,0.12);
-  --shadow-sm: 0 2px 8px rgba(61,90,62,0.06);
-  --shadow-md: 0 8px 24px rgba(61,90,62,0.10);
-  --shadow-lg: 0 20px 48px rgba(61,90,62,0.14);
-  --pillar-culture: #3d5a3e;
+  --p-d: #12291a;
+  --line: rgba(26,61,36,0.12);
+  --shadow-sm: 0 2px 8px rgba(26,61,36,0.06);
+  --shadow-md: 0 8px 24px rgba(26,61,36,0.10);
+  --shadow-lg: 0 20px 48px rgba(26,61,36,0.14);
+  --pillar-culture: #1a3d24;
   --pillar-mission: #c46a3a;
   --pillar-vision: #6b5fa8;
   --pillar-value: #c8956d;
-  --layer-matter: #3d5a3e;
+  --layer-matter: #1a3d24;
   --layer-emotion: #c8956d;
   --layer-spirit: #c46a3a;
 }
@@ -34,14 +34,18 @@ html{scroll-behavior:smooth}
 body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:var(--cream);color:var(--ink);line-height:1.6;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
 
-/* ===== Nav ===== */
-.nav{position:sticky;top:0;z-index:100;background:rgba(247,244,239,0.88);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--line)}
-.nav-inner{max-width:1240px;margin:0 auto;padding:14px 32px;display:flex;align-items:center;gap:40px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
-.brand-mark{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--p),var(--p-light));display:grid;place-items:center;color:white;font-weight:800;flex-shrink:0}
-.back-link{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:8px;font-size:14px;color:var(--ink-soft);transition:all .2s;margin-left:auto}
-.back-link:hover{background:rgba(61,90,62,0.06);color:var(--p)}
-.back-link svg{flex-shrink:0}
+/* ===== Nav — 统一 fs-top-nav（与 knowledge/workspace 对齐） ===== */
+.fs-top-nav{position:sticky;top:0;z-index:100;background:#f7f5f0;border-bottom:1px solid #e8e4da;padding:10px 32px;display:flex;align-items:center;gap:20px}
+.fs-top-logo{display:flex;align-items:center;gap:8px;text-decoration:none;flex-shrink:0}
+.fs-top-mark{width:30px;height:30px;background:#1a3d24;color:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.fs-top-name{font-size:14px;font-weight:700;color:#1a3d24;white-space:nowrap}
+.fs-top-links{display:flex;gap:14px;font-size:13px;flex-wrap:wrap;flex:1;justify-content:center}
+.fs-top-links a{color:#555;text-decoration:none;white-space:nowrap}
+.fs-top-links a:hover,.fs-top-links a.active{color:#1a3d24;font-weight:600}
+.fs-top-actions{display:flex;align-items:center;gap:10px;font-size:13px;flex-shrink:0}
+.fs-top-city{cursor:pointer;color:#555;white-space:nowrap}
+.fs-top-avatar{width:30px;height:30px;background:#faf5ea;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px}
+@media(max-width:960px){.fs-top-links{display:none}.fs-top-city{display:none}}
 
 /* ===== Page Layout ===== */
 .page{max-width:1240px;margin:0 auto;padding:40px 32px;display:grid;grid-template-columns:1fr 340px;gap:32px;min-height:60vh}
@@ -59,8 +63,8 @@ a{color:inherit;text-decoration:none}
 .entry-name{font-size:32px;font-weight:800;letter-spacing:-0.5px;line-height:1.2;flex:1;min-width:0}
 .entry-badges{display:flex;gap:6px;align-items:center;flex-shrink:0;flex-wrap:wrap}
 .badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:700;white-space:nowrap}
-.badge-type{background:rgba(61,90,62,0.10);color:var(--p)}
-.badge-severity{background:rgba(196,106,58,0.10);color:var(--fire)}
+.badge-type{background:rgba(26,61,36,0.10);color:var(--p)}
+.badge-severity{background:rgba(201,169,98,0.10);color:var(--fire)}
 .badge-priority{background:var(--p);color:white}
 .badge-priority.P1{background:var(--fire)}
 .badge-priority.P2{background:var(--wood)}
@@ -91,7 +95,7 @@ a{color:inherit;text-decoration:none}
 
 /* ===== FABE Card ===== */
 .fabe-card{background:white;border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:24px;box-shadow:var(--shadow-sm)}
-.fabe-header{display:flex;align-items:center;gap:10px;padding:16px 24px;background:linear-gradient(135deg,rgba(61,90,62,0.05),rgba(196,106,58,0.03));border-bottom:1px solid var(--line)}
+.fabe-header{display:flex;align-items:center;gap:10px;padding:16px 24px;background:linear-gradient(135deg,rgba(26,61,36,0.05),rgba(201,169,98,0.03));border-bottom:1px solid var(--line)}
 .fabe-header .fabe-badge{font-size:11px;font-weight:800;padding:3px 10px;border-radius:6px;background:var(--p);color:white;letter-spacing:1px}
 .fabe-header .fabe-title{font-size:14px;font-weight:700;color:var(--ink)}
 .fabe-sections{display:grid;grid-template-columns:1fr 1fr;gap:0}
@@ -110,9 +114,30 @@ a{color:inherit;text-decoration:none}
 .fabe-section .fs-empty{font-size:13px;color:var(--ink-soft);font-style:italic;padding:8px 0}
 .fabe-section .fs-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .fabe-section .fs-tag{padding:4px 12px;border-radius:100px;background:var(--cream);border:1px solid var(--line);font-size:12px;color:var(--ink)}
-.fabe-section .fs-ref{font-size:12px;color:var(--ink-soft);line-height:1.6;margin-top:6px;padding:8px 12px;background:rgba(61,90,62,0.03);border-radius:8px;border-left:3px solid var(--p)}
+.fabe-section .fs-ref{font-size:12px;color:var(--ink-soft);line-height:1.6;margin-top:6px;padding:8px 12px;background:rgba(26,61,36,0.03);border-radius:8px;border-left:3px solid var(--p)}
 .fabe-section .fs-ref .ref-item{margin-bottom:4px}
 .fabe-section .fs-ref .ref-item:last-child{margin-bottom:0}
+/* 证据区块：每条依据都链到 /evidence/?id=<词条id>，需要可点样式（P0-2） */
+.fabe-section .fs-ref a.ref-item{display:block;color:var(--p-light);text-decoration:underline;text-underline-offset:2px}
+.fabe-section .fs-ref a.ref-item:hover{color:var(--p)}
+.fabe-section a.fs-ref-link{color:var(--p-light);text-decoration:underline;text-underline-offset:2px}
+.fabe-section a.fs-ref-link:hover{color:var(--p)}
+.fabe-section .fs-evidence-link{display:inline-flex;align-items:center;gap:4px;margin-top:10px;padding:6px 12px;border:1px solid var(--line);border-radius:100px;background:var(--cream);font-size:12px;font-weight:600;color:var(--p)}
+.fabe-section .fs-evidence-link:hover{background:var(--p);color:#fff;border-color:var(--p)}
+/* E 区挂载 EvidenceLink 组件后的卡片样式（组件只注入 ev-state 徽章 CSS，卡片外观由页面提供） */
+.fabe-section .evidence-link .el-card{background:var(--cream);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:6px}
+.fabe-section .evidence-link .el-card.expired{opacity:.85;background:#fffbeb;border-color:#fcd34d}
+.fabe-section .evidence-link .el-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--ink-soft)}
+.fabe-section .evidence-link .el-title{font-size:13px;line-height:1.6;color:var(--ink);margin-top:4px}
+.fabe-section .evidence-link .el-meta{font-size:11px;color:var(--ink-soft);margin-top:2px}
+.fabe-section .evidence-link .el-badge{font-size:10px;padding:1px 6px;border-radius:3px;background:rgba(0,0,0,0.06);white-space:nowrap}
+.fabe-section .evidence-link .el-link{display:inline-block;margin:6px 10px 0 0;font-size:12px;font-weight:600;color:var(--p-light);text-decoration:underline;text-underline-offset:2px}
+.fabe-section .evidence-link .el-link:hover{color:var(--p)}
+.fabe-section .evidence-link .el-link.pending{color:var(--ink-soft);text-decoration:none;font-weight:400}
+.fabe-section .evidence-link .el-caveat{font-size:11px;color:var(--ink-soft);margin-top:8px}
+.fabe-section .evidence-link .el-caveat .caveat{display:block;margin-top:2px}
+.fabe-section .evidence-link .el-sign,.fabe-section .evidence-link .el-context-row{font-size:11px;color:var(--ink-soft);margin-top:4px}
+.fabe-section .evidence-link .el-disclaimer{font-size:10px;color:var(--ink-soft);margin-top:6px;opacity:.8}
 
 @media(max-width:768px){
   .fabe-sections{grid-template-columns:1fr}
@@ -125,15 +150,15 @@ a{color:inherit;text-decoration:none}
 /* ===== Info Grid ===== */
 .info-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px}
 .info-item{background:white;border:1px solid var(--line);border-radius:12px;padding:16px;transition:all .2s}
-.info-item:hover{box-shadow:var(--shadow-sm);border-color:rgba(61,90,62,0.25)}
+.info-item:hover{box-shadow:var(--shadow-sm);border-color:rgba(26,61,36,0.25)}
 .info-item .ii-label{font-size:11px;font-weight:700;color:var(--ink-soft);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.5px}
 .info-item .ii-value{font-size:14px;color:var(--ink);line-height:1.5}
 
 /* ===== Q&A Section ===== */
 .qa-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px}
 .qa-card{padding:18px;border-radius:12px;border:1px solid var(--line)}
-.qa-card.consumer{background:rgba(61,90,62,0.03);border-left:3px solid var(--p)}
-.qa-card.owner{background:rgba(196,106,58,0.04);border-left:3px solid var(--fire)}
+.qa-card.consumer{background:rgba(26,61,36,0.03);border-left:3px solid var(--p)}
+.qa-card.owner{background:rgba(201,169,98,0.04);border-left:3px solid var(--fire)}
 .qa-card .qa-label{font-size:11px;font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:6px}
 .qa-card.consumer .qa-label{color:var(--p)}
 .qa-card.owner .qa-label{color:var(--fire)}
@@ -142,14 +167,14 @@ a{color:inherit;text-decoration:none}
 /* ===== Core Points ===== */
 .core-points{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
 .core-point{padding:6px 14px;border-radius:100px;background:white;border:1px solid var(--line);font-size:13px;color:var(--ink);transition:all .15s}
-.core-point:hover{background:rgba(61,90,62,0.06);border-color:var(--p)}
+.core-point:hover{background:rgba(26,61,36,0.06);border-color:var(--p)}
 
 /* ===== Legal Ref ===== */
 .legal-ref{padding:14px 18px;background:var(--cream);border:1px solid var(--line);border-radius:10px;font-size:13px;color:var(--ink-soft);line-height:1.6;margin-bottom:20px}
 .legal-ref .lr-label{font-size:11px;font-weight:700;color:var(--p);margin-bottom:6px}
 
 /* ===== Caveat ===== */
-.caveat-box{padding:16px 20px;background:rgba(196,106,58,0.04);border:1px solid rgba(196,106,58,0.2);border-radius:10px;margin-bottom:20px}
+.caveat-box{padding:16px 20px;background:rgba(201,169,98,0.04);border:1px solid rgba(201,169,98,0.2);border-radius:10px;margin-bottom:20px}
 .caveat-box .caveat-label{font-size:11px;font-weight:700;color:var(--fire);margin-bottom:6px;display:flex;align-items:center;gap:6px}
 .caveat-box .caveat-text{font-size:14px;color:var(--ink);line-height:1.6}
 
@@ -160,8 +185,15 @@ a{color:inherit;text-decoration:none}
 .alias-tag{padding:4px 12px;border-radius:100px;background:white;border:1px solid var(--line);font-size:12px;color:var(--ink-soft)}
 .alias-tag:hover{background:var(--cream);color:var(--ink);border-color:var(--ink-soft)}
 
+/* ===== Detail (详细解读) ===== */
+.detail-section{background:white;border:1px solid var(--line);border-radius:16px;padding:22px 26px;margin-bottom:24px;box-shadow:var(--shadow-sm)}
+.detail-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.detail-head .detail-badge{font-size:11px;font-weight:800;padding:3px 10px;border-radius:6px;background:linear-gradient(135deg,var(--p),var(--p-light));color:white;letter-spacing:1px}
+.detail-head .detail-title{font-size:14px;font-weight:700;color:var(--ink)}
+.detail-section p{font-size:14px;line-height:1.85;color:var(--ink);white-space:pre-wrap}
+
 /* ===== SubScene ===== */
-.subscene-info{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:100px;background:rgba(61,90,62,0.06);color:var(--p);font-size:13px;font-weight:500;margin-bottom:20px}
+.subscene-info{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:100px;background:rgba(26,61,36,0.06);color:var(--p);font-size:13px;font-weight:500;margin-bottom:20px}
 
 /* ===== Sidebar ===== */
 .sidebar{position:relative}
@@ -174,8 +206,8 @@ a{color:inherit;text-decoration:none}
 .related-item .ri-name{font-size:14px;font-weight:600;line-height:1.4;margin-bottom:4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .related-item .ri-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .related-item .ri-tag{font-size:10px;padding:2px 6px;border-radius:4px;font-weight:600}
-.related-item .ri-tag.type{background:rgba(61,90,62,0.08);color:var(--p)}
-.related-item .ri-tag.sev{background:rgba(196,106,58,0.08);color:var(--fire)}
+.related-item .ri-tag.type{background:rgba(26,61,36,0.08);color:var(--p)}
+.related-item .ri-tag.sev{background:rgba(201,169,98,0.08);color:var(--fire)}
 .related-item .ri-answer{font-size:12px;color:var(--ink-soft);margin-top:4px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 
 /* ===== Qi Layer Section ===== */
@@ -205,7 +237,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
 .footer-inner{max-width:1240px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
 
 /* ===== 3-Second Summary (3秒区) ===== */
-.quick-summary{background:linear-gradient(135deg,rgba(61,90,62,0.06),rgba(196,106,58,0.04));border:1px solid var(--line);border-radius:14px;padding:20px 24px;margin-bottom:24px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.quick-summary{background:linear-gradient(135deg,rgba(26,61,36,0.06),rgba(201,169,98,0.04));border:1px solid var(--line);border-radius:14px;padding:20px 24px;margin-bottom:24px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
 .quick-summary .qs-left{flex:1;min-width:200px}
 .quick-summary .qs-answer{font-size:16px;font-weight:700;color:var(--ink);line-height:1.5;margin-bottom:10px}
 .quick-summary .qs-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -214,10 +246,10 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
 .quick-summary .qs-decision-label{font-size:10px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
 .quick-summary .qs-decision-value{font-size:14px;font-weight:800}
 .quick-summary .qs-decision-value.hard{color:var(--fire)}
-.quick-summary .qs-decision-value.medium{color:var(--fire-light)}
+.quick-summary .qs-decision-value.medium{color:#8a6d2f}
 .quick-summary .qs-decision-value.soft{color:var(--p)}
 .quick-summary .qs-decision-value.p0{color:var(--fire)}
-.quick-summary .qs-decision-value.p1{color:var(--fire-light)}
+.quick-summary .qs-decision-value.p1{color:#8a6d2f}
 .quick-summary .qs-decision-value.p2{color:var(--p)}
 .quick-summary .qs-decision-value.p3{color:var(--ink-soft)}
 
@@ -250,20 +282,107 @@ body.has-bottom-bar{padding-bottom:70px}
   .nav-inner{padding:10px 16px}
 }
 </style>
+<link rel="stylesheet" href="/assets/knowledge-feedback.css">
+
+<!-- V2.2 移动端全局补丁 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="__fs_mobile_patch">
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+  
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+  
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+    
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+    
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+    
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+    
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"], 
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+    
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+  
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+  
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+  
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+</style>
+
 </head>
 <body>
 
-<!-- ===== Nav ===== -->
-<nav class="nav">
-  <div class="nav-inner">
-    <a href="/knowledge/" class="brand">
-      <div class="brand-mark">风</div>
-      <span>风声</span>
-    </a>
-    <a href="/knowledge/" class="back-link">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-      <span>返回知识底座</span>
-    </a>
+<!-- ===== Nav — 统一 fs-top-nav（与 knowledge/workspace 对齐） ===== -->
+<nav class="fs-top-nav">
+  <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声</span></a>
+  <div class="fs-top-links">
+    <a href="/">首页</a>
+    <a href="/workspace/">工作台</a>
+    <a class="active" href="/knowledge/">知识底座</a>
+    <a href="/curation/">策展引擎</a>
+    <a href="/decoder/">话术解码</a>
+    <a href="/care-test/">能力测评</a>
+    <a href="/scene/">场景导航</a>
+    <a href="/ai-advisor/">话术陪练</a>
+    <a href="/academy/">学习成长</a>
+  </div>
+  <div class="fs-top-actions">
+    <a href="/knowledge/" style="font-size:13px;color:#1a3d24;text-decoration:none">← 返回知识底座</a>
   </div>
 </nav>
 
@@ -300,8 +419,7 @@ body.has-bottom-bar{padding-bottom:70px}
 <!-- ===== Footer ===== -->
 <footer>
   <div class="footer-inner">
-    <span>风声 · 居住服务者专业基础设施</span>
-    <span>通过独立价值获得尊重</span>
+    <span>© 2026 fengsheng.tech</span>
   </div>
 </footer>
 
@@ -323,9 +441,16 @@ body.has-bottom-bar{padding-bottom:70px}
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => document.querySelectorAll(sel);
 
-  // Get entry ID from URL
+  // Get entry ID from URL：支持 /entry/?id=xxx 与 /entry/xxx 两种深链
+  function resolveEntryId() {
+    const params = new URLSearchParams(window.location.search);
+    const qid = params.get('id');
+    if (qid) return qid;
+    const m = window.location.pathname.match(/^\/entry\/([^/]+)\/?$/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
   const params = new URLSearchParams(window.location.search);
-  const entryId = params.get('id');
+  const entryId = resolveEntryId();
 
   // ============================
   // Render skeleton -> real content
@@ -366,6 +491,98 @@ body.has-bottom-bar{padding-bottom:70px}
     return map[rel] || rel;
   }
 
+  // E 区证据链挂载：按稳定挂载点 #fabe-evidence 定位，不依赖 .fabe-section 的序号/数量
+  // 覆盖：① 无 E 区/无挂载点 → 直接跳过；② 字段缺失或 L3 拦截 → 组件返回空，保留静态兜底；
+  //       ③ 单来源 → 一条独立链接；④ 多来源 → 组件按 extractHttpUrls 拆成多条独立链接
+  function mountEvidence(entry) {
+    const mount = document.getElementById('fabe-evidence');
+    if (!mount) return;
+    const body = mount.querySelector('.fs-evidence-body') || mount;
+    const tryRender = () => {
+      if (!window.EvidenceLink || typeof window.EvidenceLink.render !== 'function') return 'waiting';
+      let html = '';
+      try {
+        html = window.EvidenceLink.render(entry, { showCaveat: true }) || '';
+      } catch (err) {
+        console.warn('[entry] EvidenceLink 渲染失败，保留静态依据', err);
+        return 'empty';
+      }
+      if (!html) return 'empty';   // 字段缺失/无依据/L3 拦截 → 静态兜底更完整，保留
+      body.innerHTML = html;
+      mount.setAttribute('data-evidence-mounted', '1');
+      return 'rendered';
+    };
+    if (tryRender() !== 'waiting') return;
+    // 组件由 defer script 异步加载，未就绪时短暂轮询（最多 5s）
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries++;
+      if (tryRender() !== 'waiting' || tries > 100) clearInterval(timer);
+    }, 50);
+  }
+
+  // === F 区 / 详细解读 去重口径（渲染层，不改数据） ===
+  // 主库与 F 区逐字相同的 detail 为 0 条，但只差标点/空白的近似重复有一批
+  // （例：ABIL-AZ-001 的 detail 只比 oneLineAnswer 多一个句号），旧逻辑会把同一段
+  // 正文在页面上显示两遍。判定一律先归一（去空白 + 去中英标点与 % 等符号 + 转小写）：
+  //   ① 归一后完全相等            → 整节不渲染（保留「完全相等就隐藏」）
+  //   ② detail 被 F 文本完整包含   → detail 无增量信息，整节不渲染
+  //   ③ detail 以 F 文本开头       → 只渲染 F 之后的剩余增量（F 是摘要前缀）
+  //   ④ 其余（含 F 短句出现在长文中段）→ 长文有独有内容，全文渲染
+  // D 组口径已定（2026-12-16）：80 条长文中段包含一律保留全文、不截断，不做片段剔除。
+  // 返回 { mode, text }：mode 仅供自测统计口径，text 是详细解读实际要渲染的正文。
+  const FABE_DEDUPE_NOISE = /[\s。，、；：！？·—…\-–_,.;:!?()（）\[\]【】「」『』“”‘’"'《》<>\/\\|~`*#@&%$^+=]/;
+  const FABE_DEDUPE_CLAUSE = /[。，、；：！？,;:!?]/;
+  // 左括号要留给下游正文，不能被当作分隔符吃掉（否则增量会以「月度网签量】」这种残句开头）
+  const FABE_DEDUPE_OPENER = /[【「『（(《]/;
+  const fabeNormalize = (s) => String(s == null ? '' : s).replace(new RegExp(FABE_DEDUPE_NOISE.source, 'g'), '').toLowerCase();
+  // 把「归一后第 n 个字符」的下标映射回原串，保住原有标点与大小写
+  const fabeIndexAtNormalized = (text, n) => {
+    let seen = 0;
+    for (let i = 0; i < text.length; i++) {
+      if (seen >= n) return i;
+      if (!FABE_DEDUPE_NOISE.test(text[i])) seen++;
+    }
+    return text.length;
+  };
+  const fabeTrimEdges = (s) => s.replace(/^[\s。，、；：！？·—…\-–_,.;:!?]+|[\s。，、；：！？·—…\-–_,.;:!?]+$/g, '');
+  const buildFabeDetailRender = (detail, fText) => {
+    const full = String(detail == null ? '' : detail).trim();
+    const f = String(fText == null ? '' : fText).trim();
+    const fNorm = fabeNormalize(f);
+    const dNorm = fabeNormalize(full);
+    if (!full) return { mode: 'empty', text: '' };
+    if (!fNorm) return { mode: 'distinct', text: full };
+    if (dNorm === fNorm) return { mode: 'identical', text: '' };
+    if (dNorm.indexOf(fNorm) === 0) {
+      let cut = fabeIndexAtNormalized(full, fNorm.length);
+      if (/[.…]+$/.test(f)) {
+        // F 区是省略号截断的预览：增量回退到最近分句边界，避免从词中间起头
+        let boundary = -1;
+        for (let i = cut - 1; i >= 0; i--) {
+          if (FABE_DEDUPE_CLAUSE.test(full[i])) { boundary = i; break; }
+        }
+        if (boundary < 0) return { mode: 'preview', text: full };
+        cut = boundary + 1;
+      } else {
+        // 增量必须从分句边界起头；F 与后文直接粘连（如数字被截断）时保留全文
+        let next = cut;
+        while (next < full.length && FABE_DEDUPE_NOISE.test(full[next]) && !FABE_DEDUPE_OPENER.test(full[next])) next++;
+        if (next < full.length && !FABE_DEDUPE_CLAUSE.test(full.slice(cut, next)) && !FABE_DEDUPE_OPENER.test(full[next])) {
+          return { mode: 'distinct', text: full };
+        }
+        cut = next;
+      }
+      const rest = fabeTrimEdges(full.slice(cut));
+      if (!rest) return { mode: 'identical', text: '' };
+      return { mode: 'prefix', text: rest };
+    }
+    if (dNorm && fNorm.indexOf(dNorm) !== -1) return { mode: 'covered', text: '' };
+    return { mode: 'distinct', text: full };
+  };
+  // 自测钩子：tests/fabe-dedup.test.js 用真页面的判定函数遍历主库核对去重口径
+  window.__fabeDetailDedupe = buildFabeDetailRender;
+
   function renderEntryDetail(entry) {
     const main = $('#mainContent');
     if (!main) return;
@@ -396,29 +613,63 @@ body.has-bottom-bar{padding-bottom:70px}
     if (layer) badgesHtml += `<span class="badge badge-layer ${escapeHtml(layer)}">${escapeHtml(layerNames[layer] || layer)}</span>`;
 
     // === FABE Card ===
-    // F - Feature: oneLineAnswer + definition
+    // F - Feature: oneLineAnswer（API 已把 ola 映射过来）+ definition
+    // 空项整改 2026-12-16：def 字段全库缺失时旧逻辑回落到整段 detail，导致 F 区把
+    // 下文「详细解读」的长文原样显示一遍，两处逐字重复。这里不再回落到长文，
+    // detail 只在下方解读区出现一次。
+    const oneLineText = entry.oneLineAnswer || entry.ola || '';
+    const defText = entry.def || '';
     let fHtml = '';
-    if (entry.oneLineAnswer) {
-      fHtml += `<div class="fs-body" style="font-weight:600;margin-bottom:8px">${escapeHtml(entry.oneLineAnswer)}</div>`;
+    if (oneLineText) {
+      fHtml += `<div class="fs-body" style="font-weight:600;margin-bottom:8px">${escapeHtml(oneLineText)}</div>`;
     }
-    if (entry.def) {
-      fHtml += `<div class="fs-body" style="color:var(--ink-soft);font-size:13px">${escapeHtml(entry.def)}</div>`;
+    if (defText) {
+      fHtml += `<div class="fs-body" style="color:var(--ink-soft);font-size:13px">${escapeHtml(defText)}</div>`;
     }
-    if (!entry.oneLineAnswer && !entry.def) {
+    if (!oneLineText && !defText) {
       fHtml = '<div class="fs-empty">暂无特征描述</div>';
     }
 
     // A - Advantage: corePoint + cp
+    // 审计 2026-12-14 P1-6：cp 存在 1-2 字符碎片（「。」「，」「误」）和重复话术，
+    // 且数组形态既渲染 chip 又拼一段正文，导致同一句出现两遍。渲染层统一过滤 + 去重。
+    const isMeaningfulPhrase = (s, minLen) => {
+      const t = String(s == null ? '' : s).trim();
+      const floor = typeof minLen === 'number' ? minLen : 3;
+      if (t.length < floor) return false;
+      return !/^[。，、；：！？·—…\s"'“”‘’()（）]+$/.test(t);
+    };
+    const normalizePhrase = (s) => String(s == null ? '' : s)
+      .replace(/\s+/g, '')
+      .replace(/[「」『』"'“”‘’]/g, '')
+      .replace(/[。，、；：！？]$/, '');
+    const seenPhrases = new Set();
+    const dedupePhrases = (list, minLen) => {
+      const out = [];
+      (Array.isArray(list) ? list : [list]).forEach((p) => {
+        if (!isMeaningfulPhrase(p, minLen)) return;
+        const key = normalizePhrase(p);
+        if (!key || seenPhrases.has(key)) return;
+        seenPhrases.add(key);
+        out.push(String(p).trim());
+      });
+      return out;
+    };
     let aHtml = '';
-    if (entry.corePoint && Array.isArray(entry.corePoint) && entry.corePoint.length > 0) {
+    const corePointList = dedupePhrases(
+      (Array.isArray(entry.corePoint) && entry.corePoint.length) ? entry.corePoint : entry.cp
+    );
+    if (corePointList.length > 0) {
       aHtml += '<div class="fs-tags">';
-      entry.corePoint.forEach(p => {
+      corePointList.forEach(p => {
         aHtml += `<span class="fs-tag">${escapeHtml(p)}</span>`;
       });
       aHtml += '</div>';
     }
-    if (entry.cp) {
-      aHtml += `<div class="fs-body" style="margin-top:8px">${escapeHtml(entry.cp)}</div>`;
+    // 仅当 cp 是字符串时才补正文；数组已在 chip 中展示，不再重复拼一次
+    if (typeof entry.cp === 'string') {
+      const cpText = dedupePhrases(entry.cp);
+      if (cpText.length) aHtml += `<div class="fs-body" style="margin-top:8px">${escapeHtml(cpText[0])}</div>`;
     }
     if (!aHtml) {
       aHtml = '<div class="fs-empty">暂无竞争优势信息</div>';
@@ -426,34 +677,45 @@ body.has-bottom-bar{padding-bottom:70px}
 
     // B - Benefit: consumerBenefit + consumerQ
     let bHtml = '';
-    if (entry.consumerBenefit) {
-      bHtml += `<div class="fs-body">${escapeHtml(entry.consumerBenefit)}</div>`;
+    const benefitList = dedupePhrases(entry.consumerBenefit, 1);
+    if (benefitList.length) {
+      bHtml += `<div class="fs-body">${escapeHtml(benefitList[0])}</div>`;
     }
-    if (entry.consumerQ) {
-      bHtml += `<div class="fs-body" style="margin-top:8px;font-size:13px;color:var(--ink-soft);font-style:italic">"${escapeHtml(entry.consumerQ)}"</div>`;
+    const questionList = dedupePhrases(entry.consumerQ, 1);
+    if (questionList.length) {
+      bHtml += `<div class="fs-body" style="margin-top:8px;font-size:13px;color:var(--ink-soft);font-style:italic">"${escapeHtml(questionList[0])}"</div>`;
     }
     if (!bHtml) {
       bHtml = '<div class="fs-empty">暂无消费者利益信息</div>';
     }
 
-    // E - Evidence: legalRef + dataRef + caseRef
+    // E - Evidence: legalRef + dataRef + caseRef → 每条依据都链到 /evidence/?id=<词条id>
+    // 这是组件未就绪时的静态兜底；组件加载完成后由 renderEntryDetail 末尾的 mountEvidence 覆盖 #fabe-evidence
+    const evidenceHref = '/evidence/?id=' + encodeURIComponent(entry.id || entryId);
+    const asRefList = (value) => (Array.isArray(value) ? value : [value])
+      .map((item) => String(item == null ? '' : item).trim())
+      .filter(Boolean);
+    let evidenceCount = 0;
     let eHtml = '';
-    if (entry.legalRef) {
-      const refs = Array.isArray(entry.legalRef) ? entry.legalRef : [entry.legalRef];
+    const legalRefs = asRefList(entry.legalRef);
+    if (legalRefs.length) {
       eHtml += '<div class="fs-ref">';
-      refs.forEach(r => {
-        eHtml += `<div class="ref-item">${escapeHtml(r)}</div>`;
-      });
+      legalRefs.forEach(r => { eHtml += `<a class="ref-item" href="${evidenceHref}" title="查看该依据详情">${escapeHtml(r)}</a>`; });
       eHtml += '</div>';
+      evidenceCount += legalRefs.length;
     }
-    if (entry.dataRef) {
-      eHtml += `<div class="fs-body" style="margin-top:8px;font-size:13px">数据引证：${escapeHtml(entry.dataRef)}</div>`;
-    }
-    if (entry.caseRef) {
-      eHtml += `<div class="fs-body" style="margin-top:4px;font-size:13px">案例引证：${escapeHtml(entry.caseRef)}</div>`;
-    }
-    if (!eHtml) {
-      eHtml = '<div class="fs-empty">暂无引证信息</div>';
+    asRefList(entry.dataRef).forEach(r => {
+      eHtml += `<div class="fs-body" style="margin-top:8px;font-size:13px"><a class="fs-ref-link" href="${evidenceHref}" title="查看该依据详情">数据引证：${escapeHtml(r)}</a></div>`;
+      evidenceCount += 1;
+    });
+    asRefList(entry.caseRef).forEach(r => {
+      eHtml += `<div class="fs-body" style="margin-top:4px;font-size:13px"><a class="fs-ref-link" href="${evidenceHref}" title="查看该依据详情">案例引证：${escapeHtml(r)}</a></div>`;
+      evidenceCount += 1;
+    });
+    if (evidenceCount > 0) {
+      eHtml += `<a class="fs-evidence-link" href="${evidenceHref}">查看依据详情 →</a>`;
+    } else {
+      eHtml = '<div class="fs-empty">暂无独立依据</div>';
     }
 
     const fabeCardHtml = `
@@ -487,13 +749,15 @@ body.has-bottom-bar{padding-bottom:70px}
             </div>
             ${bHtml}
           </div>
-          <div class="fabe-section">
+          <div class="fabe-section" id="fabe-evidence">
             <div class="fs-head">
               <span class="fs-letter e">E</span>
               <span class="fs-label">证据</span>
               <span class="fs-sub">法律/数据/案例</span>
             </div>
-            ${eHtml}
+            <div class="fs-evidence-body">
+              ${eHtml}
+            </div>
           </div>
         </div>
       </div>`;
@@ -526,7 +790,25 @@ body.has-bottom-bar{padding-bottom:70px}
       aliasHtml += '</div></div>';
     }
 
+    // Build detail (long-form 详细解读) — 词条最丰富的实操内容
+    // 空项整改 2026-12-16：与 F 区近似重复（标点/空白差异）时不再整段重渲染，
+    // 详细解读只出 F 区尚未展示的那部分；完全相等则整节（含两个标题）不出。
+    const detailRender = buildFabeDetailRender(entry.detail, [oneLineText, defText].filter(Boolean).join(''));
+    let detailHtml = '';
+    if (detailRender.text) {
+      detailHtml = `
+        <div class="detail-section">
+          <div class="detail-head">
+            <span class="detail-badge">详细解读</span>
+            <span class="detail-title">实操要点与案例解析</span>
+          </div>
+          <p>${escapeHtml(detailRender.text)}</p>
+        </div>`;
+    }
+
     // Render
+    const reportType = ['购房', '签约前', '带看服务', '谈判斡旋'].includes(entry.domain) ? 'property' : 'generic';
+    const reportHref = '/reports/?type=' + reportType + '&entry=' + encodeURIComponent(entry.id);
     main.innerHTML = `
       <div class="entry-header">
         <div class="entry-breadcrumb">
@@ -544,15 +826,27 @@ body.has-bottom-bar{padding-bottom:70px}
 
       ${layerPathHtml}
 
+      <div class="entry-action-bar">
+        <a class="kf-button" href="${reportHref}">用于本次交付草稿 →</a>
+        <button type="button" class="kf-button" id="knowledgeFeedbackBtn">内容纠错 / 案号待核</button>
+        <a class="kf-button" href="/dictionary/?keyword=${encodeURIComponent(entry.name || '')}">在词典中查找</a>
+      </div>
+      <div class="caveat-box"><div class="caveat-label">证据与使用边界</div><div class="caveat-text">法规、数据或案例字段的存在不等于已完成独立核验。请查看原文、适用地区、时间和修订状态；内部案例编号不得作为真实案号对外引用。交付报告中的客户事实、本地资料与结论须另行核验并由责任人签署。</div></div>
+
       ${fabeCardHtml}
+
+      ${detailHtml}
 
       ${infoGridHtml}
       ${caveatHtml}
       ${aliasHtml}
     `;
 
+    // E 区证据链：DOM 就绪后挂载 EvidenceLink（组件未就绪时保留静态兜底）
+    mountEvidence(entry);
+
     // Update document title
-    document.title = `风声 · ${entry.name || '词条详情'}`;
+    document.title = `风声聚匠星云 · ${entry.name || '词条详情'}`;
   }
 
   function renderRelatedEntries(related) {
@@ -670,10 +964,32 @@ body.has-bottom-bar{padding-bottom:70px}
       }
 
     } catch (err) {
+      // 降级：本地 fallback（静态站/pages.dev 没有 Worker）
+      if (window.LocalFallback) {
+        try {
+          var localEntry = await LocalFallback.getEntry(entryId);
+          if (!localEntry) { showError('未找到词条 "' + escapeHtml(entryId) + '"'); return; }
+          renderEntryDetail(localEntry);
+          renderRelatedEntries(localEntry.relatedEntriesResolved || []);
+          var localRelated = await LocalFallback.getRelated(entryId, 15);
+          renderQiRelated(localRelated.filter(function(r){ return r; }));
+          return;
+        } catch(e2) { console.warn('[entry] LocalFallback 也失败了', e2); }
+      }
       console.error('Failed to load entry:', err);
       showError('网络错误，请稍后重试');
     }
   }
+
+  // Knowledge correction / gap feedback; mounted after the entry header renders.
+  function bindKnowledgeFeedback() {
+    if (!window.KnowledgeFeedback || !document.querySelector('#knowledgeFeedbackBtn')) {
+      setTimeout(bindKnowledgeFeedback, 50);
+      return;
+    }
+    window.KnowledgeFeedback.mount({ trigger: '#knowledgeFeedbackBtn' });
+  }
+  bindKnowledgeFeedback();
 
   // Start loading moved below — after favorites/history setup
 
@@ -746,8 +1062,8 @@ body.has-bottom-bar{padding-bottom:70px}
     if (isFavorited(currentEntryId)) {
       btn.textContent = '★ 已收藏';
       btn.style.color = 'var(--fire)';
-      btn.style.borderColor = 'rgba(196,106,58,0.3)';
-      btn.style.background = 'rgba(196,106,58,0.06)';
+      btn.style.borderColor = 'rgba(201,169,98,0.3)';
+      btn.style.background = 'rgba(201,169,98,0.06)';
     } else {
       btn.textContent = '☆ 收藏';
       btn.style.color = '';
@@ -807,7 +1123,10 @@ body.has-bottom-bar{padding-bottom:70px}
 
   function getEntryId() {
     var params = new URLSearchParams(window.location.search);
-    return params.get('id') || '';
+    var qid = params.get('id');
+    if (qid) return qid;
+    var m = window.location.pathname.match(/^\/entry\/([^/]+)\/?$/);
+    return m ? decodeURIComponent(m[1]) : '';
   }
 
   // Initialize
@@ -816,6 +1135,26 @@ body.has-bottom-bar{padding-bottom:70px}
 
   // Start loading — now after override setup
   loadEntry();
+})();
+</script>
+
+<!-- EvidenceLink 证据链组件（蓝图 C1）：桥接旧字段 → Schema v1.0，渲染证据链 HTML -->
+<script src="/lib/evidence/data-adapter.js" defer></script>
+<script src="/lib/evidence/evidence-link.js" defer></script>
+<script src="/lib/evidence/local-fallback.js" defer></script>
+<script src="/assets/knowledge-feedback.js" defer></script>
+
+<footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+  <div></div>
+  <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+  <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+</footer>
+
+<script src="/tracker.js" defer></script>
+<script>
+(function(){
+  function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
+  fsTrackSafe('pageview', { path: location.pathname });
 })();
 </script>
 </body>

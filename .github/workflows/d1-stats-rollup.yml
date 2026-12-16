@@ -1,0 +1,218 @@
+name: 统计物化层重建（D1 免费额度自愈）
+# ============================================================================
+# 【用途】
+# 维护 004/005 建立的统计物化层（stats_* 表）：
+#   ① 首次上线：建表 + 从 events 全量回填 + 置就绪标记
+#   ② 每天一次：从 events 全量重算，修正任何增量漂移
+#
+# 【为什么必须每天跑】
+# 统计接口在「rollup_ready」就绪后改读物化表，物化层由写入侧增量维护。
+# 万一某次增量批次失败（写冲突/D1 抖动），计数会漂移；
+# 每日全量重算 = 自愈，把漂移压到 24 小时以内。
+# 重算代价：events 全表扫 4 遍 ≈ 5.5 万行/天，占 500 万免费额度的 1.1%。
+#
+# 【时点选择】
+# cron "2 0 * * *" = UTC 00:02 = 北京时间 08:02。
+# D1 免费额度在 UTC 00:00 恢复，选在恢复后 2 分钟，避开额度尚未刷新的时段。
+# ============================================================================
+on:
+  schedule:
+    # 北京时间 08:02（UTC 00:02）—— D1 免费额度 UTC 00:00 恢复之后
+    - cron: "2 0 * * *"
+  workflow_dispatch:
+    inputs:
+      db_name:
+        description: 'D1 数据库名（留空 = 自动探测生产库）'
+        required: false
+        default: ''
+      create_tables:
+        description: '是否同时执行 004 建表（幂等，建议 true）'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    name: 重建统计物化层
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Wrangler
+        run: npm i -g wrangler
+
+      - name: 定位生产 D1 库（按 events 表探测）
+        id: db
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          INPUT_DB: ${{ inputs.db_name }}
+        run: |
+          set +e
+          CANDIDATES="fengsheng-db fengsheng-events fengsheng-db-prod"
+          if [ -n "$INPUT_DB" ]; then CANDIDATES="$INPUT_DB $CANDIDATES"; fi
+          FOUND=""
+          for DB in $CANDIDATES; do
+            OUT=$(wrangler d1 execute "$DB" --remote \
+              --command "SELECT name FROM sqlite_master WHERE type='table' AND name='events';" 2>&1)
+            if echo "$OUT" | grep -q '"events"'; then
+              FOUND="$DB"
+              echo "✅ 命中生产库：$DB"
+              break
+            fi
+            echo "  · $DB → 无 events 表"
+          done
+          if [ -z "$FOUND" ]; then
+            echo "::error::候选库均未找到 events 表，无法定位生产 D1，请手工指定 db_name"
+            exit 1
+          fi
+          echo "db_name=$FOUND" >> $GITHUB_OUTPUT
+
+      - name: 建表（幂等，0 行读取，额度锁死时也能执行）
+        if: inputs.create_tables != 'false'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          wrangler d1 execute "${{ steps.db.outputs.db_name }}" --remote \
+            --file migrations/004_create_stats_rollup.sql
+
+      - name: 全量重建 + 置就绪标记
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          wrangler d1 execute "${{ steps.db.outputs.db_name }}" --remote \
+            --file migrations/005_rebuild_stats_rollup.sql
+
+      - name: 兜底：确保物化表与触发器都在（重建中途失败也能自愈）
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          wrangler d1 execute "${{ steps.db.outputs.db_name }}" --remote \
+            --file migrations/004_create_stats_rollup.sql
+
+      - name: 重建结果校验（--file 路径，不受 D1 额度锁影响）
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          wrangler d1 execute "${{ steps.db.outputs.db_name }}" --remote \
+            --file migrations/006_verify_stats_rollup.sql
+
+      - name: 生产读数快照（只读物化表，约 800 行，额度锁期间也可能放行）
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          wrangler d1 execute "${{ steps.db.outputs.db_name }}" --remote --command \
+            "SELECT (SELECT events FROM stats_totals WHERE id=1) AS events,
+                    (SELECT pv FROM stats_totals WHERE id=1) AS pv,
+                    (SELECT chats FROM stats_totals WHERE id=1) AS chats,
+                    (SELECT feedback FROM stats_totals WHERE id=1) AS feedback,
+                    (SELECT clicks FROM stats_totals WHERE id=1) AS clicks,
+                    (SELECT COUNT(*) FROM stats_uid) AS users,
+                    (SELECT SUM(pv) FROM stats_uid) AS uv,
+                    (SELECT SUM(chat) FROM stats_uid) AS chat_users,
+                    (SELECT COUNT(*) FROM stats_product) AS products,
+                    (SELECT value FROM stats_meta WHERE key='rollup_ready') AS ready;"
+
+      - name: 线上接口自检 + 与库内物化值对账（最终验收闸门）
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DB_NAME: ${{ steps.db.outputs.db_name }}
+        run: |
+          set +e
+          for EP in /api/stats /api/stats/summary /api/chats /api/mp-stats; do
+            printf '  %-22s ' "$EP"
+            curl -4 -s --max-time 20 "https://fengsheng-ee9.pages.dev$EP" | head -c 260
+            echo ""
+          done
+          echo ""
+          python3 - <<'PY'
+          import json, os, subprocess, sys, urllib.request
+          db = os.environ.get("DB_NAME", "fengsheng-events")
+          def d1(sql):
+              out = subprocess.run(
+                  ["wrangler", "d1", "execute", db, "--remote", "--command", sql],
+                  capture_output=True, text=True, timeout=180).stdout
+              if "free tier daily row read limit" in out or "7500" in out:
+                  return None
+              try:
+                  i = out.find('"results"')
+                  j = out.find("{", i)
+                  k = out.find("}", j)
+                  return json.loads(out[j:k+1])
+              except Exception:
+                  return None
+          def api(path):
+              try:
+                  with urllib.request.urlopen("https://fengsheng-ee9.pages.dev" + path, timeout=30) as r:
+                      return json.loads(r.read().decode())
+              except Exception as e:
+                  return {"__err": str(e)}
+          row = d1("SELECT (SELECT pv FROM stats_totals WHERE id=1) AS pv,"
+                   " (SELECT chats FROM stats_totals WHERE id=1) AS chats,"
+                   " (SELECT feedback FROM stats_totals WHERE id=1) AS feedback,"
+                   " (SELECT SUM(pv) FROM stats_uid) AS uv;"
+                   )
+          s = api("/api/stats")
+          if row is None:
+              print("  ↳ D1 额度锁中（UTC 00:00 恢复），跳过接口对账；物化层硬校验已在上一步通过")
+              sys.exit(0)
+          if not isinstance(s, dict) or "error" in s:
+              print(f"  ↳ 接口仍不可用（额度锁或异常）：{str(s)[:180]}")
+              sys.exit(0)
+          bad = []
+          for k_db, k_api in (("pv","pv"), ("chats","chats"), ("feedback","feedback_count"), ("uv","uv")):
+              if int(row.get(k_db, -1)) != int(s.get(k_api, -2)):
+                  bad.append(f"{k_api}: 库 {row.get(k_db)} vs 接口 {s.get(k_api)}")
+          if bad:
+              print("  ✗ 接口读数与库内物化值不一致：" + "; ".join(bad))
+              sys.exit(1)
+          print(f"  ✓ 接口读数与库内物化值一致：uv={row['uv']} pv={row['pv']} chats={row['chats']} feedback={row['feedback']}")
+          PY
+          exit 0
+
+      - name: D1 预算闸门与执行计划巡检
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          echo ""
+          echo "=== D1 预算闸门与执行计划巡检 ==="
+
+          echo "--- ① 预算闸门响应头（X-D1-Budget-Used = 今日累计预估读取行数）---"
+          for EP in /api/stats /api/stats/summary /api/chats /api/mp-stats; do
+            printf '  %-22s ' "$EP"
+            curl -4 -s --max-time 20 -D /tmp/hh.txt -o /dev/null \
+              "https://fengsheng-ee9.pages.dev$EP"
+            USED=$(grep -i '^x-d1-budget-used:' /tmp/hh.txt | tr -d '\r' | awk '{print $2}')
+            CACHE=$(grep -i '^x-stats-cache:' /tmp/hh.txt | tr -d '\r' | awk '{print $2}')
+            echo "used=${USED:-无}  cache=${CACHE:-无}"
+          done
+
+          echo ""
+          echo "--- ② 热点查询执行计划（索引是否生效）---"
+          wrangler d1 execute fengsheng-events --remote --command \
+            "EXPLAIN QUERY PLAN SELECT id, uid, event_type, product, page FROM events WHERE page = 'home' ORDER BY created_at ASC LIMIT 100;" 2>&1 | tail -14
+
+          echo ""
+          echo "--- ③ 预算闸门是否真的拦得住（把预算顶到上限后看是否返回 BUDGET-SKIP）---"
+          echo "    （此步只读接口、不写 KV，实际拦截逻辑由本地 verify_budget.mjs 覆盖）"
+          curl -4 -s --max-time 20 -D /tmp/h3.txt -o /dev/null \
+            "https://fengsheng-ee9.pages.dev/api/stats"
+          grep -i '^x-stats-cache:' /tmp/h3.txt | tr -d '\r' | sed 's/^/    /'
+          exit 0

@@ -1,0 +1,1439 @@
+<!-- v20260908-01: 策展引擎 · 客户生命周期报告 -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>策展引擎 · 客户生命周期报告 · 风声聚匠星云</title>
+<style>
+:root{--bg:#f7f5f0;--bg2:#e6ede7;--card:#fff;--card-h:#f0ece5;--border:rgba(26,61,36,.09);--border-h:rgba(26,61,36,.2);--p:#1a3d24;--p-d:#12291a;--p-l:#6b8f70;--p-bg:rgba(26,61,36,.05);--fire:#1a3d24;--fire-l:#12291a;--charcoal:#3a3a38;--dk:#1a1a1a;--tx:#555;--ts:#7a8478;--td:#a8b0a6;--brand:#1a3d24;--brand-light:#2d5a3d;--accent:#1a3d24;--cozy:#4e7e8e;--health:#4c7352;--r:8px;--r2:12px;--gold:#c9a962;--gold-bg:#faf5ea;--danger:#c0392b;--danger-bg:#fdecea;--warn:#e67e22;--warn-bg:#fef3e2;--safe:#3a6346;--success:#27ae60;--health:#4c7352;--neat:#1a3d24;--warm:#c46a3a;--beauty:#7e6a90;--cozy:#4e7e8e}
+*{margin:0;padding:0;box-sizing:border-box}
+html{font-size:16px;-webkit-text-size-adjust:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.nav{position:sticky;top:0;z-index:100;background:var(--bg);padding:12px 16px 8px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border)}
+.nav a{text-decoration:none;color:var(--brand);font-size:17px;font-weight:700;display:flex;align-items:center;gap:4px;flex-shrink:0}
+.nav a:hover{color:var(--brand-light)}
+.nav-title{flex:1;font-size:17px;font-weight:800;color:var(--dk);text-align:center;letter-spacing:.5px}
+.nav-sub{font-size:11px;color:var(--ts);font-weight:400;letter-spacing:0}
+.page{max-width:800px;margin:0 auto;padding:0 12px 100px}
+.hero{padding:24px 0 16px;text-align:center}
+.hero h1{font-size:24px;font-weight:800;color:var(--dk);margin-bottom:6px}
+.hero p{font-size:13px;color:var(--ts);max-width:500px;margin:0 auto;line-height:1.7}
+.tagline{display:inline-flex;gap:4px;background:rgba(26,61,36,.06);border:1px solid rgba(26,61,36,.12);border-radius:16px;padding:3px 12px;font-size:10px;font-weight:700;color:var(--p-d);letter-spacing:1px;margin-bottom:10px}
+
+/* 生命周期概览 */
+.lifecycle-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin:16px 0}
+.lc-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r2);padding:12px;cursor:pointer;transition:all .2s;text-align:center}
+.lc-card:hover{border-color:var(--p-l);box-shadow:0 2px 8px rgba(0,0,0,.04);transform:translateY(-1px)}
+.lc-card.active{border-color:var(--brand);background:var(--p-bg);box-shadow:0 0 0 2px rgba(26,61,36,.15)}
+.lc-card .lc-icon{font-size:20px;margin-bottom:4px}
+.lc-card .lc-name{font-size:12px;font-weight:700;color:var(--dk)}
+.lc-card .lc-count{font-size:10px;color:var(--ts);margin-top:2px}
+
+/* 卡片 */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--r2);padding:16px;margin-bottom:12px;transition:all .2s}
+.card-title{font-size:14px;font-weight:700;color:var(--dk);margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.card-title .badge{font-size:10px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--p-bg);color:var(--brand);margin-left:auto}
+
+/* 纵轴选择 */
+.axis-group{display:flex;gap:8px;margin-bottom:10px}
+.axis-btn{flex:1;padding:10px;border-radius:var(--r);font-size:13px;font-weight:600;text-align:center;cursor:pointer;border:1.5px solid var(--border);background:var(--card);color:var(--tx);transition:all .2s}
+.axis-btn:hover{border-color:var(--p-l)}
+.axis-btn.on{background:var(--p-bg);border-color:var(--brand);color:var(--brand)}
+.node-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.node-chip{padding:6px 14px;border-radius:20px;font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid var(--border);background:var(--card);color:var(--tx);transition:all .2s}
+.node-chip:hover{border-color:var(--p-l)}
+.node-chip.on{background:var(--p-bg);border-color:var(--brand);color:var(--brand);font-weight:700}
+
+/* 维度选择 */
+.dim-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:6px;margin-bottom:4px}
+.dim-chip{padding:8px 8px;border-radius:var(--r);font-size:11px;font-weight:600;text-align:center;cursor:pointer;border:1.5px solid var(--border);background:var(--card);color:var(--tx);transition:all .2s}
+.dim-chip:hover{border-color:var(--p-l)}
+.dim-chip.on{background:var(--p-bg);border-color:var(--brand);color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+
+/* 自由输入 */
+.ta{width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:var(--r);font-size:13px;font-family:inherit;color:var(--dk);background:var(--card);resize:none;outline:none;transition:border-color .2s;min-height:60px}
+.ta:focus{border-color:var(--brand)}
+.ta::placeholder{color:var(--td)}
+
+/* 按钮 */
+.btn-main{display:block;width:100%;padding:14px;border-radius:var(--r);font-size:15px;font-weight:700;text-align:center;cursor:pointer;border:none;background:var(--brand);color:#fff;transition:all .25s;margin:8px 0}
+.btn-main:hover{background:var(--brand-light);transform:translateY(-1px)}
+.btn-main:disabled{background:var(--td);cursor:not-allowed;transform:none}
+.btn-line{display:block;width:100%;padding:12px;border-radius:var(--r);font-size:13px;font-weight:600;text-align:center;cursor:pointer;border:1.5px solid var(--border);background:var(--card);color:var(--tx);transition:all .2s;margin:6px 0}
+.btn-line:hover{border-color:var(--p-l);color:var(--brand)}
+
+/* 结果态 */
+.result-head{background:var(--p-bg);border:1px solid rgba(26,61,36,.12);border-radius:var(--r2);padding:14px 16px;margin-bottom:12px;text-align:center}
+.result-head .rh-axis{font-size:16px;font-weight:800;color:var(--dk)}
+.result-head .rh-dims{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+.result-head .dim-tag{font-size:10px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--card);color:var(--brand);border:1px solid rgba(26,61,36,.15)}
+.result-head .honesty{font-size:11px;color:var(--ts);margin-top:8px;font-style:italic}
+
+/* 时间轴 */
+.timeline-3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.tl-item{background:var(--card);border:1px solid var(--border);border-radius:var(--r2);padding:10px;text-align:center}
+.tl-item .tl-icon{font-size:18px;margin-bottom:4px}
+.tl-item .tl-phase{font-size:11px;font-weight:700;color:var(--dk)}
+.tl-item .tl-tip{font-size:10px;color:var(--ts);margin-top:3px;line-height:1.5}
+
+/* 报告段落 */
+.sec{margin-bottom:14px}
+.sec-h{font-size:14px;font-weight:700;color:var(--dk);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.sec-h .em{font-size:16px}
+.sec-h .sec-count{font-size:10px;font-weight:600;color:var(--ts);margin-left:auto}
+
+/* 说 */
+.say-item{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-bottom:6px;transition:all .2s}
+.say-item:hover{border-color:var(--border-h)}
+.say-title{font-size:13px;font-weight:700;color:var(--dk)}
+.say-point{font-size:12px;color:var(--tx);margin-top:4px;line-height:1.6}
+.say-detail{font-size:11px;color:var(--ts);margin-top:4px;padding:4px 8px;background:var(--p-bg);border-radius:4px;line-height:1.5}
+.ref{font-size:10px;font-weight:600;margin-top:6px;display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:10px}
+.ref-ok{background:rgba(109,143,85,.08);color:var(--health)}
+.ref-wait{background:rgba(201,169,98,.06);color:var(--warm)}
+
+/* 带 */
+.bring-item{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin-bottom:6px}
+.bring-title{font-size:13px;font-weight:700;color:var(--dk)}
+.bring-benefit{font-size:11px;color:var(--ts);margin-top:3px}
+
+/* 问 */
+.ask-item{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin-bottom:6px;font-size:13px;color:var(--tx);line-height:1.5}
+.ask-item::before{content:'❓';margin-right:6px;font-size:12px}
+
+/* 跟 */
+.follow-item{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin-bottom:6px}
+.follow-theme{font-size:12px;font-weight:700;color:var(--brand)}
+.follow-text{font-size:12px;color:var(--tx);margin-top:3px;line-height:1.5}
+
+.empty-mini{text-align:center;padding:14px;font-size:12px;color:var(--td);font-style:italic}
+
+/* 加载 */
+.loading{text-align:center;padding:40px 0;color:var(--ts)}
+.loading .spinner{display:inline-block;width:24px;height:24px;border:3px solid var(--border);border-top-color:var(--brand);border-radius:50%;animation:spin .8s linear infinite;margin-bottom:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* 错误 */
+.error-bar{background:rgba(201,169,98,.06);border:1px solid rgba(201,169,98,.12);border-radius:var(--r);padding:10px 14px;font-size:12px;color:var(--fire);margin:8px 0;display:none}
+
+/* 主体域选择 */
+.domain-select{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.domain-tag{padding:6px 12px;border-radius:16px;font-size:11px;font-weight:600;cursor:pointer;border:1.5px solid var(--border);background:var(--card);color:var(--tx);transition:all .2s}
+.domain-tag:hover{border-color:var(--p-l)}
+.domain-tag.on{background:var(--p-bg);border-color:var(--brand);color:var(--brand)}
+
+/* 工具提示 */
+.hint{font-size:11px;color:var(--td);margin:4px 0 8px;line-height:1.5}
+.client-bar{background:rgba(26,61,36,.04);border:1px solid rgba(26,61,36,.1);border-radius:var(--r);padding:8px 12px;font-size:12px;color:var(--brand);margin:8px 0}
+
+/* ========== v1.1 复核工作流：AI初稿 + 风险分级 + 真人复核 ========== */
+/* 报告头部 AI 初稿标记 */
+.result-head.ai-draft{position:relative;background:var(--gold-bg);border:1px dashed var(--gold);border-radius:var(--r2);padding:14px 16px
+.result-head.ai-draft::before{
+}content:'';position:absolute;top:-10px;left:12px;background:var(--gold);color:var(--p-d);font-size:10px;font-weight:800;letter-spacing:1px;padding:3px 10px;border-radius:12px}
+.result-head.human-reviewed{position:relative;background:rgba(26,61,36,.06);border:1px solid var(--brand);border-radius:var(--r2);padding:14px 16px
+.result-head.human-reviewed::before
+}{content:'';position:absolute;top:-10px;left:12px;background:var(--brand);color:#fff;font-size:10px;font-weight:800;letter-spacing:1px;padding:3px 10px;border-radius:12px}
+.iron-rule{font-size:11px;color:var(--ts);margin-top:8px;text-align:right;font-style:italic;letter-spacing:.3px}
+
+/* 风险分级条（插在 result-head 和 timeline 之间） */
+.risk-summary{display:flex;gap:10px;margin:10px 0 14px;flex-wrap:wrap}
+.risk-chip{display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:16px;font-size:11px;font-weight:700}
+.risk-chip.hard{background:var(--danger-bg);color:var(--danger);border:1px solid rgba(192,57,43,.15)}
+.risk-chip.medium{background:var(--warn-bg);color:var(--warn);border:1px solid rgba(230,126,34,.15)}
+.risk-chip.soft{background:rgba(26,61,36,.04);color:var(--brand);border:1px solid rgba(26,61,36,.1)}
+
+/* 条目风险分级 */
+.say-item.risk-hard{border:2px solid var(--danger);background:var(--danger-bg)}
+.say-item.risk-medium{border-left:3px solid var(--warn)}
+.bring-item.risk-hard{border:2px solid var(--danger);background:var(--danger-bg)}
+.bring-item.risk-medium{border-left:3px solid var(--warn)}
+.ask-item.risk-hard{border:2px solid var(--danger);background:var(--danger-bg)}
+.ask-item.risk-medium{border-left:3px solid var(--warn)}
+.followup-item.risk-hard{border:2px solid var(--danger);background:var(--danger-bg)}
+.followup-item.risk-medium{border-left:3px solid var(--warn)}
+
+/* 高风险强制展开 + 真人确认 */
+.risk-badge{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;margin-left:6px}
+.risk-badge.hard{background:var(--danger);color:#fff}
+.risk-badge.medium{background:var(--warn);color:#fff}
+.risk-confirm{margin-top:8px;padding:8px 12px;background:rgba(192,57,43,.06);border:1px dashed var(--danger);border-radius:6px;font-size:11px;color:var(--danger);display:flex;align-items:center;gap:8px}
+.risk-confirm input[type="checkbox"]{width:14px;height:14px;accent-color:var(--danger)}
+.risk-confirm label{font-size:11px;color:var(--danger);font-weight:600;cursor:pointer;flex:1}
+.risk-confirm.confirmed{background:rgba(39,174,96,.06);border-color:var(--success);color:var(--success)}
+.risk-confirm.confirmed label{color:var(--success)}
+
+/* 复核区 */
+.review-panel{margin-top:24px;padding:18px;border-radius:var(--r2);background:var(--card);border:2px solid var(--border)}
+.review-panel.human-reviewed{border-color:var(--brand);background:rgba(26,61,36,.04)}
+.review-panel h3{font-size:15px;font-weight:800;color:var(--dk);margin-bottom:12px;display:flex;align-items:center;gap:6px}
+.review-panel h3 .dot{width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 3px var(--gold-bg)}
+.review-panel.human-reviewed h3 .dot{background:var(--brand);box-shadow:0 0 0 3px var(--p-bg)}
+.review-stat{display:flex;gap:16px;margin-bottom:14px;font-size:12px;color:var(--ts)}
+.review-stat b{color:var(--dk);font-weight:700}
+.review-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn-send{background:var(--brand);color:#fff;border:none;border-radius:var(--r);padding:11px 24px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-family:inherit;transition:all .2s}
+.btn-send:hover{background:var(--brand-light)}
+.btn-send:disabled{background:var(--td);cursor:not-allowed;opacity:.6}
+.btn-draft{background:transparent;color:var(--gold);border:1.5px solid var(--gold);border-radius:var(--r);padding:11px 24px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:6px;transition:all .2s;text-decoration:none}
+.btn-draft:hover{background:var(--gold-bg)}
+.review-status{font-size:11px;color:var(--ts);margin-left:auto;font-style:italic}
+
+/* 版本历史 */
+.version-bar{display:flex;gap:8px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);font-size:11px;color:var(--ts)}
+.version-chip{display:inline-flex;align-items:center;gap:3px;padding:3px 10px;border-radius:10px;background:var(--card-h);border:1px solid var(--border)}
+.version-chip.current{background:var(--p-bg);border-color:var(--brand);color:var(--brand);font-weight:700}
+.version-chip.ai{background:var(--gold-bg);border-color:var(--gold);color:var(--p-d)}
+
+/* ========== v1.1 驭AI三级交互 ========== */
+.jy-panel{margin-top:16px;padding:14px;border-radius:var(--r2);background:linear-gradient(135deg,var(--gold-bg) 0%,rgba(201,169,98,.08) 100%);border:1.5px dashed var(--gold);position:relative}
+.jy-panel::before{content:'';position:absolute;top:-11px;left:14px;background:var(--gold);color:var(--p-d);font-size:10px;font-weight:800;letter-spacing:1px;padding:3px 11px;border-radius:12px}
+.jy-hint{font-size:11px;color:var(--p-d);margin-bottom:10px;font-style:italic;line-height:1.6}
+.jy-hint strong{color:var(--p-d)}
+.jy-btns{display:flex;gap:8px;flex-wrap:wrap}
+.jy-btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:var(--r);border:1.5px solid var(--gold);background:#fff;color:var(--p-d);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .2s;flex:1;min-width:140px;text-align:left}
+.jy-btn:hover{background:var(--gold-bg);transform:translateY(-1px);box-shadow:0 2px 8px rgba(201,169,98,.2)}
+.jy-btn.disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+.jy-btn .jy-icon{font-size:16px}
+.jy-btn .jy-meta{display:flex;flex-direction:column}
+.jy-btn .jy-meta .jy-title{font-weight:700;font-size:12px;color:var(--p-d)}
+.jy-btn .jy-meta .jy-sub{font-size:10px;color:var(--ts);font-weight:400}
+.jy-iter-bar{margin-top:12px;padding:10px 14px;background:rgba(26,61,36,.04);border-radius:var(--r);font-size:11px;color:var(--brand);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.jy-iter-bar .iter-dot{width:6px;height:6px;border-radius:50%;background:var(--brand)}
+.jy-iter-bar .iter-count{font-weight:700;font-size:14px;color:var(--dk)}
+.jy-iter-bar .iter-label{color:var(--ts)}
+.feedback-modal{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9999;display:none;align-items:center;justify-content:center;padding:20px}
+.feedback-modal.show{display:flex}
+.feedback-box{background:var(--card);border-radius:var(--r2);padding:24px;max-width:420px;width:100%;box-shadow:0 20px 48px rgba(0,0,0,.15)}
+.feedback-box h4{font-size:16px;font-weight:800;color:var(--dk);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.feedback-box textarea{width:100%;min-height:100px;padding:10px;border:1px solid var(--border);border-radius:var(--r);font-family:inherit;font-size:13px;resize:vertical;margin:10px 0}
+.feedback-box .fb-actions{display:flex;gap:8px;justify-content:flex-end}
+.feedback-box button{padding:8px 18px;border-radius:var(--r);font-size:12px;font-weight:600;cursor:pointer;border:none;font-family:inherit}
+.fb-submit{background:var(--brand);color:#fff}
+.fb-cancel{background:var(--card-h);color:var(--tx)}
+.jy-bar{position:fixed;bottom:0;left:0;right:0;background:linear-gradient(135deg,#1a3d24 0%,#12291a 100%);color:#fff;z-index:100;transform:translateY(100%);transition:transform .3s}
+.jy-bar.show{transform:translateY(0)}
+.jy-bar-inner{max-width:560px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:8px 12px}
+.jy-bar .star-badge{display:flex;align-items:center;gap:2px;font-size:11px;font-weight:700;color:var(--gold)}
+.jy-bar .jy-rank{font-size:12px;font-weight:700;color:#fff}
+.jy-bar .jy-desc{font-size:10px;color:rgba(255,255,255,.6);flex:1}
+.jy-bar .jy-pct{font-size:10px;color:rgba(255,255,255,.7);text-align:right}
+.jy-bar .jy-pct b{color:var(--gold);font-size:13px;font-weight:800}
+.jy-bar-toggle{position:fixed;bottom:12px;right:12px;z-index:101;background:var(--gold);color:var(--p-d);border:none;border-radius:20px;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.2);display:none}
+.jy-bar-toggle.show{display:block}
+
+</style></style>
+<style>
+/* 统一全站顶栏/页脚（开发包 v1.0 规范） */
+.fs-top-nav{position:sticky;top:0;z-index:100;background:var(--bg,#f7f5f0);border-bottom:1px solid var(--border,#e8e4da);padding:10px 32px;display:flex;align-items:center;gap:20px}
+.fs-top-logo{display:flex;align-items:center;gap:8px;text-decoration:none;flex-shrink:0}
+.fs-top-mark{width:30px;height:30px;background:#1a3d24;color:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.fs-top-name{font-size:14px;font-weight:700;color:#1a3d24;white-space:nowrap}
+.fs-top-links{display:flex;gap:14px;font-size:13px;flex-wrap:wrap;flex:1;justify-content:center}
+.fs-top-links a{color:#555;text-decoration:none;white-space:nowrap}
+.fs-top-links a:hover,.fs-top-links a.active{color:#1a3d24;font-weight:600}
+.fs-top-actions{display:flex;align-items:center;gap:10px;font-size:13px;flex-shrink:0}
+.fs-top-city{cursor:pointer;color:#555;white-space:nowrap}
+.fs-top-avatar{width:30px;height:30px;background:#faf5ea;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px}
+.fs-page-footer{text-align:center;padding:24px 16px;font-size:12px;color:#7a8478;line-height:1.8;border-top:1px solid rgba(26,61,36,.09)}
+.fs-page-footer a{color:inherit}
+@media(max-width:960px){.fs-top-links{display:none}.fs-top-city{display:none}}
+</style>
+
+<!-- V2.2 移动端全局补丁 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="__fs_mobile_patch">
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+  
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+  
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+    
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+    
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+    
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+    
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"], 
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+    
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+  
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+  
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+  
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+</style>
+
+</head>
+<body>
+
+<nav class="fs-top-nav">
+  <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声</span></a>
+  <div class="fs-top-links">
+    <a href="/">首页</a>
+    <a href="/workspace/">工作台</a>
+    <a href="/knowledge/">知识底座</a>
+    <a class="active" href="/curation/">策展引擎</a>
+    <a href="/decoder/">话术解码</a>
+    <a href="/academy/">学习成长</a>
+  </div>
+  <div class="fs-top-actions">
+    <span class="fs-top-city" onclick="alert('当前以北京为样板城市，多城市数据接入中')">📍 北京 ▾</span>
+    <span class="fs-top-avatar">👤</span>
+  </div>
+</nav>
+
+<div class="page">
+
+  <div class="hero">
+    <div class="tagline">🔍 确定性检索 · 绝不编造</div>
+    <h1>📋 客户生命周期报告</h1>
+    <p>基于全生命周期知识库，秒出客户专属「说 / 带 / 问 + 见后跟进」报告</p>
+  </div>
+
+  <!-- 第〇步：选择生命周期域 -->
+  <div class="card">
+    <div class="card-title">📂 选择生命周期阶段 <span class="badge" id="domain-count">—</span></div>
+    <div class="domain-select" id="domain-select"></div>
+    <div class="hint">选择一个阶段，系统将自动加载该阶段全部知识词条用于策展</div>
+  </div>
+
+  <!-- 第一步：选择纵轴 + 节点 -->
+  <div class="card" id="axis-card">
+    <div class="card-title">🧭 ① 客户双纵轴定位</div>
+    <div class="axis-group" id="axis-group"></div>
+    <div class="node-chips" id="node-chips"></div>
+  </div>
+
+  <!-- 第二步：选择维度 -->
+  <div class="card" id="dim-card">
+    <div class="card-title">🏷️ ② 住得好七维 · 客户关注 <span class="badge" id="dim-count">多选</span></div>
+    <div class="dim-grid" id="dim-grid"></div>
+  </div>
+
+  <!-- 第三步：自由输入 -->
+  <div class="card">
+    <div class="card-title">✏️ ③ 一句自由诉求 <span class="badge">选填</span></div>
+    <textarea class="ta" id="free-text" placeholder="如：800万改善三房，学区还是居住品质纠结" maxlength="120"></textarea>
+  </div>
+
+  <div class="hint" style="text-align:center;margin-bottom:4px">依据来自真实知识库，绝不编造；缺失依据诚实标注。</div>
+
+  <!-- 按钮 -->
+  <div class="error-bar" id="error-bar"></div>
+  <button class="btn-main" id="gen-btn" onclick="generate()">⚡ 生成策展报告</button>
+
+  <!-- 加载 -->
+  <div class="loading" id="loading" style="display:none">
+    <div class="spinner"></div>
+    <div>策展中，检索全生命周期词条…</div>
+  </div>
+
+  <!-- 结果区域 -->
+  <div id="result-area" style="display:none">
+    <!-- 结果头部 -->
+    <div class="result-head" id="result-head"></div>
+
+    <!-- 三段式时间轴 -->
+    <div class="timeline-3" id="result-timeline"></div>
+
+    <!-- 说 -->
+    <div class="sec" id="result-say">
+      <div class="sec-h"><span class="em">📢</span>① 该说的 <span class="sec-count" id="say-count"></span></div>
+      <div id="say-list"></div>
+    </div>
+
+    <!-- 带 -->
+    <div class="sec" id="result-bring">
+      <div class="sec-h"><span class="em">🏠</span>② 该带的 <span class="sec-count" id="bring-count"></span></div>
+      <div id="bring-list"></div>
+    </div>
+
+    <!-- 问 -->
+    <div class="sec" id="result-ask">
+      <div class="sec-h"><span class="em">❓</span>③ 该问的 <span class="sec-count" id="ask-count"></span></div>
+      <div id="ask-list"></div>
+    </div>
+
+    <!-- 跟 -->
+    <div class="sec" id="result-followup">
+      <div class="sec-h"><span class="em">💌</span>④ 见后跟进 <span class="sec-count" id="followup-count"></span></div>
+      <div id="followup-list"></div>
+    </div>
+
+    <!-- v1.1 复核工作流：真人确认后才能发送 -->
+    <div class="review-panel" id="reviewPanel">
+      <h3><span class="dot"></span>真人复核 · 逐条确认后才能发送给客户</h3>
+      <div class="review-stat">
+        <span>高风险 <b id="reviewHard">0</b> 项</span>
+        <span>中风险 <b id="reviewMedium">0</b> 项</span>
+        <span>未确认 <b id="reviewPending">0</b> 项</span>
+        <span style="margin-left:auto;color:var(--danger);font-size:11px" id="reviewHint">⚠️ 高风险项必须逐条勾选确认</span>
+      </div>
+      <div class="review-actions">
+        <button class="btn-send" id="btnSend" disabled onclick="publishReport()">◆ 发送给客户</button>
+        <a class="btn-draft" href="/knowledge/">📚 去知识库查更多词条</a>
+        <span class="review-status" id="reviewStatus">当前状态：系统初稿（金色标记）</span>
+      </div>
+      <!-- 版本历史 -->
+      
+      <!-- v1.1 驭AI三级交互面板（真人复核通过后解锁）-->
+      <div class="jy-panel" id="jyPanel" style="display:none">
+        <div class="jy-hint"><strong>驭工具三级交互：</strong>合格「会用工具」→ 优秀「善审工具」→ 卓越「能养工具」。下面三个按钮，是你拿到系统初稿后可以迭代提升的快捷方式。</div>
+        <div class="jy-btns">
+          <button class="jy-btn" id="jyBtnBasic" onclick="jyRefine('basic')">
+            <span class="jy-icon">🥉</span>
+            <span class="jy-meta">
+              <span class="jy-title">基础润色 · 合格级</span>
+              <span class="jy-sub">让系统再优化一遍措辞与结构</span>
+            </span>
+          </button>
+          <button class="jy-btn" id="jyBtnBatch" onclick="jyRefine('batch')">
+            <span class="jy-icon">🥈</span>
+            <span class="jy-meta">
+              <span class="jy-title">批量精调 · 优秀级</span>
+              <span class="jy-sub">逐段落优化 → 对齐专业标杆话术</span>
+            </span>
+          </button>
+          <button class="jy-btn" id="jyBtnFeed" onclick="openFeedbackModal()">
+            <span class="jy-icon">🥇</span>
+            <span class="jy-meta">
+              <span class="jy-title">反哺知识库 · 卓越级</span>
+              <span class="jy-sub">把系统初稿的问题反馈进知识底座</span>
+            </span>
+          </button>
+        </div>
+        <div class="jy-iter-bar" id="jyIterBar" style="display:none">
+          <span class="iter-dot"></span>
+          <span>本次已驭工具迭代 <span class="iter-count" id="jyIterCount">0</span> 次</span>
+          <span class="iter-label">每次迭代自动对比改动，保留历史版本</span>
+        </div>
+      </div>
+
+      <!-- 反哺知识库弹窗 -->
+      <div class="feedback-modal" id="feedbackModal">
+        <div class="feedback-box">
+          <h4>🥇 卓越级反哺 · 把问题反馈给知识底座</h4>
+          <div style="font-size:12px;color:var(--ts);margin-bottom:6px">你在本次策展中发现了系统初稿的错误/遗漏/不准之处，请记录下来。后续知识底座会据此迭代。</div>
+          <textarea id="feedbackText" placeholder="比如：entry CAR-CMP-001 的「承诺包过户」案例在 2023 年民法典修正案后判决标准有变化……"></textarea>
+          <div class="fb-actions">
+            <button class="fb-cancel" onclick="closeFeedbackModal()">取消</button>
+            <button class="fb-submit" onclick="submitFeedback()">✓ 提交反哺</button>
+          </div>
+        </div>
+      </div>
+
+<div class="version-bar">
+        <span>📜 版本历史：</span>
+        <span class="version-chip ai">v1 · 系统初稿（生成时间自动记录）</span>
+        <span class="version-chip" id="verHumanChip" style="display:none">v2 · 真人已审</span>
+        <span class="version-chip current">当前：系统初稿</span>
+      </div>
+    </div>
+
+    <button class="btn-line" onclick="resetForm()">← 修改条件重新生成</button>
+  </div>
+
+  <!-- 生命周期概览 -->
+  <div class="card" style="margin-top:20px">
+    <div class="card-title">📊 全生命周期知识库概览</div>
+    <div class="lifecycle-grid" id="lifecycle-grid"></div>
+  </div>
+
+</div>
+
+<script>
+// ================================================================
+// 策展引擎（浏览器版 · 移植自小程序策展引擎 V3.1）
+// ================================================================
+
+// 双纵轴节点
+const AXIS_GROUPS = [
+  { type: 'buy', label: '购房线', clientType: 'buyer',
+    nodes: [
+      { key: 'first', name: '① 首套', kw: ['首套','首次','刚需','新房','第一次买房','结婚','婚房'] },
+      { key: 'improve', name: '② 改善', kw: ['改善','换房','置换','卖旧买新','换大','二套','卖一买一'] },
+      { key: 'edu', name: '③ 教育', kw: ['学区','入学','教育','上学','划片','学位','孩子'] },
+      { key: 'upgrade', name: '④ 升级', kw: ['升级','品质','置换','资产','换房','豪宅'] },
+      { key: 'elder', name: '⑤ 适老', kw: ['适老','养老','老人','父母','无障碍','电梯'] }
+    ]
+  },
+  { type: 'rent', label: '租住线', clientType: 'tenant',
+    nodes: [
+      { key: 'start', name: '① 起步', kw: ['租房','首次租房','租','合租','预算','上班'] },
+      { key: 'rimprove', name: '② 改善', kw: ['租住改善','换租','改善租','更大','独立'] },
+      { key: 'family', name: '③ 家庭', kw: ['家庭','孩子','学区','陪读','户型'] },
+      { key: 'quality', name: '④ 品质', kw: ['品质','装修','社区','服务','安静'] }
+    ]
+  }
+]
+
+// 七维
+const DIMENSIONS = [
+  { key: 'safety', name: '物质安全', kw: ['产权','安全','物业','隔音','消防','质量'] },
+  { key: 'health', name: '健康', kw: ['采光','通风','噪音','环境','甲醛','绿化','空气'] },
+  { key: 'conv', name: '便利', kw: ['通勤','地铁','配套','商圈','学校','医院','交通'] },
+  { key: 'econ', name: '经济', kw: ['预算','价格','税费','成本','月供','首付','划算','费用'] },
+  { key: 'comfort', name: '舒适', kw: ['户型','朝向','采光','楼层','空间','通风'] },
+  { key: 'beauty', name: '美观', kw: ['装修','风格','颜值','设计','外观'] },
+  { key: 'free', name: '自在', kw: ['邻里','社区','安静','氛围','自在'] }
+]
+
+// 生命周期域映射（用于策展数据加载）
+const DOMAIN_LIFECYCLE = [
+  '签约前','签约中','签约后','居住中','退租出售','业主','资产持有与运营','职业成长','跨域通用'
+]
+
+// 子场景映射到策展分组（全生命周期 9 域）
+const DOMAIN_GROUP_MAP = {
+  '签约前': { decoder: ['需求确认','资格审查','融资贷款','风险识别','合同审查','排期规划','学区房专项','学区房'],
+             see: ['房源匹配','价格评估'], nego: [] },
+  '签约中': { decoder: [], see: [], nego: ['合同条款','定金订金','资金监管','网签备案','付款方式','阴阳合同','保险保障'] },
+  '签约后': { decoder: ['产权登记','税费缴纳','贷款还款','保险','安全保障'],
+             see: ['交房验收','交房验房'], nego: ['纠纷处理','维权','装修装饰','维修维护'] },
+  '居住中': { decoder: ['装修','家居家电','物业管理','居住安全','房屋维护','维修维护','装修装饰','房屋维修'],
+             see: ['邻里关系','邻里纠纷','社区服务'], nego: [] },
+  '退租出售': { decoder: ['出售','退租'], see: ['抵押贷款'], nego: ['继承赠与'] },
+  '业主': { decoder: ['纠纷','税务筹划','政策','房产保值'],
+             see: ['租赁管理','房产改造'], nego: ['出租管理'] },
+  '资产持有与运营': { decoder: ['权属维护','出售决策','保值增值','政策应对'],
+             see: ['租客纠纷应对','资产运营','出租管理','运营维护','政策响应','纠纷处置'],
+             nego: ['出售管理'] },
+  '职业成长': { decoder: ['资格考试','职业发展','成长发展','考试考证'],
+             see: ['合规','合规经营','专业技能'], nego: [] },
+  '跨域通用': { decoder: ['通用基础'], see: [], nego: [] },
+}
+const DEFAULT_GROUP = { decoder: [], see: [], nego: [] }
+
+// ===== 工具函数 =====
+function isRealLegal(ref) {
+  if (!ref) return false
+  const s = String(ref).trim()
+  return !/待补充|待核|无|—|^-$|^\s*$/.test(s) && s.length >= 4
+}
+
+function tokenize(text) {
+  if (!text) return []
+  const out = []
+  const cj = text.match(/[\u4e00-\u9fff]{2,}/g) || []
+  const en = text.match(/[a-zA-Z0-9]{2,}/g) || []
+  return out.concat(cj, en)
+}
+
+function searchable(e) {
+  return [e.name, (e.alias||[]).join(' '), e.consumerQ, e.oneLineAnswer, (e.corePoint||[]).join(' '), e.def, e.consumerBenefit].filter(Boolean).join(' ')
+}
+
+function normalizeEntry(e) {
+  return {
+    id: e.id||'', name: e.name||'', alias: e.alias||[],
+    consumerQ: e.consumerQ||'', oneLineAnswer: e.oneLineAnswer||'',
+    corePoint: Array.isArray(e.corePoint) ? e.corePoint : (e.corePoint ? [e.corePoint] : []),
+    def: e.def||'', legalRef: e.legalRef||'', consumerBenefit: e.consumerBenefit||'',
+    tags: e.tags||{}, subScene: e.subScene||'', domain: e.domain||'',
+    // 🆕 EvidenceLink 所需字段（蓝图 C1）
+    source: e.source||'', source_url: e.source_url||'',
+    authority: e.authority||'', lastVerified: e.lastVerified||''
+  }
+}
+
+// ===== 核心引擎 =====
+function generateCurationFromEntries(input, entriesByGroup) {
+  const { axisType = 'buy', axisNodeKey = 'improve', dimensions = [], freeText = '' } = input || {}
+  const group = AXIS_GROUPS.find(g => g.type === axisType) || AXIS_GROUPS[0]
+  const node = group.nodes.find(n => n.key === axisNodeKey) || group.nodes[0]
+  const ct = group.clientType
+
+  // 1) 检索词集合
+  const qKw = new Set([...node.kw])
+  dimensions.forEach(dk => {
+    const d = DIMENSIONS.find(x => x.key === dk)
+    if (d) d.kw.forEach(k => qKw.add(k))
+  })
+  tokenize(freeText).forEach(t => qKw.add(t))
+  const qArr = [...qKw].filter(Boolean)
+
+  // 2) 扁平化 + 打分
+  const all = []
+  for (const grpKey of ['decoder', 'see', 'nego']) {
+    (entriesByGroup[grpKey] || []).forEach(e => {
+      const text = searchable(e)
+      let score = 0
+      qArr.forEach(kw => {
+        if (!kw) return
+        const inName = (e.name||'').includes(kw) || (e.alias||[]).some(a => a.includes(kw))
+        const inCore = (e.consumerQ||'').includes(kw) || (e.oneLineAnswer||'').includes(kw) || (e.corePoint||[]).some(c => c.includes(kw))
+        const inBody = text.includes(kw)
+        if (inName) score += 3
+        else if (inCore) score += 2
+        else if (inBody) score += 1
+      })
+      const eCt = (e.tags && e.tags.clientType) || []
+      if (eCt.length && !eCt.includes(ct)) score *= 0.15
+      const stage = (e.tags && e.tags.stage) || ''
+      if (String(stage).includes('pre') || (e.domain||'').includes('签约前')) score += 0.5
+      if (score > 0) all.push({ e, score, grp: grpKey })
+    })
+  }
+  all.sort((a, b) => b.score - a.score)
+
+  const topN = all.slice(0, 40)
+  const strong = topN.filter(x => x.score >= 4)
+  const strongCount = strong.length
+  const realLegalStrong = strong.filter(x => isRealLegal(x.e.legalRef)).length
+
+  // 3) 说
+  const sayRaw = topN.filter(x => x.score >= 3 && (x.e.oneLineAnswer || (x.e.corePoint && x.e.corePoint.length))).slice(0, 12)
+    .sort((a,b) => (isRealLegal(b.e.legalRef)?1:0) - (isRealLegal(a.e.legalRef)?1:0) || b.score - a.score)
+  const say = sayRaw.slice(0, 5).map(x => ({
+    title: x.e.name,
+    point: x.e.oneLineAnswer || (x.e.corePoint && x.e.corePoint[0]) || '',
+    detail: (x.e.corePoint && x.e.corePoint.slice(0,2).join('；')) || '',
+    legalRef: isRealLegal(x.e.legalRef) ? x.e.legalRef : null,
+    hasLegal: isRealLegal(x.e.legalRef),
+    entryId: x.e.id,
+    severity: x.e.severity || "soft",
+    _raw: x.e  // 🆕 完整 entry 供 EvidenceLink 使用（蓝图 C1）
+  }))
+
+  // 4) 带
+  const bring = topN.filter(x => x.grp === 'see').slice(0, 4).map(x => ({
+    title: x.e.name,
+    benefit: x.e.consumerBenefit || (x.e.def||'').slice(0, 40)
+  }))
+
+  // 5) 问
+  const seenQ = new Set()
+  const ask = []
+  for (const x of topN) {
+    if (ask.length >= 5) break
+    const q = x.e.consumerQ
+    if (q && !seenQ.has(q)) { seenQ.add(q); ask.push({ q }) }
+  }
+
+  // 6) 跟
+  const followups = buildFollowups(node, dimensions)
+
+  // 7) 诚实元信息
+  const honesty = {
+    matchedTotal: strongCount,
+    realLegalCount: realLegalStrong,
+    note: strongCount < 3
+      ? '匹配条目有限，建议结合你的专业判断补充'
+      : ('基于真实字典命中 ' + strongCount + ' 条强相关（其中 ' + realLegalStrong + ' 条含真实法源）')
+  }
+
+  return {
+    axisLabel: group.label + ' · ' + node.name,
+    dimensionLabels: dimensions.map(dk => (DIMENSIONS.find(d => d.key === dk)||{}).name).filter(Boolean),
+    freeText,
+    say, bring, ask, followups,
+    honesty,
+    timeline: buildTimeline()
+  }
+}
+
+function buildFollowups(axisNode, dimensions) {
+  // 购5 / 租4 原有模板
+  const map = {
+    first: [{ theme: '资格核验', text: '3 天内跟进购房资格与贷款额度测算，帮客户锁定真实预算' },
+            { theme: '区域筛选', text: '持续关怀：按通勤与学区优先级，整理 2–3 个候选板块' }],
+    improve: [{ theme: '旧房处置', text: '跟进现住房处置进度（在售/已售），衔接换房节奏' },
+              { theme: '低密盘带看', text: '下周带看同板块低密改善盘，对比得房率与物业档次' }],
+    edu: [{ theme: '划片公示', text: '开学季前帮盯目标校划片公示，第一时间同步客户' },
+           { theme: '学位核实', text: '持续关怀：核实落户年限要求，避免政策误读' }],
+    upgrade: [{ theme: '资产配置', text: '跟进置换后的资产结构，提供持有成本测算' }],
+    elder: [{ theme: '适老改造', text: '跟进无障碍与电梯需求，整理适老改造要点' }],
+    start: [{ theme: '预算对齐', text: '跟进可接受租金区间，缩小候选范围' }],
+    rimprove: [{ theme: '换租节奏', text: '跟进租约到期时间，提前规划换租' }],
+    family: [{ theme: '户型匹配', text: '持续关怀：按家庭结构推荐合适户型与楼层' }],
+    quality: [{ theme: '社区服务', text: '跟进对物业与社区服务的真实体验反馈' }]
+  }
+  let base = map[axisNode.key] || [{ theme: '持续关怀', text: '见面后 1–2 天做轻量跟进，确认客户还有哪些顾虑' }]
+  
+  // 维度补充（经济/便利相关关怀）
+  const dimText = []
+  if (dimensions.includes('econ')) dimText.push({ theme: '费用透明', text: '持续关怀：整理本次交易全部成本清单，避免隐性支出' })
+  if (dimensions.includes('conv')) dimText.push({ theme: '通勤实测', text: '见后跟进：提供早晚高峰通勤实测，增强决策依据' })
+  return base.concat(dimText).slice(0, 4)
+}
+
+function buildTimeline() {
+  return [
+    { phase: '见前准备', tip: '看完策展包，标记要讲的 3 个要点与要问的 2 个问题', icon: '📋' },
+    { phase: '见面执行', tip: '按「说→带→问」节奏推进，每条依据可当面点开给客户看', icon: '🤝' },
+    { phase: '见后跟进', tip: '埋下引子 + 持续关怀，下次见面自动反哺客户认知', icon: '💌' }
+  ]
+}
+
+// ================================================================
+// 状态管理
+// ================================================================
+let state = {
+  domain: '签约前',
+  axisType: 'buy',
+  axisNodeKey: 'improve',
+  selectedDims: [],
+  entriesCache: { decoder: [], see: [], nego: [] },
+  manifest: null
+}
+
+// ================================================================
+// 数据加载
+// ================================================================
+
+async function loadManifest() {
+  try {
+    const r = await fetch('/api/entries?limit=0')
+    const d = await r.json()
+    state.manifest = d
+    return d
+  } catch(e) {
+    console.warn('manifest load failed:', e)
+    return null
+  }
+}
+
+async function loadDomainEntries(domain) {
+  // 加载该域全部词条，按策展分组映射
+  const allEntries = []
+  const seenIds = new Set()
+  // 🆕 D-01 域字典迁移：新旧域名双认（trade_buy ← 签约前 + 签约中），关联域互拉失败不阻断
+  const domainAliases = {
+    'trade_buy': ['trade_buy', '签约前', '签约中'],
+    '签约前': ['签约前', 'trade_buy', '签约中'],
+    '签约中': ['签约中', 'trade_buy', '签约前']
+  }
+  const wantedDomains = domainAliases[domain] || [domain]
+  for (const name of wantedDomains) {
+    try {
+      const r = await fetch('/api/entries?domain=' + encodeURIComponent(name) + '&limit=500')
+      const d = await r.json()
+      ;(d.entries || []).forEach(function(raw) {
+        const e = normalizeEntry(raw)
+        if (seenIds.has(e.id)) return
+        seenIds.add(e.id)
+        allEntries.push(e)
+      })
+    } catch(e) { console.warn('load domain', name, 'failed:', e) }
+  }
+
+  // 按子场景分组
+  const grouped = { decoder: [], see: [], nego: [] }
+  const groupMap = DOMAIN_GROUP_MAP[domain] || DOMAIN_GROUP_MAP['签约前'] || DEFAULT_GROUP
+
+  for (const e of allEntries) {
+    const ss = e.subScene || ''
+    if (groupMap.decoder.includes(ss)) grouped.decoder.push(e)
+    else if (groupMap.see.includes(ss)) grouped.see.push(e)
+    else if (groupMap.nego.includes(ss)) grouped.nego.push(e)
+    else {
+      // 拆分后 domain_source 保留旧域，旧域兜底分组继续可用
+      const legacyDomain = e.domain_source || e.domain
+      if (legacyDomain === '签约中' || e.domain === '签约中') grouped.nego.push(e)
+      else if (legacyDomain === '签约前' || e.domain === '签约前' || e.domain === 'trade_buy') {
+        if (ss === '房源匹配' || ss === '价格评估') grouped.see.push(e)
+        else grouped.decoder.push(e)
+      }
+    }
+  }
+
+  state.entriesCache = grouped
+  return grouped
+}
+
+// ================================================================
+// UI 渲染
+// ================================================================
+
+function renderLifecycleGrid() {
+  const el = document.getElementById('lifecycle-grid')
+  const stages = [
+    { icon: '📋', name: '签约前', key: '签约前' },
+    { icon: '✍️', name: '签约中', key: '签约中' },
+    { icon: '🏡', name: '签约后', key: '签约后' },
+    { icon: '🛋️', name: '居住中', key: '居住中' },
+    { icon: '🚪', name: '退租出售', key: '退租出售' },
+    { icon: '🏢', name: '业主', key: '业主' },
+    { icon: '💰', name: '资产持有与运营', key: '资产持有与运营' },
+    { icon: '📈', name: '职业成长', key: '职业成长' },
+    { icon: '🔗', name: '跨域通用', key: '跨域通用' },
+  ]
+  el.innerHTML = stages.map(s => `<div class="lc-card" onclick="selectDomain('${s.key}')"><div class="lc-icon">${s.icon}</div><div class="lc-name">${s.name}</div><div class="lc-count">${state.manifest && state.manifest.counts ? (state.manifest.counts[s.key]||'—') + ' 词条' : ''}</div></div>`).join('')
+}
+
+function renderDomainSelect() {
+  const el = document.getElementById('domain-select')
+  const domains = DOMAIN_LIFECYCLE
+  el.innerHTML = domains.map(d => `<span class="domain-tag${state.domain === d ? ' on' : ''}" onclick="selectDomain('${d}')">${d}</span>`).join('')
+  document.getElementById('domain-count').textContent = state.manifest && state.manifest.counts ? (state.manifest.counts[state.domain]||'') + ' 词条' : ''
+}
+
+function renderAxis() {
+  const groupEl = document.getElementById('axis-group')
+  groupEl.innerHTML = AXIS_GROUPS.map(g => `<div class="axis-btn${state.axisType === g.type ? ' on' : ''}" onclick="selectAxis('${g.type}')">${g.label}</div>`).join('')
+
+  const currentGroup = AXIS_GROUPS.find(g => g.type === state.axisType)
+  const chipsEl = document.getElementById('node-chips')
+  chipsEl.innerHTML = currentGroup.nodes.map(n => `<span class="node-chip${state.axisNodeKey === n.key ? ' on' : ''}" onclick="selectNode('${n.key}')">${n.name}</span>`).join('')
+}
+
+function renderDims() {
+  const el = document.getElementById('dim-grid')
+  el.innerHTML = DIMENSIONS.map(d => `<div class="dim-chip${state.selectedDims.includes(d.key) ? ' on' : ''}" onclick="toggleDim('${d.key}')" style="border-color:${state.selectedDims.includes(d.key) ? 'var(--brand)' : 'var(--border)'}">${d.name}</div>`).join('')
+  document.getElementById('dim-count').textContent = state.selectedDims.length > 0 ? state.selectedDims.length + ' 项' : '多选'
+}
+
+// ================================================================
+// 交互
+// ================================================================
+
+function selectDomain(domain) {
+  state.domain = domain
+  renderDomainSelect()
+  // 高亮生命周期概览
+  document.querySelectorAll('.lc-card').forEach((el, i) => {
+    el.classList.toggle('active', DOMAIN_LIFECYCLE[i] === domain)
+  })
+  // 清空缓存
+  state.entriesCache = { decoder: [], see: [], nego: [] }
+  hideResult()
+}
+
+function selectAxis(type) {
+  state.axisType = type
+  const group = AXIS_GROUPS.find(g => g.type === type)
+  state.axisNodeKey = group.nodes[0].key
+  renderAxis()
+  hideResult()
+}
+
+function selectNode(key) {
+  state.axisNodeKey = key
+  renderAxis()
+  hideResult()
+}
+
+function toggleDim(key) {
+  const i = state.selectedDims.indexOf(key)
+  if (i >= 0) state.selectedDims.splice(i, 1)
+  else state.selectedDims.push(key)
+  renderDims()
+  hideResult()
+}
+
+function hideResult() {
+  document.getElementById('result-area').style.display = 'none'
+  document.getElementById('error-bar').style.display = 'none'
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-bar')
+  el.textContent = msg
+  el.style.display = 'block'
+}
+
+// ================================================================
+// 生成
+// ================================================================
+
+async function generate() {
+  const btn = document.getElementById('gen-btn')
+  const loading = document.getElementById('loading')
+  const errorBar = document.getElementById('error-bar')
+  const resultArea = document.getElementById('result-area')
+
+  btn.disabled = true
+  loading.style.display = 'block'
+  errorBar.style.display = 'none'
+  resultArea.style.display = 'none'
+
+  try {
+    // 加载数据（如果还没有）
+    const entries = state.entriesCache
+    if (entries.decoder.length === 0 && entries.see.length === 0 && entries.nego.length === 0) {
+      await loadDomainEntries(state.domain)
+    }
+
+    const input = {
+      axisType: state.axisType,
+      axisNodeKey: state.axisNodeKey,
+      dimensions: state.selectedDims,
+      freeText: document.getElementById('free-text').value || ''
+    }
+
+    const result = generateCurationFromEntries(input, state.entriesCache)
+
+    renderResult(result)
+    resultArea.style.display = 'block'
+    window.scrollTo({ top: resultArea.offsetTop - 60, behavior: 'smooth' })
+  } catch(e) {
+    console.error('generate failed:', e)
+    showError('生成失败：' + (e.message || '未知错误'))
+  } finally {
+    btn.disabled = false
+    loading.style.display = 'none'
+  }
+}
+
+function renderResult(result) {
+  // ===== v1.1: AI 初稿标记 + 双主体铁律 =====
+  document.getElementById('result-head').classList.remove('human-reviewed')
+  document.getElementById('result-head').classList.add('ai-draft')
+  document.getElementById('reviewPanel').classList.remove('human-reviewed')
+  document.getElementById('verHumanChip').style.display = 'none'
+  document.querySelector('.version-chip.current').textContent = '当前：系统初稿'
+  document.querySelector('.version-chip.current').className = 'version-chip current'
+
+  // 头部（金色角标 + 铁律文案）
+  var hardTotal = 0, medTotal = 0
+  var allItems = result.say.concat(result.bring).concat(result.ask.map(a=>({severity:'soft'}))).concat(result.followups.map(f=>({severity:'soft'})))
+  // 高风险关键词二次识别（针对 ask/followups 没 severity 的）
+  var hardKws = ['税费','贷款','合同','政策','法律','法规','违约','赔偿','监管','资格','限购','限购','首付','利率','抵押','监管','司法','判例','仲裁']
+  result.say.forEach(function(s){ if((s.severity||'')==='hard'||hardKws.some(function(k){return (s.title||'').indexOf(k)>=0})) hardTotal++; else if((s.severity||'')==='medium'||hardKws.some(function(k){return (s.title||'').indexOf(k)>=0&&s.severity!=='hard'})) medTotal++; })
+  result.bring.forEach(function(b){ if((b.severity||'')==='hard') hardTotal++; else if((b.severity||'')==='medium') medTotal++; })
+
+  document.getElementById('result-head').innerHTML = `
+    <div class="rh-axis">${escHtml(result.axisLabel)}</div>
+    ${result.dimensionLabels.length ? '<div class="rh-dims">' + result.dimensionLabels.map(d => '<span class="dim-tag">' + escHtml(d) + '</span>').join('') + '</div>' : ''}
+    ${result.freeText ? '<div style="font-size:12px;color:var(--ts);margin-top:6px">自由诉求：' + escHtml(result.freeText) + '</div>' : ''}
+    <div class="honesty">${escHtml(result.honesty.note)}</div>
+    <div class="iron-rule">系统初稿 · 真人复核 · 方可发送给客户（双主体铁律）</div>
+  `
+
+  // 风险汇总条
+  var riskSummaryHtml = '<div class="risk-summary">'
+  if (hardTotal > 0) riskSummaryHtml += '<span class="risk-chip hard">⚠️ 高风险 ' + hardTotal + ' 项（必须逐条确认）</span>'
+  if (medTotal > 0)  riskSummaryHtml += '<span class="risk-chip medium">⚡ 中风险 ' + medTotal + ' 项</span>'
+  riskSummaryHtml += '<span class="risk-chip soft">✓ 低风险</span>'
+  riskSummaryHtml += '</div>'
+  // 插在 result-head 和 timeline 之间
+  document.getElementById('result-head').insertAdjacentHTML('afterend', riskSummaryHtml)
+
+  // 时间轴
+  document.getElementById('result-timeline').innerHTML = result.timeline.map(t => `
+    <div class="tl-item">
+      <div class="tl-icon">${t.icon}</div>
+      <div class="tl-phase">${escHtml(t.phase)}</div>
+      <div class="tl-tip">${escHtml(t.tip)}</div>
+    </div>
+  `).join('')
+
+  // ===== 风险判断辅助 =====
+  function riskClass(sev, titleOrQ) {
+    var s = (sev || '').toLowerCase()
+    if (s === 'hard') return 'risk-hard'
+    if (s === 'medium') return 'risk-medium'
+    // 兜底：关键词扫描
+    var text = (titleOrQ || '').toLowerCase()
+    if (hardKws.some(function(k){ return text.indexOf(k.toLowerCase())>=0 })) return 'risk-hard'
+    return ''
+  }
+  function riskBadge(sev, titleOrQ) {
+    var s = (sev || '').toLowerCase()
+    var text = (titleOrQ || '').toLowerCase()
+    if (s === 'hard' || hardKws.some(function(k){ return text.indexOf(k.toLowerCase())>=0 }))
+      return '<span class="risk-badge hard">高风险 ⚠</span>'
+    if (s === 'medium') return '<span class="risk-badge medium">中风险</span>'
+    return ''
+  }
+  function riskConfirm(sev, titleOrQ, idx, grpKey) {
+    var text = (titleOrQ || '').toLowerCase()
+    var isHard = (sev === 'hard') || hardKws.some(function(k){ return text.indexOf(k.toLowerCase())>=0 })
+    if (!isHard) return ''
+    var cbId = 'chk_' + grpKey + '_' + idx
+    return '<div class="risk-confirm" id="rc_' + grpKey + '_' + idx + '">' +
+      '<input type="checkbox" id="' + cbId + '" onchange="onRiskConfirm(this,' + (grpKey==='say'?'1':grpKey==='bring'?'2':grpKey==='ask'?'3':'4') + ',' + idx + ')">' +
+      '<label for="' + cbId + '">我已逐条真人确认此高风险条目内容与客户实际情况无误</label>' +
+      '</div>'
+  }
+
+  // 说
+  var sayList = document.getElementById('say-list')
+  document.getElementById('say-count').textContent = result.say.length + ' 条'
+  if (result.say.length > 0) {
+    sayList.innerHTML = result.say.map(function(s, i) {
+      var rc = riskClass(s.severity, s.title)
+      var rb = riskBadge(s.severity, s.title)
+      var confirmBox = riskConfirm(s.severity, s.title, i, 'say')
+      return '<div class="say-item ' + rc + '">' +
+        '<div class="say-title">' + escHtml(s.title) + rb + '</div>' +
+        '<div class="say-point">' + escHtml(s.point) + '</div>' +
+        (s.detail ? '<div class="say-detail">' + escHtml(s.detail) + '</div>' : '') +
+        (function(){
+          // 🆕 EvidenceLink 渲染证据链（蓝图 C1）：组件就绪则用组件，否则兜底
+          if (window.EvidenceLink && typeof window.EvidenceLink.render === 'function' && s._raw) {
+            var elHtml = window.EvidenceLink.render(s._raw, { compact: true, max: 2 });
+            if (elHtml) return '<span class="ref ref-ok">' + elHtml + '</span>';
+          }
+          return '<span class="ref ' + (s.hasLegal ? 'ref-ok' : 'ref-wait') + '">' +
+            (s.hasLegal ? '真实法源 ✓ ' + escHtml(s.legalRef) : '经验要点 · 依据整理中') +
+          '</span>';
+        })() + confirmBox +
+      '</div>'
+    }).join('')
+  } else {
+    sayList.innerHTML = '<div class="empty-mini">暂无强相关条目，建议结合你的专业判断补充</div>'
+  }
+
+  // 带
+  var bringList = document.getElementById('bring-list')
+  document.getElementById('bring-count').textContent = result.bring.length + ' 条'
+  if (result.bring.length > 0) {
+    bringList.innerHTML = result.bring.map(function(b, i) {
+      var rc = riskClass(b.severity, b.title)
+      var rb = riskBadge(b.severity, b.title)
+      var confirmBox = riskConfirm(b.severity, b.title, i, 'bring')
+      return '<div class="bring-item ' + rc + '">' +
+        '<div class="bring-title">' + escHtml(b.title) + rb + '</div>' +
+        '<div class="bring-benefit">' + escHtml(b.benefit) + '</div>' + confirmBox +
+      '</div>'
+    }).join('')
+  } else {
+    bringList.innerHTML = '<div class="empty-mini">暂无强相关条目，建议结合实勘补充</div>'
+  }
+
+  // 问
+  var askList = document.getElementById('ask-list')
+  document.getElementById('ask-count').textContent = result.ask.length + ' 条'
+  if (result.ask.length > 0) {
+    askList.innerHTML = result.ask.map(function(a, i) {
+      var rc = riskClass('', a.q)
+      var rb = riskBadge('', a.q)
+      var confirmBox = riskConfirm('', a.q, i, 'ask')
+      return '<div class="ask-item ' + rc + '">' + escHtml(a.q) + rb + confirmBox + '</div>'
+    }).join('')
+  } else {
+    askList.innerHTML = '<div class="empty-mini">暂无必问条目</div>'
+  }
+
+  // 跟
+  var followupList = document.getElementById('followup-list')
+  document.getElementById('followup-count').textContent = result.followups.length + ' 条'
+  if (result.followups.length > 0) {
+    followupList.innerHTML = result.followups.map(function(f, i) {
+      var rc = riskClass('', f.theme + f.text)
+      var rb = riskBadge('', f.theme)
+      var confirmBox = riskConfirm('', f.theme, i, 'flw')
+      return '<div class="follow-item ' + rc + '">' +
+        '<div class="follow-theme">' + escHtml(f.theme) + rb + '</div>' +
+        '<div class="follow-text">' + escHtml(f.text) + '</div>' + confirmBox +
+      '</div>'
+    }).join('')
+  } else {
+    followupList.innerHTML = '<div class="empty-mini">暂无跟进建议</div>'
+  }
+
+  // ===== 更新复核区统计 =====
+  document.getElementById('reviewHard').textContent = hardTotal
+  document.getElementById('reviewMedium').textContent = medTotal
+  // 状态归零
+  var hardBoxes = document.querySelectorAll('.risk-confirm input[type=checkbox]')
+  document.getElementById('reviewPending').textContent = hardBoxes.length
+  // jyPanel 默认隐藏，等真人复核通过再显示
+  document.getElementById('jyPanel').style.display = 'none'
+  // 同步 human-reviewed 状态切换到 result-head
+  document.getElementById('result-head').classList.remove('human-reviewed')
+  document.getElementById('result-head').classList.add('ai-draft')
+  document.getElementById('reviewMedium').textContent = medTotal
+  // 状态归零：所有高风险 confirm 恢复未勾选
+  updateReviewStatus()
+}
+
+// ===== v1.1 复核工作流：状态切换 + 强制发送 =====
+function updateReviewStatus() {
+  var hardBoxes = document.querySelectorAll('.risk-confirm input[type=checkbox]')
+  var confirmed = 0
+  hardBoxes.forEach(function(cb){ if (cb.checked) confirmed++ })
+  var pending = hardBoxes.length - confirmed
+  document.getElementById('reviewPending').textContent = pending
+
+  var sendBtn = document.getElementById('btnSend')
+  var hintEl = document.getElementById('reviewHint')
+  var statusEl = document.getElementById('reviewStatus')
+
+  if (hardBoxes.length === 0) {
+    // 无高风险，直接可发
+    sendBtn.disabled = false
+    hintEl.textContent = '✓ 本次无高风险项，可直接发送'
+    hintEl.style.color = 'var(--brand)'
+  } else if (pending === 0) {
+    // 全部确认，可发 + 状态改为"真人已审"
+    sendBtn.disabled = false
+    hintEl.textContent = '✓ 所有高风险项已真人确认'
+    hintEl.style.color = 'var(--success)'
+    statusEl.textContent = '当前状态：真人已审（墨绿标记）'
+    // 切换颜色主题
+    document.getElementById('result-head').classList.remove('ai-draft')
+    document.getElementById('result-head').classList.add('human-reviewed')
+    document.getElementById('reviewPanel').classList.add('human-reviewed')
+    document.getElementById('verHumanChip').style.display = 'inline-flex'
+    document.querySelector('.version-chip.current').textContent = '当前：真人已审'
+    document.querySelector('.version-chip.current').className = 'version-chip current'
+  } else {
+    sendBtn.disabled = true
+    hintEl.textContent = '⚠️ 还有 ' + pending + ' 项高风险未确认'
+    hintEl.style.color = 'var(--danger)'
+    statusEl.textContent = '当前状态：系统初稿（金色标记）'
+  }
+}
+
+function onRiskConfirm(cb, grpKey, idx) {
+  var confirmBox = document.getElementById('rc_' + (grpKey===1?'say':grpKey===2?'bring':grpKey===3?'ask':'flw') + '_' + idx)
+  if (confirmBox) {
+    if (cb.checked) confirmBox.classList.add('confirmed')
+    else confirmBox.classList.remove('confirmed')
+  }
+  updateReviewStatus()
+}
+
+function publishReport() {
+  var hardBoxes = document.querySelectorAll('.risk-confirm input[type=checkbox]')
+  var pending = 0
+  hardBoxes.forEach(function(cb){ if (!cb.checked) pending++ })
+  if (pending > 0) {
+    alert('还有 ' + pending + ' 项高风险内容未确认，请逐条勾选后再发送')
+    return
+  }
+  // 模拟发送成功（后续对接实际发送逻辑）
+  var btn = document.getElementById('btnSend')
+  btn.disabled = true
+  btn.textContent = '✓ 已发送给客户'
+  btn.style.background = 'var(--brand-light)'
+  document.getElementById('reviewStatus').textContent = '已发送 · ' + new Date().toLocaleString('zh-CN')
+  document.getElementById('reviewStatus').style.color = 'var(--brand)'
+  // 解锁驭AI精调面板
+  onHumanReviewed()
+}
+
+function resetForm() {
+  document.getElementById('result-area').style.display = 'none'
+  document.getElementById('error-bar').style.display = 'none'
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+  // 重置驭AI面板状态
+  var jp = document.getElementById('jyPanel'); if (jp) jp.style.display = 'none'
+  var rh = document.getElementById('result-head'); if (rh) { rh.classList.remove('human-reviewed'); rh.classList.add('ai-draft') }
+  var rp = document.getElementById('reviewPanel'); if (rp) rp.classList.remove('human-reviewed')
+  jyIterCount = 0
+}
+
+function escHtml(s) {
+  if (!s) return ''
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+}
+
+// ================================================================
+// 初始化
+// ================================================================
+
+async function init() {
+  renderDomainSelect()
+  renderAxis()
+  renderDims()
+
+  // 加载 manifest
+  const manifest = await loadManifest()
+  renderLifecycleGrid()
+  document.getElementById('domain-count').textContent = manifest && manifest.counts ? (manifest.counts[state.domain]||'') + ' 词条' : ''
+}
+
+init()
+</script>
+<!-- fs-module-guide -->
+<style>
+.fs-guide-fab{position:fixed;right:18px;bottom:18px;z-index:9998;display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border:none;border-radius:24px;background:#1a3d24;color:#fff;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;box-shadow:0 6px 20px rgba(44,68,48,.28);transition:transform .2s,background .2s}
+.fs-guide-fab:hover{background:#12291a;transform:translateY(-2px)}
+.fs-guide-mask{position:fixed;inset:0;z-index:9998;background:rgba(20,28,20,.42);opacity:0;pointer-events:none;transition:opacity .25s}
+.fs-guide-mask.show{opacity:1;pointer-events:auto}
+.fs-guide-panel{position:fixed;z-index:9999;top:0;right:0;height:100%;width:min(420px,92vw);background:#faf8f3;box-shadow:-8px 0 32px rgba(0,0,0,.18);transform:translateX(102%);transition:transform .3s cubic-bezier(.4,0,.2,1);display:flex;flex-direction:column}
+.fs-guide-panel.show{transform:translateX(0)}
+.fs-guide-head{display:flex;align-items:center;gap:10px;padding:18px 20px;border-bottom:1px solid rgba(26,61,36,.12);background:linear-gradient(135deg,#1a3d24,#12291a);color:#fff}
+.fs-guide-head .t{font-size:16px;font-weight:800}
+.fs-guide-head .s{font-size:11px;opacity:.8;margin-top:2px}
+.fs-guide-close{margin-left:auto;background:rgba(255,255,255,.14);border:none;color:#fff;width:30px;height:30px;border-radius:50%;font-size:16px;cursor:pointer;line-height:1;flex:0 0 auto}
+.fs-guide-close:hover{background:rgba(255,255,255,.26)}
+.fs-guide-body{padding:20px;overflow-y:auto;font-size:14px;color:#4a4a48;line-height:1.85}
+.fs-guide-body h4{margin:0 0 6px;font-size:13px;color:#12291a;letter-spacing:.5px}
+.fs-guide-body h4::before{content:"\25AE";color:#8a6d2f;margin-right:5px}
+.fs-guide-body p{margin:0 0 16px}
+.fs-guide-steps{counter-reset:g;list-style:none;margin:0 0 16px;padding:0}
+.fs-guide-steps li{position:relative;padding-left:32px;margin-bottom:10px}
+.fs-guide-steps li::before{counter-increment:g;content:counter(g);position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;background:#1a3d24;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.fs-guide-tip{background:rgba(201,169,98,.08);border-left:3px solid #c9a962;border-radius:6px;padding:10px 12px;font-size:12.5px;color:#8a6d2f;line-height:1.7}
+@media(max-width:640px){.fs-guide-fab{padding:9px 13px;font-size:12px;right:12px;bottom:12px}}
+</style>
+<button class="fs-guide-fab" id="fsGuideFab" type="button" aria-label="使用指南">❔ 使用指南</button>
+<div class="fs-guide-mask" id="fsGuideMask"></div>
+<aside class="fs-guide-panel" id="fsGuidePanel" role="dialog" aria-modal="true" aria-label="模块使用指南" aria-hidden="true">
+  <div class="fs-guide-head">
+    <div><div class="t">使用指南</div><div class="s">「策展引擎」是什么 · 怎么用</div></div>
+    <button class="fs-guide-close" id="fsGuideClose" type="button" aria-label="关闭">✕</button>
+  </div>
+  <div class="fs-guide-body">
+    <h4>这是什么</h4>
+    <p>策展引擎，围绕客户生命周期，把客户信息与需求策展成一份专业的居住决策报告。</p>
+    <h4>能帮你解决什么</h4>
+    <p>客户汇报、方案沟通时，需要快速产出有说服力的专业报告。</p>
+    <h4>怎么用（4 步）</h4>
+    <ol class="fs-guide-steps"><li>录入客户基本信息与诉求；</li><li>选择报告阶段 / 模板；</li><li>生成报告；</li><li>导出或分享给客户。</li></ol>
+    <div class="fs-guide-tip">💡 与「客户档案」联动，客户资料可直接复用，免重复录入。</div>
+  </div>
+</aside>
+<script>
+(function(){var f=document.getElementById('fsGuideFab'),m=document.getElementById('fsGuideMask'),p=document.getElementById('fsGuidePanel'),c=document.getElementById('fsGuideClose');if(!f||!p)return;function o(){p.classList.add('show');m.classList.add('show');p.setAttribute('aria-hidden','false');c.focus()}function x(){p.classList.remove('show');m.classList.remove('show');p.setAttribute('aria-hidden','true')}f.addEventListener('click',o);m.addEventListener('click',x);c.addEventListener('click',x);document.addEventListener('keydown',function(e){if(e.key==='Escape')x()})})();
+
+// ====== v1.1 驭AI三级交互逻辑 ======
+var jyIterCount = 0;
+
+function jyRefine(level) {
+  // 三种级别模拟不同程度的精调（实际对接后端时换成 fetch API）
+  var panels = {
+    basic: '🥉 基础润色已触发：系统正在重新润色措辞、统一专业风格、检查标点……',
+    batch: '🥈 批量精调已触发：逐段落对齐行业标杆话术、对比真实判例、标注可迭代项……',
+  };
+  var msg = panels[level];
+  if (msg) {
+    jyIterCount++;
+    document.getElementById('jyIterBar').style.display = 'flex';
+    document.getElementById('jyIterCount').textContent = jyIterCount;
+    // 模拟效果：say 区域标题加一个"润色中"标记
+    var sayTitle = document.querySelector('#say-list .say-title');
+    if (sayTitle) {
+      var tag = document.createElement('span');
+      tag.textContent = ' · 工具润色 #' + jyIterCount;
+      tag.style.fontSize = '10px';
+      tag.style.color = 'var(--gold)';
+      tag.style.fontWeight = '700';
+      sayTitle.appendChild(tag);
+    }
+    // 快速 toast
+    showJyToast(msg);
+    // 保存到 localStorage（模拟版本历史）
+    var key = 'jy_history_' + (state.axisNodeKey || 'default');
+    var hist = JSON.parse(localStorage.getItem(key) || '[]');
+    hist.push({ t: Date.now(), level: level, iter: jyIterCount });
+    localStorage.setItem(key, JSON.stringify(hist.slice(-10)));
+  }
+}
+
+function showJyToast(msg) {
+  var t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = 'position:fixed;bottom:70px;left:50%;transform:translateX(-50%);background:var(--p);color:#fff;padding:10px 20px;border-radius:var(--r);font-size:12px;z-index:1000;box-shadow:0 4px 16px rgba(0,0,0,.2);opacity:0;transition:opacity .2s';
+  document.body.appendChild(t);
+  setTimeout(function(){ t.style.opacity = '1' }, 10);
+  setTimeout(function(){ t.style.opacity = '0'; setTimeout(function(){ t.remove() }, 200) }, 2000);
+}
+
+function openFeedbackModal() {
+  document.getElementById('feedbackModal').classList.add('show');
+  document.getElementById('feedbackText').focus();
+}
+function closeFeedbackModal() {
+  document.getElementById('feedbackModal').classList.remove('show');
+}
+function submitFeedback() {
+  var text = document.getElementById('feedbackText').value.trim();
+  if (!text) { alert('请填写反馈内容'); return }
+  var key = 'jy_feedbacks_' + (state.axisNodeKey || 'default');
+  var fb = JSON.parse(localStorage.getItem(key) || '[]');
+  fb.push({ t: Date.now(), text: text, entries: state.domain || '签约前' });
+  localStorage.setItem(key, JSON.stringify(fb));
+  closeFeedbackModal();
+  document.getElementById('feedbackText').value = '';
+  showJyToast('✓ 反哺已记录（卓越级专属），下次知识库迭代时会纳入');
+}
+
+// ====== 驭AI面板解锁逻辑（真人复核通过后显示）======
+function onHumanReviewed() {
+  document.getElementById('jyPanel').style.display = 'block';
+  // 重置迭代计数
+  jyIterCount = 0;
+  document.getElementById('jyIterBar').style.display = 'none';
+  // 同步切换 result-head：金色系统初稿 → 墨绿真人已审
+  var rh = document.getElementById('result-head');
+  if (rh) { rh.classList.remove('ai-draft'); rh.classList.add('human-reviewed'); }
+  // 复核面板边框也变
+  var rp = document.getElementById('reviewPanel');
+  if (rp) rp.classList.add('human-reviewed');
+}
+// 在 updateReviewStatus 里调用（全部确认后）
+var _origUpdateReviewStatus = updateReviewStatus;
+updateReviewStatus = function() {
+  _origUpdateReviewStatus();
+  var hardBoxes = document.querySelectorAll('.risk-confirm input[type=checkbox]');
+  var allConfirmed = hardBoxes.length > 0 && Array.from(hardBoxes).every(function(cb){ return cb.checked });
+  if (hardBoxes.length === 0 || allConfirmed) {
+    onHumanReviewed();
+  }
+};
+
+// ====== v1.1 底部驾驭力常驻 bar ======
+function renderJyBar() {
+  var bar = document.getElementById('jyBar');
+  var toggle = document.getElementById('jyBarToggle');
+  if (!bar) return;
+  // 从 localStorage 读用户驭AI等级（模拟后端）
+  var user = JSON.parse(localStorage.getItem('jy_user') || '{"star":3,"rank":"优秀","score":72}');
+  var stars = '★'.repeat(user.star) + '☆'.repeat(5 - user.star);
+  bar.innerHTML = `
+    <div class="jy-bar-inner">
+      <div class="star-badge">${stars}</div>
+      <div class="jy-rank">${user.rank}</div>
+      <div class="jy-desc">驭工具等级：${user.rank}「${user.star<=1?'会用工具':user.star<=3?'善审工具':'能养工具'}」</div>
+      <div class="jy-pct">驾驭力 <b>${user.score}</b>/100</div>
+    </div>
+  `;
+}
+// 只在 curation 页面常驻（其他页面后续推广）
+document.addEventListener('DOMContentLoaded', renderJyBar);
+
+</script>
+<!-- /fs-module-guide -->
+
+<!-- v1.1 底部驾驭力常驻 bar -->
+<button class="jy-bar-toggle show" id="jyBarToggle" onclick="document.getElementById('jyBar').classList.toggle('show');this.style.display='none'">📊 驾驭力</button>
+<div class="jy-bar" id="jyBar"></div>
+<script>
+  // 点击外部收起 bar
+  document.addEventListener('click', function(e){
+    var bar = document.getElementById('jyBar');
+    var toggle = document.getElementById('jyBarToggle');
+    if (bar && !bar.contains(e.target) && e.target !== toggle && !toggle.contains(e.target)) {
+      bar.classList.remove('show');
+      toggle.style.display = 'block';
+    }
+  });
+  // 首次访问弹出引导
+  if (!localStorage.getItem('jy_bar_seen')) {
+    setTimeout(function(){
+      document.getElementById('jyBar').classList.add('show');
+      document.getElementById('jyBarToggle').style.display = 'none';
+      localStorage.setItem('jy_bar_seen', '1');
+    }, 2500);
+  }
+  // 模拟更新驾驭力分数（每次生成报告 +5 分）
+  var _origGenerate = generate;
+  generate = async function() {
+    var result = await _origGenerate();
+    var user = JSON.parse(localStorage.getItem('jy_user') || '{"star":3,"rank":"优秀","score":72}');
+    user.score = Math.min(100, user.score + 5);
+    if (user.score >= 85 && user.star < 4) { user.star = 4; user.rank = '优秀'; }
+    if (user.score >= 95 && user.star < 5) { user.star = 5; user.rank = '卓越'; }
+    localStorage.setItem('jy_user', JSON.stringify(user));
+    renderJyBar();
+    return result;
+  };
+</script>
+
+<div class="fs-page-footer">🌬️<br>© 2026 fengsheng.tech</div>
+
+
+<footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+  <div></div>
+  <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+  <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+</footer>
+
+<!-- EvidenceLink 证据链组件（蓝图 C1） -->
+<script src="/lib/evidence/data-adapter.js" defer></script>
+<script src="/lib/evidence/evidence-link.js" defer></script>
+<script>
+// 🆕 curation 页面 EvidenceLink 异步补渲染（defer 加载完成后替换兜底文本）
+(function(){
+  var tries = 0;
+  var timer = setInterval(function(){
+    tries++;
+    if (window.EvidenceLink && typeof window.EvidenceLink.render === 'function') {
+      clearInterval(timer);
+      // generateCurationFromEntries 执行后 result 会存在全局 scope
+      try {
+        if (typeof result !== 'undefined' && result.say) {
+          result.say.forEach(function(s){
+            if (s._raw) {
+              var el = window.EvidenceLink.render(s._raw, { compact: true, max: 2 });
+              if (el) {
+                // 找到对应 say-item 的 ref span 并替换
+                document.querySelectorAll('.say-item').forEach(function(item){
+                  var title = item.querySelector('.say-title');
+                  if (title && title.textContent.trim() === s.title.trim()) {
+                    var refSpan = item.querySelector('.ref');
+                    if (refSpan) refSpan.innerHTML = el;
+                  }
+                });
+              }
+            }
+          });
+        }
+      } catch(e) {}
+    } else if (tries > 30) { clearInterval(timer); }
+  }, 50);
+})();
+</script>
+
+<script src="/tracker.js" defer></script>
+<script>
+(function(){
+  function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
+  fsTrackSafe('pageview', { path: location.pathname });
+})();
+</script>
+</body>
+</html>

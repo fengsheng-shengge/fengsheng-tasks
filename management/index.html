@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>管理看板 - 风声</title>
+<meta name="robots" content="noindex,nofollow">
+<title>风声聚匠星云 · 管理看板</title>
 <style>
 :root{--bg:#0a0a0a;--card:#141414;--border:#222;--text:#e5e5e5;--muted:#888;--accent:#f59e0b;--safe:#10b981;--danger:#ef4444;--info:#3b82f6}
 *{margin:0;padding:0;box-sizing:border-box}
@@ -28,11 +29,120 @@ h2{font-size:1.2rem;margin:1.5rem 0 0.8rem;color:var(--text);border-bottom:1px s
 .refresh{color:var(--muted);font-size:0.75rem;margin-bottom:1rem}
 a{color:var(--accent);text-decoration:none}
 footer{text-align:center;margin-top:2rem;padding:1rem 0;color:var(--muted);font-size:0.75rem;border-top:1px solid var(--border)}
+
+/* ===== 响应式：平板 ===== */
+@media (max-width: 900px){
+  .grid{grid-template-columns:repeat(2,1fr)}
+  .agent-grid{grid-template-columns:repeat(3,1fr)}
+  .container{padding:1.5rem}
+}
+
+/* ===== 响应式：手机 ===== */
+@media (max-width: 768px){
+  .container{padding:18px 14px 28px}
+  h1{font-size:1.35rem;margin-bottom:1rem}
+  h2{font-size:1.05rem;margin:1.2rem 0 0.7rem}
+  .grid{grid-template-columns:1fr;margin-bottom:1.2rem}
+  .agent-grid{grid-template-columns:repeat(2,1fr)}
+  .card{padding:1rem}
+  .card .value{font-size:1.5rem;overflow-wrap:anywhere;word-break:break-word}
+  .card .change{font-size:0.75rem}
+  .alerts li{font-size:0.88rem;align-items:flex-start}
+  img,video,canvas{max-width:100%;height:auto}
+}
+
+/* ===== 响应式：窄屏 ===== */
+@media (max-width: 380px){
+  .agent-grid{grid-template-columns:1fr}
+  .card .value{font-size:1.3rem}
+  h1{font-size:1.2rem}
+}
 </style>
+
+<!-- V2.2 移动端全局补丁 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="__fs_mobile_patch">
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+  
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+  
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+    
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+    
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+    
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+    
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"], 
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+    
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+  
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+  
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+  
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+</style>
+
 </head>
 <body>
 <div class="container">
-<h1>🌊 风声 · 管理看板</h1>
+<h1>🌊 风声聚匠星云 · 管理看板</h1>
 <div class="refresh" id="refreshTime">加载中...</div>
 
 <h2>📈 核心指标</h2>
@@ -47,51 +157,72 @@ footer{text-align:center;margin-top:2rem;padding:1rem 0;color:var(--muted);font-
 
 <h2>🤖 六Agent 作战状态</h2>
 <div class="agent-grid">
-<div class="agent"><div class="name">🐟 小鱼儿</div><div class="status ok">调度中</div></div>
-<div class="agent"><div class="name">💻 小豆子</div><div class="status ok">产品设计中</div></div>
-<div class="agent"><div class="name">🔍 小酒窝儿</div><div class="status ok">品控巡检</div></div>
-<div class="agent"><div class="name">🤓 小眼镜</div><div class="status ok">知识运营</div></div>
-<div class="agent"><div class="name">🐴 小马丫</div><div class="status neutral">待激活</div></div>
-<div class="agent"><div class="name">🤖 小扣子</div><div class="status down">超96h未响应</div></div>
+<div class="agent"><div class="name">🧭 统筹调度</div><div class="status ok">调度中</div></div>
+<div class="agent"><div class="name">📱 小程序端产品</div><div class="status ok">产品设计中</div></div>
+<div class="agent"><div class="name">✅ 品控审核</div><div class="status ok">品控巡检</div></div>
+<div class="agent"><div class="name">📚 知识架构师</div><div class="status ok">知识运营</div></div>
+<div class="agent"><div class="name">🗂️ 内容采集</div><div class="status neutral">待激活</div></div>
+<div class="agent"><div class="name">🏗️ 网站端开发</div><div class="status down">超96h未响应</div></div>
 </div>
 
 <h2>🚨 当前预警</h2>
 <ul class="alerts" id="alertList">
 <li><span class="badge p0">P0</span> mentor UV=1 — 引流无起色</li>
 <li><span class="badge p0">P0</span> 小程序备案第5天 — 12381短信未到</li>
-<li><span class="badge p0">P0</span> #140小扣子超96h — 付费闭环技术方案未补</li>
-<li><span class="badge p1">P1</span> ICP备案号 — 已部署完成（26处）</li>
-<li><span class="badge p1">P1</span> 付费墙代码 — 已合并未上线</li>
+<li><span class="badge p0">P0</span> #140网站端开发超96h — 产品闭环方案未补</li>
+<li><span class="badge p1">P1</span> 网站底部备案标识 — 全部清除，新备案申请中</li>
+<li><span class="badge p1">P1</span> 付费功能 — 备案期间临时下线</li>
 </ul>
 
 <h2>📊 进度概览</h2>
 <div class="grid">
-<div class="card"><div class="label">付费闭环</div><div class="value" style="font-size:1.2rem;color:var(--accent)">95%</div><div class="change">待部署付费墙+接微信支付</div></div>
+<div class="card"><div class="label">商业闭环</div><div class="value" style="font-size:1.2rem;color:var(--accent)">95%</div><div class="change">备案完成后开放</div></div>
 <div class="card"><div class="label">小程序</div><div class="value" style="font-size:1.2rem;color:var(--info)">65%</div><div class="change">设计✅ 备案待审核</div></div>
 <div class="card"><div class="label">CI/CD</div><div class="value" style="font-size:1.2rem;color:var(--safe)">✅</div><div class="change">7.18修通 push即部署</div></div>
 <div class="card"><div class="label">110人验证</div><div class="value" style="font-size:1.2rem">285/1100</div><div class="change">累计285UV</div></div>
 </div>
 
+<h2>📚 方法论技能包</h2>
+<div class="grid">
+<div class="card" onclick="location.href='/toolkit/methodology/'" style="cursor:pointer"><div class="label">管理层汇报定稿法</div><div class="value" style="font-size:1.1rem;color:var(--safe)">executive-report</div><div class="change">沉淀：团队 · 含 SKILL+引导+真实案例<br><a href="/toolkit/methodology/" style="color:var(--accent)">查看技能介绍 →</a></div></div>
+<div class="card" onclick="location.href='/toolkit/methodology/'" style="cursor:pointer"><div class="label">商业定位聚焦法</div><div class="value" style="font-size:1.1rem;color:var(--info)">business-positioning</div><div class="change">沉淀：团队 · 含 SKILL+引导+真实案例<br><a href="/toolkit/methodology/" style="color:var(--accent)">查看技能介绍 →</a></div></div>
+<div class="card" onclick="location.href='/toolkit/methodology/'" style="cursor:pointer"><div class="label">方法论蒸馏四问</div><div class="value" style="font-size:1.1rem;color:var(--accent)">method-distill</div><div class="change">沉淀：团队 · 含 SKILL+引导+真实案例<br><a href="/toolkit/methodology/" style="color:var(--accent)">查看技能介绍 →</a></div></div>
+</div>
+<div class="refresh">产出于「方法论 → 3 个可分发的 Skill → 同步坚果云」闭环 · <a href="/toolkit/methodology/" style="color:var(--accent)">查看方法论技能包完整介绍 →</a></div>
+
 <footer>
-<a href="/">← 返回首页</a> &nbsp;|&nbsp; <a href="/dashboard/">质量看板</a> &nbsp;|&nbsp; <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">京ICP备2026044043号</a>
+<a href="/">← 返回首页</a> &nbsp;|&nbsp; <a href="/dashboard/">质量看板</a> &nbsp;|&nbsp;
 </footer>
 </div>
 
 <script>
+// 2026-11-05：轮询频率 5min → 30min
+// 原因：/api/stats/daily 每次都扫 events 表（1.5 万行），
+//      5 分钟一次 = 单日 ~430 万行读取，D1 免费额度（500 万/天）被打穿，
+//      17:40 起所有统计接口报 rows read 超限，看板读数全变 0。
+//      服务端已加 5 分钟共享缓存，这里再降频做双保险。
+const _setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = (v ?? '--'); };
 async function loadData(){
   try{
-    const r=await fetch('/api/stats/daily');const d=await r.json();
-    document.getElementById('totalUV').textContent=d.total_uv||'--';
-    document.getElementById('totalPV').textContent=d.total_pv||'--';
-    document.getElementById('dayUV').textContent=d.today_uv||'--';
-    document.getElementById('dayPV').textContent=d.today_pv||'--';
-    document.getElementById('dayClick').textContent=d.today_click||'--';
-    document.getElementById('feedback').textContent=d.feedback_count||'--';
+    const r=await fetch('/api/stats/daily?days=7');const d=await r.json();
+    const days = d.daily || []; const today = days[days.length-1] || {};
+    _setText('totalUV', d.total_uv);
+    _setText('totalPV', d.total_pv);
+    _setText('dayUV', today.unique_uids);
+    _setText('dayPV', today.pageviews);
+    _setText('dayClick', today.clicks);
+    _setText('feedback', d.feedback_count);
   }catch(e){console.warn('[管理看板] 数据加载失败:', e.message)}
-  document.getElementById('refreshTime').textContent='更新时间: '+new Date().toLocaleString('zh-CN');
+  _setText('refreshTime','更新时间: '+new Date().toLocaleString('zh-CN'));
 }
-loadData();setInterval(loadData,300000);
+loadData();setInterval(loadData,1800000);
 </script>
 <script src="/tracker.js" async></script>
+
+<footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+  <div></div>
+  <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+  <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+</footer>
 </body>
 </html>

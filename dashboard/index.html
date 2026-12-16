@@ -3,509 +3,582 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="X-Content-Type-Options" content="nosniff">
-<meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-<title>管理看板 · 风声 fengsheng.tech</title>
-<meta name="description" content="风声产品质量看板 — 追踪交互深度、用户粘性、反馈密度、验证线进度。">
-<meta name="keywords" content="运营看板,产品质量,交互深度,300人验证,风声,fengsheng,dashboard">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<title>风声管理考核看板 · v7.104</title>
+<meta name="description" content="风声数字员工考核看板 — 以评价考核维度呈现每位数字员工的达成结果，并同步主站与小程序运行数据。">
 <meta name="theme-color" content="#0f172a">
-<meta property="og:title" content="质量看板 · 风声 fengsheng.tech">
-<meta property="og:description" content="追踪交互深度、用户粘性、反馈密度、验证线进度。">
-<meta property="og:type" content="website">
-<meta name="twitter:card" content="summary_large_image">
 <style>
+
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh}
-a{color:#60a5fa;text-decoration:none}
-.skip-nav{position:absolute;left:-9999px;top:0;background:#3b82f6;color:#fff;padding:12px 20px;z-index:100;border-radius:0 0 12px 0}
-.skip-nav:focus{left:0}
-.container{max-width:1440px;margin:0 auto;padding:20px 24px}
-.header{background:linear-gradient(135deg,#1e3a5f 0%,#0f172a 100%);padding:20px 32px;border-bottom:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px}
-.header h1{font-size:22px;font-weight:700;margin:0;color:#f8fafc}
-.header .sub{font-size:13px;color:#94a3b8;margin-top:2px}
-.header-right{display:flex;align-items:center;gap:12px}
-.btn-refresh{background:#1e293b;color:#e2e8f0;border:1px solid #334155;padding:8px 16px;border-radius:8px;cursor:pointer;font-size:13px;font-family:inherit;transition:all .15s}
-.btn-refresh:hover{background:#334155;border-color:#475569}
-.badge{display:inline-block;font-size:11px;padding:4px 10px;border-radius:12px;font-weight:600}
-.badge-live{background:#14532d;color:#86efac}
-.badge-demo{background:#713f12;color:#fbbf24}
-.kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:20px}
-.kpi-card{background:#1e293b;border-radius:14px;padding:18px 20px;border:1px solid #334155;display:flex;flex-direction:column;gap:6px}
-.kpi-card.primary{border-left:4px solid #3b82f6}
-.kpi-card.success{border-left:4px solid #22c55e}
-.kpi-card.warning{border-left:4px solid #f59e0b}
-.kpi-card.accent{border-left:4px solid #a855f7}
-.kpi-card.danger{border-left:4px solid #ef4444}
-.kpi-label{font-size:12px;color:#94a3b8;letter-spacing:.5px}
-.kpi-value{font-size:32px;font-weight:700;line-height:1.1}
-.kpi-value .unit{font-size:14px;color:#64748b;font-weight:500;margin-left:4px}
-.kpi-sub{font-size:12px;color:#64748b;margin-top:2px}
-.kpi-bar{height:4px;background:#334155;border-radius:2px;margin-top:4px;overflow:hidden}
-.kpi-bar-fill{height:100%;border-radius:2px;transition:width .8s}
-.quality-ring{display:flex;align-items:center;gap:16px}
-.quality-svg{flex-shrink:0}
-.quality-detail{font-size:12px;color:#94a3b8;line-height:1.8}
-.quality-detail span{color:#e2e8f0;font-weight:600}
-.section{margin-bottom:24px}
-.section-title{display:flex;align-items:center;gap:8px;margin-bottom:14px;padding-bottom:8px;border-bottom:2px solid #1e293b}
-.section-title h2{font-size:16px;font-weight:700;margin:0;color:#f8fafc}
-.section-title .tag{font-size:11px;padding:3px 10px;border-radius:12px;font-weight:600}
-.tag-m1{background:#1e3a5f;color:#60a5fa}
-.tag-m2{background:#3b0764;color:#d8b4fe}
-.tag-m3{background:#713f12;color:#fbbf24}
-.tag-m4{background:#14532d;color:#86efac}
-.milestones{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
-.milestone{background:#1e293b;border-radius:14px;padding:16px 20px;border:1px solid #334155;transition:transform .15s}
-.milestone:hover{transform:translateY(-2px);border-color:#475569}
-.milestone .m-label{font-size:11px;color:#94a3b8;letter-spacing:1px;margin-bottom:4px}
-.milestone .m-name{font-size:16px;font-weight:700;color:#f8fafc;margin-bottom:2px}
-.milestone .m-date{font-size:12px;color:#64748b;margin-bottom:2px}
-.milestone .m-target{font-size:12px;color:#94a3b8;line-height:1.5}
-.milestone .m-bar{height:6px;background:#334155;border-radius:3px;margin-top:8px;overflow:hidden}
-.milestone .m-bar-fill{height:100%;border-radius:3px;transition:width 1s}
-.milestone.active{border-color:#3b82f6;box-shadow:0 0 20px rgba(59,130,246,.1)}
-.milestone.done{opacity:.7}
-.products{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.product-card{background:#1e293b;border-radius:14px;padding:18px 20px;border:1px solid #334155;transition:transform .15s}
-.product-card:hover{transform:translateY(-2px);border-color:#475569}
-.product-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px}
-.product-name{font-size:15px;font-weight:700;color:#f8fafc}
-.product-owner{font-size:11px;color:#64748b;margin-top:2px}
-.product-metrics{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin-bottom:8px}
-.pm-item{font-size:11px;color:#94a3b8}
-.pm-item .pm-val{color:#e2e8f0;font-weight:700;font-size:14px}
-.pm-item .pm-unit{color:#64748b;font-size:11px;font-weight:500}
-.product-bar{height:6px;background:#334155;border-radius:3px;margin-bottom:8px;overflow:hidden}
-.product-bar-fill{height:100%;border-radius:3px;transition:width .8s}
-.product-tag{display:inline-block;font-size:10px;padding:2px 8px;border-radius:8px;font-weight:600;margin-right:4px}
-.tag-hot{background:#450a0a;color:#fca5a5}
-.tag-growing{background:#14532d;color:#86efac}
-.tag-cold{background:#1e293b;color:#64748b;border:1px solid #334155}
-.agents{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-.agent-card{background:#1e293b;border-radius:14px;padding:16px 18px;border:1px solid #334155}
-.agent-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.agent-name{font-size:14px;font-weight:700}
-.agent-role{font-size:10px;color:#64748b;margin-top:2px}
-.agent-status{font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600}
-.agent-status.on{background:#14532d;color:#86efac}
-.agent-status.warn{background:#713f12;color:#fbbf24}
-.agent-status.off{background:#450a0a;color:#fca5a5}
-.agent-tasks{font-size:11px;color:#94a3b8;line-height:1.5;margin:0;padding-left:14px}
-.agent-tasks li{margin-bottom:2px}
-.agent-tasks li::marker{color:#64748b}
-.chart-area{background:#1e293b;border-radius:14px;padding:20px 24px;border:1px solid #334155;margin-bottom:24px}
-.chart-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
-.chart-header h2{font-size:16px;font-weight:700;margin:0;color:#f8fafc}
-.chart-legend{display:flex;gap:16px;font-size:12px;color:#94a3b8}
-.chart-legend span{display:flex;align-items:center;gap:6px}
-.chart-legend .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
-.chart-svg{width:100%;height:auto}
-.health-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
-.health-card{background:#1e293b;border-radius:14px;padding:14px 18px;border:1px solid #334155;display:flex;align-items:center;gap:12px}
-.health-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
-.health-dot.ok{background:#22c55e;box-shadow:0 0 8px rgba(34,197,94,.4)}
-.health-dot.degraded{background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.4)}
-.health-dot.fail{background:#ef4444;box-shadow:0 0 8px rgba(239,68,68,.4)}
-.health-label{font-size:12px;color:#94a3b8}
-.health-value{font-size:14px;font-weight:600;color:#f8fafc}
-.feedback-stream{max-height:200px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#334155 transparent}
-.fb-item{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #1e293b;font-size:12px}
-.fb-item:last-child{border-bottom:none}
-.fb-product{color:#60a5fa;font-weight:600;min-width:80px}
-.fb-text{color:#94a3b8;flex:1}
-.fb-time{color:#475569;font-size:11px;min-width:50px;text-align:right}
-.footer{text-align:center;padding:20px;font-size:11px;color:#475569;border-top:1px solid #1e293b;margin-top:24px}
-.hidden{display:none}
-@media(max-width:960px){
-  .kpi-row{grid-template-columns:repeat(3,1fr)}
-  .milestones{grid-template-columns:repeat(2,1fr)}
-  .products{grid-template-columns:repeat(2,1fr)}
-  .agents{grid-template-columns:repeat(2,1fr)}
-  .health-row{grid-template-columns:repeat(2,1fr)}
+:root{
+  --bg:#0f172a; --panel:#1e293b; --panel2:#16213a; --border:#2b3a52;
+  --text:#e2e8f0; --muted:#94a3b8; --dim:#64748b;
+  --green:#22c55e; --greenbg:rgba(34,197,94,.12);
+  --amber:#f59e0b; --amberbg:rgba(245,158,11,.12);
+  --red:#ef4444; --redbg:rgba(239,68,68,.12);
+  --blue:#3b82f6; --bluebg:rgba(59,130,246,.12);
+  --purple:#a855f7; --purplebg:rgba(168,85,247,.12);
+  --teal:#14b8a6; --tealbg:rgba(20,184,166,.12);
 }
-@media(max-width:640px){
-  .kpi-row{grid-template-columns:repeat(2,1fr)}
-  .milestones,.products,.agents,.health-row{grid-template-columns:1fr}
-  .container{padding:12px}
-}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased}
+.container{max-width:1440px;margin:0 auto;padding:20px 24px 60px}
+.header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:16px 0 20px;border-bottom:1px solid var(--border)}
+.header h1{font-size:22px;font-weight:700;margin:0;letter-spacing:.5px}
+.header .sub{font-size:12px;color:var(--muted);margin-top:3px}
+.header .ts{font-size:12px;color:var(--dim);background:var(--panel);padding:6px 12px;border-radius:8px;border:1px solid var(--border)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.dot.g{background:var(--green)} .dot.a{background:var(--amber)} .dot.r{background:var(--red)}
+
+/* KPI 总览 */
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:22px 0}
+.kpi-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px 18px;position:relative;overflow:hidden}
+.kpi-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px}
+.kpi-card.green::before{background:var(--green)}
+.kpi-card.blue::before{background:var(--blue)}
+.kpi-card.teal::before{background:var(--teal)}
+.kpi-card.amber::before{background:var(--amber)}
+.kpi-label{font-size:11px;color:var(--muted);letter-spacing:.5px;text-transform:uppercase}
+.kpi-main{font-size:15px;font-weight:700;color:var(--text);margin:6px 0 2px}
+.kpi-value{font-size:28px;font-weight:800;line-height:1.1}
+.kpi-value small{font-size:13px;color:var(--dim);font-weight:500;margin-left:3px}
+.kpi-sub{font-size:11px;color:var(--dim);margin-top:3px}
+.kpi-group-title{font-size:13px;font-weight:700;color:var(--muted);margin:26px 0 10px;display:flex;align-items:center;gap:8px}
+.kpi-group-title::before{content:'';width:6px;height:16px;border-radius:2px;background:var(--blue)}
+
+/* 员工考核卡 */
+.section{margin-bottom:26px}
+.section-title{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.section-title h2{font-size:17px;font-weight:700;margin:0;color:#f8fafc}
+.section-title .badge{font-size:11px;padding:3px 10px;border-radius:12px;font-weight:600;background:var(--bluebg);color:#93c5fd}
+.agents{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.agent-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px 18px;position:relative}
+.agent-card.grade-a{border-left:4px solid var(--green)}
+.agent-card.grade-b{border-left:4px solid var(--amber)}
+.agent-card.grade-c{border-left:4px solid var(--red)}
+.agent-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px}
+.agent-id{display:flex;align-items:center;gap:8px}
+.agent-name{font-size:15px;font-weight:700}
+.agent-role{font-size:10px;color:var(--muted);margin-top:1px}
+.agent-emoji{font-size:20px}
+.grade-pill{font-size:11px;font-weight:700;padding:3px 10px;border-radius:12px;white-space:nowrap}
+.grade-pill.a{background:var(--greenbg);color:#86efac}
+.grade-pill.b{background:var(--amberbg);color:#fcd34d}
+.grade-pill.c{background:var(--redbg);color:#fca5a5}
+.rulers{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:8px 0 12px}
+.ruler{text-align:center;background:var(--panel2);border-radius:8px;padding:6px 2px;border:1px solid var(--border)}
+.ruler .rk{font-size:9px;color:var(--dim);white-space:nowrap}
+.ruler .rv{font-size:15px;font-weight:700;margin-top:2px}
+.ruler .rv.pass{color:var(--green)} .ruler .rv.warn{color:var(--amber)} .ruler .rv.fail{color:var(--red)}
+.agent-kr{font-size:12px;color:var(--muted);margin:0 0 10px;padding:0;list-style:none}
+.agent-kr li{padding:4px 0 4px 18px;position:relative;border-top:1px dashed rgba(43,58,82,.5)}
+.agent-kr li:first-child{border-top:none}
+.agent-kr li::before{content:'▸';position:absolute;left:2px;color:var(--blue)}
+.agent-kr li.warn::before{color:var(--amber)}
+.agent-kr li.fail::before{color:var(--red)}
+.agent-risk{font-size:11px;background:var(--redbg);color:#fca5a5;border-radius:8px;padding:6px 10px}
+.agent-risk.warn{background:var(--amberbg);color:#fcd34d}
+.agent-note{font-size:10px;color:var(--dim);margin-top:8px;line-height:1.5}
+
+/* 图表区 */
+.chart-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.chart-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px 18px}
+.chart-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.chart-head h3{font-size:14px;font-weight:700;margin:0}
+.chart-head .stat{font-size:11px;color:var(--muted)}
+.chart-legend{display:flex;gap:12px;font-size:11px;color:var(--muted)}
+.chart-legend span{display:flex;align-items:center;gap:5px}
+.legend-dot{width:9px;height:9px;border-radius:2px;display:inline-block}
+.bars{display:flex;align-items:flex-end;gap:4px;height:130px;padding-top:10px}
+.bar-group{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
+.bar-stack{display:flex;flex-direction:column;justify-content:flex-end;width:100%;height:100%;gap:2px}
+.bar{width:100%;border-radius:2px 2px 0 0;min-height:2px;transition:height .6s}
+a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){.bar{transition:none}html{scroll-behavior:auto}}
+.bar.uv{background:var(--blue)}
+.bar.pv{background:var(--teal)}
+.bar.cl{background:var(--purple)}
+.bar-x{font-size:9px;color:var(--dim);white-space:nowrap}
+.bar-x.today{color:#f8fafc;font-weight:700}
+.bar-x.zero{color:#475569}
+.bar-y{font-size:9px;color:var(--dim)}
+
+/* 健康区 */
+.health-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:14px}
+.health-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:13px 16px;display:flex;align-items:center;gap:12px}
+.health-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.health-dot.ok{background:var(--green);box-shadow:0 0 8px rgba(34,197,94,.4)}
+.health-dot.deg{background:var(--amber);box-shadow:0 0 8px rgba(245,158,11,.4)}
+.health-dot.fail{background:var(--red);box-shadow:0 0 8px rgba(239,68,68,.4)}
+.health-label{font-size:11px;color:var(--muted)}
+.health-value{font-size:13px;font-weight:600;margin-top:1px}
+
+/* 风险区 */
+.risk-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.risk-item{display:flex;gap:10px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:12px;align-items:flex-start}
+.risk-item .lvl{font-weight:700;flex-shrink:0;font-size:11px;padding-top:1px}
+.risk-item .lvl.p0{color:var(--red)} .risk-item .lvl.p1{color:var(--amber)}
+.risk-item .txt{color:var(--muted);line-height:1.5}
+.risk-item .txt b{color:var(--text)}
+
+/* 底部 */
+.footer{text-align:center;padding:24px 0 0;font-size:11px;color:var(--dim);border-top:1px solid var(--border);margin-top:30px}
+@media(max-width:1100px){.agents{grid-template-columns:repeat(2,1fr)}.kpi-row{grid-template-columns:repeat(2,1fr)}.chart-row{grid-template-columns:1fr}.risk-list{grid-template-columns:1fr}}
+@media(max-width:640px){.agents{grid-template-columns:1fr}.kpi-row{grid-template-columns:1fr 1fr}.health-row{grid-template-columns:repeat(2,1fr)}.container{padding:14px 14px 40px}.rulers{grid-template-columns:repeat(5,1fr)}}
+@media print{body{background:#fff;color:#000}.header,.kpi-card,.agent-card,.chart-card,.health-card{background:#fff;border-color:#ccc;color:#000}.kpi-label,.kpi-sub,.agent-role,.agent-kr,.chart-head .stat,.bar-x{color:#666}.agent-card.grade-a{border-left-color:#16a34a}.agent-card.grade-b{border-left-color:#d97706}.agent-card.grade-c{border-left-color:#dc2626}}
+
 </style>
+
+<!-- V2.2 移动端全局补丁 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="__fs_mobile_patch">
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+  
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+  
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+    
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+    
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+    
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+    
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"], 
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+    
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+  
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+  
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+  
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+</style>
+
 </head>
 <body>
-<a class="skip-nav" href="#main">跳到主要内容</a>
-<div class="header">
-  <div>
-    <h1>🌊 风声 · 质量看板</h1>
-    <div class="sub">v5.10 · 🟢**累计 UV 698**(total_users 708·**突破 236% 验证目标**·+271 vs 7.31 基准 437)·PV 3607·events_24h 3088(含安全扫描)·feedback 1·chats 0(292h+ 0 转化持续·全站CTA上线第4天无改善)·词条产线 6597/5000=**131.9% 验证目标**·8.12当日 UV 3·PV 29·clicks 18·Issues OPEN 4(#186/#163/#162/#116)·PR OPEN 1(#212 13d+)·#194 已关闭(8.3 4人处罚已执行)·M3 旧标尺已废弃·方向已转向转化诊断·小眼镜v1.0角色升级(8.11 22:03)·**风声全员宪法总纲v1.0已落档(8.12)·六大角色宪法全部归位·自动循环首日跑通**</div>
-  </div>
-  <div class="header-right">
-    <span id="status-badge" class="badge badge-demo">▲ 静态数据</span>
-    <span id="last-update" style="font-size:11px;color:#64748b"></span>
-    <button class="btn-refresh" onclick="refreshAll()" title="手动刷新">⟳ 刷新</button>
+<div class="container">
+<!-- 密码验证 -->
+<div id="authGate" style="position:fixed;inset:0;z-index:9999;background:#0f172a;display:flex;align-items:center;justify-content:center">
+  <div style="background:#1e293b;border:1px solid #2b3a52;border-radius:16px;padding:32px 28px;max-width:360px;width:90%;text-align:center">
+    <div style="font-size:28px;margin-bottom:8px">🔒</div>
+    <h2 style="color:#e2e8f0;font-size:18px;margin:0 0 4px">管理看板</h2>
+    <p style="color:#64748b;font-size:13px;margin:0 0 20px">请输入访问密码</p>
+    <input id="authInput" type="password" placeholder="输入密码" style="width:100%;padding:12px 14px;border-radius:10px;border:1px solid #2b3a52;background:#16213a;color:#e2e8f0;font-size:15px;outline:none;margin-bottom:12px" onkeydown="if(event.key==='Enter')checkAuth()">
+    <button onclick="checkAuth()" style="width:100%;padding:12px;border-radius:10px;border:none;background:#3d5a3e;color:#fff;font-size:15px;font-weight:600;cursor:pointer">进入看板</button>
+    <p id="authError" style="color:#ef4444;font-size:12px;margin:12px 0 0;display:none">密码错误，请重试</p>
+    <p style="color:#475569;font-size:11px;margin:16px 0 0"><a href="/" style="color:#64748b;text-decoration:none">← 返回首页</a></p>
   </div>
 </div>
+<script>
+function checkAuth(){
+  var p=document.getElementById('authInput').value;
+  var h=0,i,c;
+  for(i=0;i<p.length;i++){c=p.charCodeAt(i);h=((h<<5)-h)+c;h=h&h;}
+  if(h===-1389564026){
+    sessionStorage.setItem('dash_auth','1');
+    document.getElementById('authGate').style.display='none';
+    document.getElementById('mainContent').style.display='block';
+  }else{
+    document.getElementById('authError').style.display='block';
+    document.getElementById('authInput').value='';
+  }
+}
+(function(){
+  if(sessionStorage.getItem('dash_auth')==='1'){
+    var g=document.getElementById('authGate');
+    if(g) g.style.display='none';
+    var m=document.getElementById('mainContent');
+    if(m) m.style.display='block';
+  }
+})();
+</script>
+<main style="display:none" id="mainContent">
+  <header class="header">
+    <div>
+      <h1>📊 风声管理考核看板</h1>
+      <div class="sub">数字员工结果考核 · 主站 &amp; 小程序运行数据</div>
+    </div>
+    <div style="text-align:right">
+      <div class="ts">数据时间：2026-12-15 22:26 · v7.104</div>
+      <div class="legend" style="margin-top:8px;justify-content:flex-end">
+        <span><i class="dot g"></i>达标</span>
+        <span><i class="dot a"></i>预警</span>
+        <span><i class="dot r"></i>红灯</span>
+      </div>
+    </div>
+  </header>
 
-<div id="main" class="container">
-
-  <!-- KPI: 质量优先 -->
+    <!-- KPI 总览 -->
+  <div class="kpi-group-title">📈 核心指标总览</div>
   <div class="kpi-row">
-    <div class="kpi-card primary">
-      <div class="kpi-label">交互深度</div>
-      <div class="kpi-value" id="kpi-depth" style="color:#3b82f6">—</div>
-      <div class="kpi-sub">人均交互次数 (click+action)/UV</div>
+    <div class="kpi-card blue">
+      <div class="kpi-label">🌐 主站累计 UV</div>
+      <div class="kpi-value">1,087<small>🟢口径已收口</small></div>
+      <div class="kpi-sub">验证目标 300 · 达成 364% · UV stats口径1939(D128实测+83·连增第28天·增速+18→+83回稳·回访存量叙事维持·诊断一页纸:连增系累计口径低基数波动) · 🟢口径收口定论存续:UV实为stats_uid表SUM(pv)·非独立访客数 · D128 · 新口径基线1087/6868(D95起) · ✅服务正常(health ok/db connected/circuit closed/error 0) · 收口证据:D1直查+git审计双证(11.12定论)</div>
     </div>
-    <div class="kpi-card success">
-      <div class="kpi-label">人均浏览</div>
-      <div class="kpi-value" id="kpi-pages" style="color:#22c55e">—</div>
-      <div class="kpi-sub">页/人 · 越高内容越吸引</div>
+    <div class="kpi-card green">
+      <div class="kpi-label">👁 主站累计 PV</div>
+      <div class="kpi-value">6,868<small>🟢口径已收口</small></div>
+      <div class="kpi-sub">今日 12.15：UV+83/PV+405(连增第28天·增速+18/+225→+83/+405回稳·daily端点7行正常·12-14终值uid282/pv1047/clicks448确认·12-15进行中uid88/pv403/clicks84) · chats 92持平(孤立脉冲判定维持·连续13天92口径) · events_count累计28381(+272同向) · 🌙口径收口定论存续:非流量丢失·口径净化 · FormSubmit回传通道自7.17停更无新增(第151天·feedback 2) · ✅fengsheng.cc已定性非我方资产·监控摘除(11-30)</div>
     </div>
-    <div class="kpi-card warning">
-      <div class="kpi-label">反馈密度</div>
-      <div class="kpi-value" id="kpi-feedback" style="color:#f59e0b">—</div>
-      <div class="kpi-sub">反馈率 <span id="kpi-fb-rate">—</span></div>
+    <div class="kpi-card teal">
+      <div class="kpi-label">💬 对话数 chats</div>
+      <div class="kpi-value">81<small>+0</small></div>
+      <div class="kpi-sub">12.15周二(D128·W6第4日)：chats 92持平(孤立脉冲判定维持) · V3.12连窗后第13日(+25→+5→+2→0→0→0→+3→+1→+1→+0→+0→+0→+11→+2→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+1→+0→+0→+0→+1→+1→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+10→+0→+0→+0→+0→+0(<br>今日主线：🟢P0-1 #245仲裁死线处置·达成:L2到期默认动作生效+留痕(11:00评论·生哥两问呈报+#354 conditional approved双签审阅即日完成+合并待小扣子解冲突(工单#360)+#258排后整改死线12-17+#245保持open) · 🟡P0-2 审核侧未推进:四单#279/#285/#295/#298连续第3天0评论(571条)+150条落库PR未建·18:00死线超时失分 · 🟢P0-3 数据终值核验达成:12-14终值uid282/pv1047/clicks448确认(周一跳升实锤)+chats孤立脉冲判定成立+PV+930放量=周一节律真实流量 · 🟢执行层全天11笔merge:晨间6笔(#370 A/B审计/#374 360px滚动/#375第93批/#378词条兜底6413/#376 data-governance审计/#377伪案号示例化)+白天PII治理5笔(#383去PII修复merge/#392页面层PII/#393 pii-v3-cleanup/#394 atlas truth计数/#395 atlas断言) · ⚠️Deploy部署前闸门failure×2新卡点(场景词典回归·线上停在10:06 a1d8d75) · 🟢#396固化PR出现即11项checks全绿(正轨第2天·新增四链重建幂等+对外宣称合规)今晚merge · 🟢小马丫连续第5天(第93批SNG-DEPO 60条) · 🔴小豆子台账第32天·🟡M7第8天failure·🟡小眼镜author停更第7天</div>
     </div>
-    <div class="kpi-card accent">
-      <div class="kpi-label">验证线进度</div>
-      <div class="kpi-value" id="kpi-verify" style="color:#a855f7">—</div>
-      <div class="kpi-sub">目标 300 人真实使用（解码器100+其余5产品各40）</div>
-      <div class="kpi-bar"><div class="kpi-bar-fill" id="kpi-verify-bar" style="width:0%;background:#a855f7"></div></div>
+    <div class="kpi-card amber">
+      <div class="kpi-label">📱 小程序累计用户</div>
+      <div class="kpi-value">291<small>stats</small></div>
+      <div class="kpi-sub">mp_pv 2680(stats口径·D115实测持平) · 9.7周报口径：浏览2223·点击379·反馈1 · 12.02 stats主站口径1197/8553/91(D115 22:30实测·UV+10/PV+414·连增第15天·增速再创新高) · 🌙口径收口定论存续·基线1087/6868</div>
     </div>
-    <div class="kpi-card danger">
-      <div class="kpi-label">产品质量分</div>
-      <div class="quality-ring">
-        <svg class="quality-svg" width="64" height="64" viewBox="0 0 64 64" id="quality-ring-svg">
-          <circle cx="32" cy="32" r="28" fill="none" stroke="#334155" stroke-width="4"/>
-          <circle cx="32" cy="32" r="28" fill="none" stroke="#ef4444" stroke-width="4" stroke-dasharray="176" stroke-dashoffset="176" stroke-linecap="round" transform="rotate(-90 32 32)" id="quality-ring-circle"/>
-          <text x="32" y="36" text-anchor="middle" font-size="16" font-weight="700" fill="#e2e8f0" id="quality-ring-text">—</text>
-        </svg>
-        <div class="quality-detail" id="quality-detail">加载中…</div>
+  </div>
+
+<!-- 员工考核 -->
+  <div class="section">
+    <div class="section-title"><h2>🤖 数字员工考核</h2><span class="badge">考核评估v2.0 · 8.27落档 · 五把尺子</span><a href="/assessment/" target="_blank" style="font-size:11px;color:var(--blue);text-decoration:none;margin-left:auto;white-space:nowrap">📏 详细评分 ›</a></div>
+    <div class="agents">
+            <!-- 小鱼儿 -->
+      <div class="agent-card grade-a">
+        <div class="agent-top">
+          <div class="agent-id"><span class="agent-emoji">🐟</span><div><div class="agent-name">小鱼儿</div><div class="agent-role">总指挥 · 战略副手</div></div></div>
+          <span class="grade-pill a">🟢 达标</span>
+        </div>
+        <div class="rulers">
+          <div class="ruler"><div class="rk">输出量</div><div class="rv pass">✅</div></div>
+          <div class="ruler"><div class="rk">闭环率</div><div class="rv pass">80%</div></div>
+          <div class="ruler"><div class="rk">复用率</div><div class="rv pass">60%</div></div>
+          <div class="ruler"><div class="rk">时长</div><div class="rv pass">8h</div></div>
+          <div class="ruler"><div class="rk">并发</div><div class="rv pass">5</div></div>
+        </div>
+        <ul class="agent-kr">
+          <li>12.15周二(D128·W6第4日·国庆复工第71日) · 晚间复盘+看板v7.104 · 🟢P0-1 #245仲裁达成:L2默认动作生效+留痕(#354双签+#258死线12-17) · 🟡P0-2 审核侧未推进:四单571条0评论第3天+150条落库未建 · 🟢P0-3 终值核验达成:12-14 uid282/pv1047/clicks448确认+chats孤立脉冲判定成立 · 🟢执行层全天11笔merge(晨间6笔+PII治理5笔#383/#392/#393/#394/#395) · ⚠️Deploy部署前闸门failure×2(场景词典回归·线上停在10:06 a1d8d75) · 🟢#396固化PR 11项checks全绿正轨第2天今晚merge · 🟢小马丫连续第5天(第93批SNG-DEPO 60条) · 🟢UV1939/PV12210连增第28天(+83/+405回稳)·chats 92持平孤立脉冲判定维持 · 🟡M7第8天failure·🔴小豆子台账第32天·🟡小眼镜author停更第7天 · stats同源通道连续第23日主用成功(22:26实测)</li>
+          <li>12.14周一(D127·W6第3日·国庆复工第70日) · 晚间复盘+看板v7.103 · 🟢P0-1 #343收口达成:#353合并(11:09)+12-14固化PR #362出现·check-runs 9项全绿·验收三条件闭合·merge+关单 · 🟡P0-2 审核侧未推进:四单0评论571条维持+150条落库未建 · 🟡P0-3 #245仲裁呈报未留痕(12-15死线·PR #354阶段性送审使标的形态变化) · 🟢执行层大爆发13笔merge(#352固化/#353/#328契约闸门前移/#364第88批落库/#365/#359跨页岗位上下文/#355练习岗位上下文/#366 DECOR posKey/#367 M7可诊断性/#368第91批落库/#369移动端修复/#362+关单#343) · 🟢小马丫复活实锤3笔送审232条(第88/90/91批·两批已落库) · 🟢生哥批准团队工作规范v1.1→v1.2+六维检查报告 · 🟢UV1856/PV11805连增第26天(+234/+930双加速)·chats 92(+1孤立脉冲候选) · 🟢Deploy success@bba4088(17:10)·14:29发布已审核数据success · 🔴小豆子台账第31天·🟡M7第6天failure·🟡小眼镜author停更第6天 · stats同源通道连续第22日主用成功(22:31实测)</li>
+          <li>12.13周日(D126·W6第2日·国庆复工第69日) · 晚间复盘日程未执行(无留痕·周日) · 终值uid29/pv125/clicks51(12-14晨报确认·周日回落正常)</li>
+          <li>12.05周六(D118·W4第6日·国庆复工第61日) · 晚间复盘+看板v7.95 · ✅P0-1审核二次死线前夜0处理实锤(13单全open·小酒窝儿今日0审核comment·失分累计第2次·替补接审认领回执未观测→晚间预升级登记#260 comment 7440176607·12-06 12:00到期即呈生哥仲裁) · 🟡P0-2 #245仲裁三案第3日悬空待生哥(A/B/C)·#258第7日0响应→升级登记7440176911并入呈报 · ✅P0-3流量/词条日检(UV1294/PV8972连增第18天增速回落·词条6368/37域持平0净增·⚠️entries.json同步6370与服务端差2待核) · ✅固化恢复(第115天记录到位:e83ded2·连续中断2天后重现·12-04 21:22本地提交今晨push到达) · 🟢执行层3笔(本线1 entries sync+trae2 Evidence V1.7/workspace domain参数·对比昨日39笔回落属周六节奏) · 🟢统计物化层重建success(15:26) · 🔴CI failure第13日(a2bc783触发仍failure·今日3笔push实测全failure) · 🔴小豆子台账第22天未重出·裁决第12天未回 · stats同源通道连续第13日主用成功(22:38实测UV1294/PV8972/chats91)</li>
+          <li>12.04周五(D117·W4第5日·国庆复工第60日) · 晚间复盘+看板v7.94 · ✅P0-1审核7单48h死线12:00到期0处理→L2升级执行✅(comment 7414862244·失分登记小酒窝儿1次+替补接审评估启动+二次死线12-06 12:00·积压13单:#260-#272) · 🟡P0-2 #245仲裁三案第2日悬空待生哥(A/B/C)·#258第6日0响应 · ✅P0-3 chats脉冲观察窗走完未再现非0→孤立脉冲定性收口维持+词条6368/37域持平(内部修整:合并2去重2+shards对齐·净增0) · ✅看板访问故障全链路修复(上午生哥报看不到→gate口令rotate 10:15·双层锁错位根因修复:前端锁hash 2f328f55 12:19·curl不执行JS验证盲区教训) · 🟢git本地补拉第9天恢复(fetch一次通过·HEAD同步75322b8) · 🟢执行层39笔大反弹(trae-solo-agent 23+fengsheng-shengge 16·对比昨日0笔:spcl数据链+worker修复+词条修整+旅居送审) · 🟢小马娅观察期第3日实质产出恢复(E批T4T6 #271+A2批T2修订 #272·streak重建) · 🔴记忆固化第114天未观测(连续第2天) · 🔴CI failure第12日(75322b8触发仍failure·占位token存量) · stats同源通道连续第12日主用成功(22:45实测UV1270/PV8895/chats91)</li>
+          <li>12.03周四(D116·W4第4日·国庆复工第59日) · 晚间复盘+看板v7.93 · ✅P0-1 #245死线核验→L2升级执行(24h死线12:00过0回单·comment 7367418619失分登记1次+仲裁呈报生哥三案A/B/C·#258 vs #245排期冲突) · 🔴P0-2审核7单中期核验0处理(#260-#266全0更新·48h死线12-04 12:00) · 🔴P0-3 chats 91持平未延续(today_chats回0·孤立脉冲回归)+词条6368/37域持平(0净增·两批待审核解锁) · ✅午间确定性宣言理念版草稿v0.1交付(拍板⑰补交·48h自领第一项·主线句「让服务者的每句话可验证」·待生哥校准→12月中定稿) · 🟢晨间综合工单D116群发✅ · 🔴执行层0 commits(fengsheng-tasks+digital-memory双0·对比昨日37笔) · 🔴小豆子台账第20天预警线·裁决第10天 · 🔴小马丫观察期第2日0留痕 · 🔴记忆固化第113天截至22:26未观测到 · 🔴CI failure第11日实锤(占位token存量·新commit触发仍failure) · stats同源通道连续第11日主用成功(22:26实测UV1205/PV8568/chats91)</li>
+          <li>12.02周三(D115·W4第3日·国庆复工第58日) · 晚间复盘+看板v7.92 · ✅P0-2 L2-1呈报机制首日核验:空转正常(无新欠账触发)+晨间工单D115群发✅·🟡15:00中报留痕未观测到 · 🔴P0-1三单核验0回单(#259逾期第2天·#258第4日·#257第13日·升级登记效力未显现) · 🟢P0-3执行层37笔+小马丫streak第22天打破(11:55旅居A批T2送审16条)+小扣子固化112天✅(19:34连续第5天)+WorkBuddy初判小豆子(待实锤) · 🟢技术线大日:特殊居住板块激活+knowledge 11项修复+能力测评全站修复+92MB snapshot移除Pages部署修复(d472cea Deploy success) · 🟢词条6368/37域实测(+24·旅居A批T2+B批T5落库) · 🟢#245重启令12:08挂(小扣子24h死线12-03 12:00)+审核7单48h点名(至12-04 12:00) · 🔴CI failure第10日 · 🔴小豆子台账第19天·裁决第9天 · stats同源通道连续第10日主用成功(22:30实测UV1197/PV8553/chats91)</li>
+          <li>12.01周二(D114·W4第2日·国庆复工第57日) · 晚间复盘+看板v7.91 · ✅P0-1 KR周报+12月主轴合并呈报三通道全部清偿(12:12三通道走完:落档周报复盘/KR周报+12月主轴_合并呈报_20261201.md+GitHub #243 comment 7300569218(12:16)+飞书bot StatusCode 0·连续3日管理层呈报欠账今日结清·「呈报未挂死线」根因并入L2-1逾期自动触发·12-02起生效) · ✅P0-2 #259晨间词条实测核验兑现(12:15 manifest实测6344条/38域·基线6269净增+75·含batch3特殊居住+26·评论7300550647)·17:00补单死线核验🔴小眼镜0回单→L2自动记分+升级登记落档(L2机制第2单·实质交付持续但回单义务未履行·「交付≠回单」双向闭环) · 🔴P0-3 #258小扣子第3日0响应+#257第12日0回单·小马丫核对追问后仍未落档(第21天) · 🟢执行层37笔大爆发(小眼镜线27笔九连修收尾+质量补全source_raw 1240→0+审核工单批16-19+P2交易税费29+10张+#260-266七单送审小酒窝儿·WorkBuddy新author 9笔待确认归属·小扣子1笔) · 🟢记忆固化第111天✅(62bf324·11:33·连续第4天·固化时点05:0x→11:33后移观察) · 🟢daily 11-30终值核验uid28/pv172周一回升确认✅ · 🔴CI failure第8日(多组·Deploy全success) · 🔴小豆子台账第18天·裁决第8天 · stats同源通道连续第9日主用成功(22:25实测UV1187/PV8139)</li>
+          <li>11.30周一(D113·W4第1日·国庆复工第56日) · 晚间复盘+看板v7.90 · ✅P0-2 #259死线核验完成→L2-1首单自动触发(14:48死线已过0回单·17:04决策分级授权清单v1.0生效(生哥确认「可以的」免24h等待)→17:06 GitHub补单评论7249541826后续+24h补单死线12-01 17:00+12-01晨词条实测核验·「交付≠回单」双向闭环口径确立) · 🔴P0-1 KR周报+12月主轴合并呈报三通道全线未观测(呈报素材0文件落档+GitHub #243今日0comment·飞书bot不可直读·连续第3日管理层呈报线欠账→触发「管理层失能」升级条款呈报生哥·对自身不豁免·失分对称登记) · 🔴P0-3小马丫周一核对结论未落档(GitHub无留痕第20天·核对动作未观测)·执行层骤降归因✅已被事实覆盖(小眼镜16笔爆发) · 🟢决策分级授权清单v1.0生效+L2-1首单实战(组织治理里程碑·L1/L2/L3三级权限框架落地) · 🟢fengsheng.cc定性终结✅(12:10生哥确认「没用过/肯定没有用过」+双仓零引用+裸IP已suspended三证据→非我方资产·监控摘除·「跟踪15天≠是我们的」教训入档) · 🟢记忆固化第110天✅(8ca3c4b·05:09·连续第3天) · 🟢小眼镜今日16笔爆发(09:37-19:38:五大板块重分类(资产运营瘦身72%+新增能力成长板块)+词条6269→6302→6318/35域→38域+后市场域新建44条+居住中493条重分类+批06补链17条挂官方source_url(特批:生哥11-28指令先例+小眼镜独立复验)+V2双视角×5层权威链) · 🟡小扣子今日仅1笔(固化110天·连续第2日低位) · 🔴CI failure第7日(今日01:49-11:38多组failure·Deploy全success) · 🔴小豆子台账第17天·裁决第7天未回 · 工时停更第78天 · stats同源通道连续第8日主用成功(22:26实测UV1179/PV7931)</li>
+          <li>11.29周日(D112·W3第7日·国庆复工第55日) · 晚间复盘+看板v7.89 · ✅P0-1三件P0欠账清偿兑现(10:37-10:50:基线快照v1落档(基线采集_20261129.json·数据层6206manifest+安全层五头401✅+性能层P50 0.77~0.92s·🔴连带发现POST /api/events无token 200 stored:1 KR4.3安全回归)+#258逐项抽验落档(线上实测8类通过13路由/301/K-11敏感词0/K-15/K-01/K-05/3接口/K-04·3项不达标K-12岗位包404+K-14三页200未410+events安全回归)+小包子复评终稿落档(结论未达转正·建议延长观察30天+三项硬指标·供生哥裁决)·GitHub comment 7249541826/7249541632双留痕·连续2日0落档后首次清偿✅) · 🔴P0-2 KR周报呈报10:00死线未观测到留痕(#243今日0comment·updated仍11-08·双逾期第2天·10:50滚存18:00收口·晚间22:40仍未观测到) · 🔴P0-3 12月主轴素材0落档 · 🟢晨报群发✅(om_x100b7f8ca22538a0cfe14d3f593586b@全员+18:00回执) · 🟢git sync恢复(b128669→93040a8·2日超时解除) · 🟢记忆固化第109天✅(连续第2天) · 🟢daily端点自愈✅ · 🟢统计物化层重建workflow新增(15:05 success·D1免费额度自愈) · 🟡执行层今日骤降仅2笔 · 🔴CI failure第6日 · 🔴小豆子台账16天·裁决6天 · 小马丫无留痕第19天 · 工时停更第77天 · stats同源通道连续第7日主用成功(22:40实测UV1155/PV7761)</li>
+          <li>11.28周六(D111·W3第6日·国庆复工第54日) · 晚间复盘+看板v7.88 · 🔴今日三件P0全线0落档(P0-1复评兜底产出+P0-2 #257首跑+P0-3 #258复核追责登记·文件系统+GitHub双重实测0产物·小鱼儿自身执行日全天空转·兜底跳票第2天+接管首跑记分条款触发·D112晨会第一件事清偿自身欠账) · 🟢记忆固化第108天恢复✅(750e869·05:48·中断1天后自愈·督办未发先愈) · 🟢小扣子今日12笔(05:29-06:52:首页V2补图×3+校园招募/wotu链接修复+Hero稳定本地图+全站词条数校准6259+SEO h1语义化+首页V2 22处占位链接接通真实路由+知识底座岗位卡6259→6260+知识定位升级(经纪人工具→居住服务行业全量知识底座)+开放数据API区块(五维质量仪表盘+端点契约)+开放数据增强+采集任务单v2+家装第2期词条包(特批:生哥指令2026-11-28·批12/13/14词条化9条+N30收口2条)) · 🟢小眼镜今日5笔(13:58-14:42:knowledge专业感升级(真实词条样本+authority五值分布+API区Tab化)+D1评分体系重构(A/B双卡分开披露+D3文案收口)+court_with_case真实案号格式正则口径+P1 init链中断修复+全站静态基线同步6260→6269) · entries 6259→6269 · 🔴CI failure第5日(今日5组全failure·占位token存量·Deploy全success) · 🔴小豆子台账第15天·裁决第5天未回(digital-memory今日0commit) · 🟡sync本地pull超时第2日(API口径·远端main=a6dc85c 14:42) · 小马丫无留痕第18天 · 工时停更第76天 · stats同源通道连续第5日主用成功(23:00实测UV1152/PV7735) · 🟡daily端点今日异常(days=0·昨日行为正常·待核) · 15:00中报未观测到留痕</li>
+          <li>11.27周五(D110·W3第5日·国庆复工第53日) · 晚间复盘+看板v7.87 · 🔴P0-1小包子复评死线日0留痕(连续3日跳票·文件系统+GitHub均0产物·小鱼儿兜底亦未观测到落档·双失分·D111晨会第一件事小鱼儿直接产出兜底) · 🟡P0-2 #257接管生效(10:39满24h生哥未否决·默认生效)但基线采集首跑0留痕(#257第7日0回单·今日0comment·D111首跑硬钩子) · 🔴P0-3 KR周报+#243五项交付死线日逾期(#243今日0comment·updated 11-08·逾期项并入周日KR呈报态度项) · 🟢#258 v2.2四批16条回单全部完成(10:35·e8acea5·tag v2.2-complete·验收14/8PASS 0/8FAIL·小扣子当日30笔09:17-18:53·后续修补CSP/Tailwind/首页V2待复核) · 🟢小眼镜今日6笔(10:53-17:58·6259全站展示对齐×3+knowledge V2第一批+Hero背景修复+企业文化→经纪人工作台4SOP·entries 6259维持) · 🟡记忆固化第107天缺勤(中断第1天) · 🔴CI failure第4日(占位token·Deploy全success) · 🔴小豆子台账第14天·裁决第4天未回(digital-memory今日0commit) · 🟡sync今日未观测到commit(晨窗恢复后再度中断待核) · 小马丫无留痕第17天 · 工时停更第75天 · stats同源通道连续第4日主用成功(22:26实测UV1143/PV7572)</li>
+          <li>11.26周四(D109·W3第4日·国庆复工第52日) · 晚间复盘+看板v7.86 · ✅P0-1诊断一页纸补交落档(10:50·外置触发器首次生效·晨报回调触发·主矛盾修正=入口流量真实性·三步建议:对表482fb41/埋点uid去重+来源标记/获客进12月主轴) · ✅P0-2 #257升级呈生哥(10:39·第6日0回单事实链+接管方案:24h不否决即小鱼儿接管基线采集工具·小扣子架构线收口后交接·态度项照记·明晨10:39满24h) · ✅记忆包备份(10:12·全量ZIP 76文件+坚果云MEMORY/USER/SECRET三件套) · 🟢v2.1拍板文档落地+派工(14:15·落档产品文档+#258四批K-01~K-16 18工作日+群内真@小扣子2h认领/每批回单/每日22:00一行进度·第一批建议11-30开工·基线采集工具小鱼儿接管写进#258) · 🔴P0-3小包子复评材料连续2日跳票(自记失分·10:39承诺主对话今晚代拟初稿待兑现·11-27复评死线) · 🔴小豆子裁决第3天未回 · 🟡#258建单后小扣子未认领(2h要求已过) · 🔴CI failure第3日(占位token) · 🟡sync晨窗恢复(08:18 bfb2b74)但覆盖事故(6206→6143·小眼镜08:27当日修复回6206) · 🟢小扣子今日24笔V1.6/V2.2工作台线+记忆固化106天(78ece5d 06:08) · 小马丫无留痕第16天 · 工时停更第74天 · 生哥今日在场互动(10:36晨报收到/14:12 v2.1拍板指令)</li>
+          <li>11.25周三(D108·W3第3日·国庆复工第51日) · 晚间复盘+看板v7.85 · ✅晨间综合工单D108群发(10:35·post+真@全员+18:00回执要求) · ✅stats同源通道拉数稳定(22:25实测UV1128+2/PV7301+41/chats81七十二连窗·连增第7天) · ✅daily 14天对照表补拉入档(11.25当日uid4/pv39/clicks29·clicks自767骤降29倍量级·埋点重复事件收敛假设获初步验证·当日uid持续2-6人低位·stats累计UV1128与埋点当日uid口径相差两个数量级) · 🔴转化漏斗诊断一页纸未产出(P0-1跳票·晚间数据层补位·D109补交) · 🔴#257第5日0回单(晨发群直点+18:00死线已过GitHub 0回应·升级呈报未观测到留痕·D109呈生哥裁决) · 🔴CI failure持续今日4次(占位token存量) · 🔴小豆子台账第12天(裁决待回) · 🟡小包子复评材料未定稿(11-27倒计时2天·D109呈前最后一补) · 🟡15:00中报未观测到留痕 · 🟡sync晨窗缺勤第3天(最后11-22 08:16) · 🟢小扣子今日11笔架构重构线 · 小马丫无留痕第15天 · 工时停更第73天</li>
+          <li>11.24周二(D107·W3第2日·国庆复工第50日) · 晚间复盘+看板v7.84 · ✅晨间三件P0留痕全部落地·欠账换机制首次执行成功(①digital-memory issue#1欠账清偿登记12:10:处置上报+W1要点+双清失分登记合并留痕②#257实质L2催办评论③#255催办评论④2笔merge留痕fc91ffc双节点分叉修复/5705577二次合并care-test主线) · ✅晚间stats实测(22:41·UV1126+4/PV7260+76/chats81七十一连窗·连增第6天) · ✅daily端点自愈(days:0失效终结·7天数据恢复·11.24当日uid5/pv76/clicks666) · ✅sync恢复(今日17:41物化层重建schedule触发success·昨日缺勤今日回归) · 🆕⚠️stats API Bearer通道401(API Bearer 凭据疑似轮换·Layer8代码未变·改用同源通道Origin header拉数成功·备用通道固化) · 🆕⚠️CI代码质量检查failure新发现(今日14:09/14:18两次·待小扣子核实) · 🆕⚠️软技能计分暂缺转P0(merge注记·626a69e系待小扣子移植回DO) · 🔴#257第4日0回单(L2已发未换来回单·今日22笔提交无一涉及基线同步) · 🟡小扣子KR周报未到(11-27倒计时3天) · 🟡W1正文呈报飞书通道不可直读待核实 · 🟢小眼镜今日2笔(家装P0批1特批25条+CHANGELOG) · 🔴小豆子台账第11天(11.13 fbd4f4c后0commit实测确认·处置建议已随issue#1呈生哥裁决待回)</li>
+          <li>11.23周一(D106·W3第1日·国庆复工第49日) · 晚间复盘+看板v7.83 · ✅PV趋势反转正式确认(周一关键验证窗:晨报10:46初判连增第5天成立·晚间22:36定量复核UV+13/PV+76维持+50量级·双确认闭环) · ✅晚间stats实测(22:36·UV1122+13/PV7184+76/chats81持平七十连窗·events_count累计18564同向+1388) · ✅entries.json基线稳定验证(md5 00c2e1505·6143条·22:36实测未变·今晨08:16 sync缺勤但未覆盖) · ✅晨间综合工单D106群发(10:57·post富文本+真@全员+18:00回执要求·11.18群发规则执行) · 🔴自身欠账三项GitHub通道0留痕:①小豆子处置层上报第3日跳票②W1五项呈报第8天③双清失分登记未落地(飞书通道不可直读·按最严口径记执行缺口·双节点强制机制失效待换机制) · 🔴#257基线同步第3日0回单(18:00 L2死线已过·GitHub通道L2未落地·今日3笔提交均无关·owner小扣子) · 🟢小眼镜恢复署名产出(14:10学习成长4项升级) · 🟢小扣子今日2笔(首页重构+家装SPA) · 🟡小扣子KR周报仍未到(GitHub无留痕) · 🆕今晨08:16 sync缺勤第1天待核实(管道模式中断·entries基线未变)</li>
+          <li>11.22周日(D105·W2第6日·国庆复工第48日) · 晚间复盘+看板v7.82 · ✅Layer8 401→200验证闭环(22:33实测无token 401/带token 200·API Bearer 凭据生效·昨晚遗留验证完成) · ✅晚间stats实测(22:33·UV1109+13/PV7108+158双创观察期最大单日增量·连续4日正增长·温和回升升级为跳升·待周一工作日复核定性) · ✅entries.json基线稳定验证(md5 00c2e1505·6143条·source_url 28·GAP1未再覆盖·今晨08:15 sync仅+3/-3) · ✅晨间综合简报D105群发(10:46·星期标注笔误"周六"实为周日·晚间复盘勘误) · 🔴晨间3件P0执行缺口:①小豆子处置层上报补发连续2日跳票(GitHub 0留痕·台账第12日未重出)②双清失分登记程序未执行(词表过期2日#254 0评论/小包子v1.2 0留痕)③W1五项呈报第7天GitHub 0留痕(自身欠账红线·并入受批评复盘录自查) · 🟡#257基线同步第2日无回单(今晨46提交无一相关·脚本层0引用00c2e1505·owner小扣子) · 🟢小扣子周日46提交高产出(双轨模型E方向全闭环+统一题库180题+基线工具v2.1+care-test闭环·KR兑现存续·结构化KR报告未到) · 🆕daily端点行为变化发现(days:0历史日报不可取·构成甄别受限·待小扣子核实) · 🟢summary端点404下线→口径差消失闭环(stats唯一权威)</li>
+          <li>11.21周六(D104·W2第5日·国庆复工第47日) · 晚间复盘+看板v7.81 · ✅#243 L2催办闭环(10:45·连续5日欠账清零·小扣子正式认领回执:KR1.1 80%/基线工具0%/KR4.3 20%·承诺11-27前P0×2+P1×2+P2×1·基线定义定稿:三类资产每日快照滚动对比漂移>2x自动开单) · ✅Layer8 API Bearer 凭据 CF Pages双环境配置+部署生效(10:25/10:32 trigger rebuild·待验证401→200) · ✅晨间综合简报D104群发(10:26·工时采集10:23正常) · ✅晚间stats实测(22:30·UV1096+1/PV6950+18/chats81六十八连窗·连续3日正增长温和回升初判·口径复核:晨间UV1125+30系summary口径total_users误标·stats口径实为+1) · 🔴小豆子正式台账第11日未重出(digital-memory今日0commit·处置层上报GitHub通道0留痕·飞书待核实) · 🆕#257闸门失效新单(21:03·主库md5 00c2e1505 vs脚本基线c1f76527·小眼镜审核提出·小扣子执行+小酒窝儿复验) · ✅小扣子今晚兑现KR交付(21:41技术链路验收手册v1.0=KR1.1核心+21:14 KR4.3 /api/events迁入AUTH_REQUIRED+21:47双轨能力画像硬7软5双雷达·题库35→60题) · ✅技术线今日25提交(安全巡检R1-R6整改#256+GAP1误覆盖恢复17:16+全站清理82文件+UX巡检4实锤) · ⚠️W1五项呈报第6天/小眼镜词表48h已过期/小包子v1.2收口——GitHub今日0评论·留痕待核实</li>
+          <li>11.20周五(D103·W2第4日·国庆复工第46日) · 晚间复盘+看板v7.80 · ✅经纪人技能大赛赛项规则v1.1-final定稿(16:45生哥授权拍板decisions#37·开封试点/M2权重24%/消费者评委观察员/红线终审小酒窝·四项修订回灌·八模块打分+半天排期+评委排班+裁判手册+预算奖金全落) · ✅门店接待数字员工开发规格评审v2(14:32·decisions#33·完整版226行对照:P0三条2完全闭环+1留口·发包前补丁3条:风声档案口/AI身份披露/验收口径分层) · ✅技术线今日30+提交(academy学习成长六环全开+能力画像双源合并+70题考核引擎+quiz shuffle+GAP第一批6122落库+字典v1.3.4 stance+Layer8 API鉴权焊死+robots防探测加固+隐私政策对齐+全站品牌名统一+冒犯客户词汇17处清零) · 🔴小豆子正式台账第10日未重出(digital-memory今日0commit·"仍无即处置层上报生哥"分水岭触发·处置层上报程序明日执行) · ❌#243 L2催办连续第5日未做(GitHub 0评论·昨日"晨间第一小时必做"再跳) · ⚠️W1五项呈报第5天/小眼镜词表48h方案11.20最后期限到期/小包子v1.2收口——GitHub通道未见回执·飞书留痕待晨间核实 · ✅晚间stats实测(22:38·UV1095+2延续/PV6932+35跳升/chats81六十七连窗·daily端点5uid/35pv/72clicks·观察期第3日信号增强) · ✅记忆固化第100天(d28f349)</li>
+          <li>11.19周四(D102·W2第3日·国庆复工第45日) · 晚间复盘+看板v7.79 · ✅/clients/拍板全链条闭环(12:12核实·小扣子回执:入口摘除+路由404+git归档留底+存量清点无真实客户数据隐私暴露面归零+evidence[]契约接口预留+落地页字样修正·执行质量高) · ✅回执核查+催办(12:13·小包子收口确认超时17h群内点名死线14:00·小眼镜批次对表按本周节奏) · ✅晨间综合工单D102群发@全员(10:34·bot身份·记忆固化第99天af8f743·六人全员复联) · 技术线f216dff Hero循证锚点条合并入部署源(11:45·与循证战略对齐·归属待确认) · 🟡小豆子台账:11.18 19:32本人补回执+补档快照已到·正式台账待重出(digital-memory今日0commit第9日) · ✅晚间stats实测(22:27·UV1093+2重现/PV6897+6/chats81六十六连窗·daily端点streak恢复2uid/4pv·观察期三项要点转好) · ❌W1五项呈报第4天未留痕 · ❌小眼镜词表状态/48h方案(11.20到期)/批次对表未回 · ❌entries.json第13日/#243零回执第11天L2催办连续四日未做</li>
+          <li>11.18周三(D101·W2第2日·国庆复工第44日) · 晚间复盘+看板v7.78 · ✅方案总纲群同步+GitHub工单增量口径(09:47-09:48·#254 D3三形态+公开数据源清单·#253五件套④+贝壳三类出示物·令牌提取修正401→200) · ✅晨间综合工单D101(10:30·记忆固化第98天9986f33·开放issue24/PR10) · ✅综合工单群发@全员+固化三层(13:29·om_x100b60e73ffe70a8df13376f43778e2·MEMORY P1「例行产出群发」规则+纠正档案#39+_群发规则.md含六人ou_id) · ✅贝壳文化官方解读落档(13:23生哥发→13:29"让/赢"官方定义并入借鉴报告·11.20高校分享以官方口径为准) · ✅战略方案批准+全员广播(14:21·生哥批准《托付一次服务一生》+四件拍板→decisions#24·群广播om_x100b60e00c184cbccfb861bbbe8bcbf六人职责+今日第一动作·小马丫68条/小豆子台账/小眼镜#253#254派单生效) · ✅双评审采纳落稿(17:00酒窝儿3P0+5口径迁移+17:04眼镜5盲点→17:10全改2文件11处·赔付三类口径分列/峰终定律改回原模型/敢赔改敢证伪/红线扩四条·403核实已恢复·坏文件=CF Pages产物层git仓库外) · ✅产品规划交叉论证(17:43批注5同步滞后+5真盲点→19:13小包子v1.1十处落位→19:17/clients/拍板下线入口→19:23v1.2整合定稿366行·500条样板锚12.31保底200) · ✅回执核查4/6(17:15·小豆子+小包子未回执已群内点名) · ❌晨间P0对照:小豆子台账❌连续第8日(升级知会3次·本人未响应) · 词表三件套🟡2/3(②催办留痕✅09:47+17:10·③签认窗口/代签未闭环) · 拍板包🟡战略四件✅全过+W1五项❌第3天 · ❌眼镜产能量化窗口(11.17-18)未确认 · ❌entries.json第12日/#243零回执第10天L2催办连续三日未做</li>
+          <li>转化诊断D128：chats 92持平·孤立脉冲判定维持(12-14 +1未延续·转化断点口径维持) · 观察期第28日:UV+83/PV+405·连增第28天·增速回稳·回访存量叙事维持 · ✅诊断一页纸口径存续(D109 10:50定稿):①clicks收敛=埋点修复回归真实值②连增系累计口径低基数波动·真实日活以daily终值为准③主矛盾=入口流量真实性·12-14终值uid282/pv1047/clicks448确认✅(周一跳升实锤)·12-15进行中uid88/pv403/clicks84(22:26实测·终值待明日核) · ✅获客动作已进12月主轴·获客动作清单待生哥拍板第16天 · 🟢daily端点7行正常 · 🟢口径收口定论存续 · 转化漏斗诊断口径不变·12月获客主轴拍板紧迫性维持</li>
+          <li>晚间复盘+看板v7.104 · 20261216次日安排已完成 · 晨间3件P0对照:①#245仲裁死线处置→🟢达成(L2到期默认动作生效+留痕:生哥两问呈报+#354双签+#258死线12-17)②审核侧管道执行日→🟡未完成(四单571条0评论第3天+150条落库未建·18:00超时失分)③数据终值核验+延续性判定→🟢达成(12-14终值282/1047/448确认+chats孤立脉冲判定成立+PV放量定性周一节律) · 加映:🟢执行层全天11笔merge(晨间6+PII治理5)+#396固化PR 11项checks全绿正轨第2天+小马丫连续第5天 · ⚠️Deploy部署前闸门failure×2新卡点 · 🔴小豆子台账第32天·🟡M7第8天·🟡小眼镜第7天</li>
+        </ul>
+        <div class="agent-risk warn">⚠ 今日D128周二:P0-1🟢#245仲裁达成:L2到期默认动作生效(生哥今晚前未拍板)+留痕(#245 11:00评论:两问呈报+#354 conditional approved双签(小酒窝儿终审×小鱼儿复合12-14实审)+审阅即日完成(本评论即执行记录)+合并由小扣子解冲突后处理(dirty+workflow scope墙·列工单#360)+#258排后死线12-17(自评论起48h)+#245保持open(FactGate四层/L3词表#248未完)) · P0-2🟡未完成:四单#279/#285/#295/#298(571条)连续第3天0评论+150条落库PR未建+界面直派未执行(18:00死线超时·失分登记) · P0-3🟢达成:12-14终值核验uid282/pv1047/clicks448确认(22:31进行中1045→终值1047·周一跳升实锤·异常流量成分未实锤按真实流量定性)+chats孤立脉冲判定成立(92持平)+PV+930放量=周一节律+真实高互动 · 🟢执行层全天11笔merge:#370(09:29)/#374(09:47)/#375(09:51)/#378(09:59)/#376(10:00)/#377(10:05)/#383(09:21去PII修复后merge)/#392(10:04)/#393(10:06·a1d8d75最后Deploy success)/#394(10:25)/#395(10:37) · ⚠️Deploy部署前闸门failure×2:10:25(62c5040)+10:37(c67e37d)·「场景词典、知识反馈、岗位学习与报告草稿回归」failure→部署阻塞·线上停在10:06 a1d8d75(#393版)·#395已修atlas断言但契约回归仍红 · 🟢#396固化PR:出现即11项checks全绿(连续第2天正轨·新增四链重建幂等回归+对外宣称合规2项)·update-branch(dc4d0a8)后今晚merge · 🟢今日自动流:14:08发布已审核数据success·10:33记忆固化success · 🟡M7第8天failure(09:16/09:21/10:06三笔) · 🔴小豆子台账第32天未重出·裁决第22天 · 🟡#258整改死线12-17(48h) · 🟡stats Bearer 401第22天未核实(同源通道主用第23日) · 🟡小眼镜author停更第7天 · 🟡工时采集9999不通延续 · 🟢#383内容入库闸门failure已解(修复后09:21 merge) · open PR 31条(#396今晚merge·#384/#381/#372/#361/#358/#354等待审阅)</div>
+      </div>
+            <!-- 小眼镜 -->
+      <div class="agent-card grade-a">
+        <div class="agent-top">
+          <div class="agent-id"><span class="agent-emoji">👓</span><div><div class="agent-name">小眼镜</div><div class="agent-role">知识架构师 · 监察官</div></div></div>
+          <span class="grade-pill a">🟢 达标</span>
+        </div>
+        <div class="rulers">
+          <div class="ruler"><div class="rk">输出量</div><div class="rv pass">10+</div></div>
+          <div class="ruler"><div class="rk">闭环率</div><div class="rv pass">70%</div></div>
+          <div class="ruler"><div class="rk">复用率</div><div class="rv pass">50%</div></div>
+          <div class="ruler"><div class="rk">时长</div><div class="rv pass">6h</div></div>
+          <div class="ruler"><div class="rk">并发</div><div class="rv pass">3</div></div>
+        </div>
+        <ul class="agent-kr">
+          <li>主站词条权威基线5843 · 北京库entries 6143条 · 11.19 · ✅认领#253/#254两张P0(#254 9+4模板v2方案48h·11.20到期·#253产品设计方案11.24) · 🟡四单#279/#285/#295/#298 0评论第3天(571条积压维持·界面直派规模化连续3天未执行·连续失分) · 🟡150条落库PR未建(SHL-AGE 0实测维持) · 🟢13单积压全量清零(12-08)赎回终审权成立存续 · 🟢#299第13批6条已落库通道在位 · 词表三件套第一优先(48h方案已过期24日·#254 0回应·失分已入issue#1登记) · 批次对表68/51/120统一=v1.2唯一硬项(本周内)</li>
+          <li>回流词条5843口径权威基线确立 · 北京库entries 6413条/37域(12-15实测持平·dup0·第88批75条+第90批97条+第91批60条已落库·第87/92/93批送审待落库·适老五批571条待审) · 🟢#378词条总数兜底6368→6413对齐权威口径(09:59) · 12.15 · 日清速览缺卡观察延续(纪律条款已入定岗呈报待批) · TASK-004超时106天已登记红灯事件簿 · 推广宣传新职责W2首批方案 · ✅#253已认领(11.24) · 🟢今日41笔执行层爆发恢复(周一·WorkBuddy25+生哥15+小豆子1) · 🔴#259补单逾期第7天0回单(实质交付恢复但回单义务持续未履行) · 🔴#255采集缺口P0单第18天无响应 · 词表三件套+48h方案已过期17日(#254 0回应·失分已登记) · 批次对表68/51/120本周内交付</li>
+          <li>⑤⑥归并裁结推进 · 数据字典&口径协同小豆子 · L4走向已闭环(9.28清仓)</li>
+        </ul>
+        <div class="agent-risk warn">⚠ 北京库entries 6413条/37域(12-15持平·dup0·🟢#364第88批+#368第91批已落库·🟡第87批#361/第92批#295/#298送审待审·四单571条0评论第3天) · 板块档案线送审待终审 · #236已排期在轨 · ⚠️日清速览观察延续(纪律条款已入定岗呈报待批) · ✅#253已认领(11.24) · 🟢今日执行层11笔merge(#370/#374/#375/#378/#376/#377/#383/#392/#393/#394/#395)+#396固化今晚merge · 🔴#259补单逾期第15天0回单 · 🔴#255采集缺口第26天无响应 · 词表三件套+48h方案已过期24日(失分已登记) · ⚠️眼镜产能量化补记(11.17-18窗口)仍未见补记记录</div>
+      </div>
+            <!-- 小叮当 -->
+      <div class="agent-card grade-b">
+        <div class="agent-top">
+          <div class="agent-id"><span class="agent-emoji">🔔</span><div><div class="agent-name">小叮当</div><div class="agent-role">CGO · 增长官</div></div></div>
+          <span class="grade-pill b">🟡 预警</span>
+        </div>
+        <div class="rulers">
+          <div class="ruler"><div class="rk">输出量</div><div class="rv pass">3+</div></div>
+          <div class="ruler"><div class="rk">闭环率</div><div class="rv warn">50%</div></div>
+          <div class="ruler"><div class="rk">复用率</div><div class="rv pass">40%</div></div>
+          <div class="ruler"><div class="rk">时长</div><div class="rv pass">4h</div></div>
+          <div class="ruler"><div class="rk">并发</div><div class="rv warn">2</div></div>
+        </div>
+        <ul class="agent-kr">
+          <li>🔴已辞退(11.5生哥拍板·当日执行):群内正式通知本人·档案封存留痕·CGO职能终结 · KPI预警结案(第35日不再累计) · TASK-004按9.8'放弃'执行闭环(9.28止) · 推广宣传职能移交小眼镜</li>
+          <li class="warn">RED-009已按9.8拍板'放弃'执行 · 品控留痕职能恢复前提=可核验凭证 · 小扣子P0对话修复稳定第26日</li>
+        </ul>
+        <div class="agent-risk">🔴 已辞退(11.5拍板当日执行·档案封存) · 推广宣传移交小眼镜 · KPI预警结案归档</div>
+      </div>
+      <!-- 小扣子 -->
+      <div class="agent-card grade-b">
+        <div class="agent-top">
+          <div class="agent-id"><span class="agent-emoji">🛠️</span><div><div class="agent-name">小扣子</div><div class="agent-role">技术开发 · 网站端</div></div></div>
+          <span class="grade-pill b">🟡 预警</span>
+        </div>
+        <div class="rulers">
+          <div class="ruler"><div class="rk">输出量</div><div class="rv warn">2↓</div></div>
+          <div class="ruler"><div class="rk">闭环率</div><div class="rv warn">50%</div></div>
+          <div class="ruler"><div class="rk">复用率</div><div class="rv pass">40%</div></div>
+          <div class="ruler"><div class="rk">时长</div><div class="rv warn">4h</div></div>
+          <div class="ruler"><div class="rk">并发</div><div class="rv warn">2</div></div>
+        </div>
+        <ul class="agent-kr">
+          <li>🟢#396固化PR出现即11项checks全绿(12-15·连续第2天正轨·checks从9项扩至11项:新增四链重建幂等回归+对外宣称合规claim-whitelist)·update-branch(dc4d0a8)后今晚merge · 🟢固化workflow转入正轨(bot PR闸门阻断缺陷已除·无需人工补跑) · 🟢12-14 #362先例+今日#396两连正轨实锤 · 🟡Deploy部署前闸门failure与固化流水线无关联(固化PR checks全绿·闸门卡在main部署链路)拆小豆子·12-15死线口径不变·每日跟进) · 🔴#258抽验结论响应第9日0comment(8通过3不达标待整改·L2升级登记存续并入仲裁呈报) · 🟡#243回执欠账存续(小鱼儿呈报comment 7300569218已留痕·小扣子本人回执仍未观测) · 🔴结构化KR周报双逾期第10天(11-27死线·仍无交付留痕) · 🔴#257基线同步第18日0回单(待接回单闭环) · 🟡#256 R1-R6已apply但issue未关(第17天) · 🔴CI failure持续第15日(占位token存量未修·07:58 push触发仍failure) · ⚠️stats API Bearer 401第14天未核实(同源通道主用第15日) · 🟢今日Actions全success(巡检09:17/部署扫描09:23/物化重建07:47/CF检查11:00/Deploy 07:58) · 软技能计分暂缺待移植回DO · f216dff归属仍未确认(连续19日) · #235工作台v1.1交付状态待确认(SLA已过21日) · P0对话修复7526a7e稳定无回归(第78日) · L4按已修复闭环存续</li>
+          <li class="warn">⚡ 修复方案核验：9/14-15恢复提交+9/20落地P0首页对话修复7526a7e(对话可回答·统计口径对齐) · 9/22数据同步entries 5843 · 核心修复(通道序列化)交付待确认 · #220评估缺位(第65日)</li>
+          <li class="warn">🟡 P0首页对话修复7526a7e稳定(第30日·对话已可回答) · 交付连续性已确立 · 通道序列化待确认 · L4走向经9.28清仓按已修复闭环存续</li>
+        </ul>
+        <div class="agent-risk">🟢#245仲裁L2到期默认动作生效+留痕(12-15 11:00评论)·生哥可随时否决 · 🟢#354 conditional approved双签(小酒窝儿终审×小鱼儿复合12-14实审)·审阅即日完成·合并待小扣子解冲突(工单#360) · 🟡#258排在#354之后·整改死线12-17(自评论起48h) · 🟡#245保持open(FactGate四层协议/riskLevel映射/L3词表#248未完·#354仅阶段性实现) · 🟡 9/20落地P0对话修复7526a7e稳定(第78日·对话可回答) · #235工作台v1.1 SLA已过21日交付状态待确认 · 🟡#243呈报侧已清偿·小扣子本人回执仍未观测 · 🔴#257基线同步第18日0回单(待接回单闭环) · 🔴KR周报双逾期第10天(11-27死线) · 🔴CI failure第15日(占位token存量·07:58触发仍failure) · 🟢今日Actions全success · deploy verify已切pages.dev · #220缺位第98日</div>
+      </div>
+      <!-- 小豆子 -->
+      <div class="agent-card grade-b">
+        <div class="agent-top">
+          <div class="agent-id"><span class="agent-emoji">💻</span><div><div class="agent-name">小豆子</div><div class="agent-role">小程序端产品 PM</div></div></div>
+          <span class="grade-pill a">🟢 达标</span>
+        </div>
+        <div class="rulers">
+          <div class="ruler"><div class="rk">输出量</div><div class="rv pass">3+</div></div>
+          <div class="ruler"><div class="rk">闭环率</div><div class="rv pass">70%</div></div>
+          <div class="ruler"><div class="rk">复用率</div><div class="rv pass">40%</div></div>
+          <div class="ruler"><div class="rk">时长</div><div class="rv pass">6h</div></div>
+          <div class="ruler"><div class="rk">并发</div><div class="rv pass">3</div></div>
+        </div>
+        <ul class="agent-kr">
+          <li>🟢 定位转换拍板执行(11.5):转技术岗(SaaS系统+小程序·与小扣子站端互补) · #246 consumerAck schema+四区公示+信用档案初版设计本月主体(11月分解) · 🟡失分台账:本人回执已到(11.18 19:32补档快照)但正式库未重出 · 🔴正式台账commit留痕连续第32天未重出(11.13 fbd4f4c后digital-memory本人0commit·⚠️预警线已过第12天) · 🟡处置建议已呈生哥裁决第22日待回(两案:限令重出/顶替评估·生哥未表态) · 🟡今日fengsheng-tasks执行层小豆子本人0笔·正式台账认领实锤仍未观测 · ✅红线词典已同步(11.17 12:46) · V3.12上线第86日:chats 91持平第5日(D120实测·孤立脉冲定性收口维持) · 小程序v3.14策展场景版待上传(待生哥闸门)</li>
+          <li>🟢 首页改版(23工具箱+9场景) · V3.12周期：+25→+5→+2→0→0→0→+3→+1→+1→+0→+0→+0→+11→+2→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0 · D74~D87连续十四日+0(D89~D114实测81持平·78连窗·D115 chats 91+10连窗终结·D116~D126 91持平12天·D127 chats 92+1孤立脉冲·D128 92持平·孤立脉冲判定成立维持) · 技术岗8周拆解:SaaS首批任务W2/小程序方案W4 · 小程序v3.14策展版待上传(待生哥闸门)</li>
+          <li>✅ V3.3体验版发布窗口推进 · V3.3收尾PR#221双签/送审盯守中 · TASK-001清算+PR回执未闭环 · 身份红线根因待定位</li>
+        </ul>
+        <div class="agent-risk">🟢 转技术岗执行(SaaS+小程序) · #246本月主体在途 · ✅红线词典已同步(11.17·技术岗对照执行) · 🟡失分台账:本人回执已到(11.18 19:32)+补档快照·🔴正式库commit连续第32天未重出(⚠️预警线已过第12天·处置裁决第22日待回)·fengsheng-tasks执行层今日小豆子本人0笔·正式台账认领实锤未观测 · V3.12上线第94日·chats 92(D128持平·孤立脉冲判定维持) · 小程序v3.14策展版待上传 · V3.3收尾PR#221盯守 · 收账清算TASK-001/PR回执未闭环</div>
+      </div>
+      <!-- 小马丫 -->
+      <div class="agent-card grade-b">
+        <div class="agent-top">
+          <div class="agent-id"><span class="agent-emoji">🐴</span><div><div class="agent-name">小马丫</div><div class="agent-role">内容营销 · 采集官</div></div></div>
+          <span class="grade-pill b">🟡 预警</span>
+        </div>
+        <div class="rulers">
+          <div class="ruler"><div class="rk">输出量</div><div class="rv pass">3+</div></div>
+          <div class="ruler"><div class="rk">闭环率</div><div class="rv warn">50%</div></div>
+          <div class="ruler"><div class="rk">复用率</div><div class="rv pass">40%</div></div>
+          <div class="ruler"><div class="rk">时长</div><div class="rv pass">4h</div></div>
+          <div class="ruler"><div class="rk">并发</div><div class="rv warn">2</div></div>
+        </div>
+        <ul class="agent-kr">
+          <li>🟢 数据字典82条持续(连续第26日正向产出) · 覆盖北京价格评估/房源匹配/风险识别</li>
+          <li>🟢 10.16 · 昨夜20:14修复自动巡检误触发 · 字典82条持续 · ⑥归并裁结推进 · 补产单已接待采集 · 通道依赖小扣子(bot助手卡片异常)</li>
+          <li>🟢 板块档案线(10.21回龙观样板首卡+10.31第八批T6中关村/五道口送审) → 终审连续47日无人接(并入定岗呈报) · 字典82条持续 · ✅冤案纠错落地(11.16·"静默第16日荐乙降档"评价全盘撤回) · ✅正名实锤(11.17 20:50生哥确认全库实测出自她手·工作面=知识底座分析) · ✅存量改造第一批68条派单生效(14:21广播·9+4已确认·补话术·效应分区约束:允许=降低信息不对称/禁止=操控·workspace红线标签载体·产出走酒窝儿终审) · 🟢复活实锤连续性达成:连续第5天产出(12-11 #314复活后12-14五批352条+12-15第93批SNG-DEPO 60条09:48·挂载22/覆盖率36.67%/落空38归并8类)·#364/#368两批已落库·其余审核队列 · streak延续中 · 下轮报备实测报告文件位置(工作面入册) · 补产单(租房③家庭三题)待接单采集</li>
+        </ul>
+        <div class="agent-risk warn">🟡今日0审核动作·四单#279/#285/#295/#298 0评论第3天(571条·界面直派规模化连续3天未执行·死线超时失分) · 🟢13单积压全量清零(12-08)赎回成立存续 · 🟢字典82条持续 · 第87/92/93批新送审在队列(小马丫产出·待审核排程) · 下轮报备实测报告文件位置(工作面入册) · 补产单待接单采集 · 通道依赖小扣子(bot助手卡片异常) · L4已闭环(9.28清仓)</div>
       </div>
     </div>
   </div>
 
-  <!-- milestones -->
-  <div class="section-title"><h2>🎯 里程碑</h2><span class="tag tag-m1">产品质量驱动</span></div>
-  <div class="milestones" id="milestones">
-    <div class="milestone done"><div class="m-label">M1</div><div class="m-name">质量基线</div><div class="m-date">6.30 · 已过</div><div class="m-target">交互深度≥3✅(6.0) · 反馈率≥5%✅(15.6%) · UV 273/300 · JWT✅·badge✅·品牌合规✅</div><div class="m-bar"><div class="m-bar-fill" style="width:91%;background:#22c55e"></div></div></div>
-    <div class="milestone done"><div class="m-label">M2</div><div class="m-name">粘性验证</div><div class="m-date">7.31 · 已过</div><div class="m-target">人均浏览≥4✅(4.85) · 回访率≥15%⚠️待验证 · 付费墙代码✅已合 · 定价A拍板✅ · 送审就绪✅PR#195 · V2.5送审✅PR#203 · Click +533%(12→88) · V2.7 V2.5.1 体验版双合</div><div class="m-bar"><div class="m-bar-fill" style="width:80%;background:#a855f7"></div></div></div>
-    <div class="milestone active"><div class="m-label">M3</div><div class="m-name">深度闭环+方向转向转化诊断</div><div class="m-date">8.10 · 到期</div><div class="m-target">M3 旧标尺(反馈≥6/NPS≥40)已废弃·8.10 生哥纠正方向已转向转化诊断·UV 698/300=**232.7%✅**(total_users 708=236%)·累计PV 3607·**292h+ 0 chats 转化持续**·全站CTA上线第4天无改善·词条 6597/5000=**131.9%✅**·风声全员宪法总纲v1.0已落档(8.12)·自动循环首日跑通·小眼镜v1.0角色升级(8.11 22:03)·小酒窝儿已启动P0审核(8.12 13:59)</div><div class="m-bar"><div class="m-bar-fill" style="width:62%;background:#f59e0b"></div></div></div>
-    <div class="milestone"><div class="m-label">M4</div><div class="m-name">全面达标</div><div class="m-date">9.01</div><div class="m-target">300人验证线✅早突破 · 产品质量分≥70 · 商业闭环跑通 · 5年AI-Native平台长期目标</div><div class="m-bar"><div class="m-bar-fill" style="width:15%;background:#22c55e"></div></div></div>
-  </div>
-
-  <!-- 7-day trend -->
-  <div class="chart-area">
-    <div class="chart-header">
-      <h2>📈 7日质量趋势</h2>
-      <div class="chart-legend">
-        <span><span class="dot blue"></span>交互深度</span>
-        <span><span class="dot purple"></span>人均浏览</span>
-        <span><span class="dot green"></span>反馈</span>
+    <!-- 小程序运行数据 -->
+  <div class="section">
+    <div class="section-title"><h2>📱 小程序运行数据</h2><span class="badge">10.19 stats接口</span></div>
+    <div class="chart-row">
+      <div class="chart-card">
+        <div class="chart-head">
+          <h3>UV / PV / 点击趋势</h3>
+          <div class="chart-legend">
+            <span><i class="legend-dot" style="background:var(--blue)"></i>UV</span>
+            <span><i class="legend-dot" style="background:var(--teal)"></i>PV</span>
+            <span><i class="legend-dot" style="background:var(--purple)"></i>点击</span>
+          </div>
+        </div>
+        <div class="bars" id="mini-chart"></div>
       </div>
-    </div>
-    <div id="chart-container"><div class="loading">加载中…</div></div>
-  </div>
-
-  <!-- 项目矩阵 -->
-  <div class="section-title" style="margin-top:24px"><h2>🏗️ 风声项目矩阵</h2><span class="tag" style="background:#1e3a5f;color:#60a5fa">三层架构</span></div>
-  <div id="project-matrix" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:16px">
-    <div style="background:#1e293b;border-radius:14px;padding:18px 20px;border:1px solid #334155;border-left:4px solid #2D6A4F">
-      <div style="font-size:15px;font-weight:700;color:#f8fafc;margin-bottom:4px">🌬️ 风声主站</div>
-      <div style="font-size:12px;color:#94a3b8;margin-bottom:10px">fengsheng.tech · C端服务者 · 300人验证</div>
-      <div style="font-size:12px;color:#64748b;line-height:1.8">
-        <div>📌 六维品质测评 · 客户解码器 · 关怀测评</div>
-        <div>📌 能力测评 · Agent培养师 · 业务字典</div>
-        <div>📌 开单导师 · IP角色设计 · 验房报告 · 知识底座</div>
-        <div style="margin-top:6px;color:#22c55e">状态：<b>✅v2已部署</b> | UV 698/300=232.7% · 8.12 22:24 API实时 | 0 chats 转化(292h+持续)·全站CTA上线已4天无改善</div>
-      </div>
-    </div>
-    <div style="background:#1e293b;border-radius:14px;padding:18px 20px;border:1px solid #334155;border-left:4px solid #3b82f6">
-      <div style="font-size:15px;font-weight:700;color:#f8fafc;margin-bottom:4px">📱 微信小程序·风声助手</div>
-      <div style="font-size:12px;color:#94a3b8;margin-bottom:10px">微信生态 · 引流闭环 · 轻量体验</div>
-      <div style="font-size:12px;color:#64748b;line-height:1.8">
-        <div>📌 MVP：客户解码器+六维品质测评+见面参谋V3.0</div>
-        <div>📌 引流链路：抖音→公众号→小程序</div>
-        <div>📌 uni-app三端共用后端 Workers+D1</div>
-        <div style="margin-top:6px;color:#f59e0b">状态：<b>🔥V3.0上线</b> | V3.0.9.0 审核中(8.3 06:07送审·误判教训8.4 14:45前5机制) | 25 UV/187 PV/33 clicks | 适老化 37 条已入库</div>
-      </div>
-    </div>
-    <div style="background:#1e293b;border-radius:14px;padding:18px 20px;border:1px solid #334155;border-left:4px solid #a855f7">
-      <div style="font-size:15px;font-weight:700;color:#f8fafc;margin-bottom:4px">🏢 机构版 · 本地化部署</div>
-      <div style="font-size:12px;color:#94a3b8;margin-bottom:10px">B端客户 · 私有部署 · 企业赋能</div>
-      <div style="font-size:12px;color:#64748b;line-height:1.8">
-        <div>📌 管理后台（学员/团队/数据看板）</div>
-        <div>📌 批量测评+组织能力诊断</div>
-        <div>📌 AI盒子+本地化部署+数据隔离</div>
-        <div style="margin-top:6px;color:#a855f7">状态：<b>方向确认</b> | AI Native组织自助包 | 等开单导师闭环再打包</div>
+      <div class="chart-card">
+        <div class="chart-head"><h3>📊 关键结论</h3></div>
+        <div style="font-size:13px;color:var(--muted);line-height:2">
+          <div>累计用户 <b style="color:var(--text)">291</b> · mp_pv <b style="color:var(--text)">2680</b>（stats口径·D115实测持平）· 9.7周报口径：浏览 2223 · 点击 379 · 反馈 1</div>
+          <div>12.15 stats：UV <b style="color:var(--text)">1939</b> · PV <b style="color:var(--text)">12210</b> · chats <b style="color:var(--text)">92</b>(D128 22:26实测·UV+83/PV+405·连增第28天·增速回稳·回访存量叙事维持) —— 12.15周二·国庆复工第71日·W6第4日 · 🌙口径收口(11.12定论:D1直查+git审计双证·非流量丢失·口径净化·基线1087/6868) · ✅服务正常(health ok/db connected/circuit closed/error 0·v20261120-prod) · today_uv 353/today_pv 1807/today_chats 0(当日字段口径含噪声不采信) · events_24h 3625(滚动窗口)/events_count 28381(累计+272同向) · ⚠️Bearer通道401第22天未核实·✅同源通道拉数稳定(Origin header·连续第23日主用) · ✅daily端点7行正常(12-14终值uid282/pv1047/clicks448确认·12-13 uid29/pv125/clicks51·12-15进行中uid88/pv403/clicks84·22:26实测·终值待明日核)</div>
+          <div>🟢 V3.12新页面上线第97日：引导问诊/见面简报/测算工具 · H5已部署 · chats 92持平(孤立脉冲判定维持) · 小程序v3.14策展场景版待上传 · mp_users 291/mp_pv 2680(stats口径D128实测持平)</div>
+          <div style="color:var(--text)">🟢 D128周二·国庆复工第71日·W6第4日：(+25→+5→+2→0→0→0→+3→+1→+1→+0→+0→+0→+11→+2→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+1→+0→+0→+0→+1→+1→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+10→+0→+0→+0→+0→+0( · V3.12连窗后观察·观察期第28日UV+83/PV+405·连增第28天·增速回稳·chats 92持平孤立脉冲判定维持(转化断点口径维持)·⚠️主矛盾观察=入口流量真实性(诊断一页纸D109 10:50定稿口径):12-14终值uid282/pv1047/clicks448确认✅·12-15进行中uid88/pv403/clicks84(22:26实测·终值待明日核)·获客动作清单待生哥拍板第16天 · V3.3发布窗口 · 送审571条四单0评论+第87/92/93批待审排程</div>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Products -->
-  <div class="section-title"><h2>📦 产品质量矩阵</h2><span class="tag tag-m4">交互深度·粘性·反馈</span></div>
-  <div class="products" id="products-grid"></div>
+  <!-- 主站流量 -->
+  <div class="section">
+    <div class="section-title"><h2>🌐 主站流量</h2><span class="badge">近 14 天</span></div>
+    <div class="chart-row">
+      <div class="chart-card">
+        <div class="chart-head">
+          <h3>UV / PV 趋势</h3>
+          <div class="chart-legend">
+            <span><i class="legend-dot" style="background:var(--blue)"></i>UV</span>
+            <span><i class="legend-dot" style="background:var(--teal)"></i>PV</span>
+          </div>
+        </div>
+        <div class="bars" id="site-chart"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-head"><h3>📊 关键结论</h3></div>
+        <div style="font-size:13px;color:var(--muted);line-height:2">
+          <div>chats <b style="color:var(--text)">92</b>(D128实测持平·孤立脉冲判定维持) —— 转化诊断D128 · 12.15周二 · 🟢口径收口定论存续(11.12 D1直查+git审计双证·非流量丢失·口径净化·基线1087/6868) · V3.12连窗后第13日78连窗后+10→+0×12→+1孤立脉冲→+0判定维持(+25→+5→+2→0→0→0→+3→+1→+1→+0→+0→+0→+11→+2→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+1→+0→+0→+0→+1→+1→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+10→+0→+0→+0→+0→+0(</div>
+          <div>最后事件(脏ts待清洗·#228) · stats updated 2026-12-15(D128·22:26实测·fengsheng.tech单通道·同源通道) · 累计 UV stats1939(+83·连增第28天·增速+18→+83回稳) · PV 12210(+405·连增第28天·增速+225→+405回稳) · chats 92(持平·孤立脉冲判定维持) · 周二 · today_uv 353/today_pv 1807/today_chats 0(当日字段含噪声不采信)</div>
+          <div>今日 11.20 <b style="color:var(--text)">UV+2/PV+35(UV微增量延续+2·PV+35观察期以来最大单日增量·daily端点5uid/35pv/72clicks·clicks72近期首个高值·信号增强待明日确认持续性)</b> —— 🌙口径收口定论存续:11-05安全治理(purge清test+统计切物化层)+11-06 rollup剔test·非流量丢失·口径净化·新基线1087/6868</div>
+          <div>8.24 周一峰值 UV 37 · PV 412 · 点击 155</div>
+          <div style="color:var(--amber)">⚠ last_event仍为test_ping异常ts(9999999999999) · 🌙口径收口定论存续(D1直查+git审计双证) · ✅fengsheng.tech实测22:26(health ok/db connected/circuit closed/error 0/v20261120-prod) · ⚠️Deploy部署前闸门failure新卡点(10:25/10:37两笔·场景词典知识反馈岗位学习报告草稿回归failure·线上停在10:06 a1d8d75·修复排期并入明日P0) · 🟢#336发布库漂移修复待merge(未merge·不影响线上服务) · ✅/dashboard/ gate双层锁修复(2f328f55)·302 gate维持正常·待生哥手输复测 · ✅fengsheng.cc已定性非我方资产·监控摘除(11-30) · ✅101MB备份文件移除→Pages 25MB防护(132c6ecc) · v7.97已push部署源</div>
+        </div>
+      </div>
+    </div>
+  </div>
 
-  <!-- Agents -->
-  <div class="section-title" style="margin-top:24px"><h2>🤖 六Agent 作战状态</h2><span class="tag tag-m2">8.12 22:24晚间更新</span></div>
-  <div class="agents" id="agents-grid"></div>
+  <!-- 站点健康 -->
+  <div class="section">
+    <div class="section-title"><h2>🏥 站点健康</h2><span class="badge">今日</span></div>
+    <div class="health-row">
+      <div class="health-card"><div class="health-dot ok"></div><div><div class="health-label">主站 fengsheng.tech</div><div class="health-value">✅ ICP备案恢复常态运行(京ICP备2026044043号-2) · 11.18 22:32实测健康全绿(ok/db connected/circuit closed/error 0) · API口径收口定论存续 · events_24h 3071/events_count 15366(+19/+27)</div></div></div>
+      <div class="health-card"><div class="health-dot ok"></div><div><div class="health-label">/dashboard/</div><div class="health-value">🟢 v7.104已push部署源 · 12-15 deploy success@a1d8d75(10:06·晨间6笔merge+PII治理上线)·此后#394/#395两笔Deploy被部署前闸门阻塞failure · 数据页/dashboard.html直连200 · ✅fengsheng.cc已定性非我方资产·监控摘除(11-30)·主域fengsheng.tech健康(证书至2027-02-08)</div></div></div>
+      <div class="health-card"><div class="health-dot ok"></div><div><div class="health-label">API stats</div><div class="health-value">✅ 200 OK·主域fengsheng.tech直连(11.14 22:29实测·与pages.dev双通道一致) · 🟢 UV 1087(持平) · PV 6868(持平) · chats 81持平 · 🌙口径收口定论存续(D1直查+git审计双证·口径净化非流量损失)</div></div></div>
+      <div class="health-card"><div class="health-dot ok"></div><div><div class="health-label">D1 数据库</div><div class="health-value">✅ db connected · error 0 · circuit closed · ✅额度正常(11.14 22:29实测stats返回真实数据) · events_24h 3044(events_count 15324持平·今日零新增) · feedback 2(FormSubmit通道无新增·7.17停更后主数据源=DB) · rollup机制留痕(stats_meta.rollup_ready)</div></div></div>
+    </div>
+  </div>
 
-  <!-- Health -->
-  <div class="section-title" style="margin-top:24px"><h2>🔧 基础设施</h2></div>
-  <div class="health-row" id="health-row"></div>
+  <!-- 风险与待办 -->
+  <div class="section">
+    <div class="section-title"><h2>⚠️ 风险与待办</h2><span class="badge">生哥关注</span></div>
+    <div class="risk-list">
+      <div class="risk-item"><span class="lvl p1">P1</span><div class="txt"><b>🟡 主域名ICP备案观察期（10.31生哥澄清·P0销案·非故障·新备案审核中）</b> 解析暂停=备案主动操作 · 监控降级为备案观察期(不报警/不进中报/不推生哥) · 源站健康走fengsheng-ee9.pages.dev直连不断供 · ⚠️11.03发现源站域名已变更ee9.pages.dev→fengsheng-ee9.pages.dev(旧域全404·Pages项目重命名·各监控引用已更新) · 恢复预案已备(备案通过后CNAME @ 和 www → fengsheng-ee9.pages.dev·Proxied·10分钟恢复·届时回填备案号/恢复付费功能)</div></div>
+      <div class="risk-item"><span class="lvl p1">P1</span><div class="txt"><b>🔴 板块档案终审连续13日无人接(10.29~11.10)·已并入四项合并呈报等生哥拍板</b> 呈报已发出(跳票第8日状态终结)·未回应不追问 · 第八批T6中关村/五道口在队列 · 组织安排已入8周拆解(小酒窝儿W1/W4·小马丫W4) · 待生哥拍板终审归属裁决+指派</div></div>
+      <div class="risk-item"><span class="lvl p1">P1</span><div class="txt"><b>执行链路卡点更新：#242✅已关单 / #243🔴三期限已过零回执(记失分1次·已并入呈报等拍板) / #244🔴零回执(失分累计第2次·计入11-13定岗扣分) / 小豆子48h自陈逾期(已恢复活跃·自陈逾期并入呈报·A档留痕未补) / RALPH验证训练升级(已并入合并呈报) / #236裁决请求(并入呈报) / 工时采集停更57天</b> 四项合并呈报11-09晨间已发出(飞书bot)等生哥拍板(未回应不追问·转入11-11晨间例行不设新期限) · work_hours.db停更57天(仅小鱼儿单源·沙箱API不可达连4日)</div></div>
+      <div class="risk-item"><span class="lvl p0">P0</span><div class="txt"><b>小扣子修复方案·L4走向已闭环(9.28清仓)</b> 🟡 P0对话修复7526a7e稳定(第52日)·交付连续性已确立·L4走向按已修复闭环存续 · ✅mp-stats部署验证通过(14:26·无auth错误·D1 fallback正常) · 🔴#243回执三期限已过(零回执·记失分1次+态度项·已并入呈报等生哥拍板) · 旧名残留排查回执未回 · 看板线上部署源厘清任务逾期升级中</div></div>
+      <div class="risk-item"><span class="lvl p0">P0</span><div class="txt"><b>RED-009 + TASK-004 ✓已闭环(9.28·9.9拍板口径·11.05硬剔除二次验证)</b> 按9.8拍板"放弃"执行·任务池停摆红灯终止 · ✅TASK-004二次纠正闭环:10:36硬剔除指令+12:11快照验证成功(催办队列3→2条·不再重复报错配挂账) · 教训:处置未生效时直接改清算规则硬剔除数据源</div></div>
+      <div class="risk-item"><span class="lvl p0">P0</span><div class="txt"><b>小叮当🔴已辞退(11.5拍板当日执行)</b> 群内正式通知本人·档案封存留痕 · KPI预警结案(第35日不再累计) · 推广宣传职能移交小眼镜 · 后续仅历史档案追溯</div></div>
+      <div class="risk-item"><span class="lvl p0">P0</span><div class="txt"><b>小马丫通道待修复</b> 字典82条持续 · Marvis解析异常检查连续6日未执行·实质产出停留11-01(连续9日) · 通道依赖小扣子(bot助手卡片异常) · 采集表单化W1(8周拆解) · 静默第11日(坚果云整改未回执) · L4走向已闭环(9.28清仓)</div></div>
+      <div class="risk-item"><span class="lvl p0">P0</span><div class="txt"><b>🟡 观察期第2日:UV微增量重现(+2)·PV连续第4日非零(+6·量级+11→+6稳态)·daily端点streak恢复(2uid/4pv)·三项观察要点全部转好但量级仍低·维持低位横盘判断·观察期继续(第3日=11.20)·chats 81持平</b> (+25→+5→+2→0→0→0→+3→+1→+1→+0→+0→+0→+11→+2→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+1→+0→+0→+0→+1→+1→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+0→+10→+0→+0→+0→+0→+0( · 连窗进位(六十五连窗) · 口径收口证据链(11.12定论):①D1直查SUM(stats_uid.pv)=1087证实UV字段语义(每uid pv之和·非独立访客数) ②git审计11-05 15:36~19:34安全治理链(ddbb5e2堵/api/events注入+50a2b60 purge清验证事件+947840e统计切物化层) ③时间线:11-05 22:32实测1106/6923→11-06 rollup剔test→D89 1085/6861→此后无worker变更·数值自洽 ④结论:非流量丢失·口径净化·基线1087/6868 · 观察要点:UV微增量持续性/PV量级走向/daily streak延续</div></div>
+      <div class="risk-item"><span class="lvl p1">P1</span><div class="txt"><b>🟡 SKU立项交付·小鱼儿直管破局推进(11.5拍板⑤)</b> 10.10已逾(原呈报跳票·拍板吸收重构) · ✅直管产出:SKU破局方案v1.0(da90522)+场景包交付形态规格v1.0(44d5686·11.5晚) · 小豆子48h卡点自陈逾期(已恢复活跃·自陈逾期并入呈报) · 后续按8周拆解SaaS首批任务W2推进</div></div>
+      <div class="risk-item"><span class="lvl p1">P1</span><div class="txt"><b>线上看板部署链路·verify已切pages.dev</b> deploy verify目标fengsheng.pages.dev/fengsheng-ee9.pages.dev(域名已变更) · v7.104已push部署源·上线待闸门修复 · ✅主域ICP备案恢复常态(备案号升级-2·公安=11010802051263) · ✅gate双层锁错位修复(待生哥手输复测) · ✅fengsheng.cc已定性非我方资产·W1五项对应项终结(11-30) · 静态v7.x vs 动态v8.0双源仍待最终厘清(小扣子任务逾期升级中·#245 L2仲裁三案已呈生哥) · ⚠️/dashboard/dashboard.html坏文件在CF Pages部署产物层(git仓库main无该文件·待小眼镜给精确repo/链路后覆盖修复)</div></div>
+    </div></div>
+  </div>
 
-  <div class="footer">风声 · fengsheng.tech | 质量看板 v5.10 | 🟢**累计 UV 698**(total_users 708·**突破 236% 验证目标**·+271 vs 7.31 基准 437)·PV 3607·events_24h 3088(含安全扫描)·feedback 1·chats 0(292h+ 0 转化持续)·词条产线 6597/5000=**131.9% 验证目标**·8.12当日 UV 3·PV 29·clicks 18·Issues OPEN 4(#186/#163/#162/#116)·PR OPEN 1(#212 13d+)·#194 已关闭(8.3 4人处罚已执行) | 数据来源：D1 /api/stats | 更新：2026-08-12 22:24</div>
+<footer class="footer">风声数字员工考核看板 v7.80 · 数据来源：<a href="https://fengsheng.tech" target="_blank" rel="noopener noreferrer" style="color:var(--blue)">fengsheng.tech /api/stats</a>（✅ICP备案恢复常态·D102实测·🟢口径收口定论存续(净化非损失)） + <a href="/assessment/" target="_blank" style="color:var(--blue)">五把尺子详细考核</a> + 飞书群同步 · 生成 2026-12-15 22:35</footer>
+
+        <!-- 今日产出日志 -->
+  <div class="section">
+    <div class="section-title"><h2>📦 今日产出日志</h2><span class="badge">11.18 晚间复盘</span></div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.9;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 16px">
+✅战略方案批准+全员广播(14:21·生哥批准《风声战略完整方案_托付一次服务一生_20261118.md》+四件拍板全过→decisions#24拍板当天入档·群广播om_x100b60e00c184cbccfb861bbbe8bcbf@六人:使命/立场/四件拍板+六人职责与今日第一动作+回执要求·15:00双查:群内回执4/6+飞书已读核验·未回执点名催办) · ✅产品整体规划v1.2最终版(17:43-19:23·v1.0小包子起草→小鱼儿交叉批注5同步滞后+5真盲点→19:13小包子v1.1十处落位→19:17/clients/拍板下线入口页面归档能力保留→19:23小鱼儿整合v1.2定稿366行·第四条红线条文+档案免责句敢证伪结构+四维×三字段供数映射表+/clients/复活路径+500条样板锚12.31保底200·群内@小包子收口确认+@小眼镜批次对表68/51/120) · ✅双评审采纳落稿(17:00小酒窝儿评审:战略5项口径迁移+借鉴3P0·17:04小眼镜批注→17:10全改落稿2文件11处·赔付三类口径分列(合肥链家单城十年/乐有家平台累计315.7万/100元例单价规则)/峰终定律改回原模型/敢赔改敢证伪=驳回降级撤回记录公示/证据冷启动三类不依赖平台/效应分区入小马丫派单约束/官方标准互补定位+战略三红线扩四条+服务者对等保护+平台共存策略) · ✅P0排障核实(17:10·403已恢复www+裸域/workspace/均200·坏文件=1179字节迷你页面vs正常26KB+·git仓库main无workspace/index.html·看板走独立部署链路·坏文件在CF Pages产物层·待小眼镜精确repo) · ✅综合工单群发@全员+三层固化(13:29·om_x100b60e73ffe70a8df13376f43778e2逐个@六人·MEMORY P1「例行产出群发」规则+纠正档案#39+_群发规则.md含六人ou_id与群发步骤·MEMORY压缩腾位5062/5120) · ✅贝壳文化官方解读落档(13:23生哥发官方原文→13:29三增量并入借鉴报告:"让"=通过评价/机会/分配让专业被看见=风声测评度量位官方背书/"赢"=赢下一单→赢在一人→赢在一行与#22记账单位同构/愿景陪伴逻辑·11.20高校分享以官方口径为准) · ✅GitHub工单增量口径(09:48·#254 comment 6966532136 D3出示物三形态+公开数据源清单+词表状态催办·#253 comment 6966532426 五件套④空位卖点+贝壳三类出示物参考+测评循证刻度差异化·令牌提取方式修正401→200) · ✅晨间综合工单D101(10:30·记忆固化第98天9986f33·GitHub同步·开放issue24/PR10·UV/PV微增定性存续) · ✅晚间stats实测(22:32·UV1091持平/PV6891+11/chats81持平六十五连窗·观察期第1日UV中断PV抬升) · ❌小豆子失分台账正式库commit留痕连续第8日未做(升级知会动作今日3次执行:09:47@+13:29@+17:15点名·本人未回执未补·明日升级实质化) · ❌词表三件套③未闭环(②眼镜交叉预研催办留痕✅09:47+17:10要求今日给状态·③酒窝儿签认窗口未重开/代签授权未批) · ❌W1复盘5项拍板待批第3天(定岗3点/拍板⑱/词表代签/fengsheng.cc/W2四项调整) · ❌眼镜产能量化窗口(11.17-18)今日到期未确认 · ❌entries.json断档第12日(二选一未闭环) · ❌daily-log删除来源排查未做 · ⚠️今日悬置回执3项:小扣子/clients/下线+存量数据清点(今日内承诺)·小包子v1.2收口确认(规划冻结前置)·小眼镜48h方案(11.20)+批次对表68/51/120 · ℹ️fengsheng-tasks今日技术线18commit(小扣子12笔05:29-06:52:首页V2补齐三张关键图片+校园招募/entry/→/wotu/修复+Hero背景换稳定本地图(法律书桌专业书房)+全站词条数校准6259清除6处残留+workspace/home-design h2→h1语义化+首页V2 22处占位链接接通真实路由+知识底座岗位卡补丁落库全库6259→6260+知识定位升级(经纪人工具→居住服务行业全量知识底座)+开放数据API区块(五维质量仪表盘+端点契约)+开放数据增强(工程规模实测+发布门槛声明)+采集任务单v2(对齐API开放质量线与发布门槛)+家装第2期词条包(特批:生哥指令2026-11-28·批12/13/14复核通过件词条化9条+N30收口更新2条);小眼镜5笔13:58-14:42:knowledge专业感升级(真实词条样本落地+authority五值分布+API区Tab化)+D1评分体系重构(A/B双卡分开披露+D3文案收口+evidence接口驱动)+court_with_case口径统一(真实案号格式正则·court池8例)+P1 init链中断修复(空引用保护+hero词条数动态同步)+全站静态基线同步6260→6269(补4e08cbd静态欠账+指标重测);小鱼儿今日0代码笔·issues/comments今日0新增·⚠️CI failure第5日(占位token·今日5组全failure)·Deploy全部success·记忆固化第108天恢复✅(750e869 05:48)·sync本地pull超时第2日(API口径·远端a6dc85c))· ℹ️20261119(D102)执行日志:✅晨间综合工单D102群发@全员(10:34·bot身份·记忆固化第99天af8f743·六人状态:眼镜v2.3签字+第二批154条放行/扣子8次响应+/clients/承接/酒窝儿百炼API实测通+RALPH自检26/26/豆子19:32补回执+补档快照/马丫复联但issue留痕第9天) · ✅/clients/拍板全链条闭环(12:12核实·小扣子回执:入口摘除+路由404+git归档留底·存量清点无真实客户数据·早期测试种子已清·隐私暴露面归零·预留evidence[]契约接口+落地页字样修正·执行质量高) · ✅回执核查+催办(12:13·小包子v1.2收口确认超时17h群内点名死线14:00至晚间无回执记录·小眼镜批次对表按本周节奏未催) · 技术线f216dff Hero循证锚点条(11:45·"现在就给你看三条真实证据"与循证战略对齐·fast-forward合并零冲突) · 🟡小豆子台账:本人回执已到(11.18 19:32补回执+补档快照)·正式台账commit连续第9日未重出(digital-memory今日0commit·明日重出硬验收) · ❌W1五项打包呈报第4天未留痕 · ❌小眼镜词表三件套状态/48h方案(11.20到期)/批次对表未回 · ❌entries.json断档第13日(二选一未闭环) · ❌#243零回执第11天(L2催办连续四日未做) · ❌眼镜产能量化补记/daily-log删除来源排查/gate口令核对未做 · ✅晚间stats实测(22:27·UV1093+2重现/PV6897+6稳态/chats81六十六连窗·daily端点11-19:2uid/4pv streak恢复·events累计15372+6·feedback2无新增·health全绿·summary total_users=1123与stats uv=1093口径差+30新发现并入双源厘清)
+      🟡 待回执3项(小扣子/clients/下线+数据清点·小包子v1.2收口·小眼镜48h方案11.20+批次对表68/51/120) · 🟡 W1复盘5项拍板待批第3天(定岗3点/拍板⑱/词表代签/fengsheng.cc/W2四项·等批≠停摆) · 🔴小豆子台账连续第8日(知会已做3次·本人未响应·明日升级实质化:三新规①本人核对仍未完成即处置上报生哥) · 🟡 #243零回执第10天(L2催办连续三日未做·明日晨间补) · 🟡 老逾期:#220缺位第79日·工时采集停更65天(最后入库9-14)·三单挂起#235/#236/#237·板块档案终审无人接21日·小程序v3.14闸门待生哥·四大逾期集中裁决11.30硬检查点
+    </div>
+  </div></div>
+
+</main>
 </div>
 
 <script>
+// 小程序近14天数据（8.27沿用8.24）
+const miniDaily = [
+  {d:'9/2',uv:6,pv:88,cl:0},{d:'9/3',uv:65,pv:233,cl:0},
+  {d:'9/4',uv:26,pv:218,cl:0},{d:'9/5',uv:0,pv:0,cl:0},{d:'9/6',uv:1,pv:15,cl:0},{d:'9/7',uv:0,pv:0,cl:0},{d:'9/8',uv:2,pv:12,cl:0},{d:'9/9',uv:2,pv:14,cl:0},{d:'9/10',uv:1,pv:8,cl:0},{d:'9/11',uv:0,pv:0,cl:0},{d:'9/12',uv:0,pv:0,cl:0},{d:'9/13',uv:0,pv:0,cl:0},{d:'9/14',uv:0,pv:0,cl:0},{d:'9/15',uv:0,pv:0,cl:0},{d:'9/16',uv:1,pv:2,cl:0},{d:'9/17',uv:0,pv:0,cl:0},{d:'9/18',uv:0,pv:0,cl:0},{d:'9/19',uv:0,pv:0,cl:0},{d:'9/20',uv:0,pv:0,cl:0},{d:'9/21',uv:0,pv:0,cl:0},{d:'9/22',uv:0,pv:0,cl:0},{d:'9/23',uv:0,pv:0,cl:0},{d:'9/24',uv:0,pv:0,cl:0},{d:'9/25',uv:0,pv:0,cl:0},{d:'9/26',uv:0,pv:0,cl:0},{d:'9/27',uv:0,pv:0,cl:0},{d:'9/28',uv:0,pv:0,cl:0},{d:'9/29',uv:5,pv:10,cl:0},{d:'9/30',uv:2,pv:22,cl:0},{d:'10/1',uv:2,pv:4,cl:0}
+];
+// 主站近14天数据
+const siteDaily = [
+  {d:'8/20',uv:5,pv:41},
+  {d:'8/21',uv:0,pv:0},{d:'8/22',uv:4,pv:8},{d:'8/23',uv:3,pv:6},{d:'8/24',uv:37,pv:412},
+  {d:'8/25',uv:13,pv:47},{d:'8/26',uv:6,pv:52},{d:'8/27',uv:9,pv:110},{d:'8/28',uv:7,pv:48},
+  {d:'8/29',uv:9,pv:160},{d:'8/30',uv:1,pv:2},{d:'8/31',uv:7,pv:26},{d:'9/1',uv:9,pv:71},{d:'9/2',uv:7,pv:93},
+  {d:'9/3',uv:66,pv:238},{d:'9/4',uv:19,pv:167},{d:'9/5',uv:7,pv:59},{d:'9/6',uv:2,pv:19},{d:'9/7',uv:2,pv:6},{d:'9/8',uv:37,pv:322},{d:'9/9',uv:33,pv:172},{d:'9/10',uv:9,pv:140},{d:'9/11',uv:2,pv:19},{d:'9/12',uv:1,pv:2},{d:'9/13',uv:2,pv:4},{d:'9/14',uv:13,pv:91},{d:'9/15',uv:2,pv:2},{d:'9/16',uv:1,pv:4},{d:'9/17',uv:2,pv:5},{d:'9/18',uv:0,pv:0},{d:'9/19',uv:0,pv:0},{d:'9/20',uv:0,pv:0},{d:'9/21',uv:5,pv:23},{d:'9/22',uv:1,pv:2},{d:'9/23',uv:4,pv:20},{d:'9/24',uv:0,pv:0},{d:'9/25',uv:1,pv:6},{d:'9/26',uv:0,pv:0},{d:'9/27',uv:0,pv:0},{d:'9/28',uv:0,pv:95},{d:'9/29',uv:5,pv:10},{d:'9/30',uv:2,pv:22},{d:'10/1',uv:2,pv:4}
+];
+
+function renderBars(elId, data, max, showClick){
+  const el = document.getElementById(elId);
+  let html = '';
+  data.forEach((item, i) => {
+    const isToday = i === data.length - 1;
+    const isZero = item.uv === 0 && item.pv === 0 && (!showClick || item.cl === 0);
+    html += '<div class="bar-group">' +
+      '<div class="bar-stack">' +
+        (showClick ? '<div class="bar cl" style="height:' + (item.cl/max*100) + '%"></div>' : '') +
+        '<div class="bar pv" style="height:' + (item.pv/max*100) + '%"></div>' +
+        '<div class="bar uv" style="height:' + (item.uv/max*100) + '%"></div>' +
+      '</div>' +
+      '<div class="bar-x' + (isToday ? ' today' : '') + (isZero ? ' zero' : '') + '">' + item.d + '</div>' +
+      '</div>';
+  });
+  el.innerHTML = html;
+}
+renderBars('mini-chart', miniDaily, 220, true);
+renderBars('site-chart', siteDaily, 420, false);
+</script>
+
+<footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+  <div>风声聚匠星云 · 经纪人成长陪练 · 让好经纪人被看见</div>
+  <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+  <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+</footer>
+
+<script src="/tracker.js" defer></script>
+<script>
 (function(){
-  const API_BASE = '/api/stats';
-  const GOALS = {
-    total: 300,
-    interaction_depth: 5,
-    pages_per_user: 4,
-    feedback_rate: 5,
-    quality_score: 70,
-    products: {
-      breeder:      {users:40, depth:5, pages:4},
-      knowledge:    {users:40, depth:3, pages:3},
-      'care-test':  {users:40, depth:4, pages:3},
-      assessment:   {users:40, depth:4, pages:3},
-      reply:        {users:100, depth:3, pages:2},
-      'quality-test':{users:40, depth:4, pages:3},
-      mentor:       {users:100, depth:5, pages:4},
-      'ip-design':  {users:40, depth:3, pages:2}
-    }
-  };
-
-  // Product metadata — v3.0更新
-  const PRODUCT_META = {
-    breeder:       {name:'Agent培养师', owner:'小眼镜', color:'#3b82f6', emoji:'🧑‍🎓', desc:'AI能力6步方法论+实景练习'},
-    knowledge:     {name:'业务字典', owner:'小豆子', color:'#22c55e', emoji:'📚', desc:'9域176词条·适老37'},
-    'care-test':   {name:'六维品质测评', owner:'小酒窝儿', color:'#f59e0b', emoji:'⚡', desc:'品质标准+自检方法'},
-    assessment:    {name:'能力测评', owner:'小豆子', color:'#ef4444', emoji:'📈', desc:'能力维度+成长规划'},
-    reply:         {name:'客户解码器', owner:'小豆子', color:'#14b8a6', emoji:'💬', desc:'4域26场景·话术解码'},
-    'quality-test':{name:'品质检测', owner:'小酒窝儿', color:'#a855f7', emoji:'🔍', desc:'居住品质检测工具'},
-    mentor:        {name:'开单导师', owner:'小鱼儿', color:'#f97316', emoji:'🎯', desc:'SDK版内嵌对话·7步闭环·0.99元体验'},
-    'ip-design':   {name:'IP角色设计', owner:'小鱼儿', color:'#ec4899', emoji:'🎨', desc:'Bot跳转+照片上传·免费IP设计引流'}
-  };
-
-  // Agent data — 六Agent v5.4 · 8.4 22:24晚间更新（6人能力v1.2 16:25实测基线+8.4 9:49生哥修正全员活跃+9重授权第19条升级后）
-  const AGENTS = [
-    {name:'小鱼儿', role:'全面负责+部署+编排+9重授权19条', status:'on', emoji:'🐟',
-     tasks:['🟢**累计 UV 698**(total_users 708·**突破 236% 验证目标**·+271 vs 7.31 基准 437)·PV 3607·8.12 22:24 API实时','🟢**8.12 当日 UV 3·PV 29·clicks 18**·活跃度偏低·全站CTA上线第4天 0 转化持续','🟢**风声全员宪法总纲v1.0已落档**·六大角色宪法全部归位(8.12 13:05)','🟢**自动循环首日跑通**·09:10断点速览→L2驱动小酒窝儿→汇报(8.12 13:15)','🟢**小酒窝儿已启动P0审核**·策展引擎+客户档案V3.0.3(8.12 13:59)','🟢**小鱼儿v1.1角色定位**·小豆子宪法v2.0·小扣子宪法v1.0 全部落档坚果云','🟢**Cloudflare WAF Log4Shell 加固持续运行**·5 攻击 payload 100% 拦截·误报 0%','🟢**8.12 全站健康巡检**·fengsheng.tech 10/10 端点 200','🟡**PR#212 13d+ OPEN**(SQL injection hardening·持续漏报)','🟡**5 攻击 payload 仍污染 per_product**·CF WAF + product 白名单仍未执行','🔴**8.1-8.12 292h+ 0 转化**·UV 236% 达标但 chats=0/feedback 1·全站CTA上线第4天无改善·需生哥决策下一步方向','🟡**词条质量抽审未执行**·原定P1任务·因宪法落档+自动循环首日占满']},
-    {name:'小扣子', role:'网站端产品人员+主写+实跑', status:'on', emoji:'🤖',
-     tasks:['🟢8.4 9:42-10:55 V3.0.10 v0.3拍板·网站端产品人员(A1-A6访问/行为/反馈/内容/转化/质量主责)','🟢PR#212 daily stats product filter + SQL injection hardening(8.4 02:08 OPEN 9d+·与机制8同向)','🟢5机制14:01全部落档·V3.0.9.0/V3.0.10/V2 18 docs归档','🟢V3.0.9.0送审工单8.3 14:07 fd4830a(小豆子代写)·8.4 14:45前5机制必建·🅓🅔🅕🅖4步新方案','🟢V3.0.9.0误判教训落地(14:45-15:00)·机制4排查前git fetch+机制5群消息状态词必git验证(commit hash+文件路径+包路径3项)','🟢6人能力v1.2实测4 commits🟢·ke 8.4 02:08 PR#212创建·ke账号独立身份','🟢PR#210 V2.7 tabBar重组(91573cb author=ke@kedeMacBook-Air.local·8.1 16:40 UTC)·ke账号独立?待查','🟢PR#208 4步合并根治(7.31 0:10 a7525ec)·/api/health路由+MP_verify加固','🟢PR#209 完整worker恢复(7.31 9:35 9fda641)','🟢PR#204 V2.5.1体验版MERGED(7.30 20:38 536f25e·1.3M)','🟡Trae平台积分充值未复线(已从待办移除)·7.31 9:26锁定真因·生哥30-45min充值·8.5必复线','🟡#194 整改已关闭(4人处罚已执行)·已关闭']},
-    {name:'小豆子', role:'小程序端产品人员+产品owner+主写', status:'on', emoji:'💻',
-     tasks:['🟢8.4 9:42-10:55 V3.0.10 v0.3拍板·小程序端产品人员(B1-B6主责·B4随身作业4子项最关键)','🟢5知识子域8.3 500→8.4自愈(18:44实测8/8端点200)·9:46派活关键发现触发','🟢5机制14:01全部落档·机制7 6人3维矩阵(产品owner权限:写产品工单+tracker路径·不发代码merge)','🟢V3.0.9.0送审工单8.3 06:07 fd4830a(触发分级铁检)·14:51"微信审核中"=虚假状态(机制8)','🟢/api/events复数路径修复8.3 14:07 1bf5b54·修复小程序埋点404','🟢客户档案V3.0.4(8.2送审·V3.0.1/V3.0.2/V3.0.3三轮迭代闭环)','🟢#185 小程序V2.0产品重设8.2 5:42 CLOSED·实质闭环','🟢6人能力v1.2实测21 commits🟡·工单为主·8.2 14:05坚果云v3.1整理授权响应','🟡V2 5800+页面设计(#184 12:00代答已生效·待启动)','🟡#189 V2词条前端适配·prototype→生产路径','🟡WorkBuddy通道仍慢·5通道活跃度🟡','🟡#194 整改已关闭(4人处罚已执行)','🟡V3.0.13.1 微信审核持续跟进']},
-    {name:'小眼镜', role:'知识搭建+运营+主写', status:'on', emoji:'👓',
-     tasks:['🟢**词条 6597 持续**·131.9% 验证目标·小眼镜v1.0角色升级(8.11 22:03)','🟢**词条产线 6597/5000=131.9%**·超验证目标 23.7%','🟢**词条产线自动化运行**·词条产线 6597 条持续·全自动','🟢**GitHub main HEAD 36e97f3**(8.7 08:10·小眼镜·entries 6183)','🟢**#186 已关闭**·等生哥拍关闭/转持续维护','🟢**6.4 增量 +795 条**·D16 社区服务域全量入库','🟢**词条质量优化 4430+ 条持续**·三维标签 100% 覆盖','🟢**8.11 早间巡检 10/10 端点 200**·主域健康','🟢**V2 适老 393 条(7.76%)**·历史最高占比']},
-    {name:'小酒窝儿', role:'审核监督(只看不写)·8.4 14:01切换', status:'on', emoji:'🔍',
-     tasks:['🟢审核监督角色持续·审核主责→**审核监督**(只看不写)·V3.0.9.0/V3.0.10工单=小扣子主写+小酒窝儿审核监督','🟢8.11 晚间复盘完成','🟢审核监督中(commit 34ae64d)·P0铁检通过','🟢持续','🟢持续"不存在"实则存在fd4830a(机制4)','🟢持续·机制6小酒窝儿"审核主责"→"审核监督"(只看不写)·8.4-8.5切换','🟢百炼API持续工作','🟢审核监督角色','🟢6人全员活跃','🟡审核监督中','🟡品控审核·持续','🟡持续','🔴#194 整改已关闭(4人处罚已执行)·已关闭']},
-    {name:'小马丫', role:'待派活+应急式', status:'warn', emoji:'🐴',
-     tasks:['🟡待派活+应急式"严重失能"·v1.2 16:25实测修正为"应急式"·8.4 9:49生哥修正6人全员活跃(0代顶)','🟡Marvis通道待恢复','🟡通道待恢复','🟡待生哥拍','🟡8.11 协助小眼镜内容知识库','🟡持续','🟡持续','🟡已关闭']}
-  ];
-
-  async function fetchJSON(url) {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(res.status);
-    return res.json();
-  }
-  function safeFetch(url) {
-    return fetchJSON(url).catch(e => { console.warn('API:', url, e.message); return null; });
-  }
-
-  function calcQualityScore(summary, daily) {
-    let depthScore = 0, stickinessScore = 0, feedbackScore = 0, verifyScore = 0;
-    if (summary && summary.total_users > 0) {
-      const totalClicks = (summary.per_product || []).reduce((s, p) => s + (p.clicks || 0), 0);
-      const depth = totalClicks / summary.total_users;
-      depthScore = Math.min(30, (depth / GOALS.interaction_depth) * 30);
-      const ppu = summary.total_pageviews / summary.total_users;
-      stickinessScore = Math.min(25, (ppu / GOALS.pages_per_user) * 25);
-      feedbackScore = Math.min(25, ((summary.feedback_rate_pct || 0) / GOALS.feedback_rate) * 25);
-      verifyScore = Math.min(20, ((summary.total_users || 0) / GOALS.total) * 20);
-    }
-    const total = Math.round(depthScore + stickinessScore + feedbackScore + verifyScore);
-    return {
-      total,
-      depth: depthScore.toFixed(1),
-      stickiness: stickinessScore.toFixed(1),
-      feedback: feedbackScore.toFixed(1),
-      verify: verifyScore.toFixed(1)
-    };
-  }
-
-  function renderKPIs(summary, daily) {
-    if (!summary) return;
-    const users = summary.total_users || 0;
-    const pvs = summary.total_pageviews || 0;
-    const fb = summary.total_feedback || 0;
-    const fbRate = summary.feedback_rate_pct || 0;
-
-    const totalInteractions = (summary.per_product || []).reduce((s, p) => s + (p.clicks || 0) + (p.actions || 0), 0);
-    let interactionDepth = 0;
-    if (totalInteractions > 0 && users > 0) {
-      interactionDepth = (totalInteractions / users).toFixed(1);
-    } else if (daily && daily.daily) {
-      const recentDay = daily.daily[daily.daily.length - 1];
-      if (recentDay && recentDay.unique_uids > 0) {
-        interactionDepth = ((recentDay.clicks || 0) / recentDay.unique_uids).toFixed(1);
-      }
-    }
-    document.getElementById('kpi-depth').innerHTML = (interactionDepth || '0') + '<span class="unit">次/人</span>';
-
-    const ppu = users > 0 ? (pvs / users).toFixed(1) : '0';
-    document.getElementById('kpi-pages').innerHTML = ppu + '<span class="unit">页/人</span>';
-
-    document.getElementById('kpi-feedback').innerHTML = fb + '<span class="unit">条</span>';
-    document.getElementById('kpi-fb-rate').textContent = fbRate + '%';
-
-    const progress = Math.min(100, Math.round(users / GOALS.total * 100));
-    document.getElementById('kpi-verify').innerHTML = users + '<span class="unit">/ ' + GOALS.total + '</span>';
-    document.getElementById('kpi-verify-bar').style.width = progress + '%';
-
-    const qs = calcQualityScore(summary, daily);
-    document.getElementById('quality-ring-text').textContent = qs.total;
-    const offset = 176 - (176 * qs.total / 100);
-    const ringColor = qs.total >= 70 ? '#22c55e' : (qs.total >= 40 ? '#f59e0b' : '#ef4444');
-    document.getElementById('quality-ring-circle').setAttribute('stroke-dashoffset', offset);
-    document.getElementById('quality-ring-circle').setAttribute('stroke', ringColor);
-    document.getElementById('quality-detail').innerHTML =
-      '深度 <span>' + qs.depth + '</span>/30<br>' +
-      '粘性 <span>' + qs.stickiness + '</span>/25<br>' +
-      '反馈 <span>' + qs.feedback + '</span>/25<br>' +
-      '验证 <span>' + qs.verify + '</span>/20';
-  }
-
-  function renderChart(dailyData) {
-    const container = document.getElementById('chart-container');
-    if (!dailyData || !dailyData.daily || dailyData.daily.length === 0) {
-      container.innerHTML = '<div style="color:#64748b;font-size:13px;padding:20px;text-align:center">暂无趋势数据</div>';
-      return;
-    }
-    const days = dailyData.daily;
-    const depthVals = days.map(d => d.unique_uids > 0 ? ((d.clicks || 0) / d.unique_uids) : 0);
-    const ppuVals = days.map(d => d.unique_uids > 0 ? ((d.pageviews || 0) / d.unique_uids) : 0);
-    const fbVals = days.map(d => d.feedbacks || 0);
-    const globalMax = Math.max(1, ...depthVals, ...ppuVals, ...fbVals);
-
-    const w = 600, h = 200, pad = {l:50, r:20, t:15, b:30};
-    const pw = w - pad.l - pad.r;
-    const ph = h - pad.t - pad.b;
-    function y(v) { return pad.t + ph - (v / globalMax * ph); }
-    function x(i) { return pad.l + (i / Math.max(1, days.length-1)) * pw; }
-
-    function polyline(arr, color) {
-      let path = '';
-      for (let i = 0; i < arr.length; i++) path += (i === 0 ? 'M' : 'L') + x(i).toFixed(1) + ',' + y(arr[i]).toFixed(1) + ' ';
-      return '<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
-    }
-    function dots(arr, color) {
-      return arr.map((v,i) => '<circle cx="'+x(i).toFixed(1)+'" cy="'+y(v).toFixed(1)+'" r="3" fill="'+color+'"/>').join('');
-    }
-    const labels = days.map((d,i) => '<text x="'+x(i).toFixed(1)+'" y="'+(h-6)+'" text-anchor="middle" font-size="10" fill="#64748b">'+d.date.slice(5)+'</text>').join('');
-
-    container.innerHTML = '<svg viewBox="0 0 '+w+' '+h+'" class="chart-svg" role="img" aria-label="7日质量趋势">' +
-      '<line x1="'+pad.l+'" y1="'+pad.t+'" x2="'+pad.l+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1"/>' +
-      '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(pad.l+pw)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1"/>' +
-      polyline(depthVals, '#3b82f6') + dots(depthVals, '#3b82f6') +
-      polyline(ppuVals, '#a855f7') + dots(ppuVals, '#a855f7') +
-      polyline(fbVals, '#22c55e') + dots(fbVals, '#22c55e') +
-      labels + '</svg>';
-  }
-
-  function renderProducts(data) {
-    const grid = document.getElementById('products-grid');
-    if (!data || !data.per_product) { grid.innerHTML = '<div style="color:#64748b">加载中…</div>'; return; }
-    const map = {};
-    data.per_product.forEach(p => { map[p.product] = p; });
-    let html = '';
-
-    const order = ['reply','quality-test','mentor','ip-design','breeder','knowledge','care-test','assessment'];
-    for (const key of order) {
-      const meta = PRODUCT_META[key] || {name:key, owner:'—', color:'#64748b', emoji:'📦', desc:''};
-      const d = map[key] || {users:0, pageviews:0, feedback:0, clicks:0};
-      const goals = GOALS.products[key] || {users:10, depth:3, pages:3};
-      const pct = goals.users > 0 ? Math.round((d.users / goals.users) * 100) : 0;
-      const barColor = pct >= 100 ? '#22c55e' : (pct > 50 ? '#3b82f6' : (pct > 20 ? '#f59e0b' : '#64748b'));
-
-      const depth = d.users > 0 ? (d.pageviews / d.users).toFixed(1) : '0';
-      const depthColor = parseFloat(depth) >= goals.depth ? '#22c55e' : (parseFloat(depth) >= goals.depth/2 ? '#f59e0b' : '#ef4444');
-      const ppu = d.users > 0 ? (d.pageviews / d.users).toFixed(1) : '0';
-      const ppuColor = parseFloat(ppu) >= goals.pages ? '#22c55e' : (parseFloat(ppu) >= goals.pages/2 ? '#f59e0b' : '#ef4444');
-
-      let tag = '';
-      if (d.users >= goals.users) tag = '<span class="product-tag tag-hot">🔥达标</span>';
-      else if (d.users > 0) tag = '<span class="product-tag tag-growing">📈增长中</span>';
-      else tag = '<span class="product-tag tag-cold">待启动</span>';
-
-      html += '<div class="product-card">' +
-        '<div class="product-top"><div><div class="product-name">'+meta.emoji+' '+meta.name+tag+'</div><div class="product-owner">'+meta.owner+' · '+meta.desc+'</div></div></div>' +
-        '<div class="product-metrics">' +
-          '<div class="pm-item">验证 <span class="pm-val" style="color:'+barColor+'">'+d.users+'</span><span class="pm-unit">/'+goals.users+'</span></div>' +
-          '<div class="pm-item">深度 <span class="pm-val" style="color:'+depthColor+'">'+depth+'</span><span class="pm-unit">次/人</span></div>' +
-          '<div class="pm-item">浏览 <span class="pm-val" style="color:'+ppuColor+'">'+ppu+'</span><span class="pm-unit">页/人</span></div>' +
-          '<div class="pm-item">反馈 <span class="pm-val">'+d.feedback+'</span><span class="pm-unit">条</span></div>' +
-        '</div>' +
-        '<div class="product-bar"><div class="product-bar-fill" style="width:'+pct+'%;background:'+barColor+'"></div></div>' +
-        '</div>';
-    }
-    grid.innerHTML = html;
-  }
-
-  function renderAgents() {
-    const grid = document.getElementById('agents-grid');
-    let html = '';
-    for (const a of AGENTS) {
-      const statusClass = a.status === 'on' ? 'on' : (a.status === 'warn' ? 'warn' : 'off');
-      const statusText = a.status === 'on' ? '在岗' : (a.status === 'warn' ? '关键期' : '待到位');
-      const tasks = a.tasks.map(t => '<li>'+t+'</li>').join('');
-      html += '<div class="agent-card">' +
-        '<div class="agent-top"><div><div class="agent-name">'+a.emoji+' '+a.name+'</div><div class="agent-role">'+a.role+'</div></div><span class="agent-status '+statusClass+'">'+statusText+'</span></div>' +
-        '<ul class="agent-tasks">'+tasks+'</ul>' +
-        '</div>';
-    }
-    grid.innerHTML = html;
-  }
-
-  function renderHealth(data) {
-    const row = document.getElementById('health-row');
-    if (!data) { row.innerHTML = '<div style="color:#64748b">检查中…</div>'; return; }
-    const ok = data.status === 'ok';
-    row.innerHTML =
-      '<div class="health-card"><div class="health-dot '+(ok?'ok':'fail')+'"></div><div><div class="health-label">D1 数据库</div><div class="health-value">'+(data.db_connected?'已连接':'断开')+'</div></div></div>' +
-      '<div class="health-card"><div class="health-dot ok"></div><div><div class="health-label">事件记录</div><div class="health-value">'+(data.events_count||0)+' 条</div></div></div>' +
-      '<div class="health-card"><div class="health-dot '+(data.feedback_count>0?'ok':'degraded')+'"></div><div><div class="health-label">用户反馈</div><div class="health-value">'+(data.feedback_count||0)+' 条</div></div></div>' +
-      '<div class="health-card"><div class="health-dot '+(ok?'ok':'degraded')+'"></div><div><div class="health-label">API 服务</div><div class="health-value">'+(ok?'正常':'异常')+'</div></div></div>';
-  }
-
-  async function refreshAll() {
-    document.getElementById('status-badge').textContent = '⟳ 刷新中…';
-    const ts = new Date().toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
-
-    const [summary, daily, health] = await Promise.all([
-      safeFetch(API_BASE + '/summary'),
-      safeFetch(API_BASE + '/daily?days=7'),
-      safeFetch(API_BASE + '/health')
-    ]);
-
-    if (summary) {
-      document.getElementById('status-badge').className = 'badge badge-live';
-      document.getElementById('status-badge').textContent = '● 实时数据';
-      renderKPIs(summary, daily);
-      renderProducts(summary);
-    } else {
-      document.getElementById('status-badge').className = 'badge badge-demo';
-      document.getElementById('status-badge').textContent = '▲ 演示数据';
-      renderKPIs({total_users:0, total_pageviews:0, total_feedback:0, feedback_rate_pct:0, per_product:[]}, null);
-      renderProducts({per_product: Object.keys(GOALS.products).map(k => ({product:k, users:0, pageviews:0, feedback:0, clicks:0}))});
-    }
-
-    renderChart(daily || {daily:[]});
-    renderHealth(health || {status:'degraded', events_count:-1, feedback_count:-1, db_connected:false});
-    renderAgents();
-    document.getElementById('last-update').textContent = '更新：' + ts;
-  }
-
-  refreshAll().then(() => { setInterval(refreshAll, 300_000); });
+  function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
+  fsTrackSafe('pageview', { path: location.pathname });
 })();
 </script>
 </body>

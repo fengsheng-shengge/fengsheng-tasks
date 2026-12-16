@@ -2,21 +2,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>服务者四维·关怀测评 | 风声</title>
-<meta property="og:title" content="服务者四维关怀测评 · 风声">
-<meta property="og:description" content="2分钟测测你的身心状态，发现你在哪个维度最需要被关怀。专为房产经纪人设计。">
+<title>风声聚匠星云 · 能力画像测评</title>
+<meta property="og:title" content="服务者能力画像测评 · 风声聚匠星云">
+<meta property="og:description" content="7 维硬技能 + 5 维软技能 · care-test 自测题库共 215 题（交易 180 / 家装 35），按所选领域本次出题，测出真实水平与断点，完全免费。">
 <meta property="og:image" content="https://fengsheng.tech/og-image.png">
 <meta property="og:url" content="https://fengsheng.tech/care-test/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="2分钟测测你的身心状态，发现你在哪个维度最需要被关怀。专为房产经纪人设计的免费自测工具。">
-<meta name="keywords" content="房产经纪人测评,服务者关怀,共情力测评,经纪人身心健康,房产经纪自测,四维关怀">
+<meta name="description" content="7 维硬技能 + 5 维软技能 · 按当前题库与角色筛选显示实际题量，支持交易服务/家装服务，测出真实优势与断点，附缺口分析与学习建议。完全免费。">
+<meta name="keywords" content="服务者能力测评,居住服务能力画像,家装能力测评,经纪人能力测评,测学练考评">
 <link rel="canonical" href="https://fengsheng.tech/care-test/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"服务者四维关怀测评","url":"https://fengsheng.tech/care-test/","applicationCategory":"LifestyleApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"description":"2分钟测出房产经纪人的身心关怀等级，四维模型：身体·心理·尊严·生活"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"服务者能力画像测评","url":"https://fengsheng.tech/care-test/","applicationCategory":"EducationApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"description":"7 维度测出居住服务者能力画像：按 domain 切换题库（交易/家装），完全免费"}</script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif; background: linear-gradient(135deg, #3d5a3e 0%, #c46a3a 100%); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
-  .container { background: white; border-radius: 20px; max-width: 420px; width: 100%; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif; background: #f5f3ee; min-height: 100vh; }
+  .container { background: white; border-radius: 20px; max-width: 720px; width: 100%; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.12); margin: 24px auto; }
 
   /* ===== 页面切换 ===== */
   .page { display: none; }
@@ -24,7 +24,8 @@
   @keyframes fadeIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
 
   /* ===== 入口页 ===== */
-  .intro-header { background: linear-gradient(135deg, #3d5a3e, #c46a3a); color: white; padding: 40px 24px 28px; text-align: center; }
+  .intro-header { background: linear-gradient(135deg, #1a3d24, #2d5a3d); color: white; padding: 40px 24px 28px; position: relative; text-align: center; }
+  .intro-header::before { content:""; position:absolute; top:0; left:0; right:0; height:2px; background:linear-gradient(90deg,#c9a962,#f0d48a,#c9a962); }
   .intro-header h1 { font-size: 22px; font-weight: 700; margin-bottom: 8px; line-height: 1.4; }
   .intro-header p { font-size: 13px; opacity: 0.9; line-height: 1.6; }
   .intro-body { padding: 24px; }
@@ -35,30 +36,38 @@
   .dim-name { font-size: 15px; font-weight: 600; color: #333; }
   .dim-desc { font-size: 11.5px; color: #888; margin-top: 2px; }
 
-  .start-btn { display: block; width: 100%; padding: 16px; border: none; border-radius: 14px; background: linear-gradient(135deg, #3d5a3e, #c46a3a); color: white; font-size: 17px; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 18px; box-shadow: 0 4px 15px rgba(61,90,62,0.35); }
+  /* 角色选择按钮（v2） */
+  .role-btn { padding: 6px 14px; border: 1px solid #b8c9bc; background: #fff; color: #555; border-radius: 16px; cursor: pointer; font-size: 13px; font-weight: 500; transition: all .15s; }
+  .role-btn:hover { background: #e8f0e9; border-color: #2d5a3d; color: #1a3d24; }
+  .role-btn.active { background: #2d5a3d; color: #fff; border-color: #2d5a3d; }
+  /* 服务岗位选择器（D1：与工作台岗位 1:1，金色与客户角色区分） */
+  .position-btn { padding: 6px 14px; border: 1px solid #d8c9a3; background: #fffdf7; color: #6b5a34; border-radius: 16px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all .15s; }
+  .position-btn:hover { background: #f7efdc; border-color: #8a7040; color: #5a4724; }
+  .position-btn.active { background: #8a7040; color: #fff; border-color: #8a7040; }
+  .start-btn { display: block; width: 100%; padding: 16px; border: none; border-radius: 14px; background: linear-gradient(135deg, #1a3d24, #2d5a3d); color: white; font-size: 17px; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 18px; box-shadow: 0 4px 15px rgba(26,61,36,0.35); }
   .start-btn:active { transform: scale(0.98); }
 
   /* ===== 答题页 ===== */
-  .quiz-header { background: linear-gradient(135deg, #3d5a3e, #c46a3a); color: white; padding: 26px 24px 18px; text-align: center; }
-  .quiz-header h2 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
-  .quiz-body { padding: 28px 24px; }
-  .q-title { font-size: 16px; font-weight: 600; color: #1a1a2e; margin-bottom: 4px; line-height: 1.5; }
-  .q-subtitle { font-size: 12px; color: #888; margin-bottom: 18px; line-height: 1.4; }
+  .quiz-header { background: linear-gradient(135deg, #1a3d24, #2d5a3d); color: white; padding: 26px 24px 18px; position: relative; text-align: center; }
+  .quiz-header h2 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  .quiz-body { padding: 32px 26px; }
+  .q-title { font-size: 22px; font-weight: 700; color: #1a3d24; margin: 4px 0 10px 0; line-height: 1.6; padding-left: 14px; border-left: 3px solid #1a3d24; letter-spacing: 0.3px; }
+  .q-subtitle { font-size: 17px; color: #3d4f46; margin-bottom: 24px; line-height: 1.7; font-weight: 600; }
   .progress-bar { height: 5px; background: #eee; border-radius: 3px; margin-bottom: 22px; overflow: hidden; }
-  .progress-fill { height: 100%; background: linear-gradient(90deg, #3d5a3e, #c46a3a); border-radius: 3px; transition: width 0.4s ease; }
-  .q-counter { font-size: 11.5px; color: #999; margin-bottom: 14px; }
-  .option-btn { display: block; width: 100%; padding: 13px 15px; margin-bottom: 9px; border: 2px solid #e8e8e8; border-radius: 12px; background: white; text-align: left; font-size: 14px; color: #333; cursor: pointer; transition: all 0.2s; line-height: 1.5; font-family: inherit; }
-  .option-btn:hover { border-color: #3d5a3e; background: #f0f5ee; }
-  .option-btn.selected { border-color: #3d5a3e; background: #f0f5ee; box-shadow: 0 2px 8px rgba(61,90,62,0.15); }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, #1a3d24, #2d5a3d); border-radius: 3px; transition: width 0.4s ease; }
+  .q-counter { font-size: 12px; color: #6b8f70; margin-bottom: 14px; font-weight: 500; letter-spacing: 1px; }
+  .option-btn { display: block; width: 100%; padding: 14px 16px; margin-bottom: 10px; border: 1.5px solid #d0d0d0; border-radius: 10px; background: #fafaf7; text-align: left; font-size: 15.5px; color: #333; cursor: pointer; transition: all 0.2s; line-height: 1.6; font-family: inherit; font-weight: 500; }
+  .option-btn:hover { border-color: #1a3d24; background: #f4faf5; }
+  .option-btn.selected { border-color: #1a3d24; background: #f4faf5; box-shadow: 0 2px 8px rgba(26,61,36,0.15); }
   .quiz-nav { display: flex; gap: 10px; margin-top: 20px; }
   .nav-btn { flex: 1; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; text-align: center; transition: all 0.2s; font-family: inherit; }
   .nav-prev { background: #f5f5f5; color: #666; border: none; }
   .nav-prev:disabled { opacity: 0.3; cursor: not-allowed; }
-  .nav-next { background: linear-gradient(135deg, #3d5a3e, #c46a3a); color: white; border: none; box-shadow: 0 3px 10px rgba(61,90,62,0.3); }
+  .nav-next { background: linear-gradient(135deg, #1a3d24, #2d5a3d); color: white; border: none; box-shadow: 0 3px 10px rgba(26,61,36,0.3); }
   .nav-next:disabled { opacity: 0.4; cursor: not-allowed; }
 
   /* ===== 报告页 ===== */
-  .report-header { background: linear-gradient(135deg, #3d5a3e, #c46a3a); color: white; padding: 30px 24px 22px; text-align: center; }
+  .report-header { background: linear-gradient(135deg, #1a3d24, #2d5a3d); color: white; padding: 30px 24px 22px; position: relative; text-align: center; }
   .report-header h2 { font-size: 19px; font-weight: 700; margin-bottom: 4px; }
   .report-score-big { font-size: 52px; font-weight: 800; margin: 8px 0 4px; }
   .report-grade { font-size: 15px; font-weight: 600; }
@@ -67,11 +76,21 @@
   .radar-wrap { text-align: center; margin-bottom: 18px; }
   .radar-wrap svg { max-width: 260px; width: 100%; height: auto; }
 
-  .care-profile-box { background: linear-gradient(135deg,#f0f5ee,#e8f5ea); border-radius: 14px; padding: 16px; margin-bottom: 18px; border-left: 4px solid #3d5a3e; }
-  .care-profile-label { font-size: 11.5px; color: #3d5a3e; font-weight: 600; letter-spacing: 1px; margin-bottom: 4px; }
+  .care-profile-box { background: linear-gradient(135deg,#f0f5ee,#e8f5ea); border-radius: 14px; padding: 16px; margin-bottom: 18px; border-left: 4px solid #1a3d24; }
+  .care-profile-label { font-size: 11.5px; color: #1a3d24; font-weight: 600; letter-spacing: 1px; margin-bottom: 4px; }
   .care-profile-text { font-size: 14px; color:#333; line-height: 1.65; font-weight: 500; }
 
-  .section-title { font-size: 14px; font-weight: 700; color: #333; margin: 18px 0 10px; padding-left: 10px; border-left: 3px solid #3d5a3e; }
+  .section-title { font-size: 14px; font-weight: 700; color: #333; margin: 18px 0 10px; padding-left: 10px; border-left: 3px solid #1a3d24; }
+  /* 服务阶段进程 */
+  .stage-item { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid #f0f0f0; }
+  .stage-item:last-child { border-bottom: none; }
+  .stage-node { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; flex-shrink: 0; }
+  .stage-name { font-size: 12.5px; font-weight: 600; color: #333; width: 88px; flex-shrink: 0; white-space: nowrap; }
+  .stage-bar-wrap { flex: 1; height: 8px; background: #f0f0f0; border-radius: 4px; overflow: hidden; }
+  .stage-bar { height: 100%; border-radius: 4px; transition: width 0.6s ease; }
+  .stage-score { font-size: 12px; font-weight: 700; width: 30px; text-align: right; flex-shrink: 0; }
+  .stage-tag { font-size: 10px; padding: 2px 7px; border-radius: 100px; font-weight: 600; flex-shrink: 0; }
+  .stage-summary { margin-top: 10px; padding: 12px 14px; background: #f8fdf9; border-left: 3px solid #1a3d24; border-radius: 8px; font-size: 12.5px; color: #444; line-height: 1.7; }
   .dim-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
   .dim-item:last-child { border-bottom: none; }
   .dim-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
@@ -89,7 +108,7 @@
   .solution-item { background: #fafbff; border-radius: 12px; padding: 14px; margin-bottom: 10px; border: 1px solid #eef0ff; }
   .solution-item-title { font-size: 13.5px; font-weight: 600; color: #333; margin-bottom: 4px; }
   .solution-item-desc { font-size: 12px; color: #777; line-height: 1.5; margin-bottom: 6px; }
-  .solution-link { display: inline-block; font-size: 12px; color: #3d5a3e; font-weight: 600; text-decoration: none; }
+  .solution-link { display: inline-block; font-size: 12px; color: #1a3d24; font-weight: 600; text-decoration: none; }
   .solution-link:hover { text-decoration: underline; }
   .type-free { background: #e8f5e9; color: #2e7d32; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
   .type-trial { background: #fff8e1; color: #f57c00; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
@@ -100,7 +119,7 @@
   .sug-text { font-size: 12.5px; color: #555; line-height: 1.6; flex: 1; }
 
   .restart-btn { display: block; width: 100%; padding: 14px; border: 2px solid #ddd; border-radius: 12px; background: white; color: #777; font-size: 14px; font-weight: 600; cursor: pointer; text-align: center; margin-top: 18px; transition: all 0.2s; font-family: inherit; }
-  .restart-btn:hover { border-color: #3d5a3e; color: #3d5a3e; }
+  .restart-btn:hover { border-color: #1a3d24; color: #1a3d24; }
   .breeder-btn:hover { transform: scale(0.98); box-shadow: 0 6px 20px rgba(102,126,234,0.5); }
 
   /* 保存弹窗 */
@@ -110,10 +129,10 @@
   .save-modal h3 { font-size: 17px; margin-bottom: 6px; color: #333; }
   .save-modal p { font-size: 12.5px; color: #777; margin-bottom: 16px; line-height: 1.5; }
   .save-phone-input { width: 100%; padding: 12px 14px; border: 2px solid #e0e0e0; border-radius: 10px; font-size: 14px; margin-bottom: 12px; outline: none; text-align: center; font-family: inherit; }
-  .save-phone-input:focus { border-color: #3d5a3e; }
+  .save-phone-input:focus { border-color: #1a3d24; }
   .save-modal-btns { display: flex; gap: 8px; }
   .save-modal-btns button { flex: 1; padding: 11px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; border: none; font-family: inherit; }
-  .save-btn-confirm { background: linear-gradient(135deg, #3d5a3e, #c46a3a); color: white; }
+  .save-btn-confirm { background: linear-gradient(135deg, #1a3d24, #2d5a3d); color: white; }
   .save-btn-close { background: #f0f0f0; color: #777; }
 
   .toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%) translateY(20px); background: rgba(0,0,0,0.75); color: white; padding: 10px 22px; border-radius: 20px; font-size: 13px; z-index: 200; opacity: 0; pointer-events: none; transition: all 0.3s ease; }
@@ -121,32 +140,130 @@
 
   .hidden { display: none !important; }
 </style>
+<script src="/js/domain-config.js"></script>
+<script src="/academy/decor-stages.generated.js"></script>
+<script src="/js/person.js"></script>
+
+<!-- V2.2 移动端全局补丁 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="__fs_mobile_patch">
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+  
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+  
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+    
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+    
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+    
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+    
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"], 
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+    
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+  
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+  
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+  
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+</style>
+
+<style>
+/* 390px 移动端：顶部导航不横向溢出 */
+@media (max-width: 640px) {
+  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:12px; overflow-x:clip; }
+  .fs-top-links { display:none !important; }
+  .fs-top-actions { margin-left:auto; min-width:0; flex:1 1 0%; overflow-x:auto; scrollbar-width:none; }
+  .fs-top-logo { flex:0 0 auto; }
+}
+</style>
+<link rel="stylesheet" href="/assets/decor-stage-ui.css">
 </head>
 <body>
 <!-- 风声统一导航栏 -->
-<nav class="fs-nav">
-  <a href="/" class="fs-nav-brand">🌬️ <span>风声</span></a>
-  <div class="fs-nav-links">
+<nav class="fs-top-nav">
+  <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>
+  <div class="fs-top-links">
     <a href="/">首页</a>
-    <a href="/quality-test/">品质测评</a>
-    <a href="/care-test/">关怀测评</a>
-    
-    <a href="/breeder/">培养师</a>
+    <a href="/workspace/">工作台</a>
+    <a href="/knowledge/">知识底座</a>
+    <a href="/care-test/">能力测评</a>
+    <a href="/academy/">学习成长</a>
   </div>
-  <button class="fs-nav-menu" onclick="this.parentElement.classList.toggle('open')">☰</button>
+  <div class="fs-top-actions">
+    <span class="fs-top-city" onclick="alert('当前以北京为样板城市，多城市数据接入中')">📍 北京 ▾</span>
+    <span class="fs-top-avatar">👤</span>
+  </div>
 </nav>
 <style>
-.fs-nav { display: flex; align-items: center; justify-content: space-between; padding: 0 20px; height: 52px; background: #fff; border-bottom: 1px solid rgba(80,90,70,.09); position: sticky; top: 0; z-index: 100; }
-.fs-nav-brand { font-size: 16px; font-weight: 700; color: #3d5a3e; text-decoration: none; display: flex; align-items: center; gap: 4px; }
-.fs-nav-links { display: flex; gap: 6px; }
-.fs-nav-links a { padding: 5px 10px; font-size: 12px; color: #555; text-decoration: none; border-radius: 6px; transition: all .15s; white-space: nowrap; }
-.fs-nav-links a:hover { background: rgba(61,90,62,.06); color: #3d5a3e; }
-.fs-nav-menu { display: none; background: none; border: none; font-size: 20px; cursor: pointer; color: #3d5a3e; padding: 8px; }
-@media (max-width: 767px) {
-  .fs-nav-links { display: none; position: absolute; top: 52px; left: 0; right: 0; background: #fff; flex-direction: column; padding: 10px; border-bottom: 1px solid rgba(80,90,70,.09); box-shadow: 0 4px 12px rgba(0,0,0,.08); }
-  .fs-nav.open .fs-nav-links { display: flex; }
-  .fs-nav-menu { display: block; }
-}
+/* ============ 全局导航（与 knowledge/workspace/scene 统一 fs-top-nav） ============ */
+.fs-top-nav{position:sticky;top:0;z-index:100;background:#f7f5f0;border-bottom:1px solid #e8e4da;padding:10px 32px;display:flex;align-items:center;gap:20px}
+.fs-top-logo{display:flex;align-items:center;gap:8px;text-decoration:none;flex-shrink:0}
+.fs-top-mark{width:30px;height:30px;background:#1a3d24;color:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.fs-top-name{font-size:14px;font-weight:700;color:#1a3d24;white-space:nowrap}
+.fs-top-links{display:flex;gap:14px;font-size:13px;flex-wrap:wrap;flex:1;justify-content:center}
+.fs-top-links a{color:#555;text-decoration:none;white-space:nowrap}
+.fs-top-links a:hover,.fs-top-links a.active{color:#1a3d24;font-weight:600}
+.fs-top-actions{display:flex;align-items:center;gap:10px;font-size:13px;flex-shrink:0}
+.fs-top-city{cursor:pointer;color:#555;white-space:nowrap}
+.fs-top-avatar{width:30px;height:30px;background:#faf5ea;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px}
+@media(max-width:960px){.fs-top-links{display:none}.fs-top-city{display:none}}
 </style>
 
 
@@ -155,44 +272,106 @@
 <!-- ==================== 页面1: 入口介绍 ==================== -->
 <div class="page active" id="page-intro">
   <div class="intro-header">
-    <h1>服务者四维<br>关怀测评</h1>
-    <p>2分钟，12道题，发现你自己在哪个维度最需要被关怀<br>专为一线服务者设计 · 完全免费</p>
+    <h1 id="intro-title">服务者能力<br>画像测评</h1>
+    <div id="unsupported-domain-notice" role="alert" style="display:none;max-width:680px;margin:16px auto 0;padding:14px 18px;border:1px solid #e0d3b3;border-radius:10px;background:#fffbf3;color:#6b5a34;font-size:13px;line-height:1.7;text-align:left"></div>
+    <p style="opacity:.9">7 个维度 · care-test 自测题库共 <span id="intro-total-count" data-truth="summary.self_test_total" data-format="int">215</span> 题 · 本次 <span id="intro-question-count">—</span> 题 · <span id="intro-time-count">按题量估算</span><br>按 domain 切换题库 · 多域相加才到题库合计 · 完全免费</p>
+    <!-- ★ Issue 1 修复：首屏快速开始按钮 -->
+    <div style="text-align:center;margin:20px 0 6px;">
+      <button id="start-test-top" onclick="scrollToTest()" style="background:#1a3d24;color:#fff;border:none;padding:14px 42px;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 4px 15px rgba(26,61,36,0.35);transition:all .2s;">开始测评 →</button>
+    </div>
   </div>
-  <div class="intro-body">
 
-    <div class="dim-card">
-      <div class="dim-icon" style="background:linear-gradient(135deg,#ff6b6b,#ee5a24);">💪</div>
-      <div class="dim-info">
-        <div class="dim-name">身体</div>
-        <div class="dim-desc">工作强度 / 睡眠质量 / 健康指标</div>
+  <!-- ========== 为什么要测 / 测完能干啥 / 有啥帮助 ========== -->
+  <div style="background:linear-gradient(135deg,#fdf9ef,#fffbf3);border:1px solid #e8e4da;border-radius:12px;padding:14px 16px;margin-bottom:16px">
+    <div style="font-size:12px;color:#8a7040;font-weight:700;margin-bottom:10px;letter-spacing:1px">💡 先看一眼 · 你为什么要做这次测评</div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;gap:8px;font-size:13px;color:#555">
+        <span style="color:#2d5a3d;font-weight:700;flex-shrink:0">① 测完你会看到</span>
+        <span>硬软技能分别计分 · 未测维度不补 0 · 历史记录可查看参考答案与解析</span>
+      </div>
+      <div style="display:flex;gap:8px;font-size:13px;color:#555">
+        <span style="color:#2d5a3d;font-weight:700;flex-shrink:0">② 直接帮到你的</span>
+        <span>自动推荐你弱项对应的核心课 · 场景练习对话 · 相关知识条目 · 针对性练完分数回写画像</span>
+      </div>
+      <div style="display:flex;gap:8px;font-size:13px;color:#555">
+        <span style="color:#2d5a3d;font-weight:700;flex-shrink:0">③ 长期价值</span>
+        <span>测评结果保存在当前浏览器并进入 <a href="/academy/profile/" style="color:#8a7040;text-decoration:none;font-weight:600">能力画像</a> · 同领域重测保留实测成绩 · 岗位匹配按已测维度更新</span>
       </div>
     </div>
+    <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #e8e4da;font-size:11px;color:#999">
+      ⏱ 不考你"背了多少" · 全是客户真实场景 · 答你平时会怎么做
+    </div>
+  </div>
 
-    <div class="dim-card">
-      <div class="dim-icon" style="background:linear-gradient(135deg,#a29bfe,#6c5ce7);">🧘</div>
-      <div class="dim-info">
-        <div class="dim-name">心理</div>
-        <div class="dim-desc">抗压能力 / 情绪管理 / 心理韧性</div>
+  <div class="intro-body" id="intro-dim-cards">
+    <!-- 7 维度卡片：JS 动态渲染（按 CURRENT_DOMAIN） -->
+  </div>
+
+    <!-- 服务岗位选择：与工作台岗位 1:1，权重来自 data/v3/dimensions_multi.json -->
+    <div style="background:linear-gradient(135deg,#fdf9ef,#fffdf7);border:1px solid #e0d3b3;border-radius:12px;padding:12px 16px;margin-bottom:12px;text-align:left">
+      <div style="font-size:13px;font-weight:700;color:#6b5a34;margin-bottom:8px">💼 我的服务岗位（选填，用于计算「岗位适配分」）</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px" id="position-selector-buttons">
+        <span style="font-size:12px;color:#999">岗位加载中…</span>
       </div>
+      <div id="position-hint" style="font-size:11px;color:#8a7040;margin-top:6px">不选则按 7 维等权计算综合能力分；选择后按该岗位权威维度权重计算适配分，并优先推荐高权重维度的提升内容。</div>
     </div>
 
-    <div class="dim-card">
-      <div class="dim-icon" style="background:linear-gradient(135deg,#fdcb6e,#f0932b);">🏅</div>
-      <div class="dim-info">
-        <div class="dim-name">尊严</div>
-        <div class="dim-desc">客户尊重 / 职业认同 / 成就感</div>
+    <!-- 角色选择：不同角色侧重不同题型（按 domain 动态） -->
+    <div style="background:#fff;border:1px solid #d4e2d6;border-radius:12px;padding:12px 16px;margin-bottom:14px;text-align:left">
+      <div style="font-size:13px;font-weight:700;color:#1a3d24;margin-bottom:8px">👥 <span id="role-selector-title">选择服务的主要客户角色（测你的"对口画像"）</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px" id="role-selector-buttons">
+        <!-- JS 按 CURRENT_DOMAIN 动态渲染 -->
       </div>
+      <div id="role-hint" style="font-size:11px;color:#888;margin-top:6px"></div>
+      <div id="role-filter-notice" role="status" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;background:#fdf9ef;color:#8a7040;font-size:11px;line-height:1.6"></div>
     </div>
 
-    <div class="dim-card">
-      <div class="dim-icon" style="background:linear-gradient(135deg,#00cec9,#81ecec);">🏠</div>
-      <div class="dim-info">
-        <div class="dim-name">质感</div>
-        <div class="dim-desc">居住环境 / 生活品质 / 经济压力</div>
-      </div>
-    </div>
-
+    <div id="quiz-source-notice" role="note" style="display:none;margin:0 0 12px;padding:10px 12px;border:1px solid #e0d3b3;border-radius:8px;background:#fffdf7;color:#8a7040;font-size:12px;line-height:1.7"></div>
     <button class="start-btn" onclick="startQuiz()">开始测评</button>
+    <div style="margin-top:10px;text-align:center">
+      <button onclick="showCareTestHistory()" style="background:none;border:1px solid #d4e2d6;color:#2d5a3d;padding:7px 18px;border-radius:20px;cursor:pointer;font-size:13px;font-weight:500;transition:all .15s" onmouseover="this.style.background='#e8f0e9'" onmouseout="this.style.background='none'">📜 历史测评记录（可复查）</button>
+    </div>
+
+    <!-- 前置说明：测什么 / 怎么测 / 测完能干嘛 -->
+    <div style="background:linear-gradient(135deg,#fdf9ef,#fffbf3);border:1px solid #e8e4da;border-radius:12px;padding:14px 16px;margin-top:14px;text-align:left;font-size:13px;color:#555">
+      <div style="font-size:12px;color:#8a7040;font-weight:700;margin-bottom:10px;letter-spacing:1px">📋 测评说明 · 测什么 / 怎么测 / 测完能干嘛</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px 20px">
+        <div>
+          <div style="font-weight:700;color:#1a3d24;margin-bottom:4px">🔍 测什么</div>
+          <ul style="margin:0;padding-left:16px;line-height:1.7">
+            <li><b>专业硬技能 7 维</b>：获客→需求→方案→带看→交易→售后→数字化</li>
+            <li><b>软技能 5 维</b>：共情 / 判断 / 责任 / 素养 / 服务意识</li>
+          </ul>
+        </div>
+        <div>
+          <div style="font-weight:700;color:#1a3d24;margin-bottom:4px">✅ 怎么测</div>
+          <ul style="margin:0;padding-left:16px;line-height:1.7">
+            <li><b>情景判断题</b>：每道题都是真实服务场景（按 domain 切换题库）</li>
+            <li><b>按你平时怎么做来答</b>：没有"标准答案"，测的是你</li>
+            <li><b>每次顺序/选项随机</b>：重测永远是新卷</li>
+          </ul>
+        </div>
+        <div>
+          <div style="font-weight:700;color:#1a3d24;margin-bottom:4px">🎯 测完能干嘛</div>
+          <ul style="margin:0;padding-left:16px;line-height:1.7">
+            <li><b>双轨雷达图</b>：硬技能 + 软技能分别画像</li>
+            <li><b>弱项自动标记</b>：最需要补的维度一目了然</li>
+            <li><b>课程+考核推荐</b>：直接跳到对应维度的课和题</li>
+          </ul>
+        </div>
+        <div>
+          <div style="font-weight:700;color:#1a3d24;margin-bottom:4px">💾 历史留痕</div>
+          <ul style="margin:0;padding-left:16px;line-height:1.7">
+            <li><b>每次测评自动存档</b>：localStorage 存完整报告</li>
+            <li><b>能力画像页可复查</b>：每次测评的完整答题记录</li>
+            <li><b>历史复查</b>：按领域查看历次得分、答题选项、参考答案与解析</li>
+          </ul>
+        </div>
+      </div>
+      <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #e8e4da;font-size:11px;color:#999">
+        ⏱ <span data-intro-footer-time>题库加载后显示实际题量 · 答题进度仅在本次页面内保留，刷新或退出后需重新开始</span>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -200,11 +379,11 @@
 <div class="page" id="page-quiz">
   <div class="quiz-header">
     <h2 id="q-title">题目加载中...</h2>
-    <p id="q-subtitle" style="font-size:12px;opacity:0.85;margin-top:4px;"></p>
+    <p id="q-subtitle"></p>
   </div>
   <div class="quiz-body">
     <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
-    <div class="q-counter" id="q-counter">第 1 题 / 共 12 题</div>
+    <div class="q-counter" id="q-counter">第 1 题 / 共 — 题</div>
     <div id="q-options"></div>
     <div class="quiz-nav">
       <button class="nav-btn nav-prev" id="prev-btn" onclick="prevQuestion()" disabled>上一题</button>
@@ -216,25 +395,36 @@
 <!-- ==================== 页面3: 报告 ==================== -->
 <div class="page" id="page-report">
   <div class="report-header">
-    <h2>你的关怀画像</h2>
+    <h2 id="report-title">你的能力画像</h2>
+    <div id="report-position-badge" style="display:none;font-size:12px;margin-top:6px;opacity:.92"></div>
+    <div id="report-experience-notice" style="display:none;margin-top:10px;padding:9px 12px;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;background:#fdf3e8;color:#7a4a22;font-size:12px;line-height:1.65;text-align:left"></div>
+    <div style="font-size:11px;opacity:.75;letter-spacing:2px;margin-top:8px" id="report-score-label">综合能力总分（0-100）</div>
     <div class="report-score-big" id="report-total">--</div>
     <div class="report-grade" id="report-grade">--</div>
   </div>
   <div class="report-body">
-    <!-- 关怀画像 -->
+    <!-- 能力画像 -->
     <div class="care-profile-box" id="care-profile-box" style="display:none">
-      <div class="care-profile-label">关怀画像</div>
+      <div class="care-profile-label">能力画像</div>
       <div class="care-profile-text" id="care-profile-text"></div>
     </div>
 
-    <!-- 四维雷达图 -->
+    <!-- 能力雷达图 -->
     <div class="radar-wrap" id="radar-wrap">
       <svg id="radar-svg" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg"></svg>
     </div>
 
+    <!-- 服务阶段进程（客户全生命周期优势/断点） -->
+    <div class="section-title">服务阶段进程 · 优势与断点</div>
+    <div id="stage-list"></div>
+    <div class="stage-summary" id="stage-summary"></div>
+
     <!-- 各维度得分 -->
     <div class="section-title">各维度得分</div>
     <div id="dim-list"></div>
+
+    <div class="section-title" style="margin-top:22px">软技能 5 维 · 单独计分</div>
+    <div id="soft-dim-list"></div>
 
     <!-- 缺口分析 -->
     <div class="section-title">缺口分析</div>
@@ -248,7 +438,12 @@
     <div class="section-title">改善建议 TOP3</div>
     <div id="suggestions"></div>
 
-    <button class="breeder-btn" id="breeder-btn" onclick="goToBreeder()" style="display:none;margin-top:12px;width:100%;padding:14px;border:none;border-radius:12px;background:linear-gradient(135deg,#3d5a3e,#c46a3a);color:white;font-size:15px;font-weight:700;cursor:pointer;transition:all 0.2s;font-family:inherit;box-shadow:0 4px 15px rgba(102,126,234,0.35);">🤖 培养专属关怀助理</button>
+    <!-- ===== v3.0：下一步引导（测完直接告诉你去哪） ===== -->
+    <div class="section-title" id="next-step-title" style="margin-top:28px;">⚡ 下一步 · 你可以去做这些</div>
+    <div id="next-step-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;"></div>
+    <a id="next-step-ask" href="/workspace/" style="display:block;text-align:center;padding:12px;background:#f7f5f0;color:#1a3d24;font-size:13px;font-weight:600;border-radius:10px;text-decoration:none;border:1px dashed #e8e4da;">🔍 还有别的问题？回去搜问题 →</a>
+
+    <a class="breeder-btn" id="breeder-btn" href="/academy/profile/" style="display:none;margin-top:16px;width:100%;padding:14px;border:none;border-radius:12px;background:linear-gradient(135deg,#1a3d24, #2d5a3d);color:white;font-size:15px;font-weight:700;cursor:pointer;transition:all 0.2s;font-family:inherit;box-shadow:0 4px 15px rgba(102,126,234,0.35);text-align:center;text-decoration:none;box-sizing:border-box;">📊 进入当前领域学习画像（查看已保存成绩）</a>
     <button class="restart-btn" onclick="restart()" style="margin-top:10px;">重新测评</button>
   </div>
 </div>
@@ -258,9 +453,17 @@
 <!-- 保存弹窗 -->
 <div class="save-modal-overlay" id="save-modal-overlay">
   <div class="save-modal">
-    <h3>保存你的关怀报告</h3>
-    <p>留下手机号，下次可以直接查看历史记录</p>
+    <h3>保存你的能力报告</h3>
+    <p>测评报告已自动保存在当前浏览器；手机号找回与跨设备同步尚未开通。</p>
+    <!-- ★ Issue 3 + Issue 4 修复：隐私声明 + 同意勾选（覆盖 PIPL 合规） -->
+    <div style="font-size:12px;color:#666;margin:6px 0 8px;line-height:1.6;text-align:left;">
+      🔒 如填写手机号，仅作为本机备忘保存，不能用于找回记录或跨设备同步；不填写也可在当前浏览器查看历史报告。
+    </div>
     <input type="tel" class="save-phone-input" id="save-phone-input" placeholder="输入手机号（选填）" maxlength="11">
+    <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#888;margin:4px 0 12px;text-align:left;cursor:pointer;">
+      <input type="checkbox" id="phone-consent" required style="accent-color:#1a3d24;">
+      我同意风声聚匠星云按以上用途保存我的手机号
+    </label>
     <div class="save-modal-btns">
       <button class="save-btn-close" onclick="closeSaveModal()">跳过</button>
       <button class="save-btn-confirm" onclick="saveAndClose()">保存</button>
@@ -273,171 +476,781 @@
 
 <script>
 // ============================================================
-//  四维关怀测评 - 核心数据
+//  服务者能力画像测评 - 核心数据（7 维硬技能 + 5 维软技能，实际题量按题库、专项与角色筛选计算）
 // ============================================================
 
-var DIMS = ['身体','心理','尊严','质感'];
-
-var DIM_COLORS = {
-  '身体': '#dc2626',
-  '心理': '#7c3aed',
-  '尊严': '#d97706',
-  '质感': '#0891b2'
+// 每个 domain 的维度配置（名字/颜色/图标/id→名映射 + 解决方案 + 改善建议 + 报告跳转）
+var DOMAIN_CONFIGS = {
+  TRANSACTION: {
+    domain_label: '交易服务',
+    dims: ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'],
+    dim_colors: { '获客触达':'#2563eb','需求洞察':'#0891b2','专业方案':'#059669','带看谈判':'#d97706','交易履约':'#7c3aed','售后复购':'#db2777','数字化协同':'#475569' },
+    dim_icons:  { '获客触达':'📣','需求洞察':'🔍','专业方案':'📐','带看谈判':'🤝','交易履约':'📝','售后复购':'💗','数字化协同':'🤖' },
+    dim_id_to_name: { 1:'获客触达',2:'需求洞察',3:'专业方案',4:'带看谈判',5:'交易履约',6:'售后复购',7:'数字化协同' },
+    quiz_path: '/data/v3/quiz.json',
+    // 报告页每个维度的"你是XX型"人格化评语
+    ability_profiles: {
+      '获客触达': '你是【开拓型】服务者：获客渠道主动且多元，不依赖公司分客。把你的获客动作沉淀成可复制的方法，淡季也能稳定进线。',
+      '需求洞察': '你是【共情型】服务者：听得懂客户没说出口的需求。补上专业方案的硬知识，你的判断会更有底气。',
+      '专业方案': '你是【专家型】服务者：税费贷款、政策依据张口就来。把专业度翻译成客户听得懂的话，签单转化会更高。',
+      '带看谈判': '你是【交锋型】服务者：带看和谈判是你的主场。把每次谈判中有效的话术沉淀下来，它会变成你的个人资产。',
+      '交易履约': '你是【稳健型】服务者：流程和风险把控让人放心。往前走一步，把售后做成长期客户的入口。',
+      '售后复购': '你是【长跑型】服务者：客户愿意回头找你。把转介绍的路径系统化，老客户会成为你最稳的业绩来源。',
+      '数字化协同': '你是【善假于物】型服务者：会用工具，更守得住"工具生成·真人复核"的底线。把你的用法教给同伴，效率差距会越拉越大。'
+    },
+    // 报告页改善建议（每个维度一条具体可执行建议）
+    suggestions: {
+      '获客触达': '本周先做一件事：在知识底座"工具模板"域里抓一条收房核验清单，转发到朋友圈。内容稳、口径准、转发自带权威。',
+      '需求洞察': '下次带看前，把客户的通勤、家庭结构、换房原因记成一页需求笔记，带着画像去看房——而不是带着房源去看客户。',
+      '专业方案': '打开知识底座"工具模板"域，把购房方案模板套一遍：客户画像+片区对比+税费+贷款+风险提示，10分钟出初稿。',
+      '带看谈判': '知识底座搜"异议处理"，把最常见的3个压价回应背下来——"房子贵"的标准回应在底座里现成可查。',
+      '交易履约': '"工具模板"域里有现成的交易节点清单（签约→贷款→过户→交房），每单打勾执行，不丢任何一步。',
+      '售后复购': '交房后推荐客户看知识底座的"后市场"域——房屋维修/家装/家电问题都能在这里查到。帮老客户解决居住问题，转介绍自然来。',
+      '数字化协同': '用策展引擎生成一份方案，逐条核对后再发客户，走完"工具生成 · 真人复核"的完整闭环：工具负责放大，你负责拍板。'
+    },
+    // 报告页每个维度的解决方案（站内工具推荐）
+    solutions: {
+      '获客触达': [
+        {title:'知识底座', desc:'收房核验清单/老客户经营SOP/房源对比模板，内容现成拿来就发', link:'/knowledge/'},
+        {title:'策展引擎', desc:'用一份专业方案展示你的价值，撬动老客户转介绍', link:'/curation/'}
+      ],
+      '需求洞察': [
+        {title:'话术解码器', desc:'客户问题怎么答，把"再看看"背后的真实顾虑挖出来', link:'/decoder/'},
+        {title:'知识底座·客户解码', desc:'<span data-truth="summary.domain_counts.客户解码" data-format="none">73</span>条客户解码词条——听懂话外音，识别真实顾虑', link:'/knowledge/'}
+      ],
+      '专业方案': [
+        {title:'知识底座', desc:'购房方案模板/税费测算/政策口径秒查，<span data-truth="summary.entries_total" data-format="int">6,368</span>条业务知识', link:'/knowledge/'},
+        {title:'策展引擎', desc:'一键生成含月供、税费、资金计划的完整置业方案', link:'/curation/'}
+      ],
+      '带看谈判': [
+        {title:'话术解码器', desc:'异议处理与价格斡旋话术参考，谈判前先备弹药', link:'/decoder/'},
+        {title:'知识底座', desc:'带看SOP/房源核验清单/合同风险点逐条过', link:'/knowledge/'}
+      ],
+      '交易履约': [
+        {title:'知识底座', desc:'交易节点SOP/过户清单/交房验房流程，合同条款对照查', link:'/knowledge/'},
+        {title:'话术解码器', desc:'资金监管、税费追问怎么答——交易环节疑问应对参考', link:'/decoder/'}
+      ],
+      '售后复购': [
+        {title:'策展引擎', desc:'给老客户生成一份居住方案——把回访做成专业触达', link:'/curation/'},
+        {title:'知识底座', desc:'后市场维修/家装改造/资产运营词条，帮老客户解决居住问题', link:'/knowledge/'}
+      ],
+      '数字化协同': [
+        {title:'策展引擎', desc:'完整体验"工具生成 · 真人复核 · 方才发送"的作业闭环', link:'/curation/'},
+        {title:'学习成长', desc:'测完按你的短板维度推核心课与场景练习，学练回写画像', link:'/academy/'}
+      ]
+    },
+    // 报告页跳转路径配置（按 domain 切换）
+    report_actions: {
+      practice_href: '/academy/practice/',
+      search_href: '/workspace/',
+      courses_href: '/academy/core-courses/',
+      profile_href: '/academy/profile/',
+      next_step_ask_href: '/workspace/'
+    },
+    // 角色选择器（客户类型）
+    role_title: '选择服务的主要客户角色（测你的"对口画像"）',
+    roles: [
+      {key:'all', label:'全部角色（综合画像）', hint:'综合画像：使用当前完整题库，覆盖所有角色的通用题'},
+      {key:'buyer', label:'买家', hint:'买家画像：侧重首付/贷款/验房/压价相关题'},
+      {key:'seller', label:'卖家', hint:'卖家画像：侧重挂价/反价/独家委托/调价相关题'},
+      {key:'renter', label:'租客', hint:'租客画像：侧重租金/押一付三/续租/退租相关题'},
+      {key:'landlord', label:'业主（出租）', hint:'出租业主画像：侧重出租/租金/维修/房东义务相关题'},
+      {key:'investor', label:'投资客', hint:'投资客画像：侧重回报率/杠杆/以租养贷相关题'}
+    ]
+  },
+  DECOR: {
+    domain_label: '家装服务',
+    dims: ['品牌获客','住户画像','全案设计','方案呈现','施工交底','交付兑现','数字化工具'],
+    dim_colors: { '品牌获客':'#2563eb','住户画像':'#0891b2','全案设计':'#059669','方案呈现':'#d97706','施工交底':'#7c3aed','交付兑现':'#db2777','数字化工具':'#475569' },
+    dim_icons:  { '品牌获客':'📣','住户画像':'👁️','全案设计':'📐','方案呈现':'🎨','施工交底':'🏗️','交付兑现':'✅','数字化工具':'🤖' },
+    dim_id_to_name: { 1:'品牌获客',2:'住户画像',3:'全案设计',4:'方案呈现',5:'施工交底',6:'交付兑现',7:'数字化工具' },
+    quiz_path: '/data/v3/quiz_decor.json',
+    ability_profiles: {
+      '品牌获客': '你是【种子型】设计师：个人品牌和客户转介绍是你的核心获客渠道。把小红书/朋友圈的真实家装案例系统化，淡旺季都能稳定来单。',
+      '住户画像': '你是【共情型】设计师：看得懂客户没说出来的需求——收纳、动线、谁常在家、旧家具留不留。补上硬装软装预算分配的硬知识，你的方案会更有说服力。',
+      '全案设计': '你是【专家型】设计师：硬装布局+软装搭配+材料选型一眼就懂。把专业术语翻译成客户听得懂的话，签单转化会更高。',
+      '方案呈现': '你是【讲故事型】设计师：给客户讲方案不是念 PPT——"为什么这个沙发放这""这个弧形怎么省预算"。把每次谈单的有效话术沉淀下来。',
+      '施工交底': '你是【靠谱型】设计师：三方交底、材料封样、工期承诺一个都不丢。把施工现场的照片拍给客户，让他随时知道进度。',
+      '交付兑现': '你是【较真型】设计师：合同清单逐项验收，软装必须全部到位才算交。你这种较真的劲儿正是客户要的——拎包入住说好了就要做到。',
+      '数字化工具': '你是【善假于物】型设计师：用 AI 辅助设计/报价计算器，更守得住"工具生成·真人复核"的底线。把你的用法教给同事，效率差距会越来越大。'
+    },
+    suggestions: {
+      '品牌获客': '小红书发一条"装修避坑"真实案例：量房→方案→报价→施工→验收，每阶段一个坑。带话题#家装干货#，攒够10条就有客户找你。',
+      '住户画像': '下次量房时，除了尺寸，额外问 3 个问题：1）谁常在家？2）收纳最头疼的地方？3）有没有必须保留的旧家具？把答案记在量房本的首页。',
+      '全案设计': '打开知识底座搜"硬装软装预算分配"，参照别人的配比给客户出方案——硬装 50%+软装 30%+家电 20% 的经验值现成可查。',
+      '方案呈现': '知识底座搜"报价贵了怎么回应"，把"比隔壁贵 2 万"的 3 种标准回应背下来：先共情→再讲材料差异→最后给老客户案例。',
+      '施工交底': '现场交底时，别只跟工长说——把客户也拉进来，三方一起确认水电走向、瓷砖贴法、工期节点。交底完拍视频发客户群。',
+      '交付兑现': '验收时别让客户自己找问题——你拿合同清单逐条打勾，主动说"这条没做到，扣 2000"。签字前软装必须全部到位。',
+      '数字化工具': '用策展引擎生成一份"全屋硬装+软装预算清单"，让 AI 先出初稿，你再核对细节。10 分钟就能给客户一份能拍板的方案。'
+    },
+    solutions: {
+      '品牌获客': [
+        {title:'家装工作台', desc:'全案设计师的 6 阶段 SOP，每个阶段给你动作清单', link:'/home-design/'},
+        {title:'知识底座', desc:'家装避坑案例/小红书装修话术/老客户转介绍 SOP', link:'/knowledge/'}
+      ],
+      '住户画像': [
+        {title:'家装工作台', desc:'量房阶段的住户画像模板——3 类问题必问', link:'/home-design/'},
+        {title:'策展引擎', desc:'输入客户画像，一键生成硬装软装预算方案初稿', link:'/curation/'}
+      ],
+      '全案设计': [
+        {title:'知识底座', desc:'硬装软装预算分配/材料选型/效果图规范，6000+ 条家装知识', link:'/knowledge/'},
+        {title:'策展引擎', desc:'AI 辅助全案设计——输入户型+预算+风格偏好，10 分钟出初稿', link:'/curation/'}
+      ],
+      '方案呈现': [
+        {title:'话术解码器', desc:'"报价贵了""能不能只装硬装"等家装异议的标准回应', link:'/decoder/'},
+        {title:'家装工作台', desc:'合同&报价阶段的核心动作+常见陷阱', link:'/home-design/'}
+      ],
+      '施工交底': [
+        {title:'家装工作台', desc:'硬装交底阶段：三方交底+材料封样+工期承诺+质量巡检', link:'/home-design/'},
+        {title:'知识底座', desc:'水电改造规范/瓷砖铺贴标准/防水验收标准', link:'/knowledge/'}
+      ],
+      '交付兑现': [
+        {title:'家装工作台', desc:'验收交付阶段：合同清单逐项验收+软装到位+质保移交', link:'/home-design/'},
+        {title:'知识底座', desc:'竣工验收标准/质保条款/拎包入住交付清单', link:'/knowledge/'}
+      ],
+      '数字化工具': [
+        {title:'策展引擎', desc:'硬装软装预算清单 AI 生成·真人复核闭环', link:'/curation/'},
+        {title:'家装工作台', desc:'全案设计师成长条——看你的 6 阶段进度', link:'/home-design/'}
+      ]
+    },
+    report_actions: {
+      practice_href: '/academy/practice/',
+      search_href: '/knowledge/',
+      courses_href: '/academy/core-courses/',
+      profile_href: '/academy/profile/',
+      next_step_ask_href: '/knowledge/'
+    },
+    // 角色选择器（家装客户类型——全是自住宅主）
+    role_title: '选择服务的主要客户角色（测你的"对口画像"）',
+    roles: [
+      {key:'all', label:'全部客户（综合画像）', hint:'综合画像：使用当前完整题库，覆盖所有自住宅主的通用题'},
+      {key:'new_home', label:'新房收房业主', hint:'新房画像：侧重户型优化/预算分配/硬装软装搭配'},
+      {key:'upgrade', label:'改善置换业主', hint:'改善画像：侧重收纳/动线/风格升级/老人小孩'},
+      {key:'reno', label:'二手房翻新业主', hint:'二手房画像：侧重拆改/墙顶基层/水电老化处理'},
+      {key:'luxury', label:'别墅/大平层业主', hint:'高端画像：侧重全案定制/智能系统/软装艺术搭配'}
+    ]
+  },
+  SPECIAL: {
+    domain_label: '特殊居住',
+    dims: ['获客触达','需求洞察','专业方案','带看谈判','交易履约','售后复购','数字化协同'],
+    dim_colors: { '获客触达':'#2563eb','需求洞察':'#0891b2','专业方案':'#059669','带看谈判':'#d97706','交易履约':'#7c3aed','售后复购':'#db2777','数字化协同':'#475569' },
+    dim_icons:  { '获客触达':'📣','需求洞察':'👁️','专业方案':'📐','带看谈判':'💬','交易履约':'📝','售后复购':'🤝','数字化协同':'🤖' },
+    dim_id_to_name: { 1:'获客触达',2:'需求洞察',3:'专业方案',4:'带看谈判',5:'交易履约',6:'售后复购',7:'数字化协同' },
+    quiz_path: '/data/v3/quiz.json', // 暂用 TRANSACTION 题库，待 quiz_special.json 生产
+    ability_profiles: {
+      '获客触达': '你是【渠道型】顾问：社区养老机构合作、子女端获客是你的主要渠道。把养老院、社区服务中心、子女家长群的关系网系统化，淡季也能稳定来单。',
+      '需求洞察': '你是【共情型】顾问：看得懂老人没说出来的身体状况、心理需求、家庭照护能力。补上"老人能力评估量表"（ADL/IADL）的硬知识，你的方案会更有说服力。',
+      '专业方案': '你是【专家型】顾问：适老化改造方案、养老社区选择、旅居目的地匹配一眼就懂。把专业术语翻译成家属听得懂的话，签单转化会更高。',
+      '带看谈判': '你是【协调型】顾问：家属意见不一致时，你能站出来协调——老人想住养老院、子女想居家照护、老伴想搬去远郊。把每次协调的有效话术沉淀下来。',
+      '交易履约': '你是【靠谱型】顾问：合同条款、合规风控、全程指导一个都不丢。把流程节点拍成 checklist，让家属随时知道下一步是什么。',
+      '售后复购': '你是【主动关怀型】顾问：签约后不是结束——每月主动电话关怀老人身体状况、社区活动通知、节日问候。老客户转介绍率会越来越高。',
+      '数字化协同': '你是【善假于物】型顾问：用 AI 辅助适老化改造方案生成/老人能力评估表，更守得住"工具生成·真人复核"的底线。把你的用法教给同事，效率差距会越来越大。'
+    },
+    suggestions: {
+      '获客触达': '明天去社区养老院拜访一次，送一份"老人能力评估表"小礼物，留微信。3 个社区 × 1 个月，就能积累 30+ 精准线索。',
+      '需求洞察': '下次接咨询时，除了"您想怎么安排老人"，额外问 3 个问题：1）老人 ADL/IADL 评分？2）谁是主要照护者？3）家庭年收入预算？把答案记在咨询记录的首页。',
+      '专业方案': '打开知识底座搜"适老化改造方案模板"，参照别人的配比给家属出方案——入户空间 3 项 + 卧室 3+6 项 + 浴室安全 5 项的经验值现成可查。',
+      '带看谈判': '知识底座搜"家属意见不一致怎么协调"，把"老人想住机构 vs 子女想居家"的 3 种标准回应背下来：先共情→再讲利弊→最后给折中方案。',
+      '交易履约': '签合同时，别只让家属签——把合规条款逐条念给家属听，主动说"这条条款保障您的权益，我们不会用灰色条款"。签字前必须做合规自查。',
+      '售后复购': '每月 15 号给老客户发一条关怀短信，附"本月社区活动通知"或"老人健康小贴士"。坚持 3 个月，转介绍率至少翻 1 倍。',
+      '数字化协同': '用策展引擎生成一份"适老化改造方案初稿"，让 AI 先出改造项清单，你再核对细节。10 分钟就能给家属一份能拍板的方案。'
+    },
+    solutions: {
+      '获客触达': [
+        {title:'特殊居住工作台', desc:'适老顾问/旅居顾问的 SOP，每个阶段给你动作清单', link:'/workspace/?m=SPECIAL'},
+        {title:'知识底座', desc:'适老化改造案例/家属协调话术/养老机构对接 SOP', link:'/knowledge/'}
+      ],
+      '需求洞察': [
+        {title:'知识底座', desc:'ADL/IADL 老人能力评估量表/心理需求评估/家庭照护能力评估', link:'/knowledge/'},
+        {title:'策展引擎', desc:'输入老人画像，一键生成适老化改造方案初稿', link:'/curation/'}
+      ],
+      '专业方案': [
+        {title:'知识底座', desc:'适老化改造通用要求 MZ/T 218-2024/养老社区选择指南/旅居目的地匹配', link:'/knowledge/'},
+        {title:'策展引擎', desc:'AI 辅助适老化改造方案——入户+卧室+浴室三维度', link:'/curation/'}
+      ],
+      '带看谈判': [
+        {title:'话术解码器', desc:'"家属意见不一致"/"太贵了"/"我再想想"等异议的标准回应', link:'/decoder/'},
+        {title:'特殊居住工作台', desc:'家属协调阶段的核心动作+常见陷阱', link:'/workspace/?m=SPECIAL'}
+      ],
+      '交易履约': [
+        {title:'特殊居住工作台', desc:'合同履约阶段：合规风控+流程把控+全程指导', link:'/workspace/?m=SPECIAL'},
+        {title:'知识底座', desc:'无障碍环境建设法/养老机构合规条款/适老化改造资质要求', link:'/knowledge/'}
+      ],
+      '售后复购': [
+        {title:'特殊居住工作台', desc:'售后关怀阶段：主动关怀频次+转介绍触发+老客服务记录', link:'/workspace/?m=SPECIAL'},
+        {title:'知识底座', desc:'老客户维护 SOP/节日关怀话术/社区活动运营', link:'/knowledge/'}
+      ],
+      '数字化协同': [
+        {title:'策展引擎', desc:'适老化改造方案 AI 生成·真人复核闭环', link:'/curation/'},
+        {title:'特殊居住工作台', desc:'适老顾问成长条——看你的 6 阶段进度', link:'/workspace/?m=SPECIAL'}
+      ]
+    },
+    report_actions: {
+      practice_href: '/academy/practice/',
+      search_href: '/knowledge/',
+      courses_href: '/academy/core-courses/',
+      profile_href: '/academy/profile/',
+      next_step_ask_href: '/knowledge/'
+    },
+    role_title: '选择服务的主要客户群体（测你的"对口画像"）',
+    roles: [
+      {key:'all', label:'全部客户（综合画像）', hint:'综合画像：覆盖所有特殊居住客户的通用题'},
+      {key:'elder', label:'适老人群', hint:'适老画像：侧重适老化改造/居家照护/养老机构选择'},
+      {key:'travel', label:'旅居客群', hint:'旅居画像：侧重旅居目的地匹配/医疗配套/康养服务'},
+      {key:'commercial', label:'企业客户', hint:'企业画像：侧重企业选址/无障碍改造/员工福利养老'}
+    ]
+  }
 };
 
-var DIM_ICONS = {
-  '身体': '💪',
-  '心理': '🧘',
-  '尊严': '🏅',
-  '质感': '🏠'
+// 默认：交易域
+var CURRENT_DOMAIN = 'TRANSACTION';
+var SELECTED_DOMAINS = ['TRANSACTION'];  // 本次参与出题的领域（多域相加，全选才等于题库合计）
+var SELF_TEST_TOTAL = 215;               // care-test 自测题库合计（交易 180 + 家装 35），只作题库总量
+var REQUESTED_DOMAIN = 'TRANSACTION';
+var DOMAIN_TEST_SUPPORTED = false;
+var DOMAIN_EXPERIENCE_ONLY = false;
+window.DOMAIN_EXPERIENCE_ONLY = DOMAIN_EXPERIENCE_ONLY;
+function experienceDomainLabel(){
+  return ({ ASSET: '资产运营', AFTER: '后市场服务' })[REQUESTED_DOMAIN] || '';
+}
+var DIM_COLORS = DOMAIN_CONFIGS.TRANSACTION.dim_colors;
+var DIM_ICONS  = DOMAIN_CONFIGS.TRANSACTION.dim_icons;
+var DIM_ID_TO_NAME = DOMAIN_CONFIGS.TRANSACTION.dim_id_to_name;
+
+// ⬇️ 这 4 个变量之前从未 var 声明 → 报告页空白（showReport/calcScores/drawRadar 全都引用）
+var DIMS = DOMAIN_CONFIGS.TRANSACTION.dims;
+var DIM_TO_ID = {};   // {维度名: 1-7}
+var DIM_EMOJI = {};   // {维度名: emoji}
+var CARETEST_DIM_NAMES = {}; // {DIM-N: 维度名} 给历史报告复查用
+
+// 通用软技能维度使用学院统一正式名称；旧报告中的别名只在读取时归一化。
+var SOFT_DIMS = ['共情能力','判断能力','责任担当','职业素养','服务意识'];
+var SOFT_CODE_BY_NAME = {
+  '共情能力':'SOFT-1', '判断能力':'SOFT-2', '责任担当':'SOFT-3', '职业素养':'SOFT-4', '服务意识':'SOFT-5'
 };
-
-// 四维题目定义（每维3题，共12题）
-var QUESTIONS = [
-  // ---- 身体 💪 3题 ----
-  {id:'body1', dim:'身体', dimColor:'#dc2626',
-   title:'平均下来，你每天能睡够几个小时？',
-   subtitle:'睡眠是身体恢复的基础，也是最容易忽视的',
-   options:[
-     {text:'≥7小时，睡眠质量不错', score:5},
-     {text:'6小时左右，偶尔补觉', score:3},
-     {text:'≤5小时，经常熬夜或早起', score:1}
-   ]},
-  {id:'body2', dim:'身体', dimColor:'#dc2626',
-   title:'上一份体检报告里，有多少项指标不正常？',
-   subtitle:'数据不会骗人，但我们可以改变趋势',
-   options:[
-     {text:'基本都正常，没什么大问题', score:5},
-     {text:'有1-2项偏高或偏低，医生说注意就行', score:3},
-     {text:'3项以上不正常，或者根本没做过体检', score:1}
-   ]},
-  {id:'body3', dim:'身体', dimColor:'#dc2626',
-   title:'上周你有几天是站着或走动超过6小时的？',
-   subtitle:'高强度体力消耗如果缺乏恢复，身体会记账',
-   options:[
-     {text:'大多数日子都是，习惯了', score:1},
-     {text:'大概一半的日子吧', score:3},
-     {text:'很少，大部分时间能坐下来', score:5}
-   ]},
-
-  // ---- 心理 🧘 3题 ----
-  {id:'mind1', dim:'心理', dimColor:'#7c3aed',
-   title:'遇到连续几天没成交的情况，你第一反应是什么？',
-   subtitle:'没有对错之分，只有真实反应',
-   options:[
-     {text:'有点焦虑但能调整，该干嘛干嘛', score:5},
-     {text:'情绪低落，怀疑自己是不是不适合这行', score:3},
-     {text:'非常烦躁，容易对家人/同事发火', score:1}
-   ]},
-  {id:'mind2', dim:'心理', dimColor:'#7c3aed',
-   title:'你有一个可以倾诉心里话的人吗？（不是同事）',
-   subtitle:'每个人都需要一个安全出口',
-   options:[
-     {text:'有，随时都能说', score:5},
-     {text:'有一两个，但不太常联系', score:3},
-     {text:'好像没有，习惯了一个人扛', score:1}
-   ]},
-  {id:'mind3', dim:'心理', dimColor:'#7c3aed',
-   title:'上一次做让自己开心的事情（非工作），是什么时候？',
-   subtitle:'不是不努力，是你值得被好好对待',
-   options:[
-     {text:'就在这一两周内', score:5},
-     {text:'一两个月前吧，想不起来具体什么时候', score:3},
-     {text:'很久了，感觉每天都在忙工作', score:1}
-   ]},
-
-  // ---- 尊严 🏅 3题 ----
-  {id:'digni1', dim:'尊严', dimColor:'#d97706',
-   title:'最近一次客户当面说"谢谢"，是因为什么？',
-   subtitle:'尊重来自专业价值，不只是态度好',
-   options:[
-     {text:'因为我帮他解决了真正的问题', score:5},
-     {text:'因为我态度很好、很耐心', score:3},
-     {text:'好像最近没有客户专门谢过我', score:1}
-   ]},
-  {id:'digni2', dim:'尊严', dimColor:'#d97706',
-   title:'如果朋友问你是做什么的，你怎么介绍自己的工作？',
-   subtitle:'你如何看待自己，别人就会如何看待你',
-   options:[
-     {text:'我是居住顾问，帮客户找到合适的家', score:5},
-     {text:'做房产销售的，带人看房子', score:3},
-     {text:'就是跑业务呗，混口饭吃', score:1}
-   ]},
-  {id:'digni3', dim:'尊严', dimColor:'#d97706',
-   title:'过去一个月，有没有哪一刻你觉得"这份工作挺值的"？',
-   subtitle:'成就感不需要惊天动地',
-   options:[
-     {text:'有好几次，比如客户签约后说谢谢', score:5},
-     {text:'好像有过一两次，但印象不深了', score:3},
-     {text:'想不出来，每天就是重复劳动', score:1}
-   ]},
-
-  // ---- 质感 🏠 3题 ----
-  {id:'life1', dim:'质感', dimColor:'#0891b2',
-   title:'你现在住的地方，你自己满意吗？',
-   subtitle:'你帮无数人找理想的家，那你自己呢',
-   options:[
-     {text:'挺满意的，住得舒服', score:5},
-     {text:'一般吧，凑合住着', score:3},
-     {text:'不太满意，但又没时间/精力换', score:1}
-   ]},
-  {id:'life2', dim:'质感', dimColor:'#0891b2',
-   title:'上周你有几次正经坐下来吃一顿饭（非外卖/路边摊）？',
-   subtitle:'对自己好一点，从吃饭开始',
-   options:[
-     {text:'大部分时间都能好好吃饭', score:5},
-     {text:'两三次吧，其他时候随便对付', score:3},
-     {text:'基本没时间，饿了就随便吃点', score:1}
-   ]},
-  {id:'life3', dim:'质感', dimColor:'#0891b2',
-   title:'如果突然给你一天完全自由的时间（不用工作），你会怎么过？',
-   subtitle:'你的答案反映了你内心最渴望什么',
-   options:[
-     {text:'去想去的地方、见想见的人、做自己喜欢的事', score:5},
-     {text:'补觉，把缺的觉都睡回来', score:3},
-     {text:'可能还是会刷手机/回消息，闲不住', score:1}
-   ]}
-];
-
-// 关怀画像映射
-var CARE_PROFILES = {
-  'high_body_high_mind': '你是【铁人型】服务者。身心状态都不错，能扛能拼。注意：铁人也需要保养，别等到出了问题才重视。',
-  'high_body_low_mind': '你是【硬撑型】服务者。身体还行，但心理已经亮红灯。你可能在外人面前表现得很强，但内心很累。给自己找个出口吧。',
-  'low_body_high_mind': '你是【透支型】服务者。心态不错，但身体在报警。乐观不能代替休息，健康是1，后面所有的0都建立在它之上。',
-  'low_body_low_mind': '你是【困顿型】服务者。身心的双重压力让你喘不过气。这不是你的错，但你需要停下来关心一下自己了。',
-  'high_dignity_high_life': '你是【享受型】服务者。职业认同高，生活质量也不错。你已经找到了比较好的平衡，继续保持。',
-  'high_dignity_low_life': '你是【奋斗型】服务者。工作上很有成就感，但生活上亏待了自己。记住：服务好别人的前提是自己过得好。',
-  'low_dignity_high_life': '你是【佛系型】服务者。生活过得不错，但对工作的认同感偏低。也许你需要重新找到这份工作的意义。',
-  'low_dignity_low_life': '你是【失衡型】服务者。工作和生活的满意度都不太高。但这恰恰意味着改善空间很大。'
+var SOFT_NAME_ALIASES = {
+  '客户共情':'共情能力', '共情力':'共情能力', '同理心':'共情能力',
+  '风险判断':'判断能力', '判断力':'判断能力',
+  '担当心':'责任担当', '责任心':'责任担当',
+  '职业底线':'职业素养', '职业操守':'职业素养',
+  '口碑服务':'服务意识', '服务力':'服务意识'
 };
+function canonicalSoftDim(name) {
+  if (SOFT_CODE_BY_NAME[name]) return name;
+  return SOFT_NAME_ALIASES[name] || '';
+}
 
-// 解决方案推荐
-var SOLUTIONS = {
-  '身体': [
-    {title:'六维品质测评', desc:'先评估一下自己的居住品质，好的环境是最好的养生', type:'free', link:'https://fengsheng.tech/quality-test/'},
-    {title:'居住改善知识库', desc:'学习科学居住知识，从环境入手提升健康', type:'free', link:'https://fengsheng.tech/knowledge/'}
-  ],
-  '心理': [
-    {title:'助手养成师', desc:'训练一个专属助手帮你处理日常事务，减少焦虑', type:'trial', link:'https://fengsheng.tech/breeder/'},
-    {title:'能力测评', desc:'了解自己的专业短板，提升能力才能提升信心', type:'trial', link:'https://fengsheng.tech/assessment/'}
-  ],
-  '尊严': [
-    {title:'能力测评', desc:'专业能力提升 → 更好的服务 → 更多尊重', type:'trial', link:'https://fengsheng.tech/assessment/'},
-    {title:'业务字典', desc:'学会用专业术语沟通，让客户看到你的专业度', type:'free', link:'https://fengsheng.tech/knowledge/'}
-  ],
-  '质感': [
-    {title:'六维品质测评', desc:'重新评估你对"家"的标准，帮自己也找一个好房子', type:'free', link:'https://fengsheng.tech/quality-test/'},
-    {title:'需求翻译工具', desc:'理清自己真正要什么样的居住环境', type:'trial', link:'https://fengsheng.tech/skills/'}
-  ]
-};
+// 全局能力画像/建议/解决方案（按 CURRENT_DOMAIN 在 boot()/updateIntro() 动态赋值）
+var ABILITY_PROFILES = DOMAIN_CONFIGS.TRANSACTION.ability_profiles || {};
+var SUGGESTIONS = DOMAIN_CONFIGS.TRANSACTION.suggestions || {};
+var SOLUTIONS = DOMAIN_CONFIGS.TRANSACTION.solutions || {};
 
-// 改善建议
-var SUGGESTIONS = {
-  '身体': {icon:'💪', color:'#dc2626', text:'规律作息是第一优先级。每天固定时间睡觉，哪怕一开始只能做到早睡半小时。身体不会骗人，它好了什么都好。'},
-  '心理': {icon:'🧘', color:'#7c3aed', text:'找一个不相关的出口——运动、阅读、或者单纯发呆。不用解决任何问题，只是让大脑从工作中抽离出来。'},
-  '尊严': {icon:'🏅', color:'#d97706', text:'从小事开始积累成就感。每帮助一个客户，无论是否成交，都记录下来。专业价值的确认不需要等签约那一刻。'},
-  '质感': {icon:'🏠', color:'#0891b2', text:'本周只做一件事：好好吃一顿饭。不是外卖，是坐下来慢慢吃的正餐。对自己好一点不需要很大动作，从一口热饭开始。'}
-};
+// ============================================================
+//  题目数据加载（按 CURRENT_DOMAIN 选 quiz.json 或 quiz_decor.json）
+// ============================================================
+var QUESTIONS = [];     // 运行时填充
+var quizDataRaw = null; // 保存原始 quiz.json 数据供后续用
+
+// ============================================================
+//  服务岗位层（D1）：岗位与权重唯一来源 = /data/v3/dimensions_multi.json
+//  与工作台 ?position=<position_id> 完全 1:1，不在此硬编码岗位
+// ============================================================
+var CURRENT_POSITION = '';    // 当前选中的 position_id；空 = 不选岗位（等权综合分）
+var POSITION_DATA = {};       // { position_id: {position_name, domain, weights:{'DIM-1':0.1}, dim_names:{...}} }
+var POSITION_BY_DOMAIN = {};  // { TRANSACTION: [record...], DECOR: [...], SPECIAL: [...] }
+
+function getDimCodeByName(dimName, fallbackIndex){
+  var id = DIM_TO_ID && DIM_TO_ID[dimName];
+  return 'DIM-' + (id || fallbackIndex);
+}
+
+function currentPositionRecord(){
+  return CURRENT_POSITION ? POSITION_DATA[CURRENT_POSITION] : null;
+}
+
+// 加载权威岗位权重，并解析 URL ?position= / 本地记忆
+function loadPositionWeights(){
+  fetch('/data/v3/dimensions_multi.json')
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(dm){
+      if(!dm || !dm.domains) return;
+      POSITION_DATA = {};
+      POSITION_BY_DOMAIN = {};
+      Object.keys(dm.domains).forEach(function(dk){
+        var d = dm.domains[dk] || {};
+        var list = (d.positions || []).map(function(p){
+          var weights = {}, dimNames = {};
+          (p.dimensions || []).forEach(function(x){
+            var code = 'DIM-' + x.dim_id;
+            weights[code] = Number(x.weight) || 0;
+            dimNames[code] = x.dim_name || '';
+          });
+          var rec = {
+            position_id: p.position_id,
+            position_name: p.position_name,
+            domain: dk,
+            weights: weights,
+            dim_names: dimNames
+          };
+          POSITION_DATA[p.position_id] = rec;
+          return rec;
+        });
+        POSITION_BY_DOMAIN[dk] = list;
+      });
+
+      // 家装五岗位（含 FOREMAN / QA_INSPECTOR）均由权威表提供，不再补目录兜底岗位。
+
+      var params = new URLSearchParams(window.location.search);
+      var urlPos = params.get('position') || '';
+      var savedPos = '';
+      try { savedPos = localStorage.getItem('fs_care_position_' + CURRENT_DOMAIN) || ''; } catch(e) {}
+      var candidates = [urlPos, savedPos];
+      var list = POSITION_BY_DOMAIN[CURRENT_DOMAIN] || [];
+      for(var i=0;i<candidates.length;i++){
+        var candidate = candidates[i] || '';
+        var matched = list.filter(function(p){
+          return p.position_id === candidate ||
+            (window.decorRoleIdOf && window.decorRoleIdOf(candidate) === p.position_id);
+        })[0];
+        if(matched){ CURRENT_POSITION = matched.position_id; break; }
+      }
+      renderPositionSelector();
+    })
+    .catch(function(){
+      var box = document.getElementById('position-selector-buttons');
+      if(box) box.innerHTML = '<span style="font-size:12px;color:#999">岗位权重加载失败，仍可按综合画像测评</span>';
+    });
+}
+
+function renderPositionSelector(){
+  var box = document.getElementById('position-selector-buttons');
+  if(!box) return;
+  var list = POSITION_BY_DOMAIN[CURRENT_DOMAIN] || [];
+  if(!list.length){
+    box.innerHTML = '<span style="font-size:12px;color:#999">当前域暂未配置岗位，按综合画像测评</span>';
+    return;
+  }
+  var html = '<button class="position-btn' + (CURRENT_POSITION ? '' : ' active') + '" data-position="" onclick="selectPosition(this,\'\')">不选岗位（综合）</button>';
+  html += list.map(function(p){
+    var active = CURRENT_POSITION === p.position_id ? ' active' : '';
+    return '<button class="position-btn' + active + '" data-position="' + p.position_id + '" onclick="selectPosition(this,\'' + p.position_id + '\')">' + p.position_name + '</button>';
+  }).join('');
+  box.innerHTML = html;
+  updatePositionHint();
+}
+
+function positionTopDims(rec, n){
+  if(!rec) return [];
+  return Object.keys(rec.weights).map(function(code){
+    return { code: code, name: rec.dim_names[code] || code, weight: rec.weights[code] };
+  }).sort(function(a,b){ return b.weight - a.weight; }).slice(0, n || 3);
+}
+
+function updatePositionHint(){
+  var hint = document.getElementById('position-hint');
+  if(!hint) return;
+  var rec = currentPositionRecord();
+  if(!rec){
+    hint.textContent = '不选则按 7 维等权计算综合能力分；选择后按该岗位权威维度权重计算适配分，并优先推荐「高权重 × 低分项」的提升内容。';
+    return;
+  }
+  var tops = positionTopDims(rec, 3).map(function(x){
+    return x.name + ' ' + Math.round(x.weight * 100) + '%';
+  }).join(' · ');
+  hint.textContent = '当前岗位：' + rec.position_name + '｜权重最高：' + tops + '。报告总分将切换为岗位加权适配分。';
+}
+
+function selectPosition(btn, positionId){
+  CURRENT_POSITION = positionId || '';
+  var box = document.getElementById('position-selector-buttons');
+  if(box){
+    box.querySelectorAll('.position-btn').forEach(function(el){
+      el.classList.toggle('active', (el.dataset.position || '') === CURRENT_POSITION);
+    });
+  }
+  try { localStorage.setItem('fs_care_position_' + CURRENT_DOMAIN, CURRENT_POSITION); } catch(e) {}
+  // 同步 URL，便于分享/从工作台进入时保持岗位上下文
+  try {
+    var url = new URL(window.location.href);
+    if(CURRENT_POSITION) url.searchParams.set('position', CURRENT_POSITION);
+    else url.searchParams.delete('position');
+    window.history.replaceState({}, '', url.toString());
+  } catch(e) {}
+  updatePositionHint();
+  careTrack('position_select', { domain: CURRENT_DOMAIN, position: CURRENT_POSITION });
+}
+
+function convertQuiz(rawQuestions){
+  var fallbackDim = Object.values(DIM_ID_TO_NAME)[0] || '品牌获客';
+  return rawQuestions.map(function(q){
+    return {
+      id: q.id,
+      dim: q.dim_name || DIM_ID_TO_NAME[q.dim_id] || fallbackDim,
+      stage: null,
+      dimColor: (DIM_COLORS[q.dim_name] || DIM_COLORS[fallbackDim] || '#475569'),
+      title: q.question,
+      subtitle: q.question,
+      options: q.options.map(function(text, idx){
+        return { text: text, score: idx === q.correct ? 5 : 1 };
+      }),
+      _explanation: q.explanation,
+      _standard: q.standard_ref,
+      _type: q.type,
+      _dim_id: q.dim_id,
+      _dim_code: q.dim_code,
+      _roles: q.roles || [],
+    };
+  });
+}
+
+// 启动：先解析 URL domain 参数 → 选题库 → 加载
+(function boot(){
+  var params = new URLSearchParams(window.location.search);
+  var domainParam = (params.get('domain') || 'TRANSACTION').toUpperCase();
+  // 跨域合计：?domains=TRANSACTION,DECOR（care-test 自测全选才是题库合计）；单域仍走原路径
+  var domainList = (params.get('domains') || domainParam).split(',')
+    .map(function(s){ return s.trim().toUpperCase(); })
+    .filter(Boolean);
+  var uniqDomains = [];
+  domainList.forEach(function(d){ if(uniqDomains.indexOf(d) < 0) uniqDomains.push(d); });
+  domainParam = uniqDomains[0];
+  REQUESTED_DOMAIN = domainParam;
+  DOMAIN_TEST_SUPPORTED = !!DOMAIN_CONFIGS[domainParam];
+  DOMAIN_EXPERIENCE_ONLY = false;
+  window.DOMAIN_EXPERIENCE_ONLY = DOMAIN_EXPERIENCE_ONLY;
+  if (!DOMAIN_TEST_SUPPORTED) {
+    if (domainParam === 'ASSET' || domainParam === 'AFTER') {
+      // C 方案：允许体验，复用交易题库，但不计分、不写画像、不参与等级晋升
+      DOMAIN_EXPERIENCE_ONLY = true;
+      window.DOMAIN_EXPERIENCE_ONLY = DOMAIN_EXPERIENCE_ONLY;
+      DOMAIN_TEST_SUPPORTED = true;
+      DOMAIN_CONFIGS[domainParam] = DOMAIN_CONFIGS.TRANSACTION;
+    } else {
+      var unsupported = document.getElementById('unsupported-domain-notice');
+      var domainLabels = { ASSET: '资产运营', AFTER: '后市场服务' };
+      var requestedLabel = domainLabels[domainParam] || domainParam;
+      if (unsupported) {
+        unsupported.style.display = 'block';
+        unsupported.textContent = requestedLabel + '的独立能力测评暂未建设。为避免把其他领域的题目和成绩误记到你的岗位，当前不会自动切换为交易测评；请返回学习中心选择已开放测评的领域。';
+      }
+      var startButtons = document.querySelectorAll('.start-btn, #start-test-top');
+      for (var sbi = 0; sbi < startButtons.length; sbi++) {
+        startButtons[sbi].disabled = true;
+        startButtons[sbi].setAttribute('aria-disabled', 'true');
+      }
+      var title = document.getElementById('intro-title');
+      if (title) title.textContent = requestedLabel + ' · 能力测评暂未建设';
+      var positionBox = document.getElementById('position-selector-buttons');
+      if (positionBox) positionBox.innerHTML = '<span style="font-size:12px;color:#999">保留了来自学习中心的岗位上下文；该领域测评开放后可直接使用。</span>';
+      return;
+    }
+  }
+  CURRENT_DOMAIN = domainParam;
+  SELECTED_DOMAINS = uniqDomains;
+
+  // 切换维度配置
+  var cfg = DOMAIN_CONFIGS[CURRENT_DOMAIN];
+  DIM_COLORS = cfg.dim_colors;
+  DIM_ICONS = cfg.dim_icons;
+  DIM_ID_TO_NAME = cfg.dim_id_to_name;
+  DIMS = cfg.dims;                          // ← BUG FIX: showReport() 用到 DIMS，之前从未赋值
+  for(var i=0;i<DIMS.length;i++){
+    DIM_TO_ID[DIMS[i]] = (i+1);
+    DIM_EMOJI[DIMS[i]] = (cfg.dim_icons && cfg.dim_icons[DIMS[i]]) || '';
+  }
+
+  // 从统一配置读维度名
+  var _cfg = (window.DOMAIN_CONFIG && window.DOMAIN_CONFIG.getDims) ? window.DOMAIN_CONFIG : null;
+  CARETEST_DIM_NAMES = {};
+  if (_cfg) {
+    var _cdims = _cfg.getDims(CURRENT_DOMAIN);
+    _cdims.forEach(function(d,i){ CARETEST_DIM_NAMES['DIM-'+(i+1)] = d.name; });
+  }
+
+  // D1：加载该 domain 的服务岗位与权威权重（与工作台 1:1）
+  loadPositionWeights();
+
+  // 多域：按题库路径去重后合并（SPECIAL 与 TRANSACTION 共用 quiz.json，不重复计）
+  if(uniqDomains.length > 1){
+    var paths = [];
+    uniqDomains.forEach(function(d){
+      var p = (DOMAIN_CONFIGS[d] || DOMAIN_CONFIGS.TRANSACTION).quiz_path;
+      if(paths.indexOf(p) < 0) paths.push(p);
+    });
+    Promise.all(paths.map(function(p){
+      return fetch(p)
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .catch(function(){ return null; });
+    })).then(function(results){
+      var merged = [];
+      results.forEach(function(data, idx){
+        if(!data || !data.questions) return;
+        convertQuiz(data.questions).forEach(function(q){
+          q.id = q.id + idx * 100000; // 跨库 id 去重，避免作答串题
+          merged.push(q);
+        });
+      });
+      if(!merged.length) return;
+      quizDataRaw = results[0];
+      QUESTIONS = merged;
+      processUrlParams();
+    });
+    return;
+  }
+
+  fetch(cfg.quiz_path)
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(data){
+      if(!data || !data.questions) {
+        // DECOR 题库加载失败回退经纪人题库
+        if(CURRENT_DOMAIN !== 'TRANSACTION'){
+          fetch(DOMAIN_CONFIGS.TRANSACTION.quiz_path)
+            .then(function(r){ return r.ok ? r.json() : null; })
+            .then(function(d){ if(d && d.questions){ quizDataRaw = d; QUESTIONS = convertQuiz(d.questions); updateIntro(); } })
+            .catch(function(){});
+        }
+        return;
+      }
+      quizDataRaw = data;
+      QUESTIONS = convertQuiz(data.questions);
+      processUrlParams();
+    })
+    .catch(function(){});
+})();
+
+// 根据 CURRENT_DOMAIN 更新 intro 文案
+function updateIntro(){
+  var cfg = DOMAIN_CONFIGS[CURRENT_DOMAIN];
+  var displayLabel = DOMAIN_EXPERIENCE_ONLY ? (experienceDomainLabel() || cfg.domain_label) + ' · 体验' : cfg.domain_label;
+  // 多域：标题标明组合范围（本次 N 题由合并后的题库决定）
+  if(SELECTED_DOMAINS.length > 1){
+    displayLabel = SELECTED_DOMAINS.map(function(d){
+      var c = DOMAIN_CONFIGS[d] || DOMAIN_CONFIGS.TRANSACTION;
+      return c.domain_label;
+    }).join(' + ') + ' · 多域组合';
+  }
+  // 动态更新 intro h1（页面大标题）
+  var introH1 = document.querySelector('#page-intro .intro-header h1');
+  if(introH1){
+    introH1.innerHTML = displayLabel + '<br>能力画像测评';
+  }
+  // 更新页面 title
+  try { document.title = displayLabel + ' · 能力画像测评 | 风声'; } catch(e){}
+
+  // 更新 DIM_TO_ID / DIM_EMOJI / CARETEST_DIM_NAMES 为当前 domain 版本
+  DIM_TO_ID = {}; DIM_EMOJI = {}; CARETEST_DIM_NAMES = {};
+  for(var did in cfg.dim_id_to_name){
+    var dname = cfg.dim_id_to_name[did];
+    DIM_TO_ID[dname] = parseInt(did);
+    DIM_EMOJI[dname] = cfg.dim_icons[dname] || '📌';
+    CARETEST_DIM_NAMES['DIM-' + did] = dname;
+  }
+
+  // 全局 SOLUTIONS / SUGGESTIONS 已在上方 cfg.solutions / cfg.suggestions 定义，
+  // 根据 CURRENT_DOMAIN 动态切换，updateIntro 末尾会赋值。
+  // 不再需要单独 var SOLUTIONS / var SUGGESTIONS 覆盖
+
+  var introTitle = document.getElementById('intro-title');
+  var introSub = document.getElementById('intro-subtitle');
+  if(introTitle){
+    introTitle.textContent = displayLabel + ' · 能力画像测评';
+  }
+  if(introSub){
+    var _n = currentRunCount();
+    introSub.textContent = '7 维硬技能' + (CURRENT_DOMAIN === 'DECOR' ? '' : ' + 5 维软技能')
+      + ' · care-test 自测题库共 ' + SELF_TEST_TOTAL + ' 题 · 本次 ' + _n + ' 题 · ' + durationText(_n) + ' · 完全免费';
+  }
+  updateIntroStats();
+
+  // 通用题库/缺软技能题：在测评页显著提示，避免“静默回退”
+  var oldNotice = document.getElementById('care-fallback-notice');
+  if (oldNotice) oldNotice.remove();
+  var noticeText = '';
+  var runN = currentRunCount();
+  if (DOMAIN_EXPERIENCE_ONLY) {
+    noticeText = '⚠️ 体验模式：当前领域暂无专属测评题库，本次使用交易服务通用题库（非岗位专属，本次 ' + runN + ' 题）；结果不计分、不写能力画像、不参与等级晋升。';
+  } else if (CURRENT_DOMAIN === 'SPECIAL') {
+    noticeText = '⚠️ 当前领域暂无专属测评题库，本次使用交易服务通用题库（非岗位专属，本次 ' + runN + ' 题）；结果仅作通用能力参考，不代表该岗位专属测评。';
+  } else if (CURRENT_DOMAIN === 'DECOR') {
+    noticeText = 'ℹ️ 家装测评本次为 7 维硬技能 ' + runN + ' 题，暂无软技能题；报告只输出 7 个硬技能维度。';
+  }
+  if (noticeText) {
+    var introHeader = document.querySelector('#page-intro .intro-header');
+    if (introHeader) {
+      introHeader.insertAdjacentHTML('afterend', '<div id="care-fallback-notice" style="margin:12px 0;padding:10px 14px;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;background:#fdf3e8;font-size:12.5px;color:#7a4a22;line-height:1.7">' + noticeText + '</div>');
+    }
+  }
+
+  // 动态渲染 7 维度卡片到 intro-dim-cards
+  var wrap = document.getElementById('intro-dim-cards');
+  if(wrap){
+    var DESC_MAP = {
+      // 交易域 desc
+      '获客触达':'个人品牌 / 渠道经营 / 转介绍',
+      '需求洞察':'客户画像 / 共情挖掘 / 决策链',
+      '专业方案':'税费贷款 / 政策依据 / 方案匹配',
+      '带看谈判':'表达沟通 / 异议处理 / 价格斡旋',
+      '交易履约':'合同流程 / 风险把控 / 交割节点',
+      '售后复购':'回访关怀 / 服务跟进 / 转介绍',
+      '数字化协同':'智能工具 / 真人复核 / 知识沉淀',
+      // 家装域 desc
+      '品牌获客':'个人品牌 / 案例营销 / 老客户转介绍',
+      '住户画像':'住户结构 / 收纳需求 / 风格偏好 / 预算区间',
+      '全案设计':'硬装布局+软装搭配+效果图+材料选型',
+      '方案呈现':'给客户讲方案 / 比竞品 / 答异议 / 签合同',
+      '施工交底':'三方交底 / 材料封样 / 工期承诺 / 质量巡检',
+      '交付兑现':'合同清单验收 / 软装到位 / 质保移交',
+      '数字化工具':'AI 辅助设计 / 报价计算器 / 客户跟进'
+    };
+    wrap.innerHTML = cfg.dims.map(function(dname){
+      var color = cfg.dim_colors[dname] || '#475569';
+      var icon = cfg.dim_icons[dname] || '📌';
+      var desc = DESC_MAP[dname] || '';
+      return '<div class="dim-card">' +
+        '<div class="dim-icon" style="background:linear-gradient(135deg,' + color + 'cc,' + color + ');">' + icon + '</div>' +
+        '<div class="dim-info">' +
+          '<div class="dim-name">' + dname + '</div>' +
+          '<div class="dim-desc">' + desc + '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  // ★ 按 CURRENT_DOMAIN 同步全局变量（供报告页、建议区、下一步推荐使用）
+  SOLUTIONS = cfg.solutions || {};
+  ABILITY_PROFILES = cfg.ability_profiles || {};
+  // SUGGESTIONS 存纯字符串，渲染时从 dim_icons/dim_colors 取 icon/color
+  SUGGESTIONS_TEXT = cfg.suggestions || {};
+  // 更新报告页底部"还有别的问题？回去搜问题"链接
+  var nextAsk = document.getElementById('next-step-ask');
+  if(nextAsk && cfg.report_actions){
+    nextAsk.href = cfg.report_actions.next_step_ask_href;
+    // DECOR 域时，提示文字也改一下
+    if(CURRENT_DOMAIN === 'DECOR'){
+      nextAsk.innerHTML = '🔍 还有别的问题？去家装工作台继续 →';
+    }
+  }
+
+  var sourceNotice = document.getElementById('quiz-source-notice');
+  if (sourceNotice) {
+    sourceNotice.style.display = CURRENT_DOMAIN === 'SPECIAL' ? 'block' : 'none';
+    sourceNotice.textContent = '当前使用通用交易/通用服务题库，并非特殊居住岗位专属试卷；成绩仅作为通用学习参考，不计作岗位专属实测。';
+  }
+
+  // ★ 渲染角色选择器（按 domain 动态）
+  renderRoleSelector(cfg);
+  // ★ Issue 2 修复：初始渲染也按 CURRENT_ROLE 更新顶部数字
+  updateIntroStats();
+}
+
+// ============================================================
+//  角色选择器渲染（按 CURRENT_DOMAIN 切换客户角色）
+// ============================================================
+function renderRoleSelector(cfg){
+  var titleEl = document.getElementById('role-selector-title');
+  var btnBox = document.getElementById('role-selector-buttons');
+  var hintEl = document.getElementById('role-hint');
+  if(!btnBox) return;
+  if(titleEl) titleEl.textContent = cfg.role_title || '选择服务的主要客户角色';
+
+  var roles = cfg.roles || [];
+  var html = roles.map(function(r){
+    var isActive = CURRENT_ROLE === r.key ? ' active' : '';
+    return '<button class="role-btn' + isActive + '" data-role="' + r.key + '" onclick="selectRole(this,\'' + r.key + '\')">' + r.label + '</button>';
+  }).join('');
+  btnBox.innerHTML = html;
+
+  // 角色提示（默认为全部角色的 hint）
+  var defaultHint = roles.find(function(r){ return r.key === 'all'; });
+  if(hintEl) hintEl.textContent = defaultHint ? defaultHint.hint : '';
+}
+
+// 全局变量：updateIntro 里按 CURRENT_DOMAIN 动态赋值
+var SOLUTIONS = {};
+var ABILITY_PROFILES = {};
+var SUGGESTIONS_TEXT = {};
+
+// 解析 URL 参数：?dim=4（专项 5 题）/ ?domain=&position=（岗位）
+function processUrlParams(){
+  updateIntro(); // 先确保 domain 文案已更新
+
+  var params = new URLSearchParams(window.location.search);
+  var dimParam = params.get('dim');
+  var domainParam = params.get('domain');
+  var positionParam = params.get('position');
+
+  var introTitle = document.getElementById('intro-title');
+  var introSub = document.getElementById('intro-subtitle');
+  var startBtn = document.querySelector('.start-btn');
+  var cfg = DOMAIN_CONFIGS[CURRENT_DOMAIN];
+
+  // 岗位信息（可选）：权重逻辑由 loadPositionWeights 统一处理，这里只做专项模式文案补充
+  if(positionParam){
+    var _applyPosSubtitle = function(posName){
+      if(posName && introSub && dimParam){
+        introSub.textContent = posName + ' · ' + introSub.textContent;
+      }
+    };
+    if(POSITION_DATA[positionParam]){
+      _applyPosSubtitle(POSITION_DATA[positionParam].position_name);
+    } else {
+      fetch('/data/v3/dimensions_multi.json')
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(dm){
+          if(!dm) return;
+          var posName = '';
+          for(var dk in dm.domains){
+            var pos = dm.domains[dk].positions.find(function(p){ return p.position_id === positionParam; });
+            if(pos){ posName = pos.position_name; break; }
+          }
+          _applyPosSubtitle(posName);
+        }).catch(function(){});
+    }
+  }
+
+  // 专项模式：只加载某个维度的 5 题
+  // 兼容 3 种 dim 格式：
+  //   dim=3      纯数字 dim_id
+  //   dim=DIM-3  带前缀（workspace/home-design 传的就是这个！parseInt('DIM-3')=NaN，必须正则提取）
+  //   dim=DSGN   字符串别名
+  if(dimParam){
+    var dimName = '';
+    var dimCode = String(dimParam).toUpperCase();
+    var softMatch = dimCode.match(/^SOFT-(\d+)$/);
+    if (softMatch) {
+      dimName = SOFT_DIMS[Number(softMatch[1]) - 1] || '';
+    } else {
+      var dimId = parseInt(dimParam, 10);
+      if(isNaN(dimId)){
+        // 带前缀格式：DIM-3 / DSGN-1 → 正则提取数字部分；SOFT 已在上面单独处理。
+        var _m = dimParam.match(/(\d+)/);
+        if(_m) dimId = parseInt(_m[1], 10);
+      }
+      dimName = DIM_ID_TO_NAME[dimId] || cfg.dim_id_to_name[dimId] || cfg.dim_id_to_name[dimParam] || '';
+    }
+    var filtered = dimName ? QUESTIONS.filter(function(q){
+      if (q.dim === dimName) return true;
+      return softMatch && q._dim_code === dimCode;
+    }) : [];
+    if (filtered.length) {
+      QUESTIONS = filtered.slice(0, 5);
+      if(introTitle){
+        introTitle.textContent = cfg.domain_label + ' · ' + dimName + ' 专项测评';
+      }
+      if(introSub){
+        introSub.textContent = QUESTIONS.length + ' 道真实情景题 · 测完告诉你短板在哪';
+      }
+      if(startBtn){
+        startBtn.textContent = '开始专项 ' + QUESTIONS.length + ' 题 →';
+      }
+    } else if (introSub) {
+      introSub.textContent = '未找到 ' + dimParam + ' 的专项题，已保留完整题库；请直接开始综合测评。';
+    }
+  }
+}
+
+// SOLUTIONS / SUGGESTIONS / ABILITY_PROFILES 已移到 DOMAIN_CONFIGS，
+// 在 updateIntro 里按 CURRENT_DOMAIN 动态赋值，不再单独声明
 
 // ============================================================
 //  状态变量
@@ -445,6 +1258,32 @@ var SUGGESTIONS = {
 var currentQ = 0;
 var answers = {};
 var weakDimsGlobal = [];  // 保存最弱维度，供培养助理按钮使用
+var quizSet = [];         // 每次开测时选项顺序随机打乱后的题目集（防止"选第一个总对"）
+
+function buildQuizSet(sourceQuestions){
+  // 1. 先打乱本次题集整体顺序（用 quizSet 保留角色过滤结果，否则过滤会被全量覆盖）
+  var base = (sourceQuestions && sourceQuestions.length) ? sourceQuestions
+    : ((quizSet && quizSet.length) ? quizSet : QUESTIONS);
+  var shuffledQ = base.slice();
+  for (var i = shuffledQ.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = shuffledQ[i]; shuffledQ[i] = shuffledQ[j]; shuffledQ[j] = t;
+  }
+  // 2. 每题内部的选项也打乱
+  quizSet = shuffledQ.map(function(q){
+    var opts = q.options.slice();
+    for (var k = opts.length - 1; k > 0; k--) {
+      var jj = Math.floor(Math.random() * (k + 1));
+      var tt = opts[k]; opts[k] = opts[jj]; opts[jj] = tt;
+    }
+    return {
+      id:q.id, dim:q.dim, stage:q.stage, dimColor:q.dimColor,
+      title:q.title, subtitle:q.subtitle, options:opts,
+      _dim_code:q._dim_code || '', _explanation:q._explanation || '',
+      _standard:q._standard || '', _roles:q._roles || []
+    };
+  });
+}
 
 // ============================================================
 //  页面控制
@@ -457,13 +1296,128 @@ function showPage(pageId) {
   document.getElementById(pageId).classList.add('active');
 }
 
+// ★ Issue 1 修复：首屏"开始测评"快速跳转
+function scrollToTest() {
+  var btn = document.querySelector('.start-btn');
+  if (btn && btn.scrollIntoView) {
+    btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // 轻微高亮提示用户
+    setTimeout(function(){ btn.style.boxShadow = '0 0 0 3px #c9a962, 0 4px 15px rgba(26,61,36,0.35)'; }, 350);
+    setTimeout(function(){ btn.style.boxShadow = ''; }, 1200);
+  } else {
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  }
+}
+
 // ============================================================
 //  开始测评
 // ============================================================
+var CURRENT_ROLE = 'all';  // v2：当前选择的角色
+
+function selectRole(btn, role) {
+  CURRENT_ROLE = role;
+  document.querySelectorAll('.role-btn').forEach(function(el){
+    el.classList.toggle('active', el.dataset.role === role);
+  });
+  // 从当前 domain 的配置里取 hint（动态）
+  var cfg = DOMAIN_CONFIGS[CURRENT_DOMAIN];
+  var roleObj = (cfg.roles || []).find(function(r){ return r.key === role; });
+  document.getElementById('role-hint').textContent = roleObj ? roleObj.hint : '';
+  // ★ Issue 2 修复：联动更新顶部题目数/时间显示
+  updateIntroStats();
+}
+
+// 本次实际题量：按当前 role 过滤后的题目数（与 startQuiz 的 quizSet 同源）
+function currentRunCount() {
+  var qs = QUESTIONS || [];
+  if (!qs.length) return 0;
+  try {
+    if (CURRENT_ROLE && CURRENT_ROLE !== 'all') {
+      var filtered = filterQuestionsByRole(qs, CURRENT_ROLE);
+      if (filtered.length >= 20) return filtered.length;
+    }
+  } catch (e) {}
+  return qs.length;
+}
+
+// 时长按本次题量折算：每题 20 秒，180 题≈60 分钟，35 题≈12 分钟
+function durationText(n) {
+  if (!n) return '按题量估算';
+  return '约 ' + Math.max(3, Math.round(n * 20 / 60)) + ' 分钟';
+}
+
+// ★ Issue 2 修复：根据 CURRENT_DOMAIN + CURRENT_ROLE 计算并更新 hero/底部显示
+function roleFilterMeta(qs, role) {
+  var filtered = filterQuestionsByRole(qs, role);
+  var matchingCount = role === 'all' ? qs.length : qs.filter(function(q) {
+    return (q._roles || []).indexOf(role) !== -1;
+  }).length;
+  var fellBack = role !== 'all' && matchingCount < 20 && filtered.length > matchingCount;
+  var usedFullPool = role !== 'all' && matchingCount < 20 && filtered.length === qs.length && qs.length > 0;
+  return { questions: filtered, fellBack: fellBack || usedFullPool, usedFullPool: usedFullPool };
+}
+
+function updateIntroStats() {
+  var n = currentRunCount();
+  // 跨域合计口径：题库总量只作合计，本次按实际出题数 N
+  var qText = 'care-test 自测题库共 ' + SELF_TEST_TOTAL + ' 题 · 本次 ' + n + ' 题';
+  var tText = durationText(n);
+  var domainNote = CURRENT_DOMAIN === 'DECOR'
+    ? '家装 7 维硬技能 · 当前无软技能题'
+    : (CURRENT_DOMAIN === 'TRANSACTION' ? '硬技能 7 维 + 软技能 5 维'
+      : (DOMAIN_EXPERIENCE_ONLY ? '通用交易题库（非岗位专属）· 体验不计分' : '通用交易题库（非岗位专属）'));
+  var stats = {
+    qCount: qText,
+    time: tText,
+    footer: tText + ' · ' + qText + '（' + domainNote + '）· 中途可退出，下次自动续答'
+  };
+  // hero 顶部（Issue 1 里已加 id）
+  var qEl = document.getElementById('intro-question-count');
+  var tEl = document.getElementById('intro-time-count');
+  if (qEl) qEl.textContent = String(n);
+  if (tEl) tEl.textContent = stats.time;
+  var footers = document.querySelectorAll('[data-intro-footer-time]');
+  for (var i = 0; i < footers.length; i++) { footers[i].textContent = stats.footer; }
+  var hint = document.getElementById('role-filter-notice');
+  if (hint) {
+    var meta = roleFilterMeta(QUESTIONS, CURRENT_ROLE);
+    hint.style.display = meta.fellBack ? 'block' : 'none';
+    hint.textContent = meta.usedFullPool
+      ? '当前角色的可用题不足 20 道，已回退完整题库；本次包含其他角色/通用题，不是该岗位专属试卷。'
+      : meta.fellBack
+        ? '当前角色的专属标记题不足 20 道，已补充通用题；本次不是该角色专属试卷。'
+        : '';
+  }
+}
+
+function filterQuestionsByRole(qs, role) {
+  if (role === 'all') return qs;
+  var matching = qs.filter(function(q) {
+    var roles = q._roles || [];
+    return roles.indexOf(role) !== -1;
+  });
+  // 先看角色专属标记题是否足够；不足时才使用无角色限制的通用题补充。
+  var available = qs.filter(function(q) {
+    var roles = q._roles || [];
+    return roles.length === 0 || roles.indexOf(role) !== -1;
+  });
+  if (matching.length >= 20) return matching;
+  // 角色标记题不足时先补无角色通用题；补充后仍不足 20 才回退全库，避免只考 1～2 题。
+  return available.length >= 20 ? available : qs;
+}
+
 function startQuiz() {
+  if (!DOMAIN_TEST_SUPPORTED) return;
   currentQ = 0;
   answers = {};
-  careTrack('quiz_start', { questions: QUESTIONS.length });
+  // 角色筛选必须同时作用于组卷、题号、进度和最后一题判断。
+  var filtered = filterQuestionsByRole(QUESTIONS, CURRENT_ROLE);
+  if (!filtered.length) { showToast('当前筛选没有可用题目，请选择全部角色'); return; }
+  // 按角色过滤后的全量题目（本次题量 N 以此为准）
+  quizSet = filtered.slice();
+  // 每次开测打乱选项顺序
+  buildQuizSet();
+  careTrack('quiz_start', { questions: quizSet.length, role: CURRENT_ROLE, domain: CURRENT_DOMAIN, position: CURRENT_POSITION });
   showPage('page-quiz');
   renderQuestion();
 }
@@ -472,19 +1426,22 @@ function startQuiz() {
 //  渲染当前题目
 // ============================================================
 function renderQuestion() {
-  var q = QUESTIONS[currentQ];
-  document.getElementById('q-title').textContent = q.title;
+  var q = quizSet[currentQ] || QUESTIONS[currentQ];
+  // 进度按本次实际题量（quizSet.length），不硬编码题库合计
+  var totalQ = quizSet.length || QUESTIONS.length || 0;
+  document.getElementById('q-title').textContent = '第 ' + (currentQ + 1) + ' 题';
   document.getElementById('q-subtitle').textContent = q.subtitle;
-  document.getElementById('q-counter').textContent = '第 ' + (currentQ + 1) + ' 题 / 共 ' + QUESTIONS.length + ' 题';
+  document.getElementById('q-counter').textContent = '第 ' + (currentQ + 1) + ' 题 / 共 ' + totalQ + ' 题';
 
-  var pct = ((currentQ) / QUESTIONS.length) * 100;
+  var pct = totalQ ? ((currentQ) / totalQ) * 100 : 0;
   document.getElementById('progress-fill').style.width = pct + '%';
 
   var optsHtml = '';
   for (var i = 0; i < q.options.length; i++) {
     var opt = q.options[i];
     var selectedClass = answers[q.id] === i ? 'selected' : '';
-    optsHtml += '<div class="option-btn ' + selectedClass + '" onclick="selectOption(' + i + ')">' + opt.text + '</div>';
+    var renderedText = (opt.text || '').replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
+    optsHtml += '<div class="option-btn ' + selectedClass + '" onclick="selectOption(' + i + ')">' + renderedText + '</div>';
   }
   document.getElementById('q-options').innerHTML = optsHtml;
 
@@ -493,7 +1450,7 @@ function renderQuestion() {
   var nextBtn = document.getElementById('next-btn');
   if (answers[q.id] !== undefined) {
     nextBtn.disabled = false;
-    nextBtn.textContent = currentQ === QUESTIONS.length - 1 ? '查看报告' : '下一题';
+    nextBtn.textContent = currentQ === (quizSet.length || QUESTIONS.length) - 1 ? '查看报告' : '下一题';
   } else {
     nextBtn.disabled = true;
     nextBtn.textContent = '下一题';
@@ -504,7 +1461,7 @@ function renderQuestion() {
 //  选择答案
 // ============================================================
 function selectOption(idx) {
-  var q = QUESTIONS[currentQ];
+  var q = quizSet[currentQ] || QUESTIONS[currentQ];
   answers[q.id] = idx;
 
   // 更新选项样式
@@ -517,14 +1474,14 @@ function selectOption(idx) {
   // 更新下一题按钮
   var nextBtn = document.getElementById('next-btn');
   nextBtn.disabled = false;
-  nextBtn.textContent = currentQ === QUESTIONS.length - 1 ? '查看报告' : '下一题';
+  nextBtn.textContent = currentQ === (quizSet.length || QUESTIONS.length) - 1 ? '查看报告' : '下一题';
 }
 
 // ============================================================
 //  下一题
 // ============================================================
 function nextQuestion() {
-  if (currentQ < QUESTIONS.length - 1) {
+  if (currentQ < (quizSet.length || QUESTIONS.length) - 1) {
     currentQ++;
     renderQuestion();
   } else {
@@ -546,15 +1503,26 @@ function prevQuestion() {
 //  计算分数
 // ============================================================
 function calcScores() {
-  var dims = {'身体':[], '心理':[], '尊严':[], '质感':[]};
-  for (var i = 0; i < QUESTIONS.length; i++) {
-    var q = QUESTIONS[i];
+  var dims = {};
+  var softBuckets = {};
+  var stages = {};
+  for (var di = 0; di < DIMS.length; di++) { dims[DIMS[di]] = []; }
+  SOFT_DIMS.forEach(function(name){ softBuckets[name] = []; });
+  var qs = quizSet.length ? quizSet : QUESTIONS;   // 用打乱后的选项集算分（score 跟随选项移动）
+  for (var i = 0; i < qs.length; i++) {
+    var q = qs[i];
     if (answers[q.id] !== undefined) {
-      dims[q.dim].push(QUESTIONS[i].options[answers[q.id]].score);
+      var sc = q.options[answers[q.id]].score;
+      var softName = canonicalSoftDim(q.dim);
+      if (dims[q.dim]) dims[q.dim].push(sc);
+      else if (softName) softBuckets[softName].push(sc);
+      if (q.stage) { (stages[q.stage] = stages[q.stage] || []).push(sc); }
     }
   }
 
   var avg = {};
+  var softAvg = {};
+  var stageAvg = {};
   var totalScore = 0;
   var count = 0;
   for (var d in dims) {
@@ -564,12 +1532,45 @@ function calcScores() {
       avg[d] = Math.round((sum / dims[d].length / 5) * 100);
       totalScore += avg[d];
       count++;
-    } else {
-      avg[d] = 50;
+    }
+  }
+  SOFT_DIMS.forEach(function(name) {
+    var values = softBuckets[name];
+    if (!values.length) return;
+    var softSum = values.reduce(function(total, value) { return total + value; }, 0);
+    softAvg[name] = Math.round((softSum / values.length / 5) * 100);
+  });
+
+  for (var s in stages) {
+    var ssum = 0;
+    for (var k = 0; k < stages[s].length; k++) ssum += stages[s][k];
+    stageAvg[s] = Math.round((ssum / stages[s].length / 5) * 100);
+  }
+
+  // D1：岗位加权适配分。只对「有作答且有权重」的维度归一化，避免专项 5 题时按 0 分计
+  var positionScore = null;
+  var positionCoverage = 0;
+  var posRec = currentPositionRecord();
+  if(posRec){
+    var wsum = 0, wacc = 0;
+    for(var pd in avg){
+      var pcode = getDimCodeByName(pd, DIMS.indexOf(pd) + 1);
+      var w = posRec.weights[pcode];
+      if(typeof w !== 'number' || isNaN(w)) continue;
+      // 仅当该维度本次有实际作答（dims[pd] 非空）才计入；专项模式只覆盖 1 维
+      if(dims[pd] && dims[pd].length > 0){
+        wsum += w;
+        wacc += avg[pd] * w;
+      }
+    }
+    if(wsum > 0){
+      positionScore = Math.round(wacc / wsum);
+      positionCoverage = wsum;
     }
   }
 
-  return { avg: avg, total: count > 0 ? Math.round(totalScore / count) : 0 };
+  return { avg: avg, softAvg: softAvg, stageAvg: stageAvg, total: count > 0 ? Math.round(totalScore / count) : 0,
+           positionScore: positionScore, positionCoverage: positionCoverage };
 }
 
 // ============================================================
@@ -579,15 +1580,18 @@ function careTrack(eventType, data) {
   var payload = {
     event_type: eventType,
     page: 'care-test',
-    _subject: '四维关怀测评数据'
+    _subject: '服务者能力画像测评数据'
   };
   if (data) { for (var k in data) { payload[k] = data[k]; } }
-  // 通过 Worker 代理发送
+  // 通过 Worker 代理发送（5s 超时 abort，避免接口不返回时请求一直 pending）
+  var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 5000) : null;
   fetch('/api/feedback-external', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  }).catch(function(){});
+    body: JSON.stringify(payload),
+    signal: ctrl ? ctrl.signal : undefined
+  }).catch(function(){}).then(function(){ if(timer) clearTimeout(timer); });
   // sendBeacon 备用通道
   if (navigator.sendBeacon) {
     navigator.sendBeacon('/api/feedback-external',
@@ -602,53 +1606,121 @@ careTrack('page_view', { url: window.location.href });
 //  生成报告
 // ============================================================
 function showReport() {
+  // 体验域标记由页面初始化写入 window；函数被单独摘出运行时按非体验处理。
+  var DOMAIN_EXPERIENCE_ONLY = (typeof window !== 'undefined' && window.DOMAIN_EXPERIENCE_ONLY) || false;
   showPage('page-report');
 
   var result = calcScores();
   var avg = result.avg;
   var total = result.total;
+  var posRec = currentPositionRecord();
+  var displayTotal = (posRec && result.positionScore != null) ? result.positionScore : total;
 
-  // 总分
-  document.getElementById('report-total').textContent = total;
-  var gradeEl = document.getElementById('report-grade');
-  if (total >= 80)       { gradeEl.textContent = 'A 关怀状态良好，继续保持'; gradeEl.style.color = '#2ecc71'; }
-  else if (total >= 65)  { gradeEl.textContent = 'B 有些地方需要关注'; gradeEl.style.color = '#3498db'; }
-  else if (total >= 45)  { gradeEl.textContent = 'C 关怀缺口较大，请重视'; gradeEl.style.color = '#f39c12'; }
-  else                  { gradeEl.textContent = 'D 需要立即行动关怀自己'; gradeEl.style.color = '#e74c3c'; }
-
-  // 排序：高→低
-  var sorted = DIMS.slice().sort(function(a, b) { return avg[b] - avg[a]; });
-  var lowest = sorted[sorted.length - 1];
-  var secondLowest = sorted[sorted.length - 2];
-
-  // === 关怀画像 ===
-  var profileKey = '';
-  var bodyScore = avg['身体'];
-  var mindScore = avg['心理'];
-
-  if (bodyScore >= 60 && mindScore >= 60) profileKey += 'high_body_'; else profileKey += 'low_body_';
-  if (mindScore >= 60) profileKey += 'high_mind'; else profileKey += 'low_mind';
-
-  // 如果身体+心理都不低，看尊严+质感
-  if (profileKey === 'high_body_high_mind') {
-    if (avg['尊严'] >= 60 && avg['质感'] >= 60) {
-      profileKey = 'high_dignity_high_life';
-    } else if (avg['尊严'] >= 60 && avg['质感'] < 60) {
-      profileKey = 'high_dignity_low_life';
-    } else if (avg['尊严'] < 60 && avg['质感'] >= 60) {
-      profileKey = 'low_dignity_high_life';
-    } else {
-      profileKey = 'low_dignity_low_life';
+  // 总分：选了岗位显示「岗位适配分」，否则保持原综合分
+  document.getElementById('report-total').textContent = displayTotal;
+  var scoreLabel = document.getElementById('report-score-label');
+  var reportTitle = document.getElementById('report-title');
+  var posBadge = document.getElementById('report-position-badge');
+  var expNoticeEl = document.getElementById('report-experience-notice');
+  if (DOMAIN_EXPERIENCE_ONLY) {
+    // C 方案：体验领域允许体验测评，但不计分、不写画像、不参与等级晋升
+    if(scoreLabel) scoreLabel.textContent = '体验参考分（不计分、不写画像、不参与等级晋升）';
+    if(reportTitle) reportTitle.textContent = (experienceDomainLabel() || '当前领域') + ' · 体验测评（通用交易题库）';
+    if(posBadge) posBadge.style.display = 'none';
+    if(expNoticeEl){
+      expNoticeEl.style.display = 'block';
+      expNoticeEl.textContent = '⚠️ 体验模式：本次使用交易服务通用题库（非岗位专属，共 ' + (quizSet.length || QUESTIONS.length) + ' 题）。结果不计分、不写能力画像、不参与等级晋升，也不会写入 fs_exam_results；仅供熟悉题型与体验流程。';
     }
+  } else if(posRec && result.positionScore != null){
+    if(expNoticeEl) expNoticeEl.style.display = 'none';
+    if(scoreLabel) scoreLabel.textContent = posRec.position_name + ' · 岗位加权适配分（0-100）';
+    if(reportTitle) reportTitle.textContent = '你的「' + posRec.position_name + '」能力画像';
+    if(posBadge){
+      var topsTxt = positionTopDims(posRec, 3).map(function(x){
+        return x.name + ' ' + Math.round(x.weight * 100) + '%';
+      }).join(' · ');
+      posBadge.style.display = 'block';
+      var coverageTxt = result.positionCoverage < 0.999
+        ? '｜⚠️ 本次仅覆盖已作答维度（占岗位权重 ' + Math.round(result.positionCoverage * 100) + '%），其余维度未计入'
+        : '';
+      posBadge.textContent = '权重 TOP3：' + topsTxt + '｜等权综合分 ' + total + ' 分' + coverageTxt;
+    }
+  } else {
+    if(expNoticeEl) expNoticeEl.style.display = 'none';
+    if(scoreLabel) scoreLabel.textContent = '综合能力总分（0-100）';
+    if(reportTitle) reportTitle.textContent = '你的能力画像';
+    if(posBadge) posBadge.style.display = 'none';
   }
+  var gradeEl = document.getElementById('report-grade');
+  if (DOMAIN_EXPERIENCE_ONLY)   { gradeEl.textContent = '体验模式 · 不计分、不参与等级晋升'; gradeEl.style.color = '#8a7040'; }
+  else if (displayTotal >= 80)  { gradeEl.textContent = 'A 能力结构优秀，持续精进'; gradeEl.style.color = '#2ecc71'; }
+  else if (displayTotal >= 65)  { gradeEl.textContent = 'B 整体扎实，部分维度可补强'; gradeEl.style.color = '#3498db'; }
+  else if (displayTotal >= 45)  { gradeEl.textContent = 'C 能力缺口明显，请重点突破'; gradeEl.style.color = '#f39c12'; }
+  else                  { gradeEl.textContent = 'D 建议立即针对弱项训练'; gradeEl.style.color = '#e74c3c'; }
 
-  var profileText = CARE_PROFILES[profileKey] || CARE_PROFILES['low_body_low_mind'];
+  // 缺口分析只覆盖本次实际作答维度；未测维度不参与强弱排序。
+  var measuredDims = DIMS.filter(function(d){ return avg[d] != null; });
+  var gapRanked = measuredDims.slice().sort(function(a,b){
+    if(posRec){
+      var ca = getDimCodeByName(a, DIMS.indexOf(a) + 1);
+      var cb = getDimCodeByName(b, DIMS.indexOf(b) + 1);
+      var wa = posRec.weights[ca] || 0, wb = posRec.weights[cb] || 0;
+      var lossA = wa * (100 - avg[a]);
+      var lossB = wb * (100 - avg[b]);
+      if(lossB !== lossA) return lossB - lossA;
+    }
+    return avg[a] - avg[b];
+  });
+  var lowest = gapRanked[0];
+  var secondLowest = gapRanked[1];
+
+  // === 能力画像（按本次最强维度归型） ===
+  var sorted = measuredDims.slice().sort(function(a, b) { return avg[b] - avg[a]; });
+  var strongest = sorted[0];
+  var profileText = ABILITY_PROFILES[strongest] || (measuredDims.length ? '本次仅生成已实测维度的能力评语，完整画像请完成全部维度。' : '本次没有可计分的作答。');
   var profileBox = document.getElementById('care-profile-box');
   profileBox.style.display = 'block';
   document.getElementById('care-profile-text').textContent = profileText;
 
-  // === 四维雷达图 ===
+  // === 七维雷达图 ===
   drawRadar(avg);
+
+  // === 服务阶段进程（客户全生命周期优势/断点） ===
+  var STAGE_ORDER = ['获客','洞察建档','专业方案','带看谈判','交易履约','售后复购','全程数字化'];
+  var STAGE_ICONS = {'获客':'📣','洞察建档':'🔍','专业方案':'📐','带看谈判':'🤝','交易履约':'📝','售后复购':'💗','全程数字化':'🤖'};
+  var stageAvg = result.stageAvg || {};
+  var stageListEl = document.getElementById('stage-list');
+  var presentStages = STAGE_ORDER.filter(function(s){ return stageAvg[s] !== undefined; });
+  var rankedStages = presentStages.slice().sort(function(a,b){ return stageAvg[b] - stageAvg[a]; });
+
+  stageListEl.innerHTML = presentStages.map(function(s, i){
+    var v = stageAvg[s];
+    var color = v >= 70 ? '#2ecc71' : (v >= 50 ? '#f39c12' : '#e74c3c');
+    var tag = v >= 70
+      ? '<span class="stage-tag" style="background:rgba(46,204,113,.14);color:#1e8e3e">优势</span>'
+      : (v < 50
+        ? '<span class="stage-tag" style="background:rgba(231,76,60,.14);color:#e74c3c">断点</span>'
+        : '<span class="stage-tag" style="background:rgba(243,156,18,.14);color:#b7791f">待巩固</span>');
+    return '<div class="stage-item">' +
+      '<div class="stage-node" style="background:' + color + '">' + (i + 1) + '</div>' +
+      '<div class="stage-name">' + STAGE_ICONS[s] + ' ' + s + '</div>' +
+      '<div class="stage-bar-wrap"><div class="stage-bar" style="width:' + v + '%;background:' + color + '"></div></div>' +
+      '<div class="stage-score" style="color:' + color + '">' + v + '</div>' +
+      tag +
+    '</div>';
+  }).join('');
+
+  var stageSummaryEl = document.getElementById('stage-summary');
+  if (rankedStages.length >= 2) {
+    var bestStage = rankedStages[0];
+    var worstStage = rankedStages[rankedStages.length - 1];
+    stageSummaryEl.innerHTML =
+      '<b>优势阶段：' + STAGE_ICONS[bestStage] + ' ' + bestStage + '（' + stageAvg[bestStage] + '分）</b>，这一环你做得扎实，可以放大打法；<br>' +
+      '<b>薄弱阶段：' + STAGE_ICONS[worstStage] + ' ' + worstStage + '（' + stageAvg[worstStage] + '分）</b>' +
+      (stageAvg[worstStage] < 50 ? '——这是你的明显断点，客户最容易在这一环流失，建议优先补强。' : '——离优势还有差距，是下一步重点提升的方向。');
+  } else {
+    stageSummaryEl.textContent = '完整作答后可看到各服务阶段的得分对比。';
+  }
 
   // === 各维度得分条 ===
   var listEl = document.getElementById('dim-list');
@@ -657,22 +1729,173 @@ function showReport() {
     var dim = DIMS[di];
     var s = avg[dim];
     var c = DIM_COLORS[dim];
+    var _dcode = getDimCodeByName(dim, di + 1);
+    var _dw = (posRec && posRec.weights[_dcode] != null) ? Math.round(posRec.weights[_dcode] * 100) : null;
+    var measured = s != null;
     listEl.innerHTML +=
-      '<div class="dim-item">' +
+      '<div class="dim-item' + (measured ? '' : ' dim-unmeasured') + '">' +
         '<div class="dim-dot" style="background:' + c + '"></div>' +
-        '<div class="dim-name">' + DIM_ICONS[dim] + ' ' + dim + '</div>' +
-        '<div class="dim-bar-wrap"><div class="dim-bar" style="width:' + s + '%;background:' + c + '"></div></div>' +
-        '<div class="dim-score">' + s + '</div>' +
+        '<div class="dim-name">' + DIM_ICONS[dim] + ' ' + dim +
+          (_dw != null ? '<span style="font-size:10px;color:#8a7040;background:#f7efdc;border-radius:8px;padding:1px 6px;margin-left:4px">岗位权重 ' + _dw + '%</span>' : '') +
+        '</div>' +
+        '<div class="dim-bar-wrap"><div class="dim-bar" style="width:' + (measured ? s : 0) + '%;background:' + c + '"></div></div>' +
+        '<div class="dim-score">' + (measured ? s : '未测') + '</div>' +
       '</div>';
+  }
+
+  var softListEl = document.getElementById('soft-dim-list');
+  if (softListEl) {
+    softListEl.innerHTML = SOFT_DIMS.map(function(name) {
+      var score = result.softAvg[name];
+      var measured = score != null;
+      return '<div class="dim-item' + (measured ? '' : ' dim-unmeasured') + '">' +
+        '<div class="dim-dot" style="background:#8a7040"></div>' +
+        '<div class="dim-name">' + name + '<span style="font-size:10px;color:#8a7040;background:#f7efdc;border-radius:8px;padding:1px 6px;margin-left:4px">' + SOFT_CODE_BY_NAME[name] + '</span></div>' +
+        '<div class="dim-bar-wrap"><div class="dim-bar" style="width:' + (measured ? score : 0) + '%;background:#8a7040"></div></div>' +
+        '<div class="dim-score">' + (measured ? score : '未测') + '</div>' +
+      '</div>';
+    }).join('');
   }
 
   // === 缺口分析 ===
   var gapCardsEl = document.getElementById('gap-cards');
   gapCardsEl.innerHTML = '';
-  var weakDims = [lowest, secondLowest];
+  var weakDims = [lowest, secondLowest].filter(function(d){ return d != null; });
   weakDimsGlobal = weakDims;  // 保存到全局，供按钮使用
-  // 显示培养助理按钮
-  document.getElementById("breeder-btn").style.display = "block";
+  // 主出口进入当前领域画像；不再声称把结果同步到独立培养助理问卷。
+  // 体验域不显示该入口，避免把体验结果同步出去。
+  var profileEntry = document.getElementById('breeder-btn');
+  if (profileEntry) {
+    if (typeof buildNextStepLink === 'function') profileEntry.href = buildNextStepLink('/academy/profile/');
+    profileEntry.style.display = DOMAIN_EXPERIENCE_ONLY ? 'none' : 'block';
+  }
+
+  // === v3.0：localStorage 持久化 + 下一步引导 ===
+  // v3.1：补 dim_scores 字段，让 /academy/profile/ 能直接读维度分渲染雷达图
+  // C 方案：体验领域不写 fs_care_profile / fs_care_history、不调 Person.submitCareTest
+  if (!DOMAIN_EXPERIENCE_ONLY) try {
+    var sessionDimScores = {};
+    for (var di2 = 0; di2 < DIMS.length; di2++) {
+      var measuredName = DIMS[di2];
+      if (avg[measuredName] != null) sessionDimScores[measuredName] = avg[measuredName];
+    }
+    var isFocused = (quizSet.length || QUESTIONS.length) <= 7;
+    var previousProfile = null;
+    try { previousProfile = JSON.parse(localStorage.getItem('fs_care_profile') || 'null'); } catch(ePrev) {}
+    var cumulativeDimScores = {};
+    var cumulativeSoftScores = {};
+    var sameDomainPrevious = previousProfile && (previousProfile.domain
+      ? previousProfile.domain === CURRENT_DOMAIN
+      : CURRENT_DOMAIN === 'TRANSACTION');
+    // 旧专项版本曾给未答维度补 50；这些值不是实测，不能继续作为基线。
+    var previousScoresTrustworthy = previousProfile && (previousProfile.mode !== 'focused' || Array.isArray(previousProfile.measured_dimensions));
+    if (sameDomainPrevious && previousScoresTrustworthy && previousProfile.dim_scores) {
+      for (var oldName in previousProfile.dim_scores) {
+        var oldScore = previousProfile.dim_scores[oldName];
+        if (oldScore != null && isFinite(oldScore)) cumulativeDimScores[oldName] = oldScore;
+      }
+    }
+    if (sameDomainPrevious && previousScoresTrustworthy && previousProfile.soft_dim_scores) {
+      for (var oldSoftName in previousProfile.soft_dim_scores) {
+        var canonicalOldSoft = canonicalSoftDim(oldSoftName);
+        var oldSoftScore = previousProfile.soft_dim_scores[oldSoftName];
+        if (canonicalOldSoft && oldSoftScore != null && isFinite(oldSoftScore)) {
+          cumulativeSoftScores[canonicalOldSoft] = oldSoftScore;
+        }
+      }
+    }
+    for (var currentName in sessionDimScores) cumulativeDimScores[currentName] = sessionDimScores[currentName];
+    Object.keys(result.softAvg || {}).forEach(function(name) {
+      cumulativeSoftScores[name] = result.softAvg[name];
+    });
+    var profile = {
+      total: total,
+      avg: avg,
+      soft_avg: result.softAvg || {},
+      dim_scores: cumulativeDimScores, // 同领域累计实测画像；未测维度缺键而非 50
+      soft_dim_scores: cumulativeSoftScores,
+      session_dim_scores: sessionDimScores,
+      session_soft_dim_scores: result.softAvg || {},
+      assessment_source: CURRENT_DOMAIN === 'SPECIAL' ? 'generic-transaction' : 'domain-quiz',
+      position_specific: false,
+      measured_dimensions: measuredDims.slice(),
+      weakest_dim: lowest,
+      second_weakest: secondLowest,
+      timestamp: new Date().toISOString(),
+      question_count: quizSet.length || QUESTIONS.length,
+      mode: isFocused ? 'focused' : 'full',
+      // D1 岗位层：供 /academy/profile/ 与 /academy/match/ 按岗位消费
+      domain: CURRENT_DOMAIN,
+      position_id: posRec ? posRec.position_id : '',
+      position_name: posRec ? posRec.position_name : '',
+      position_score: (posRec && result.positionScore != null) ? result.positionScore : null,
+      position_weights: posRec ? posRec.weights : null,
+      position_coverage: result.positionCoverage || 0,
+      sceneKey: new URLSearchParams(location.search).get('scene') || ''
+    };
+    localStorage.setItem('fs_care_profile', JSON.stringify(profile));
+    // 新架构：Person 只接收真实实测/同领域历史实测值，不接收 null 或补位 50。
+    if (window.Person && typeof window.Person === 'function') {
+      try {
+        var _pscores = {};
+        for (var _dn in cumulativeDimScores) {
+          var _did = DIM_TO_ID[_dn];
+          if (_did) _pscores['DIM-' + _did] = cumulativeDimScores[_dn];
+        }
+        var _psoft = {};
+        Object.keys(cumulativeSoftScores).forEach(function(name) {
+          var code = SOFT_CODE_BY_NAME[name] || name;
+          if (/^SOFT-\d+$/.test(code)) _psoft[code] = cumulativeSoftScores[name];
+        });
+        var _p = new window.Person();
+        _p.submitCareTest(_pscores, _psoft);
+      } catch(e) { /* 忽略聚合层错误，不影响原有功能 */ }
+    }
+    // v3.2：累积历史记录（供 profile 页画维度趋势图 + 完整答题留痕）
+    try {
+      var hist = JSON.parse(localStorage.getItem('fs_care_history') || '[]');
+      // 存完整答题：每道题的 id + 用户选项索引 + 维度 + 题目快照（防止题库更新后对不上）
+      var qs = quizSet.length ? quizSet : QUESTIONS;
+      var fullAnswers = [];
+      for (var hi = 0; hi < qs.length; hi++) {
+        var q = qs[hi];
+        var userIdx = answers[q.id];
+        var correctIdx = q.options.findIndex(function(option) { return option.score === 5; });
+        var userScore = userIdx !== undefined && userIdx !== null && userIdx >= 0 ? q.options[userIdx].score : 0;
+        fullAnswers.push({
+          id: q.id,
+          question: q.subtitle || q.title || q.question || '',
+          dim: q._dim_code || q.dim || '',
+          dim_name: q.dim || '',
+          explanation: q._explanation || '',
+          standard_ref: q._standard || '',
+          correct_idx: correctIdx,
+          correct_option: correctIdx >= 0 && q.options[correctIdx]
+            ? (q.options[correctIdx].text || q.options[correctIdx]) : '',
+          user_idx: userIdx !== undefined ? userIdx : -1,
+          user_option: userIdx !== undefined ? (q.options[userIdx] && (q.options[userIdx].text || q.options[userIdx].label || q.options[userIdx])) : '',
+          user_score: userScore,
+          total_score: q.totalScore || q.maxScore || 5,
+        });
+      }
+      hist.push({
+        total: total,
+        dim_scores: sessionDimScores,
+        soft_dim_scores: result.softAvg || {},
+        timestamp: profile.timestamp,
+        question_count: qs.length,
+        domain: CURRENT_DOMAIN,
+        position_id: profile.position_id,
+        position_name: profile.position_name,
+        position_score: profile.position_score,
+        answers: fullAnswers,
+      });
+      localStorage.setItem('fs_care_history', JSON.stringify(hist.slice(-20)));  // 保留最近 20 次（完整答题体积大）
+    } catch(e2) {}
+  } catch(e) {}
+
+  // 渲染下一步引导
+  renderNextSteps(avg, lowest, secondLowest);
 
   for (var wi = 0; wi < weakDims.length; wi++) {
     var wdim = weakDims[wi];
@@ -681,18 +1904,27 @@ function showReport() {
     var wicon = DIM_ICONS[wdim];
     var gapText = '';
 
-    if (wdim === '身体') {
-      if (ws <= 40) gapText = '你的身体在报警灯级别。长时间高强度工作+休息不足，这不是"敬业"，是在透支未来。';
-      else gapText = '身体状态偏弱，可能存在睡眠不足或缺乏运动的问题。';
-    } else if (wdim === '心理') {
-      if (ws <= 40) gapText = '心理压力已经很大了。你可能在硬撑，但情绪问题不会自动消失，只会积累。';
-      else gapText = '心理韧性有待加强，面对压力时的调节方式可能需要调整。';
-    } else if (wdim === '尊严') {
-      if (ws <= 40) gapText = '职业认同感偏低。如果你不认同自己的工作价值，很难在这个领域持续发光。';
-      else gapText = '尊严感知不足，可能需要通过提升专业能力来获得更多认可。';
-    } else if (wdim === '质感') {
-      if (ws <= 40) gapText = '生活质量偏低。你在帮无数人找"理想的家"，却把自己的生活放在最后一位。';
-      else gapText = '生活质感不够，对自己投入太少。记住：服务好别人的前提是自己过得好。';
+    if (wdim === '获客触达') {
+      if (ws <= 40) gapText = '获客是你的断点。进线太少、渠道单一，业绩只能靠运气。先把内容输出和老客户经营跑起来。';
+      else gapText = '获客渠道还不够稳定，淡季波动可能较大，建议把获客动作沉淀成固定节奏。';
+    } else if (wdim === '需求洞察') {
+      if (ws <= 40) gapText = '你还在"带房源去看客户"。没挖透需求就推房，带看再多也是低效往返。';
+      else gapText = '需求挖掘停在表层，通勤、家庭结构、决策链这些关键信息还没形成完整画像。';
+    } else if (wdim === '专业方案') {
+      if (ws <= 40) gapText = '税费、贷款、政策这三块硬知识有缺口。客户一问细节就露怯，信任感很难建立。';
+      else gapText = '专业知识不够系统，遇到复杂个案时可能依赖同事或搜索，方案输出效率偏低。';
+    } else if (wdim === '带看谈判') {
+      if (ws <= 40) gapText = '带看和谈判是你的短板。异议来了接不住，价格谈不拢，到手的单子容易丢。';
+      else gapText = '谈判话术缺少沉淀，每次临场发挥，成交率还有提升空间。';
+    } else if (wdim === '交易履约') {
+      if (ws <= 40) gapText = '交易流程把控薄弱。签约、贷款、过户节点靠记忆，一单出问题就是大麻烦。';
+      else gapText = '交易环节的节点管理不够系统化，建议用清单把每单流程固化下来。';
+    } else if (wdim === '售后复购') {
+      if (ws <= 40) gapText = '成交即失联。你放弃了最便宜、最高效的业绩来源——老客户的转介绍。';
+      else gapText = '售后经营偏弱，客户关系停留在交易层面，转介绍没有被激活。';
+    } else if (wdim === '数字化协同') {
+      if (ws <= 40) gapText = '工具几乎没用起来。同行已经在用工具放大效率，你还在纯手工，差距会越拉越大。';
+      else gapText = '数字化工具用得较浅，还没形成"工具生成 · 真人复核"的稳定作业闭环。';
     }
 
     gapCardsEl.innerHTML +=
@@ -718,7 +1950,7 @@ function showReport() {
 
       var typeClass = sol.type === 'free' ? 'type-free' : (sol.type === 'trial' ? 'type-trial' : 'type-paid');
       var typeLabel = sol.type === 'free' ? '免费' : (sol.type === 'trial' ? '试用' : '付费');
-      var linkHtml = sol.link ? '<a class="solution-link" href="' + sol.link + '" target="_blank">立即使用 →</a>' : '<span style="font-size:11.5px;color:#999;">即将上线</span>';
+      var linkHtml = sol.link ? '<a class="solution-link" href="' + sol.link + '" target="_blank">立即使用 →</a>' : '<span style="font-size:11.5px;color:#999;">暂未开放</span>';
 
       solItemsEl.innerHTML +=
         '<div class="solution-item">' +
@@ -740,13 +1972,15 @@ function showReport() {
   for (var ri = 0; ri < Math.min(3, revSorted.length); ri++) {
     var rsdim = revSorted[ri];
     var rss = avg[rsdim];
-    var sug = SUGGESTIONS[rsdim];
-    if (!sug) continue;
+    var sugText = SUGGESTIONS_TEXT[rsdim];
+    if (!sugText) continue;
+    var sugIcon = DIM_ICONS[rsdim] || '💡';
+    var sugColor = DIM_COLORS[rsdim] || '#475569';
     var label = ri === 0 ? '🔴 最需改善' : (ri === 1 ? '🟡 重点考虑' : '🟢 保持关注');
     sugEl.innerHTML +=
       '<div class="sug-item">' +
-        '<div class="sug-icon" style="background:' + sug.color + '">' + sug.icon + '</div>' +
-        '<div class="sug-text"><b>' + label + ' · ' + rsdim + '（' + rss + '分）</b><br>' + sug.text + '</div>' +
+        '<div class="sug-icon" style="background:' + sugColor + '">' + sugIcon + '</div>' +
+        '<div class="sug-text"><b>' + label + ' · ' + rsdim + '（' + rss + '分）</b><br>' + sugText + '</div>' +
       '</div>';
   }
 
@@ -762,7 +1996,7 @@ function showReport() {
 }
 
 // ============================================================
-//  绘制四维雷达图（纯SVG实现）
+//  绘制能力雷达图（纯SVG实现，7维）
 // ============================================================
 function drawRadar(avg) {
   var svg = document.getElementById('radar-svg');
@@ -800,23 +2034,35 @@ function drawRadar(avg) {
     h += '<line x1="' + cx + '" y1="' + cy + '" x2="' + vv[0] + '" y2="' + vv[1] + '" stroke="#ccc" stroke-width="0.5"/>';
   }
 
-  // 数据区域
+  // 数据区域：缺失维度不补 0/50，少于 3 个实测维度不画面积。
   var dataPts = [];
+  var measuredCount = 0;
   for (var di2 = 0; di2 < n; di2++) {
-    var dc = toCoord(angles[di2], avg[DIMS[di2]]);
+    var value = avg[DIMS[di2]];
+    if (value == null || !isFinite(value)) continue;
+    var dc = toCoord(angles[di2], value);
     dataPts.push(dc[0] + ',' + dc[1]);
+    measuredCount++;
   }
-  h += '<polygon points="' + dataPts.join(' ') + '" fill="rgba(61,90,62,0.2)" stroke="#3d5a3e" stroke-width="2.2"/>';
+  if (dataPts.length >= 3) {
+    h += '<polygon class="care-radar-data-area" points="' + dataPts.join(' ') + '" fill="rgba(26,61,36,0.2)" stroke="#1a3d24" stroke-width="2.2"/>';
+  }
 
   // 数据点和标签
   for (var li = 0; li < n; li++) {
-    var coord = toCoord(angles[li], avg[DIMS[li]]);
+    var dimName = DIMS[li];
+    var dimValue = avg[dimName];
     var lblPos = toV(angles[li]);
 
-    h += '<circle cx="' + coord[0] + '" cy="' + coord[1] + '" r="4.5" fill="' + DIM_COLORS[DIMS[li]] + '" stroke="white" stroke-width="1.5"/>';
-    h += '<text x="' + lblPos[0] + '" y="' + (lblPos[1] - 10) + '" text-anchor="middle" dominant-baseline="middle" font-size="10" font-weight="700" fill="#333">' + DIMS[li] + '</text>';
-    h += '<text x="' + coord[0] + '" y="' + (coord[1] + 16) + '" text-anchor="middle" dominant-baseline="middle" font-size="10" font-weight="700" fill="' + DIM_COLORS[DIMS[li]] + '">' + avg[DIMS[li]] + '</text>';
+    if (dimValue != null && isFinite(dimValue)) {
+      var coord = toCoord(angles[li], dimValue);
+      h += '<circle class="care-radar-data-point" data-dim="' + dimName + '" cx="' + coord[0] + '" cy="' + coord[1] + '" r="4.5" fill="' + DIM_COLORS[dimName] + '" stroke="white" stroke-width="1.5"><title>' + dimName + '：' + dimValue + ' 分</title></circle>';
+      h += '<text x="' + coord[0] + '" y="' + (coord[1] + 16) + '" text-anchor="middle" dominant-baseline="middle" font-size="10" font-weight="700" fill="' + DIM_COLORS[dimName] + '">' + dimValue + '</text>';
+    }
+    h += '<text class="care-radar-axis-label" x="' + lblPos[0] + '" y="' + (lblPos[1] - 10) + '" text-anchor="middle" dominant-baseline="middle" font-size="10" font-weight="700" fill="#333">' + dimName + '</text>';
   }
+  h += '<text x="' + cx + '" y="' + (cy + r + 18) + '" text-anchor="middle" font-size="10" fill="#888">' +
+    (measuredCount ? '本次实测 ' + measuredCount + '/' + n + ' 维；未测维度不绘制' : '本次暂无实测维度') + '</text>';
 
   svg.innerHTML = h;
 }
@@ -824,6 +2070,252 @@ function drawRadar(avg) {
 // ============================================================
 //  重新开始
 // ============================================================
+// ============================================================
+//  v3.0：下一步引导渲染
+//  DIM_TO_ID / DIM_EMOJI / CARETEST_DIM_NAMES 已在 updateIntro() 里
+//  按 CURRENT_DOMAIN 动态生成，这里不再硬编码覆盖
+// ============================================================
+
+// ===== 历史测评面板 =====
+// CARETEST_DIM_NAMES 已在 updateIntro 里按 CURRENT_DOMAIN 动态生成
+
+function careHistoryForCurrentDomain() {
+  var hist;
+  try { hist = JSON.parse(localStorage.getItem('fs_care_history') || '[]'); } catch(e) { hist = []; }
+  if (!Array.isArray(hist)) return [];
+  return hist.filter(function(h) {
+    return h && (h.domain ? h.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION');
+  });
+}
+
+function careHistoryDimName(value) {
+  var code = String(value || '');
+  if (/^SOFT-\d+$/.test(code)) return SOFT_DIMS[Number(code.slice(5)) - 1] || code;
+  if (/^DIM-\d+$/.test(code)) return CARETEST_DIM_NAMES[code] || DIM_ID_TO_NAME[Number(code.slice(4))] || code;
+  return CARETEST_DIM_NAMES[code] || canonicalSoftDim(code) || code;
+}
+
+function showCareTestHistory() {
+  var hist = careHistoryForCurrentDomain();
+
+  // 构建面板（若不存在则创建）
+  var panel = document.getElementById('caretest-history-panel');
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = 'caretest-history-panel';
+    panel.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center';
+    panel.innerHTML = '<div id="caretest-history-box" style="background:#fff;border-radius:14px;padding:20px;width:min(720px,94vw);max-height:85vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.2)"></div>';
+    document.body.appendChild(panel);
+    panel.addEventListener('click', function(e){ if (e.target === panel) panel.style.display = 'none'; });
+  }
+
+  var box = document.getElementById('caretest-history-box');
+
+  if (hist.length === 0) {
+    box.innerHTML = '<div style="text-align:center;padding:40px;color:#888">' +
+      '<div style="font-size:40px;margin-bottom:10px">📭</div>' +
+      '<div style="font-size:15px">还没有测评记录</div>' +
+      '<div style="font-size:12px;margin-top:6px;color:#aaa">做完第一次测评后，这里会自动留存</div>' +
+    '</div>';
+    panel.style.display = 'flex';
+    return;
+  }
+
+  // 生成列表（按日期分组）
+  var grouped = {};
+  hist.forEach(function(h, historyIndex){
+    var date = new Date(h.timestamp).toLocaleDateString('zh-CN');
+    grouped[date] = grouped[date] || [];
+    grouped[date].push({ record: h, index: historyIndex });
+  });
+
+  var html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">' +
+    '<h3 style="margin:0;color:#1a3d24;font-size:17px">📜 历史测评记录</h3>' +
+    '<button onclick="document.getElementById(\'caretest-history-panel\').style.display=\'none\'" style="border:none;background:none;font-size:22px;cursor:pointer;color:#999;line-height:1">✕</button>' +
+  '</div>';
+
+  Object.keys(grouped).forEach(function(date){
+    html += '<div style="font-size:11px;color:#8a7040;margin:12px 0 4px;font-weight:700;letter-spacing:1px">' + date + '</div>';
+    grouped[date].forEach(function(entry){
+      var h = entry.record;
+      var time = new Date(h.timestamp).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
+      // 找最弱维度（帮助用户看到进步空间）
+      var weakest = '';
+      var weakestScore = 100;
+      var historyScores = Object.assign({}, h.dim_scores || {}, h.soft_dim_scores || {});
+      var dimKeys = Object.keys(historyScores);
+      dimKeys.forEach(function(d){
+        if (historyScores[d] < weakestScore) { weakestScore = historyScores[d]; weakest = d; }
+      });
+      var dimName = careHistoryDimName(weakest);
+
+      html += '<div style="background:#fafaf8;border-radius:8px;padding:12px 14px;margin-bottom:6px;cursor:pointer;transition:background .15s" ' +
+        'onmouseover="this.style.background=\'#f3f6f3\'" onmouseout="this.style.background=\'#fafaf8\'" ' +
+        'onclick="showCareTestDetail(' + entry.index + ')">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center">' +
+          '<div style="display:flex;align-items:center;gap:12px">' +
+            '<span style="font-size:28px;font-weight:800;color:' + (h.total >= 80 ? '#2d5a3d' : h.total >= 60 ? '#8a7040' : '#c25636') + '">' + h.total + '</span>' +
+            '<span style="font-size:11px;color:#888">分</span>' +
+            '<span style="font-size:12px;color:#aaa">· ' + time + '</span>' +
+          '</div>' +
+          '<div style="font-size:11px;color:#8a7040;background:#fdf9ef;padding:3px 8px;border-radius:4px">' +
+            (h.answers ? h.answers.length + ' 题完整答题' : '分数摘要') +
+          '</div>' +
+        '</div>' +
+        '<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 10px">' +
+          dimKeys.slice(0, 8).map(function(d){
+            var s = historyScores[d];
+            return '<span style="font-size:11px;color:' + (s >= 70 ? '#2d5a3d' : '#8a7040') + '">' + careHistoryDimName(d) + ' ' + s + '</span>';
+          }).join('') +
+          (dimKeys.length > 8 ? '<span style="font-size:11px;color:#aaa">…</span>' : '') +
+        '</div>' +
+      '</div>';
+    });
+  });
+
+  html += '<div style="margin-top:14px;padding-top:10px;border-top:1px dashed #e8e4da;font-size:11px;color:#aaa;text-align:center">最多保留最近 20 次 · 仅存储本机浏览器 · 点击可查看完整答题详情</div>';
+
+  box.innerHTML = html;
+  panel.style.display = 'flex';
+
+  // 存 hist 引用供详情面板用
+  box._hist = hist;
+}
+
+function showCareTestDetail(idx) {
+  var hist = careHistoryForCurrentDomain();
+  var h = hist[idx];
+  if (!h) return;
+
+  var panel = document.getElementById('caretest-history-panel');
+  var box = document.getElementById('caretest-history-box');
+  var dateStr = new Date(h.timestamp).toLocaleString('zh-CN');
+
+  var html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">' +
+    '<h3 style="margin:0;color:#1a3d24;font-size:16px">📋 测评详情 · ' + dateStr + '</h3>' +
+    '<button onclick="showCareTestHistory()" style="border:1px solid #d4e2d6;background:#fff;color:#2d5a3d;padding:5px 12px;border-radius:16px;cursor:pointer;font-size:12px;border:none">← 返回列表</button>' +
+  '</div>';
+
+  // 总分卡
+  html += '<div style="background:linear-gradient(135deg,#fdf9ef,#fffbf3);border:1px solid #e8e4da;border-radius:10px;padding:14px;margin-bottom:14px">' +
+    '<div style="display:flex;align-items:center;gap:14px">' +
+      '<div style="font-size:44px;font-weight:800;color:' + (h.total >= 80 ? '#2d5a3d' : h.total >= 60 ? '#8a7040' : '#c25636') + ';line-height:1">' + h.total + '</div>' +
+      '<div>' +
+        '<div style="font-size:12px;color:#888">总能力分</div>' +
+        '<div style="font-size:11px;color:#aaa">' + (h.question_count || h.answers && h.answers.length || '?') + ' 题 · ' + (h.total >= 80 ? '优秀' : h.total >= 60 ? '合格' : '需加强') + '</div>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+
+  // 各维度得分
+  html += '<div style="font-size:12px;color:#8a7040;font-weight:700;margin-bottom:8px;letter-spacing:1px">📊 各维度得分</div>';
+  html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-bottom:16px">';
+  var detailScores = Object.assign({}, h.dim_scores || {}, h.soft_dim_scores || {});
+  var dimKeys = Object.keys(detailScores);
+  dimKeys.forEach(function(d){
+    var s = detailScores[d];
+    var barW = s + '%';
+    var barColor = s >= 80 ? '#2d5a3d' : s >= 60 ? '#8a7040' : '#c25636';
+    html += '<div style="background:#fafaf8;border-radius:6px;padding:8px 10px">' +
+      '<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">' +
+        '<span style="color:#555">' + careHistoryDimName(d) + '</span>' +
+        '<span style="font-weight:700;color:' + barColor + '">' + s + '</span>' +
+      '</div>' +
+      '<div style="background:#eee;border-radius:3px;height:4px;overflow:hidden"><div style="width:' + barW + ';background:' + barColor + ';height:100%"></div></div>' +
+    '</div>';
+  });
+  html += '</div>';
+
+  // 完整答题列表
+  if (h.answers && h.answers.length > 0) {
+    html += '<div style="font-size:12px;color:#8a7040;font-weight:700;margin-bottom:8px;letter-spacing:1px">📝 完整答题记录</div>';
+    h.answers.forEach(function(a, i){
+      var dimName = a.dim_name || careHistoryDimName(a.dim);
+      var isCorrect = a.correct_idx != null && a.user_idx === a.correct_idx;
+      html += '<div style="border-left:3px solid ' + (isCorrect ? '#d4e2d6' : '#e5b8a8') + ';padding:6px 10px;margin-bottom:6px;background:#fafaf8;border-radius:0 6px 6px 0">' +
+        '<div style="font-size:11px;color:#8a7040;margin-bottom:2px">Q' + (i+1) + ' · ' + dimName + ' · 得 ' + a.user_score + '/' + a.total_score + '</div>' +
+        '<div style="font-size:12px;color:#333;margin-bottom:3px">题目：' + (a.question || '(已缺失)') + '</div>' +
+        '<div style="font-size:12px;color:' + (isCorrect ? '#2d5a3d' : '#c25636') + '">你选了：' + (a.user_idx < 0 ? '<span style="color:#c25636">— 未作答 —</span>' : a.user_option || '(选项 ' + (a.user_idx+1) + ')') + '</div>' +
+        (a.correct_option ? '<div style="font-size:12px;color:#2d5a3d;margin-top:3px">参考答案：' + a.correct_option + '</div>' : '') +
+        (a.explanation ? '<div style="font-size:11px;color:#777;margin-top:3px;line-height:1.6">解析：' + a.explanation + (a.standard_ref ? '（' + a.standard_ref + '）' : '') + '</div>' : '') +
+      '</div>';
+    });
+  } else {
+    html += '<div style="text-align:center;padding:20px;color:#aaa;font-size:12px">本次测评只有分数摘要，无完整答题记录</div>';
+  }
+
+  box.innerHTML = html;
+}
+
+function renderNextSteps(avg, lowest, secondLowest){
+  var grid = document.getElementById('next-step-grid');
+  if(!grid) return;
+
+  // 两个最弱维度 → 去练 + 去搜问题（路径按 CURRENT_DOMAIN 动态切换）
+  var dims = [lowest, secondLowest].filter(function(d){ return d != null && avg[d] != null; });
+  if(dims.length === 0){
+    grid.innerHTML = '<div style="grid-column:1/-1;padding:16px;color:#888;font-size:13px">本次没有已作答维度，暂不生成弱项推荐。</div>';
+    return;
+  }
+
+  var act = DOMAIN_CONFIGS[CURRENT_DOMAIN].report_actions;
+  var cards = [];
+
+  // 统一保留领域/岗位上下文，避免家装/特殊居住用户被带回交易服务
+  function academyHref(path, extra) {
+    var q = new URLSearchParams();
+    if (CURRENT_DOMAIN) q.set('domain', CURRENT_DOMAIN);
+    if (CURRENT_POSITION) q.set('position', CURRENT_POSITION);
+    if (extra) Object.keys(extra).forEach(function(k){ if (extra[k]) q.set(k, extra[k]); });
+    var s = q.toString();
+    return path + (s ? '?' + s : '');
+  }
+
+  // 每个最弱维度给 2 个入口：🎭去练 / 📚去学核心课（均带 domain/position/dim）
+  for(var i = 0; i < dims.length; i++){
+    var dim = dims[i];
+    var emoji = DIM_EMOJI[dim] || '💡';
+    var score = avg[dim];
+    var color = score < 50 ? '#e74c3c' : (score < 70 ? '#f39c12' : '#2ecc71');
+    var dimCode = DIM_TO_ID[dim] ? ('DIM-' + DIM_TO_ID[dim]) : '';
+
+    cards.push({
+      emoji: emoji + '🎭',
+      title: dim + ' · 去练场景',
+      desc: CURRENT_DOMAIN === 'DECOR' ? '进入家装真实场景：全案设计/报价/交底/验收，练完回写画像' : '进入学习成长场景练习，按当前领域与岗位推荐对应维度',
+      href: academyHref(act.practice_href, { dim: dimCode }),
+      color: color
+    });
+
+    cards.push({
+      emoji: '📚',
+      title: dim + ' · 去学核心课',
+      desc: '按这个弱项定位核心课章节，学完直接去练/考',
+      href: academyHref('/academy/core-courses/learn/', { dim: dimCode }),
+      color: '#1a3d24'
+    });
+  }
+
+  // 固定补充：能力画像入口（不再依赖 cards < 4 的不可达分支）
+  cards.push({
+    emoji: '📊',
+    title: '查看能力画像',
+    desc: DOMAIN_EXPERIENCE_ONLY ? '本次体验结果不计分、不进画像，可查看此前已计入的领域画像' : '7 维雷达图 · 综合分 · 等级与弱项补强',
+    href: academyHref(act.profile_href, {}),
+    color: '#c9a962'
+  });
+
+  grid.innerHTML = cards.map(function(c){
+    return '<a href="' + c.href + '" target="_blank" style="display:flex;gap:10px;padding:14px;background:#fafaf7;border:1px solid #e8e4da;border-radius:10px;text-decoration:none;transition:all 0.15s;" onmouseover="this.style.borderColor=\''+c.color+'\';this.style.background=\'#fff\'" onmouseout="this.style.borderColor=\'#e8e4da\';this.style.background=\'#fafaf7\'">' +
+      '<div style="font-size:22px;flex-shrink:0;">' + c.emoji + '</div>' +
+      '<div style="flex:1;min-width:0;">' +
+        '<div style="font-size:13px;font-weight:700;color:#1a1a1a;margin-bottom:2px;">' + c.title + '</div>' +
+        '<div style="font-size:11px;color:#999;line-height:1.5;">' + c.desc + '</div>' +
+      '</div>' +
+    '</a>';
+  }).join('');
+}
+
 function restart() {
   // 如果中途退出（还没看报告），记录放弃事件
   if (currentQ > 0 && currentQ < QUESTIONS.length) {
@@ -839,11 +2331,18 @@ function restart() {
 // ============================================================
 function saveAndClose() {
   var phone = document.getElementById('save-phone-input').value.trim();
-  if (phone && phone.length < 11) {
-    showToast('请输入正确的手机号');
-    return;
-  }
+  // ★ Issue 3 + Issue 4 修复：隐私同意校验
+  var consent = document.getElementById('phone-consent');
+  var consented = consent ? consent.checked : true;
   if (phone) {
+    if (phone.length < 11) {
+      showToast('请输入正确的手机号');
+      return;
+    }
+    if (!consented) {
+      showToast('请先勾选同意以上隐私说明');
+      return;
+    }
     localStorage.setItem('care_test_phone', phone);
     showToast('报告已保存');
   }
@@ -863,21 +2362,24 @@ function showToast(msg) {
 // ============================================================
 //  跳转到培养助理页面，带上测评结果参数
 // ============================================================
-function goToBreeder() {
-  var scores = calcScores();
+function buildBreederUrl(avg, weakDims) {
   var params = new URLSearchParams();
   params.set("template", "care");
-  if (weakDimsGlobal && weakDimsGlobal.length > 0) {
-    params.set("weakness", weakDimsGlobal.join(","));
+  if (weakDims && weakDims.length > 0) {
+    params.set("weakness", weakDims.join(","));
   }
-  var dimKeys = ["身体","心理","尊严","质感"];
-  var scoreArr = [];
-  for (var di = 0; di < dimKeys.length; di++) {
-    scoreArr.push(scores.avg[dimKeys[di]] || 0);
+  var measured = DIMS.filter(function(dim){ return avg[dim] != null && isFinite(avg[dim]); });
+  if (measured.length === DIMS.length) {
+    params.set("scores", DIMS.map(function(dim){ return avg[dim]; }).join(","));
+  } else {
+    params.set("measured_dimensions", String(measured.length));
   }
-  params.set("scores", scoreArr.join(","));
-  var url = "https://fengsheng.tech/breeder/?" + params.toString();
-  window.location.href = url;
+  return "https://fengsheng.tech/breeder/?" + params.toString();
+}
+
+function goToBreeder() {
+  var scores = calcScores();
+  window.location.href = buildBreederUrl(scores.avg, weakDimsGlobal);
 }
 
 // 页面离开时：如果答题中途离开，记录放弃
@@ -889,7 +2391,360 @@ window.addEventListener('beforeunload', function() {
 
 </script>
 
-<div class="page-footer" style="text-align:center;padding:16px;border-top:1px solid rgba(80,90,70,.09);font-size:10px;color:#7a8478;line-height:1.8">🌬️ 风声 · 通过独立价值获得尊重<br>© 2026 fengsheng.tech · <a href="https://beian.miit.gov.cn/" target="_blank" style="color:inherit;text-decoration:none">京ICP备2026044043号</a></div>
+<div class="page-footer" style="text-align:center;padding:16px;border-top:1px solid rgba(26,61,36,.09);font-size:10px;color:#7a8478;line-height:1.8">🌬️<br>© 2026 fengsheng.tech · <span data-truth-badge></span></div>
 <script src="/tracker.js" async></script>
+<!-- fs-module-guide -->
+<style>
+.fs-guide-fab{position:fixed;right:18px;bottom:18px;z-index:9998;display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border:none;border-radius:24px;background:#1a3d24;color:#fff;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;box-shadow:0 6px 20px rgba(44,68,48,.28);transition:transform .2s,background .2s}
+.fs-guide-fab:hover{background:#12291a;transform:translateY(-2px)}
+.fs-guide-mask{position:fixed;inset:0;z-index:9998;background:rgba(20,28,20,.42);opacity:0;pointer-events:none;transition:opacity .25s}
+.fs-guide-mask.show{opacity:1;pointer-events:auto}
+.fs-guide-panel{position:fixed;z-index:9999;top:0;right:0;height:100%;width:min(420px,92vw);background:#faf8f3;box-shadow:-8px 0 32px rgba(0,0,0,.18);transform:translateX(102%);transition:transform .3s cubic-bezier(.4,0,.2,1);display:flex;flex-direction:column}
+.fs-guide-panel.show{transform:translateX(0)}
+.fs-guide-head{display:flex;align-items:center;gap:10px;padding:18px 20px;border-bottom:1px solid rgba(26,61,36,.12);background:linear-gradient(135deg,#1a3d24,#12291a);color:#fff}
+.fs-guide-head .t{font-size:16px;font-weight:800}
+.fs-guide-head .s{font-size:11px;opacity:.8;margin-top:2px}
+.fs-guide-close{margin-left:auto;background:rgba(255,255,255,.14);border:none;color:#fff;width:30px;height:30px;border-radius:50%;font-size:16px;cursor:pointer;line-height:1;flex:0 0 auto}
+.fs-guide-close:hover{background:rgba(255,255,255,.26)}
+.fs-guide-body{padding:20px;overflow-y:auto;font-size:14px;color:#4a4a48;line-height:1.85}
+.fs-guide-body h4{margin:0 0 6px;font-size:13px;color:#12291a;letter-spacing:.5px}
+.fs-guide-body h4::before{content:"\25AE";color:#8a6d2f;margin-right:5px}
+.fs-guide-body p{margin:0 0 16px}
+.fs-guide-steps{counter-reset:g;list-style:none;margin:0 0 16px;padding:0}
+.fs-guide-steps li{position:relative;padding-left:32px;margin-bottom:10px}
+.fs-guide-steps li::before{counter-increment:g;content:counter(g);position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;background:#1a3d24;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.fs-guide-tip{background:rgba(201,169,98,.08);border-left:3px solid #c9a962;border-radius:6px;padding:10px 12px;font-size:12.5px;color:#8a6d2f;line-height:1.7}
+@media(max-width:640px){.fs-guide-fab{padding:9px 13px;font-size:12px;right:12px;bottom:12px}}
+</style>
+<button class="fs-guide-fab" id="fsGuideFab" type="button" aria-label="使用指南">❔ 使用指南</button>
+<div class="fs-guide-mask" id="fsGuideMask"></div>
+<aside class="fs-guide-panel" id="fsGuidePanel" role="dialog" aria-modal="true" aria-label="模块使用指南" aria-hidden="true">
+  <div class="fs-guide-head">
+    <div><div class="t">使用指南</div><div class="s">「服务者能力画像测评」是什么 · 怎么用</div></div>
+    <button class="fs-guide-close" id="fsGuideClose" type="button" aria-label="关闭">✕</button>
+  </div>
+  <div class="fs-guide-body">
+    <h4>这是什么</h4>
+    <p><b>服务者能力画像测评</b>，覆盖 <span data-fs-dim="hard">—</span> 个专业硬技能维度与 <span data-fs-dim="soft">—</span> 个软技能维度。实际题量以当前领域题库、专项入口和角色筛选为准，测出你在客户服务各环节的已实测表现（硬技能 × 软技能分别计分）。</p>
+
+    <h4>能帮你解决什么</h4>
+    <p>凭感觉干，不知道自己弱在哪——测完立刻给出：
+    <br>① 7 维雷达图 · 哪强哪弱一目了然
+    <br>② 弱项对应的核心课 + 场景练习 + 知识条目
+    <br>③ 自动同步到能力画像，和岗位匹配联动</p>
+
+    <h4>测完能干啥</h4>
+    <p>数据自动写入 <a href="/academy/profile/" target="_blank" style="color:#8a7040;font-weight:600">能力画像</a>：
+    <br>📊 硬软技能雷达图 + 综合分 + 历史测评记录
+    <br>🎯 直接跳 <a href="/academy/match/" target="_blank" style="color:#8a7040;font-weight:600">人岗匹配</a> 看适合什么岗位
+    <br>📚 分数合并到岗位考核（双源取最高分）</p>
+
+    <h4>怎么用（3 步）</h4>
+    <ol class="fs-guide-steps"><li>点开始测评 · 题量以当前页面显示为准；</li><li>按你平时怎么做来答（情景判断题，参考答案与解析可在历史详情查看）；</li><li>出报告 → 跳画像 → 按推荐去学练考。</li></ol>
+
+    <div class="fs-guide-tip">🎲 每次重测题目和选项随机打乱 · 报告保存在当前浏览器，清理浏览器数据会删除记录 · 不支持跨设备找回</div>
+  </div>
+</aside>
+<script>
+(function(){var f=document.getElementById('fsGuideFab'),m=document.getElementById('fsGuideMask'),p=document.getElementById('fsGuidePanel'),c=document.getElementById('fsGuideClose');if(!f||!p)return;function o(){p.classList.add('show');m.classList.add('show');p.setAttribute('aria-hidden','false');c.focus()}function x(){p.classList.remove('show');m.classList.remove('show');p.setAttribute('aria-hidden','true')}f.addEventListener('click',o);m.addEventListener('click',x);c.addEventListener('click',x);document.addEventListener('keydown',function(e){if(e.key==='Escape')x()})})();
+</script>
+<!-- /fs-module-guide -->
+
+<footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+  <div></div>
+  <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+  <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+</footer>
+<!-- truth-loader INLINE (bypass Trae proxy external-script block) -->
+<script data-truth-loader-inline="1">
+/* truth-loader inline source - auto-generated */
+/* ========================================================================
+ * truth-loader.js — 单一事实源动态渲染器
+ * ------------------------------------------------------------------------
+ * 所有产品页面引用此脚本，自动从 /data/truth.json 拉取权威数据，
+ * 批量更新页面中标记的硬编码数字，彻底消除"词条数/题库数/域数"漂移风险。
+ *
+ * 使用方式（两步）：
+ *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+ *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+ *        <span data-truth="summary.domains_count">37</span> 个知识域
+ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+ *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+ *
+ *   ② 在 </body> 前引用一次本脚本：
+ *        <script src="/assets/truth-loader.js"><\/script>
+ *
+ * data-format 说明：
+ *   - "int"（或不写，默认）：千分位整数，如 6368 → "6,368"
+ *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+ *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+ *
+ * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+ *   <div id="dictStatNum">6368</div>
+ *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+ *
+ * 数据源优先级：
+ *   ① /data/truth.json（单一事实源，默认）
+ *   ② 失败则保留硬编码 fallback，不白屏
+ * ======================================================================== */
+
+(function () {
+  'use strict';
+
+  var TRUTH_URL = '/data/truth.json?_=';
+  var _truthCache = null;   // 模块内缓存，避免同页重复 fetch
+  var _pendingPromise = null; // 单飞：并发调用只发一次 fetch
+
+  /** 根据点号路径从 truth 对象中取嵌套值 */
+  function getTruthAtPath(truth, path) {
+    if (!truth || !path) return undefined;
+    var keys = path.split('.');
+    var cur = truth;
+    for (var i = 0; i < keys.length; i++) {
+      if (cur == null) return undefined;
+      cur = cur[keys[i]];
+    }
+    return cur;
+  }
+
+  /** 格式化数值 */
+  function formatValue(val, fmt) {
+    if (val == null || val === '' || isNaN(Number(val))) return String(val);
+    var num = Number(val);
+    if (fmt === 'wan') {
+      return (num / 10000).toFixed(1);
+    }
+    if (fmt === 'none') {
+      return String(val);
+    }
+    // 默认 int → 千分位
+    return num.toLocaleString('en-US');
+  }
+
+  /** fetch truth.json（单飞） */
+  function fetchTruth() {
+    if (_truthCache) return Promise.resolve(_truthCache);
+    if (_pendingPromise) return _pendingPromise;
+
+    _pendingPromise = fetch(TRUTH_URL + Date.now())
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return resp.json();
+      })
+      .then(function (truth) {
+        _truthCache = truth;
+        return truth;
+      })
+      .catch(function (e) {
+        console.warn('📚 truth-loader: truth.json 加载失败，保留页面硬编码作为 fallback —', e && e.message);
+        return null;
+      })
+      .finally(function () {
+        _pendingPromise = null;
+      });
+
+    return _pendingPromise;
+  }
+
+  /** 扫描页面中所有 data-truth 元素并更新 */
+  function applyTruthToDOM(truth) {
+    if (!truth) return;
+
+    var elements = document.querySelectorAll('[data-truth]');
+    var updatedCount = 0;
+
+    elements.forEach(function (el) {
+      var path = el.getAttribute('data-truth');
+      var fmt = el.getAttribute('data-format') || 'int'; // 默认千分位
+      var val = getTruthAtPath(truth, path);
+
+      if (val !== undefined && val !== null && val !== '') {
+        var formatted = formatValue(val, fmt);
+        el.textContent = formatted;
+        // 标记已动态化（CSS 可选加 fade-in）
+        el.setAttribute('data-truth-resolved', '1');
+        updatedCount++;
+      } else {
+        console.warn('📚 truth-loader: 路径 ' + path + ' 在 truth.json 中未找到，保留硬编码');
+      }
+    });
+
+    if (updatedCount > 0) {
+      console.log('📚 truth-loader: 已从 truth.json 校正 ' + updatedCount + ' 处数字');
+    }
+  }
+
+  /** 兼容 legacy id 模式（knowledge/academy 已有的 id="dictStatNum" 等） */
+  function applyLegacyIds(truth) {
+    if (!truth) return;
+    var LEGACY_MAP = {
+      'dictStatNum':          'summary.entries_total',
+      'dictDomainStatNum':    'summary.domains_count',
+      'quizStatNum':          'summary.quiz_total_questions',
+      'quizStatModules':      'quiz.files_count',
+      'quizHowNum':           'summary.quiz_total_questions',
+      'heroEntryCount':       'summary.entries_total',
+      'heroDomainCount':      'summary.domains_count',
+      'kbMetricEntries':      'summary.entries_total',
+      'kbTrustSub':           'summary.entries_total',   // 拼接用
+      'kbStructuralBreadth':  'summary.entries_total',
+      'guideEntryCount':      'summary.entries_total',
+      'guideDomainCount':     'summary.domains_count',
+      'academyQuizCount':     'summary.exam_transaction_max_questions',
+      'academyQuizCount2':    'summary.exam_transaction_max_questions',
+      'academyQuizBig':       'summary.exam_transaction_max_questions',
+      'academyQuizTotal':     'summary.exam_transaction_max_questions',
+      'qeTotal':              'summary.quiz_total_questions',
+      'kbEntryCountLabel':    'summary.entries_total',
+    };
+
+    var academyDomain = window.CURRENT_DOMAIN
+      || new URLSearchParams(window.location.search).get('domain')
+      || 'TRANSACTION';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+      ? 'summary.exam_special_questions'
+      : academyDomain === 'DECOR'
+        ? 'summary.exam_decor_questions'
+        : 'summary.exam_transaction_max_questions';
+    ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+      LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+    });
+
+    var legacyCount = 0;
+    Object.keys(LEGACY_MAP).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      // 若此元素已被 data-truth 标记处理过，则跳过（避免重复覆盖）
+      if (el.getAttribute('data-truth-resolved') === '1') return;
+
+      var path = LEGACY_MAP[id];
+      var val = getTruthAtPath(truth, path);
+      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+      if (val !== undefined) {
+        // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+        var INTEGER_IDS = [
+          'dictStatNum', 'dictDomainStatNum', 'quizStatNum', 'quizStatModules',
+          'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+          'guideEntryCount', 'guideDomainCount',
+          'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
+        ];
+        if (INTEGER_IDS.indexOf(id) !== -1) {
+          var fmt = el.getAttribute('data-truth-format') || 'int';
+          var formatted = formatValue(val, fmt);
+          // 保留 <small>道</small> 这类单位节点：只替换首个文本节点，
+          // 避免 textContent 把单位一起抹掉。
+          var unitNode = el.querySelector('small');
+          if (unitNode && unitNode.previousSibling &&
+              unitNode.previousSibling.nodeType === 3) {
+            unitNode.previousSibling.nodeValue = formatted;
+          } else if (unitNode) {
+            el.insertBefore(document.createTextNode(formatted), unitNode);
+          } else {
+            el.textContent = formatted;
+          }
+          legacyCount++;
+        }
+        // kbTrustSub / kbStructuralBreadth 这类拼接文案留给页面内联脚本处理
+      }
+    });
+
+    if (legacyCount > 0) {
+      console.log('📚 truth-loader: legacy id 模式校正 ' + legacyCount + ' 处');
+    }
+  }
+
+  /** 更新数据新鲜度徽章：页面中所有 [data-truth-badge] 会显示 truth.meta.generated_at */
+  function applyFreshnessBadge(truth) {
+    if (!truth || !truth.meta) return;
+    var dateStr = truth.meta.generated_at;
+    if (!dateStr) return;
+
+    // 计算"距今 X 天"
+    var badge = document.querySelectorAll('[data-truth-badge]');
+    badge.forEach(function (el) {
+      var html = '<span style="font-size:11px;color:#999;display:inline-flex;align-items:center;gap:4px">' +
+                 '<span style="width:6px;height:6px;border-radius:50%;background:#40916c"></span>' +
+                 '数据更新于 ' + dateStr + '</span>';
+      el.innerHTML = html;
+    });
+  }
+
+  /** 主入口 */
+  function boot() {
+    // 等 DOM ready（兼容脚本放 head 或 body 末尾两种情况）
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run);
+    } else {
+      run();
+    }
+  }
+
+  function run() {
+    fetchTruth().then(function (truth) {
+      if (truth) {
+        applyTruthToDOM(truth);
+        applyLegacyIds(truth);
+        applyFreshnessBadge(truth);
+      }
+    });
+  }
+
+  // 启动
+  boot();
+
+  // 暴露给页面内联脚本：允许手动再取一次（例如等待数据后做二次渲染）
+  window.TruthLoader = {
+    get: fetchTruth,
+    refresh: function () {
+      _truthCache = null;
+      _pendingPromise = null;
+      return fetchTruth().then(function (t) {
+        applyTruthToDOM(t);
+        applyLegacyIds(t);
+        return t;
+      });
+    },
+    at: getTruthAtPath,
+  };
+
+})();
+
+</script>
+<script>
+/* 全链路上下文：页面内 /academy 与 /care-test 链接自动继承 domain/position */
+(function(){
+  try {
+    var p = new URLSearchParams(location.search);
+    var d = p.get('domain'), pos = p.get('position');
+    if (!d && !pos) return;
+    document.querySelectorAll('a[href^="/academy/"], a[href^="/care-test/"]').forEach(function(a){
+      var h = a.getAttribute('href');
+      if (!h || h.indexOf('#') === 0 || h.indexOf('domain=') !== -1) return;
+      if (!/^\/(academy|care-test)\//.test(h)) return;
+      var u = new URL(h, location.origin);
+      if (d) u.searchParams.set('domain', d);
+      if (pos) u.searchParams.set('position', pos);
+      a.setAttribute('href', u.pathname + u.search);
+    });
+  } catch(e) {}
+})();
+</script>
+<script type="module" src="/academy/decor-stage-return.mjs"></script>
+<script>
+/* 维度数直接读 js/domain-config.js（DOMAIN_CONFIG），不写死；配置未加载时保留占位符。 */
+(function () {
+  var cfg = window.DOMAIN_CONFIG;
+  if (!cfg) return;
+  var dims = (cfg.DIMENSIONS && cfg.DIMENSIONS.DECOR) || [];
+  var soft = (cfg.SOFT_DIMS && cfg.SOFT_DIMS.DECOR) || [];
+  var map = { hard: dims.length, soft: soft.length };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-fs-dim]'), function (el) {
+    var n = map[el.getAttribute('data-fs-dim')];
+    if (typeof n === 'number' && n > 0) el.textContent = String(n);
+  });
+})();
+</script>
 </body>
 </html>

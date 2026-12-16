@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>风声聚匠星云 · 掌握度测评</title>
+<meta name="description" content="风声知识库掌握度测评 · 按业务模块与场景出题，检验对知识底座的掌握，错题可反查词条温习。">
+<style>
+:root{
+  --p:#1a3d24;--p-light:#2d5a3d;--fire:#1a3d24;--fire-light: #2d5a3d;
+  --cream:#f7f5f0;--cream-deep:#e6ede7;--ink:#1a2b26;--ink-soft:#5a6b65;
+  --wood:#c8956d;--line:rgba(26,61,36,0.12);
+  --shadow-sm:0 2px 8px rgba(26,61,36,0.06);
+  --shadow-md:0 8px 24px rgba(26,61,36,0.10);
+  --green:#4caf7d;--red:#d65b5b;--orange:#f0a24e;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:var(--cream);color:var(--ink);line-height:1.6}
+.wrap{max-width:860px;margin:0 auto;padding:32px 20px 80px}
+
+/* Nav */
+.nav{position:sticky;top:0;z-index:100;background:rgba(247,244,239,0.9);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--line)}
+.nav-inner{max-width:1240px;margin:0 auto;padding:14px 32px;display:flex;align-items:center;gap:24px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+.brand-mark{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--p),var(--p-light));display:grid;place-items:center;color:white;font-weight:800}
+.nav-back{font-size:13px;color:var(--ink-soft);cursor:pointer}
+.nav-back:hover{color:var(--p)}
+
+.head{text-align:center;padding:36px 0 16px}
+.head .tag{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;border-radius:100px;background:rgba(26,61,36,0.08);color:var(--p);font-size:13px;font-weight:500;margin-bottom:16px}
+.head h1{font-size:32px;font-weight:800;letter-spacing:-0.5px;margin-bottom:10px}
+.head p{color:var(--ink-soft);font-size:14px}
+.head p b{color:var(--p)}
+
+.step-title{display:flex;align-items:center;gap:10px;margin:28px 0 14px;font-weight:700}
+.step-no{width:24px;height:24px;border-radius:50%;background:var(--p);color:white;display:grid;place-items:center;font-size:12px;flex-shrink:0}
+.step-title span{font-size:15px}
+
+/* 模块选择 */
+.modules{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.module-card{background:white;border:1.5px solid var(--line);border-radius:14px;padding:16px;cursor:pointer;transition:all .2s;display:flex;flex-direction:column;gap:4px}
+.module-card .m-icon{font-size:22px}
+.module-card .m-name{font-weight:700;font-size:14px}
+.module-card .m-count{font-size:11px;color:var(--ink-soft)}
+.module-card .m-diff,.module-card .m-go{font-size:11px;line-height:1.5;white-space:nowrap}
+.module-card .m-diff{color:var(--ink-soft)}
+.module-card .m-go{color:var(--p);font-weight:700;margin-top:2px}
+.module-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md);border-color:var(--p)}
+.module-card:hover .m-go{color:var(--p-light)}
+.module-card.selected{border-color:var(--fire);background:#fff8f2}
+.module-card:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+.module-note{font-size:12px;color:var(--ink-soft);margin:-4px 0 12px}
+.quiz-panel{background:white;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-sm);overflow:hidden}
+.q-progress{padding:12px 20px;background:var(--cream-deep);font-size:12px;color:var(--ink-soft);display:flex;justify-content:space-between;align-items:center}
+.q-body{padding:24px 24px 20px}
+.q-stem{font-size:16px;font-weight:700;margin-bottom:18px;line-height:1.7}
+.q-mode{font-size:11px;padding:3px 10px;border-radius:100px;background:rgba(26,61,36,0.1);color:var(--p);margin-left:8px;font-weight:600;vertical-align:middle}
+.q-options{display:flex;flex-direction:column;gap:10px}
+.q-opt{padding:12px 16px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;font-size:14px;transition:all .15s;font-weight:500}
+.q-opt:hover{border-color:var(--p);background:rgba(26,61,36,0.03)}
+.q-opt.correct{border-color:var(--green);background:rgba(76,175,125,0.12);color:#2e7d5b}
+.q-opt.wrong{border-color:var(--red);background:rgba(214,91,91,0.1);color:#b03a3a}
+.q-opt.disabled{cursor:default;opacity:1}
+.q-cta{display:flex;justify-content:space-between;align-items:center;padding:14px 24px;border-top:1px solid var(--line)}
+.btn{padding:10px 24px;border-radius:8px;border:none;font-size:14px;font-weight:600;cursor:pointer;transition:all .15s}
+.btn-primary{background:var(--p);color:white}
+.btn-primary:hover{background:var(--p-light)}
+.btn-ghost{background:transparent;color:var(--p);border:1px solid var(--line)}
+.btn-ghost:hover{border-color:var(--p)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.explain{margin-top:16px;padding:14px 16px;border-radius:10px;background:var(--cream);border-left:3px solid var(--p);font-size:13px;line-height:1.7}
+.explain b{color:var(--p)}
+.review-link{margin-top:10px;font-size:12px;color:var(--fire);cursor:pointer;text-decoration:underline}
+
+/* 结果 */
+.result-hero{text-align:center;padding:40px 24px;background:white;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-sm)}
+.result-score{font-size:56px;font-weight:800;color:var(--p);margin:8px 0}
+.result-level{font-size:16px;font-weight:700;margin-bottom:6px}
+.result-sub{color:var(--ink-soft);font-size:13px;margin-bottom:24px}
+.weak-modules{text-align:left;max-width:520px;margin:0 auto 20px}
+.weak-title{font-size:13px;font-weight:700;color:var(--p);margin-bottom:10px}
+.weak-bar{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:12px}
+.weak-bar .w-name{width:70px;flex-shrink:0;color:var(--ink-soft)}
+.weak-bar .w-track{flex:1;height:8px;background:var(--cream-deep);border-radius:100px;overflow:hidden}
+.weak-bar .w-fill{height:100%;border-radius:100px}
+.result-actions{display:flex;gap:12px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.review-list{list-style:none;margin-top:16px;display:flex;flex-direction:column;gap:10px}
+.review-item{padding:14px 16px;background:#fff4f0;border-left:3px solid var(--fire);border-radius:8px;font-size:13px;cursor:pointer}
+.review-item:hover{background:#ffeadf}
+.review-item .r-k{font-weight:600;margin-right:6px}
+.hidden{display:none!important}
+
+/* ===== 筛选器 ===== */
+.filter-row{display:flex;flex-wrap:wrap;gap:10px 14px;margin:8px 0 22px;align-items:center}
+.filter-row label{font-size:12px;color:var(--ink-soft);font-weight:600}
+.filter-row select,.filter-row input{padding:6px 12px;border:1.5px solid var(--line);border-radius:8px;font-size:13px;background:white;color:var(--ink);font-family:inherit}
+.filter-row select:focus,.filter-row input:focus{outline:none;border-color:var(--p)}
+.quick-draw{background:var(--fire);color:white;border:none;padding:10px 22px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;transition:all .15s}
+.quick-draw:hover{background:var(--p-light);transform:translateY(-1px)}
+.quick-draw:disabled{opacity:.5;cursor:not-allowed}
+.quiz-stats{display:flex;gap:16px;margin:12px 0 4px;flex-wrap:wrap}
+.quiz-stat{font-size:12px;color:var(--ink-soft);background:rgba(26,61,36,.06);padding:4px 12px;border-radius:100px}
+.quiz-stat b{color:var(--p);font-size:14px;font-weight:800;margin-right:3px}
+
+/* ===== 响应式：平板 ===== */
+@media (max-width:900px){
+  .wrap{padding:24px 18px 64px}
+  .nav-inner{padding:12px 18px;gap:16px}
+  .modules{grid-template-columns:repeat(2,1fr)}
+}
+/* ===== 响应式：手机 ===== */
+@media (max-width:768px){
+  .nav-inner{padding:10px 14px;gap:12px}
+  .brand{font-size:16px;gap:8px}
+  .brand-mark{width:28px;height:28px;border-radius:7px;font-size:13px}
+  .nav-back{font-size:12px}
+  .wrap{padding:18px 14px 56px}
+  .head{padding:24px 0 12px}
+  .head .tag{font-size:12px;margin-bottom:12px}
+  .head h1{font-size:22px;letter-spacing:-0.3px;line-height:1.35}
+  .head p{font-size:12.5px}
+  .step-title{margin:20px 0 12px;gap:8px}
+  .step-title span{font-size:14px}
+  .modules{gap:8px}
+  .module-card{padding:12px;border-radius:12px}
+  .module-card .m-name{font-size:13px}
+  .module-card .m-diff,.module-card .m-go{font-size:10.5px}
+  .q-progress{padding:10px 14px;font-size:11px}
+  .q-body{padding:16px 14px}
+  .q-stem{font-size:15px;margin-bottom:14px}
+  .q-opt{padding:11px 12px;font-size:13px}
+  .q-cta{padding:12px 14px;gap:8px}
+  .q-cta .btn{flex:1 1 0;padding:10px 12px;font-size:13px}
+  .explain{padding:12px;font-size:12px}
+  .result-hero{padding:28px 16px;border-radius:14px}
+  .result-score{font-size:42px}
+  .result-level{font-size:15px}
+  .result-sub{font-size:12px;margin-bottom:18px}
+  .weak-modules{margin-bottom:16px}
+  .weak-bar{gap:8px;font-size:11px}
+  .weak-bar .w-name{width:56px}
+  .result-actions{flex-direction:column;gap:8px}
+  .result-actions .btn{flex:1 1 100%}
+  .review-item{padding:12px;font-size:12px}
+  img,video,canvas{max-width:100%;height:auto}
+}
+/* ===== 响应式：窄屏 ===== */
+@media (max-width:380px){
+  .brand{font-size:15px}
+  .brand-mark{width:26px;height:26px}
+  .head h1{font-size:20px}
+  .q-stem{font-size:14px}
+  .q-opt{font-size:12.5px;padding:10px}
+}
+</style>
+
+<!-- V2.2 移动端全局补丁 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="__fs_mobile_patch">
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+  
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+  
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+    
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+    
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+    
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+    
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"], 
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+    
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+  
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+  
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+  
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+</style>
+
+</head>
+<body>
+<nav class="nav">
+  <div class="nav-inner">
+    <div class="brand"><div class="brand-mark">风</div><span>风声</span><span class="nav-back" onclick="history.back()" style="margin-left:8px">← 返回</span></div>
+  </div>
+</nav>
+
+<div class="wrap">
+  <div class="head">
+    <div class="tag"><span style="display:inline-block;width:6px;height:6px;background:var(--p);border-radius:50%"></span> 掌握度自测</div>
+    <h1>知识库 · 按业务模块测评</h1>
+    <p><b data-truth="summary.quiz_files_count">16</b> 个题库 · <b data-truth="summary.quiz_files_total" data-format="int">40,491</b> 题（题库文件合计）；去重后 <b data-truth="summary.quiz_unique_total" data-format="int">15,176</b> 道唯一题干。错题可一键反查词条温习。</p>
+  </div>
+
+  <!-- 头部统计 -->
+  <div class="quiz-stats" id="quizStats"></div>
+  <p style="font-size:12px;color:var(--ink-soft);margin:-4px 0 16px">数据源：自动生成题库 + 高阶案例题，按岗位/题库覆盖域/难度动态抽题</p>
+
+  <!-- 筛选器 -->
+  <div class="filter-row" id="filterRow">
+    <label>岗位</label>
+    <select id="roleSelect">
+      <option value="">全部岗位</option>
+      <option value="BROKER">经纪人</option>
+      <option value="LEASE">租赁</option>
+      <option value="ELDER">适老</option>
+      <option value="TRAVEL">旅居</option>
+      <option value="COMMERCIAL">商业地产</option>
+      <option value="NEW_HOME">新房</option>
+      <option value="DESIGNER">家装</option>
+    </select>
+    <label>题库覆盖域</label>
+    <select id="domainSelect"><option value="">全部域</option></select>
+    <label>难度</label>
+    <select id="diffSelect">
+      <option value="">不限</option>
+      <option value="1">★ 入门</option>
+      <option value="2">★★ 基础</option>
+      <option value="3">★★★ 进阶</option>
+      <option value="4">★★★★ 高阶</option>
+      <option value="5">★★★★★ 专家</option>
+    </select>
+    <label>题数</label>
+    <select id="countSelect">
+      <option value="10">10 题</option>
+      <option value="20" selected>20 题</option>
+      <option value="30">30 题</option>
+      <option value="50">50 题</option>
+    </select>
+    <button class="quick-draw" id="drawBtn" onclick="startDynamicQuiz()">🎲 开始测试</button>
+  </div>
+
+  <!-- 第一步：选模块（步骤号 1 选题 → 2 答题 → 3 结果，固定三段） -->
+  <div id="stepModule">
+    <div class="step-title"><span class="step-no">1</span><span>选择业务模块（或直接上方一键抽题）</span></div>
+    <p class="module-note" id="moduleNote"></p>
+    <div class="modules" id="moduleList"></div>
+  </div>
+
+  <!-- 第二步：答题 -->
+  <div id="stepQuiz" class="hidden">
+    <div class="step-title"><span class="step-no">2</span><span id="quizTitle">开始答题</span></div>
+    <div class="quiz-panel">
+      <div class="q-progress"><span id="qProgress"></span><span id="qScore"></span></div>
+      <div class="q-body" id="qBody"></div>
+      <div class="q-cta">
+        <button class="btn btn-ghost" id="prevBtn" onclick="prevQ()">上一题</button>
+        <button class="btn btn-primary" id="nextBtn" onclick="nextQ()">下一题</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 第四步：结果 -->
+  <div id="stepResult" class="hidden"></div>
+</div>
+
+<script>
+/* =========================
+ * 动态题库加载 + 多维选题
+ * 数据源：16 个 /data/v3/quiz_*.json
+ * ========================= */
+
+// 7 岗位 → 基础 + 高阶 题库文件映射（与 workspace/index.html ROLE_QUIZ_MAP 对齐）
+var ROLE_QUIZ_MAP = {
+  "BROKER":     { base: "quiz_generated.json",   high: "quiz_highorder_broker.json" },
+  "LEASE":      { base: "quiz_lease.json",       high: "quiz_highorder_lease.json" },
+  "ELDER":      { base: "quiz_elder.json",       high: "quiz_highorder_elder.json" },
+  "TRAVEL":     { base: "quiz_travel.json",      high: "quiz_highorder_travel.json" },
+  "COMMERCIAL": { base: "quiz_commercial.json",  high: "quiz_highorder_commercial.json" },
+  "NEW_HOME":   { base: "quiz_newhome.json",     high: "quiz_highorder_new_home.json" },
+  "DESIGNER":   { base: "quiz_decor.json",       high: "quiz_highorder_designer.json" },
+};
+var ALL_QUIZ_FILES = [
+  "quiz.json", "quiz_decor.json", "quiz_generated.json", "quiz_newhome.json",
+  "quiz_lease.json", "quiz_elder.json", "quiz_travel.json", "quiz_commercial.json",
+  "quiz_highorder.json",
+  "quiz_highorder_broker.json", "quiz_highorder_lease.json", "quiz_highorder_elder.json",
+  "quiz_highorder_travel.json", "quiz_highorder_commercial.json",
+  "quiz_highorder_new_home.json", "quiz_highorder_designer.json",
+];
+// consumer role → 岗位映射（用于按岗位过滤 roles 数组）
+var ROLE_CONSUMER_MAP = {
+  "BROKER":     ["buyer", "seller", "renter", "landlord"],
+  "LEASE":      ["landlord", "renter"],
+  "ELDER":      ["elder", "family"],
+  "TRAVEL":     ["traveler", "elder", "family"],
+  "COMMERCIAL": ["enterprise", "landlord"],
+  "NEW_HOME":   ["buyer", "landlord", "renter", "seller"],
+  "DESIGNER":   ["designer", "pm_decor", "craftsman", "buyer", "renter"],
+};
+
+var allQuestions = [];   // 全部归一化后的题目池
+var quizCache = {};      // {filename: questions[]}
+var state = { qs: [], cur: 0, picks: {}, answered: 0 };
+
+/* 难度口径：只用题库自带 difficulty（1–5）均值，不做第二套派生规则 */
+var DIFF_LABEL = ['', '入门', '基础', '进阶', '高阶', '专家'];
+function starText(star){
+  var s = '';
+  for (var i = 1; i <= 5; i++) s += (i <= star ? '★' : '☆');
+  return s;
+}
+
+/* 新旧题目格式统一归一化 → 统一字段 stem/type/answer/options/explanation */
+function normalizeQ(q){
+  var stem = q.question || q.stem || '';
+  var type = (q.type || '').toString();
+  // 题型映射（新旧题库字段不同）
+  if (type.indexOf('判断') >= 0 || type === 'judge'){
+    type = 'judge';
+    // 旧格式 q.answer 是 boolean；新格式 q.correct 是 index，options 是 ['正确','错误']
+    var isNew = typeof q.correct === 'number';
+    var ans = isNew ? (q.correct === 0) : (q.answer === true || q.answer === 'true' || q.answer === '对');
+    return {
+      stem: stem, type: 'judge', answer: ans,
+      explanation: q.explanation || '',
+      entry: q.entry_id || q.entryId || q.id || '',
+      roles: q.roles || [],
+      entry_domain: q.entry_domain || '',
+      difficulty: q.difficulty || null,
+    };
+  } else {
+    // 选择题
+    var opts = q.options || [];
+    var isNew = typeof q.correct === 'number';
+    var ansLetter = isNew ? String.fromCharCode(65 + q.correct) : (q.answer || 'A');
+    // 新格式 options 是纯文本，旧格式是 'A. 选项文本'
+    var cleanedOpts = opts.map(function(o, i){
+      if (typeof o === 'string' && /^[A-Z]\.\s/.test(o)) return o;
+      return String.fromCharCode(65 + i) + '. ' + o;
+    });
+    return {
+      stem: stem, type: 'choice', answer: ansLetter, options: cleanedOpts,
+      explanation: q.explanation || '',
+      entry: q.entry_id || q.entryId || q.id || '',
+      roles: q.roles || [],
+      entry_domain: q.entry_domain || '',
+      difficulty: q.difficulty || null,
+    };
+  }
+}
+
+/* 1. 动态加载题库；未部署文件可能被 SPA 回退成 HTML，必须校验后丢弃 */
+function loadAllQuizzes(){
+  return Promise.all(ALL_QUIZ_FILES.map(function(fname){
+    return fetch('/data/v3/' + fname + '?_=' + Date.now())
+      .then(function(r){
+        if (!r.ok) return null;
+        var ctype = r.headers.get('content-type') || '';
+        // Cloudflare Pages 对不存在的路径可能回退 index.html（200 text/html）
+        if (ctype.indexOf('application/json') === -1) return null;
+        return r.json();
+      })
+      .then(function(d){ return (d && Array.isArray(d.questions)) ? d : null; })
+      .catch(function(){ return null; });
+  })).then(function(results){
+    results.forEach(function(d, i){
+      if (!d) return;
+      var fname = ALL_QUIZ_FILES[i];
+      var rawQs = d.questions || [];
+      var normQs = rawQs.map(normalizeQ);
+      quizCache[fname] = normQs;
+      allQuestions = allQuestions.concat(normQs);
+    });
+    console.log('[quiz] 已加载', Object.keys(quizCache).length, '个文件，合计', allQuestions.length, '题');
+    renderAll();
+  });
+}
+
+/* 2. 渲染头部统计 + 筛选器 + 模块卡片 */
+function renderAll(){
+  // B 口径：题量数字必须带限定词；care-test 自测口径不在本页出现。
+  var domains = {};
+  var domainDiff = {};   // {domain: {sum, n}} —— 只统计题库自带 difficulty 字段的行
+  allQuestions.forEach(function(q){
+    if (!q.entry_domain) return;
+    domains[q.entry_domain] = (domains[q.entry_domain]||0)+1;
+    var dv = parseInt(q.difficulty, 10);
+    if (dv >= 1 && dv <= 5){
+      var dm = domainDiff[q.entry_domain] || (domainDiff[q.entry_domain] = { sum: 0, n: 0 });
+      dm.sum += dv; dm.n += 1;
+    }
+  });
+  // 运行期只保留 16 库与两个内部口径（文件合计 / 唯一题干），不再展示覆盖域/角色标签等额外数字
+  // 填充 domain 下拉（只列域名，不带题量）
+  var domSel = document.getElementById('domainSelect');
+  Object.keys(domains).sort().forEach(function(d){
+    var o = document.createElement('option'); o.value = d; o.textContent = d;
+    domSel.appendChild(o);
+  });
+
+  // 模块卡片（按题库覆盖域聚合）：每张卡渲染「题量 + 难度 + 可点提示」，同一处模板统一出字段
+  var el = document.getElementById('moduleList'); el.innerHTML = '';
+  var sortedDomains = Object.keys(domains).sort(function(a,b){ return domains[b] - domains[a]; });
+  var icons = { '签约前':'📋','签约中':'✍️','签约后':'✅','租房':'🏠','业主出售':'🏡','装修装饰':'🔨','纠纷处理':'⚖️','风险识别':'🛡️','学区教育':'🏫','能力测评':'📊','特殊居住':'👵','其他':'📚' };
+  sortedDomains.forEach(function(d, i){
+    var icon = icons[d] || '📄';
+    var n = domains[d];
+    var dm = domainDiff[d];
+    var star = 0;
+    if (dm && dm.n) star = Math.max(1, Math.min(5, Math.round(dm.sum / dm.n)));
+    var diffText = star ? ('难度 ' + starText(star) + ' ' + DIFF_LABEL[star]) : '难度 待标注';
+    var div = document.createElement('div');
+    div.className = 'module-card';
+    div.setAttribute('role', 'button');
+    div.setAttribute('tabindex', '0');
+    div.title = d + '：' + n.toLocaleString('en-US') + ' 题'
+      + (star
+        ? '；难度按题库 difficulty 字段均值（已标注 ' + dm.n.toLocaleString('en-US') + '/' + n.toLocaleString('en-US') + ' 题）'
+        : '；题库未标注 difficulty 字段，暂不显示难度');
+    div.innerHTML = '<div class="m-icon">'+icon+'</div>'+
+      '<div class="m-name">'+d+'</div>'+
+      '<div class="m-count">'+n.toLocaleString('en-US')+' 题</div>'+
+      '<div class="m-diff">'+diffText+'</div>'+
+      '<div class="m-go">开始 →</div>';
+    div.onclick = function(){ startDomainQuiz(d); };
+    div.onkeydown = function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startDomainQuiz(d); } };
+    el.appendChild(div);
+  });
+
+  // 卡片题量口径（与页头 self-consistent）：卡片按覆盖域归集，缺域标签的行单独说明
+  var counted = 0;
+  sortedDomains.forEach(function(d){ counted += domains[d]; });
+  var noDomain = allQuestions.length - counted;
+  var note = document.getElementById('moduleNote');
+  if (note){
+    note.textContent = sortedDomains.length + ' 个模块 · 卡片题数按「题库文件合计」口径归集，合计 '
+      + counted.toLocaleString('en-US') + ' 题'
+      + (noDomain > 0 ? '；另有 ' + noDomain.toLocaleString('en-US') + ' 题未标注覆盖域，未计入任一模块' : '');
+  }
+
+  // 绑定筛选器变化 → 实时更新按钮
+  ['roleSelect','domainSelect','diffSelect'].forEach(function(id){
+    document.getElementById(id).addEventListener('change', updateFilterPreview);
+  });
+  updateFilterPreview();
+}
+
+function updateFilterPreview(){
+  var role = document.getElementById('roleSelect').value;
+  var dom = document.getElementById('domainSelect').value;
+  var diff = document.getElementById('diffSelect').value;
+  var count = parseInt(document.getElementById('countSelect').value, 10) || 20;
+  var consumerRoles = role ? ROLE_CONSUMER_MAP[role] : null;
+  var pool = allQuestions.filter(function(q){
+    if (consumerRoles && !(q.roles||[]).some(function(r){ return consumerRoles.indexOf(r) >= 0; })) return false;
+    if (dom && q.entry_domain !== dom) return false;
+    if (diff && String(q.difficulty) !== String(diff)) return false;
+    return true;
+  });
+  var btn = document.getElementById('drawBtn');
+  if (pool.length === 0){
+    btn.textContent = '⚠ 无匹配题';
+    btn.disabled = true;
+  } else if (pool.length < count){
+    btn.textContent = '🎲 抽 ' + pool.length + ' 题（题池不足）';
+    btn.disabled = false;
+  } else {
+    // 不展示候选题量：内部题库行数不上页面。
+    btn.textContent = '🎲 抽 ' + count + ' 题';
+    btn.disabled = false;
+  }
+}
+
+/* Fisher-Yates shuffle */
+function shuffle(arr){ for(var i=arr.length-1;i>0;i--){var k=Math.floor(Math.random()*(i+1));var t=arr[i];arr[i]=arr[k];arr[k]=t;} return arr; }
+
+/* 3. 一键随机抽题 */
+function startDynamicQuiz(){
+  var role = document.getElementById('roleSelect').value;
+  var dom = document.getElementById('domainSelect').value;
+  var diff = document.getElementById('diffSelect').value;
+  var count = parseInt(document.getElementById('countSelect').value, 10) || 20;
+
+  var consumerRoles = role ? ROLE_CONSUMER_MAP[role] : null;
+  var pool = allQuestions.filter(function(q){
+    if (consumerRoles && !(q.roles||[]).some(function(r){ return consumerRoles.indexOf(r) >= 0; })) return false;
+    if (dom && q.entry_domain !== dom) return false;
+    if (diff && String(q.difficulty) !== String(diff)) return false;
+    return true;
+  });
+  if (pool.length === 0){ alert('当前筛选条件下没有匹配题目'); return; }
+
+  state.qs = shuffle(pool).slice(0, Math.min(count, pool.length));
+  state.cur = 0; state.picks = {}; state.answered = 0;
+  // 隐藏所有 step，直接进答题（步骤号固定为「1 选题 → 2 答题 → 3 结果」，不存在未渲染的中间步）
+  document.getElementById('stepModule').classList.add('hidden');
+  document.getElementById('stepResult').classList.add('hidden');
+  document.getElementById('stepQuiz').classList.remove('hidden');
+  var title = (role ? (Object.keys(ROLE_QUIZ_MAP).indexOf(role)>=0 ? ({BROKER:'经纪人',LEASE:'租赁',ELDER:'适老',TRAVEL:'旅居',COMMERCIAL:'商业地产',NEW_HOME:'新房',DESIGNER:'家装'})[role]+' · ' : '') : '') + (dom || '全域');
+  document.getElementById('quizTitle').textContent = '🎲 ' + title + ' · 随机 ' + state.qs.length + ' 题';
+  renderQ();
+}
+
+/* 4. 按模块（domain）进入（兼容旧流程） */
+function startDomainQuiz(dom){
+  var pool = allQuestions.filter(function(q){ return q.entry_domain === dom; });
+  if (pool.length === 0){ alert('该域暂无题目'); return; }
+  state.qs = shuffle(pool).slice(0, Math.min(20, pool.length));
+  state.cur = 0; state.picks = {}; state.answered = 0;
+  document.getElementById('stepModule').classList.add('hidden');
+  document.getElementById('stepResult').classList.add('hidden');
+  document.getElementById('stepQuiz').classList.remove('hidden');
+  document.getElementById('quizTitle').textContent = dom + ' · 随机 ' + state.qs.length + ' 题';
+  renderQ();
+}
+
+/* ===== 答题渲染（兼容 judge/choice 两种格式）===== */
+function renderQ(){
+  var q=state.qs[state.cur], qb=document.getElementById('qBody'), pg=document.getElementById('qProgress'), sc=document.getElementById('qScore');
+  pg.textContent = '第 '+(state.cur+1)+' / '+state.qs.length+' 题';
+  sc.textContent = state.answered+' / '+state.qs.length+' 已答';
+  qb.innerHTML='';
+  var stem=document.createElement('div'); stem.className='q-stem';
+  stem.innerHTML = (state.cur+1)+'. '+q.stem;
+  var mode=document.createElement('span'); mode.className='q-mode';
+  mode.textContent = q.type==='judge' ? '判断题' : '选择题';
+  stem.appendChild(mode);
+  qb.appendChild(stem);
+  var opts=document.createElement('div'); opts.className='q-options';
+  if(q.type==='judge'){
+    ['对','错'].forEach(function(txt, idx){
+      opts.appendChild(makeOpt(txt, String(idx===0 ? true : false), q));
+    });
+  } else {
+    q.options.forEach(function(opt,k){ opts.appendChild(makeOpt(opt, 'opt'+k, q, k)); });
+  }
+  qb.appendChild(opts);
+  if(state.picks[state.cur]!==undefined) reveal();
+  document.getElementById('prevBtn').disabled = state.cur===0;
+  document.getElementById('nextBtn').textContent = state.cur===state.qs.length-1 ? '交卷' : '下一题';
+}
+function makeOpt(label, val, q, k){
+  var o=document.createElement('div'); o.className='q-opt'; o.textContent=label;
+  o.dataset.val=val; o.dataset.k = k===undefined?'':k;
+  o.onclick=function(){ pick(val,k); };
+  return o;
+}
+function pick(val,k){
+  if(state.picks[state.cur]!==undefined) return;
+  state.picks[state.cur]=val; state.answered++; reveal();
+}
+function getCorrectLetter(q){
+  if (q.type === 'judge') return q.answer === true ? '对' : '错';
+  return q.answer; // 'A' / 'B'
+}
+function isCorrect(q, val){
+  if (q.type === 'judge') return String(val) === String(q.answer);
+  var letter = String.fromCharCode(65 + parseInt(String(val).replace('opt',''),10));
+  return letter === q.answer;
+}
+/* 温习词条：entry_id 不是检索关键词（/api/search/v2 的 name/alias/consumerQ/detail/subScene
+   都不含 id 字段，按 id 查必然 0 条），先用 /api/entry?id= 取词条名称，再按名称跳知识底座检索；
+   取不到名称时回落 /entry/?id=（该路由本来就按 id 打开词条详情）。 */
+function openReviewEntry(q){
+  var id = String((q && q.entry) || '').split('+')[0].trim();  // 复合 id（A+B）取首段
+  if(!id){
+    var stem = String((q && q.stem) || '').slice(0, 12);
+    if(stem) window.open('/knowledge/?q=' + encodeURIComponent(stem));
+    return;
+  }
+  var win = window.open('', '_blank');  // 同步开窗，避免异步回调被拦截
+  function go(url){ if(win) win.location.href = url; else window.open(url, '_blank'); }
+  fetch('/api/entry?id=' + encodeURIComponent(id))
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(d){
+      var name = d && d.name;
+      go(name ? '/knowledge/?q=' + encodeURIComponent(name) : '/entry/?id=' + encodeURIComponent(id));
+    })
+    .catch(function(){ go('/entry/?id=' + encodeURIComponent(id)); });
+}
+function reveal(){
+  var q=state.qs[state.cur], qb=document.getElementById('qBody'), chosen=state.picks[state.cur];
+  var opts=qb.querySelectorAll('.q-opt'); opts.forEach(function(o){ o.classList.add('disabled'); });
+  var correct = getCorrectLetter(q);
+  if(q.type==='judge'){
+    // index 0='对' / index 1='错'
+    opts[ correct==='对'?0:1 ].classList.add('correct');
+    if(!isCorrect(q, chosen)) opts[ String(chosen)==='true'?0:1 ].classList.add('wrong');
+  } else {
+    // 找到 correct 字母对应的 option
+    var ci = q.answer.charCodeAt(0) - 65;
+    if (ci >= 0 && ci < opts.length) opts[ci].classList.add('correct');
+    if(!isCorrect(q, chosen)){
+      var wi = parseInt(String(chosen).replace('opt',''),10);
+      if(!isNaN(wi) && wi >= 0 && wi < opts.length) opts[wi].classList.add('wrong');
+    }
+  }
+  if(chosen!==undefined){
+    var right = isCorrect(q, chosen);
+    var exp=document.createElement('div'); exp.className='explain';
+    exp.innerHTML='<b>'+ (right?'✓ 回答正确':'✗ 回答有误') +'</b>　'+(q.explanation||'');
+    var rv=document.createElement('div'); rv.className='review-link';
+    rv.textContent='📖 温习词条：'+ q.stem.slice(0,18) + (q.entry ? ' (id:'+q.entry+')' : '');
+    rv.onclick=function(){ openReviewEntry(q); };
+    exp.appendChild(rv); qb.appendChild(exp);
+  }
+}
+function nextQ(){ if(state.cur===state.qs.length-1){ finish(); return; } state.cur++; renderQ(); }
+function prevQ(){ if(state.cur>0){ state.cur--; renderQ(); } }
+
+/* ===== 交卷：计算得分 + 回写 localStorage ===== */
+function finish(){
+  var qs=state.qs, total=qs.length, right=0, wrongs=[];
+  qs.forEach(function(q,i){
+    var p=state.picks[i];
+    if(p===undefined){ wrongs.push({i:i,q:q,p:null}); return; }
+    if(isCorrect(q,p)) right++; else wrongs.push({i:i,q:q,p:p});
+  });
+  var pct=Math.round(right/total*100);
+  var lvl = pct>=90? '掌握优秀' : pct>=70? '基本掌握' : pct>=50? '有待加强' : '需要重学';
+  var tag = lvl==='掌握优秀'? 'var(--green)' : lvl==='基本掌握'? 'var(--orange)' : 'var(--red)';
+  try{
+    var cnt = parseInt(localStorage.getItem('fs_exam_count') || '0', 10) + 1;
+    localStorage.setItem('fs_exam_count', String(cnt));
+    var recs = JSON.parse(localStorage.getItem('fs_exam_records') || '[]');
+    recs.unshift({ role: document.getElementById('roleSelect').value || '', score: pct, right: right, total: total, at: Date.now() });
+    localStorage.setItem('fs_exam_records', JSON.stringify(recs.slice(0, 20)));
+  }catch(e){}
+  document.getElementById('stepQuiz').classList.add('hidden');
+  document.getElementById('stepResult').classList.remove('hidden');
+  var el=document.getElementById('stepResult'); el.innerHTML='';
+  var stepHead=document.createElement('div'); stepHead.className='step-title';
+  stepHead.innerHTML='<span class="step-no">3</span><span>测评结果</span>';
+  el.appendChild(stepHead);
+  var hero=document.createElement('div'); hero.className='result-hero';
+  hero.innerHTML = '<div style="font-size:13px;color:var(--ink-soft)">动态随机测评 · 共 '+total+' 题</div>'+
+    '<div class="result-score">'+pct+'<span style="font-size:20px">%</span></div>'+
+    '<div class="result-level" style="color:'+tag+'">'+lvl+'</div>'+
+    '<div class="result-sub">答对 '+right+' / '+total+' 题</div>'+
+    '<div class="result-sub" style="font-size:12px;color:var(--green)">✓ 成绩已记入工作台成长档案</div>'+
+    '<div class="result-actions">'+
+    '<button class="btn btn-primary" onclick="location.reload()">再测一次</button>'+
+    '<button class="btn btn-ghost" onclick="location.href=\'/knowledge/\'">去词典温习</button></div>';
+  el.appendChild(hero);
+  if(wrongs.length){
+    var wk=document.createElement('div'); wk.className='weak-modules';
+    wk.innerHTML='<div class="weak-title">错题温习清单（'+(total-right)+'）</div>';
+    var ul=document.createElement('ul'); ul.className='review-list';
+    wrongs.forEach(function(w){
+      var li=document.createElement('li'); li.className='review-item';
+      li.innerHTML='<span class="r-k">'+(w.i+1)+'.</span>'+w.q.stem;
+      if(w.p!==undefined){
+        var yourAns = w.q.type==='judge' ? (String(w.p)==='true'?'对':'错') : (function(){ var k=parseInt(String(w.p).replace('opt',''),10); return isNaN(k)?w.p:(w.q.options[k]||''); })();
+        li.innerHTML += '<div style="color:var(--red);font-size:12px;margin-top:4px">你的答案：'+yourAns+'</div>';
+      }
+      var hint=document.createElement('div'); hint.className='review-link';
+      hint.textContent='📖 温习词条';
+      hint.onclick=function(){ openReviewEntry(w.q); };
+      li.appendChild(hint); ul.appendChild(li);
+    });
+    wk.appendChild(ul); el.appendChild(wk);
+  }
+}
+
+/* ===== 启动：加载 16 个题库 ===== */
+loadAllQuizzes()
+  .then(function(){
+    // 🆕 URL 参数自动抽题：?role=BROKER&count=20
+    var params = new URLSearchParams(window.location.search);
+    var role = params.get('role');
+    var count = params.get('count');
+    if(role && ROLE_QUIZ_MAP[role]){
+      var rs = document.getElementById('roleSelect');
+      if(rs) rs.value = role;
+      if(count){
+        var cs = document.getElementById('countSelect');
+        if(cs) cs.value = count;
+      }
+      // 等待 DOM 更新后自动抽题
+      setTimeout(function(){
+        startDynamicQuiz();
+      }, 150);
+    }
+  })
+  .catch(function(e){
+  console.error('题库加载失败', e);
+  document.getElementById('moduleList').innerHTML = '<div style="padding:40px;color:#b03a3a;text-align:center">⚠️ 题库加载失败，请检查网络后刷新页面</div>';
+  document.getElementById('quizStats').innerHTML = '<div class="quiz-stat">0 总题数 · 加载失败</div>';
+});
+
+
+// === URL 直接进入阶段微测 ===
+(function initStageQuiz(){
+  var params = new URLSearchParams(window.location.search);
+  var stage = params.get('stage');
+  if(!stage || !STAGE_QUIZZES[stage]) return;
+
+  // 跳过模块选择，直接进答题
+  var sq = STAGE_QUIZZES[stage];
+  state.qs = sq.questions.map(function(q){ return Object.assign({}, q); });
+  state.stageName = sq.name;
+  state.stageKey = stage;
+  state.cur = 0; state.picks = {}; state.answered = 0;
+
+  // 改标题
+  document.querySelector('.head h1').innerHTML = sq.icon + ' ' + sq.name + ' · 5 分钟微测';
+  document.querySelector('.head p').innerHTML = sq.desc;
+
+  document.getElementById('stepModule').classList.add('hidden');
+  document.getElementById('stepQuiz').classList.remove('hidden');
+  document.getElementById('quizTitle').textContent = sq.icon + ' ' + sq.name;
+  document.getElementById('filterRow').style.display = 'none';
+  document.getElementById('quizStats').style.display = 'none';
+
+  renderQ();
+})();
+
+</script><footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+  <div></div>
+  <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2<span data-truth-badge></span></a></div>
+  <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+</footer>
+
+<script src="/tracker.js" defer></script>
+<script>
+(function(){
+  function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
+  fsTrackSafe('pageview', { path: location.pathname });
+})();
+</script>
+<!-- truth-loader INLINE (bypass Trae proxy external-script block) -->
+<script data-truth-loader-inline="1">
+/* truth-loader inline source - auto-generated */
+/* ========================================================================
+ * truth-loader.js — 单一事实源动态渲染器
+ * ------------------------------------------------------------------------
+ * 所有产品页面引用此脚本，自动从 /data/truth.json 拉取权威数据，
+ * 批量更新页面中标记的硬编码数字，彻底消除"词条数/题库数/域数"漂移风险。
+ *
+ * 使用方式（两步）：
+ *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+ *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+ *        <span data-truth="summary.domains_count">37</span> 个知识域
+ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+ *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+ *
+ *   ② 在 </body> 前引用一次本脚本：
+ *        <script src="/assets/truth-loader.js"><\/script>
+ *
+ * data-format 说明：
+ *   - "int"（或不写，默认）：千分位整数，如 6368 → "6,368"
+ *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+ *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+ *
+ * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+ *   <div id="dictStatNum">6368</div>
+ *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+ *
+ * 数据源优先级：
+ *   ① /data/truth.json（单一事实源，默认）
+ *   ② 失败则保留硬编码 fallback，不白屏
+ * ======================================================================== */
+
+(function () {
+  'use strict';
+
+  var TRUTH_URL = '/data/truth.json?_=';
+  var _truthCache = null;   // 模块内缓存，避免同页重复 fetch
+  var _pendingPromise = null; // 单飞：并发调用只发一次 fetch
+
+  /** 根据点号路径从 truth 对象中取嵌套值 */
+  function getTruthAtPath(truth, path) {
+    if (!truth || !path) return undefined;
+    var keys = path.split('.');
+    var cur = truth;
+    for (var i = 0; i < keys.length; i++) {
+      if (cur == null) return undefined;
+      cur = cur[keys[i]];
+    }
+    return cur;
+  }
+
+  /** 格式化数值 */
+  function formatValue(val, fmt) {
+    if (val == null || val === '' || isNaN(Number(val))) return String(val);
+    var num = Number(val);
+    if (fmt === 'wan') {
+      return (num / 10000).toFixed(1);
+    }
+    if (fmt === 'none') {
+      return String(val);
+    }
+    // 默认 int → 千分位
+    return num.toLocaleString('en-US');
+  }
+
+  /** fetch truth.json（单飞） */
+  function fetchTruth() {
+    if (_truthCache) return Promise.resolve(_truthCache);
+    if (_pendingPromise) return _pendingPromise;
+
+    _pendingPromise = fetch(TRUTH_URL + Date.now())
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return resp.json();
+      })
+      .then(function (truth) {
+        _truthCache = truth;
+        return truth;
+      })
+      .catch(function (e) {
+        console.warn('📚 truth-loader: truth.json 加载失败，保留页面硬编码作为 fallback —', e && e.message);
+        return null;
+      })
+      .finally(function () {
+        _pendingPromise = null;
+      });
+
+    return _pendingPromise;
+  }
+
+  /** 扫描页面中所有 data-truth 元素并更新 */
+  function applyTruthToDOM(truth) {
+    if (!truth) return;
+
+    var elements = document.querySelectorAll('[data-truth]');
+    var updatedCount = 0;
+
+    elements.forEach(function (el) {
+      var path = el.getAttribute('data-truth');
+      var fmt = el.getAttribute('data-format') || 'int'; // 默认千分位
+      var val = getTruthAtPath(truth, path);
+
+      if (val !== undefined && val !== null && val !== '') {
+        var formatted = formatValue(val, fmt);
+        el.textContent = formatted;
+        // 标记已动态化（CSS 可选加 fade-in）
+        el.setAttribute('data-truth-resolved', '1');
+        updatedCount++;
+      } else {
+        console.warn('📚 truth-loader: 路径 ' + path + ' 在 truth.json 中未找到，保留硬编码');
+      }
+    });
+
+    if (updatedCount > 0) {
+      console.log('📚 truth-loader: 已从 truth.json 校正 ' + updatedCount + ' 处数字');
+    }
+  }
+
+  /** 兼容 legacy id 模式（knowledge/academy 已有的 id="dictStatNum" 等） */
+  function applyLegacyIds(truth) {
+    if (!truth) return;
+    var LEGACY_MAP = {
+      'dictStatNum':          'summary.entries_total',
+      'dictDomainStatNum':    'summary.domains_count',
+      'quizStatNum':          'summary.quiz_total_questions',
+      'quizStatModules':      'quiz.files_count',
+      'quizHowNum':           'summary.quiz_total_questions',
+      'heroEntryCount':       'summary.entries_total',
+      'heroDomainCount':      'summary.domains_count',
+      'kbMetricEntries':      'summary.entries_total',
+      'kbTrustSub':           'summary.entries_total',   // 拼接用
+      'kbStructuralBreadth':  'summary.entries_total',
+      'guideEntryCount':      'summary.entries_total',
+      'guideDomainCount':     'summary.domains_count',
+      'academyQuizCount':     'summary.exam_transaction_max_questions',
+      'academyQuizCount2':    'summary.exam_transaction_max_questions',
+      'academyQuizBig':       'summary.exam_transaction_max_questions',
+      'academyQuizTotal':     'summary.exam_transaction_max_questions',
+      'qeTotal':              'summary.quiz_total_questions',
+      'kbEntryCountLabel':    'summary.entries_total',
+    };
+
+    var academyDomain = window.CURRENT_DOMAIN
+      || new URLSearchParams(window.location.search).get('domain')
+      || 'TRANSACTION';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+      ? 'summary.exam_special_questions'
+      : academyDomain === 'DECOR'
+        ? 'summary.exam_decor_questions'
+        : 'summary.exam_transaction_max_questions';
+    ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+      LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+    });
+
+    var legacyCount = 0;
+    Object.keys(LEGACY_MAP).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      // 若此元素已被 data-truth 标记处理过，则跳过（避免重复覆盖）
+      if (el.getAttribute('data-truth-resolved') === '1') return;
+
+      var path = LEGACY_MAP[id];
+      var val = getTruthAtPath(truth, path);
+      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+      if (val !== undefined) {
+        // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+        var INTEGER_IDS = [
+          'dictStatNum', 'dictDomainStatNum', 'quizStatNum', 'quizStatModules',
+          'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+          'guideEntryCount', 'guideDomainCount',
+          'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
+        ];
+        if (INTEGER_IDS.indexOf(id) !== -1) {
+          var fmt = el.getAttribute('data-truth-format') || 'int';
+          var formatted = formatValue(val, fmt);
+          // 保留 <small>道</small> 这类单位节点：只替换首个文本节点，
+          // 避免 textContent 把单位一起抹掉。
+          var unitNode = el.querySelector('small');
+          if (unitNode && unitNode.previousSibling &&
+              unitNode.previousSibling.nodeType === 3) {
+            unitNode.previousSibling.nodeValue = formatted;
+          } else if (unitNode) {
+            el.insertBefore(document.createTextNode(formatted), unitNode);
+          } else {
+            el.textContent = formatted;
+          }
+          legacyCount++;
+        }
+        // kbTrustSub / kbStructuralBreadth 这类拼接文案留给页面内联脚本处理
+      }
+    });
+
+    if (legacyCount > 0) {
+      console.log('📚 truth-loader: legacy id 模式校正 ' + legacyCount + ' 处');
+    }
+  }
+
+  /** 更新数据新鲜度徽章：页面中所有 [data-truth-badge] 会显示 truth.meta.generated_at */
+  function applyFreshnessBadge(truth) {
+    if (!truth || !truth.meta) return;
+    var dateStr = truth.meta.generated_at;
+    if (!dateStr) return;
+
+    // 计算"距今 X 天"
+    var badge = document.querySelectorAll('[data-truth-badge]');
+    badge.forEach(function (el) {
+      var html = '<span style="font-size:11px;color:#999;display:inline-flex;align-items:center;gap:4px">' +
+                 '<span style="width:6px;height:6px;border-radius:50%;background:#40916c"></span>' +
+                 '数据更新于 ' + dateStr + '</span>';
+      el.innerHTML = html;
+    });
+  }
+
+  /** 主入口 */
+  function boot() {
+    // 等 DOM ready（兼容脚本放 head 或 body 末尾两种情况）
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run);
+    } else {
+      run();
+    }
+  }
+
+  function run() {
+    fetchTruth().then(function (truth) {
+      if (truth) {
+        applyTruthToDOM(truth);
+        applyLegacyIds(truth);
+        applyFreshnessBadge(truth);
+      }
+    });
+  }
+
+  // 启动
+  boot();
+
+  // 暴露给页面内联脚本：允许手动再取一次（例如等待数据后做二次渲染）
+  window.TruthLoader = {
+    get: fetchTruth,
+    refresh: function () {
+      _truthCache = null;
+      _pendingPromise = null;
+      return fetchTruth().then(function (t) {
+        applyTruthToDOM(t);
+        applyLegacyIds(t);
+        return t;
+      });
+    },
+    at: getTruthAtPath,
+  };
+
+})();
+
+</script>
+</body>
+</html>

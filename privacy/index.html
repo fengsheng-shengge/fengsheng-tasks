@@ -1,18 +1,194 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>页面建设中 - 风声</title>
-<style>body{display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;font-family:system-ui;background:#0a0a0a;color:#888;text-align:center}
-.container h1{font-size:2rem;color:#fff;margin-bottom:.5rem}
-.container p{font-size:1rem;line-height:1.6}
-a{color:#f59e0b;text-decoration:none}</style>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>隐私政策 · 风声聚匠星云</title>
+<meta name="description" content="风声隐私政策：说明我们如何收集、使用、存储和保护你的个人信息。">
+<link rel="canonical" href="https://fengsheng.tech/privacy/">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f9f9f9; color: #333; line-height: 1.8; }
+.container { max-width: 720px; margin: 0 auto; padding: 32px 20px 60px; background: #fff; min-height: 100vh; }
+h1 { font-size: 24px; color: #1a3d24; margin-bottom: 8px; }
+.updated { font-size: 13px; color: #aaa; margin-bottom: 24px; }
+h2 { font-size: 18px; color: #1a3d24; margin: 24px 0 12px; }
+p { font-size: 15px; margin-bottom: 12px; color: #555; }
+ul { margin-left: 20px; margin-bottom: 12px; }
+li { font-size: 15px; color: #555; margin-bottom: 6px; }
+.footer { text-align: center; padding: 24px; border-top: 1px solid #eee; margin-top: 32px; }
+.footer-icp { font-size: 13px; color: #bbb; }
+.footer-nav { font-size: 13px; margin-bottom: 8px; }
+.footer-nav a { color: #1a3d24; text-decoration: none; margin: 0 6px; }
+
+/* ===== 响应式：平板 ===== */
+@media (max-width: 900px) {
+  .container { max-width: 100%; }
+}
+
+/* ===== 响应式：手机 ===== */
+@media (max-width: 768px) {
+  .container { padding: 24px 16px 48px; min-height: auto; }
+  h1 { font-size: 21px; }
+  h2 { font-size: 17px; margin: 22px 0 10px; }
+  p, li { font-size: 14px; }
+  ul { margin-left: 18px; }
+  .footer { padding: 20px 0; }
+  img, video, canvas { max-width: 100%; height: auto; }
+}
+
+/* ===== 响应式：窄屏 ===== */
+@media (max-width: 380px) {
+  h1 { font-size: 19px; }
+  h2 { font-size: 16px; }
+  .footer-nav a { margin: 0 4px; }
+}
+</style>
+
+<!-- V2.2 移动端全局补丁 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="__fs_mobile_patch">
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+  
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+  
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+    
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+    
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+    
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+    
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"], 
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+    
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+  
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+  
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+  
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+</style>
+
 </head>
-<body><div class="container">
-<h1>🏗️ 页面建设中</h1>
-<p>该页面正在筹备内容，敬请期待。</p>
-<p><a href="/">← 返回首页</a></p>
-</div>  <!-- 全站数据追踪器 -->
+<body>
+<div class="container">
+<h1>隐私政策</h1>
+<div class="updated">最近更新：2026年7月10日</div>
+
+<h2>一、引言</h2>
+<p>风声（fengsheng.tech）尊重并保护所有用户的个人隐私。本隐私政策说明我们如何收集、使用、存储和保护您的个人信息。</p>
+
+<h2>二、我们收集的信息</h2>
+<p>风声坚持<strong>最小必要原则</strong>——能不收集就不收集，能选填就不强制。以下是实际收集范围：</p>
+<ul>
+<li><strong>本地存储数据</strong>（不离开你的浏览器）：测评答案、考核分数、练习记录、雷达画像、答题进度——这些数据默认存在 localStorage，不会上传到任何服务器</li>
+<li><strong>功能必需的选填字段</strong>：
+  <ul>
+    <li>能力测评（care-test）：手机号（选填）——用于把你的测评结果同步到 <a href="/academy/profile/">能力画像</a>，方便换设备查看</li>
+    <li>裂变报告（quality-test）：姓名/手机号/微信号（选填）——如果你选择生成裂变链接，这些信息会写进报告联系卡，由你主动分享</li>
+    <li>购买咨询（trust-package）：姓名/手机号（选填）——你主动填写用于我们跟进</li>
+    <li>调研问卷（survey）：微信号或手机号（选填）——你主动填写用于参与调研</li>
+  </ul>
+  <em style="color:#8a7040;font-size:13px">以上字段全部<strong>选填</strong>，留空不影响核心功能使用</em>
+</li>
+<li><strong>微信授权信息</strong>（小程序端）：openid（用于身份识别），不强制收集真实姓名、手机号</li>
+<li><strong>使用数据</strong>：解码次数、测评完成率、功能点击路径——聚合匿名统计，用于产品改进</li>
+<li><strong>设备信息</strong>：系统类型（iOS/Android），用于适配展示，不收集设备标识符</li>
+</ul>
+
+<h2>三、信息使用</h2>
+<ul>
+<li>提供客户解码、品质测评等核心功能</li>
+<li>保存您的使用记录（解码历史、测评结果）</li>
+<li>管理订阅状态和会员权益</li>
+<li>改进产品体验，不用于商业广告推送</li>
+</ul>
+
+<h2>四、信息存储与安全</h2>
+<p>您的数据存储在Cloudflare Workers + KV中，传输全程HTTPS加密。我们不会将您的个人信息出售或共享给第三方。</p>
+
+<h2>五、您的权利</h2>
+<ul>
+<li><strong>查看与修改</strong>： 可在「我的」页面查看使用数据</li>
+<li><strong>删除数据</strong>： 可联系 feedback@fengsheng.tech 要求删除所有数据</li>
+<li><strong>注销账户</strong>： 退出登录即可，数据将在30天后自动清除</li>
+</ul>
+
+<h2>六、未成年人保护</h2>
+<p>本产品面向居住服务行业从业者，不面向未成年人。如发现未成年人使用，我们将采取措施删除相关数据。</p>
+
+<h2>七、联系我们</h2>
+<p>如有隐私相关问题，请联系：feedback@fengsheng.tech</p>
+
+<div class="footer">
+<div class="footer-nav"><a href="/">风声首页</a>·<a href="/terms/">用户协议</a></div>
+<div>风声聚匠星云 · fengsheng.tech</div>
+</div>
+</div>
+  <!-- 全站数据追踪器 -->
   <script src="/tracker.js" async></script>
 
-  <p style="text-align:center;margin-top:2rem;padding:1rem 0;color:#666;font-size:0.75rem;"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:#666;text-decoration:none;">京ICP备2026044043号</a></p>
-</body></html>
+
+<footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+  <div></div>
+  <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+  <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+</footer>
+</body>
+</html>

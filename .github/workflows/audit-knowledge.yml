@@ -1,0 +1,181 @@
+name: Knowledge Region Audit (M7)
+on:
+  schedule:
+    # 每日 08:00 UTC (北京时间 16:00)
+    - cron: '0 8 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'data/entries.json'
+      - 'data/domains/_manifest.json'
+      - 'data/v3/split/shards/*.json'
+      - '_worker.js'
+      - 'scripts/audit_knowledge_region.py'
+  workflow_dispatch:
+
+jobs:
+  audit:
+    name: 地域审计
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 审计脚本 FAIL 时不再中断作业：先落盘退出码，再 exit 0。
+      # 原因：Actions 默认 bash -e，脚本 exit 1 会立刻终止本步骤，
+      # 导致后面的摘要 / CI 标记 / R4 诊断 / 最终闸门全部被跳过。
+      - name: 运行审计脚本（记录退出码，不中断作业）
+        run: |
+          set +e
+          python3 scripts/audit_knowledge_region.py --json /tmp/audit_result.json --quiet
+          code=$?
+          set -e
+          echo "$code" > /tmp/audit_exit.txt
+          echo "审计脚本退出码: $code（0=PASS，非 0=FAIL）"
+          echo "结果文件: /tmp/audit_result.json（脚本提前异常退出时可能缺失）"
+          exit 0
+
+      - name: 输出审计结果摘要
+        if: always()
+        run: |
+          python3 scripts/audit_knowledge_region.py 2>&1 | tee /tmp/audit_human.txt || true
+
+      - name: 输出 CI 标记
+        if: always()
+        run: |
+          echo "📊 审计汇总:"
+          python3 - <<'PY' || true
+          import json, os
+
+          exit_path = '/tmp/audit_exit.txt'
+          code = open(exit_path).read().strip() if os.path.exists(exit_path) else '未记录'
+          print(f"  脚本退出码: {code}")
+
+          path = '/tmp/audit_result.json'
+          if not os.path.exists(path):
+              print("  ⚠️ 结果文件缺失 — 审计脚本未产出 JSON（可能提前异常退出）")
+              raise SystemExit(0)
+          try:
+              r = json.load(open(path))
+          except Exception as ex:
+              print(f"  ⚠️ 结果文件无法解析 — {ex}")
+              raise SystemExit(0)
+
+          print(f"  版本: {r.get('version')}")
+          print(f"  总条目: {r.get('entries_total')}")
+          print(f"  ERROR: {len(r.get('errors', []))}, WARNING: {len(r.get('warnings', []))}")
+          print(f"  PASS: {r.get('pass')}")
+          for e in r.get('errors', []):
+              print(f"  ❌ {e}")
+          for name, ok, detail in r.get('checks', {}).get('J', {}).get('redundant_list', []):
+              print(f"  {'✅' if ok else '❌ FAIL'}  {name} ({detail})")
+          PY
+
+      - name: R4 POL+LAW source_url 诊断（不单独 gate）
+        if: always()
+        run: |
+          # R4 是当前项目的核心交付风险（可追溯来源覆盖率），阈值 5%。
+          # 本步骤只做诊断输出，是否失败由最后「审计闸门」统一判定，
+          # 避免闸门语义退化成「只保留 R4」。
+          python3 - <<'PY' || true
+          import json, os
+
+          path = '/tmp/audit_result.json'
+          if not os.path.exists(path):
+              print("R4: 跳过 — 结果文件缺失")
+              raise SystemExit(0)
+          try:
+              r = json.load(open(path))
+              pct = r['checks']['D']['POL_LAW_source_url_pct']
+              by_type = r['checks']['D']['source_url_by_entryType']
+              pol_law_has = by_type.get('POL', {}).get('with', 0) + by_type.get('LAW', {}).get('with', 0)
+              pol_law_total = by_type.get('POL', {}).get('total', 0) + by_type.get('LAW', {}).get('total', 0)
+          except Exception as ex:
+              print(f"R4: 跳过 — 结果字段缺失或无法解析: {ex}")
+              raise SystemExit(0)
+
+          print(f"R4: POL+LAW source_url 覆盖 = {pol_law_has}/{pol_law_total} ({pct:.1f}%)")
+          print(f"  {'❌ 红线 FAIL' if pct < 5 else '✅ PASS'} — 阈值 5%")
+          print("  ℹ️ 仅诊断输出，最终结论见下一步「审计闸门」")
+          PY
+
+      - name: 审计闸门（R1/R2/R3/R4/R5 统一判定）
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+
+          problems = []
+
+          # 1) 脚本退出码：以退出码为主要判据，非 0 即失败
+          exit_path = '/tmp/audit_exit.txt'
+          code = None
+          if os.path.exists(exit_path):
+              raw = open(exit_path).read().strip()
+              code = int(raw) if raw.lstrip('-').isdigit() else None
+          if code is None:
+              problems.append("未记录审计脚本退出码（步骤异常或 /tmp/audit_exit.txt 缺失）")
+          elif code != 0:
+              problems.append(f"审计脚本退出码={code}（非 0）")
+
+          # 2) 红线逐条核验：保留 R1/R2/R3/R4/R5 全部失败语义
+          result_path = '/tmp/audit_result.json'
+          redlines = []
+          if not os.path.exists(result_path):
+              problems.append("结果文件缺失，无法核验 R1–R5 红线")
+          else:
+              try:
+                  r = json.load(open(result_path))
+                  redlines = r['checks']['J']['redundant_list']
+              except Exception as ex:
+                  problems.append(f"结果文件无法解析: {ex}")
+              else:
+                  if not r.get('pass', False):
+                      problems.append("脚本结果 pass=false")
+                  for name, ok, detail in redlines:
+                      if not ok:
+                          problems.append(f"{name} — {detail}")
+
+          print("🔒 审计闸门（R1/R2/R3/R4/R5）")
+          if redlines:
+              for name, ok, detail in redlines:
+                  print(f"  {'✅' if ok else '❌ FAIL'}  {name}  ({detail})")
+          else:
+              print("  ⚠️ 无红线结果可展示（结果文件缺失或无法解析）")
+          print(f"  脚本退出码: {code if code is not None else '未记录'}")
+
+          if problems:
+              print("\n  最终判定: ❌ FAIL")
+              for p in problems:
+                  print(f"    - {p}")
+              sys.exit(1)
+          print("\n  最终判定: ✅ PASS")
+          PY
+
+      - name: 上传审计产物
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: knowledge-region-audit
+          path: |
+            /tmp/audit_result.json
+            /tmp/audit_human.txt
+            /tmp/audit_exit.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+  summary:
+    name: CI 审计汇总
+    needs: [audit]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Audit Summary
+        run: |
+          echo "## 📊 知识底座地域审计 (M7) — 完成"
+          echo ""
+          echo "Script: \`scripts/audit_knowledge_region.py\` v1.0.0"
+          echo "Run: \`python3 scripts/audit_knowledge_region.py\`"
+          echo ""
+          echo "每日定时 + push to main（entries/manifest/shards/worker/脚本 变更）触发。"
+          echo "红线 R1–R5 统一由「审计闸门」判定；R4（POL+LAW source_url ≥ 5%）只做独立诊断输出。"
+          echo "产物: JSON + 人类可读 summary + 退出码 (retention 7d)。"

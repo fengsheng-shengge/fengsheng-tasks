@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>循证依据 · 风声聚匠星云</title>
+<style>
+  /* ═══════════════════════════════════════════════════════
+     主题变量 · 与 workspace 完全一致
+     ═══════════════════════════════════════════════════════ */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --primary: #1a3d24;
+    --primary-light: #2d5a3d;
+    --primary-dark: #12291a;
+    --primary-bg: #e8f0e9;
+    --gold: #c9a962;
+    --gold-bg: #faf5ea;
+    --ink: #1a1a1a;
+    --body: #555;
+    --muted: #999;
+    --line: #e8e4da;
+    --bg: #f7f5f0;
+    --card: #ffffff;
+    --warning: #e67e22;
+    --success: #27ae60;
+    --danger: #c0392b;
+  }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.7;
+    padding: 0;
+  }
+
+  /* Nav */
+  .nav {
+    background: var(--primary);
+    color: white;
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .nav .brand { font-weight: 700; font-size: 15px; }
+  .nav .breadcrumb {
+    color: rgba(255,255,255,0.7);
+    font-size: 13px;
+  }
+  .nav .breadcrumb a { color: rgba(255,255,255,0.9); text-decoration: none; }
+  .nav .breadcrumb a:hover { text-decoration: underline; }
+  .nav .spacer { flex: 1; }
+  .nav .back-btn {
+    background: rgba(255,255,255,0.15);
+    color: white;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    text-decoration: none;
+  }
+  .nav .back-btn:hover { background: rgba(255,255,255,0.25); }
+
+  /* Container */
+  .container {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 24px 20px 60px;
+  }
+
+  /* Loading */
+  .loading {
+    text-align: center;
+    padding: 80px 20px;
+    color: var(--muted);
+  }
+  .loading .spinner {
+    width: 36px; height: 36px;
+    border: 3px solid var(--line);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 16px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ===== 目录视图（无 id 时降级） ===== */
+  .dir-header { margin-bottom: 20px; }
+  .dir-header h1 { font-size: 20px; font-weight: 700; margin: 0 0 6px; }
+  .dir-sub { font-size: 13px; color: #666; margin: 0 0 14px; }
+  .dir-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  .dir-chip { padding: 4px 12px; font-size: 12px; border-radius: 16px; border: 1px solid #e5e7eb; background: #fff; color: #555; cursor: pointer; transition: .15s; }
+  .dir-chip:hover { border-color: #1a3d24; color: #1a3d24; }
+  .dir-chip.active { background: #1a3d24; color: #fff; border-color: #1a3d24; }
+  .dir-list { display: grid; gap: 10px; }
+  .dir-card { display: block; padding: 14px 16px; border: 1px solid #e5e7eb; border-radius: 10px; text-decoration: none; color: inherit; transition: .15s; }
+  .dir-card:hover { border-color: #1a3d24; box-shadow: 0 2px 8px -2px rgba(26,61,36,.1); }
+  .dir-card-type { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 4px; background: #f0f0f0; color: #666; margin-bottom: 6px; }
+  .dir-card-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  .dir-card-ola { font-size: 12px; color: #888; line-height: 1.5; }
+  .dir-loading, .dir-empty { text-align: center; padding: 40px; color: #999; font-size: 13px; }
+
+  /* Error */
+  .error-box {
+    background: #fff5f5;
+    border: 1px solid #fcc;
+    border-radius: 10px;
+    padding: 24px;
+    text-align: center;
+    color: var(--danger);
+  }
+  .error-box h3 { margin-bottom: 8px; }
+  .error-box a {
+    color: var(--primary);
+    text-decoration: underline;
+  }
+
+  /* Hero card */
+  .hero-card {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 32px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+    margin-bottom: 20px;
+    border-top: 4px solid var(--primary);
+  }
+  .hero-card .type-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+  .type-LAW { background: #e8f0ff; color: #1a3d8f; }
+  .type-CASE { background: #fff0e8; color: #b8541a; }
+  .type-RISK { background: #ffe8e8; color: var(--danger); }
+  .type-STD { background: #e8f5e8; color: var(--success); }
+  .type-PROC { background: #f0e8ff; color: #5a2a8f; }
+  .type-SCRIPT { background: #fff8e8; color: #8f6a1a; }
+  .type-JOB { background: #e8f5ff; color: #1a5a8f; }
+  .type-ABIL { background: var(--primary-bg); color: var(--primary-dark); }
+  .type-KNOWLEDGE { background: var(--gold-bg); color: #6b5015; }
+  .type-default { background: #f0f0f0; color: #555; }
+
+  .hero-card h1 {
+    font-size: 24px;
+    font-weight: 700;
+    margin-bottom: 12px;
+    color: var(--ink);
+    line-height: 1.4;
+  }
+  .hero-card .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    font-size: 13px;
+    color: var(--body);
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .hero-card .meta .severity {
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 4px;
+  }
+  .severity-hard { background: #ffe8e8; color: var(--danger); }
+  .severity-medium { background: #fff5e8; color: var(--warning); }
+  .severity-soft { background: #e8f5e8; color: var(--success); }
+
+  /* Detail */
+  .detail-card {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 28px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+    margin-bottom: 20px;
+  }
+  .detail-card h2 {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--primary);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .detail-card h2::before {
+    content: '';
+    width: 4px; height: 18px;
+    background: var(--primary);
+    border-radius: 2px;
+  }
+  .detail-card p {
+    color: var(--body);
+    font-size: 15px;
+    line-height: 1.8;
+    margin-bottom: 12px;
+  }
+  .detail-card .detail-content {
+    font-size: 15px;
+    line-height: 1.9;
+    color: var(--ink);
+  }
+
+  /* Law/Case refs */
+  .ref-list {
+    list-style: none;
+  }
+  .ref-list li {
+    padding: 10px 14px;
+    background: var(--primary-bg);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    font-size: 14px;
+    color: var(--primary-dark);
+  }
+  .ref-list li.empty {
+    background: #f5f5f5;
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  /* Tags */
+  .tag-group { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tag {
+    display: inline-block;
+    padding: 4px 12px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    font-size: 12px;
+    color: var(--body);
+  }
+  .tag.module-TRANSACTION { background: #e8f0e9; color: var(--primary); border-color: var(--primary-bg); }
+  .tag.module-SUPPORT { background: #e8f0ff; color: #1a3d8f; border-color: #d0e0f0; }
+  .tag.module-ASSET { background: var(--gold-bg); color: #6b5015; border-color: #f0e0c0; }
+
+  /* Related entries */
+  .related-list { list-style: none; }
+  .related-list li {
+    padding: 12px 16px;
+    background: var(--bg);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    font-size: 14px;
+  }
+  .related-list li a {
+    color: var(--primary);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .related-list li a:hover { text-decoration: underline; }
+  .related-list li .related-type {
+    display: inline-block;
+    padding: 1px 8px;
+    font-size: 11px;
+    border-radius: 3px;
+    margin-left: 8px;
+    background: #ddd;
+    color: #555;
+  }
+
+  /* Actions */
+  .actions-bar {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 16px 20px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+    display: flex;
+    gap: 12px;
+    position: sticky;
+    bottom: 20px;
+  }
+  .actions-bar button, .actions-bar a {
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: none;
+    font-size: 14px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-primary { background: var(--primary); color: white; }
+  .btn-primary:hover { background: var(--primary-light); }
+  .btn-ghost { background: transparent; color: var(--body); border: 1px solid var(--line); }
+  .btn-ghost:hover { background: var(--bg); }
+  .actions-bar .spacer { flex: 1; }
+
+  @media (max-width: 600px) {
+    .container { padding: 16px 12px 80px; }
+    .hero-card, .detail-card { padding: 20px; }
+    .hero-card h1 { font-size: 20px; }
+    .actions-bar { flex-wrap: wrap; }
+  }
+</style>
+
+<!-- V2.2 移动端全局补丁 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="__fs_mobile_patch">
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+  
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+  
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+    
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+    
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+    
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+    
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"], 
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+    
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+  
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+  
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+  
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+</style>
+
+</head>
+<body>
+
+<!-- Nav -->
+<nav class="nav">
+  <span class="brand">🌿 风声聚匠星云</span>
+  <span class="breadcrumb">
+    <a href="/">首页</a> /
+    <a href="/workspace/">工作台</a> /
+    循证依据
+  </span>
+  <span class="spacer"></span>
+  <a class="back-btn" href="javascript:history.back()">← 返回</a>
+</nav>
+
+<!-- Main -->
+<div class="container" id="main">
+  <!-- Loading state -->
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <p>正在加载循证依据…</p>
+  </div>
+</div>
+
+<!-- V2.2 Issue #258 七事件埋点 SDK -->
+<script src="/tracker.js" defer></script>
+<script>
+(function(){
+  function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
+
+  // 从 URL 取 id（支持 /evidence/?id=XXX 和 /evidence/XXX 被 rewrite 过来）
+  const params = new URLSearchParams(location.search);
+  const id = params.get('id') || params.get('entry');
+
+  const main = document.getElementById('main');
+  const loading = document.getElementById('loading');
+
+  // 没有 id → 依据目录视图（降级，不是死路）
+  if(!id){
+    loading.remove();
+    main.innerHTML = `
+      <div class="dir-header">
+        <h1>📚 循证依据目录</h1>
+        <p class="dir-sub">共 <span id="dir-total">...</span> 条 · 每条都带来源、时效、可点击查看完整依据链</p>
+        <div class="dir-filters" id="dir-filters"></div>
+      </div>
+      <div class="dir-list" id="dir-list"><div class="dir-loading">加载中...</div></div>`;
+    // 拉数据
+    fetch('/api/knowledge-stats')
+      .then(r => r.json())
+      .then(stats => {
+        var total = stats.total_entries || 0;
+        document.getElementById('dir-total').textContent = total.toLocaleString();
+        // 渲染域筛选 chips
+        var filters = (stats.domains || []).slice(0, 12);
+        var chips = '<button class="dir-chip active" data-domain="">全部</button>' +
+          filters.map(d => `<button class="dir-chip" data-domain="${d.code}">${d.domain}</button>`).join('');
+        document.getElementById('dir-filters').innerHTML = chips;
+        document.querySelectorAll('.dir-chip').forEach(function(c){
+          c.addEventListener('click', function(){
+            document.querySelectorAll('.dir-chip').forEach(x=>x.classList.remove('active'));
+            c.classList.add('active');
+            loadDomainEvidence(c.getAttribute('data-domain') || '');
+          });
+        });
+        loadDomainEvidence('');
+      })
+      .catch(() => { main.innerHTML = '<div class="error-box"><h3>⚠️ 加载失败</h3><p>请稍后重试。</p><p style="margin-top:12px;"><a href="/workspace/">← 回到工作台</a></p></div>'; });
+
+    function loadDomainEvidence(domain){
+      var list = document.getElementById('dir-list');
+      list.innerHTML = '<div class="dir-loading">加载中...</div>';
+      var url = domain ? '/api/entries?domain='+encodeURIComponent(domain)+'&limit=30' : '/api/entries?limit=30';
+      fetch(url)
+        .then(r => r.json())
+        .then(data => {
+          var entries = data.entries || data.results || [];
+          if(!entries.length){ list.innerHTML = '<div class="dir-empty">暂无依据</div>'; return; }
+          list.innerHTML = entries.map(function(e){
+            return `<a class="dir-card" href="/evidence/${e.id}">
+              <div class="dir-card-type">${(e.entryType||'')+''}</div>
+              <div class="dir-card-name">${e.name || e.id}</div>
+              ${e.ola ? '<div class="dir-card-ola">'+(e.ola||'').slice(0,80)+'</div>' : ''}
+            </a>`;
+          }).join('');
+        })
+        .catch(() => { list.innerHTML = '<div class="dir-empty">加载失败</div>'; });
+    }
+    return;
+  }
+
+  // fetch entry
+  fetch('/api/entry?id=' + encodeURIComponent(id))
+    .then(r => {
+      // 404 的 JSON 也带 id 字段，直接 r.json() 会被当成正常条目渲染出「未命名依据」空壳；
+      // 这里让 404 返回 null 走下面的「依据不存在」分支，其余非 2xx 走「加载失败」
+      if(r.status === 404) return null;
+      if(!r.ok) throw new Error('接口返回 HTTP ' + r.status);
+      return r.json();
+    })
+    .then(data => {
+      loading.remove();
+      if(!data || !data.id){
+        main.innerHTML = `
+          <div class="error-box">
+            <h3>❌ 依据不存在</h3>
+            <p>ID <code>${id}</code> 在知识底座中未找到。</p>
+            <p style="margin-top:12px;"><a href="/workspace/">← 回到工作台</a></p>
+          </div>`;
+        return;
+      }
+      renderEntry(data);
+      // fetch related
+      fetchRelated(id);
+    })
+    .catch(err => {
+      loading.remove();
+      main.innerHTML = `
+        <div class="error-box">
+          <h3>⚠️ 加载失败</h3>
+          <p>${err.message || '网络异常，请稍后重试'}</p>
+          <p style="margin-top:12px;"><a href="javascript:location.reload()">🔄 刷新</a> · <a href="/workspace/">← 工作台</a></p>
+        </div>`;
+    });
+
+  function renderEntry(e){
+    // hero card
+    const hero = `
+      <div class="hero-card">
+        ${typeBadge(e.entryType)}
+        <h1>${e.name || e.title || '未命名依据'}</h1>
+        <div class="meta">
+          ${e.severity ? `<span class="severity severity-${e.severity}">${severityLabel(e.severity)}</span>` : ''}
+          <span>🆔 ${e.id}</span>
+          ${e.source ? `<span>📚 来源: ${e.source}</span>` : ''}
+          ${e.lastVerified ? `<span>✅ 核实: ${e.lastVerified}</span>` : ''}
+        </div>
+      </div>`;
+
+    // detail card
+    let detailHtml = '';
+    if(e.detail){
+      detailHtml += `
+        <div class="detail-card">
+          <h2>📖 详细说明</h2>
+          <div class="detail-content">${formatDetail(e.detail)}</div>
+        </div>`;
+    }
+
+    // 法律依据 / 案例参考
+    if(e.legalRef && (Array.isArray(e.legalRef) ? e.legalRef.length : e.legalRef)){
+      const refs = Array.isArray(e.legalRef) ? e.legalRef : [e.legalRef];
+      detailHtml += `
+        <div class="detail-card">
+          <h2>⚖️ 法律依据</h2>
+          <ul class="ref-list">
+            ${refs.map(r => `<li>${r}</li>`).join('')}
+          </ul>
+        </div>`;
+    }
+
+    if(e.caseRef && (Array.isArray(e.caseRef) ? e.caseRef.length : e.caseRef) && !String(e.caseRef).includes('待补充')){
+      const cases = Array.isArray(e.caseRef) ? e.caseRef : [e.caseRef];
+      detailHtml += `
+        <div class="detail-card">
+          <h2>🏛️ 相关判例</h2>
+          <ul class="ref-list">
+            ${cases.map(c => `<li>${c}</li>`).join('')}
+          </ul>
+        </div>`;
+    }
+
+    // 标签
+    const allTags = [];
+    (e.module_tags || []).forEach(t => allTags.push({cls:'module-'+t, label:'模块: '+t}));
+    (e.stage_tags || []).forEach(t => allTags.push({cls:'stage', label:'阶段: '+t}));
+    (e.consumer_tags || []).forEach(t => allTags.push({cls:'consumer', label:'对象: '+t}));
+    if(allTags.length){
+      detailHtml += `
+        <div class="detail-card">
+          <h2>🏷️ 标签</h2>
+          <div class="tag-group">
+            ${allTags.map(t => `<span class="tag ${t.cls}">${t.label}</span>`).join('')}
+          </div>
+        </div>`;
+    }
+
+    // 操作栏
+    const actions = `
+      <div class="actions-bar">
+        <button class="btn-ghost" onclick="history.back()">← 返回</button>
+        <span class="spacer"></span>
+        <a class="btn-ghost" href="/workspace/?eid=${e.id}">🔗 工作台上下文</a>
+        <button class="btn-primary" onclick="copyLink()">📋 复制链接</button>
+      </div>`;
+
+    main.innerHTML = hero + detailHtml + `<div id="related"></div>` + actions;
+  }
+
+  function fetchRelated(id){
+    fetch('/api/entry/related?id=' + encodeURIComponent(id) + '&limit=8')
+      .then(r => r.json())
+      .then(data => {
+        const container = document.getElementById('related');
+        if(!container || !data || !data.related || !data.related.length) return;
+        const items = data.related.map(r => `
+          <li>
+            <a href="/evidence/${r.id}">${r.name || r.title || r.id}</a>
+            <span class="related-type">${r.entryType || ''}</span>
+          </li>`).join('');
+        container.innerHTML = `
+          <div class="detail-card">
+            <h2>🔗 相关依据</h2>
+            <ul class="related-list">${items}</ul>
+          </div>`;
+      })
+      .catch(()=>{}); // related 加载失败不影响主内容
+  }
+
+  function typeBadge(t){
+    const cls = 'type-' + (t || 'default');
+    const labelMap = {
+      LAW: '📜 法律依据', CASE: '🏛️ 判例', RISK: '⚠️ 风险提示',
+      STD: '📏 行业标准', PROC: '📋 服务流程', SCRIPT: '💬 话术模板',
+      JOB: '📋 作业指导', ABIL: '🎯 能力项', KNOWLEDGE: '📚 知识点',
+      POL: '📋 政策', DATA: '📊 数据', SUM: '📋 摘要'
+    };
+    return `<span class="type-badge ${cls}">${labelMap[t] || (t || '依据')}</span>`;
+  }
+
+  function severityLabel(s){
+    return {hard:'🔴 硬约束（必须遵守）', medium:'🟡 中风险（建议遵守）', soft:'🟢 软参考（可参考）'}[s] || s;
+  }
+
+  function formatDetail(text){
+    // 简单换行处理
+    return String(text).replace(/\n/g, '<br>');
+  }
+
+  window.copyLink = function(){
+    const url = location.origin + '/evidence/' + id;
+    fsTrackSafe('action_copy', { action: 'evidence_link', ref_id: id, length: url.length });
+    navigator.clipboard.writeText(url).then(()=>{
+      const btn = document.querySelector('.btn-primary');
+      const orig = btn.textContent;
+      btn.textContent = '✅ 已复制';
+      setTimeout(()=> btn.textContent = orig, 1500);
+    });
+  };
+
+  // V2.2 七事件埋点: evidence_click（页面加载即算一次 evidence 查看）
+  fsTrackSafe('evidence_click', { ref_id: id || '', from: 'evidence_page_open' });
+
+  // 关联证据点击代理
+  document.addEventListener('click', function(ev){
+    var el = ev.target;
+    while(el && el !== document){
+      if(el.tagName === 'A' && el.href && el.href.indexOf('/evidence/') !== -1 && el.href.indexOf('id=') !== -1){
+        var m = el.href.match(/[?&]id=([^&#]+)/);
+        if(m){ fsTrackSafe('evidence_click', { ref_id: decodeURIComponent(m[1]), from: 'related_evidence' }); }
+        return;
+      }
+      el = el.parentElement;
+    }
+  }, true);
+
+  // 更新标题
+  document.title = '依据 ' + id + ' · 风声聚匠星云';
+})();
+</script>
+
+</body>
+</html>

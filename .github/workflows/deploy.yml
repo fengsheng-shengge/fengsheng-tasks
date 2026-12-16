@@ -16,23 +16,100 @@ on:
 permissions:
   contents: read
   deployments: write
+  pull-requests: read
 
 jobs:
+  contract:
+    name: 数据契约 + 接口冒烟（部署前闸门）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 直推 main 闸门（采集/数据变更必须走 PR）
+        if: github.event_name == 'push'
+        env:
+          AFTER: ${{ github.event.after }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BASELINE=$(cat .github/data-gate-baseline 2>/dev/null || true)
+          LATEST_DATA=$(git log -1 --format=%H "$AFTER" -- data/entries.json data/domains 小马丫交接区 知识底座生产 || true)
+          if [ -z "$LATEST_DATA" ]; then
+            echo "无数据变更历史，放行"
+            exit 0
+          fi
+          if [ -n "$BASELINE" ] && git merge-base --is-ancestor "$LATEST_DATA" "$BASELINE"; then
+            echo "最近数据提交在策略基线之前，放行: $LATEST_DATA"
+            exit 0
+          fi
+          ASSOC=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${LATEST_DATA}/pulls" || true)
+          if printf '%s' "$ASSOC" | grep -q '"number"'; then
+            echo "最近数据提交已关联 PR，放行: $LATEST_DATA"
+            exit 0
+          fi
+          echo "::error::main 上存在未经 PR 审核的数据提交 ${LATEST_DATA}，部署已阻断。请将该数据改走 PR（review-approved）后再部署。"
+          exit 1
+
+      - name: 数据契约校验
+        run: |
+          python3 scripts/check_data_contract.py
+          python3 scripts/test_domain_field_contract.py
+
+      - name: 题库四口径漂移闸（T11：I-1~I-5）
+        run: node scripts/check-truth.mjs
+
+      - name: 采集字典 v1 与入库质量闸回归
+        run: |
+          python3 -m unittest scripts.test_intake_dictionaries -v
+          python3 -m unittest scripts.test_sync_intake_gate -v
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Worker 接口冒烟（stats / entries 全量 / 详情 / search / 分域）
+        run: |
+          node scripts/smoke_test_worker.mjs
+          node scripts/test_domain_fields.mjs
+
+      - name: 同义对双写自测（tenant/renter + alias 降级）
+        run: node scripts/test_alias_dualwrite.mjs
+
+      - name: 场景词典、知识反馈、岗位学习与报告草稿回归
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test scripts/test_entry_query.mjs scripts/test_dictionary_filter.mjs scripts/test_knowledge_feedback.mjs scripts/test_exam_role_paper.mjs scripts/test_exam_results.mjs scripts/test_academy_role_courses.mjs scripts/test_academy_role_paths.mjs scripts/test_practice_role.mjs scripts/test_academy_context_links.mjs scripts/test_academy_practice_settlement.mjs scripts/test_care_focused_scores.mjs scripts/test_academy_profile_radar.mjs scripts/test_practice_loop.mjs scripts/test_decor_stage_loop.mjs scripts/test_learning_records.mjs scripts/test_profile_learning_records.mjs scripts/test_person_care_domain.mjs scripts/test_match_authoritative_scores.mjs scripts/test_learning_loop_closure.mjs scripts/test_decor_role_curriculum.mjs scripts/test_decor_scene_closure.mjs scripts/test_decor_five_roles.mjs scripts/test_decor_practice_e2e.mjs
+          node --test scripts/test_evidence_export.js scripts/test_evidence_api.mjs
+          node scripts/test_report_drafts.js
+          node scripts/test_atlas_progressive_loading.js
+          node scripts/test_truth_loader_inline.js
+          node scripts/gen_academy_counts.mjs --check
+          node scripts/gen_decor_stages.mjs --check
+          python3 -m unittest scripts.test_knowledge_city_visibility
+          python3 scripts/build_knowledge_scenes.py --check
+
+      - name: 全站字体、圆角与方案 A 资源回归
+        run: node --test scripts/test_fs_vi.mjs
+
   deploy:
     name: Deploy to Cloudflare Pages
+    needs: contract
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/pages-action@v1
+        uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          projectName: fengsheng
-          directory: ./
-          wranglerVersion: '3'
+          command: pages deploy ./ --project-name=fengsheng --branch=main
 
   verify:
     name: 部署后验证
@@ -40,26 +117,82 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Wait for deployment
-        run: sleep 10
+        run: sleep 15
 
-      - name: Verify site accessibility
+      - name: Verify site accessibility (Pages 自带域名)
         run: |
-          echo "=== 验证 https://fengsheng.tech 可访问 ==="
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" https://fengsheng.tech --max-time 10)
+          PAGES_DOMAIN="https://fengsheng-ee9.pages.dev"
+          echo "=== 验证 $PAGES_DOMAIN 可访问 ==="
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$PAGES_DOMAIN" --max-time 15)
           if [ "$HTTP_CODE" = "200" ]; then
-            echo "  ✓ 网站正常响应 (HTTP $HTTP_CODE)"
+            echo "  ✓ Pages 站点正常响应 (HTTP $HTTP_CODE)"
           else
-            echo "  ⚠ 网站响应 HTTP $HTTP_CODE（可能还在部署中）"
+            echo "  ⚠ Pages 站点响应 HTTP $HTTP_CODE"
           fi
 
-      - name: Verify key pages
+      - name: Verify key pages + API + P1 新页面
         run: |
-          echo "=== 验证关键页面 ==="
-          for page in index.html breeder.html care-test.html quality-test.html privacy.html; do
-            URL="https://fengsheng.tech/$page"
-            CODE=$(curl -s -o /dev/null -w "%{http_code}" "$URL" --max-time 10)
-            echo "  $page → HTTP $CODE"
+          PAGES_DOMAIN="https://fengsheng-ee9.pages.dev"
+          echo "=== 静态页面 ==="
+          for page in /index.html /care-test/ /quality-test/ /knowledge/ /dictionary/ /reports/ /knowledge/atlas/ /breeder/ /privacy/; do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" "$PAGES_DOMAIN$page" --max-time 10)
+            STATUS=$([ "$CODE" = "200" ] && echo "✓" || echo "✗")
+            echo "  $STATUS $page → HTTP $CODE"
           done
+          echo ""
+          echo "=== API 健康检查 ==="
+          for api in /api/health /api/ai-advisor/health; do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" "$PAGES_DOMAIN$api" --max-time 10)
+            STATUS=$([ "$CODE" = "200" ] && echo "✓" || echo "✗")
+            echo "  $STATUS $api → HTTP $CODE"
+          done
+          echo ""
+          echo "=== P1 新页面 ==="
+          for page in /ai-advisor/ /trust-package/ /sales-champion/; do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" "$PAGES_DOMAIN$page" --max-time 10)
+            STATUS=$([ "$CODE" = "200" ] && echo "✓" || echo "✗")
+            echo "  $STATUS $page → HTTP $CODE"
+          done
+          echo ""
+          echo "=== 场景词典 API ==="
+          curl -fsS --max-time 15 -H "Sec-Fetch-Site: same-origin" -H "Referer: $PAGES_DOMAIN/dictionary/" "$PAGES_DOMAIN/api/dictionary?businessLine=purchase&stage=b3&pageSize=1" | python3 -c "import json,sys; x=json.load(sys.stdin); assert x.get('businessLine')=='purchase' and x.get('total',0)>0; print('  ✓ businessLine/stage 筛选正常，total=',x['total'])"
+
+  data-consistency:
+    name: 数据一致性校验（知识库映射差集，非阻塞）
+    runs-on: ubuntu-latest
+    needs: deploy
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: 检查 broker_toolkit 与 entries 映射差集
+        run: |
+          python3 - <<'PY'
+          import json
+          try:
+              entries = json.load(open('data/entries.json'))
+              d = json.load(open('data/broker_toolkit.json'))
+          except FileNotFoundError as e:
+              print(f'⚠ 缺少数据文件: {e}（跳过校验，不阻断部署）')
+              raise SystemExit(0)
+          entries = entries if isinstance(entries, list) else entries.get('entries', [])
+          tt = d['toolTypes']
+          existing = set(d.get('entries', {}).keys()) if isinstance(d.get('entries'), dict) else set()
+          slot = set()
+          for v in tt.values():
+              slot.update(v.get('entryIds') or [])
+          pure = [e for e in entries if e.get('entryType') in tt
+                  and e.get('id') and e['id'] not in existing and e['id'] not in slot]
+          print(f'entries 基线: {len(entries)} 条')
+          print(f'broker_toolkit 槽位映射: {len(slot|existing)} 条')
+          if pure:
+              print(f'⚠ 存在 {len(pure)} 条“纯漏映射”未补齐，请运行 scripts/backfill_broker_toolkit.py --apply')
+              from collections import Counter
+              print('  分布:', dict(Counter(e['entryType'] for e in pure)))
+          else:
+              print('✓ 无纯漏映射，数据一致')
+          PY
 
   notify:
     name: 部署通知

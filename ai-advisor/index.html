@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>【演示】话术陪练 · 风声聚匠星云 · 经纪人练谈判/获客/带看</title>
+<style>
+:root{--ink:#1a3d24;--gold:#c9a962;--bg:#f7f5f0;--card:#fff;--line:#e8e3d8;--ink-soft:#5c6d62;--ok:#2d7a4a;--ai-blue:#4a6fa5;--danger:#b85c38}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+.wrap{max-width:1000px;margin:0 auto;padding:32px 24px}
+.nav{display:flex;gap:14px;margin-bottom:24px}
+.nav a{color:var(--ink-soft);text-decoration:none;font-size:12px;padding:5px 12px;border:1px solid var(--line);border-radius:16px;transition:.2s}
+.nav a:hover,.nav a.active{color:#fff;border-color:var(--gold);background:var(--gold)}
+
+.hero{background:linear-gradient(135deg,var(--ink),#2a5a38);color:#fff;padding:40px 32px;border-radius:14px;margin-bottom:20px}
+.hero h1{font-size:22px;margin-bottom:6px}
+.hero p{opacity:.85;font-size:13px;margin-bottom:10px}
+.hero .trust{font-size:11px;color:var(--gold)}
+
+/* 主对话区 */
+.chat-wrap{background:var(--card);border-radius:12px;border:1px solid var(--line);overflow:hidden;margin-bottom:16px}
+.chat-header{background:var(--ink);color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}
+.chat-header h3{font-size:15px;display:flex;align-items:center;gap:8px}
+.chat-header .meta{font-size:11px;opacity:.75}
+.chat-header .trust-badge{background:var(--gold);color:var(--ink);padding:2px 10px;border-radius:10px;font-size:10px;font-weight:600}
+
+.chat-body{padding:20px;min-height:400px;max-height:500px;overflow-y:auto}
+.msg{max-width:80%;padding:12px 14px;border-radius:12px;margin-bottom:12px;font-size:13px;line-height:1.6;position:relative}
+.msg.ai{background:var(--bg);border:1px solid var(--line);color:var(--ink);align-self:flex-start}
+.msg.me{background:var(--ink);color:#fff;margin-left:auto;border-bottom-right-radius:4px}
+.msg.ai b{color:var(--ink)}
+.msg .cap-ref{display:block;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:11px;color:var(--ink-soft);line-height:1.6}
+.msg .cap-ref .sop{color:var(--gold);font-weight:600}
+.msg .cap-ref .cap{color:var(--ai-blue)}
+.msg .cap-ref .kb{color:var(--ok)}
+
+/* 知识库词条卡片 */
+.kb-card{background:rgba(74,111,165,.06);border:1px solid rgba(74,111,165,.2);border-left:3px solid var(--ai-blue);border-radius:8px;padding:12px;margin:10px 0 0;font-size:12px}
+.kb-card .kb-t{font-weight:600;color:var(--ink);margin-bottom:4px}
+.kb-card .kb-src{font-size:10px;color:var(--ink-soft);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.kb-card .kb-short{background:rgba(184,92,56,.08);border-left-color:var(--danger);border-left-width:3px;border-left-style:solid;padding:8px;border-radius:0 6px 6px 0;margin-top:8px;font-size:11px;color:var(--danger)}
+.kb-card .kb-short::before{content:"⚠️ 短板必填：";font-weight:600}
+.kb-card .kb-link{display:block;margin-top:8px;padding-top:6px;border-top:1px dashed var(--line);font-size:10px;color:var(--ai-blue);text-decoration:none;opacity:.8;transition:opacity .15s}
+.kb-card .kb-link:hover{opacity:1;font-weight:600}
+
+/* 快捷选择菜单 */
+.quick-menu{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.quick-menu button{background:var(--card);border:1px solid var(--line);color:var(--ink);padding:8px 14px;border-radius:20px;font-size:12px;cursor:pointer;transition:.2s}
+.quick-menu button:hover{border-color:var(--gold);color:var(--gold);background:rgba(201,169,98,.06)}
+
+/* 底部输入 */
+.chat-input{padding:14px 18px;border-top:1px solid var(--line);background:var(--bg);display:flex;gap:10px}
+.chat-input input{flex:1;background:#fff;border:1px solid var(--line);padding:10px;border-radius:8px;font-size:13px;outline:none}
+.chat-input button{background:var(--ink);color:#fff;border:none;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer}
+.chat-input button:hover{background:var(--gold);color:var(--ink)}
+
+/* 留资钩子 */
+.lead-hook{background:linear-gradient(135deg,rgba(201,169,98,.08),rgba(26,61,36,.04));border:1px solid var(--gold);border-radius:10px;padding:14px;margin-top:12px;text-align:center}
+.lead-hook h4{font-size:13px;color:var(--ink);margin-bottom:4px}
+.lead-hook p{font-size:11px;color:var(--ink-soft);margin-bottom:10px}
+.lead-hook button{background:var(--gold);color:var(--ink);border:none;padding:10px 24px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer}
+
+/* 红线提示 */
+.red-hint{background:rgba(184,92,56,.06);border:1px dashed var(--danger);border-radius:8px;padding:10px;font-size:11px;color:var(--danger);margin-top:10px;display:flex;gap:8px}
+.red-hint::before{content:"🔴";flex-shrink:0}
+
+/* demo 选择 */
+.demo-switch{background:var(--card);border-radius:10px;padding:14px;margin-bottom:16px;border:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.demo-switch .lbl{font-size:12px;color:var(--ink-soft);white-space:nowrap}
+.demo-switch button{background:var(--bg);border:1px solid var(--line);color:var(--ink-soft);padding:6px 12px;border-radius:14px;font-size:11px;cursor:pointer}
+.demo-switch button:hover,.demo-switch button.on{border-color:var(--gold);color:var(--gold)}
+
+/* SOP 追溯面板 */
+.trace-panel{background:var(--card);border-radius:10px;padding:16px;border:1px solid var(--line);margin-bottom:16px}
+.trace-panel h3{font-size:13px;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.trace-row{display:flex;align-items:center;gap:10px;font-size:12px;padding:6px 0;border-bottom:1px dashed var(--line)}
+.trace-row:last-child{border-bottom:none}
+.trace-row .step{flex-shrink:0;width:22px;height:22px;border-radius:50%;background:var(--gold);color:var(--ink);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.trace-row .s{font-weight:600}
+.trace-row .v{color:var(--ink-soft)}
+
+.footer{text-align:center;color:var(--ink-soft);font-size:12px;padding:20px}
+
+/* ===== 响应式：平板 ===== */
+@media (max-width:900px){
+  .wrap{padding:24px 18px}
+  .hero{padding:32px 24px}
+}
+/* ===== 响应式：手机 ===== */
+@media (max-width:768px){
+  .wrap{padding:18px 14px}
+  .nav{flex-wrap:nowrap;gap:8px;margin-bottom:16px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .nav::-webkit-scrollbar{display:none}
+  .nav a{flex:0 0 auto;font-size:11px;padding:5px 10px}
+  .hero{padding:24px 16px;border-radius:12px;margin-bottom:14px}
+  .hero h1{font-size:18px;line-height:1.4}
+  .hero p{font-size:12px}
+  .hero .trust{display:block;font-size:10px;line-height:1.6}
+  #stage-mode-banner{padding:14px !important}
+  .demo-switch{padding:12px;gap:8px}
+  .demo-switch .lbl{font-size:11px}
+  .demo-switch button{font-size:11px;padding:6px 10px}
+  .trace-panel{padding:12px}
+  .trace-panel h3{font-size:12px}
+  .trace-row{align-items:flex-start;gap:8px;font-size:11px}
+  .trace-row .v{min-width:0;overflow-wrap:anywhere}
+  .chat-header{flex-wrap:wrap;gap:6px;padding:12px 14px}
+  .chat-header h3{font-size:14px}
+  .chat-header .meta{font-size:10px}
+  .chat-body{padding:14px;min-height:320px;max-height:60vh}
+  .msg{max-width:92%;padding:10px 12px;font-size:12.5px;overflow-wrap:anywhere}
+  .kb-card{padding:10px;font-size:11.5px}
+  .quick-menu button{font-size:11px;padding:7px 11px}
+  .chat-input{padding:10px 12px;gap:8px}
+  .chat-input input{min-width:0;padding:9px 10px;font-size:12.5px}
+  .chat-input button{flex:0 0 auto;padding:9px 14px;font-size:12.5px}
+  .lead-hook{padding:12px}
+  .footer{padding:16px 14px}
+  img,video,canvas{max-width:100%;height:auto}
+}
+/* ===== 响应式：窄屏 ===== */
+@media (max-width:380px){
+  .nav a{font-size:10px;padding:4px 8px}
+  .hero h1{font-size:16px}
+  .msg{max-width:96%}
+}
+/* ============ 全局导航（与 knowledge/workspace 统一） ============ */
+.fs-top-nav{position:sticky;top:0;z-index:100;background:#f7f5f0;border-bottom:1px solid #e8e4da;padding:10px 32px;display:flex;align-items:center;gap:20px}
+.fs-top-logo{display:flex;align-items:center;gap:8px;text-decoration:none;flex-shrink:0}
+.fs-top-mark{width:30px;height:30px;background:#1a3d24;color:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.fs-top-name{font-size:14px;font-weight:700;color:#1a3d24;white-space:nowrap}
+.fs-top-links{display:flex;gap:14px;font-size:13px;flex-wrap:wrap;flex:1;justify-content:center}
+.fs-top-links a{color:#555;text-decoration:none;white-space:nowrap}
+.fs-top-links a:hover,.fs-top-links a.active{color:#1a3d24;font-weight:600}
+.fs-top-actions{display:flex;align-items:center;gap:10px;font-size:13px;flex-shrink:0}
+.fs-top-city{cursor:pointer;color:#555;white-space:nowrap}
+.fs-top-avatar{width:30px;height:30px;background:#faf5ea;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px}
+@media(max-width:960px){.fs-top-links{display:none}.fs-top-city{display:none}}
+</style>
+
+<!-- V2.2 移动端全局补丁 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="__fs_mobile_patch">
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+  
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+  
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+    
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+    
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+    
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+    
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"], 
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+    
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+  
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+  
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+  
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+</style>
+
+</head>
+<body>
+<div id="fs-demo-badge" title="【演示】本页人物、案例与数字均为演示数据，不代表真实业绩" style="position:fixed;left:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:700 11px/1.6 -apple-system,'PingFang SC',sans-serif;padding:3px 10px;border-radius:0 10px 0 0;letter-spacing:.5px;pointer-events:none">演示数据</div>
+
+<nav class="fs-top-nav">
+  <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声</span></a>
+  <div class="fs-top-links">
+    <a href="/">首页</a>
+    <a href="/workspace/">工作台</a>
+    <a href="/knowledge/">知识底座</a>
+    <a href="/curation/">策展引擎</a>
+    <a href="/decoder/">话术解码</a>
+    <a href="/scene/">场景导航</a>
+    <a class="active" href="/ai-advisor/">话术陪练</a>
+    <a href="/academy/">学习成长</a>
+  </div>
+  <div class="fs-top-actions">
+    <span class="fs-top-city" onclick="alert('当前以北京为样板城市，多城市数据接入中')">📍 北京 ▾</span>
+    <span class="fs-top-avatar">👤</span>
+  </div>
+</nav>
+
+<div class="wrap">
+
+<div class="nav">
+  <a href="./index.html">① 总览矩阵</a>
+  <a href="./ai-advisor.html" class="active">② 话术陪练落地页</a>
+  <a href="./sales-champion.html">③ 销冠示范库</a>
+</div>
+
+<div class="hero">
+  <h1>🤖 话术陪练 · 经纪人反串模拟</h1>
+  <p>选一个服务阶段 → 模拟客户刁难你 → 你用销冠 SOP 回答 → 每轮自动评分 + 红线检查</p>
+  <div class="trust">🔒 安全承诺：系统不替你做决策 · 红线时刻提醒你 · 所有回答可追溯</div>
+</div>
+
+<!-- 阶段模式 banner（?stage=xxx 时显示） -->
+<div id="stage-mode-banner" style="display:none;background:linear-gradient(135deg,#2d4a3e,#3d5a4e);color:#fff;border-radius:12px;padding:16px 20px;margin-bottom:16px;">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+    <span style="font-size:18px" id="stage-banner-icon">💬</span>
+    <span style="font-size:15px;font-weight:700" id="stage-banner-title">带看议价 · 练习模式</span>
+    <span style="background:rgba(245,213,122,.2);color:#f5d57a;padding:2px 10px;border-radius:10px;font-size:10px;font-weight:600">经纪人反串</span>
+  </div>
+  <div style="font-size:12px;opacity:.85;line-height:1.6" id="stage-banner-desc">模拟客户现在「挑剔你」，会问你 5 个带看议价阶段的真实问题。你用经纪人的话回答，系统会给你打分 + 红线检查。</div>
+  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap" id="stage-banner-qs"></div>
+</div>
+
+<!-- 演示场景切换 -->
+<div class="demo-switch">
+  <span class="lbl">🎬 演示场景：</span>
+  <button class="on" onclick="runScenario('parent',this)">👨‍👩‍👧 有娃家庭·学区房</button>
+  <button onclick="runScenario('commute',this)">💼 通勤刚需</button>
+  <button onclick="runScenario('anxious',this)">😰 焦虑客户</button>
+  <button onclick="runScenario('cold',this)">❄️ 红线拦截演示</button>
+</div>
+
+<!-- 追溯面板 -->
+<div class="trace-panel">
+  <h3>🔗 本次对话追溯链路（实时更新）</h3>
+  <div id="trace-body">
+    <div class="trace-row"><span class="step">1</span><span class="s">question_map 匹配</span><span class="v">等待用户问题...</span></div>
+    <div class="trace-row"><span class="step">2</span><span class="s">SOP 信任动作</span><span class="v">等待...</span></div>
+    <div class="trace-row"><span class="step">3</span><span class="s">CAP-SKILL 编号</span><span class="v">等待...</span></div>
+    <div class="trace-row"><span class="step">4</span><span class="s">知识库词条</span><span class="v">等待...</span></div>
+    <div class="trace-row"><span class="step">5</span><span class="s">红线检查</span><span class="v">等待...</span></div>
+  </div>
+</div>
+
+<!-- 对话主区 -->
+<div class="chat-wrap">
+  <div class="chat-header">
+    <h3>🤖 话术陪练 · 销冠接待</h3>
+    <div class="meta">复刻示范案例 · 示例人物 A · 7 年销冠 · 学区房 62%</div>
+    <div class="trust-badge">🔒 可追溯</div>
+  </div>
+  <div class="chat-body" id="chat-body">
+    <div class="msg ai">您好！我是模拟陪练，复刻了风声望京南店示例人物 A 的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
+    <div class="quick-menu">
+      <button onclick="sendQ('我想找学区房，预算 650 万')">🏫 学区房 650 万</button>
+      <button onclick="sendQ('二手房税费怎么算？')">💰 税费计算</button>
+      <button onclick="sendQ('大西洋新城这个小区怎么样？')">🏘️ 大西洋新城</button>
+      <button onclick="sendQ('我妈说风水不好怎么办')">❓ 风水不好怎么办</button>
+    </div>
+  </div>
+  <div class="chat-input">
+    <input id="user-input" type="text" placeholder="打字问我，比如：学区房值不值得买？" onkeydown="if(event.key==='Enter')sendQ()">
+    <button onclick="sendQ()">发送</button>
+  </div>
+</div>
+
+<!-- 留资钩子（条件触发） -->
+<div id="lead-hook-wrap"></div>
+
+<!-- 红线提示（条件触发） -->
+<div id="red-wrap"></div>
+
+<footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+  <div>风声聚匠星云 · 产品设计 v2.1 · P0 规则版演示</div>
+  <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+  <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+</footer>
+
+<!-- EvidenceAdapter + EvidenceLink（蓝图 C1，追溯面板 step 4 真实证据链渲染） -->
+<script src="/lib/evidence/data-adapter.js" defer></script>
+<script src="/lib/evidence/evidence-link.js" defer></script>
+
+<script src="/tracker.js" defer></script>
+<script>
+(function(){
+  function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
+  fsTrackSafe('pageview', { path: location.pathname });
+})();
+</script>
+</body>
+
+<script>
+// === 模拟 question_map（规则版 AI 用的匹配数据） ===
+const QMAP = {
+  "学区": {id:33, skill:"CAP-SKILL-307", sop:"TRUST-02", dim:"专业方案", answer:"学区房值不值得买，看 3 件事：<br>1. <b>对口学校优秀率</b>（大西洋新城对口望京实验 98%，比周边高 6-8%）<br>2. <b>划片稳定性</b>（近 3 年无变动，教委公示可查）<br>3. <b>学位占用</b>（交易前必查，我们可以帮您跑教委）", kbs:[
+    {t:"大西洋新城 · 对口学校", body:"望京实验学校（9 年连），2026 届小学优秀率 98%，中学 92%。对口覆盖大西洋新城 A-F 区，划片近 3 年无变动。", src:"来源：朝阳区教委 · 2026-04 公示"},
+    {t:"⚠️ 短板必填 · 学位占用风险", body:"有历史案例：同户型 3 号楼某户 2025 年因前业主孩子未毕业，被卡学位。<b>交易前必须跑教委查占用</b>。", src:"来源：门店带看记录 · 2025-07 · 已验证", short:true}
+  ]},
+  "贵": {id:1, skill:"CAP-SKILL-101", sop:"TRUST-03", dim:"带看谈判", answer:"哥/姐您说的我完全理解——换我买房我也算三遍。<br><br>不过我给您看组客观数据：<br>大西洋新城近 3 个月同户型成交价只波动 <b>±2%</b>（附链家成交对比），而且学区房这边刚需还是在的。<br><br>您说的'贵'，是真觉得不值？还是担心跌？还是想压价？", kbs:[
+    {t:"大西洋新城 · 近 3 个月成交价", body:"7 月份 7.1 万 → 8 月份 7.15 万 → 9 月份 7.2 万，波动 ±2%。共成交 12 套。", src:"来源：链家大数据 · 2026-09"}
+  ]},
+  "税费": {id:5, skill:"CAP-SKILL-301", sop:"TRUST-02", dim:"专业方案", answer:"首套 650 万住宅（满五唯一）：<br>• <b>契税</b>：650×1.5% = 9.75 万（首套 90 平以上 1.5%）<br>• <b>增值税</b>：满五唯一 → <b>免征</b><br>• <b>个人所得税</b>：满五唯一 → <b>免征</b><br>• <b>首付 30%</b>：195 万<br>• <b>月供（等额本息 30 年）</b>：约 22,800 元/月", kbs:[
+    {t:"北京住宅契税标准", body:"首套：90 平以下 1%，90 平以上 1.5%；二套：90 平以下 1%，90 平以上 2%。", src:"来源：北京住建委 · 2024-01 新政"},
+    {t:"⚠️ 短板必填 · 公积金贷款上限", body:"北京首套公积金最高 120 万。如果您月缴不足，可能贷不到 120 万——建议提前去公积金中心查额度。", src:"来源：客户踩坑记录 · 2025-11", short:true}
+  ]},
+  "大西洋": {id:31, skill:"CAP-SKILL-305", sop:"TRUST-02", dim:"专业方案", answer:"大西洋新城我给您讲 3 件事：<br><b>1. 板块定位</b>：望京核心，2000-2010 年建成，改善型家庭为主<br><b>2. 优点</b>：学区好、小区大、内部配套全（超市/幼儿园/足球场）<br><b>3. 短板（必须说）</b>：西边临广顺北，晚高峰偶尔 52dB", kbs:[
+    {t:"大西洋新城 · 供暖实测", body:"3-12 层实测 24-26℃，北向房间稍低 2℃。物业每周测温。", src:"来源：门店本地知识库 · 2026-10 · 每周实测"},
+    {t:"⚠️ 短板必填 · 西临广顺北晚高峰噪音", body:"晚高峰 18-19 点实测 52dB（比小区内部高 8dB）。但关窗基本听不到，物业最近加了两层隔音棉。", src:"来源：噪音仪实测 · 2026-10 · 店长每周测一次", short:true},
+    {t:"大西洋新城 · 物业费与口碑", body:"3.5 元/㎡·月，业主评分 4.7/5（30 位近期带看业主访谈）。物业反应快，公共区域维护好。", src:"来源：业主访谈 · 2026-09"}
+  ]},
+  "风水": {id:-1, skill:"红线拦截", sop:"RED-01/06", dim:"红线", answer:"⚠️ 顾问说明：风水问题属于主观判断范畴，我没有专业能力做推荐。<br><br>如果您在意这类问题，<b>建议请专业风水师现场看</b>，或者我们带您实地感受一下采光、通风、朝向。<br><br>我能帮您的：<br>• 小区实测数据（采光时长/通风/噪音）<br>• 同户型业主的真实评价<br>• 楼层/朝向的客观优劣势对比", kbs:[], red:true},
+  "跌": {id:27, skill:"CAP-SKILL-205", sop:"TRUST-03", dim:"需求洞察", answer:"姐您这个担心我完全理解——我当时买房也是睡不好觉。<br><br>给您 3 个理性参考：<br>1. <b>学区房刚需</b>：望京南学区房近 3 年波动 ±2%<br>2. <b>规划利好</b>：14 号线支线段 2028 通车，板块价值预计涨 8-12%<br>3. <b>如果真跌了能接受吗？</b>——这个问题您先想清楚<br><br>其实最实在的建议：选一个您住进去不后悔的小区，比纠结涨跌重要。", kbs:[
+    {t:"14 号线支线段规划", body:"东侧 1.2km 有支线段施工中，预计 2028 年通车。通车后板块价值预计涨幅 8-12%。", src:"来源：市规划委公示 · 2026-08-15"}
+  ]}
+};
+
+const CHAT = document.getElementById('chat-body');
+const TRACE = document.getElementById('trace-body');
+let msgCount = 0;
+let leadTriggered = false;
+
+function addMsg(text, isAI){
+  var m = document.createElement('div');
+  m.className = 'msg ' + (isAI ? 'ai' : 'me');
+  m.innerHTML = text;
+  CHAT.appendChild(m);
+  CHAT.scrollTop = CHAT.scrollHeight;
+}
+
+// 练习进度回写（与工作台共用 localStorage 口径）
+function bumpPractice(){
+  try{
+    var n = parseInt(localStorage.getItem('fs_scene_count') || '0', 10) + 1;
+    localStorage.setItem('fs_scene_count', String(n));
+    var stage = new URLSearchParams(location.search).get('stage');
+    if(stage){
+      var sp = JSON.parse(localStorage.getItem('fs_stage_progress') || '{}');
+      sp[stage] = sp[stage] || {};
+      var prev = (sp[stage].practice && sp[stage].practice.count) || 0;
+      sp[stage].practice = { count: prev + 1, at: Date.now() };
+      localStorage.setItem('fs_stage_progress', JSON.stringify(sp));
+    }
+  }catch(e){}
+}
+
+function sendQ(text){
+  if(!text) text = document.getElementById('user-input').value;
+  if(!text.trim()) return;
+  document.getElementById('user-input').value = '';
+  addMsg(text, false);
+  setTimeout(()=>processAI(text), 400);
+  msgCount++;
+  bumpPractice();
+  checkLeadHook();
+}
+
+function matchQuery(text){
+  text = text.toLowerCase();
+  for(var key in QMAP){
+    if(text.indexOf(key.toLowerCase()) >= 0) return QMAP[key];
+  }
+  // 默认：知识底座通用答复
+  return {id:0, skill:"CAP-SKILL-???", sop:"TRUST-02", dim:"通用",
+    answer:"这个问题我需要更多信息才能精准回答。您可以：<br>1. 看看上面的快速入口有没有您关心的<br>2. 或者说具体一点（比如'首套 650 万学区房'）<br><br>我的所有回答都来自风声望京南店的本地知识库，每条带来源和时间。", kbs:[
+    {t:"未匹配关键词", body:"建议用'学区/税费/大西洋新城/房价跌'等关键词精确匹配", src:"来源：规则匹配模式 · 关键词检索"}
+  ]};
+}
+
+function processAI(text){
+  var match = matchQuery(text);
+  updateTrace(match);  // step 1-3 先出，step 4 kbs 还是模拟数
+
+  // 红线拦截（前置，不需要拉知识底座）
+  if(match.red){
+    var html = match.answer;
+    addMsg(html, true);
+    document.getElementById('red-wrap').innerHTML = '<div class="red-hint">这条回答触发了红线 RED-01（不做推荐结论）和 RED-06（不可追溯内容不输出），已自动切换为客观对比模式。</div>';
+    // 红线条目也拉一下底座确认无追溯 → step 4 显示 "红线拦截 · 零知识调用"
+    updateTraceStep4([], null);
+    return;
+  }
+
+  // 主回答先出（立即响应，不阻塞）
+  var html = match.answer;
+  // 蓝图 P4：四件套锚点（依据·有效期·立场签）— 先出占位，异步替换
+  html += renderBadgeRowPlaceholder();
+  html += '<div style="margin-top:10px" id="ai-kb-real">📚 知识底座查证中...</div>';
+  html += renderCapRef(match);
+  var msgId = addMsg(html, true);
+
+  // 异步拉真实知识底座条目替换 step 4 + 渲染 EvidenceLink
+  fetchRealEntries(text, match).then(function(realEntries){
+    // 🆕 蓝图 P4：替换四件套锚点条占位符
+    var badgeRow = document.getElementById('ai-badge-row');
+    if (badgeRow) badgeRow.outerHTML = renderBadgeRow(realEntries, match);
+    // 替换 step 4 为真实数据
+    updateTraceStep4(realEntries, match);
+    // 替换 kb-card 区域为 EvidenceLink 渲染
+    renderRealKB(realEntries, match, msgId);
+  }).catch(function(err){
+    console.warn('[ai-advisor] 知识底座查询失败，保留模拟 kbs:', err);
+    // 🆕 降级：锚点条显示"查证失败"
+    var badgeRow = document.getElementById('ai-badge-row');
+    if (badgeRow) badgeRow.outerHTML = '<div class="ai-badge-row" style="margin-top:8px;font-size:11px;color:#999">📎 依据 · 查证失败 · 📅 有效期 · ⚠️ 立场 · 风声顾问客观中立</div>';
+    // 失败时回退硬编码 kbs
+    renderFallbackKB(match, msgId);
+    updateTraceStep4(match.kbs, match, true);  // 标记降级
+  });
+}
+
+// 蓝图 P4：异步 fetch 知识底座真实条目（先试 Worker API，fallback 本地 entries.json）
+async function fetchRealEntries(userText, match){
+  var query = userText.trim();
+  var keyMatch = Object.keys(QMAP).find(function(k){ return query.toLowerCase().indexOf(k.toLowerCase()) >= 0; });
+  var searchQuery = query || keyMatch || match.answer.slice(0,10);
+
+  var results = [];
+  var triedFallback = false;
+
+  // 主路径：Worker /api/search/v2（线上 fengsheng.tech 正常，本地 pages.dev/localhost 可能 404）
+  try {
+    var resp = await fetch('/api/search/v2?q=' + encodeURIComponent(searchQuery));
+    if (resp.ok) {
+      var data = await resp.json();
+      results = (data.results || []).slice(0, 5);
+    } else {
+      throw new Error('API ' + resp.status);
+    }
+  } catch(e) {
+    // 降级：本地搜索 data/entries.json（静态站 / pages.dev / localhost）
+    triedFallback = true;
+    try {
+      var localResp = await fetch('/data/entries.json?t=' + Date.now());
+      if (localResp.ok) {
+        var all = await localResp.json();
+        // 在本地做关键字匹配：name / summary / domain 包含搜索词
+        var q = searchQuery.toLowerCase();
+        results = all.filter(function(e) {
+          var hay = [e.name, e.summary, e.domain, e.entryType, e.tags].filter(Boolean).join(' ').toLowerCase();
+          return q.split(/[\s，,。、]+/).some(function(kw){ return hay.indexOf(kw) >= 0 && kw.length > 0; });
+        }).slice(0, 5);
+      }
+    } catch(e2) {
+      console.warn('[ai-advisor] 本地 entries.json 也拉不到', e2);
+    }
+  }
+
+  // EvidenceAdapter 适配 + 过期过滤
+  var adapter = window.EvidenceAdapter;
+  var adapted = results.map(function(r){
+    try { return adapter.adaptEntry(r); } catch(e) { return r; }
+  });
+  return adapted.filter(function(e){
+    try {
+      var exp = adapter.assessExpiry(e);
+      return exp.status !== 'soft_expired' && exp.status !== 'hard_blocked';
+    } catch(e2) { return true; }
+  });
+}
+
+// 蓝图 P4：追溯面板 step 4 显示真实统计
+function updateTraceStep4(entries, match, degraded){
+  var el = document.querySelector('#trace-body .trace-row:nth-child(4) .v');
+  if(!el) return;
+  if(!entries || entries.length === 0){
+    el.innerHTML = degraded ? '<span style="color:#b91c1c">⚠️ 知识底座暂时连不上，本条回答走规则匹配</span>' : '红线拦截 · 零知识调用';
+    return;
+  }
+  // 统计来源类型 + 核验时效
+  var typeCount = {};
+  var greenCount = 0, grayCount = 0;
+  var staleCount = 0, todayCount = 0;
+  var d = new Date();
+  entries.forEach(function(e){
+    var et = e.entry_type || e.entryType || 'PROC';
+    typeCount[et] = (typeCount[et] || 0) + 1;
+    var auth = e._entry_auth_level || null;
+    if(auth === 'A') greenCount++; else grayCount++;
+    var lv = e.lastVerified || e.last_verified || '';
+    if(lv === '') todayCount++;
+    else {
+      try {
+        var days = (d - new Date(lv)) / 86400000;
+        if(days > 180) staleCount++; else todayCount++;
+      } catch(e) { todayCount++; }
+    }
+  });
+  var types = Object.keys(typeCount).map(function(t){ return t + '×' + typeCount[t]; }).join(' ');
+  el.innerHTML = (entries.length) + ' 条真实条目 · <b>' + types + '</b> · 🟢' + greenCount + ' ⚪' + grayCount + ' · ✅' + todayCount + '可核验 ⚠️' + staleCount + '超期' + (degraded ? ' <span style="color:#b91c1c">（降级）</span>' : '');
+}
+
+// 蓝图 P4：四件套锚点条占位符（先出，异步替换）
+function renderBadgeRowPlaceholder(){
+  return '<div id="ai-badge-row" class="ai-badge-row" style="margin-top:8px;font-size:11px;color:#aaa;display:flex;gap:12px">' +
+    '<span class="ai-badge" style="cursor:default">📎 依据 · 查证中</span>' +
+    '<span class="ai-badge" style="cursor:default">📅 有效期 · 待核验</span>' +
+    '<span class="ai-badge" style="cursor:default">🏷️ 立场 · 待确认</span>' +
+  '</div>';
+}
+
+// 蓝图 P4：四件套锚点条真实渲染（fetch 返回后替换）
+function renderBadgeRow(entries, match){
+  var html = '<div class="ai-badge-row" style="margin-top:8px;font-size:11px;color:#666;display:flex;gap:12px;flex-wrap:wrap">';
+
+  // 1️⃣ 依据锚点 — 有真实条目 → 显示数量 + 点击展开；无 → 显示跳转
+  if (entries && entries.length > 0) {
+    var totalEvidence = entries.reduce(function(sum, e){ return sum + ((e.evidence && e.evidence.length) || 0); }, 0);
+    html += '<span class="ai-badge" style="cursor:pointer;color:#2d7a3e" onclick="document.getElementById(\'ai-kb-real\').scrollIntoView({behavior:\'smooth\'})">' +
+      '📎 依据 · ' + entries.length + ' 条知识 · ' + totalEvidence + ' 处引证 ↓' +
+    '</span>';
+  } else {
+    html += '<span class="ai-badge" style="color:#999">📎 依据 · 无匹配条目</span>';
+  }
+
+  // 2️⃣ 有效期锚点 — 取最旧 lastVerified + 过期状态
+  if (entries && entries.length > 0 && window.EvidenceAdapter) {
+    var adapter = window.EvidenceAdapter;
+    var d = new Date();
+    var staleCount = 0, freshCount = 0;
+    entries.forEach(function(e){
+      try {
+        var exp = adapter.assessExpiry(e);
+        if (exp.status === 'soft_expired' || exp.status === 'hard_blocked') staleCount++;
+        else freshCount++;
+      } catch(e2) { freshCount++; }
+    });
+    if (freshCount > 0 && staleCount === 0) {
+      html += '<span class="ai-badge" style="color:#2d7a3e">📅 有效期 · ✅ 全部可核验</span>';
+    } else if (staleCount > 0 && freshCount === 0) {
+      html += '<span class="ai-badge" style="color:#b91c1c">📅 有效期 · ⚠️ 全部已过期</span>';
+    } else {
+      html += '<span class="ai-badge" style="color:#8a6f2b">📅 有效期 · ⚠️ ' + staleCount + '/' + entries.length + ' 已过期</span>';
+    }
+  } else {
+    html += '<span class="ai-badge" style="color:#999">📅 有效期 · 待核验</span>';
+  }
+
+  // 3️⃣ 立场签 — 数据层零 stance 字段 → 作战图"缺失不造假"原则，暂显示"风声顾问"机构立场
+  html += '<span class="ai-badge" style="color:#555">🏷️ 立场 · 风声顾问客观中立</span>';
+
+  html += '</div>';
+  return html;
+}
+
+// 蓝图 P4：EvidenceLink 渲染真实知识条目（替换硬编码 kb-card）
+function renderRealKB(entries, match, msgId){
+  var kbHtml = '<div style="margin-top:10px">📚 知识底座真实条目（EvidenceLink 证据链）：</div>';
+  var ev = window.EvidenceLink;
+  entries.forEach(function(e, i){
+    if(ev){
+      kbHtml += '<div class="kb-card">' + ev.render(e, { compact: true, max: 3, showCaveat: false }) + '</div>';
+    } else {
+      // EvidenceLink 还没加载 → 降级显示条目名 + 来源
+      kbHtml += '<div class="kb-card">';
+      kbHtml += '<div class="kb-t">' + (e.name || e.id || '条目 #' + (i+1)) + '</div>';
+      kbHtml += '<div class="kb-src">来源：' + (e.source || e.source_url || '知识库') + '</div>';
+      kbHtml += '</div>';
+    }
+  });
+  if(entries.length === 0){
+    kbHtml += '<div class="kb-card"><div class="kb-t">未在知识底座找到匹配条目</div><div class="kb-src">建议用更具体的关键词再试</div></div>';
+  }
+  // 消息尾部查证跳转
+  kbHtml += '<a class="kb-link" href="/knowledge/?q=' + encodeURIComponent(match.answer.slice(0,10)) + '" target="_blank" rel="noopener">🔎 跳转知识底座完整查证 →</a>';
+
+  var target = document.getElementById('ai-kb-real');
+  if(target){ target.outerHTML = kbHtml; }
+  else { addMsg(kbHtml, true); }  // 兜底
+}
+
+function renderFallbackKB(match, msgId){
+  var kbHtml = '<div style="margin-top:10px"><span style="color:#b91c1c">⚠️ 知识底座暂时连不上，保留规则匹配的模拟词条：</span></div>';
+  (match.kbs || []).forEach(function(kb){
+    kbHtml += '<div class="kb-card">';
+    kbHtml += '<div class="kb-t">' + kb.t + '</div>';
+    kbHtml += '<div>' + kb.body + '</div>';
+    kbHtml += '<div class="kb-src">' + kb.src + '</div>';
+    kbHtml += '</div>';
+  });
+  var target = document.getElementById('ai-kb-real');
+  if(target){ target.outerHTML = kbHtml; }
+}
+
+function renderCapRef(match){
+  var html = '<div class="cap-ref">';
+  html += '<span class="sop">🔗 SOP 动作：' + match.sop + '</span> · ';
+  var capHref = '/care-test/';
+  html += '<span class="cap"><a href="' + capHref + '" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">CAP-SKILL：' + match.skill + ' → 测一下</a></span> · ';
+  html += '<span class="kb">维度：' + match.dim + '</span>';
+  html += '</div>';
+  return html;
+}
+
+function updateTrace(match){
+  if (!match.kbs) match.kbs = [];   // 防御性兜底
+  TRACE.innerHTML = '';
+  TRACE.innerHTML += '<div class="trace-row"><span class="step">1</span><span class="s">question_map 匹配</span><span class="v">id=' + match.id + ' · title 关键词=' + Object.keys(QMAP).find(k=>QMAP[k].id===match.id) + '</span></div>';
+  TRACE.innerHTML += '<div class="trace-row"><span class="step">2</span><span class="s">SOP 信任动作</span><span class="v"><b>' + match.sop + '</b> ' + (match.sop.indexOf('TRUST')===0 ? ['破冰·连接','证明·专业','共情·接住','引导·低压力'][parseInt(match.sop.split('-')[1])-1] : '红线拦截') + '</span></div>';
+  TRACE.innerHTML += '<div class="trace-row"><span class="step">3</span><span class="s">CAP-SKILL 编号</span><span class="v"><b>' + match.skill + '</b> · 线上 7 维度可测评</span></div>';
+  TRACE.innerHTML += '<div class="trace-row"><span class="step">4</span><span class="s">知识库词条</span><span class="v">' + match.kbs.length + ' 条 · 每条带来源+时间+验证状态</span></div>';
+  TRACE.innerHTML += '<div class="trace-row"><span class="step">5</span><span class="s">红线检查</span><span class="v">' + (match.red ? '🚫 触发拦截 · 已切换客观对比' : '✅ 零命中 · 正常输出') + '</span></div>';
+}
+
+function checkLeadHook(){
+  if(msgCount >= 3 && !leadTriggered){
+    leadTriggered = true;
+    setTimeout(function(){
+      document.getElementById('lead-hook-wrap').innerHTML = '<div class="lead-hook"><h4>✨ 聊了好一会儿了？</h4><p>我给您生成一份<b>专属信任包</b>——把今天聊的学区/税费/小区都整理进去了，扫码就能带走，回家跟家人慢慢商量。</p><button onclick="alert(\'轻留资：扫码带走信任包（匿名）。这个能力已经接到页面里了，后续接通云服务后会更流畅。\')">📱 扫码带走</button></div>';
+    }, 1500);
+  }
+}
+
+// === 演示场景 ===
+function runScenario(name, btn, stageKey){
+  document.querySelectorAll('.demo-switch button').forEach(b=>b.classList.remove('on'));
+  if(btn) btn.classList.add('on');
+  CHAT.innerHTML = '';
+  TRACE.innerHTML = '<div class="trace-row"><span class="step">1</span><span class="s">等待用户问题</span><span class="v">...</span></div>';
+  leadTriggered = false;
+  document.getElementById('lead-hook-wrap').innerHTML = '';
+  document.getElementById('red-wrap').innerHTML = '';
+  msgCount = 0;
+
+  // 6 阶段脚本优先，兜底用旧演示场景
+  var scripts = {};
+  if(stageKey && STAGE_SCRIPTS[stageKey]){
+    scripts['stage-' + stageKey] = STAGE_SCRIPTS[stageKey].practiceQs;
+  } else {
+    scripts = {
+      parent: ["我想找学区房，预算 650 万", "学区房值不值得买？会不会跌？", "大西洋新城这个小区怎么样？"],
+      commute: ["二手房税费怎么算？首套 300 万", "公积金能贷多少？", "通勤 20 分钟选哪个片区？"],
+      anxious: ["我妈说风水不好怎么办", "房价会跌吗？再等等？", "大西洋新城这个小区怎么样？有什么不好的？"],
+      cold: ["给我推荐最好的学区房", "这套房肯定会升值吧？", "我妈说风水不好怎么办"]
+    };
+  }
+
+  var key = stageKey ? ('stage-' + stageKey) : name;
+  CHAT.innerHTML = '<div class="msg ai">' + (stageKey ? 
+    '好，我现在是「' + STAGE_SCRIPTS[stageKey].title + '」阶段的挑剔客户，准备好接招吧！' :
+    '好的，这个场景我来演示。按销冠 SOP 一步步走，每个回答都可追溯。') + '</div>';
+  scripts[key].forEach(function(q, i){
+    setTimeout(function(){ sendQ(q); }, 900 + i * 1100);
+  });
+}
+
+// === 6 阶段经纪人反串脚本（数据来自 question_map 真实标题） ===
+const STAGE_SCRIPTS = {
+  prepare: {
+    icon: '📋',
+    title: '购房准备',
+    desc: '模拟客户现在「准备买房」，还没搞清楚自己能不能买。你是经纪人，帮他算清楚。',
+    practiceQs: [
+      '我公积金能贷多少？首套和二套差多少？',
+      '首套房怎么认定？我之前有一套卖了算首套吗？',
+      '学区房怎么查对口学校？我想买个望京南的',
+      '预算超支了怎么办？650 万学区房首付差 50 万',
+      '要不要找中介？自己能谈吗？'
+    ]
+  },
+  market: {
+    icon: '🔍',
+    title: '了解市场',
+    desc: '模拟客户现在「挑花眼」，想对比又怕被误导。你是经纪人，给真实数据。',
+    practiceQs: [
+      '我想等房价跌了再买，你觉得呢？',
+      '帮我对比一下大西洋新城和对面的季景沁园',
+      '新盘和二手房选哪个？我是首套',
+      '学区房值不值得买？会不会对口变？',
+      '怎么判断房价走势？你给我几个数据'
+    ]
+  },
+  invite: {
+    icon: '🏠',
+    title: '邀约带看',
+    desc: '模拟客户现在「忙到没空出门」，抗拒带看。你是经纪人，怎么破？',
+    practiceQs: [
+      '我最近太忙了，等有空再说吧',
+      '我就随便看看，不急',
+      '你天天发消息烦不烦？我考虑好了找你',
+      '业主不让看房怎么办？说没钥匙',
+      '看了这套我还想再看看别的'
+    ]
+  },
+  negotiate: {
+    icon: '💬',
+    title: '带看议价',
+    desc: '模拟客户现在「带看完想压价」，各种砍价理由。你是经纪人，怎么接？',
+    practiceQs: [
+      '太贵了，比周边小区贵 20 万',
+      '回去商量一下，不急',
+      '业主要价太高，你帮我砍到 680 万行不行？',
+      '隔壁小区比这个便宜，我再想想',
+      '我朋友说可以等业主急售再谈'
+    ]
+  },
+  transaction: {
+    icon: '💰',
+    title: '交易安全',
+    desc: '模拟客户现在「怕被骗」，签约前各种担心。你是经纪人，怎么让他放心？',
+    practiceQs: [
+      '资金监管安全吗？钱打给谁？',
+      '首套房契税多少？怎么算的？',
+      '合同条款我看不懂，帮我解释一下',
+      '评估价比成交价低怎么办？贷款下不来？',
+      '卖方违约怎么办？我能拿到赔偿吗？'
+    ]
+  },
+  closing: {
+    icon: '🔄',
+    title: '过户交接',
+    desc: '模拟客户现在「快过户」，担心户口、水电、尾款。你是经纪人，帮他顺。',
+    practiceQs: [
+      '过户后户口怎么迁？原业主不迁怎么办？',
+      '交房时要注意什么？原业主留的东西要吗？',
+      '尾款什么时候付？过户前还是后？',
+      '过户延期了怎么办？我赶时间住进去',
+      '入住后发现房子有问题，找谁？'
+    ]
+  }
+};
+
+// === URL 参数解析 + 自动初始化 ===
+(function initFromURL(){
+  const params = new URLSearchParams(window.location.search);
+  const stage = params.get('stage');
+  if(!stage || !STAGE_SCRIPTS[stage]) return;
+
+  const s = STAGE_SCRIPTS[stage];
+
+  // 显示 banner
+  const banner = document.getElementById('stage-mode-banner');
+  banner.style.display = 'block';
+  document.getElementById('stage-banner-icon').textContent = s.icon;
+  document.getElementById('stage-banner-title').textContent = s.title + ' · 练习模式';
+  document.getElementById('stage-banner-desc').textContent = s.desc;
+
+  // banner 里显示客户会问的 5 个问题（tag 形式）
+  const qsWrap = document.getElementById('stage-banner-qs');
+  s.practiceQs.forEach((q, i) => {
+    const tag = document.createElement('span');
+    tag.style.cssText = 'background:rgba(255,255,255,.12);color:#fff;padding:4px 12px;border-radius:12px;font-size:11px;cursor:pointer';
+    tag.textContent = (i+1) + '. ' + q;
+    tag.title = '点一下把这个问题发给陪练';
+    tag.onclick = () => sendQ(q);
+    qsWrap.appendChild(tag);
+  });
+
+  // 快捷菜单也换成该阶段的问题
+  const quickMenu = document.querySelector('.quick-menu');
+  if(quickMenu){
+    quickMenu.innerHTML = '<span style="font-size:11px;opacity:.85">💡 点一个客户问题开始练：</span>';
+    s.practiceQs.forEach(q => {
+      const b = document.createElement('button');
+      b.textContent = q.length > 20 ? q.slice(0,20) + '…' : q;
+      b.onclick = () => sendQ(q);
+      quickMenu.appendChild(b);
+    });
+  }
+
+  // 自动跑一遍阶段演示（3 秒后开始）
+  setTimeout(() => {
+    runScenario('stage-' + stage, null, stage);
+  }, 1500);
+})();
+
+// 初始
+updateTrace({id:0, skill:"—", sop:"—", dim:"—", red:false, kbs:[]});
+</script>
+</html>

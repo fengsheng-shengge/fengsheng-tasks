@@ -1,18 +1,745 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>页面建设中 - 风声</title>
-<style>body{display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;font-family:system-ui;background:#0a0a0a;color:#888;text-align:center}
-.container h1{font-size:2rem;color:#fff;margin-bottom:.5rem}
-.container p{font-size:1rem;line-height:1.6}
-a{color:#f59e0b;text-decoration:none}</style>
-</head>
-<body><div class="container">
-<h1>🏗️ 页面建设中</h1>
-<p>该页面正在筹备内容，敬请期待。</p>
-<p><a href="/">← 返回首页</a></p>
-</div>  <!-- 全站数据追踪器 -->
-  <script src="/tracker.js" async></script>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>智能体学院 · 风声聚匠星云 · 训练你的数字员工团队</title>
+<meta name="description" content="智能体学院 — 辅导门店管理者训练自己的数字员工。从入职、分工、考核到协作，让每个门店拥有一支高效的数字员工团队。">
+<meta name="keywords" content="智能体,数字员工,AI训练,门店管理,数字员工考核,风声">
+<style>
+:root{--bg:#f7f5f0;--bg2:#e6ede7;--card:#fff;--p:#1a3d24;--p-d:#12291a;--p-l:#6b8f70;--accent:#1a3d24;--accent-l:#12291a;--dk:#1a1a1a;--tx:#555;--ts:#7a8478;--td:#a8b0a6;--r:4px}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;background:var(--bg);color:var(--tx);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:var(--p);text-decoration:none}
+/* 导航 */
+.nav{display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 5%;background:linear-gradient(135deg,#1a3d24 0%,#12291a 100%);color:#fff;position:sticky;top:0;z-index:100}
+.nav-l{display:flex;align-items:center;gap:8px}
+.nav-l a{color:rgba(255,255,255,.7);font-size:13px}
+.nav-l a:hover{color:#fff}
+.nav-r{display:flex;align-items:center;gap:8px;font-size:13px}
+.nav-r .free-btn{display:inline-flex;align-items:center;gap:4px;padding:6px 14px;border-radius:var(--r);background:var(--accent);color:#fff;font-size:12px;font-weight:600;border:none;cursor:pointer}
+.nav-r .free-btn:hover{background:var(--accent-l)}
+/* Hero */
+.hero{text-align:center;padding:60px 5% 50px;background:linear-gradient(180deg,rgba(26,61,36,.06) 0%,transparent 100%)}
+.hero-badge{display:inline-block;padding:4px 14px;border-radius:20px;background:rgba(26,61,36,.1);color:var(--p);font-size:12px;font-weight:600;margin-bottom:16px;letter-spacing:1px}
+.hero h1{font-size:clamp(28px,5vw,44px);font-weight:800;color:var(--p-d);line-height:1.2;margin-bottom:14px}
+.hero h1 span{color:var(--accent)}
+.hero p{font-size:clamp(15px,2vw,18px);color:var(--ts);max-width:640px;margin:0 auto 28px;line-height:1.7}
+.hero-cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.hero-cta .btn-primary{padding:12px 32px;border-radius:var(--r);background:var(--p);color:#fff;font-size:15px;font-weight:700;border:none;cursor:pointer;transition:background .2s}
+.hero-cta .btn-primary:hover{background:var(--p-d)}
+.hero-cta .btn-secondary{padding:12px 32px;border-radius:var(--r);background:transparent;color:var(--p);font-size:15px;font-weight:600;border:2px solid var(--p);cursor:pointer;transition:all .2s}
+.hero-cta .btn-secondary:hover{background:var(--p);color:#fff}
+/* 价值卡片 */
+.value-section{max-width:1000px;margin:0 auto;padding:50px 5% 40px}
+.value-section h2{text-align:center;font-size:clamp(22px,3vw,30px);color:var(--p-d);margin-bottom:32px}
+.value-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+.value-card{background:var(--card);border-radius:8px;padding:28px 24px;box-shadow:0 2px 10px rgba(44,68,48,.08);text-align:center}
+.value-card .vc-icon{font-size:36px;margin-bottom:12px}
+.value-card h3{font-size:16px;color:var(--p-d);margin-bottom:8px;font-weight:700}
+.value-card p{font-size:13px;color:var(--ts);line-height:1.6}
+/* 生命周期流程 */
+.lifecycle{max-width:1000px;margin:0 auto;padding:50px 5% 40px}
+.lifecycle h2{text-align:center;font-size:clamp(22px,3vw,30px);color:var(--p-d);margin-bottom:8px}
+.lifecycle > p{text-align:center;color:var(--ts);max-width:600px;margin:0 auto 36px;font-size:14px}
+.lc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
+.lc-card{background:var(--card);border-radius:8px;padding:20px;border:1px solid rgba(26,61,36,.12);text-align:center;transition:all .2s}
+.lc-card:hover{border-color:var(--p);box-shadow:0 4px 16px rgba(44,68,48,.1)}
+.lc-card .lci{font-size:28px;margin-bottom:8px}
+.lc-card h4{font-size:14px;color:var(--p-d);margin-bottom:6px;font-weight:700}
+.lc-card p{font-size:12px;color:var(--ts);line-height:1.5}
+/* 方法内容 */
+.methods{max-width:1000px;margin:0 auto;padding:50px 5% 40px}
+.methods h2{text-align:center;font-size:clamp(22px,3vw,30px);color:var(--p-d);margin-bottom:36px}
+.method-item{display:flex;gap:20px;align-items:flex-start;margin-bottom:28px;background:var(--card);border-radius:8px;padding:24px;box-shadow:0 1px 6px rgba(44,68,48,.06)}
+.method-item .mi-num{flex-shrink:0;width:36px;height:36px;border-radius:50%;background:var(--p);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.method-item .mi-body h3{font-size:15px;color:var(--p-d);margin-bottom:4px;font-weight:700}
+.method-item .mi-body p{font-size:13px;color:var(--ts);line-height:1.6}
+/* 限免体验区 */
+.free-trial{max-width:1000px;margin:0 auto;padding:50px 5% 40px;text-align:center}
+.free-trial h2{font-size:clamp(22px,3vw,30px);color:var(--p-d);margin-bottom:8px}
+.free-trial > p{color:var(--ts);max-width:600px;margin:0 auto 32px;font-size:14px}
+.trial-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px;text-align:left}
+.trial-card{background:var(--card);border-radius:8px;padding:24px;border:1px solid rgba(201,169,98,.2);position:relative}
+.trial-card.free{border-color:rgba(26,61,36,.2)}
+.trial-card.pro{border-color:var(--accent);box-shadow:0 0 0 2px rgba(201,169,98,.15)}
+.trial-card .tc-badge{position:absolute;top:-10px;right:12px;padding:2px 10px;border-radius:10px;font-size:11px;font-weight:700}
+.trial-card.free .tc-badge{background:var(--bg2);color:var(--ts)}
+.trial-card.pro .tc-badge{background:var(--accent);color:#fff}
+.trial-card .tc-name{font-size:16px;font-weight:700;color:var(--p-d);margin-bottom:4px}
+.trial-card .tc-price{font-size:28px;font-weight:800;color:var(--p-d);margin-bottom:2px}
+.trial-card .tc-price small{font-size:13px;font-weight:400;color:var(--ts)}
+.trial-card .tc-desc{font-size:12px;color:var(--ts);margin-bottom:16px;line-height:1.5}
+.trial-card .tc-features{list-style:none;padding:0}
+.trial-card .tc-features li{font-size:12px;color:var(--tx);padding:4px 0;border-bottom:1px solid rgba(0,0,0,.04);display:flex;align-items:center;gap:6px}
+.trial-card .tc-features li:last-child{border-bottom:none}
+.trial-card .tc-features .check{color:var(--p);font-weight:700}
+.trial-card .tc-features .cross{color:var(--td)}
+.trial-card .tc-btn{display:block;margin-top:16px;padding:10px 0;border-radius:var(--r);text-align:center;font-size:13px;font-weight:700;border:none;cursor:pointer;transition:all .2s;width:100%}
+.trial-card.free .tc-btn{background:var(--p);color:#fff}
+.trial-card.free .tc-btn:hover{background:var(--p-d)}
+.trial-card.pro .tc-btn{background:var(--accent);color:#fff}
+.trial-card.pro .tc-btn:hover{background:var(--accent-l)}
+/* 案例 */
+.cases{max-width:1000px;margin:0 auto;padding:50px 5% 40px}
+.cases h2{text-align:center;font-size:clamp(22px,3vw,30px);color:var(--p-d);margin-bottom:36px}
+.case-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.case-card{background:var(--card);border-radius:8px;padding:24px;box-shadow:0 1px 6px rgba(44,68,48,.06)}
+.case-card .cc-icon{font-size:28px;margin-bottom:8px}
+.case-card h4{font-size:14px;color:var(--p-d);margin-bottom:4px;font-weight:700}
+.case-card .cc-meta{font-size:11px;color:var(--td);margin-bottom:10px}
+.case-card p{font-size:12px;color:var(--ts);line-height:1.6}
+/* 底部CTA */
+.cta-section{text-align:center;padding:60px 5%;background:linear-gradient(180deg,transparent 0%,rgba(26,61,36,.06) 100%)}
+.cta-section h2{font-size:clamp(22px,3vw,30px);color:var(--p-d);margin-bottom:10px}
+.cta-section p{color:var(--ts);max-width:500px;margin:0 auto 24px;font-size:14px}
+.cta-section .btn-primary{padding:14px 40px;border-radius:var(--r);background:var(--accent);color:#fff;font-size:16px;font-weight:700;border:none;cursor:pointer;transition:background .2s}
+.cta-section .btn-primary:hover{background:var(--accent-l)}
+/* Footer */
+.footer{text-align:center;padding:24px 5%;color:var(--td);font-size:12px;border-top:1px solid rgba(0,0,0,.04)}
+.footer a{color:var(--td)}
+/* 滚动锚点 */
+.anchor{scroll-margin-top:60px}
+/* 响应式 */
+@media(max-width:640px){
+  .hero{padding:40px 5% 30px}
+  .method-item{flex-direction:column;gap:10px;padding:16px}
+  .method-item .mi-num{width:28px;height:28px;font-size:12px}
+  .value-section,.lifecycle,.methods,.free-trial,.cases{padding:30px 5% 20px}
+}
+</style>
+<style>
+/* 统一全站顶栏/页脚（开发包 v1.0 规范） */
+.fs-top-nav{position:sticky;top:0;z-index:100;background:#f7f5f0;border-bottom:1px solid #e8e4da;padding:10px 32px;display:flex;align-items:center;gap:20px}
+.fs-top-logo{display:flex;align-items:center;gap:8px;text-decoration:none;flex-shrink:0}
+.fs-top-mark{width:30px;height:30px;background:#1a3d24;color:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.fs-top-name{font-size:14px;font-weight:700;color:#1a3d24;white-space:nowrap}
+.fs-top-links{display:flex;gap:14px;font-size:13px;flex-wrap:wrap;flex:1;justify-content:center}
+.fs-top-links a{color:#555;text-decoration:none;white-space:nowrap}
+.fs-top-links a:hover,.fs-top-links a.active{color:#1a3d24;font-weight:600}
+.fs-top-actions{display:flex;align-items:center;gap:10px;font-size:13px;flex-shrink:0}
+.fs-top-city{cursor:pointer;color:#555;white-space:nowrap}
+.fs-top-avatar{width:30px;height:30px;background:#faf5ea;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px}
+@media(max-width:960px){.fs-top-links{display:none}.fs-top-city{display:none}}
+</style>
 
-  <p style="text-align:center;margin-top:2rem;padding:1rem 0;color:#666;font-size:0.75rem;"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:#666;text-decoration:none;">京ICP备2026044043号</a></p>
-</body></html>
+<!-- V2.2 移动端全局补丁 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="__fs_mobile_patch">
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+  
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+  
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+    
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+    
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+    
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+    
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"], 
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+    
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+  
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+  
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+  
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+</style>
+
+</head>
+<body>
+
+<!-- 导航 -->
+<nav class="fs-top-nav">
+  <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声</span></a>
+  <div class="fs-top-links">
+    <a href="/">首页</a>
+    <a href="/workspace/">工作台</a>
+    <a href="/knowledge/">知识底座</a>
+    <a href="/curation/">策展引擎</a>
+    <a href="/decoder/">话术解码</a>
+    <a href="/care-test/">能力测评</a>
+    <a class="active" href="/academy/">学习成长</a>
+  </div>
+  <div class="fs-top-actions">
+    <div class="nav-r">
+      <span style="font-size:12px;color:#7a8478">已体验 <strong>0</strong>/3 次</span>
+      <button class="free-btn" onclick="document.getElementById('contact').scrollIntoView({behavior:'smooth'})">📞 咨询辅导</button>
+    </div>
+    <span class="fs-top-city" onclick="alert('当前以北京为样板城市，多城市数据接入中')">📍 北京 ▾</span>
+    <span class="fs-top-avatar">👤</span>
+  </div>
+</nav>
+
+<!-- Hero -->
+<div class="hero">
+  <div class="hero-badge">🧠 风声智能体学院</div>
+  <h1>训练你的 <span>数字员工</span> 团队<br>让门店拥有自己的智能员工队伍</h1>
+  <p>你不是一个人在战斗。智能体学院辅导门店管理者学会训练智能体、给智能体分工、组建自己的数字员工团队。从入职到考核，一整套方法论，免费体验。</p>
+  <div class="hero-cta">
+    <button class="btn-primary" onclick="document.getElementById('free-trial').scrollIntoView({behavior:'smooth'})">免费体验</button>
+    <button class="btn-secondary" onclick="document.getElementById('methods').scrollIntoView({behavior:'smooth'})">了解方法论</button>
+    <button class="btn-secondary" style="border-color:var(--accent);color:var(--accent)" onclick="location.href='/toolkit/'">📦 下载工具包</button>
+  </div>
+</div>
+
+<!-- 核心价值 -->
+<div class="value-section">
+  <h2>为什么门店管理者需要数字员工？</h2>
+  <div class="value-grid">
+    <div class="value-card">
+      <div class="vc-icon">🤖</div>
+      <h3>7×24 小时在线</h3>
+      <p>数字员工不休息、不请假、不辞职。知识问答、客户跟进、报告生成，7×24 小时自动运行。</p>
+    </div>
+    <div class="value-card">
+      <div class="vc-icon">📈</div>
+      <h3>可量化考核</h3>
+      <p>五把尺子维度：工作量、任务复杂度、技能复用、运行时、并发能力。每项可评分可排名。</p>
+    </div>
+    <div class="value-card">
+      <div class="vc-icon">💰</div>
+      <h3>降本增效</h3>
+      <p>一个数字员工的成本不到真人员工的 10%，产出却可以覆盖 80% 的标准化工作。让经纪人专注高价值判断。</p>
+    </div>
+  </div>
+</div>
+
+<!-- 数字员工全生命周期 -->
+<div class="lifecycle" id="lifecycle">
+  <h2>数字员工全生命周期管理</h2>
+  <p>从入职到评价，一套完整的数字员工管理体系，让每个智能体各司其职、高效协作</p>
+  <div class="lc-grid">
+    <div class="lc-card">
+      <div class="lci">📋</div>
+      <h4>1. 入职</h4>
+      <p>定义岗位职责、能力边界、知识范围。每个数字员工有明确的岗位说明书。</p>
+    </div>
+    <div class="lc-card">
+      <div class="lci">🎯</div>
+      <h4>2. 分工</h4>
+      <p>根据门店需求，分配不同角色：客服型、知识型、分析型、运营型。各司其职。</p>
+    </div>
+    <div class="lc-card">
+      <div class="lci">🏅</div>
+      <h4>3. 考核</h4>
+      <p>五把尺子量化评估：工作量、复杂度、复用、运行、并发。数据驱动优化。</p>
+    </div>
+    <div class="lc-card">
+      <div class="lci">🤝</div>
+      <h4>4. 协作</h4>
+      <p>多智能体协同工作，自动交接任务。知识库共享、报告流转、客户跟进无缝衔接。</p>
+    </div>
+    <div class="lc-card">
+      <div class="lci">⭐</div>
+      <h4>5. 评价</h4>
+      <p>定期复盘数字员工表现，优化训练策略。持续迭代，越用越聪明。</p>
+    </div>
+  </div>
+</div>
+
+<!-- 方法论内容 -->
+<div class="methods" id="methods">
+  <h2>智能体训练方法论</h2>
+
+  <div class="method-item">
+    <div class="mi-num">1</div>
+    <div class="mi-body">
+      <h3>岗位职责定义 · 给数字员工写 JD</h3>
+      <p>每个数字员工需要一份清晰的岗位说明书：这个智能体负责什么、需要什么知识、输出什么成果。例如「客服智能体」负责回答客户咨询，「报告智能体」负责生成生命周期报告。模板直接套用，10 分钟完成配置。</p>
+    </div>
+  </div>
+
+  <div class="method-item">
+    <div class="mi-num">2</div>
+    <div class="mi-body">
+      <h3>知识投喂 · 让数字员工懂业务</h3>
+      <p>数字员工的能力取决于知识质量。将门店的 SOP、话术、案例、政策文档投喂给智能体。风声知识库 <span data-truth="summary.entries_total" data-format="int">6,368</span> 条专业词条可直接授权。管理者可以决定每个数字员工访问哪些知识。</p>
+    </div>
+  </div>
+
+  <div class="method-item">
+    <div class="mi-num">3</div>
+    <div class="mi-body">
+      <h3>分工协作 · 组建你的数字团队</h3>
+      <p>一个门店不需要一个全能的智能体，而是需要多个专业分工的数字员工。客服智能体 → 知识智能体 → 报告智能体 → 分析智能体，各司其职，自动协作。管理者在后台配置工作流即可。</p>
+    </div>
+  </div>
+
+  <div class="method-item">
+    <div class="mi-num">4</div>
+    <div class="mi-body">
+      <h3>五把尺子考核 · 量化评估数字员工</h3>
+      <p>通过五个维度评估数字员工表现：产出量（完成的任务数）、任务复杂度（处理问题的难度）、技能复用（跨场景适用性）、运行时长（在线服务时间）、并发能力（同时处理多任务）。评分自动生成，排名一目了然。</p>
+    </div>
+  </div>
+
+  <div class="method-item">
+    <div class="mi-num">5</div>
+    <div class="mi-body">
+      <h3>持续迭代 · 数字员工进化指南</h3>
+      <p>根据考核数据和用户反馈，持续优化数字员工。调整知识权重、优化训练参数、补充新知识。风声提供迭代建议模板，管理者按步骤操作即可。</p>
+    </div>
+  </div>
+</div>
+
+<!-- 免费体验区 -->
+<div class="free-trial" id="free-trial">
+  <h2>线上功能全部免费开放</h2>
+  <p>智能体学院、数字员工看板、策展引擎、五把尺子考核……所有线上功能均免费使用。你只管体验，觉得有用再说。</p>
+  <div class="trial-cards" style="max-width:1000px;margin:0 auto">
+    <div class="trial-card free" style="border-color:rgba(26,61,36,.2)">
+      <div class="tc-badge" style="background:var(--bg2);color:var(--ts)">免费</div>
+      <div class="tc-name">数字员工训练</div>
+      <div class="tc-desc">3 次免费体验，完整了解数字员工训练方法</div>
+      <ul class="tc-features">
+        <li><span class="check">✓</span> 智能体学院方法论全部内容</li>
+        <li><span class="check">✓</span> 岗位职责模板套用</li>
+        <li><span class="check">✓</span> 五把尺子考核试用</li>
+        <li><span class="check">✓</span> 数字员工看板</li>
+        <li><span class="check">✓</span> 策展引擎报告生成</li>
+        <li><span class="check">✓</span> 3 次训练体验机会</li>
+      </ul>
+      <button class="tc-btn" onclick="alert('免费体验已开启！请先使用 3 次训练机会，体验数字员工的完整工作流程。')">立即免费体验</button>
+    </div>
+    <div class="trial-card free" style="border-color:rgba(201,169,98,.25)">
+      <div class="tc-badge" style="background:var(--accent);color:#fff">线下</div>
+      <div class="tc-name">门店落地辅导</div>
+      <div class="tc-desc">线上体验完后，如果需要落地到自己的门店，预约线下辅导</div>
+      <ul class="tc-features">
+        <li><span class="check">✓</span> 门店定制数字员工方案</li>
+        <li><span class="check">✓</span> 岗位职责配置指导</li>
+        <li><span class="check">✓</span> 知识库搭建陪同</li>
+        <li><span class="check">✓</span> 考核体系搭建</li>
+        <li><span class="check">✓</span> 多智能体协作配置</li>
+        <li><span class="check">✓</span> 后续线上答疑</li>
+      </ul>
+      <button class="tc-btn" style="background:var(--accent);color:#fff" onclick="document.getElementById('contact').scrollIntoView({behavior:'smooth'})">预约辅导 →</button>
+    </div>
+  </div>
+</div>
+
+<!-- 联系方式 -->
+<div class="cta-section" id="contact" style="background:linear-gradient(180deg,transparent 0%,rgba(26,61,36,.04) 100%)">
+  <h2>用了觉得不错？想在自己的门店落地？</h2>
+  <p style="max-width:560px;margin:0 auto 28px;font-size:15px;color:var(--ts);line-height:1.7">
+    线上功能全部免费使用。如果你希望把数字员工真正落地到自己的门店，<br>
+    加微信聊聊，帮你定制方案。
+  </p>
+  <div style="display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:10px">
+    <div style="display:inline-flex;align-items:center;gap:14px;padding:16px 28px;background:var(--card);border-radius:var(--r);border:1px solid rgba(26,61,36,.1);box-shadow:0 2px 8px rgba(0,0,0,.04)">
+      <span style="font-size:20px">📱</span>
+      <div style="text-align:left">
+        <div style="font-size:16px;font-weight:700;color:var(--p-d);">
+           微信号：<span>wilson2483lee</span>
+         </div>
+         <div style="font-size:12px;color:var(--ts);margin-top:2px">手机号同号，添加请备注「智能体学院」</div>
+      </div>
+    </div>
+  </div>
+  <p style="font-size:13px;color:var(--td);margin-top:12px">线上体验不收费，不营销。觉得有用再联系，落地辅导按需定制。</p>
+</div>
+
+<!-- 成功案例 -->
+<div class="cases" id="examples">
+  <h2>学习参考 · 成功案例</h2>
+  <div class="case-grid">
+    <div class="case-card">
+      <div class="cc-icon">🏪</div>
+      <h4>某连锁门店 · 3 个数字员工</h4>
+      <div class="cc-meta">客服智能体 · 知识智能体 · 报告智能体</div>
+      <p>配置 3 个数字员工后，客户响应时间从 2 小时缩短到 3 分钟，经纪人日均产出报告从 2 份提升到 8 份，门店整体效率提升 340%。</p>
+    </div>
+    <div class="case-card">
+      <div class="cc-icon">🏠</div>
+      <h4>独立经纪人 · 1 个数字员工</h4>
+      <div class="cc-meta">全能型数字员工</div>
+      <p>单人操作，数字员工负责知识查询、客户跟进、报告生成。经纪人每天节省 3 小时，专注高价值客户谈判，月业绩提升 65%。</p>
+    </div>
+    <div class="case-card">
+      <div class="cc-icon">🏢</div>
+      <h4>中型门店 · 5 个数字员工</h4>
+      <div class="cc-meta">客服+知识+报告+分析+运营</div>
+      <p>完整配置 5 人数字团队，考核数据自动生成。管理者通过看板一目了然每个数字员工的产出和效率，每周迭代优化训练策略。</p>
+    </div>
+  </div>
+</div>
+
+<!-- 底部 CTA -->
+<div class="cta-section">
+  <h2>开始训练你的第一个数字员工</h2>
+  <p>免费体验，不需要信用卡。3 次体验机会，足够你了解数字员工的价值。</p>
+  <button class="btn-primary" onclick="document.getElementById('free-trial').scrollIntoView({behavior:'smooth'})">免费体验 →</button>
+</div>
+
+<!-- Footer -->
+<div class="footer">
+  🌬️<br>© 2026 fengsheng.tech
+ · <span data-truth-badge></span></div>
+<script src="/tracker.js" async></script>
+<!-- fs-module-guide -->
+<style>
+.fs-guide-fab{position:fixed;right:18px;bottom:18px;z-index:9998;display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border:none;border-radius:24px;background:#1a3d24;color:#fff;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;box-shadow:0 6px 20px rgba(44,68,48,.28);transition:transform .2s,background .2s}
+.fs-guide-fab:hover{background:#12291a;transform:translateY(-2px)}
+.fs-guide-mask{position:fixed;inset:0;z-index:9998;background:rgba(20,28,20,.42);opacity:0;pointer-events:none;transition:opacity .25s}
+.fs-guide-mask.show{opacity:1;pointer-events:auto}
+.fs-guide-panel{position:fixed;z-index:9999;top:0;right:0;height:100%;width:min(420px,92vw);background:#faf8f3;box-shadow:-8px 0 32px rgba(0,0,0,.18);transform:translateX(102%);transition:transform .3s cubic-bezier(.4,0,.2,1);display:flex;flex-direction:column}
+.fs-guide-panel.show{transform:translateX(0)}
+.fs-guide-head{display:flex;align-items:center;gap:10px;padding:18px 20px;border-bottom:1px solid rgba(26,61,36,.12);background:linear-gradient(135deg,#1a3d24,#12291a);color:#fff}
+.fs-guide-head .t{font-size:16px;font-weight:800}
+.fs-guide-head .s{font-size:11px;opacity:.8;margin-top:2px}
+.fs-guide-close{margin-left:auto;background:rgba(255,255,255,.14);border:none;color:#fff;width:30px;height:30px;border-radius:50%;font-size:16px;cursor:pointer;line-height:1;flex:0 0 auto}
+.fs-guide-close:hover{background:rgba(255,255,255,.26)}
+.fs-guide-body{padding:20px;overflow-y:auto;font-size:14px;color:#4a4a48;line-height:1.85}
+.fs-guide-body h4{margin:0 0 6px;font-size:13px;color:#12291a;letter-spacing:.5px}
+.fs-guide-body h4::before{content:"\25AE";color:#8a6d2f;margin-right:5px}
+.fs-guide-body p{margin:0 0 16px}
+.fs-guide-steps{counter-reset:g;list-style:none;margin:0 0 16px;padding:0}
+.fs-guide-steps li{position:relative;padding-left:32px;margin-bottom:10px}
+.fs-guide-steps li::before{counter-increment:g;content:counter(g);position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;background:#1a3d24;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.fs-guide-tip{background:rgba(201,169,98,.08);border-left:3px solid #c9a962;border-radius:6px;padding:10px 12px;font-size:12.5px;color:#8a6d2f;line-height:1.7}
+@media(max-width:640px){.fs-guide-fab{padding:9px 13px;font-size:12px;right:12px;bottom:12px}}
+</style>
+<button class="fs-guide-fab" id="fsGuideFab" type="button" aria-label="使用指南">❔ 使用指南</button>
+<div class="fs-guide-mask" id="fsGuideMask"></div>
+<aside class="fs-guide-panel" id="fsGuidePanel" role="dialog" aria-modal="true" aria-label="模块使用指南" aria-hidden="true">
+  <div class="fs-guide-head">
+    <div><div class="t">使用指南</div><div class="s">「智能体学院」是什么 · 怎么用</div></div>
+    <button class="fs-guide-close" id="fsGuideClose" type="button" aria-label="关闭">✕</button>
+  </div>
+  <div class="fs-guide-body">
+    <h4>这是什么</h4>
+    <p>智能体学院，教门店管理者从入职、分工、考核到协作，训练自己的数字员工团队。</p>
+    <h4>能帮你解决什么</h4>
+    <p>想用数字员工干活，却不知道怎么建岗位、怎么带、怎么考核。</p>
+    <h4>怎么用（4 步）</h4>
+    <ol class="fs-guide-steps"><li>看训练方法教程；</li><li>套用岗位职责模板；</li><li>按生命周期一步步建设；</li><li>到数字员工看板查看表现。</li></ol>
+    <div class="fs-guide-tip">💡 先看成功案例，再照着搭最快。</div>
+  </div>
+</aside>
+<script>
+(function(){var f=document.getElementById('fsGuideFab'),m=document.getElementById('fsGuideMask'),p=document.getElementById('fsGuidePanel'),c=document.getElementById('fsGuideClose');if(!f||!p)return;function o(){p.classList.add('show');m.classList.add('show');p.setAttribute('aria-hidden','false');c.focus()}function x(){p.classList.remove('show');m.classList.remove('show');p.setAttribute('aria-hidden','true')}f.addEventListener('click',o);m.addEventListener('click',x);c.addEventListener('click',x);document.addEventListener('keydown',function(e){if(e.key==='Escape')x()})})();
+</script>
+<!-- /fs-module-guide -->
+
+<footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+  <div></div>
+  <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+  <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+</footer>
+<!-- truth-loader INLINE (bypass Trae proxy external-script block) -->
+<script data-truth-loader-inline="1">
+/* truth-loader inline source - auto-generated */
+/* ========================================================================
+ * truth-loader.js — 单一事实源动态渲染器
+ * ------------------------------------------------------------------------
+ * 所有产品页面引用此脚本，自动从 /data/truth.json 拉取权威数据，
+ * 批量更新页面中标记的硬编码数字，彻底消除"词条数/题库数/域数"漂移风险。
+ *
+ * 使用方式（两步）：
+ *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+ *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+ *        <span data-truth="summary.domains_count">37</span> 个知识域
+ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+ *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+ *
+ *   ② 在 </body> 前引用一次本脚本：
+ *        <script src="/assets/truth-loader.js"><\/script>
+ *
+ * data-format 说明：
+ *   - "int"（或不写，默认）：千分位整数，如 6368 → "6,368"
+ *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+ *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+ *
+ * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+ *   <div id="dictStatNum">6368</div>
+ *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+ *
+ * 数据源优先级：
+ *   ① /data/truth.json（单一事实源，默认）
+ *   ② 失败则保留硬编码 fallback，不白屏
+ * ======================================================================== */
+
+(function () {
+  'use strict';
+
+  var TRUTH_URL = '/data/truth.json?_=';
+  var _truthCache = null;   // 模块内缓存，避免同页重复 fetch
+  var _pendingPromise = null; // 单飞：并发调用只发一次 fetch
+
+  /** 根据点号路径从 truth 对象中取嵌套值 */
+  function getTruthAtPath(truth, path) {
+    if (!truth || !path) return undefined;
+    var keys = path.split('.');
+    var cur = truth;
+    for (var i = 0; i < keys.length; i++) {
+      if (cur == null) return undefined;
+      cur = cur[keys[i]];
+    }
+    return cur;
+  }
+
+  /** 格式化数值 */
+  function formatValue(val, fmt) {
+    if (val == null || val === '' || isNaN(Number(val))) return String(val);
+    var num = Number(val);
+    if (fmt === 'wan') {
+      return (num / 10000).toFixed(1);
+    }
+    if (fmt === 'none') {
+      return String(val);
+    }
+    // 默认 int → 千分位
+    return num.toLocaleString('en-US');
+  }
+
+  /** fetch truth.json（单飞） */
+  function fetchTruth() {
+    if (_truthCache) return Promise.resolve(_truthCache);
+    if (_pendingPromise) return _pendingPromise;
+
+    _pendingPromise = fetch(TRUTH_URL + Date.now())
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return resp.json();
+      })
+      .then(function (truth) {
+        _truthCache = truth;
+        return truth;
+      })
+      .catch(function (e) {
+        console.warn('📚 truth-loader: truth.json 加载失败，保留页面硬编码作为 fallback —', e && e.message);
+        return null;
+      })
+      .finally(function () {
+        _pendingPromise = null;
+      });
+
+    return _pendingPromise;
+  }
+
+  /** 扫描页面中所有 data-truth 元素并更新 */
+  function applyTruthToDOM(truth) {
+    if (!truth) return;
+
+    var elements = document.querySelectorAll('[data-truth]');
+    var updatedCount = 0;
+
+    elements.forEach(function (el) {
+      var path = el.getAttribute('data-truth');
+      var fmt = el.getAttribute('data-format') || 'int'; // 默认千分位
+      var val = getTruthAtPath(truth, path);
+
+      if (val !== undefined && val !== null && val !== '') {
+        var formatted = formatValue(val, fmt);
+        el.textContent = formatted;
+        // 标记已动态化（CSS 可选加 fade-in）
+        el.setAttribute('data-truth-resolved', '1');
+        updatedCount++;
+      } else {
+        console.warn('📚 truth-loader: 路径 ' + path + ' 在 truth.json 中未找到，保留硬编码');
+      }
+    });
+
+    if (updatedCount > 0) {
+      console.log('📚 truth-loader: 已从 truth.json 校正 ' + updatedCount + ' 处数字');
+    }
+  }
+
+  /** 兼容 legacy id 模式（knowledge/academy 已有的 id="dictStatNum" 等） */
+  function applyLegacyIds(truth) {
+    if (!truth) return;
+    var LEGACY_MAP = {
+      'dictStatNum':          'summary.entries_total',
+      'dictDomainStatNum':    'summary.domains_count',
+      'quizStatNum':          'summary.quiz_total_questions',
+      'quizStatModules':      'quiz.files_count',
+      'quizHowNum':           'summary.quiz_total_questions',
+      'heroEntryCount':       'summary.entries_total',
+      'heroDomainCount':      'summary.domains_count',
+      'kbMetricEntries':      'summary.entries_total',
+      'kbTrustSub':           'summary.entries_total',   // 拼接用
+      'kbStructuralBreadth':  'summary.entries_total',
+      'guideEntryCount':      'summary.entries_total',
+      'guideDomainCount':     'summary.domains_count',
+      'academyQuizCount':     'summary.exam_transaction_max_questions',
+      'academyQuizCount2':    'summary.exam_transaction_max_questions',
+      'academyQuizBig':       'summary.exam_transaction_max_questions',
+      'academyQuizTotal':     'summary.exam_transaction_max_questions',
+      'qeTotal':              'summary.quiz_total_questions',
+      'kbEntryCountLabel':    'summary.entries_total',
+    };
+
+    var academyDomain = window.CURRENT_DOMAIN
+      || new URLSearchParams(window.location.search).get('domain')
+      || 'TRANSACTION';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+      ? 'summary.exam_special_questions'
+      : academyDomain === 'DECOR'
+        ? 'summary.exam_decor_questions'
+        : 'summary.exam_transaction_max_questions';
+    ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+      LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+    });
+
+    var legacyCount = 0;
+    Object.keys(LEGACY_MAP).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      // 若此元素已被 data-truth 标记处理过，则跳过（避免重复覆盖）
+      if (el.getAttribute('data-truth-resolved') === '1') return;
+
+      var path = LEGACY_MAP[id];
+      var val = getTruthAtPath(truth, path);
+      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+      if (val !== undefined) {
+        // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+        var INTEGER_IDS = [
+          'dictStatNum', 'dictDomainStatNum', 'quizStatNum', 'quizStatModules',
+          'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+          'guideEntryCount', 'guideDomainCount',
+          'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
+        ];
+        if (INTEGER_IDS.indexOf(id) !== -1) {
+          var fmt = el.getAttribute('data-truth-format') || 'int';
+          var formatted = formatValue(val, fmt);
+          // 保留 <small>道</small> 这类单位节点：只替换首个文本节点，
+          // 避免 textContent 把单位一起抹掉。
+          var unitNode = el.querySelector('small');
+          if (unitNode && unitNode.previousSibling &&
+              unitNode.previousSibling.nodeType === 3) {
+            unitNode.previousSibling.nodeValue = formatted;
+          } else if (unitNode) {
+            el.insertBefore(document.createTextNode(formatted), unitNode);
+          } else {
+            el.textContent = formatted;
+          }
+          legacyCount++;
+        }
+        // kbTrustSub / kbStructuralBreadth 这类拼接文案留给页面内联脚本处理
+      }
+    });
+
+    if (legacyCount > 0) {
+      console.log('📚 truth-loader: legacy id 模式校正 ' + legacyCount + ' 处');
+    }
+  }
+
+  /** 更新数据新鲜度徽章：页面中所有 [data-truth-badge] 会显示 truth.meta.generated_at */
+  function applyFreshnessBadge(truth) {
+    if (!truth || !truth.meta) return;
+    var dateStr = truth.meta.generated_at;
+    if (!dateStr) return;
+
+    // 计算"距今 X 天"
+    var badge = document.querySelectorAll('[data-truth-badge]');
+    badge.forEach(function (el) {
+      var html = '<span style="font-size:11px;color:#999;display:inline-flex;align-items:center;gap:4px">' +
+                 '<span style="width:6px;height:6px;border-radius:50%;background:#40916c"></span>' +
+                 '数据更新于 ' + dateStr + '</span>';
+      el.innerHTML = html;
+    });
+  }
+
+  /** 主入口 */
+  function boot() {
+    // 等 DOM ready（兼容脚本放 head 或 body 末尾两种情况）
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run);
+    } else {
+      run();
+    }
+  }
+
+  function run() {
+    fetchTruth().then(function (truth) {
+      if (truth) {
+        applyTruthToDOM(truth);
+        applyLegacyIds(truth);
+        applyFreshnessBadge(truth);
+      }
+    });
+  }
+
+  // 启动
+  boot();
+
+  // 暴露给页面内联脚本：允许手动再取一次（例如等待数据后做二次渲染）
+  window.TruthLoader = {
+    get: fetchTruth,
+    refresh: function () {
+      _truthCache = null;
+      _pendingPromise = null;
+      return fetchTruth().then(function (t) {
+        applyTruthToDOM(t);
+        applyLegacyIds(t);
+        return t;
+      });
+    },
+    at: getTruthAtPath,
+  };
+
+})();
+
+</script>
+</body>
+</html>

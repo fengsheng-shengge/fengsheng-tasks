@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>说文解道 - 风声</title>
+<title>风声聚匠星云 · 说文解道</title>
 <meta property="og:title" content="说文解道 · 用《说文解字》拆解《道德经》">
 <meta property="og:description" content="两千年前的智慧，变成居住服务行业今天就能用的方法">
 <meta property="og:image" content="https://fengsheng.tech/og-image.png">
@@ -24,7 +24,115 @@ h1{font-size:1.8rem;color:#fff;margin-bottom:8px;font-weight:700}
 .cta-sub{display:inline-block;padding:10px 20px;background:transparent;color:#9ca3af;border:1px solid #3a3a3a;border-radius:8px;text-decoration:none;font-size:0.85rem;transition:border-color .15s}
 .cta-sub:hover{border-color:#f59e0b;color:#f59e0b}
 .tag{display:inline-block;padding:4px 10px;background:#1f2937;border-radius:6px;font-size:0.75rem;color:#9ca3af;margin-top:20px}
+
+/* ===== 响应式：手机 ===== */
+@media (max-width: 900px){
+  /* body 是 flex 居中，页脚会跟主内容排成一行，这里改回正常文档流 */
+  body{display:block}
+  .container{max-width:600px;width:100%;margin:0 auto}
+}
+
+@media (max-width: 768px){
+  .container{width:100%;max-width:100%;padding:32px 18px}
+  .logo{font-size:2.4rem}
+  h1{font-size:1.5rem}
+  .subtitle{font-size:0.92rem;margin-bottom:24px}
+  .features{gap:10px;margin-bottom:24px}
+  .feature{padding:12px 14px}
+  .feature-text{font-size:0.85rem}
+  .cta-main{padding:15px 20px;font-size:1rem}
+  .cta-sub{display:block;padding:12px 16px}
+  .tag{font-size:0.7rem;line-height:1.7}
+  img,video,canvas{max-width:100%;height:auto}
+}
+
+@media (max-width: 380px){
+  h1{font-size:1.35rem}
+  .feature-text{font-size:0.8rem}
+  .tag{font-size:0.65rem}
+}
 </style>
+
+<!-- V2.2 移动端全局补丁 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="__fs_mobile_patch">
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+  
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+  
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+    
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+    
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+    
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+    
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"], 
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+    
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+    
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+  
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+  
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+  
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+</style>
+
 </head>
 <body>
 <div class="container">
@@ -55,11 +163,17 @@ h1{font-size:1.8rem;color:#fff;margin-bottom:8px;font-weight:700}
   <br>
   <a class="cta-sub" href="https://www.doubao.com/chat/bot/chat/7648157294777188379" target="_blank">豆包对话版</a>
   
-  <div class="tag">品质居住六维标准 · 清华大学建筑学院 × 贝壳研究院 联合验证</div>
+  <div class="tag">风声聚匠星云 · 品质居住六维标准（自研 v1.0）</div>
 </div>
   <!-- 全站数据追踪器 -->
   <script src="/tracker.js" async></script>
 
-  <p style="text-align:center;margin-top:2rem;padding:1rem 0;color:#666;font-size:0.75rem;"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:#666;text-decoration:none;">京ICP备2026044043号</a></p>
+  <p style="text-align:center;margin-top:2rem;padding:1rem 0;color:#666;font-size:0.75rem;"></p>
+
+<footer style="text-align:center;padding:24px 16px 32px;font-size:12px;color:#8a9a90;line-height:1.8;">
+  <div></div>
+  <div><a href="https://beian.miit.gov.cn" target="_blank" rel="noopener" style="color:#8a9a90;text-decoration:none;">京ICP备2026044043号-2</a></div>
+  <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+</footer>
 </body>
 </html>
