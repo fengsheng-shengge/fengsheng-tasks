@@ -3664,6 +3664,17 @@
     // ════════════════════════════════════════════════════════════
     // 模块→页面映射：DECOR 有独立 home-design 模板，其他都在 workspace SPA 内切
     var MODULE_PAGE_MAP = { TRANSACTION: "/workspace/", SPECIAL: "/workspace/", DECOR: "/home-design/" };
+    // DECOR → home-design 透传岗位与阶段（home-design 侧把 PM_DECOR 归一为 MGR、d5 落到软装定制卡）
+    function decorRedirectUrl(roleKey, stageKey){
+      // PM_DECOR 统一落到 d5 施工跟进：未带 stage 或带 m1–m4（workspace 内部阶段码）都归一回 d5
+      var stage = stageKey || "";
+      if(roleKey === "PM_DECOR" && (!stage || stage.charAt(0) === "m")) stage = "d5";
+      var qs = [];
+      if(roleKey) qs.push("role=" + encodeURIComponent(roleKey));
+      if(stage) qs.push("stage=" + encodeURIComponent(stage));
+      return "/home-design/" + (qs.length ? "?" + qs.join("&") : "");
+    }
+    var DECOR_ROLE_KEYS = { PM_DECOR: true, DESIGNER: true, CRAFTSMAN: true };
     // 模块→默认角色：进入模块后自动选第一个可用角色
     // V2.4: SPECIAL 默认 TRAVEL（旅居顾问）——用户习惯优先
     var MODULE_DEFAULT_ROLE = { TRANSACTION: "BROKER", SPECIAL: "ELDER", DECOR: "DESIGNER" };
@@ -3681,7 +3692,8 @@
       }
       // 1) DECOR → 跳独立 home-design 页
       if(moduleId === "DECOR"){
-        location.href = "/home-design/";
+        var switchRole = DECOR_ROLE_KEYS[currentPosition] ? currentPosition : "";
+        location.href = decorRedirectUrl(switchRole, currentStage);
         return;
       }
       // 2) TRANSACTION / SPECIAL → workspace 内切（无刷新）
@@ -3788,7 +3800,7 @@
       // 2. DECOR → 跳 home-design（独立模板）
       if(mod === "DECOR"){
         if(location.pathname !== "/home-design/"){
-          location.href = "/home-design/";
+          location.href = decorRedirectUrl(DECOR_ROLE_KEYS[role] ? role : "", stage);
           return;
         }
       }
@@ -4817,7 +4829,7 @@
       var tools = (m.tools || []).map(function(t){ return '<div class="secondary-item">' + t + ' →</div>'; }).join("");
       var consumerInfo = CONSUMER_NAMES[m.consumer] || CONSUMER_NAMES.buyer;
 
-      // 批次 3：仅 BROKER 的 b3 带看卡挂交付物入口（样例报告，带 domain/position/scene 参数）
+      // 批次 3：交付物入口仅 BROKER/b3 挂工作台；DECOR 会 redirect 到 home-design，入口在那里渲染
       var reportSampleRow = "";
       var _rsRole = (typeof currentPosition !== "undefined" && currentPosition) ? currentPosition : "BROKER";
       var _rsDomain = (typeof ROLE_DOMAIN_MAP !== "undefined" && ROLE_DOMAIN_MAP[_rsRole]) || "TRANSACTION";

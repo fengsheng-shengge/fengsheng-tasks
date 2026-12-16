@@ -5518,6 +5518,8 @@ export default {
         '/reports', '/reports/',
         // b3 带看报告样板：Pages 会把 .html 308 到无扩展名路径，三条都要放行
         '/reports/sample-b3', '/reports/sample-b3/', '/reports/sample-b3.html',
+        // d5 家装隐蔽验收样板：同上，.html 与无扩展名、尾斜杠三条都放行
+        '/reports/sample-decor', '/reports/sample-decor/', '/reports/sample-decor.html',
         '/knowledge/atlas', '/knowledge/atlas/',
       ]);
       const normalized = path.endsWith('/') ? path.slice(0, -1) : path;
