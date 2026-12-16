@@ -256,6 +256,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 <script src="/js/domain-config.js"></script>
 <script src="/academy/exam-results.js"></script>
 <script src="/academy/context-links.js"></script>
+<script src="/js/academy-ledger.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -883,27 +884,62 @@ function renderPositionNote(hard){
   var ws=positionWeightedScore(hard);
   var scoreTxt=ws
     ? '当前已测维度的岗位加权适配分 <b>' + ws.score + '</b>（覆盖岗位权重 ' + Math.round(ws.coverage*100) + '%）'
-    : '当前还没有可计算的岗位维度成绩，先完成测评或场景练习';
+    : '当前还没有可计算的岗位维度成绩，先完成能力测评或岗位考核；场景练习用于巩固，不直接折算掌握分';
   note.innerHTML=scoreTxt + '。关键维度建议线：入门 55 / 独立 65 / 资深 70 / 导师 80，仅用于岗位学习路径；<b>正式定级仍以人社/WSOS 综合条件、学时、复核与场景门槛为准</b>。';
 }
 
 var _person = (window.Person && typeof window.Person === 'function') ? new window.Person() : null;
 var profileScores = {};   // dimId → 加权综合分（Person.getAbilityProfile）
+var measuredDims = {};    // dimId → 是否有测评/考试证据
 var ethicsScores = {};    // ethicsId → 分（Person.getEthicsProfile）
 var breakdowns = {};      // dimId → {baseline, exam, practice} 贡献分解
 var weakDims = [];        // 最弱 2 个 dimId
 var growth = [];          // Person 快照历史
+var practiceProgress = null;
 
 if (_person && _cfg.getDims) {
   var _ap = _person.getAbilityProfile();
   _ap.forEach(function(p){
     profileScores[p.dimId] = p.score;
+    measuredDims[p.dimId] = !!p.measured;
     breakdowns[p.dimId] = p.breakdown;
   });
   _person.getEthicsProfile().forEach(function(e){ ethicsScores[e.id] = e.score; });
   weakDims = _person.getWeakDims();
   growth = _person.getGrowth();
 }
+
+// D6 训练记录独立加载；失败时退回旧完成标记，不影响正式能力路径。
+(function loadPracticeProgress(){
+  var legacy = {};
+  try { legacy = JSON.parse(localStorage.getItem('fs_practice_done') || '{}') || {}; } catch(e) {}
+  function practiceSceneIds() {
+    var rows = window.PRACTICE_SCENE_CATALOG && window.PRACTICE_SCENE_CATALOG[CURRENT_DOMAIN];
+    return (rows || []).map(function(row){ return row[0]; });
+  }
+  function legacySummary() {
+    var ids = practiceSceneIds();
+    return {
+      total: ids.length,
+      completed: ids.filter(function(id){ return legacy[id]; }).length,
+      attempts: 0,
+      averageBestScore: null
+    };
+  }
+  window.__practiceProgressReady = import('/academy/practice/practice-progress.mjs')
+    .then(function(progress){
+      window.PracticeProgress = progress;
+      window.PRACTICE_SCENE_CATALOG = progress.PRACTICE_SCENE_CATALOG;
+      var raw = localStorage.getItem(progress.PRACTICE_JOURNAL_KEY);
+      practiceProgress = progress.practiceDomainRecords(raw, legacy, CURRENT_DOMAIN);
+      if (!practiceProgress.total) throw new Error('no practice catalog for ' + CURRENT_DOMAIN);
+      render();
+    })
+    .catch(function(){
+      practiceProgress = legacySummary();
+      render();
+    });
+})();
 
 // ========== 数据源加载（旧 localStorage 手动聚合 + Person 增强覆盖）==========
 function loadAllData() {
@@ -912,23 +948,43 @@ function loadAllData() {
   try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch(e) {}
   try { examResults = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch(e) {}
   if (window.ExamResultsStore) examResults = window.ExamResultsStore.selectForDomain(examResults, CURRENT_DOMAIN);
+  // ===== 统一台账接入（批次 3）=====
+  // js/academy-ledger.js 是成绩单一事实源：load() 已把旧 fs_exam_results / fs_exam_history 幂等迁入，
+  // 因此这里用台账快照覆盖上面按旧键拼装的结果；台账不可用时保留旧键读取路径。
+  if (window.AcademyLedger && typeof window.AcademyLedger.snapshot === 'function') {
+    try {
+      var _ledgerSnap = window.AcademyLedger.snapshot({ domain: CURRENT_DOMAIN });
+      if (_ledgerSnap && _ledgerSnap.exams) examResults = _ledgerSnap.exams;
+    } catch(e) { /* 台账异常时退回旧键 */ }
+  }
+  // ===== 统一台账接入结束 =====
   try { history = JSON.parse(localStorage.getItem('fs_care_history')) || []; } catch(e) {}
   try { practiceDoneRaw = JSON.parse(localStorage.getItem('fs_practice_done')) || {}; } catch(e) {}
   try { practiceDoneArr = JSON.parse(localStorage.getItem('fs_practice_done_arr')) || []; } catch(e) {}
   // fs_practice_done / fs_practice_done_arr 可能混有其它领域，按当前领域场景 id 过滤
   var practiceDoneCount = countPracticeForDomain(practiceDoneRaw, practiceDoneArr, CURRENT_DOMAIN);
-  // 练习质量：新版记录带 score（好做法/总选择），旧记录无分数则忽略
-  var practiceScores = [];
-  if (practiceDoneRaw && typeof practiceDoneRaw === 'object' && !Array.isArray(practiceDoneRaw)) {
-    Object.keys(practiceDoneRaw).forEach(function(id){
-      if (!practiceIdInDomain(id, CURRENT_DOMAIN)) return;
-      var v = practiceDoneRaw[id];
-      if (v && typeof v.score === 'number') practiceScores.push(v.score);
-    });
-  }
-  var practiceAvg = practiceScores.length
-    ? Math.round(practiceScores.reduce(function(a,b){ return a+b; }, 0) / practiceScores.length)
+  // 练习质量：优先读 D6 journal（每轮都落 lastScore/bestScore，重玩即更新）；
+  // journal 未就绪时才退回旧完成标记里的 score。
+  var practiceAvg = practiceProgress && practiceProgress.averageBestScore != null
+    ? practiceProgress.averageBestScore
     : null;
+  if (practiceAvg == null) {
+    var practiceScores = [];
+    if (practiceDoneRaw && typeof practiceDoneRaw === 'object' && !Array.isArray(practiceDoneRaw)) {
+      Object.keys(practiceDoneRaw).forEach(function(id){
+        if (!practiceIdInDomain(id, CURRENT_DOMAIN)) return;
+        var v = practiceDoneRaw[id];
+        if (v && typeof v.score === 'number') practiceScores.push(v.score);
+      });
+    }
+    practiceAvg = practiceScores.length
+      ? Math.round(practiceScores.reduce(function(a,b){ return a+b; }, 0) / practiceScores.length)
+      : null;
+  }
+  // 完成数同理以 journal 分域统计为准（ASSET/AFTER/SPECIAL 各自计数，不并入 TRANSACTION）
+  if (practiceProgress && Number.isInteger(practiceProgress.completed)) {
+    practiceDoneCount = practiceProgress.completed;
+  }
   try { courseProgress = JSON.parse(localStorage.getItem('fs_course_progress')) || {}; } catch(e) {}
   try { reviewTags = JSON.parse(localStorage.getItem('fs_review_tags')) || {}; } catch(e) {}
   try { aiUsage = JSON.parse(localStorage.getItem('fs_ai_tool_usage')) || {}; } catch(e) {}
@@ -939,7 +995,9 @@ function loadAllData() {
     var _personExams = (_person.data && _person.data.exams && _person.data.exams[CURRENT_DOMAIN]) || {};
     var _personCare = (_person.data && _person.data.careTest && _person.data.careTest.scores) || null;
     _ap2.forEach(function(p) {
-      // 注意：p.score 是 baseline/exam/practice 的加权综合，不能当作考试原始分。
+      // D6：只有真实测评/考试证据才覆盖；练习和缺失来源都不能生成 0 分。
+      if (!p.measured || p.score == null) return;
+      // 注意：p.score 是测评/考试按已存在来源归一化后的综合分，不能当作考试原始分。
       // 只有 Person 中真实存在当前领域测评记录时，才用它补旧 care-test；否则不得伪造 40 分基线。
       if (_personCare && _personCare[p.dimId] != null) {
         if (!care) care = {};
@@ -1025,9 +1083,12 @@ function computeFiveSources(d, hard, soft) {
   // AI 工具使用嵌入：风声 AI 工具（decoder/workspace/toolkit/curation/knowledge/ai-advisor 等）使用覆盖率
   var careHardVals = HARD_DIMS.map(function(n){ return hard[n]; }).filter(function(v){ return v != null; });
   var careHardAvg = careHardVals.length > 0 ? careHardVals.reduce(function(a,b){return a+b},0)/careHardVals.length : null;
-  var practiceTotal = practiceTotalForDomain(CURRENT_DOMAIN); // 交易 18 / 家装 16 / 其他回退 18
-  var practiceDone = d.practiceCount || 0;
-  var practicePct = Math.round(Math.min(100, practiceDone / practiceTotal * 100));
+  var sceneIds = (window.PRACTICE_SCENE_CATALOG && window.PRACTICE_SCENE_CATALOG[CURRENT_DOMAIN])
+    ? window.PRACTICE_SCENE_CATALOG[CURRENT_DOMAIN].map(function(row){ return row[0]; })
+    : [];
+  var practiceTotal = sceneIds.length;
+  var practiceDone = practiceProgress ? practiceProgress.completed : (d.practiceCount || 0);
+  var practicePct = practiceTotal > 0 ? Math.round(Math.min(100, practiceDone / practiceTotal * 100)) : 0;
   // 有练习质量分时，与完成率各占 50%，避免“乱选一通也算完成”
   if (d.practiceAvg != null) practicePct = Math.round((practicePct + d.practiceAvg) / 2);
 
@@ -1061,7 +1122,7 @@ function computeFiveSources(d, hard, soft) {
     }
   }
   var src2Max = practiceTotal;
-  var src2Hint = 'care-test ≥ 65 + 场景 ' + practiceDone + '/' + practiceTotal + (d.practiceAvg != null ? '（正确率 ' + d.practiceAvg + '%）' : '') + ' + AI 工具覆盖 ≥ 5 个（权重 40% · 占比最高）';
+  var src2Hint = 'care-test ≥ 65 + 场景 ' + practiceDone + '/' + practiceTotal + (d.practiceAvg != null ? '（正确率 ' + d.practiceAvg + '%）' : '') + (practiceProgress && practiceProgress.attempts ? ' · 累计训练 ' + practiceProgress.attempts + ' 次' : '') + ' + AI 工具覆盖 ≥ 5 个（权重 40% · 占比最高）';
   var src2Src = '操作技能 + AI 工具使用（客观可测）· 对应人社《经纪业务操作》';
 
   // AI 工具使用详情（供渲染用）
@@ -1299,6 +1360,23 @@ function renderFiveSources(fs) {
   root.innerHTML = html;
 }
 
+// ===== 批次 3 交付物入口（按域 + 岗位收敛）=====
+// b3 带看样板：仅交易域 BROKER；d5 家装隐蔽验收样板：仅家装域 PM_DECOR。
+// 其他域/岗位不渲染，避免用户从画像点进样例页却看到「入口参数与样例不一致」。
+function deliverableEntryHTML(){
+  var pos = CURRENT_POSITION || '';
+  if (CURRENT_DOMAIN === 'TRANSACTION' && (pos === '' || pos === 'BROKER')) {
+    return '<a class="ph-btn" href="/reports/sample-b3.html?domain=TRANSACTION&position=BROKER&scene=b3"' +
+      ' title="b3 带看交付报告样板（已脱敏样例）">交付物 · 带看样板</a>';
+  }
+  if (CURRENT_DOMAIN === 'DECOR' && pos === 'PM_DECOR') {
+    return '<a class="ph-btn" href="/reports/sample-decor.html?domain=DECOR&position=PM_DECOR&scene=d5"' +
+      ' title="d5 家装隐蔽验收样板（已脱敏样例）">交付物 · 家装验收样板</a>';
+  }
+  return '';
+}
+// ===== 交付物入口结束 =====
+
 function renderHeader(fs, lv, d) {
   var root = document.getElementById('profile-header-here');
   var levelDef = LEVELS.find(function(l){ return l.key === lv.level; });
@@ -1354,6 +1432,7 @@ function renderHeader(fs, lv, d) {
       '<div class="ph-actions">' +
         '<a class="ph-btn primary" href="' + (levelDef ? '#level-path-here' : careHref) + '">' + (levelDef ? ' 查看晋升路径' : ' 立即测评定级') + '</a>' +
         '<a class="ph-btn" href="/academy/exam/?domain=' + encodeURIComponent(CURRENT_DOMAIN) + (CURRENT_POSITION ? '&position=' + encodeURIComponent(CURRENT_POSITION) : '') + '"> 去考核</a>' +
+        deliverableEntryHTML() +
       '</div>' +
     '</div>' +
     '<div class="ph-right">' +
@@ -1538,8 +1617,8 @@ function renderRadar(svgId, scores, dimOrder, dimIcons, strokeColor, fillColor) 
     var lx = cx + labelR * Math.cos(angle), ly = cy + labelR * Math.sin(angle);
     var cosA = Math.cos(angle);
     var anchor = Math.abs(cosA) < 0.15 ? 'middle' : (cosA > 0 ? 'start' : 'end');
-    labels += '<text class="radar-axis-label" x="' + lx + '" y="' + ly + '" text-anchor="' + anchor + '" font-size="10.5" fill="#1a3d24" font-weight="700" dominant-baseline="middle">' +
-      (dimIcons[dimOrder[i]]||'') + ' ' + dimOrder[i] + '</text>';
+    labels += '<text class="radar-axis-label" x="' + lx + '" y="' + ly + '" text-anchor="' + anchor + '" font-size="10.5" fill="' + (s == null ? '#999' : '#1a3d24') + '" font-weight="700" dominant-baseline="middle">' +
+      (dimIcons[dimOrder[i]]||'') + ' ' + dimOrder[i] + (s == null ? ' · 未测' : '') + '</text>';
   }
   var area = points.length >= 3
     ? '<polygon class="radar-data-area" points="' + points.join(' ') + '" fill="' + fillColor + '" stroke="' + strokeColor + '" stroke-width="2"/>'
@@ -1553,17 +1632,23 @@ function renderDimTable(rootId, scores, dims, codes, d) {
   var root = document.getElementById(rootId);
   var html = dims.map(function(n){
     var s = scores[n];
-    if (s == null) return '';
+    if (s == null) {
+      return '<div class="dim-row">' +
+        '<div class="d-name">' + n + '</div>' +
+        '<div style="flex:1;font-size:11px;color:#999">尚未测评/考核</div>' +
+        '<div class="d-score" style="color:#999">未测</div>' +
+        '<div class="d-action"><a href="/care-test/?domain=' + encodeURIComponent(CURRENT_DOMAIN) + (CURRENT_POSITION ? '&position=' + encodeURIComponent(CURRENT_POSITION) : '') + '">去测→</a></div>' +
+      '</div>';
+    }
     var cls = s >= 65 ? 'strong' : (s >= 45 ? 'medium' : 'weak');
     var code = codes[n];
-    // Change 4: 新架构 breakdown tooltip — 悬停显示 baseline/exam/practice 三源贡献
+    // 悬停查看测评/考试来源；练习训练记录不参与掌握分。
     var _tip = '';
     if (code && window.breakdowns && window.breakdowns[code]) {
       var _bd = window.breakdowns[code];
-      _tip = ' title="baseline=' + (_bd.baseline!=null?_bd.baseline:'—') +
-             ' · exam=' + (_bd.exam!=null?_bd.exam:'—') +
-             ' · practice=' + (d && d.practiceCount!=null?d.practiceCount:'—') +
-             ' (Person 加权)"';
+      _tip = ' title="测评=' + (_bd.baseline!=null?_bd.baseline:'—') +
+             ' · 考核=' + (_bd.exam!=null?_bd.exam:'—') +
+             '（按已存在来源归一化；练习不直接折算掌握分）"';
     }
     var _cq = new URLSearchParams();
     _cq.set('dim', code);
@@ -1597,17 +1682,34 @@ function renderReviewTimeline(d) {
     }
   });
 
-  // practice：fs_practice_done = { sceneId: {timestamp, score} }（兼容旧版纯时间戳）
-  try {
-    var pd = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-    Object.keys(pd || {}).forEach(function(id){
-      var v = pd[id];
-      var ts = (v && v.timestamp) ? v.timestamp : v;
-      var ms = new Date(ts).getTime();
-      var score = (v && typeof v.score === 'number') ? (v.score + '%') : '完成';
-      items.push({ time: isNaN(ms) ? Date.now() : ms, event: ' 🎭 场景练习 · ' + id, score: score, src: 'practice', good: !v || typeof v.score !== 'number' || v.score >= 80 });
+  // practice：journal + 旧完成标记合并后的分域记录（D6 之后新练习只写 journal，
+  // 只遍历 fs_practice_done 会让新记录消失）。
+  // 回退条件看「模块是否就绪」而非条数：模块就绪时当前域 0 条就是 0 条，
+  // 不能再去读全局旧键，否则 ASSET 这类空域会串出交易/家装的旧练习。
+  if (window.PracticeProgress && practiceProgress) {
+    window.PracticeProgress.practiceTimelineItems(practiceProgress).forEach(function(p){
+      var ms = new Date(p.time || '').getTime();
+      var hasScore = p.score != null;
+      items.push({
+        time: isNaN(ms) ? Date.now() : ms,
+        event: ' 🎭 场景练习 · ' + p.sceneId + (p.attempts > 1 ? '（' + p.attempts + ' 次）' : ''),
+        score: hasScore ? (p.score + '%') : '完成',
+        src: 'practice',
+        good: !hasScore || p.score >= 80
+      });
     });
-  } catch(e) {}
+  } else {
+    try {
+      var pd = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
+      Object.keys(pd || {}).forEach(function(id){
+        var v = pd[id];
+        var ts = (v && v.timestamp) ? v.timestamp : v;
+        var ms = new Date(ts).getTime();
+        var score = (v && typeof v.score === 'number') ? (v.score + '%') : '完成';
+        items.push({ time: isNaN(ms) ? Date.now() : ms, event: ' 🎭 场景练习 · ' + id, score: score, src: 'practice', good: !v || typeof v.score !== 'number' || v.score >= 80 });
+      });
+    } catch(e) {}
+  }
 
   // review tags (多人复核)
   Object.keys(d.reviews || {}).forEach(function(tagKey){

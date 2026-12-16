@@ -2258,6 +2258,24 @@ document.getElementById('searchInput').addEventListener('keydown',e=>{
   if(e.key==='Enter') doSearch(e.target.value);
 });
 
+/* ===== 证据来源链接拆分 ===== */
+// source_url 在多来源条目里被上游用「；」拼成一整串（如「58同城 https://a；搜狐 https://b」），
+// 整串塞进 href 会 100% 打不开。组件已加载时复用其 extractHttpUrls（单一事实源），
+// 未加载时用等价本地实现兜底；两边都只返回合法 http(s) 单一 URL。
+function splitEvidenceUrls(value){
+  if(window.EvidenceLink && typeof window.EvidenceLink.extractHttpUrls === 'function'){
+    return window.EvidenceLink.extractHttpUrls(value);
+  }
+  if(typeof value !== 'string' || !value) return [];
+  var matched = value.match(/https?:\/\/[^\s；;，,、"'<>]+/gi) || [];
+  var urls = [];
+  matched.forEach(function(raw){
+    var url = raw.replace(/[)）】」。，,、]+$/, '');
+    if(/^https?:\/\/[^\s]+$/i.test(url) && urls.indexOf(url) === -1) urls.push(url);
+  });
+  return urls;
+}
+
 /* ===== 词条详情 ===== */
 let entryOpenSequence = 0;
 let entryOpenToken = 0;
@@ -2703,7 +2721,15 @@ function showEntryDetail(data){
     // 渲染成 el-card HTML
     var html = '';
     cards.slice(0, 5).forEach(function(c){
-      var title = c.url ? '<a href="'+c.url+'" target="_blank" rel="noopener" class="el-link" style="text-decoration:underline">'+c.title+' ↗</a>' : c.title;
+      // 多来源拆成多条独立链接（禁止把「；」拼接整串塞进同一个 href）
+      var srcUrls = splitEvidenceUrls(c.url);
+      var title = c.title;
+      if(srcUrls.length){
+        title = '<a href="'+srcUrls[0]+'" target="_blank" rel="noopener" class="el-link" style="text-decoration:underline">'+c.title+' ↗</a>';
+        for(var ui = 1; ui < srcUrls.length; ui++){
+          title += '<a href="'+srcUrls[ui]+'" target="_blank" rel="noopener" class="el-link el-link-alt" style="text-decoration:underline;margin-left:8px">原文'+(ui+1)+' ↗</a>';
+        }
+      }
       html += '<div class="el-card">';
       html += '<div class="el-head"><span class="el-type">'+c.type+'</span><span class="el-auth" style="color:'+(c.level==='official'?'#16a34a':'#8c6d3f')+'">'+c.authority+'</span></div>';
       html += '<div class="el-title">'+title+'</div>';

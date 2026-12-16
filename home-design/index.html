@@ -548,6 +548,11 @@
   .bp-check-link:hover { text-decoration: underline; }
 
   /* 阶段浏览面板 */
+  /* 批次 3：交付物入口（与 workspace b3 卡样式一致） */
+  .report-sample-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; padding: 8px 12px; background: rgba(201,169,98,0.08); border: 1px dashed #e0d3b3; border-radius: 8px; }
+  .report-sample-link { font-size: 12px; font-weight: 600; color: #8a7040; text-decoration: none; }
+  .report-sample-link:hover { text-decoration: underline; }
+  .report-sample-tag { font-size: 10px; color: #8a7040; opacity: .8; }
   .stage-browse-panel { margin-top: 14px; animation: fadeIn 0.3s ease; }
   .stage-browse-hint {
     font-size: 12px; font-weight: 600; color: var(--muted);
@@ -972,6 +977,9 @@
         </div>
       </div>
     </div>
+
+    <!-- 批次 3：交付物样板入口（仅项目经理 · 隐蔽工程验收阶段渲染，常显不折叠） -->
+    <div class="report-sample-slot" id="report-sample-slot" hidden></div>
 
     <!-- 搜索问题入口 -->
     <div class="search-section">
@@ -1406,11 +1414,26 @@ var currentPosition = "DSGN";
 
   // V1.6: URL 参数解析（?role=DSGN / ?stage=d3）
   var urlParams = new URLSearchParams(location.search);
-  var initRole = urlParams.get("role") || "DSGN";
+  // 兼容 workspace 侧岗位码（PM_DECOR / DESIGNER / CRAFTSMAN）
+  var ROLE_ALIAS = { DESIGNER: "DSGN", PM_DECOR: "MGR", CRAFTSMAN: "TRADES" };
+  var rawRole = urlParams.get("role") || "DSGN";
+  var initRole = ROLE_ALIAS[rawRole] || rawRole;
   var initStage = urlParams.get("stage");
 
   // 渲染岗位 Timeline
   switchPosition(initRole);
+  // 阶段参数落到对应阶段；MGR 只有 m1–m4，d5（施工跟进/隐蔽验收）映射到 m4 质量巡检
+  var STAGE_ALIAS = { MGR: { d5: 'm4' } };
+  var aliasStage = (STAGE_ALIAS[initRole] || {})[initStage] || initStage;
+  if (aliasStage && STAGES.some(function(s){ return s.key === aliasStage; })) {
+    selectStage(aliasStage);
+  }
+  // 入口 URL 口径保持 stage=d5（页面内部仍渲染 m4 隐蔽验收），避免地址栏与验收口径不一致
+  if (initStage && initStage !== currentStage && aliasStage === currentStage) {
+    var stageUrl = new URL(location.href);
+    stageUrl.searchParams.set('stage', initStage);
+    history.replaceState(null, '', stageUrl.pathname + stageUrl.search);
+  }
 
   // 旧链接回落（?role=PROJ 等）时同步地址栏，保证页面状态与 URL 一致
   if (initRole !== currentPosition) {
@@ -1584,6 +1607,20 @@ function renderLayeredView(stageKey){
   var actionsTitle = document.getElementById("lc-actions-title");
   if(actionsTitle) actionsTitle.textContent = "你现在按顺序做这 " + (s.actions ? s.actions.length : 3) + " 件事";
   document.getElementById("lc-actions").innerHTML = (s.actions || []).map(function(a){ return "<li>" + a + "</li>"; }).join("");
+
+  // 批次 3：项目经理 · 隐蔽工程验收阶段挂交付物样板入口（链接参数固定 DECOR/PM_DECOR/d5）
+  var sampleSlot = document.getElementById("report-sample-slot");
+  if (sampleSlot) {
+    if (currentPosition === "MGR" && stageKey === "m4") {
+      sampleSlot.hidden = false;
+      sampleSlot.innerHTML = '<div class="report-sample-row">' +
+        '<a class="report-sample-link" href="/reports/sample-decor.html?domain=DECOR&position=PM_DECOR&scene=d5">查看家装隐蔽验收样板 →</a>' +
+        '<span class="report-sample-tag">样例 · 已脱敏</span></div>';
+    } else {
+      sampleSlot.hidden = true;
+      sampleSlot.innerHTML = "";
+    }
+  }
 
   // 纠结什么
   var confEl = document.getElementById("lc-confusion");

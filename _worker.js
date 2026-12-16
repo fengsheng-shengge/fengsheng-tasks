@@ -3339,7 +3339,7 @@ async function handleSearch(request, env, ctx) {
   }
 
   // Cache key includes filters
-  const cacheKeyStr = 'https://cache.local/v9/api/search?q=' + encodeURIComponent(q.slice(0, 20)) +
+  const cacheKeyStr = 'https://cache.local/v10/api/search?q=' + encodeURIComponent(q.slice(0, 20)) +
     '&d=' + (domainParam || '') + '&ct=' + (clientTypeParam || '') + '&st=' + (stageParam || '') + '&ly=' + (layerParam || '');
   const cacheKey = new Request(cacheKeyStr);
   const cache = caches.default;
@@ -3468,7 +3468,7 @@ async function handleEntryDetail(request, env, ctx) {
     return jsonResponse({ error: 'Missing ?id=ENTRY_ID parameter' }, 400);
   }
 
-  const cacheKey = new Request('https://cache.local/v9/api/entry?id=' + encodeURIComponent(id));
+  const cacheKey = new Request('https://cache.local/v10/api/entry?id=' + encodeURIComponent(id));
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3530,7 +3530,7 @@ async function handleSearchSuggest(request, env, ctx) {
     return jsonResponse({ query: '', suggestions: [] });
   }
 
-  const cacheKey = new Request('https://cache.local/v9/api/search/suggest?q=' + encodeURIComponent(q.slice(0, 20)));
+  const cacheKey = new Request('https://cache.local/v10/api/search/suggest?q=' + encodeURIComponent(q.slice(0, 20)));
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3585,6 +3585,26 @@ async function handleSearchSuggest(request, env, ctx) {
 //  P0 Batch2: Scene Detail (落地规格 API#2)
 //  GET /api/scene/detail?clientType=buyer&stage=pre&sceneDomain=购房
 // ============================================================
+function evidenceChainFields(e) {
+  return {
+    legalRef: e.legalRef || '',
+    caseRef: e.caseRef || '',
+    dataRef: e.dataRef || '',
+    dataSource: e.dataSource == null ? null : e.dataSource,
+    source: e.source || '',
+    source_url: e.source_url || '',
+    lastVerified: e.lastVerified || '',
+    authority: e.authority || null,
+    caveat: e.caveat || null,
+    evidence: Array.isArray(e.evidence) ? e.evidence : [],
+    l3_blocked: !!e.l3_blocked,
+    b_level_tag: !!e.b_level_tag,
+    stance: ['buyer', 'seller', 'neutral'].includes(e.stance) ? e.stance : null,
+    signedBy: e.signedBy || '',
+    verifiedBy: e.verifiedBy || '',
+  };
+}
+
 async function handleSceneDetail(request, env, ctx) {
   const url = new URL(request.url);
   const clientType = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64);
@@ -3594,7 +3614,7 @@ async function handleSceneDetail(request, env, ctx) {
     return jsonResponse({ error: 'clientType and stage are required', hint: '?clientType=buyer&stage=pre' }, 400);
   }
 
-  const cacheKey = new Request(`https://cache.local/v9/api/scene/detail?ct=${clientType}&st=${stage}&sd=${sceneDomain}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/scene/detail?ct=${clientType}&st=${stage}&sd=${sceneDomain}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3641,14 +3661,7 @@ async function handleSceneDetail(request, env, ctx) {
         entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
         consumerQ: e.consumerQ || '',
         // 🆕 蓝图 C1 深化：EvidenceLink 需要的证据链原始字段（与 search v2 对齐）
-        legalRef: e.legalRef || null,
-        caseRef: e.caseRef || null,
-        dataRef: e.dataRef || null,
-        source: e.source || null,
-        source_url: e.source_url || null,
-        lastVerified: e.lastVerified || null,
-        authority: e.authority || null,
-        caveat: e.caveat || null,
+        ...evidenceChainFields(e),
         ola: e.ola || e.oneLineAnswer || null,
         tags: e.tags || {},
       })),
@@ -3705,7 +3718,7 @@ async function handleSceneEntries(request, env, ctx) {
   const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1);
   const pageSize = Math.min(Math.max(parseInt(url.searchParams.get('pageSize') || '20', 10) || 20, 1), 100);
 
-  const cacheKey = new Request(`https://cache.local/v9/api/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}&p=${page}&ps=${pageSize}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}&p=${page}&ps=${pageSize}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3738,12 +3751,10 @@ async function handleSceneEntries(request, env, ctx) {
     entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
     consumerQ: e.consumerQ || '', subScene: e.subScene || '',
     layer: (e.tags || {}).layer || '', tags: e.tags || {},
-    cp: e.cp || [], dataSource: e.dataSource || '',
+    cp: e.cp || [],
     // Evidence chain fields (与 search v2 / scene detail 对齐)
-    legalRef: e.legalRef || '', caseRef: e.caseRef || '', dataRef: e.dataRef || '',
-    source: e.source || '', source_url: e.source_url || '',
-    lastVerified: e.lastVerified || '', authority: e.authority || '',
-    caveat: e.caveat || '', ola: e.ola || '',
+    ...evidenceChainFields(e),
+    ola: e.ola || '',
   }));
 
   const resp = jsonResponse({
@@ -3788,7 +3799,7 @@ async function handleSearchV2(request, env, ctx) {
     SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
   }
 
-  const cacheKey = new Request(`https://cache.local/v9/api/search/v2?q=${encodeURIComponent(q.slice(0, 30))}&et=${entryType || ''}&sev=${severity || ''}&ly=${layer || ''}&dom=${domain || ''}&p=${page}&ps=${pageSize}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/search/v2?q=${encodeURIComponent(q.slice(0, 30))}&et=${entryType || ''}&sev=${severity || ''}&ly=${layer || ''}&dom=${domain || ''}&p=${page}&ps=${pageSize}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3837,9 +3848,7 @@ async function handleSearchV2(request, env, ctx) {
         // 🆕 V2.2: 补 domain 字段 — 前端域筛选/UI 展示需要
         domain: e.domain || e.sceneDomain || '',
         // 🆕 证据链原始字段（EvidenceAdapter.migrateOldEntry 需要）
-        legalRef: e.legalRef || '', caseRef: e.caseRef || '', dataRef: e.dataRef || '',
-        source: e.source || '', source_url: e.source_url || '', lastVerified: e.lastVerified || '',
-        authority: e.authority || null, caveat: e.caveat || null,
+        ...evidenceChainFields(e),
         ola: e.ola || '', tags: e.tags || {},
         score, highlights,
       });
@@ -3906,7 +3915,7 @@ async function handleEntryRelated(request, env, ctx) {
   const limitParam = parseInt(url.searchParams.get('limit') || '10', 10);
   const limit = Math.min(Math.max(limitParam, 1), 30);
 
-  const cacheKey = new Request(`https://cache.local/v9/api/entry/related?id=${encodeURIComponent(id)}&limit=${limit}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/entry/related?id=${encodeURIComponent(id)}&limit=${limit}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -4263,7 +4272,7 @@ async function handleDailyV2(request, env, ctx) {
   const today = new Date().toISOString().slice(0, 10);
   const seed = today + clientType + (stage || '');
 
-  const cacheKey = new Request(`https://cache.local/v9/api/daily/v2?ct=${clientType}&st=${stage || ''}&count=${count}&date=${today}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/daily/v2?ct=${clientType}&st=${stage || ''}&count=${count}&date=${today}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -4568,7 +4577,7 @@ async function handleMiniSceneEntries(request, env, ctx) {
     return jsonResponse({ error: 'clientType and stage are required', hint: '?clientType=buyer&stage=pre' }, 400);
   }
 
-  const cacheKey = new Request(`https://cache.local/v9/api/mini/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/mini/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -4637,7 +4646,7 @@ async function handleMiniEntryDetail(request, env, ctx) {
     return jsonResponse({ error: 'Missing entry id', hint: '/api/mini/entry/ENTRY_ID or ?id=ENTRY_ID' }, 400);
   }
 
-  const cacheKey = new Request(`https://cache.local/v9/api/mini/entry/${encodeURIComponent(id)}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/mini/entry/${encodeURIComponent(id)}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -5516,6 +5525,10 @@ export default {
         '/evidence-package', '/evidence-package/',
         // 场景交付报告：当前仅本机草稿，正式客户版需独立身份与发布留痕。
         '/reports', '/reports/',
+        // b3 带看报告样板：Pages 会把 .html 308 到无扩展名路径，三条都要放行
+        '/reports/sample-b3', '/reports/sample-b3/', '/reports/sample-b3.html',
+        // d5 家装隐蔽验收样板：同上，.html 与无扩展名、尾斜杠三条都放行
+        '/reports/sample-decor', '/reports/sample-decor/', '/reports/sample-decor.html',
         '/knowledge/atlas', '/knowledge/atlas/',
       ]);
       const normalized = path.endsWith('/') ? path.slice(0, -1) : path;
