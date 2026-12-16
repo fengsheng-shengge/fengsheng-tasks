@@ -5,6 +5,8 @@ export const DECOR_POSITIONS = Object.freeze({
   DSGN: Object.freeze({ positionId: 'DESIGNER', name: '全案设计师' }),
   MGR: Object.freeze({ positionId: 'PM_DECOR', name: '项目经理' }),
   TRADES: Object.freeze({ positionId: 'CRAFTSMAN', name: '技术工人' }),
+  PROJ: Object.freeze({ positionId: 'FOREMAN', name: '工长交付' }),
+  QA: Object.freeze({ positionId: 'QA_INSPECTOR', name: '质检监理' }),
 });
 
 const DIM_NAMES = Object.freeze({
@@ -74,7 +76,61 @@ const STAGE_ROWS = [
   ['TRADES', 't4', '油漆工', 'DIM-6', '涂饰施工与完工自检',
     ['JZ-T4-001', 'JZ-T4-002', 'JZ-T4-003'], ['decor-empathy-tile-joint', 'decor-handoff-rush'], 'related',
     '暂无油漆专属对话；可练验收整改沟通，不替代工艺实操。'],
+  ['PROJ', 'p1', '现场复核与进场准备', 'DIM-5', '施工交底',
+    ['JZ-P1-001', 'JZ-P1-002', 'JZ-P3-003', 'JZ-T1-003'], ['decor-briefing-confirm'], 'related',
+    '先完成现场复核和安全红线确认；没有逐题场景时使用 AI 对练。'],
+  ['PROJ', 'p2', '拆改、图纸与材料交接', 'DIM-5', '施工交底',
+    ['JZ-P2-001', 'JZ-P2-002', 'JZ-MAT-004', 'JZ-T1-003'], ['decor-responsibility-sample'], 'related',
+    '把图纸疑问、拆改限制和材料不符项在施工前书面留痕。'],
+  ['PROJ', 'p3', '水电隐蔽与施工组织', 'DIM-5', '施工交底',
+    ['JZ-P4-002', 'JZ-STD-HYD-001', 'JZ-STD-HYD-003', 'JZ-STD-ACC-015'], ['decor-pressure-record'], 'exact',
+    '学习打压和电路验收依据，记录真实读数；未核验不得标记合格。'],
+  ['PROJ', 'p4', '泥木吊顶与中期整改', 'DIM-5', '施工交底',
+    ['JZ-P4-003', 'JZ-T2-001', 'JZ-T3-001', 'JZ-PROC-002'], ['decor-empathy-tile-joint'], 'exact',
+    '按位置记录空鼓、吊顶和柜体问题，整改后逐项复核。'],
+  ['PROJ', 'p5', '油漆安装与硬装检查', 'DIM-6', '交付兑现',
+    ['JZ-P5-001', 'JZ-P5-003', 'JZ-STD-AIR-006'], ['decor-rectification-review'], 'related',
+    '完成硬装自检和问题清单，未闭环项不带入竣工交付。'],
+  ['PROJ', 'p6', '竣工交付与质保交接', 'DIM-6', '交付兑现',
+    ['JZ-P6-001', 'JZ-STD-ACC-005', 'JZ-D6-002'], ['decor-handoff-rush', 'decor-service-followup'], 'exact',
+    '练习如实交付和后续回访，保留整改复核与质保记录。'],
+  ['QA', 'q1', '材料与成品进场验收', 'DIM-5', '施工交底',
+    ['JZ-MAT-003', 'JZ-MAT-004', 'JZ-STD-ACC-007'], ['decor-responsibility-sample'], 'exact',
+    '记录材料批次、凭证和不符项；学习成绩不等于材料检测结论。'],
+  ['QA', 'q2', '水电与防水隐蔽验收', 'DIM-5', '施工交底',
+    ['JZ-P4-002', 'JZ-STD-ACC-015', 'JZ-STD-ACC-016', 'JZ-STD-HYD-001', 'JZ-RULE-002'], ['decor-pressure-record'], 'exact',
+    '逐项录入管材、压力、时长、压降、电路与防水证据；没有现场数据就保留待核验。'],
+  ['QA', 'q3', '泥木中期质量检查', 'DIM-5', '施工交底',
+    ['JZ-P4-003', 'JZ-T2-001', 'JZ-T3-001', 'JZ-T4-003'], ['decor-empathy-tile-joint'], 'exact',
+    '把问题写到具体位置和检查项，明确责任人与复核要求。'],
+  ['QA', 'q4', '竣工资料与整改复核', 'DIM-6', '交付兑现',
+    ['JZ-P5-001', 'JZ-P5-003', 'JZ-STD-AIR-006', 'JZ-STD-ACC-009', 'JZ-M3-003'], ['decor-rectification-review'], 'exact',
+    '只有人工复核和证据齐全才关闭问题；系统不会根据考试分数自动判定整改合格。'],
 ];
+
+// 岗位归一化单一口径：工作台五岗位（DSGN/PROJ/MGR/TRADES/QA）↔ 目录 roleId
+// （DESIGNER/FOREMAN/PM_DECOR/CRAFTSMAN/QA_INSPECTOR）↔ 旧链接写法，一律映射到工作台 key。
+export const POSITION_ALIASES = Object.freeze({
+  DSGN: 'DSGN', DESIGNER: 'DSGN',
+  PROJ: 'PROJ', FOREMAN: 'PROJ',
+  MGR: 'MGR', PM_DECOR: 'MGR', PROJ_MGR: 'MGR',
+  TRADES: 'TRADES', CRAFTSMAN: 'TRADES',
+  QA: 'QA', QA_INSPECTOR: 'QA',
+});
+
+export const ROLE_ID_BY_POSITION = Object.freeze({
+  DSGN: 'DESIGNER', PROJ: 'FOREMAN', MGR: 'PM_DECOR', TRADES: 'CRAFTSMAN', QA: 'QA_INSPECTOR',
+});
+
+export function normalizePosition(value) {
+  const raw = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return POSITION_ALIASES[raw] || '';
+}
+
+export function roleIdOf(value) {
+  const key = normalizePosition(value) || (typeof value === 'string' ? value.trim().toUpperCase() : '');
+  return ROLE_ID_BY_POSITION[key] || '';
+}
 
 export const DECOR_STAGES = STAGE_ROWS.map(row => {
   const [position, key, name, dim, courseName, entryIds, sceneIds, practiceMatch, practiceNote] = row;

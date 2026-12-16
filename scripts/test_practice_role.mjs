@@ -78,6 +78,9 @@ test('旧岗位参数（旧 posKey / 大小写别名）归一化到规范 positi
   const fnEnd = practiceHtml.indexOf('\n}\n', fnStart);
   assert.ok(start > -1 && fnStart > -1 && fnEnd > fnStart, '练习页缺少岗位归一化实现');
   const source = practiceHtml.slice(start, fnEnd + 3);
+  // 家装五岗位归一化来自同源生成文件，测试环境注入到 globalThis 后解析。
+  globalThis.window = globalThis;
+  new Function('window', readFileSync(resolve(here, '../academy/decor-stages.generated.js'), 'utf8'))(globalThis);
   const normalize = new Function(`${source}; return normalizePracticePositionId;`)();
 
   const list = [
@@ -99,8 +102,12 @@ test('旧岗位参数（旧 posKey / 大小写别名）归一化到规范 positi
   assert.equal(normalize('designer', list), 'DESIGNER', '规范 id 小写也要归一');
   assert.equal(normalize('PM_DECOR', list), 'PM_DECOR');
   assert.equal(normalize('', list), '', '空值不臆造岗位');
-  assert.equal(normalize('foreman', list), '', '无权威对应岗位的旧值不得乱映射');
-  assert.equal(normalize('PROJ', list), '', '仓库真实旧工长码 PROJ 与 foreman 一样不映射、回落');
+  // 2026-12-16 五岗位统一：工长/质检监理是 decor-catalog 的正式 roleId，必须能被 URL 解析，
+  // 不再沿用「三岗之外一律回落」的旧规则。
+  assert.equal(normalize('foreman', list), 'FOREMAN', '旧 foreman 要归一到目录 roleId FOREMAN');
+  assert.equal(normalize('PROJ', list), 'FOREMAN', '工作台旧工长码 PROJ 要归一到 FOREMAN');
+  assert.equal(normalize('QA', list), 'QA_INSPECTOR', '工作台质检监理码 QA 要归一到 QA_INSPECTOR');
+  assert.equal(normalize('qa_inspector', list), 'QA_INSPECTOR');
   assert.equal(normalize('DSGN', []), '', '当前领域无候选岗位时不得跨域命中');
   assert.match(practiceHtml, /var requested = normalizePracticePositionId\(/, 'URL 参数必须走归一化');
   assert.match(practiceHtml, /normalizePracticePositionId\(carePosition, list\)/, '测评岗位必须走归一化');

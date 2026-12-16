@@ -77,7 +77,10 @@ export function recordPracticeAttempt(raw, input) {
   const contexts = previous && previous.contexts && typeof previous.contexts === 'object'
     ? { ...previous.contexts }
     : {};
-  if (position && /^(DESIGNER|PM_DECOR|CRAFTSMAN)$/.test(position) && /^(d[1-6]|m[1-4]|t[0-4])$/.test(stage)) {
+  // 五岗位（含工长 FOREMAN / 质检监理 QA_INSPECTOR）与 p/q 阶段都要落库；
+  // 只接受 decor-stage-loop 里真实存在的 positionId + stage 组合。
+  if (position && /^(DESIGNER|PM_DECOR|CRAFTSMAN|FOREMAN|QA_INSPECTOR)$/.test(position)
+      && /^(d[1-6]|m[1-4]|t[0-4]|p[1-6]|q[1-4])$/.test(stage)) {
     const contextKey = position + '__' + stage;
     const previousContext = contexts[contextKey];
     const contextAttempts = previousContext && Number.isInteger(previousContext.attempts) ? previousContext.attempts : 0;

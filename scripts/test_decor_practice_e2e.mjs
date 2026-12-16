@@ -1,0 +1,505 @@
+/**
+ * 家装五岗位 · 真页面级 E2E
+ * 用本地静态服务 + 无头 Chromium（CDP）跑真实页面：真实 DOM、真实 localStorage、真实刷新。
+ * 不用 new Function 抽函数，也不用 JSON 序列化往返模拟刷新。
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { connect } from 'node:net';
+import { randomBytes, createHash } from 'node:crypto';
+import { PRACTICE_SCENE_CATALOG } from '../academy/practice/practice-scene-catalog.mjs';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2', '.ico': 'image/x-icon',
+};
+
+function startServer() {
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://127.0.0.1');
+      let filePath = join(ROOT, decodeURIComponent(url.pathname));
+      if (!existsSync(filePath) || filePath.endsWith('/')) filePath = join(filePath, 'index.html');
+      if (!existsSync(filePath)) { res.writeHead(404); res.end('not found'); return; }
+      const body = await readFile(filePath);
+      res.writeHead(200, { 'Content-Type': MIME[extname(filePath)] || 'application/octet-stream' });
+      res.end(body);
+    } catch (e) {
+      res.writeHead(500); res.end('error');
+    }
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
+}
+
+function findChrome() {
+  const candidates = [process.env.CHROME_PATH, '/opt/google/chrome/chrome', '/usr/local/bin/chromium',
+    '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].filter(Boolean);
+  return candidates.find((p) => existsSync(p)) || '';
+}
+
+async function launchChrome() {
+  const bin = findChrome();
+  if (!bin) throw new Error('未找到 Chromium/Chrome，无法执行页面级 E2E（请设置 CHROME_PATH）');
+  const profileDir = await mkdtemp(join(tmpdir(), 'fs-e2e-'));
+  const proc = spawn(bin, [
+    '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+    '--remote-debugging-port=0', `--user-data-dir=${profileDir}`,
+    '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', 'about:blank',
+  ], { stdio: 'ignore' });
+  const portFile = join(profileDir, 'DevToolsActivePort');
+  for (let i = 0; i < 100; i += 1) {
+    if (existsSync(portFile)) {
+      const raw = await readFile(portFile, 'utf8');
+      const port = Number(raw.split('\n')[0]);
+      if (port) return { proc, port, profileDir };
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  proc.kill('SIGKILL');
+  throw new Error('Chromium 调试端口未就绪');
+}
+
+// 自带最小 WebSocket 客户端（RFC6455 文本帧）：CI 的 Node 20 没有全局 WebSocket，
+// 不引第三方依赖也不要求 --experimental-websocket，Node 20/22 行为一致。
+class CdpSocket {
+  constructor(socket) {
+    this.socket = socket;
+    this.buffer = Buffer.alloc(0);
+    this.fragments = [];
+    this.onmessage = null;
+    this.onclose = null;
+    socket.on('data', (chunk) => this.#feed(chunk));
+    socket.on('close', () => { if (this.onclose) this.onclose(); });
+    socket.on('error', () => {});
+  }
+
+  static connect(wsUrl) {
+    return new Promise((ok, bad) => {
+      const url = new URL(wsUrl);
+      const key = randomBytes(16).toString('base64');
+      const socket = connect({ host: url.hostname, port: Number(url.port || 80) });
+      const fail = (err) => { socket.destroy(); bad(err); };
+      socket.setTimeout(15000, () => fail(new Error('CDP WebSocket 连接超时')));
+      socket.once('error', fail);
+      socket.once('connect', () => {
+        socket.write(
+          `GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\n` +
+          'Upgrade: websocket\r\nConnection: Upgrade\r\n' +
+          `Sec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+        );
+      });
+      // 握手响应可能分片到达：先缓冲到头部完整再切帧。
+      let pending = Buffer.alloc(0);
+      const waitHead = (chunk) => {
+        pending = Buffer.concat([pending, chunk]);
+        const end = pending.indexOf('\r\n\r\n');
+        if (end < 0) return;
+        socket.removeListener('data', waitHead);
+        const head = pending.subarray(0, end + 4).toString('latin1');
+        if (!/^HTTP\/1\.1 101/.test(head)) { fail(new Error('CDP WebSocket 握手失败：' + head.split('\r\n')[0])); return; }
+        const expected = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+        if (!head.toLowerCase().includes('sec-websocket-accept: ' + expected.toLowerCase())) {
+          fail(new Error('CDP WebSocket 握手校验失败')); return;
+        }
+        socket.setTimeout(0);
+        socket.removeListener('error', fail);
+        const client = new CdpSocket(socket);
+        const rest = pending.subarray(end + 4);
+        if (rest.length) client.onData(rest);
+        ok(client);
+      };
+      socket.on('data', waitHead);
+    });
+  }
+
+  onData(chunk) { this.#feed(chunk); }
+
+  #feed(chunk) {
+    this.buffer = Buffer.concat([this.buffer, chunk]);
+    for (;;) {
+      if (this.buffer.length < 2) return;
+      const b0 = this.buffer[0];
+      const b1 = this.buffer[1];
+      const fin = (b0 & 0x80) !== 0;
+      const opcode = b0 & 0x0f;
+      const masked = (b1 & 0x80) !== 0;
+      let len = b1 & 0x7f;
+      let offset = 2;
+      if (len === 126) {
+        if (this.buffer.length < 4) return;
+        len = this.buffer.readUInt16BE(2);
+        offset = 4;
+      } else if (len === 127) {
+        if (this.buffer.length < 10) return;
+        len = Number(this.buffer.readBigUInt64BE(2));
+        offset = 10;
+      }
+      let maskKey = null;
+      if (masked) {
+        if (this.buffer.length < offset + 4) return;
+        maskKey = this.buffer.subarray(offset, offset + 4);
+        offset += 4;
+      }
+      if (this.buffer.length < offset + len) return;
+      const payload = Buffer.from(this.buffer.subarray(offset, offset + len));
+      this.buffer = this.buffer.subarray(offset + len);
+      if (maskKey) for (let i = 0; i < payload.length; i += 1) payload[i] ^= maskKey[i % 4];
+      if (opcode === 0x8) { this.socket.destroy(); if (this.onclose) this.onclose(); return; }
+      if (opcode === 0x9) { this.#sendFrame(0xa, payload); continue; }
+      if (opcode === 0xa) continue;
+      if (opcode === 0x1) this.fragments = [];
+      if (opcode === 0x1 || opcode === 0x0) {
+        this.fragments.push(payload);
+        if (!fin) continue;
+        const message = Buffer.concat(this.fragments).toString('utf8');
+        this.fragments = [];
+        if (this.onmessage) this.onmessage(message);
+      }
+    }
+  }
+
+  #sendFrame(opcode, payload) {
+    const mask = randomBytes(4);
+    const len = payload.length;
+    let header;
+    if (len < 126) {
+      header = Buffer.from([0x80 | opcode, 0x80 | len]);
+    } else if (len < 65536) {
+      header = Buffer.alloc(4);
+      header[0] = 0x80 | opcode;
+      header[1] = 0x80 | 126;
+      header.writeUInt16BE(len, 2);
+    } else {
+      header = Buffer.alloc(10);
+      header[0] = 0x80 | opcode;
+      header[1] = 0x80 | 127;
+      header.writeBigUInt64BE(BigInt(len), 2);
+    }
+    const masked = Buffer.alloc(len);
+    for (let i = 0; i < len; i += 1) masked[i] = payload[i] ^ mask[i % 4];
+    this.socket.write(Buffer.concat([header, mask, masked]));
+  }
+
+  send(text) { this.#sendFrame(0x1, Buffer.from(text, 'utf8')); }
+
+  close() { try { this.socket.destroy(); } catch (e) { /* ignore */ } }
+}
+
+class Session {
+  constructor(socket) { this.socket = socket; this.id = 0; this.pending = new Map(); }
+
+  static async open(wsUrl) {
+    const socket = await CdpSocket.connect(wsUrl);
+    const s = new Session(socket);
+    socket.onmessage = (text) => {
+      const msg = JSON.parse(text);
+      if (msg.id && s.pending.has(msg.id)) {
+        const { ok, bad } = s.pending.get(msg.id);
+        s.pending.delete(msg.id);
+        if (msg.error) bad(new Error(msg.error.message)); else ok(msg.result);
+      }
+    };
+    socket.onclose = () => {
+      s.pending.forEach(({ bad }) => bad(new Error('CDP WebSocket 已关闭')));
+      s.pending.clear();
+    };
+    return s;
+  }
+
+  send(method, params = {}) {
+    const id = ++this.id;
+    return new Promise((ok, bad) => {
+      const timer = setTimeout(() => {
+        if (this.pending.delete(id)) bad(new Error(`CDP 超时：${method}`));
+      }, 60000);
+      const done = (fn) => (value) => { clearTimeout(timer); fn(value); };
+      this.pending.set(id, { ok: done(ok), bad: done(bad) });
+      this.socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async eval(expression) {
+    const res = await this.send('Runtime.evaluate', {
+      expression, awaitPromise: true, returnByValue: true, userGesture: true,
+    });
+    if (res.exceptionDetails) {
+      throw new Error('页面执行异常：' + (res.exceptionDetails.exception?.description || res.exceptionDetails.text));
+    }
+    return res.result.value;
+  }
+
+  async goto(url) {
+    await this.send('Page.navigate', { url });
+    await this.waitFor('document.readyState === "complete"', 30000, '页面加载');
+  }
+
+  async waitFor(expression, timeout = 15000, label = expression) {
+    const start = Date.now();
+    while (Date.now() - start < timeout) {
+      try {
+        if (await this.eval(expression)) return true;
+      } catch (e) { /* 导航中上下文销毁，继续轮询 */ }
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    let snapshot = '';
+    try {
+      snapshot = await this.eval('JSON.stringify({url: location.href, text: document.body.innerText.slice(0, 200)})');
+    } catch (e) { snapshot = '(无法读取页面状态)'; }
+    throw new Error(`等待超时：${label} → ${snapshot}`);
+  }
+
+  close() { try { this.socket.close(); } catch (e) { /* ignore */ } }
+}
+
+async function newTab(port) {
+  const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' });
+  const target = await res.json();
+  const session = await Session.open(target.webSocketDebuggerUrl);
+  await session.send('Page.enable');
+  await session.send('Runtime.enable');
+  return session;
+}
+
+test('真页面级 E2E：工作台 → 练习页 → 练一次 → 刷新 → 考/测落地', { timeout: 180000 }, async () => {
+  const server = await startServer();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const { proc, port, profileDir } = await launchChrome();
+  const page = await newTab(port);
+  try {
+    // 1) 工作台：选工长 p3，读出练习入口（真实点击阶段块）
+    await page.goto(`${base}/home-design/?role=PROJ`);
+    await page.waitFor('!!document.querySelector(\'#lc-practice-tasks a\')', 30000, '工作台阶段练习入口');
+    await page.eval('document.querySelector(\'[data-stage="p3"]\').click()');
+    const projHref = await page.eval('document.querySelector(\'#lc-practice-tasks a\').href');
+    const projUrl = new URL(projHref);
+    assert.equal(projUrl.searchParams.get('position'), 'FOREMAN', '工作台 p3 链接岗位必须归一为 FOREMAN');
+    assert.equal(projUrl.searchParams.get('stage'), 'p3');
+
+    // 2) 进入练习页（真实导航）：工作台链接直开场景，阶段上下文随 URL 落地
+    await page.goto(projUrl.href);
+    await page.waitFor('/达标徽章|完成记录/.test(document.body.innerText) || document.querySelectorAll(\'button[onclick^="chooseOption"]\').length > 0', 30000, '练习场景');
+
+    // 等练习台账模块加载完成（页面异步 import），避免降级写到旧标记
+    await page.waitFor(`performance.getEntriesByType('resource').some((r) => r.name.includes('practice-journal.mjs'))`, 30000, 'journal 模块');
+    await new Promise((r) => setTimeout(r, 400));
+
+    // 3) 真实点击选项直到结算
+    let settle = 'timeout';
+    const settleStart = Date.now();
+    while (Date.now() - settleStart < 60000) {
+      const step = await page.eval(`(() => {
+        const visible = (sel) => [...document.querySelectorAll(sel)].filter((b) => !b.disabled);
+        // 反馈态优先「继续/看结局」，否则再选答案（选项按钮在反馈态仍留在 DOM 里）
+        const nexts = visible('button[onclick^="nextTurn"]');
+        if (nexts.length) { nexts[0].click(); return 'next'; }
+        const choices = visible('button[onclick^="chooseOption"]');
+        if (choices.length) { choices[0].click(); return 'choice'; }
+        return /达标徽章|完成记录/.test(document.body.innerText) ? 'settled' : 'waiting';
+      })()`);
+      if (step === 'settled') { settle = 'settled'; break; }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    assert.equal(settle, 'settled', '练习必须走到结算态');
+
+    // 3.5) 返回列表：岗位栏出现且工长 active（真实点击「选下一个」）
+    await page.eval('[...document.querySelectorAll("button")].find((b) => /选下一个/.test(b.textContent)).click()');
+    await page.waitFor('document.querySelectorAll(\'.practice-position-btn\').length > 0', 15000, '练习页岗位栏');
+    const projActive = await page.eval(`(() => {
+      const btn = document.querySelector('[data-practice-position="FOREMAN"]');
+      return btn ? { active: btn.classList.contains('active'), pressed: btn.getAttribute('aria-pressed') } : null;
+    })()`);
+    assert.ok(projActive, '练习页必须有工长按钮');
+    assert.equal(projActive.active, true, '工长按钮必须 active');
+    assert.equal(projActive.pressed, 'true');
+
+    // journal 键取自 academy/practice/practice-journal.mjs（模块为 ESM，不挂 window）
+    // 结构为 { version, domains: { DECOR: { sceneId: { attempts, bestScore, contexts: { 'FOREMAN__p3': {...} } } } } }
+    const journalKey = 'fs_practice_journal_v1';
+    const journal = await page.eval(`JSON.parse(localStorage.getItem(${JSON.stringify(journalKey)}) || '{}')`);
+    const decorScenes = (journal.domains || {}).DECOR || {};
+    const practicedScenes = Object.keys(decorScenes).filter((id) => {
+      const contexts = (decorScenes[id] || {}).contexts || {};
+      return Object.keys(contexts).includes('FOREMAN__p3');
+    });
+    assert.ok(practicedScenes.length > 0, 'localStorage 必须写入 FOREMAN__p3 的 contexts');
+    const practicedScene = decorScenes[practicedScenes[0]];
+    assert.ok(Number.isInteger(practicedScene.attempts) && practicedScene.attempts >= 1, '场景尝试次数必须落库');
+    assert.ok(Number.isInteger(practicedScene.bestScore), '场景最佳分必须落库');
+    assert.equal(practicedScene.contexts.FOREMAN__p3.attempts, 1, '阶段上下文必须记录一次练习');
+
+    // 4) 真实刷新：先回列表页（真实导航），再 location.reload()，记录仍在且卡片已完成
+    await page.goto(`${base}/academy/practice/?domain=DECOR&position=FOREMAN&stage=p3&from=home-design`);
+    await page.waitFor('document.querySelectorAll(\'.practice-position-btn\').length > 0', 20000, '列表页岗位栏');
+    await page.eval('location.reload()');
+    await page.waitFor('document.readyState === "complete"', 30000, '刷新后加载');
+    await page.waitFor('document.querySelectorAll(\'.practice-position-btn\').length > 0', 30000, '刷新后岗位栏');
+    const afterReload = await page.eval(`(() => {
+      const data = JSON.parse(localStorage.getItem(${JSON.stringify(journalKey)}) || '{}');
+      const decor = (data.domains || {}).DECOR || {};
+      const scenes = Object.keys(decor);
+      const contexts = scenes.flatMap((id) => Object.keys((decor[id] || {}).contexts || {}));
+      return {
+        scenes: scenes.length,
+        contexts: contexts.length,
+        stageMention: contexts.includes('FOREMAN__p3'),
+        activeCards: document.querySelectorAll('.p-card.active').length,
+      };
+    })()`);
+    assert.equal(afterReload.scenes > 0, true, '刷新后练习场景记录必须仍在');
+    assert.equal(afterReload.stageMention, true, '刷新后 FOREMAN__p3 阶段上下文必须仍在');
+    assert.ok(afterReload.activeCards > 0, '刷新后页面必须显示已完成场景');
+
+    // 5) 质检监理 q1 同链路：按钮 active（换岗位不丢上下文）
+    await page.goto(`${base}/academy/practice/?domain=DECOR&position=QA_INSPECTOR&stage=q1&from=home-design`);
+    await page.waitFor('document.querySelectorAll(\'.practice-position-btn\').length > 0', 30000, 'QA 岗位栏');
+    const qaActive = await page.eval(`(() => {
+      const btn = document.querySelector('[data-practice-position="QA_INSPECTOR"]');
+      return btn ? btn.classList.contains('active') : false;
+    })()`);
+    assert.equal(qaActive, true, '质检监理按钮必须 active');
+
+    // 6) 考/测落地页：PROJ / QA 别名都要落到规范岗位并 active
+    await page.goto(`${base}/academy/exam/?domain=DECOR&position=PROJ`);
+    await page.waitFor('!!document.querySelector(\'[data-exam-position]\')', 30000, '考试页岗位');
+    const examProj = await page.eval(`(() => {
+      const chip = document.querySelector('[data-exam-position="FOREMAN"]');
+      return {
+        exists: !!chip,
+        active: chip ? chip.classList.contains('active') : false,
+        hint: (document.getElementById('position-exam-hint') || {}).textContent || '',
+      };
+    })()`);
+    assert.equal(examProj.exists, true, '?position=PROJ 必须识别为工长');
+    assert.equal(examProj.active, true, '?position=PROJ 落地后工长按钮必须 active');
+    assert.match(examProj.hint, /权威表待补/);
+
+    await page.goto(`${base}/academy/exam/?domain=DECOR&position=QA`);
+    await page.waitFor('!!document.querySelector(\'[data-exam-position]\')', 30000, '考试页岗位（QA）');
+    const examQa = await page.eval(`(() => {
+      const chip = document.querySelector('[data-exam-position="QA_INSPECTOR"]');
+      return { exists: !!chip, active: chip ? chip.classList.contains('active') : false };
+    })()`);
+    assert.equal(examQa.exists, true, '?position=QA 必须识别为质检监理');
+    assert.equal(examQa.active, true, '?position=QA 落地后质检监理按钮必须 active');
+
+    await page.goto(`${base}/care-test/?domain=DECOR&position=QA`);
+    await page.waitFor('!!document.querySelector(\'[data-position]\')', 30000, '测评页岗位');
+    const careQa = await page.eval(`(() => {
+      const btn = document.querySelector('[data-position="QA_INSPECTOR"]');
+      return { exists: !!btn, active: btn ? btn.classList.contains('active') : false };
+    })()`);
+    assert.equal(careQa.exists, true, '测评页必须渲染质检监理');
+    assert.equal(careQa.active, true, '?position=QA 测评页质检监理必须 active');
+
+    // 7) PROJ 身份：?role=PROJ&stage=p3 首屏岗位名必须是工长交付，不得串成技术工人
+    await page.goto(`${base}/home-design/?role=PROJ&stage=p3`);
+    await page.waitFor('!!document.getElementById("rb-name") && document.getElementById("rb-name").textContent.trim().length > 0', 30000, '工作台岗位身份');
+    const rbName = await page.eval('document.getElementById("rb-name").textContent.trim()');
+    assert.equal(rbName, '工长交付', '?role=PROJ 首屏岗位名必须是工长交付');
+    assert.notEqual(rbName, '技术工人', '?role=PROJ 不得显示技术工人');
+
+    // 8) 学入口：工作台的任务课链接带 course 参数，真实点进去能定位课程、不报课程不存在
+    await page.waitFor('!!document.querySelector("#lc-learn a[data-stage-course]")', 30000, '本阶段任务课入口');
+    const learnHref = await page.eval('document.querySelector("#lc-learn a[data-stage-course]").href');
+    const learnUrl = new URL(learnHref);
+    assert.equal(learnUrl.searchParams.get('course'), 'decor-foreman-schedule', '任务课链接必须带 course=<工长 p3 课程>');
+    await page.goto(learnUrl.href);
+    await page.waitFor('!!document.querySelector("#course-root h1")', 30000, '任务课详情页');
+    const learnPage = await page.eval(`(() => ({
+      title: (document.querySelector('#course-root h1') || {}).textContent || '',
+      text: document.body.innerText,
+    }))()`);
+    assert.doesNotMatch(learnPage.text, /课程不存在/, '学习页不得再报课程不存在');
+    assert.match(learnPage.title, /工期节点与现场安全/, '学习页必须定位到工长 p3 任务课');
+
+    // 9) 技术工人五个工种子入口都有工种选择器，切换后课程入口跟着换
+    await page.goto(`${base}/home-design/?role=TRADES&stage=t2`);
+    await page.waitFor('!!document.getElementById("stage-learn-trade")', 30000, '工种选择器');
+    const tradeBefore = await page.eval(`(() => {
+      const select = document.getElementById('stage-learn-trade');
+      return { count: select.options.length, values: [...select.options].map((option) => option.value), course: document.querySelector('#lc-learn a[data-stage-course]').href };
+    })()`);
+    assert.equal(tradeBefore.count, 5, '工种选择器必须列出五个工种');
+    ['ELECTRICIAN', 'TILER', 'CARPENTER', 'PAINTER', 'WATERPROOF'].forEach((id) => {
+      assert.ok(tradeBefore.values.includes(id), '缺少工种 ' + id);
+    });
+    const tradeAfter = await page.eval(`(() => {
+      const select = document.getElementById('stage-learn-trade');
+      select.value = 'WATERPROOF';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return { stored: localStorage.getItem('fs_decor_selected_trade'), course: document.querySelector('#lc-learn a[data-stage-course]').href };
+    })()`);
+    assert.equal(tradeAfter.stored, 'WATERPROOF', '切换工种必须落库');
+    assert.notEqual(tradeAfter.course, tradeBefore.course, '切换工种后课程入口必须变化');
+    assert.match(tradeAfter.course, /waterproof/, '切换后必须指向防水工任务课');
+
+    // 10) 画像读 journal：新练习（journal）必须驱动场景结果与逐题回顾
+    await page.goto(`${base}/academy/profile/?domain=DECOR&position=FOREMAN`);
+    await page.waitFor('document.querySelectorAll("#decor-scene-results section").length > 0', 30000, '画像场景结果');
+    const profile = await page.eval(`(() => {
+      const sections = [...document.querySelectorAll('#decor-scene-results section')];
+      const target = sections.find((section) => section.textContent.includes('水电隐蔽与施工组织'));
+      return {
+        sections: sections.length,
+        found: !!target,
+        hasReview: !!target && /逐题回顾/.test(target.textContent),
+        hasEmpty: !!target && /尚无结构化练习/.test(target.textContent),
+        text: target ? target.textContent.replace(/\\s+/g, ' ').slice(0, 200) : '',
+      };
+    })()`);
+    assert.equal(profile.found, true, '画像必须渲染已练习的场景');
+    assert.equal(profile.hasReview, true, 'journal 练习必须驱动逐题回顾');
+    assert.equal(profile.hasEmpty, false, '画像不得再显示「尚无结构化练习」');
+
+    // 11) /academy/ 的 12 门 / 58 章在 role-entry 重绘之后仍可见
+    await page.goto(`${base}/academy/`);
+    await page.waitFor(`(() => { const el = document.getElementById('academy-course-counts'); return !!el && /58/.test(el.textContent); })()`, 30000, '课程章节计数');
+    const counts = await page.eval(`(() => {
+      const el = document.getElementById('academy-course-counts');
+      const style = getComputedStyle(el);
+      return {
+        text: el.textContent.replace(/\\s+/g, ' ').trim(),
+        visible: style.display !== 'none' && style.visibility !== 'hidden' && el.getBoundingClientRect().height > 0,
+        cards: document.querySelectorAll('#academy-recommendation-grid .learning-card').length,
+      };
+    })()`);
+    assert.match(counts.text, /12 门/, '12 门通用核心课必须可见');
+    assert.match(counts.text, /58 章/, '58 章必须可见');
+    assert.equal(counts.visible, true, '章节计数行必须真实可见');
+    assert.ok(counts.cards >= 3, 'role-entry.mjs 必须已重绘推荐卡（计数行仍存活）');
+
+    // 12) catalog 场景与练习页实际清单一致：19 个家装场景逐一对应
+    await page.goto(`${base}/academy/practice/?domain=DECOR&position=DESIGNER&stage=d3&from=home-design`);
+    await page.waitFor('document.querySelectorAll(".p-card").length > 0', 30000, '练习场景清单');
+    const sceneList = await page.eval(`(() => {
+      const cards = [...document.querySelectorAll('.p-card')];
+      const ids = cards.map((card) => {
+        const match = (card.getAttribute('onclick') || '').match(/enterScene\\('([^']+)'\\)/);
+        return match ? match[1] : '';
+      }).filter(Boolean);
+      return { ids, hasBudget: cards.some((card) => /预算超了 8 万/.test(card.textContent)) };
+    })()`);
+    const expectedScenes = PRACTICE_SCENE_CATALOG.DECOR.map(([id]) => id).sort();
+    assert.deepEqual(sceneList.ids.sort(), expectedScenes, '练习页场景清单必须与 catalog 逐一一致（19 个）');
+    assert.equal(sceneList.hasBudget, true, 'decor-empathy-budget 必须出现在练习清单');
+  } finally {
+    page.close();
+    proc.kill('SIGKILL');
+    await new Promise((r) => server.close(r));
+    // Chromium 退出时仍在写 profile，清理失败不影响结论
+    await new Promise((r) => setTimeout(r, 300));
+    await rm(profileDir, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});

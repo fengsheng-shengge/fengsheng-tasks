@@ -36,8 +36,11 @@ export function resolvePositionId(ctx) {
     normalizePositionId(ctx.domainMemory),
     normalizePositionId(ctx.workspace),
   ];
+  // 家装五岗位：工长/质检监理已在 decor-catalog 落地，但 dimensions_multi.json 仍只有三岗，
+  // 这里按目录 roleId 放行，避免学习中心把它们回落成设计师。
+  const decorCatalogOnly = domain === 'DECOR' ? ['FOREMAN', 'QA_INSPECTOR'] : [];
   for (const candidate of candidates) {
-    if (candidate && list.includes(candidate)) return candidate;
+    if (candidate && (list.includes(candidate) || decorCatalogOnly.includes(candidate))) return candidate;
   }
   return '';
 }
@@ -108,13 +111,21 @@ export function rankPracticeScenes(scenes, ctx = {}) {
 }
 
 export function buildAcademyHref(path, domain, positionId, options = {}) {
-  const params = new URLSearchParams();
+  const raw = String(path || '');
+  const hashIndex = raw.indexOf('#');
+  const hash = hashIndex >= 0 ? raw.slice(hashIndex) : '';
+  const withoutHash = hashIndex >= 0 ? raw.slice(0, hashIndex) : raw;
+  const queryIndex = withoutHash.indexOf('?');
+  const base = queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash;
+  const params = new URLSearchParams(queryIndex >= 0 ? withoutHash.slice(queryIndex + 1) : '');
   if (domain) params.set('domain', domain);
+  else params.delete('domain');
   if (positionId) params.set('position', positionId);
+  else params.delete('position');
   if (options.focus) params.set('focus', String(options.focus));
   if (options.dim) params.set('dim', String(options.dim));
   const query = params.toString();
-  return path + (query ? '?' + query : '');
+  return base + (query ? '?' + query : '') + hash;
 }
 
 export function readPositionStorage(storage, domain) {
