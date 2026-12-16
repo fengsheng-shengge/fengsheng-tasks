@@ -664,7 +664,7 @@
 
 <link rel="canonical" href="https://fengsheng.tech/home-design/">
 <meta property="og:title" content="风声聚匠星云 · 家装工作台">
-<meta property="og:description" content="家装服务者循证能力建设平台 · 全案设计师SOP（硬装+软装+交付兑现）+ 工长交付SOP · 硬8维 + 软5维 · 学练考评配闭环">
+<meta property="og:description" content="家装服务者循证能力建设平台 · 全案设计师SOP（硬装+软装+交付兑现） · 硬8维 + 软5维 · 学练考评配闭环">
 <script src="/js/domain-config.js"></script>
 <script src="/js/person.js"></script>
 
@@ -862,7 +862,6 @@
       <span class="tstep-label">角色</span>
       <select id="tstep-role" onchange="switchPositionTstep(this.value)">
         <option value="DSGN">全案设计师</option>
-        <option value="PROJ">工长交付</option>
         <option value="MGR">项目经理</option>
         <option value="TRADES">技术工人</option>
       </select>
@@ -941,7 +940,7 @@
       <div class="gb-right">
         <div class="gb-next-label">⚡ 下一步推荐</div>
         <div class="gb-next-item" id="gb-next-item">先选岗位 →</div>
-        <div class="gb-next-sub" id="gb-next-sub">设计师 / 工长 两套 Timeline</div>
+        <div class="gb-next-sub" id="gb-next-sub">设计师 Timeline</div>
       </div>
     </div>
 
@@ -1018,7 +1017,7 @@
         <div class="bp-card bp-actions">
           <div class="bp-head"><span class="bp-icon">🎯</span><span class="bp-title" id="lc-actions-title">请先选择岗位</span></div>
           <ol class="bp-actions-list" id="lc-actions">
-            <li>从上方「岗位选择器」选设计师 / 工长 / 项目经理 / 技术工人</li>
+            <li>从上方「岗位选择器」选设计师 / 项目经理 / 技术工人</li>
             <li>Timeline 会展示该岗位的专属 6 阶段 SOP</li>
             <li>点任意阶段，我告诉你这一步该做什么、为什么、红线在哪</li>
           </ol>
@@ -1227,24 +1226,21 @@ var _cfg = window.DOMAIN_CONFIG;
 var _decorRoles = (_cfg && _cfg.getRoles) ? _cfg.getRoles('DECOR') : [
   { id:'R-design',  name:'全案设计师', icon:'🎨', primaryDims:['DIM-3','DIM-4','DIM-2','DIM-7'] },
   { id:'R-project', name:'项目经理',   icon:'📋', primaryDims:['DIM-5','DIM-6','DIM-2','DIM-7'] },
-  { id:'R-foreman', name:'工长',       icon:'🔧', primaryDims:['DIM-5','DIM-6','DIM-7'] },
   { id:'R-trades',  name:'技术工人',   icon:'⚒️', primaryDims:['DIM-5','DIM-7'] },
 ];
+// 家装三岗（对齐 data/v3/dimensions_multi.json DECOR：DESIGNER / PM_DECOR / CRAFTSMAN）
 var POSITION_META = {
   DSGN:   { icon:'📐', name:'全案设计师',   desc:'从量房到软装交付——硬装+软装全案定制，对消费者承诺拎包入住，合同约定的交付如实兑现' },
-  PROJ:   { icon:'👷', name:'工长交付',     desc:'从现场交底到竣工验收——按标准施工，给客户一个放心的家' },
   MGR:    { icon:'📋', name:'项目经理管理', desc:'从预算管控到团队协调——管好进度、成本、质量三件事' },
   TRADES: { icon:'🔧', name:'技术工人',     desc:'水电/泥木/油漆/安装——手艺就是你的饭碗' }
 };
 // 从 DOMAIN_CONFIG 覆盖岗位名和图标（保持 POSITION_META key 不变）
 (function(){
-  var _map = { Rdesign:'DSGN', Rforeman:'PROJ', Rproject:'MGR', Rtrades:'TRADES' };
   if (_decorRoles && _decorRoles.length) {
-    var keys = Object.keys(_map);
     for (var i = 0; i < _decorRoles.length; i++) {
       var role = _decorRoles[i];
-      // POSITION_META 顺序: 全案设计师, 项目经理/工长, 工长, 技术工人（约等于 role 数组顺序）
-      var posKey = ['DSGN','MGR','PROJ','TRADES'][i];
+      // POSITION_META 顺序与 _decorRoles 一致：全案设计师, 项目经理, 技术工人
+      var posKey = ['DSGN','MGR','TRADES'][i];
       if (posKey && POSITION_META[posKey]) {
         POSITION_META[posKey].name = role.name || POSITION_META[posKey].name;
         POSITION_META[posKey].icon = role.icon || POSITION_META[posKey].icon;
@@ -1338,75 +1334,7 @@ var DSGN_LAYER = {
   }
 };
 
-// ───── 2. 工长交付 PROJ_STAGES ─────
-var PROJ_STAGES = [
-  { key:'p1', icon:'🤝', name:'现场交底',   desc:'设计师→工长技术交底 · 工艺确认' },
-  { key:'p2', icon:'🔨', name:'拆改清运',   desc:'墙体拆改 · 垃圾清运 · 电梯保护' },
-  { key:'p3', icon:'💧', name:'水电隐蔽',   desc:'强弱电分离 · 走顶走地 · 打压测试' },
-  { key:'p4', icon:'🧱', name:'泥木吊顶',   desc:'瓷砖铺贴 · 木作柜体 · 吊顶龙骨' },
-  { key:'p5', icon:'🎨', name:'油漆安装',   desc:'墙面乳胶漆 · 地板安装 · 灯具五金' },
-  { key:'p6', icon:'✅', name:'竣工验收',   desc:'43 项验收清单 · 三方签字 · 质保移交' }
-];
-
-var PROJ_LAYER = {
-  p1: {
-    actions: [
-      "① 交底带齐：施工图 + 材料清单 + 工艺标准书 + 物业报备单，四项缺一不可",
-      "② 跟设计师对工艺：他画的节点大样能不能做？需要什么工具？有没有安全隐患？",
-      "③ 跟客户确认特殊需求：比如「我要装地暖」「我要智能马桶」——这些会影响水电走法"
-    ],
-    confusion:"设计师画了个弧形吊顶节点，但我师傅说做不了——怎么跟设计师沟通改方案，又不让客户觉得我们水平不够？",
-    practiceScene:"设计师说：这个弧形必须 5cm 半径，做不了吗？",
-    red:"🚨 别嘴上答应做不了的工艺——做坏了返工成本是原来的 3 倍。先跟设计师确认再跟客户说"
-  },
-  p2: {
-    actions: [
-      "① 拆改先查：有没有承重墙？有没有水电管埋在墙里？别砸到水管电线",
-      "② 垃圾当天清：拆下来的砖块石膏板当天打包好运走，别堆在走廊挡人",
-      "③ 电梯/公共区域保护：进户门贴保护膜，电梯间铺纸箱——业主邻居投诉扣钱"
-    ],
-    confusion:"物业说我拆的那面墙是承重墙要我恢复原样，但设计师说不是承重墙——听谁的？",
-    practiceScene:"物业说：这面墙是承重墙，必须恢复",
-    red:"🚨 别硬跟物业杠——先让设计师出图纸证明不是承重墙，拿图纸跟物业谈。<strong class=vtag>【难而正确】</strong>尊重权威才能少麻烦"
-  },
-  p3: {
-    actions: [
-      "① 强弱电必须分离：强电走顶 / 弱电走地，间距 ≥ 30cm——不然后面网络信号差",
-      "② 水管改完必须打压测试：0.8MPa 保压 30 分钟不掉压，合格才能封起来",
-      "③ 水电走线拍照留底：每个转角每个线盒都拍——以后客户装家电不知道线在哪"
-    ],
-    confusion:"客户说「我不想走顶，走顶费钱，直接从地上走」——但走地以后漏水要砸地板，怎么说服他？",
-    practiceScene:"客户说：水电走顶太贵了，能不能从地上直接走？",
-    red:"🚨 别偷工减料省工序——比如水电不做打压测试直接封起来，后面漏水砸砖客户要你赔。<strong class=vtag>【专业者赢】</strong>工艺标准=口碑"
-  },
-  p4: {
-    actions: [
-      "① 瓷砖铺贴留缝：无缝砖 1mm / 普通砖 2mm / 仿古砖 3mm——不留缝热胀冷缩会崩",
-      "② 吊顶龙骨间距 ≤ 40cm：超了上面铺石膏板会下垂",
-      "③ 木作做完立刻打磨上底漆——时间长了吸潮变形"
-    ],
-    practiceScene:"客户说：瓷砖缝能不能小一点？太小了不好看"
-  },
-  p5: {
-    actions: [
-      "① 乳胶漆一遍底漆两遍面漆：少一遍后面会透底显花",
-      "② 地板安装前地面找平：用靠尺量 2 米内 ≤ 2mm 落差",
-      "③ 灯具五金安装必须断电作业——安全第一"
-    ],
-    practiceScene:"客户说：能不能只刷一遍漆？赶时间住"
-  },
-  p6: {
-    actions: [
-      "① 按 43 项验收清单一项一项查：水电打压记录 → 瓷砖空鼓率 → 墙面平整度 → 开关插座通电",
-      "② 三方签字：你 + 客户 + 设计师（如有），每一页都签",
-      "③ 质保资料移交：质保手册 + 水电走向图 + 剩余材料清单 + 联系方式"
-    ],
-    practiceScene:"客户说：差不多了吧，我急着住，验收就走过场吧",
-    red:"🚨 别敷衍验收——客户说「差不多了」你就真签字，住进去出问题还是你兜。<strong class=vtag>【难而正确】</strong>签字=全责"
-  }
-};
-
-// ───── 3. 项目经理 MGR_STAGES ─────
+// ───── 2. 项目经理 MGR_STAGES ─────
 var MGR_STAGES = [
   { key:'m1', icon:'📊', name:'预算管控', desc:'成本核算 · 材料采购 · 预算跟踪' },
   { key:'m2', icon:'👥', name:'团队协调', desc:'工种排班 · 工人管理 · 工序衔接' },
@@ -1453,13 +1381,12 @@ var TRADES_LAYER = {
 // ───── 岗位 → Timeline 映射表（与 workspace 完全同结构）─────
 var POSITION_TIMELINE = {
   DSGN:   { stages: DSGN_STAGES,   layer: DSGN_LAYER   },
-  PROJ:   { stages: PROJ_STAGES,   layer: PROJ_LAYER   },
   MGR:    { stages: MGR_STAGES,    layer: MGR_LAYER    },
   TRADES: { stages: TRADES_STAGES, layer: TRADES_LAYER }
 };
 
 var STAGES = DSGN_STAGES.slice();
-var POSITION_STAGES = { DSGN: true, PROJ: true, MGR: true, TRADES: true };
+var POSITION_STAGES = { DSGN: true, MGR: true, TRADES: true };
 var currentStage = "d1";
 var currentPosition = "DSGN";
 
@@ -1485,10 +1412,17 @@ var currentPosition = "DSGN";
   // 渲染岗位 Timeline
   switchPosition(initRole);
 
+  // 旧链接回落（?role=PROJ 等）时同步地址栏，保证页面状态与 URL 一致
+  if (initRole !== currentPosition) {
+    var fallbackUrl = new URL(location.href);
+    fallbackUrl.searchParams.set("role", currentPosition);
+    history.replaceState(null, "", fallbackUrl.pathname + fallbackUrl.search);
+  }
+
   // V1.6: 三段选择带初始化
   var tstepRole = document.getElementById("tstep-role");
-  if(tstepRole) tstepRole.value = initRole;
-  initTstepStageSelect(initRole, initStage);
+  if(tstepRole) tstepRole.value = currentPosition;
+  initTstepStageSelect(currentPosition, initStage);
 
   // V1.3: Person 能力分数徽章
   renderAbilityScores();
@@ -1560,6 +1494,8 @@ function renderRBSwitchPills(){
 
 // 切换岗位
 function switchPosition(positionId){
+  // 旧链接/未知岗位（如已删除的 ?role=PROJ 工长）统一回落到全案设计师，避免空白或报错
+  if(!POSITION_TIMELINE[positionId] || !POSITION_META[positionId]) positionId = 'DSGN';
   currentPosition = positionId;
   var sys = POSITION_TIMELINE[positionId];
   if(!sys) return;
@@ -1662,7 +1598,7 @@ function renderLayeredView(stageKey){
   // 为什么这么做
   document.getElementById("lc-why").textContent = s.why || "选岗位后我告诉你背后的道理。";
 
-  // 🆕 统一映射表：家装 4 岗位 + 阶段 → academy dim + 课程名
+  // 🆕 统一映射表：家装 3 岗位 + 阶段 → academy dim + 课程名
   var _decorDimMap = {
     // DSGN 全案设计师 6 阶段
     d1:{dim:'DIM-3',course:'量房勘测与需求洞察'},
@@ -1671,19 +1607,12 @@ function renderLayeredView(stageKey){
     d4:{dim:'DIM-5',course:'材料选择与三方交底'},
     d5:{dim:'DIM-5',course:'硬装跟踪与软装衔接'},
     d6:{dim:'DIM-6',course:'竣工验收与交付移交'},
-    // PROJ 项目经理 6 阶段
-    p1:{dim:'DIM-5',course:'项目启动与现场勘测'},
-    p2:{dim:'DIM-5',course:'图纸确认与材料封样'},
-    p3:{dim:'DIM-5',course:'工期管理与现场施工'},
-    p4:{dim:'DIM-5',course:'中期验收与隐蔽工程'},
-    p5:{dim:'DIM-6',course:'硬装验收与质量标准'},
-    p6:{dim:'DIM-6',course:'整体交付与质保移交'},
     // MGR 工程总监 4 阶段
     m1:{dim:'DIM-6',course:'项目启动与团队分工'},
     m2:{dim:'DIM-5',course:'工期计划与多班组协同'},
     m3:{dim:'DIM-5',course:'质量巡检与标准执行'},
     m4:{dim:'DIM-6',course:'竣工结算与质保管理'},
-    // TRADES 工长/工种 5 阶段
+    // TRADES 工种 5 阶段
     t0:{dim:'DIM-5',course:'弹线定位与放线标准'},
     t1:{dim:'DIM-5',course:'开槽布管与水电施工'},
     t2:{dim:'DIM-5',course:'泥工铺贴与防水标准'},
@@ -1704,12 +1633,6 @@ function renderLayeredView(stageKey){
     'd4': ['三方交底注意事项', '水电改造规范'],
     'd5': ['软装怎么选', '家具进场顺序'],
     'd6': ['竣工验收标准', '装修质保期限'],
-    'p1': ['现场勘测 SOP', '硬装流程'],
-    'p2': ['全案设计交底', '工长图纸确认'],
-    'p3': ['现场管理', '工期节点把控'],
-    'p4': ['隐蔽工程验收', '瓷砖空鼓原因'],
-    'p5': ['硬装验收标准', '木地板安装验收'],
-    'p6': ['整体验收交付', '尾款结算'],
     'm1': ['项目启动会', '家装项目经理职责'],
     'm2': ['工期计划管理', '多人多阶段协同'],
     'm3': ['现场巡检流程', '隐蔽工程监管'],
@@ -1777,14 +1700,6 @@ function renderKBStagePicks(stageKey, positionId){
       d4: [{q:'装修合同关键条款',title:'签装修合同必须看哪几条？',cp:'总价包干 · 材料清单 · 质保年限 · 延期赔付'},{q:'增项超过多少钱',title:'增项超过多少比例可以拒付？',cp:'行业惯例5% · 合同约定优先'},{q:'合同陷阱识别',title:'装修合同常见陷阱有哪些？',cp:'模糊材料品牌 · 漏报必做项目 · 工期不写死'}],
       d5: [{q:'现场交底要点',title:'设计师现场交底要交什么？',cp:'图纸齐全 · 工艺确认 · 点位标清'},{q:'业主到场确认',title:'交底时业主必须到场吗？',cp:'是 · 三方签字确认，避免后期扯皮'},{q:'交底记录',title:'现场交底要不要做记录？',cp:'必须 · 书面+拍照 · 三方签字'}],
       d6: [{q:'物业报备流程',title:'装修前物业报备流程是什么？',cp:'拿户型图+装修方案 → 填表 → 交押金 → 领证'},{q:'装修工期排期',title:'家装一般工期多久？',cp:'刚需10-15天 · 品质20-30天 · 精工30-45天'},{q:'装修垃圾清运',title:'装修垃圾谁负责清运？',cp:'物业统一清运 · 费用含在物业费或装修押金里'}]
-    },
-    PROJ: {
-      p1: [{q:'现场交底要点',title:'工长现场交底必须确认什么？',cp:'图纸节点 · 工艺做法 · 业主特殊需求'},{q:'施工顺序',title:'家装施工顺序是什么？',cp:'拆改→水电→泥木→油漆→安装'}],
-      p2: [{q:'承重墙识别',title:'砸墙前怎么确认不是承重墙？',cp:'查图纸+问物业+听敲击+看厚度'}, {q:'垃圾清运规定',title:'装修垃圾清运有什么规定？',cp:'袋装 · 指定堆放点 · 禁止高空抛物'}],
-      p3: [{q:'水电改造规范',title:'水电改造有哪些强制规范？',cp:'强电走顶弱电走地 · 强弱电间距≥30cm'},{q:'水管打压测试',title:'水管打压测试怎么测？',cp:'0.8MPa保压30分钟不掉压合格'}],
-      p4: [{q:'瓷砖铺贴空鼓率',title:'瓷砖空鼓率允许多少？',cp:'≤5% · 单块边角 ≤10%'},{q:'吊顶龙骨间距',title:'吊顶龙骨间距多少？',cp:'主龙骨≤1500mm · 副龙骨≤400mm'}],
-      p5: [{q:'乳胶漆遍数',title:'乳胶漆一般刷几遍？',cp:'一底两面 · 少一遍透底'},{q:'地板安装地面找平',title:'地板安装前地面找平标准？',cp:'2米内落差≤2mm'}],
-      p6: [{q:'竣工验收标准',title:'家装竣工验收看什么？',cp:'按43项验收清单 · 水电打压 · 瓷砖空鼓 · 墙面平整'},{q:'质保年限',title:'家装各部分质保几年？',cp:'水电5年 · 防水5年 · 墙面2年'}]
     }
   };
 
