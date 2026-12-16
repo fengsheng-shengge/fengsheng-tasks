@@ -5005,6 +5005,12 @@ export default {
       '/agreement/': '/terms/',
       '/agreement.html': '/terms/',
       '/assessment.html': '/assessment/',   // B2 修复 2026-10-20：收敛到公开能力测评页，原误指 /quality-test/
+      // 2026-12-16：_redirects 承诺但 advanced mode 下未生效的 4 条遗留 .html 301，
+      // 这里补齐，避免新增的 *.html 404 判定把它们从「落首页」变成死链
+      '/breeder.html': '/breeder/',
+      '/care-test.html': '/care-test/',
+      '/quality-test.html': '/quality-test/',
+      '/knowledge.html': '/knowledge/',
     };
     if (legacyPageRedirects[path]) {
       return Response.redirect(`https://fengsheng.tech${legacyPageRedirects[path]}`, 301);
@@ -5505,8 +5511,14 @@ export default {
     if (assetResp.status === 404) {
       return notFoundResponse();
     }
-    // SPA fallback detection: HTML for a route without file extension
-    if (isHtml && !path.includes('.')) {
+    // SPA fallback detection: HTML response for a path that isn't a known route → real 404
+    // 2026-12-16 扩展：原判定只覆盖「无扩展名路径」（!path.includes('.')），未知 *.html
+    // 于是被 Pages 的 SPA 兜底成 200 + 首页（软 404）。现把 *.html 一并纳入，白名单四类：
+    //   ① KNOWN_ROUTES 命中的 .html（含 /reports/sample-*.html 三条）
+    //   ② 根 /index.html
+    //   ③ 目录首页 /dir/index.html，且 /dir/ 本身是已知路由
+    //   ④ 受门禁内部目录下的 .html（/design-prototype/、/design-prototype-v2.1/、/dashboard-manager/）
+    if (isHtml) {
       const KNOWN_ROUTES = new Set([
         '/', '/about', '/agent-academy', '/assessment', '/agent-assessment', '/breeder', '/care-test',
         '/curation', '/dashboard', '/dashboard-manager', '/decoder', '/dictionary', '/entry', '/favorites', '/history',
@@ -5517,6 +5529,9 @@ export default {
         '/agreement', '/docs', '/toolkit', '/knowledge/quiz',
         '/knowledge/quiz/', '/toolkit/methodology', '/toolkit/methodology/',
         '/gate', '/gate/',
+        // /evidence/ 由 Worker 早段直接返回，这里补登记是为了让 /evidence/index.html 这类
+        // 合法目录首页深链不被新增的 *.html 404 判定误伤
+        '/evidence', '/evidence/',
         '/breeder/', '/care-test/', '/about/', '/agent-academy/', '/curation/', '/dashboard-manager/', '/purchase/', '/toolkit/',
         '/dictionary/', '/favorites/', '/history/', '/entry/', '/scene/', '/search/',
         '/assessment/', '/s1-report/', '/showing-report/', '/agent-assessment/',
@@ -5553,7 +5568,21 @@ export default {
       const normalized = path.endsWith('/') ? path.slice(0, -1) : path;
       // 词条深链 /entry/<id> 与 /entry/<id>/ 均放行（页面会从 pathname 解析 id）
       const isEntryDeepLink = /^\/entry\/[A-Za-z0-9._-]+\/?$/.test(decodedPath);
-      if (!isEntryDeepLink && !KNOWN_ROUTES.has(path) && !KNOWN_ROUTES.has(normalized) && !KNOWN_ROUTES.has(normalized + '/')) {
+      let isKnownPath = isEntryDeepLink
+        || KNOWN_ROUTES.has(path)
+        || KNOWN_ROUTES.has(normalized)
+        || KNOWN_ROUTES.has(normalized + '/');
+      if (!isKnownPath && /\.html$/i.test(normalized)) {
+        const dirIndex = normalized.match(/^(.*\/)index\.html$/i);
+        if (dirIndex) {
+          const dirPath = dirIndex[1];
+          isKnownPath = dirPath === '/' || KNOWN_ROUTES.has(dirPath) || KNOWN_ROUTES.has(dirPath.replace(/\/$/, ''));
+        }
+        if (!isKnownPath) {
+          isKnownPath = PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));
+        }
+      }
+      if (!isKnownPath) {
         return notFoundResponse();
       }
     }
