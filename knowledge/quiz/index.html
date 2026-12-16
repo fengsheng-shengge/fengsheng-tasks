@@ -101,6 +101,15 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
 .quiz-stats{display:flex;gap:16px;margin:12px 0 4px;flex-wrap:wrap}
 .quiz-stat{font-size:12px;color:var(--ink-soft);background:rgba(26,61,36,.06);padding:4px 12px;border-radius:100px}
 .quiz-stat b{color:var(--p);font-size:14px;font-weight:800;margin-right:3px}
+/* ===== 加载态：骨架卡 + 非阻塞提示（加载中/无匹配题/加载失败 三态互斥） ===== */
+.module-card.skeleton{pointer-events:none;cursor:default;border-style:dashed;border-color:var(--line);background:white}
+.module-card.skeleton .sk-line{height:10px;border-radius:6px;background:rgba(26,61,36,.08);margin-top:8px;animation:sk-pulse 1.1s ease-in-out infinite}
+.module-card.skeleton .sk-line:first-child{margin-top:2px}
+@keyframes sk-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+@media (prefers-reduced-motion: reduce){.module-card.skeleton .sk-line{animation:none}}
+.quiz-notice{margin:10px 0 0;padding:10px 14px;border-radius:10px;background:rgba(240,162,78,.12);border-left:3px solid var(--orange);font-size:13px;color:var(--ink);line-height:1.6}
+.quiz-notice.err{background:rgba(214,91,91,.1);border-left-color:var(--red)}
+.quiz-notice.ok{background:rgba(76,175,125,.12);border-left-color:var(--green)}
 
 /* ===== 响应式：平板 ===== */
 @media (max-width:900px){
@@ -250,7 +259,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   </div>
 
   <!-- 头部统计 -->
-  <div class="quiz-stats" id="quizStats"></div>
+  <div class="quiz-stats" id="quizStats"><div class="quiz-stat">⏳ 题库加载中…</div></div>
   <p style="font-size:12px;color:var(--ink-soft);margin:-4px 0 16px">数据源：自动生成题库 + 高阶案例题，按岗位/题库覆盖域/难度动态抽题</p>
 
   <!-- 筛选器 -->
@@ -284,13 +293,16 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
       <option value="30">30 题</option>
       <option value="50">50 题</option>
     </select>
-    <button class="quick-draw" id="drawBtn" onclick="startDynamicQuiz()">🎲 开始测试</button>
+    <button class="quick-draw" id="drawBtn" onclick="startDynamicQuiz()" disabled aria-busy="true" aria-live="polite">⏳ 题库加载中…</button>
   </div>
+
+  <!-- 三态提示：加载中 / 无匹配题 / 加载失败 互斥，加载中不报「没有匹配题目」 -->
+  <p class="quiz-notice hidden" id="quizNotice" role="status" aria-live="polite"></p>
 
   <!-- 第一步：选模块（步骤号 1 选题 → 2 答题 → 3 结果，固定三段） -->
   <div id="stepModule">
     <div class="step-title"><span class="step-no">1</span><span>选择业务模块（或直接上方一键抽题）</span></div>
-    <p class="module-note" id="moduleNote"></p>
+    <p class="module-note" id="moduleNote">正在加载题库…</p>
     <div class="modules" id="moduleList"></div>
   </div>
 
@@ -346,9 +358,20 @@ var ROLE_CONSUMER_MAP = {
   "DESIGNER":   ["designer", "pm_decor", "craftsman", "buyer", "renter"],
 };
 
-var allQuestions = [];   // 全部归一化后的题目池
+var allQuestions = [];   // 已加载题库归一化后的题目池
 var quizCache = {};      // {filename: questions[]}
 var state = { qs: [], cur: 0, picks: {}, answered: 0 };
+
+/* 加载三态：loading（加载中）/ ready（就绪）/ error（全部失败）。
+   必须严格区分「还没加载完」与「确实没有匹配题目」——前者绝不报无题。 */
+var quizLoad = {
+  phase: 'loading',   // loading | ready | error
+  done: 0,
+  total: 0,
+  failed: [],         // 加载失败的题库文件名
+  files: {},          // 已成功加载的题库文件名
+  role: '',           // 当前岗位（'' = 全部岗位）
+};
 
 /* 难度口径：只用题库自带 difficulty（1–5）均值，不做第二套派生规则 */
 var DIFF_LABEL = ['', '入门', '基础', '进阶', '高阶', '专家'];
@@ -397,30 +420,136 @@ function normalizeQ(q){
   }
 }
 
-/* 1. 动态加载题库；未部署文件可能被 SPA 回退成 HTML，必须校验后丢弃 */
-function loadAllQuizzes(){
-  return Promise.all(ALL_QUIZ_FILES.map(function(fname){
-    return fetch('/data/v3/' + fname + '?_=' + Date.now())
+/* ===== 加载态 UI：按钮禁用 + 进度 + 骨架屏 ===== */
+var noticeTimer = null;
+
+function showNotice(text, kind, ms){
+  var el = document.getElementById('quizNotice');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'quiz-notice' + (kind ? ' ' + kind : '');
+  if (noticeTimer){ clearTimeout(noticeTimer); noticeTimer = null; }
+  if (ms !== 0){
+    noticeTimer = setTimeout(function(){
+      el.className = 'quiz-notice hidden';
+      el.textContent = '';
+    }, ms || 4000);
+  }
+}
+
+/* 岗位 → 需要加载的题库文件（岗位级懒加载；全部岗位才回退到 16 库） */
+function fileListForRole(role){
+  var map = ROLE_QUIZ_MAP[role];
+  return map ? [map.base, map.high] : ALL_QUIZ_FILES.slice();
+}
+
+function renderSkeleton(){
+  var el = document.getElementById('moduleList');
+  if (!el || quizLoad.phase !== 'loading') return;
+  if (el.querySelector('.module-card')) return;   // 已有真卡或已有骨架
+  var html = '';
+  for (var i = 0; i < 6; i++){
+    html += '<div class="module-card skeleton" aria-hidden="true">'
+      + '<div class="sk-line" style="width:55%"></div>'
+      + '<div class="sk-line" style="width:38%"></div>'
+      + '<div class="sk-line" style="width:72%"></div></div>';
+  }
+  el.innerHTML = html;
+}
+
+function paintLoadingUI(){
+  var btn = document.getElementById('drawBtn');
+  if (btn){
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = '⏳ 题库加载中 ' + quizLoad.done + '/' + quizLoad.total;
+  }
+  var stats = document.getElementById('quizStats');
+  if (stats){
+    stats.innerHTML = '<div class="quiz-stat">⏳ 题库加载中 <b>' + quizLoad.done
+      + '</b>/' + quizLoad.total + ' 个题库</div>';
+  }
+  var note = document.getElementById('moduleNote');
+  if (note) note.textContent = '正在加载题库 ' + quizLoad.done + '/' + quizLoad.total + '…';
+  renderSkeleton();
+}
+
+function paintErrorUI(msg){
+  quizLoad.phase = 'error';
+  var btn = document.getElementById('drawBtn');
+  if (btn){
+    btn.disabled = true;
+    btn.removeAttribute('aria-busy');
+    btn.textContent = '⚠ 题库不可用';
+  }
+  var el = document.getElementById('moduleList');
+  if (el) el.innerHTML = '<div style="padding:40px;color:#b03a3a;text-align:center;line-height:1.8">⚠️ '
+    + msg + '<br><span style="font-size:12px;color:var(--ink-soft)">请检查网络后刷新页面重试</span></div>';
+  var stats = document.getElementById('quizStats');
+  if (stats) stats.innerHTML = '<div class="quiz-stat" style="color:#b03a3a">⚠️ 题库加载失败</div>';
+  var note = document.getElementById('moduleNote');
+  if (note) note.textContent = '';
+}
+
+function paintReadyUI(){
+  quizLoad.phase = 'ready';
+  var btn = document.getElementById('drawBtn');
+  if (btn) btn.removeAttribute('aria-busy');
+  updateFilterPreview();      // 就绪后按钮文案/禁用状态由真实题池决定
+  if (quizLoad.failed.length){
+    showNotice('已加载 ' + (quizLoad.total - quizLoad.failed.length) + '/' + quizLoad.total
+      + ' 个题库；' + quizLoad.failed.length + ' 个不可用（' + quizLoad.failed.join('、')
+      + '），抽题范围可能不完整。', 'err', 0);
+  }
+}
+
+/* 1. 动态加载题库；未部署文件可能被 SPA 回退成 HTML，必须校验后丢弃
+   注意：不再拼 ?_=Date.now()，改由 ETag / must-revalidate 做新鲜度校验，
+   否则每次访问 URL 都不同，浏览器缓存（304）完全失效。 */
+function loadFiles(files){
+  var pending = files.filter(function(f){ return !quizLoad.files[f]; });
+  if (!pending.length){
+    if (quizLoad.phase !== 'ready') { renderAll(); paintReadyUI(); }
+    return Promise.resolve(true);
+  }
+  quizLoad.phase = 'loading';
+  quizLoad.total += pending.length;
+  paintLoadingUI();
+
+  return Promise.all(pending.map(function(fname){
+    return fetch('/data/v3/' + fname)
       .then(function(r){
-        if (!r.ok) return null;
+        if (!r.ok) throw new Error('HTTP ' + r.status);
         var ctype = r.headers.get('content-type') || '';
         // Cloudflare Pages 对不存在的路径可能回退 index.html（200 text/html）
-        if (ctype.indexOf('application/json') === -1) return null;
+        if (ctype.indexOf('application/json') === -1) throw new Error('非 JSON 响应');
         return r.json();
       })
-      .then(function(d){ return (d && Array.isArray(d.questions)) ? d : null; })
-      .catch(function(){ return null; });
-  })).then(function(results){
-    results.forEach(function(d, i){
-      if (!d) return;
-      var fname = ALL_QUIZ_FILES[i];
-      var rawQs = d.questions || [];
-      var normQs = rawQs.map(normalizeQ);
-      quizCache[fname] = normQs;
-      allQuestions = allQuestions.concat(normQs);
-    });
-    console.log('[quiz] 已加载', Object.keys(quizCache).length, '个文件，合计', allQuestions.length, '题');
+      .then(function(d){
+        if (!d || !Array.isArray(d.questions)) throw new Error('题库结构异常');
+        var normQs = d.questions.map(normalizeQ);
+        quizCache[fname] = normQs;
+        quizLoad.files[fname] = true;
+        allQuestions = allQuestions.concat(normQs);
+      })
+      .catch(function(err){
+        // 单文件失败不再静默吞掉：计入 failed，就绪后提示「N 个不可用」
+        quizLoad.failed.push(fname);
+        console.warn('[quiz] 题库加载失败', fname, err && err.message);
+      })
+      .then(function(){
+        quizLoad.done++;
+        if (quizLoad.phase === 'loading') paintLoadingUI();
+      });
+  })).then(function(){
+    if (!Object.keys(quizLoad.files).length){
+      paintErrorUI('题库加载失败');
+      return false;
+    }
     renderAll();
+    paintReadyUI();
+    console.log('[quiz] 已加载', Object.keys(quizLoad.files).length, '个文件，合计', allQuestions.length, '题');
+    return true;
   });
 }
 
@@ -439,12 +568,15 @@ function renderAll(){
     }
   });
   // 运行期只保留 16 库与两个内部口径（文件合计 / 唯一题干），不再展示覆盖域/角色标签等额外数字
-  // 填充 domain 下拉（只列域名，不带题量）
+  // 填充 domain 下拉（只列域名，不带题量）；重复渲染时先清空，避免重新加载后选项翻倍
   var domSel = document.getElementById('domainSelect');
+  var keepDom = domSel.value;
+  while (domSel.options.length > 1) domSel.remove(1);
   Object.keys(domains).sort().forEach(function(d){
     var o = document.createElement('option'); o.value = d; o.textContent = d;
     domSel.appendChild(o);
   });
+  if (keepDom && domains[keepDom]) domSel.value = keepDom;
 
   // 模块卡片（按题库覆盖域聚合）：每张卡渲染「题量 + 难度 + 可点提示」，同一处模板统一出字段
   var el = document.getElementById('moduleList'); el.innerHTML = '';
@@ -481,19 +613,70 @@ function renderAll(){
   var noDomain = allQuestions.length - counted;
   var note = document.getElementById('moduleNote');
   if (note){
+    var scope = quizLoad.role
+      ? '（岗位：' + ({BROKER:'经纪人',LEASE:'租赁',ELDER:'适老',TRAVEL:'旅居',COMMERCIAL:'商业地产',NEW_HOME:'新房',DESIGNER:'家装'})[quizLoad.role] + '，已按需加载）'
+      : '（全部岗位）';
     note.textContent = sortedDomains.length + ' 个模块 · 卡片题数按「题库文件合计」口径归集，合计 '
       + counted.toLocaleString('en-US') + ' 题'
-      + (noDomain > 0 ? '；另有 ' + noDomain.toLocaleString('en-US') + ' 题未标注覆盖域，未计入任一模块' : '');
+      + (noDomain > 0 ? '；另有 ' + noDomain.toLocaleString('en-US') + ' 题未标注覆盖域，未计入任一模块' : '')
+      + scope;
   }
 
-  // 绑定筛选器变化 → 实时更新按钮
-  ['roleSelect','domainSelect','diffSelect'].forEach(function(id){
-    document.getElementById(id).addEventListener('change', updateFilterPreview);
-  });
+  // 头部统计条：加载完成后才写入（加载中由 paintLoadingUI 负责）
+  var stats = document.getElementById('quizStats');
+  if (stats){
+    stats.innerHTML = '<div class="quiz-stat"><b>' + sortedDomains.length + '</b>个模块</div>'
+      + '<div class="quiz-stat"><b>' + counted.toLocaleString('en-US') + '</b>题（已加载题库）</div>'
+      + (noDomain > 0 ? '<div class="quiz-stat">另有 <b>' + noDomain.toLocaleString('en-US') + '</b>题未标注覆盖域</div>' : '');
+  }
+
+  // 绑定筛选器变化 → 实时更新按钮（只绑一次，重复渲染不叠加监听）
+  if (!renderAll.filterBound){
+    renderAll.filterBound = true;
+    ['roleSelect','domainSelect','diffSelect','countSelect'].forEach(function(id){
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', onFilterChange);
+    });
+  }
   updateFilterPreview();
 }
 
+/* 岗位切换 → 该岗位题库未加载时按需追加（已加载的复用，不重复下载） */
+function onFilterChange(){
+  updateFilterPreview();
+  var role = document.getElementById('roleSelect').value;
+  if (!quizLoad.failed.length && quizLoad.phase !== 'error' && role !== quizLoad.role){
+    var need = fileListForRole(role);
+    var missing = need.filter(function(f){ return !quizLoad.files[f]; });
+    if (missing.length){
+      quizLoad.role = role;
+      loadFiles(need).then(function(ok){
+        if (ok) updateFilterPreview();
+      });
+      return;
+    }
+    quizLoad.role = role;
+  }
+  if (quizLoad.phase === 'ready') renderAll();
+}
+
 function updateFilterPreview(){
+  var btn = document.getElementById('drawBtn');
+  if (!btn) return;
+  // 三态：加载中 / 加载失败 → 按钮禁用，绝不进入「无匹配题」分支
+  if (quizLoad.phase === 'loading'){
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = '⏳ 题库加载中 ' + quizLoad.done + '/' + quizLoad.total;
+    return;
+  }
+  if (quizLoad.phase === 'error'){
+    btn.disabled = true;
+    btn.removeAttribute('aria-busy');
+    btn.textContent = '⚠ 题库不可用';
+    return;
+  }
+  btn.removeAttribute('aria-busy');
   var role = document.getElementById('roleSelect').value;
   var dom = document.getElementById('domainSelect').value;
   var diff = document.getElementById('diffSelect').value;
@@ -505,7 +688,6 @@ function updateFilterPreview(){
     if (diff && String(q.difficulty) !== String(diff)) return false;
     return true;
   });
-  var btn = document.getElementById('drawBtn');
   if (pool.length === 0){
     btn.textContent = '⚠ 无匹配题';
     btn.disabled = true;
@@ -522,44 +704,89 @@ function updateFilterPreview(){
 /* Fisher-Yates shuffle */
 function shuffle(arr){ for(var i=arr.length-1;i>0;i--){var k=Math.floor(Math.random()*(i+1));var t=arr[i];arr[i]=arr[k];arr[k]=t;} return arr; }
 
-/* 3. 一键随机抽题 */
+/* 3. 一键随机抽题
+   加载中 / 加载失败 一律不进入「无匹配题」分支：前者提示等待，后者提示失败。 */
 function startDynamicQuiz(){
+  if (quizLoad.phase === 'loading'){
+    showNotice('题库还在加载中（' + quizLoad.done + '/' + quizLoad.total + '），请稍候再抽题', '', 3000);
+    return;
+  }
+  if (quizLoad.phase === 'error'){
+    showNotice('题库加载失败，请刷新页面重试', 'err', 0);
+    return;
+  }
   var role = document.getElementById('roleSelect').value;
   var dom = document.getElementById('domainSelect').value;
   var diff = document.getElementById('diffSelect').value;
   var count = parseInt(document.getElementById('countSelect').value, 10) || 20;
 
-  var consumerRoles = role ? ROLE_CONSUMER_MAP[role] : null;
-  var pool = allQuestions.filter(function(q){
-    if (consumerRoles && !(q.roles||[]).some(function(r){ return consumerRoles.indexOf(r) >= 0; })) return false;
-    if (dom && q.entry_domain !== dom) return false;
-    if (diff && String(q.difficulty) !== String(diff)) return false;
-    return true;
-  });
-  if (pool.length === 0){ alert('当前筛选条件下没有匹配题目'); return; }
+  var ready = function(){
+    var consumerRoles = role ? ROLE_CONSUMER_MAP[role] : null;
+    var pool = allQuestions.filter(function(q){
+      if (consumerRoles && !(q.roles||[]).some(function(r){ return consumerRoles.indexOf(r) >= 0; })) return false;
+      if (dom && q.entry_domain !== dom) return false;
+      if (diff && String(q.difficulty) !== String(diff)) return false;
+      return true;
+    });
+    // 此处 pool 为空是「数据已加载完且确实没有匹配题」，才允许报无题
+    if (pool.length === 0){
+      showNotice('当前筛选条件下没有匹配题目，请调整岗位 / 覆盖域 / 难度', 'err', 0);
+      return;
+    }
+    try { localStorage.setItem('fs_quiz_role', role || ''); } catch(e){}
 
-  state.qs = shuffle(pool).slice(0, Math.min(count, pool.length));
-  state.cur = 0; state.picks = {}; state.answered = 0;
-  // 隐藏所有 step，直接进答题（步骤号固定为「1 选题 → 2 答题 → 3 结果」，不存在未渲染的中间步）
-  document.getElementById('stepModule').classList.add('hidden');
-  document.getElementById('stepResult').classList.add('hidden');
-  document.getElementById('stepQuiz').classList.remove('hidden');
-  var title = (role ? (Object.keys(ROLE_QUIZ_MAP).indexOf(role)>=0 ? ({BROKER:'经纪人',LEASE:'租赁',ELDER:'适老',TRAVEL:'旅居',COMMERCIAL:'商业地产',NEW_HOME:'新房',DESIGNER:'家装'})[role]+' · ' : '') : '') + (dom || '全域');
-  document.getElementById('quizTitle').textContent = '🎲 ' + title + ' · 随机 ' + state.qs.length + ' 题';
-  renderQ();
+    state.qs = shuffle(pool).slice(0, Math.min(count, pool.length));
+    state.cur = 0; state.picks = {}; state.answered = 0;
+    // 隐藏所有 step，直接进答题（步骤号固定为「1 选题 → 2 答题 → 3 结果」，不存在未渲染的中间步）
+    document.getElementById('stepModule').classList.add('hidden');
+    document.getElementById('stepResult').classList.add('hidden');
+    document.getElementById('stepQuiz').classList.remove('hidden');
+    var title = (role ? (Object.keys(ROLE_QUIZ_MAP).indexOf(role)>=0 ? ({BROKER:'经纪人',LEASE:'租赁',ELDER:'适老',TRAVEL:'旅居',COMMERCIAL:'商业地产',NEW_HOME:'新房',DESIGNER:'家装'})[role]+' · ' : '') : '') + (dom || '全域');
+    document.getElementById('quizTitle').textContent = '🎲 ' + title + ' · 随机 ' + state.qs.length + ' 题';
+    renderQ();
+  };
+  ensureFilesForRole(role).then(function(){ ready(); });
+}
+
+/* 岗位级懒加载：所需题库未加载时先补齐（已加载的复用，不重复下载） */
+function ensureFilesForRole(role){
+  var need = fileListForRole(role);
+  var missing = need.filter(function(f){ return !quizLoad.files[f]; });
+  if (!missing.length){
+    quizLoad.role = role;
+    return Promise.resolve(true);
+  }
+  quizLoad.role = role;
+  return loadFiles(need).then(function(ok){
+    if (!ok) showNotice('题库加载失败，请检查网络后刷新页面重试', 'err', 0);
+    return ok;
+  });
 }
 
 /* 4. 按模块（domain）进入（兼容旧流程） */
 function startDomainQuiz(dom){
-  var pool = allQuestions.filter(function(q){ return q.entry_domain === dom; });
-  if (pool.length === 0){ alert('该域暂无题目'); return; }
-  state.qs = shuffle(pool).slice(0, Math.min(20, pool.length));
-  state.cur = 0; state.picks = {}; state.answered = 0;
-  document.getElementById('stepModule').classList.add('hidden');
-  document.getElementById('stepResult').classList.add('hidden');
-  document.getElementById('stepQuiz').classList.remove('hidden');
-  document.getElementById('quizTitle').textContent = dom + ' · 随机 ' + state.qs.length + ' 题';
-  renderQ();
+  if (quizLoad.phase === 'loading'){
+    showNotice('题库还在加载中（' + quizLoad.done + '/' + quizLoad.total + '），请稍候再抽题', '', 3000);
+    return;
+  }
+  if (quizLoad.phase === 'error'){
+    showNotice('题库加载失败，请刷新页面重试', 'err', 0);
+    return;
+  }
+  ensureFilesForRole(document.getElementById('roleSelect').value).then(function(){
+    var pool = allQuestions.filter(function(q){ return q.entry_domain === dom; });
+    if (pool.length === 0){
+      showNotice('该域暂无题目', 'err', 0);
+      return;
+    }
+    state.qs = shuffle(pool).slice(0, Math.min(20, pool.length));
+    state.cur = 0; state.picks = {}; state.answered = 0;
+    document.getElementById('stepModule').classList.add('hidden');
+    document.getElementById('stepResult').classList.add('hidden');
+    document.getElementById('stepQuiz').classList.remove('hidden');
+    document.getElementById('quizTitle').textContent = dom + ' · 随机 ' + state.qs.length + ' 题';
+    renderQ();
+  });
 }
 
 /* ===== 答题渲染（兼容 judge/choice 两种格式）===== */
@@ -710,31 +937,33 @@ function finish(){
   }
 }
 
-/* ===== 启动：加载 16 个题库 ===== */
-loadAllQuizzes()
-  .then(function(){
-    // 🆕 URL 参数自动抽题：?role=BROKER&count=20
-    var params = new URLSearchParams(window.location.search);
-    var role = params.get('role');
+/* ===== 启动：按岗位懒加载题库（无岗位 → 全量 16 库）===== */
+(function bootQuiz(){
+  var params = new URLSearchParams(window.location.search);
+  var role = params.get('role') || '';
+  if (role && !ROLE_QUIZ_MAP[role]) role = '';
+  if (!role){
+    // 上次选择过的岗位：默认只加载该岗位所需题库
+    try { role = localStorage.getItem('fs_quiz_role') || ''; } catch(e){ role = ''; }
+    if (role && !ROLE_QUIZ_MAP[role]) role = '';
+  }
+  if (role) document.getElementById('roleSelect').value = role;
+  quizLoad.role = role;
+
+  var files = fileListForRole(role);
+  quizLoad.total = 0;
+  loadFiles(files).then(function(ok){
+    if (!ok) return;
+    // 深链自动抽题只在显式带 ?role= 时触发，避免本地记忆的岗位一进页面就自动开考
+    if (!params.get('role') || !role) return;
     var count = params.get('count');
-    if(role && ROLE_QUIZ_MAP[role]){
-      var rs = document.getElementById('roleSelect');
-      if(rs) rs.value = role;
-      if(count){
-        var cs = document.getElementById('countSelect');
-        if(cs) cs.value = count;
-      }
-      // 等待 DOM 更新后自动抽题
-      setTimeout(function(){
-        startDynamicQuiz();
-      }, 150);
+    if (count){
+      var cs = document.getElementById('countSelect');
+      if (cs) cs.value = count;
     }
-  })
-  .catch(function(e){
-  console.error('题库加载失败', e);
-  document.getElementById('moduleList').innerHTML = '<div style="padding:40px;color:#b03a3a;text-align:center">⚠️ 题库加载失败，请检查网络后刷新页面</div>';
-  document.getElementById('quizStats').innerHTML = '<div class="quiz-stat">0 总题数 · 加载失败</div>';
-});
+    setTimeout(function(){ if (quizLoad.phase === 'ready') startDynamicQuiz(); }, 150);
+  });
+})();
 
 
 // === URL 直接进入阶段微测 ===
