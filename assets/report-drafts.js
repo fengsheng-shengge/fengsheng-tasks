@@ -738,10 +738,16 @@
     let storageAvailable = true;
     const requestedType = parseReportType(window.location.search);
     let explicitType = false;
+    let decorStagePrefill = null;
     try {
       explicitType = new URLSearchParams(window.location.search).has('type');
+      decorStagePrefill = window.__fsDecorStagePrefill && window.__fsDecorStagePrefill.type === requestedType
+        ? normalizeDraft({ type: requestedType, data: window.__fsDecorStagePrefill.data })
+        : null;
+      if (decorStagePrefill) explicitType = false;
     } catch (error) {
       explicitType = false;
+      decorStagePrefill = null;
     }
     let current = createEmptyDraft(requestedType);
     let persisted = false;
@@ -1135,9 +1141,18 @@
     }
 
     renderForm();
+    if (decorStagePrefill) {
+      // 阶段训练记录只预填未保存的新草稿；不覆盖当前报告，也不自动写入索引。
+      current = decorStagePrefill;
+      persisted = false;
+      dirty = false;
+      renderForm();
+      setStatus('已带入本阶段系统训练记录，请核对并补充真实现场信息；点击保存后才会生成草稿编号。', 'neutral');
+      try { delete window.__fsDecorStagePrefill; } catch (error) { window.__fsDecorStagePrefill = null; }
+    }
     if (store) {
       updateDraftList();
-      const activeId = safeActiveId();
+      const activeId = decorStagePrefill ? null : safeActiveId();
       if (activeId) {
         const active = store.get(activeId);
         if (active && (!explicitType || active.type === requestedType)) {

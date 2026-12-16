@@ -62,13 +62,57 @@ export function recordPracticeAttempt(raw, input) {
   const scenes = journal.domains[domain];
   const previous = scenes[sceneId];
   const attempts = previous && Number.isInteger(previous.attempts) ? previous.attempts : 0;
-  scenes[sceneId] = {
+  const timestamp = input.timestamp || new Date().toISOString();
+  const next = {
     dim,
     attempts: attempts + 1,
     lastScore: score,
     bestScore: Math.max(score, previous && Number.isInteger(previous.bestScore) ? previous.bestScore : 0),
-    lastPracticedAt: input.timestamp || new Date().toISOString(),
+    lastPracticedAt: timestamp,
   };
+
+  // 可选阶段来源：仅用于返回原阶段和本阶段训练摘要；不参与全域能力分。
+  const position = typeof input.position === 'string' ? input.position.trim() : '';
+  const stage = typeof input.stage === 'string' ? input.stage.trim().toLowerCase() : '';
+  const contexts = previous && previous.contexts && typeof previous.contexts === 'object'
+    ? { ...previous.contexts }
+    : {};
+  if (position && /^(DESIGNER|PM_DECOR|CRAFTSMAN)$/.test(position) && /^(d[1-6]|m[1-4]|t[0-4])$/.test(stage)) {
+    const contextKey = position + '__' + stage;
+    const previousContext = contexts[contextKey];
+    const contextAttempts = previousContext && Number.isInteger(previousContext.attempts) ? previousContext.attempts : 0;
+    contexts[contextKey] = {
+      attempts: contextAttempts + 1,
+      lastScore: score,
+      bestScore: Math.max(score, previousContext && Number.isInteger(previousContext.bestScore) ? previousContext.bestScore : 0),
+      lastPracticedAt: timestamp,
+    };
+  }
+  if (Object.keys(contexts).length) next.contexts = contexts;
+
+  if (Array.isArray(input.choices)) {
+    next.lastAttempt = {
+      timestamp,
+      position: position || null,
+      stage: stage || null,
+      score,
+      choices: input.choices.slice(0, 20).map(choice => ({
+        idx: Number.isInteger(choice && choice.idx) ? choice.idx : null,
+        text: choice && typeof choice.text === 'string'
+          ? choice.text.slice(0, 1000)
+          : (choice && typeof choice.choiceText === 'string' ? choice.choiceText.slice(0, 1000) : ''),
+        feedback: choice && choice.feedback === 'good' ? 'good' : 'bad',
+        fbText: choice && typeof choice.fbText === 'string'
+          ? choice.fbText.slice(0, 2000)
+          : (choice && typeof choice.feedbackText === 'string' ? choice.feedbackText.slice(0, 2000) : ''),
+      })),
+      entryIds: Array.isArray(input.entryIds)
+        ? [...new Set(input.entryIds.filter(id => typeof id === 'string'))].slice(0, 10)
+        : [],
+    };
+  }
+
+  scenes[sceneId] = next;
   return journal;
 }
 
