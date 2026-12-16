@@ -17,6 +17,7 @@ const ENTRIES_PATH = path.join(__dirname, '..', 'data', 'entries.json');
 const QMAP_PATH = path.join(__dirname, '..', 'data', 'v3', 'question_map.json');
 const OUT_PATH = path.join(__dirname, '..', 'data', 'entries.json');
 
+const REPORT_ONLY = process.argv.includes('--report-only');
 const entries = JSON.parse(fs.readFileSync(ENTRIES_PATH, 'utf8'));
 const qmap = JSON.parse(fs.readFileSync(QMAP_PATH, 'utf8'));
 const questions = qmap.mapping;
@@ -135,6 +136,23 @@ questions.forEach(q => skillEntryCount[q.skill_standard] = 0);
 const gapSkills = new Set(); // 始终匹配不到的 CAP-SKILL
 
 entries.forEach((entry, idx) => {
+  if (REPORT_ONLY) {
+    const skills = new Set(entry.cap_skills || []);
+    const matched = questions.filter(q => skills.has(q.skill_standard));
+    const primaryDim = DOMAIN_TO_DIM[entry.domain];
+    if (primaryDim === null) {
+      stats.skipped++;
+      return;
+    }
+    if (matched.length > 0) {
+      stats.tagged++;
+      matched.forEach(q => { skillEntryCount[q.skill_standard]++; });
+    } else {
+      stats.untagged++;
+    }
+    return;
+  }
+
   const primaryDim = DOMAIN_TO_DIM[entry.domain];
   if (primaryDim === null) {
     entry.cap_skills = [];
@@ -205,12 +223,17 @@ if (gapSkills.size === 0) {
 }
 
 // ========== 5. 保存结果 ==========
-fs.writeFileSync(OUT_PATH, JSON.stringify(entries, null, 2), 'utf8');
-console.log(`\n✅ 已保存: ${OUT_PATH}`);
+if (!REPORT_ONLY) {
+  fs.writeFileSync(OUT_PATH, JSON.stringify(entries, null, 2), 'utf8');
+  console.log(`\n✅ 已保存: ${OUT_PATH}`);
+} else {
+  console.log('\n--report-only：不重写 entries.json');
+}
 
 // 同时导出 gap 报告
 const gapReport = {
   generated_at: new Date().toISOString(),
+  source: REPORT_ONLY ? 'current_cap_skills' : 'keyword_tagging',
   total_entries: entries.length,
   tagged: stats.tagged,
   coverage_pct: COVERAGE,
@@ -221,5 +244,5 @@ const gapReport = {
 };
 
 const GAP_PATH = path.join(__dirname, '..', 'data', 'v3', 'cap-skill-gap-report.json');
-fs.writeFileSync(GAP_PATH, JSON.stringify(gapReport, null, 2), 'utf8');
+fs.writeFileSync(GAP_PATH, JSON.stringify(gapReport, null, 2) + '\n', 'utf8');
 console.log(`✅ Gap 报告: ${GAP_PATH}`);

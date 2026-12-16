@@ -280,7 +280,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 
 <div class="pg">
   <h2 class="pg-h">核心课</h2>
-  <p class="pg-sub">12 门 · 硬技能 7 维（客户服务时间线）+ 软技能 5 维（贯穿所有业务场景）· 测出短板补哪门。每门课有章节、案例、练习题，与知识底座词条联动。</p>
+  <p class="pg-sub"><span data-fs-count="core_courses">—</span> 门 · 硬技能 <span data-fs-count="hard_dims">—</span> 维（客户服务时间线）+ 软技能 <span data-fs-count="soft_dims">—</span> 维（贯穿所有业务场景）· 测出短板补哪门。每门课有章节、案例、练习题，与知识底座词条联动。</p>
 
   <!-- 领域与岗位：岗位、名称、权重来自 dimensions_multi.json；课程来源单独如实标注 -->
   <div class="course-role-bar" id="course-position-bar">
@@ -298,12 +298,12 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
     <div id="course-position-buttons" role="group" aria-label="当前领域岗位">
       <span style="font-size:12px;color:#555">岗位加载中…</span>
     </div>
-    <div id="course-position-hint" aria-live="polite">选择岗位后，按权威能力权重排序 7 门硬技能课；软技能课与未选岗位时的通用顺序不变。</div>
+    <div id="course-position-hint" aria-live="polite">选择岗位后，按权威能力权重排序 <span data-fs-count="hard_courses">—</span> 门硬技能课；软技能课与未选岗位时的通用顺序不变。</div>
     <div class="course-source-note" id="course-source-note"></div>
   </div>
 
   <div class="grid" id="course-grid">
-    <div class="card-grid-label" id="hard-courses-label">专业硬技能 · 客户服务时间线（7 门）</div>
+    <div class="card-grid-label" id="hard-courses-label">专业硬技能 · 客户服务时间线（<span data-fs-count="hard_courses">—</span> 门）</div>
     <a class="card" href="/academy/core-courses/learn/?id=1">
       <span class="c-dim">DIM-1 获客触达</span>
       <div class="c-num">01</div>
@@ -360,7 +360,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
       <div class="c-meta"><span>4 章节</span><span>18 分钟</span><span>含章节练习</span></div>
       <div class="c-cta">开始学习 →</div>
     </a>
-    <div class="card-grid-label" id="soft-courses-label">💞 软技能 · 贯穿所有业务场景（5 门）</div>
+    <div class="card-grid-label" id="soft-courses-label">💞 软技能 · 贯穿所有业务场景（<span data-fs-count="soft_courses">—</span> 门）</div>
     <a class="card" href="/academy/core-courses/learn/?id=8">
       <span class="c-dim soft">SOFT-1 共情能力</span>
       <div class="c-num">08</div>
@@ -699,6 +699,9 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 </script>
 
 <script src="/academy/context-links.js"></script>
+<script src="/academy/decor-catalog.js"></script>
+<script src="/academy/decor-learning.js"></script>
+<script src="/academy/decor-course-page.js"></script>
 <script type="module">
 import {
   resolvePositionId,
@@ -988,9 +991,9 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
       softCards.forEach((card) => { card.style.display = focusOnly ? 'none' : ''; });
       if (weakTip) weakTip.style.display = focusOnly ? 'none' : '';
     } else {
-      hint.textContent = '选择岗位后，按权威能力权重排序 7 门硬技能课；软技能课与未选岗位时的通用顺序不变。' +
+      hint.textContent = '选择岗位后，按权威能力权重排序 <span data-fs-count="hard_courses">—</span> 门硬技能课；软技能课与未选岗位时的通用顺序不变。' +
         (fallbackNotice ? ' ' + fallbackNotice : '');
-      hardLabel.textContent = '📐 专业硬技能 · 客户服务时间线（7 门）';
+      hardLabel.textContent = '📐 专业硬技能 · 客户服务时间线（<span data-fs-count="hard_courses">—</span> 门）';
       softLabel.style.display = '';
       if (weakTip) weakTip.style.display = '';
     }
@@ -1074,6 +1077,7 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
   domainSelect.addEventListener('change', () => switchDomainState(domainSelect.value));
 
   renderDomainControls();
+  if (domain === 'DECOR') return; // 家装使用独立岗位任务课程，旧 DIM 权重只保留给原测评/匹配。
   renderSourceNote();
 
   fetch('/data/v3/dimensions_multi.json')
@@ -1118,6 +1122,23 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
       a.setAttribute('href', u.pathname + u.search);
     });
   } catch(e) {}
+})();
+</script>
+<script>
+/* 课程/维度计数统一读 data/academy-counts.json，页面不写死数字。 */
+(function () {
+  var slots = Array.prototype.slice.call(document.querySelectorAll('[data-fs-count]'));
+  if (!slots.length) return;
+  fetch('/data/academy-counts.json', { cache: 'no-cache' })
+    .then(function (res) { return res.ok ? res.json() : null; })
+    .then(function (data) {
+      if (!data) return;
+      slots.forEach(function (el) {
+        var value = data[el.getAttribute('data-fs-count')];
+        if (typeof value === 'number') el.textContent = String(value);
+      });
+    })
+    .catch(function () {});
 })();
 </script>
 </body>

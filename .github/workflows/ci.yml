@@ -222,9 +222,56 @@ jobs:
           node scripts/check-claims.mjs --self-test
           node scripts/check-claims.mjs
 
+  arch-validation:
+    name: 架构断言（硬编码计数 / atlas 16 槽位 / legalRef 兼容）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        # 只读工作树即可，无需 fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          # 不跑 npm ci：本测试零第三方依赖
+
+      - name: 语法预检
+        run: node --check tests/arch-validation.test.js
+
+      - name: 运行架构断言
+        run: |
+          set -o pipefail
+          node --test tests/arch-validation.test.js 2>&1 | tee arch-validation.log
+
+      - name: 练习页真 Chrome E2E（真 DOM / 真 localStorage）
+        run: |
+          # 与 deploy.yml 同口径：本地静态服务 + 无头 Chrome，跑真实页面与真实 localStorage。
+          # GitHub-hosted ubuntu 自带 /usr/bin/google-chrome；找不到时测试直接失败，不 skip。
+          set -o pipefail
+          node --check scripts/test_decor_practice_e2e.mjs
+          node --test scripts/test_decor_practice_e2e.mjs 2>&1 | tee practice-e2e.log
+          echo "PRACTICE_E2E_DONE"
+
+      - name: 结果写入 Job Summary
+        if: always()
+        run: |
+          {
+            echo '## 架构断言结果'
+            echo '```'
+            tail -60 arch-validation.log 2>/dev/null || echo '（无输出）'
+            echo '```'
+            if [ -f practice-e2e.log ]; then
+              echo '## 练习页真 Chrome E2E'
+              echo '```'
+              tail -40 practice-e2e.log
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   ci-result:
     name: CI Summary
-    needs: [lint, html-valid, js-lint, data-contract, data-rebuild, mp-failover, claims-audit]
+    needs: [lint, html-valid, js-lint, data-contract, data-rebuild, mp-failover, claims-audit, arch-validation]
     runs-on: ubuntu-latest
     if: always()
     steps:
@@ -238,6 +285,7 @@ jobs:
           R_DATA_REBUILD: ${{ needs['data-rebuild'].result }}
           R_MP_FAILOVER: ${{ needs['mp-failover'].result }}
           R_CLAIMS_AUDIT: ${{ needs['claims-audit'].result }}
+          R_ARCH: ${{ needs['arch-validation'].result }}
         run: |
           echo "=== 汇总各检查项结论 ==="
           failed=""
@@ -248,7 +296,8 @@ jobs:
             "data-contract:$R_DATA_CONTRACT" \
             "data-rebuild:$R_DATA_REBUILD" \
             "mp-failover:$R_MP_FAILOVER" \
-            "claims-audit:$R_CLAIMS_AUDIT"; do
+            "claims-audit:$R_CLAIMS_AUDIT" \
+            "arch-validation:$R_ARCH"; do
             name="${pair%%:*}"
             result="${pair#*:}"
             case "$result" in
