@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { connect } from 'node:net';
 import { randomBytes, createHash } from 'node:crypto';
 import { PRACTICE_SCENE_CATALOG } from '../academy/practice/practice-scene-catalog.mjs';
+import { DECOR_STAGES } from '../academy/decor-stage-loop.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -26,10 +27,40 @@ const MIME = {
   '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
 
+// 词条详情页靠 /api/entry 取数；E2E 用主库同源数据兜底，保证「深链落到真实词条」是真断言。
+let entryIndexPromise = null;
+function entryIndex() {
+  if (!entryIndexPromise) {
+    entryIndexPromise = readFile(join(ROOT, 'data/entries.json'), 'utf8').then((raw) => {
+      const map = new Map();
+      JSON.parse(raw).forEach((entry) => map.set(entry.id, entry));
+      return map;
+    });
+  }
+  return entryIndexPromise;
+}
+
 function startServer() {
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
+      if (url.pathname === '/api/entry') {
+        const id = url.searchParams.get('id') || '';
+        const entry = (await entryIndex()).get(id);
+        if (!entry) {
+          res.writeHead(404, { 'Content-Type': MIME['.json'] });
+          res.end(JSON.stringify({ error: 'not found', id }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': MIME['.json'] });
+        res.end(JSON.stringify(entry));
+        return;
+      }
+      if (url.pathname === '/api/entry/related') {
+        res.writeHead(200, { 'Content-Type': MIME['.json'] });
+        res.end('[]');
+        return;
+      }
       let filePath = join(ROOT, decodeURIComponent(url.pathname));
       if (!existsSync(filePath) || filePath.endsWith('/')) filePath = join(filePath, 'index.html');
       if (!existsSync(filePath)) { res.writeHead(404); res.end('not found'); return; }
@@ -383,7 +414,8 @@ test('真页面级 E2E：工作台 → 练习页 → 练一次 → 刷新 → �
     })()`);
     assert.equal(examProj.exists, true, '?position=PROJ 必须识别为工长');
     assert.equal(examProj.active, true, '?position=PROJ 落地后工长按钮必须 active');
-    assert.match(examProj.hint, /权威表待补/);
+    assert.doesNotMatch(examProj.hint, /权威表待补/, '权威表已补齐，不再出现待补标注');
+    assert.match(examProj.hint, /权重 TOP3/);
 
     await page.goto(`${base}/academy/exam/?domain=DECOR&position=QA`);
     await page.waitFor('!!document.querySelector(\'[data-exam-position]\')', 30000, '考试页岗位（QA）');
@@ -494,6 +526,125 @@ test('真页面级 E2E：工作台 → 练习页 → 练一次 → 刷新 → �
     const expectedScenes = PRACTICE_SCENE_CATALOG.DECOR.map(([id]) => id).sort();
     assert.deepEqual(sceneList.ids.sort(), expectedScenes, '练习页场景清单必须与 catalog 逐一一致（19 个）');
     assert.equal(sceneList.hasBudget, true, 'decor-empathy-budget 必须出现在练习清单');
+
+    // 13) 反馈区 evidence：词条引用可点、data-entry-id 正确、深链落到 /entry/ 对应词条
+    const d3Stage = DECOR_STAGES.find((stage) => (stage.sceneIds || []).includes('decor-quote-expensive'));
+    assert.ok(d3Stage && d3Stage.entryIds.length, '场景必须登记在阶段词条依据里');
+    await page.goto(`${base}/academy/practice/?domain=DECOR&position=DESIGNER&stage=d3&from=home-design&scene=decor-quote-expensive`);
+    await page.waitFor('document.querySelectorAll(\'button[onclick^="chooseOption"]\').length > 0', 30000, '练习选项');
+    await page.eval('document.querySelector(\'button[onclick^="chooseOption"]\').click()');
+    await page.waitFor('!!document.querySelector(\'.feedback .fback-evidence\')', 20000, '反馈区 evidence');
+    const feedbackEvidence = await page.eval(`(() => {
+      const box = document.querySelector('.feedback .fback-evidence');
+      const links = [...box.querySelectorAll('a[data-entry-id]')];
+      return {
+        ids: links.map((a) => a.getAttribute('data-entry-id')),
+        hrefs: links.map((a) => a.getAttribute('href')),
+        text: box.textContent.trim(),
+      };
+    })()`);
+    assert.deepEqual(feedbackEvidence.ids, d3Stage.entryIds, '反馈区词条必须与阶段依据逐一一致');
+    feedbackEvidence.hrefs.forEach((href, index) => {
+      assert.equal(href, '/entry/?id=' + feedbackEvidence.ids[index], '词条引用必须是指向 /entry/ 的深链');
+    });
+    assert.ok(feedbackEvidence.text.length > feedbackEvidence.ids.join('').length, 'evidence 必须有内容而不是空壳');
+    assert.equal(await page.eval('document.querySelectorAll(\'.feedback .fback-evidence a[data-entry-id]\').length'),
+      d3Stage.entryIds.length, '反馈区每个词条引用都必须可点');
+
+    // 13.1) 真实点开词条深链：落到对应词条详情页，不是 404
+    const entriesRaw = JSON.parse(await readFile(join(ROOT, 'data/entries.json'), 'utf8'));
+    const firstEntryId = feedbackEvidence.ids[0];
+    const expectedEntryName = (entriesRaw.find((entry) => entry.id === firstEntryId) || {}).name || '';
+    assert.ok(expectedEntryName, '阶段依据词条必须在主库里存在：' + firstEntryId);
+    await page.goto(`${base}${feedbackEvidence.hrefs[0]}`);
+    await page.waitFor('!!document.querySelector(\'h1.entry-name\')', 30000, '词条详情页');
+    const entryPage = await page.eval(`(() => ({
+      name: (document.querySelector('h1.entry-name') || {}).textContent || '',
+      text: document.body.innerText,
+    }))()`);
+    assert.equal(entryPage.name.trim(), expectedEntryName, '深链必须落到对应词条（名称一致）');
+    assert.doesNotMatch(entryPage.text, /未找到词条|加载失败/, '词条深链不得 404 或加载失败');
+
+    // 13.2) 结算复盘：逐选项都要带 evidence，且与阶段依据一致
+    await page.goto(`${base}/academy/practice/?domain=DECOR&position=DESIGNER&stage=d3&from=home-design&scene=decor-quote-expensive`);
+    await page.waitFor('document.querySelectorAll(\'button[onclick^="chooseOption"]\').length > 0', 30000, '练习选项（复盘）');
+    let reviewSettle = 'timeout';
+    const reviewStart = Date.now();
+    while (Date.now() - reviewStart < 60000) {
+      const step = await page.eval(`(() => {
+        const visible = (sel) => [...document.querySelectorAll(sel)].filter((b) => !b.disabled);
+        const nexts = visible('button[onclick^="nextTurn"]');
+        if (nexts.length) { nexts[0].click(); return 'next'; }
+        const choices = visible('button[onclick^="chooseOption"]');
+        if (choices.length) { choices[0].click(); return 'choice'; }
+        return document.querySelectorAll('.review-row').length ? 'settled' : 'waiting';
+      })()`);
+      if (step === 'settled') { reviewSettle = 'settled'; break; }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    assert.equal(reviewSettle, 'settled', '练习必须走到结算复盘');
+    const reviewEvidence = await page.eval(`(() => ([...document.querySelectorAll('.review-row')].map((row) => ({
+      turn: row.getAttribute('data-review-turn'),
+      ids: [...row.querySelectorAll('.review-evidence a[data-entry-id]')].map((a) => a.getAttribute('data-entry-id')),
+      hrefs: [...row.querySelectorAll('.review-evidence a[data-entry-id]')].map((a) => a.getAttribute('href')),
+    }))))()`);
+    assert.ok(reviewEvidence.length > 0, '结算必须有逐选项复盘行');
+    reviewEvidence.forEach((row) => {
+      assert.deepEqual(row.ids, d3Stage.entryIds, '第 ' + row.turn + ' 轮复盘必须带 evidence');
+      row.hrefs.forEach((href, index) => {
+        assert.equal(href, '/entry/?id=' + row.ids[index], '复盘词条引用必须是指向 /entry/ 的深链');
+      });
+    });
+    const settledText = await page.eval('document.body.innerText');
+    assert.doesNotMatch(settledText, /未记录选项|未保存反馈/, '反馈与复盘不得出现占位文案');
+
+    // 14) 空说话轮不渲染：text 为空/纯空白的说话轮不铺气泡，也不留占位
+    await page.goto(`${base}/academy/practice/?domain=DECOR&position=DESIGNER&stage=d3&from=home-design`);
+    await page.waitFor('document.querySelectorAll(".p-card").length > 0', 30000, '场景清单（空轮探针）');
+    await page.eval(`(() => {
+      window.HARD_SCENES_DOMAIN.unshift({
+        id: 'decor-empty-turn-probe', icon: '🧪', scene: 'SOFT-1 共情能力', name: '空轮探针场景',
+        desc: '空说话轮探针', intro: '用于验证 text 为空的说话轮不渲染',
+        turns: [
+          { speaker: 'client', text: '' },
+          { speaker: 'client', text: '   ' },
+          { speaker: 'client', text: '客户正常说话' },
+          { choices: [{ text: '正常选项', feedback: 'good', fbText: '✅ 正常反馈' }] },
+        ],
+        endMsg: '结束',
+      });
+      window.enterScene('decor-empty-turn-probe');
+    })()`);
+    await page.waitFor('document.querySelectorAll(\'.chat-body .msg\').length > 0', 20000, '空轮后的正常气泡');
+    const bubbles = await page.eval(`(() => {
+      const list = [...document.querySelectorAll('.chat-body .msg .bubble')].map((el) => el.textContent);
+      return { list, empty: list.filter((text) => !text.trim()).length };
+    })()`);
+    assert.equal(bubbles.empty, 0, '空说话轮不得渲染成空气泡');
+    assert.deepEqual(bubbles.list, ['客户正常说话'], '只渲染 text 非空的说话轮');
+    const probeText = await page.eval('document.body.innerText');
+    assert.doesNotMatch(probeText, /未记录选项|未保存反馈/, '空轮场景不得出现占位文案');
+
+    // 15) 画像逐题回顾：空文本选项记录不铺空壳，占位文案不再出现
+    await page.eval(`(() => {
+      const now = new Date().toISOString();
+      localStorage.setItem('fs_practice_journal_v1', JSON.stringify({
+        version: 1,
+        domains: { DECOR: { 'decor-quote-expensive': {
+          dim: 'DIM-4', attempts: 1, lastScore: 60, bestScore: 60, lastPracticedAt: now,
+          lastAttempt: { timestamp: now, position: 'DESIGNER', stage: 'd3', score: 60,
+            choices: [{ idx: 0, text: '', feedback: 'bad', fbText: '' }], entryIds: [] },
+        } } },
+      }));
+    })()`);
+    await page.goto(`${base}/academy/profile/?domain=DECOR&position=DESIGNER`);
+    await page.waitFor('!!document.getElementById("decor-scene-results")', 30000, '画像场景结果（空文本记录）');
+    const profileReview = await page.eval(`(() => ({
+      rows: document.querySelectorAll('.profile-review-row').length,
+      text: document.body.innerText,
+    }))()`);
+    assert.equal(profileReview.rows, 0, '空文本记录不得渲染成复盘空壳');
+    assert.doesNotMatch(profileReview.text, /未记录选项|未保存反馈/, '画像回顾不得出现占位文案');
   } finally {
     page.close();
     proc.kill('SIGKILL');

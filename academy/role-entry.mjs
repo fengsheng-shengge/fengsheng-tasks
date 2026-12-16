@@ -173,8 +173,7 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     }
     currentLearnRole = roleId;
     const role = catalog.getRole(roleId);
-    // 五岗位：目录 roleId 的 position 可能不在权威三岗表里（FOREMAN / QA_INSPECTOR），
-    // 仍以目录为准，避免链接回落成设计师；权重类逻辑找不到该岗位时走通用口径。
+    // 家装五岗位均已进权威表；目录 roleId 与 position 一一对应，权重类逻辑照常读取权威权重。
     if (role.position) selected = role.position;
     const courses = catalog.coursesForRole(roleId);
     const nextCourse = courses.find((course) => !learning.courseProgressSummary(localStorage, roleId, course).courseCompleted) || courses[0];

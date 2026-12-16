@@ -55,23 +55,23 @@ const scenes = [
   { id: 'decor-handoff', domain: 'DECOR', dim: 'DIM-6' },
 ];
 
-test('权威配置：5 个领域共 13 个领域岗位组合，权重完整且和为 1', () => {
+test('权威配置：5 个领域共 15 个领域岗位组合，权重完整且和为 1', () => {
   const expected = {
     TRANSACTION: ['BROKER', 'NEW_HOME', 'LEASE'],
     ASSET: ['PM', 'LANDLORD'],
-    DECOR: ['DESIGNER', 'PM_DECOR', 'CRAFTSMAN'],
+    DECOR: ['DESIGNER', 'PM_DECOR', 'CRAFTSMAN', 'FOREMAN', 'QA_INSPECTOR'],
     AFTER: ['REPAIR', 'CLEANER'],
     SPECIAL: ['ELDER', 'TRAVEL', 'COMMERCIAL'],
   };
   const paths = buildRolePaths(authority);
-  assert.equal(paths.length, 13);
+  assert.equal(paths.length, 15);
   assert.deepEqual(Object.fromEntries(Object.entries(expected).map(([domain, ids]) => [
     domain,
     paths.filter((p) => p.domain === domain).map((p) => p.position_id),
   ])), expected);
 
   const uniqueKeys = new Set(paths.map((p) => positionKey(p.domain, p.position_id)));
-  assert.equal(uniqueKeys.size, 13, '跨领域复用岗位 ID 时必须用 domain:position 唯一键');
+  assert.equal(uniqueKeys.size, 15, '跨领域复用岗位 ID 时必须用 domain:position 唯一键');
   paths.forEach((p) => {
     assert.equal(p.dimensions.length, 7, p.key);
     assert.ok(Math.abs(p.dimensions.reduce((sum, d) => sum + d.weight, 0) - 1) < 1e-9, p.key);
