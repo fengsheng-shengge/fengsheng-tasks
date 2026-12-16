@@ -1,0 +1,306 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import { JSDOM } from 'jsdom';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '..');
+
+const SAMPLE_ID = 'RPT-LEASE-L2-20261216-001';
+const JSON_PATH = resolve(root, 'data/v3/report-samples/rpt-lease-l2-20261216-001.json');
+const PAGE_PATH = resolve(root, 'reports/sample-l2.html');
+const PROFILE_PATH = resolve(root, 'academy/profile/index.html');
+const WORKSPACE_PATH = resolve(root, 'workspace/index.html');
+const ENTRIES_PATH = resolve(root, 'data/entries.json');
+const DOMAINS_DIR = resolve(root, 'data/domains');
+
+const report = JSON.parse(readFileSync(JSON_PATH, 'utf8'));
+const pageHtml = readFileSync(PAGE_PATH, 'utf8');
+const profileHtml = readFileSync(PROFILE_PATH, 'utf8');
+const workspaceHtml = readFileSync(WORKSPACE_PATH, 'utf8');
+const workerJs = readFileSync(resolve(root, '_worker.js'), 'utf8');
+
+const PRE = ['RENT-018', 'RENT-009', 'RENT-162', 'RENT-082', 'P1-A4-017'];
+const DURING = ['RENT-106', 'RENT-011', 'RENT-022', 'RENT-040', 'RENT-090', 'RENT-095', 'RENT-057'];
+const POST = ['RENT-078', 'RENT-023', 'OWN-LND-016', 'OWN-LND-013', 'OWN-LND-014'];
+
+function entryMap() {
+  const map = {};
+  JSON.parse(readFileSync(ENTRIES_PATH, 'utf8')).forEach((e) => { map[e.id] = e; });
+  return map;
+}
+function shardMap() {
+  const map = {};
+  readdirSync(DOMAINS_DIR)
+    .filter((f) => f.endsWith('.json') && !f.startsWith('_'))
+    .forEach((f) => JSON.parse(readFileSync(resolve(DOMAINS_DIR, f), 'utf8')).forEach((e) => { map[e.id] = e; }));
+  return map;
+}
+function allItemSlots() {
+  const out = [];
+  report.sections.forEach((s) => (s.items || []).forEach((i) => (i.field || []).forEach((f) => out.push(f))));
+  return out;
+}
+function allDimSlots() {
+  const out = [];
+  report.sections.forEach((s) => (s.dimensions || []).forEach((d) => (d.field || []).forEach((f) => out.push(f))));
+  return out;
+}
+
+test('17 条判断口径在 entries.json 与分片双命中，名称/authority/核验日逐字一致', () => {
+  const entries = entryMap();
+  const shards = shardMap();
+  const all = [...PRE, ...DURING, ...POST];
+  assert.equal(all.length, 17);
+  assert.equal(new Set(all).size, 17);
+  assert.deepEqual(report.evidence.map((e) => e.id), all, '证据顺序按段落');
+  report.evidence.forEach((item) => {
+    assert.ok(entries[item.id], `${item.id} 不在 entries.json`);
+    assert.ok(shards[item.id], `${item.id} 不在 domains 分片`);
+    assert.equal(entries[item.id].name, item.name, `${item.id} 名称必须与词条逐字一致`);
+    assert.equal(shards[item.id].name, item.name, `${item.id} 分片名称必须一致`);
+    assert.equal(entries[item.id].authority, item.authority, `${item.id} authority 必须取自库内`);
+    assert.equal(entries[item.id].lastVerified, item.lastVerified, `${item.id} 核验日必须取自库内`);
+    assert.equal(item.derived, item.authority === 'derived', `${item.id} derived 标记须与 authority 对齐`);
+    assert.equal(item.source_url, `/entry/${item.id}`);
+    assert.match(item.lastVerified, /^\d{4}-\d{2}-\d{2}$/);
+  });
+  // 租赁词条确实落在 租住 / 房东出租 两个分片，没有「租赁.json」可写
+  const domains = new Set(report.evidence.map((e) => e.domain));
+  assert.deepEqual([...domains].sort(), ['房东出租', '租住']);
+});
+
+test('结构：三段 5/7/6、六维齐全、3 项待补', () => {
+  assert.equal(report.id, SAMPLE_ID);
+  assert.equal(report.schema, 'fs.report.sample.v2');
+  assert.equal(report.domain, 'TRANSACTION');
+  assert.equal(report.position, 'LEASE');
+  assert.equal(report.scene, 'l2');
+  assert.equal(report.sceneName, '租赁带看');
+  assert.match(report.meta.resolutionNote, /provisional/);
+
+  const [pre, during, post] = report.sections;
+  assert.deepEqual([pre.id, during.id, post.id], ['pre', 'during', 'post']);
+  assert.deepEqual([pre.items.length, during.items.length, post.items.length], [5, 7, 6]);
+
+  const dims = during.dimensions;
+  assert.deepEqual(dims.map((d) => d.name), ['安全', '健康', '费用', '权属', '设施']);
+  assert.deepEqual(post.dimensions.map((d) => d.name), ['合约']);
+  assert.equal(pre.dimensions, undefined, '看房前不出六维');
+
+  // 3 项待补：汇总表 3 条，且看房后段有 3 条显式「待补｜」条目
+  assert.equal(report.pending.length, 3);
+  assert.deepEqual(report.pending.map((p) => p.id), ['P-01', 'P-02', 'P-03']);
+  const pendingItems = post.items.filter((i) => String(i.text).startsWith('待补｜'));
+  assert.equal(pendingItems.length, 3);
+  assert.match(pendingItems[0].text, /产权核验/);
+  assert.match(pendingItems[1].text, /物业欠费/);
+  assert.match(pendingItems[2].text, /燃气过户/);
+  assert.ok(pendingItems[0].pendingReason, '产权核验待补必须写原因');
+  assert.deepEqual(pendingItems[0].basis, []);
+  assert.deepEqual(pendingItems[0].field, []);
+  report.sections.forEach((s) => s.items.forEach((i) => {
+    if (!i.basis.length && !i.field.length) assert.ok(i.pendingReason, '待补条目必须写原因');
+  }));
+  assert.match(report.conclusion, /三项待补/);
+});
+
+test('六维：按 spec 6 个凭证槽位、凭证只给槽位不填数值', () => {
+  const dims = [...report.sections[1].dimensions, ...report.sections[2].dimensions];
+  assert.equal(dims.length, 6);
+  const used = new Set();
+  dims.forEach((d) => {
+    assert.equal(d.field.length, 1, `${d.name} 只保留 spec 的 1 个凭证槽位`);
+    assert.ok(d.basis.length >= 1, `${d.name} 判断口径缺失`);
+    assert.ok(d.observation, `${d.name} 缺现场观察`);
+    assert.equal(d.basis_detail.length, d.basis.length, `${d.name} basis_detail 与 basis 必须等长`);
+    assert.deepEqual(d.basis_detail.map((b) => b.id), d.basis, `${d.name} basis_detail 顺序须与 basis 一致`);
+    d.basis_detail.forEach((b) => {
+      const real = entryMap()[b.id];
+      assert.equal(b.name, real.name);
+      assert.equal(b.authority, real.authority);
+      assert.equal(b.lastVerified, real.lastVerified);
+      used.add(b.id);
+    });
+    d.field.forEach((f) => {
+      assert.ok(['photo', 'reading', 'record'].includes(f.kind));
+      assert.ok(f.ref, '槽位必须编号');
+      assert.ok(['sample', 'pending'].includes(f.status), '槽位须标 sample / pending');
+      assert.ok(f.note, '槽位必须写说明');
+      assert.doesNotMatch(f.note, /\d+(\.\d+)?\s*(dB|m3|m³|lx|mg\/m3|mg\/m³|元|度|㎡)/,
+        `凭证不得填数值：${f.ref}`);
+    });
+  });
+  assert.equal(allDimSlots().length, 6, '六维凭证槽位合计 6 个（与 spec 一致，不扩槽）');
+  assert.deepEqual(allDimSlots().map((f) => f.ref), ['PH-01', 'RD-02', 'REC-03', 'REC-04', 'PH-05', 'REC-06'],
+    '六维槽位编号须与 spec 逐字一致');
+  DURING.forEach((id) => assert.ok(used.has(id), `看房中判断口径 ${id} 未被六维引用`));
+  // 条目层同样只给槽位
+  allItemSlots().forEach((f) => {
+    assert.ok(['photo', 'reading', 'record'].includes(f.kind));
+    assert.ok(['sample', 'pending'].includes(f.status));
+    assert.doesNotMatch(f.note, /\d+(\.\d+)?\s*(dB|m3|m³|lx|mg\/m3|mg\/m³|元|度|㎡)/);
+  });
+  const titleDim = dims.find((d) => d.key === 'title');
+  assert.equal(titleDim.field.filter((f) => f.status === 'pending').length, 1, '权属必须有待补槽位');
+  assert.match(titleDim.source, /待补/, '权属来源须标明查档待补');
+  assert.match(titleDim.observation, /未取得前，不作/, '权属未核前不得下结论');
+});
+
+test('页面渲染：三段/六维 6 行/6 槽位/3 段证据组/17 条附录', async () => {
+  const dom = new JSDOM(pageHtml, {
+    url: 'https://fengsheng.tech/reports/sample-l2.html?domain=TRANSACTION&position=LEASE&scene=l2',
+    runScripts: 'dangerously',
+    beforeParse(window) { window.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(report) }); },
+  });
+  await dom.window.__reportSampleReady;
+  const doc = dom.window.document;
+  try {
+    assert.equal(doc.querySelector('.doc-title').textContent, report.title);
+    assert.equal(doc.querySelector('.doc-sub').textContent, report.subtitle);
+    assert.match(doc.querySelector('#doc-head').textContent, /provisional/);
+    assert.equal(doc.querySelector('#entry-mismatch').hidden, true, '入口参数与样例一致时不提示不一致');
+
+    assert.equal(doc.querySelectorAll('#report-body .section').length, 3);
+    assert.equal(doc.querySelectorAll('.dim-table tbody tr').length, 6);
+    assert.equal(doc.querySelectorAll('.dim-block').length, 2, '看房中五维 + 看房后合约一维');
+
+    const itemSlots = allItemSlots();
+    const dimSlots = allDimSlots();
+    assert.equal(doc.querySelectorAll('.dim-table .field-chip').length, 6, '六维每维 1 个凭证槽位，共 6 个');
+    assert.equal(doc.querySelectorAll('#report-body .field-chip').length, itemSlots.length + dimSlots.length);
+    assert.equal(doc.querySelectorAll('.field-chip.slot-pending').length,
+      itemSlots.filter((f) => f.status === 'pending').length + dimSlots.filter((f) => f.status === 'pending').length);
+    assert.equal(doc.querySelectorAll('.ev-row .pending').length, 1, '产权核验待补只出一个待补徽标');
+
+    assert.equal(doc.querySelectorAll('.evidence-block .ev-group').length, 3);
+    assert.equal(doc.querySelectorAll('.appendix .ev-table tbody tr').length, 17);
+    assert.equal(doc.querySelectorAll('.ref-list li').length, 17);
+
+    const clone = doc.body.cloneNode(true);
+    clone.querySelectorAll('script,style').forEach((n) => n.remove());
+    const visible = clone.textContent;
+    assert.doesNotMatch(visible, /domain=/, '对客页不出现内部参数');
+    assert.doesNotMatch(visible, /fs_academy_ledger_v1|ledger/, '对客页不出现台账键名');
+    assert.doesNotMatch(visible, /DIM-/, '对客页不出现 DIM- 编码');
+    assert.doesNotMatch(visible, /position=LEASE/, '不出现入口参数原文');
+
+    const css = doc.getElementById('print-page-footer').textContent;
+    assert.match(css, /counter\(page\)/);
+    assert.match(css, /counter\(pages\)/);
+    assert.match(css, new RegExp(SAMPLE_ID));
+    assert.match(css, /样例 · 已脱敏 · 非客户正式报告/);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('90 天提示按 17 条实际计算', async () => {
+  const base = new Date(report.library.snapshot_date + 'T00:00:00Z').getTime();
+  const stale = report.evidence.filter((e) => (base - new Date(e.lastVerified + 'T00:00:00Z').getTime()) / 86400000 > 90);
+  const latest = stale.map((e) => e.lastVerified).sort().pop();
+  const dom = new JSDOM(pageHtml, {
+    url: 'https://fengsheng.tech/reports/sample-l2.html',
+    runScripts: 'dangerously',
+    beforeParse(window) { window.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(report) }); },
+  });
+  await dom.window.__reportSampleReady;
+  try {
+    const text = dom.window.document.querySelector('.stale-notice').textContent;
+    assert.equal(text, `词条最近核验 ${latest}，17 条中 ${stale.length} 条已超 90 天，建议交付前复核。`);
+    assert.equal(dom.window.document.querySelectorAll('.stale-mark').length, stale.length);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('样例页单文件、无 CDN、打印 A4 与 390px 移动端按 rev3 口径', () => {
+  assert.match(pageHtml, /rpt-lease-l2-20261216-001\.json/);
+  assert.doesNotMatch(pageHtml, /(src|href)=["']https?:\/\//i);
+  assert.equal([...pageHtml.matchAll(/<script[^>]*src=/gi)].length, 0);
+  // 打印
+  assert.match(pageHtml, /@page\{size:A4;margin:16mm 14mm 26mm/);
+  assert.match(pageHtml, /@media print\{/);
+  assert.match(pageHtml, /\.sample-flag\{display:none\}/);
+  assert.match(pageHtml, /page-break-inside:avoid/);
+  // 移动端：390px 落在 ≤720px 断点，六维表与证据表转卡片流
+  assert.match(pageHtml, /@media\(max-width:720px\)/);
+  assert.match(pageHtml, /grid-template-areas:"name" "obs" "basis" "field" "src"/);
+  assert.match(pageHtml, /grid-template-areas:"id id" "def def" "src ver"/);
+  assert.match(pageHtml, /min-height:32px/);
+  assert.match(pageHtml, /\.ev-table td\.ev-id\{grid-area:id;width:auto/);
+});
+
+test('入口 gating：画像 TRANSACTION+LEASE 与工作台 LEASE/l2', () => {
+  const start = profileHtml.indexOf('function deliverableEntryHTML(){');
+  const end = profileHtml.indexOf('// ===== 交付物入口结束 =====', start);
+  assert.ok(start > 0 && end > start);
+  function entry(domain, position) {
+    const ctx = { encodeURIComponent, Number, String, Array, Object, JSON, Math, isFinite };
+    ctx.CURRENT_DOMAIN = domain; ctx.CURRENT_POSITION = position; ctx.window = ctx; ctx.globalThis = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(profileHtml.slice(start, end) + '\n__out = deliverableEntryHTML();', ctx);
+    return ctx.__out;
+  }
+  const lease = entry('TRANSACTION', 'LEASE');
+  assert.match(lease, /\/reports\/sample-l2\.html\?domain=TRANSACTION&position=LEASE&scene=l2/,
+    '入口参数必须固定');
+  assert.match(lease, /交付物 · 租赁带看样板/);
+  assert.match(entry('TRANSACTION', 'BROKER'), /sample-b3\.html/, 'BROKER 仍走 b3');
+  assert.match(entry('DECOR', 'PM_DECOR'), /sample-decor\.html/, '家装仍走 d5');
+  ['NEW_HOME', 'DESIGNER', 'ELDER'].forEach((p) => assert.equal(entry('TRANSACTION', p), '', `TRANSACTION+${p} 不得出租赁入口`));
+  assert.match(entry('TRANSACTION', ''), /sample-b3\.html/, '未选岗位时仍走既有 b3 默认入口');
+  assert.equal(entry('SPECIAL', 'LEASE'), '', '租赁入口只在 TRANSACTION 域');
+
+  const wsStart = workspaceHtml.indexOf('// 批次 3：交付物入口仅 BROKER/b3 挂工作台');
+  const wsEnd = workspaceHtml.indexOf('var speechBlocks', wsStart);
+  assert.ok(wsStart > 0 && wsEnd > wsStart);
+  const map = { BROKER: 'TRANSACTION', LEASE: 'TRANSACTION', NEW_HOME: 'TRANSACTION', ELDER: 'SPECIAL', TRAVEL: 'SPECIAL', COMMERCIAL: 'SPECIAL' };
+  function wsRow(stage, position) {
+    const ctx = { encodeURIComponent, console, currentPosition: position, ROLE_DOMAIN_MAP: map, m: { stage } };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(workspaceHtml.slice(wsStart, wsEnd) + '\n__out = reportSampleRow;', ctx);
+    return ctx.__out;
+  }
+  const row = wsRow('l2', 'LEASE');
+  assert.match(row, /\/reports\/sample-l2\.html\?domain=TRANSACTION&position=LEASE&scene=l2/,
+    '工作台 l2 阶段卡参数固定');
+  assert.match(row, /查看租赁带看交付报告样板/);
+  assert.match(row, /样例 · 已脱敏/);
+  assert.equal(wsRow('l3', 'LEASE'), '', '只有 l2 出入口');
+  assert.equal(wsRow('l1', 'LEASE'), '');
+  assert.equal(wsRow('l2', 'BROKER'), '', 'BROKER 的 l2 不出租赁入口');
+  assert.match(wsRow('b3', 'BROKER'), /sample-b3\.html/, 'b3 入口不受影响');
+  assert.equal(wsRow('d5', 'PM_DECOR'), '', '工作台不挂家装入口');
+  assert.doesNotMatch(workspaceHtml, /sample-l2\.html[^\n]*domain=' \+/, '租赁入口不拼接动态参数');
+
+  // 阶段标签与字典对齐：l2=租赁带看、l3=条件磋商（只改标签，阶段内容不动）
+  const stageStart = workspaceHtml.indexOf('var LEASE_STAGES = [');
+  const stageEnd = workspaceHtml.indexOf('var LEASE_DIMS', stageStart);
+  assert.ok(stageStart > 0 && stageEnd > stageStart);
+  const stageCtx = {};
+  stageCtx.window = stageCtx;
+  vm.createContext(stageCtx);
+  vm.runInContext(workspaceHtml.slice(stageStart, stageEnd) + '\n__out = LEASE_STAGES;', stageCtx);
+  const stageNames = Object.fromEntries(stageCtx.__out.map((s) => [s.key, s.name]));
+  assert.equal(stageNames.l2, '租赁带看', 'l2 标签须与字典一致');
+  assert.equal(stageNames.l3, '条件磋商');
+  assert.equal(stageNames.l1, '双边获客', '其余阶段标签不得改动');
+});
+
+test('路由：KNOWN_ROUTES 含三条 /reports/sample-l2，页面文件存在', () => {
+  assert.ok(existsSync(PAGE_PATH));
+  assert.ok(existsSync(JSON_PATH));
+  ['/reports/sample-l2', '/reports/sample-l2/', '/reports/sample-l2.html'].forEach((p) => {
+    assert.ok(workerJs.includes(`'${p}'`), `KNOWN_ROUTES 缺 ${p}`);
+  });
+  [
+    '/reports/sample-b3', '/reports/sample-b3/', '/reports/sample-b3.html',
+    '/reports/sample-decor', '/reports/sample-decor/', '/reports/sample-decor.html',
+    '/reports', '/reports/',
+  ].forEach((p) => assert.ok(workerJs.includes(`'${p}'`), `原有路由 ${p} 不得丢失`));
+});

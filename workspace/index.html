@@ -2481,8 +2481,8 @@
     // 维度权重: INSIGHT 0.20 最高（要双边洞察），其他 5 维平均 0.15
     var LEASE_STAGES = [
       { key: "l1", icon: "📢", name: "双边获客",   desc: "业主端挂牌拓展 + 租客端渠道获客", kb:"pre" },
-      { key: "l2", icon: "👁️", name: "需求匹配",   desc: "租客画像 + 房东预期 + 价格带摸底", kb:"pre" },
-      { key: "l3", icon: "🏠", name: "带看协调",   desc: "匹配房源 + 带看路线 + 卖点讲解",   kb:"mid" },
+      { key: "l2", icon: "👁️", name: "租赁带看",   desc: "租客画像 + 房东预期 + 价格带摸底", kb:"pre" },
+      { key: "l3", icon: "🏠", name: "条件磋商",   desc: "匹配房源 + 带看路线 + 卖点讲解",   kb:"mid" },
       { key: "l4", icon: "💬", name: "双边谈判",   desc: "租金押金 + 租期条件 + 维修责任",   kb:"mid" },
       { key: "l5", icon: "📝", name: "签约交接",   desc: "合同规范 + 押金流转 + 入住清单",   kb:"mid" },
       { key: "l6", icon: "🤝", name: "租后维护",   desc: "续租提醒 + 租金催收 + 退租协调",   kb:"post" }
@@ -4837,6 +4837,12 @@
         reportSampleRow = '<div class="report-sample-row">' +
           '<a class="report-sample-link" href="/reports/sample-b3.html?domain=' + encodeURIComponent(_rsDomain) +
             '&position=' + encodeURIComponent(_rsRole) + '&scene=b3">查看带看交付报告样板 →</a>' +
+          '<span class="report-sample-tag">样例 · 已脱敏</span>' +
+        '</div>';
+      } else if (m.stage === "l2" && _rsRole === "LEASE" && _rsDomain === "TRANSACTION") {
+        // l2 租赁首次看房样板：参数固定，不跟随地址栏
+        reportSampleRow = '<div class="report-sample-row">' +
+          '<a class="report-sample-link" href="/reports/sample-l2.html?domain=TRANSACTION&position=LEASE&scene=l2">查看租赁带看交付报告样板 →</a>' +
           '<span class="report-sample-tag">样例 · 已脱敏</span>' +
         '</div>';
       }
