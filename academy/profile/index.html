@@ -1654,12 +1654,11 @@ function renderReviewTimeline(d) {
   });
 
   // practice：journal + 旧完成标记合并后的分域记录（D6 之后新练习只写 journal，
-  // 只遍历 fs_practice_done 会让新记录消失）。模块未就绪时退回旧键。
-  var practiceItems = (window.PracticeProgress && practiceProgress)
-    ? window.PracticeProgress.practiceTimelineItems(practiceProgress)
-    : [];
-  if (practiceItems.length) {
-    practiceItems.forEach(function(p){
+  // 只遍历 fs_practice_done 会让新记录消失）。
+  // 回退条件看「模块是否就绪」而非条数：模块就绪时当前域 0 条就是 0 条，
+  // 不能再去读全局旧键，否则 ASSET 这类空域会串出交易/家装的旧练习。
+  if (window.PracticeProgress && practiceProgress) {
+    window.PracticeProgress.practiceTimelineItems(practiceProgress).forEach(function(p){
       var ms = new Date(p.time || '').getTime();
       var hasScore = p.score != null;
       items.push({

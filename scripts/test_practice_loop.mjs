@@ -263,6 +263,29 @@ test('画像复核轨迹覆盖 journal-only 练习记录（不再只遍历旧完
   assert.match(profileHtml, /localStorage\.getItem\('fs_practice_done'\)/);
 });
 
+test('空域轨迹不串账：ASSET 0 条时不回退全局旧键', async () => {
+  const progress = await import('../academy/practice/practice-progress.mjs');
+  const legacy = {
+    'price-haggle': { timestamp: '2026-12-10T00:00:00.000Z' },
+    'decor-waterproof': { timestamp: '2026-12-11T00:00:00.000Z' },
+  };
+  const asset = progress.practiceDomainRecords(null, legacy, 'ASSET');
+  assert.equal(asset.total, 18, 'ASSET 场景目录仍为 18');
+  assert.equal(asset.completed, 0, '交易/家装 legacy 不得计入 ASSET');
+  assert.deepEqual(progress.practiceTimelineItems(asset), [], 'ASSET 轨迹必须为空');
+  // 对照：同样输入在 TRANSACTION / DECOR 下各有 1 条
+  assert.equal(progress.practiceTimelineItems(progress.practiceDomainRecords(null, legacy, 'TRANSACTION')).length, 1);
+  assert.equal(progress.practiceTimelineItems(progress.practiceDomainRecords(null, legacy, 'DECOR')).length, 1);
+
+  // 页面接线：回退条件看模块是否就绪，不看条数；就绪分支不得读全局键
+  assert.match(profileHtml, /if \(window\.PracticeProgress && practiceProgress\) \{/);
+  assert.doesNotMatch(profileHtml, /if \(practiceItems\.length\)/);
+  const start = profileHtml.indexOf('if (window.PracticeProgress && practiceProgress) {');
+  const readyBranch = profileHtml.slice(start, profileHtml.indexOf('} else {', start));
+  assert.ok(readyBranch.length > 0, '应能从就绪分支切到 else 兜底分支');
+  assert.doesNotMatch(readyBranch, /fs_practice_done/, '模块就绪时不得回退全局旧键');
+});
+
 test('练习页接入计数重置、独立日志、本次结果和当前 domain 进度', () => {
   assert.match(practiceHtml, /createAttemptCounter/);
   assert.match(practiceHtml, /recordPracticeChoice/);
