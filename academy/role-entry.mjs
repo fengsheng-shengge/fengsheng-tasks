@@ -125,7 +125,9 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
         title: focusDim ? `${topDims[0].name} · 先学核心方法` : '按岗位权重学重点',
         description: course
           ? (course.completed ? '该维度章节已完成，可复习或继续提升其他维度。' : `已完成 ${course.chaptersDone}/${course.totalChapters} 章，从下一章继续。`)
-          : '12 门通用核心课、58 章；岗位权重只用于排序，不代表岗位专属课程。',
+          : (window.FS_ACADEMY_COUNTS
+            ? window.FS_ACADEMY_COUNTS.core_courses + ' 门通用核心课、' + window.FS_ACADEMY_COUNTS.core_chapters + ' 章；岗位权重只用于排序，不代表岗位专属课程。'
+            : '通用核心课按岗位权重排序，不代表岗位专属课程。'),
         meta: course ? `${course.chaptersDone}/${course.totalChapters} 章已完成` : '章节进度保存在本机',
         href: course && !course.completed && course.chaptersDone > 0 ? courseHref + '&chapter=' + course.chaptersDone : courseHref,
         cta: course && !course.completed && course.chaptersDone > 0 ? '继续学习' : '去学习',

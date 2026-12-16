@@ -2419,7 +2419,7 @@ window.addEventListener('beforeunload', function() {
   </div>
   <div class="fs-guide-body">
     <h4>这是什么</h4>
-    <p><b>服务者能力画像测评</b>，覆盖 7 个专业硬技能维度与 5 个软技能维度。实际题量以当前领域题库、专项入口和角色筛选为准，测出你在客户服务各环节的已实测表现（硬技能 × 软技能分别计分）。</p>
+    <p><b>服务者能力画像测评</b>，覆盖 <span data-fs-dim="hard">—</span> 个专业硬技能维度与 <span data-fs-dim="soft">—</span> 个软技能维度。实际题量以当前领域题库、专项入口和角色筛选为准，测出你在客户服务各环节的已实测表现（硬技能 × 软技能分别计分）。</p>
 
     <h4>能帮你解决什么</h4>
     <p>凭感觉干，不知道自己弱在哪——测完立刻给出：
@@ -2726,5 +2726,19 @@ window.addEventListener('beforeunload', function() {
 })();
 </script>
 <script type="module" src="/academy/decor-stage-return.mjs"></script>
+<script>
+/* 维度数直接读 js/domain-config.js（DOMAIN_CONFIG），不写死；配置未加载时保留占位符。 */
+(function () {
+  var cfg = window.DOMAIN_CONFIG;
+  if (!cfg) return;
+  var dims = (cfg.DIMENSIONS && cfg.DIMENSIONS.DECOR) || [];
+  var soft = (cfg.SOFT_DIMS && cfg.SOFT_DIMS.DECOR) || [];
+  var map = { hard: dims.length, soft: soft.length };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-fs-dim]'), function (el) {
+    var n = map[el.getAttribute('data-fs-dim')];
+    if (typeof n === 'number' && n > 0) el.textContent = String(n);
+  });
+})();
+</script>
 </body>
 </html>

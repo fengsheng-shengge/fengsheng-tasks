@@ -464,7 +464,7 @@ button,select{font:inherit}
   <div class="learning-card-grid" id="academy-recommendation-grid">
     <a class="learning-card" href="/academy/core-courses/">
       <div class="learning-card-cover course"><span>学</span><small>COURSE</small></div>
-      <div class="learning-card-body"><span class="learning-card-tag">核心课程</span><h4>按岗位权重学重点</h4><p>12 门通用课 · 58 章</p><div class="learning-card-meta"><span>章节进度以本机记录为准</span><span>去学习 ›</span></div></div>
+      <div class="learning-card-body"><span class="learning-card-tag">核心课程</span><h4>按岗位权重学重点</h4><p><span data-fs-count="core_courses">—</span> 门通用课 · <span data-fs-count="core_chapters">—</span> 章</p><div class="learning-card-meta"><span>章节进度以本机记录为准</span><span>去学习 ›</span></div></div>
     </a>
     <a class="learning-card" href="/academy/practice/">
       <div class="learning-card-cover practice"><span>练</span><small>PRACTICE</small></div>
@@ -737,7 +737,7 @@ button,select{font:inherit}
     </a>
     <a class="plan-card" href="/academy/ext-courses/">
       <div class="pc-icon">EXTERNAL</div>
-      <div class="pc-count">23<small>门</small></div>
+      <div class="pc-count"><span data-fs-count="ext_courses">—</span><small>门</small></div>
       <div class="pc-name">外部推荐课</div>
       <div class="pc-desc">站外优质课程按维度精选——本站不重复造课，只做筛选和匹配。</div>
       <span class="pc-tag">开放中</span>
@@ -1176,6 +1176,25 @@ button,select{font:inherit}
 
 })();
 
+</script>
+<script>
+/* 学习中心计数：单一事实源 data/academy-counts.json（由 scripts/gen_academy_counts.mjs 生成）。
+   页面不写死数字；读取失败时保留占位符，不猜数。 */
+(function () {
+  var slots = Array.prototype.slice.call(document.querySelectorAll('[data-fs-count]'));
+  if (!slots.length) return;
+  fetch('/data/academy-counts.json', { cache: 'no-cache' })
+    .then(function (res) { return res.ok ? res.json() : null; })
+    .then(function (data) {
+      if (!data) return;
+      window.FS_ACADEMY_COUNTS = data; // 供 role-entry.mjs 等运行时读同一份计数
+      slots.forEach(function (el) {
+        var value = data[el.getAttribute('data-fs-count')];
+        if (typeof value === 'number') el.textContent = String(value);
+      });
+    })
+    .catch(function () { /* 保持占位符 */ });
+})();
 </script>
 </body>
 </html>
