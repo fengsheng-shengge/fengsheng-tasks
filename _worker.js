@@ -5591,11 +5591,24 @@ export default {
         || KNOWN_ROUTES.has(path)
         || KNOWN_ROUTES.has(normalized)
         || KNOWN_ROUTES.has(normalized + '/');
+      let dirIndexHit = false;
       if (!isKnownPath && /\.html$/i.test(normalized)) {
         const dirIndex = normalized.match(/^(.*\/)index\.html$/i);
         if (dirIndex) {
           const dirPath = dirIndex[1];
-          isKnownPath = dirPath === '/' || KNOWN_ROUTES.has(dirPath) || KNOWN_ROUTES.has(dirPath.replace(/\/$/, ''));
+          // P1-1：/x.html/index.html 是伪目录深链——.html 是叶子页，不是目录。
+          // 原判定把 dirPath 去掉尾斜杠后直接查 KNOWN_ROUTES，已登记的 /reports/sample-*.html
+          // 会被当成目录放行，Pages 又把不存在的目录兜底成 200 + 首页（软 404）。末段是 .html 一律 404。
+          const dirLeaf = dirPath.replace(/\/$/, '');
+          const lastSegment = dirLeaf.split('/').pop() || '';
+          if (/\.html$/i.test(lastSegment)) {
+            return notFoundResponse();
+          }
+          isKnownPath = dirPath === '/' || KNOWN_ROUTES.has(dirPath) || KNOWN_ROUTES.has(dirLeaf);
+          // 靠「目录首页」命中而非直接登记：/reports/sample-l2 这类无扩展名别名没有对应目录，
+          // 同样会被 Pages 兜底成 200 + 首页，标记后交给下面的逐字比对拦截。
+          // 根目录 /index.html 是首页本身，比对必然相等，必须排除，否则首页会被判 404。
+          dirIndexHit = isKnownPath && dirPath !== '/';
         }
         if (!isKnownPath) {
           isKnownPath = PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));
@@ -5607,7 +5620,8 @@ export default {
       // 尾斜杠变体防线：/x/ 若目录下没有 index.html，Pages 会回根 index.html（与首页逐字相同），
       // 不能仅凭 normalized 命中白名单放行。只在「靠 normalized 才命中」时做一次比对，
       // 正常目录页（/knowledge/ 等）只多一次根页取回，不影响主链。
-      if (path.endsWith('/') && !KNOWN_ROUTES.has(path) && !isEntryDeepLink) {
+      // 目录首页深链（/x/index.html）同理：真实文件不存在时拿到的就是首页，一并拦。
+      if ((path.endsWith('/') && !KNOWN_ROUTES.has(path) && !isEntryDeepLink) || dirIndexHit) {
         try {
           const homeHtml = await (await env.ASSETS.fetch(new Request(new URL('/', request.url).toString(), request))).text();
           const bodyHtml = await assetResp.clone().text();

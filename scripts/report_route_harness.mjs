@@ -76,10 +76,29 @@ export async function routeStatus(pathname) {
   return resp.status;
 }
 
+// 需要同时看状态码与正文时用这个（正文用于识别「200 + 首页」软 404）
+export async function routeResponse(pathname) {
+  const route = await getRoute();
+  const resp = await route(pathname);
+  return { status: resp.status, body: await resp.text() };
+}
+
 // 契约：/reports/sample-* 与 /reports/sample-*.html 必须登记且真实 200；
 // 尾斜杠写法不得登记（磁盘无该目录），且真实请求必须 404，不能靠 SPA 兜底成 200 首页。
 export async function assertReportSampleRouteContract({ workerSource, samples = REPORT_SAMPLES } = {}) {
   assert.ok(typeof workerSource === 'string' && workerSource.length > 0, '需要传入 _worker.js 源码');
+
+  const homeHtml = await readFile(path.join(ROOT, 'index.html'), 'utf8');
+  const homeTitle = (homeHtml.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '';
+  assert.ok(homeTitle, '首页缺 <title>，软 404 指纹断言失效');
+
+  // 反向保护：根目录首页深链必须仍可用，不能被「正文与首页相同」的软 404 防线误伤。
+  // 与 / 的实际响应比对（页面会经 applyFsVi 注入，不能拿磁盘原文直接比）。
+  const rootIndex = await routeResponse('/index.html');
+  const home = await routeResponse('/');
+  assert.equal(home.status, 200, '前置条件：/ 应为 200');
+  assert.equal(rootIndex.status, 200, '/index.html 应返回 200（首页不得被判软 404）');
+  assert.equal(rootIndex.body, home.body, '/index.html 正文应与首页一致');
 
   for (const { slug, page } of samples) {
     assert.ok(existsSync(path.join(ROOT, page)), `样板页文件缺失：${page}`);
@@ -92,6 +111,17 @@ export async function assertReportSampleRouteContract({ workerSource, samples = 
       `KNOWN_ROUTES 不应登记 /reports/${slug}/：磁盘无该目录，登记后会被 SPA 兜底成 200 首页`,
     );
     assert.equal(await routeStatus(`/reports/${slug}/`), 404, `/reports/${slug}/ 应返回 404`);
+
+    // 回归（P1-1 软 404）：.html 是叶子页不是目录，/x.html/index.html 不得被目录判定放行；
+    // 无扩展名别名同理：/x/index.html 磁盘没有该目录，Pages 会回 200 + 首页。
+    // 两条路径都断言状态码 404 + 正文不含首页指纹（首页 <title>）。
+    for (const pseudoDir of [`/reports/${slug}.html/index.html`, `/reports/${slug}/index.html`]) {
+      const pseudo = await routeResponse(pseudoDir);
+      assert.equal(pseudo.status, 404, `${pseudoDir} 应返回 404（不得被目录判定放行）`);
+      assert.ok(pseudo.body.includes('页面不存在'), `${pseudoDir} 未返回 404 页正文`);
+      assert.ok(!pseudo.body.includes(homeTitle), `${pseudoDir} 正文含首页指纹「${homeTitle}」，仍属软 404`);
+      assert.notEqual(pseudo.body, homeHtml, `${pseudoDir} 正文与首页逐字相同，仍属软 404`);
+    }
   }
 
   for (const p of ['/reports', '/reports/']) {
