@@ -92,6 +92,14 @@ export async function assertReportSampleRouteContract({ workerSource, samples = 
   const homeTitle = (homeHtml.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '';
   assert.ok(homeTitle, '首页缺 <title>，软 404 指纹断言失效');
 
+  // 反向保护：根目录首页深链必须仍可用，不能被「正文与首页相同」的软 404 防线误伤。
+  // 与 / 的实际响应比对（页面会经 applyFsVi 注入，不能拿磁盘原文直接比）。
+  const rootIndex = await routeResponse('/index.html');
+  const home = await routeResponse('/');
+  assert.equal(home.status, 200, '前置条件：/ 应为 200');
+  assert.equal(rootIndex.status, 200, '/index.html 应返回 200（首页不得被判软 404）');
+  assert.equal(rootIndex.body, home.body, '/index.html 正文应与首页一致');
+
   for (const { slug, page } of samples) {
     assert.ok(existsSync(path.join(ROOT, page)), `样板页文件缺失：${page}`);
     for (const p of [`/reports/${slug}`, `/reports/${slug}.html`]) {

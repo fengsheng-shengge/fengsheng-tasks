@@ -5587,7 +5587,8 @@ export default {
           isKnownPath = dirPath === '/' || KNOWN_ROUTES.has(dirPath) || KNOWN_ROUTES.has(dirLeaf);
           // 靠「目录首页」命中而非直接登记：/reports/sample-l2 这类无扩展名别名没有对应目录，
           // 同样会被 Pages 兜底成 200 + 首页，标记后交给下面的逐字比对拦截。
-          dirIndexHit = isKnownPath;
+          // 根目录 /index.html 是首页本身，比对必然相等，必须排除，否则首页会被判 404。
+          dirIndexHit = isKnownPath && dirPath !== '/';
         }
         if (!isKnownPath) {
           isKnownPath = PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));
