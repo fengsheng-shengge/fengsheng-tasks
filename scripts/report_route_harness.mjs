@@ -88,6 +88,10 @@ export async function routeResponse(pathname) {
 export async function assertReportSampleRouteContract({ workerSource, samples = REPORT_SAMPLES } = {}) {
   assert.ok(typeof workerSource === 'string' && workerSource.length > 0, '需要传入 _worker.js 源码');
 
+  const homeHtml = await readFile(path.join(ROOT, 'index.html'), 'utf8');
+  const homeTitle = (homeHtml.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '';
+  assert.ok(homeTitle, '首页缺 <title>，软 404 指纹断言失效');
+
   for (const { slug, page } of samples) {
     assert.ok(existsSync(path.join(ROOT, page)), `样板页文件缺失：${page}`);
     for (const p of [`/reports/${slug}`, `/reports/${slug}.html`]) {
@@ -101,13 +105,15 @@ export async function assertReportSampleRouteContract({ workerSource, samples = 
     assert.equal(await routeStatus(`/reports/${slug}/`), 404, `/reports/${slug}/ 应返回 404`);
 
     // 回归（P1-1 软 404）：.html 是叶子页不是目录，/x.html/index.html 不得被目录判定放行；
-    // Pages 对不存在的目录会兜底成 200 + 首页，所以状态码与正文都要断言。
-    const pseudoDir = `/reports/${slug}.html/index.html`;
-    const pseudo = await routeResponse(pseudoDir);
-    assert.equal(pseudo.status, 404, `${pseudoDir} 应返回 404（.html 不能当目录放行）`);
-    const homeHtml = await readFile(path.join(ROOT, 'index.html'), 'utf8');
-    assert.ok(pseudo.body.includes('页面不存在'), `${pseudoDir} 未返回 404 页正文`);
-    assert.notEqual(pseudo.body, homeHtml, `${pseudoDir} 正文与首页逐字相同，仍属软 404`);
+    // 无扩展名别名同理：/x/index.html 磁盘没有该目录，Pages 会回 200 + 首页。
+    // 两条路径都断言状态码 404 + 正文不含首页指纹（首页 <title>）。
+    for (const pseudoDir of [`/reports/${slug}.html/index.html`, `/reports/${slug}/index.html`]) {
+      const pseudo = await routeResponse(pseudoDir);
+      assert.equal(pseudo.status, 404, `${pseudoDir} 应返回 404（不得被目录判定放行）`);
+      assert.ok(pseudo.body.includes('页面不存在'), `${pseudoDir} 未返回 404 页正文`);
+      assert.ok(!pseudo.body.includes(homeTitle), `${pseudoDir} 正文含首页指纹「${homeTitle}」，仍属软 404`);
+      assert.notEqual(pseudo.body, homeHtml, `${pseudoDir} 正文与首页逐字相同，仍属软 404`);
+    }
   }
 
   for (const p of ['/reports', '/reports/']) {
