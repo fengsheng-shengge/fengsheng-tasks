@@ -83,7 +83,9 @@ jobs:
           persist-credentials: false
 
       - name: 数据契约校验
-        run: python3 scripts/check_data_contract.py
+        run: |
+          python3 scripts/check_data_contract.py
+          python3 scripts/test_domain_field_contract.py
 
       - name: 漂移反例自测（有漂移必失败 / 干净必通过）
         run: python3 scripts/test_data_contract_drift.py
@@ -99,7 +101,9 @@ jobs:
           node-version: '20'
 
       - name: Worker 接口冒烟
-        run: node scripts/smoke_test_worker.mjs
+        run: |
+          node scripts/smoke_test_worker.mjs
+          node scripts/test_domain_fields.mjs
 
       - name: 同义对双写自测
         run: node scripts/test_alias_dualwrite.mjs
@@ -124,7 +128,8 @@ jobs:
         run: |
           # persist-credentials=false 不保存 token；仅本次 fetch 进程使用临时认证头。
           BASIC_AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c "http.extraheader=AUTHORIZATION: basic $BASIC_AUTH" fetch origin "$BASE" --depth=1
+          # PR head 为 merge ref 时，浅取 base 会缺少 merge base；保留完整历史用于三点 diff。
+          git -c "http.extraheader=AUTHORIZATION: basic $BASIC_AUTH" fetch origin "$BASE"
           CHANGED=$(git -c core.quotepath=false diff --name-only "origin/$BASE...HEAD")
           echo "变更文件："
           printf '%s\n' "$CHANGED"

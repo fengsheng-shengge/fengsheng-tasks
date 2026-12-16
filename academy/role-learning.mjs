@@ -23,6 +23,25 @@ export function normalizePositionId(value) {
 }
 
 /**
+ * 家装旧岗位码 → 权威 position_id 兼容映射。
+ * 与 academy/decor-stage-loop.mjs 的 POSITION_ALIASES / ROLE_ID_BY_POSITION 同口径；
+ * 本模块是无 DOM 的纯 ESM（Node 测试直接 import），不依赖 classic 全局，
+ * 因此保留最小同源表：旧深链 ?role=PROJ / ?role=QA 分别落到 FOREMAN / QA_INSPECTOR。
+ */
+const DECOR_ROLE_ID_BY_POSITION = Object.freeze({
+  DESIGNER: 'DESIGNER', DSGN: 'DESIGNER',
+  FOREMAN: 'FOREMAN', PROJ: 'FOREMAN',
+  PM_DECOR: 'PM_DECOR', MGR: 'PM_DECOR', PROJ_MGR: 'PM_DECOR',
+  CRAFTSMAN: 'CRAFTSMAN', TRADES: 'CRAFTSMAN',
+  QA_INSPECTOR: 'QA_INSPECTOR', QA: 'QA_INSPECTOR',
+});
+
+export function decorRoleIdOf(value) {
+  const raw = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return DECOR_ROLE_ID_BY_POSITION[raw] || '';
+}
+
+/**
  * URL position > 当前 domain 最近 care-test > domain 岗位记忆 > 工作台岗位。
  * 所有候选必须属于当前 domain 的权威岗位列表。
  */
@@ -30,12 +49,20 @@ export function resolvePositionId(ctx) {
   const list = Array.isArray(ctx.list) ? ctx.list : [];
   const domain = ctx.domain;
   const care = ctx.care;
+  // 家装旧岗位码兼容：PROJ / QA 等先归一到权威 position_id（DESIGNER/FOREMAN/PM_DECOR/
+  // CRAFTSMAN/QA_INSPECTOR），再按当前 domain 权威列表放行；非家装域不做映射。
+  const normalizeCandidate = (value) => {
+    const id = normalizePositionId(value);
+    if (!id) return '';
+    return domain === 'DECOR' ? decorRoleIdOf(id) || id : id;
+  };
   const candidates = [
-    normalizePositionId(ctx.urlPosition),
-    care && (!care.domain || care.domain === domain) ? normalizePositionId(care.position_id || care.positionId) : '',
-    normalizePositionId(ctx.domainMemory),
-    normalizePositionId(ctx.workspace),
+    normalizeCandidate(ctx.urlPosition),
+    care && (!care.domain || care.domain === domain) ? normalizeCandidate(care.position_id || care.positionId) : '',
+    normalizeCandidate(ctx.domainMemory),
+    normalizeCandidate(ctx.workspace),
   ];
+  // 家装五岗位已全部进权威表（2026-12-16 补 FOREMAN / QA_INSPECTOR），候选一律按权威列表放行。
   for (const candidate of candidates) {
     if (candidate && list.includes(candidate)) return candidate;
   }
@@ -108,13 +135,21 @@ export function rankPracticeScenes(scenes, ctx = {}) {
 }
 
 export function buildAcademyHref(path, domain, positionId, options = {}) {
-  const params = new URLSearchParams();
+  const raw = String(path || '');
+  const hashIndex = raw.indexOf('#');
+  const hash = hashIndex >= 0 ? raw.slice(hashIndex) : '';
+  const withoutHash = hashIndex >= 0 ? raw.slice(0, hashIndex) : raw;
+  const queryIndex = withoutHash.indexOf('?');
+  const base = queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash;
+  const params = new URLSearchParams(queryIndex >= 0 ? withoutHash.slice(queryIndex + 1) : '');
   if (domain) params.set('domain', domain);
+  else params.delete('domain');
   if (positionId) params.set('position', positionId);
+  else params.delete('position');
   if (options.focus) params.set('focus', String(options.focus));
   if (options.dim) params.set('dim', String(options.dim));
   const query = params.toString();
-  return path + (query ? '?' + query : '');
+  return base + (query ? '?' + query : '') + hash;
 }
 
 export function readPositionStorage(storage, domain) {

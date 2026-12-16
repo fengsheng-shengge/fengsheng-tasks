@@ -3,10 +3,10 @@ import {
   buildAcademyHref,
   readPositionStorage,
 } from '/academy/role-learning.mjs';
-import { buildRolePaths } from '/academy/role-paths.mjs';
+import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academy/role-paths.mjs';
 
 (function initAcademyRoleEntry() {
-  const root = document.getElementById('academy-role-entry');
+  const root = document.getElementById('academy-next-action');
   const buttons = document.getElementById('academy-role-buttons');
   const nameEl = document.getElementById('academy-role-name');
   const hint = document.getElementById('academy-role-hint');
@@ -14,14 +14,25 @@ import { buildRolePaths } from '/academy/role-paths.mjs';
   const actions = document.getElementById('academy-role-actions');
   const coverage = document.getElementById('academy-role-coverage');
   const allCourses = document.getElementById('academy-role-course-link');
-  if (!root || !buttons || !nameEl || !hint || !topsEl || !actions || !coverage) return;
+  const nextTitle = document.getElementById('next-action-title');
+  const nextDescription = document.getElementById('academy-next-description');
+  const nextCta = document.getElementById('academy-next-cta');
+  const nextKicker = document.getElementById('academy-next-kicker');
+  const recommendationGrid = document.getElementById('academy-recommendation-grid');
+  if (!root || !buttons || !nameEl || !hint || !topsEl || !actions || !coverage || !nextTitle || !nextDescription || !nextCta || !recommendationGrid) return;
 
   const params = new URLSearchParams(location.search);
-  const requestedDomain = params.get('domain') || 'TRANSACTION';
-  let domain = requestedDomain;
+  // 旧裸深链（无 domain）且 role/position 是家装专属码（PROJ / QA / FOREMAN / QA_INSPECTOR，
+  // 含大小写与别名归一后的结果）时推断家装域；其余 role 保持原默认 TRANSACTION（?role=BROKER 等不变）。
+  const DECOR_LEGACY_ROLE_CODES = ['PROJ', 'FOREMAN', 'QA', 'QA_INSPECTOR'];
+  const explicitDomain = params.get('domain') || '';
+  const legacyRoleCode = String(params.get('role') || params.get('position') || '').trim().toUpperCase();
+  const legacyDecorDomain = !explicitDomain && DECOR_LEGACY_ROLE_CODES.includes(legacyRoleCode);
+  let domain = explicitDomain || (legacyDecorDomain ? 'DECOR' : 'TRANSACTION');
   let positions = [];
   let positionMap = {};
   let selected = '';
+  let currentLearnRole = '';
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
@@ -40,11 +51,28 @@ import { buildRolePaths } from '/academy/role-paths.mjs';
       if (selected) url.searchParams.set('position', selected);
       else url.searchParams.delete('position');
       url.searchParams.delete('role');
+      if (domain === 'DECOR') {
+        const learnRole = currentLearnRole || params.get('learnRole');
+        if (learnRole) url.searchParams.set('learnRole', learnRole);
+      } else {
+        url.searchParams.delete('learnRole');
+      }
+      params.set('position', selected);
+      if (domain === 'DECOR' && currentLearnRole) params.set('learnRole', currentLearnRole);
       history.replaceState({}, '', url.toString());
     } catch (e) { /* 静态预览或受限环境不影响使用 */ }
   }
 
   function renderButtons() {
+    if (domain === 'DECOR' && window.DecorCatalog) {
+      buttons.innerHTML = window.DecorCatalog.DECOR_ROLES.map((role) =>
+        '<button type="button" class="role-chip' + (role.id === currentLearnRole ? ' active' : '') + '" aria-pressed="' + (role.id === currentLearnRole) + '" data-decor-learn-role="' + role.id + '">' + esc(role.name) + '</button>'
+      ).join('');
+      buttons.querySelectorAll('[data-decor-learn-role]').forEach((btn) => {
+        btn.addEventListener('click', () => selectDecorLearnRole(btn.getAttribute('data-decor-learn-role')));
+      });
+      return;
+    }
     buttons.innerHTML = positions.map((p) => {
       const pid = esc(p.position_id);
       return '<button type="button" class="role-chip' + (pid === selected ? ' active' : '') + '" aria-pressed="' + (pid === selected) + '" data-academy-position="' + pid + '">' + esc(p.position_name) + '</button>';
@@ -54,10 +82,169 @@ import { buildRolePaths } from '/academy/role-paths.mjs';
     });
   }
 
+  function learningState(p) {
+    const records = window.LearningRecords;
+    const summary = records ? records.academySummary(
+      localStorage,
+      domain,
+      window.ExamResultsStore ? window.ExamResultsStore.selectForDomain : null,
+    ) : { courses: { byDim: {} }, practice: { count: 0 }, examDims: [], hardExamDims: [] };
+    let care = null;
+    try { care = JSON.parse(localStorage.getItem('fs_care_profile') || 'null'); } catch (e) {}
+    if (window.ExamResultsStore) care = window.ExamResultsStore.careForDomain(care, domain);
+    else if (care && care.domain && care.domain !== domain) care = null;
+    const hardScores = {};
+    const examResults = window.ExamResultsStore
+      ? window.ExamResultsStore.selectForDomain(records ? records.readJSON(localStorage, 'fs_exam_results', {}) : {}, domain)
+      : {};
+    (p ? p.dimensions : []).forEach((dim) => {
+      const exam = examResults[dim.dim];
+      if (exam && exam.pct != null) hardScores[dim.dim] = exam.pct;
+      if (care && care.dim_scores && dim.name && care.dim_scores[dim.name] != null) {
+        hardScores[dim.dim] = Math.max(hardScores[dim.dim] == null ? -1 : hardScores[dim.dim], care.dim_scores[dim.name]);
+      }
+    });
+    return { summary, care, hardScores, examResults };
+  }
+
+  function hrefWithDim(path, dim) {
+    return path + (dim ? `${path.includes('?') ? '&' : '?'}dim=${encodeURIComponent(dim)}` : '');
+  }
+
+  function renderRecommendations(p, state) {
+    const topDims = p ? p.dimensions.slice(0, 3) : [];
+    const focusDim = topDims[0] && topDims[0].dim;
+    const course = focusDim && state.summary.courses.byDim[focusDim];
+    const exam = focusDim && state.examResults[focusDim];
+    const courseId = courseIdForDim(focusDim);
+    const courseHref = hrefWithDim(buildAcademyHref(
+      courseId ? `/academy/core-courses/learn/?id=${courseId}` : '/academy/core-courses/',
+      domain,
+      selected,
+    ), focusDim);
+    const practiceHref = hrefWithDim(p ? p.practiceHref : buildAcademyHref('/academy/practice/', domain, selected), focusDim);
+    const examHref = hrefWithDim(p ? p.examHref : buildAcademyHref('/academy/exam/', domain, selected), focusDim);
+    const cards = [
+      {
+        kind: 'course', mark: '学', english: 'COURSE', tag: '岗位重点课',
+        title: focusDim ? `${topDims[0].name} · 先学核心方法` : '按岗位权重学重点',
+        description: course
+          ? (course.completed ? '该维度章节已完成，可复习或继续提升其他维度。' : `已完成 ${course.chaptersDone}/${course.totalChapters} 章，从下一章继续。`)
+          : (window.FS_ACADEMY_COUNTS
+            ? window.FS_ACADEMY_COUNTS.core_courses + ' 门通用核心课、' + window.FS_ACADEMY_COUNTS.core_chapters + ' 章；岗位权重只用于排序，不代表岗位专属课程。'
+            : '通用核心课按岗位权重排序，不代表岗位专属课程。'),
+        meta: course ? `${course.chaptersDone}/${course.totalChapters} 章已完成` : '章节进度保存在本机',
+        href: course && !course.completed && course.chaptersDone > 0 ? courseHref + '&chapter=' + course.chaptersDone : courseHref,
+        cta: course && !course.completed && course.chaptersDone > 0 ? '继续学习' : '去学习',
+      },
+      {
+        kind: 'practice', mark: '练', english: 'PRACTICE', tag: '同维度场景',
+        title: focusDim ? `练习「${topDims[0].name}」真实场景` : '在真实服务场景中练判断',
+        description: '完成选择、获得反馈并复盘；重玩会增加完成次数，但不会虚增场景覆盖数。',
+        meta: `当前领域已练 ${state.summary.practice.count} 个场景`,
+        href: practiceHref, cta: '去练习',
+      },
+      {
+        kind: 'exam', mark: '考', english: 'EXAM', tag: '单维检验 / 岗位综合卷',
+        title: focusDim ? `检验「${topDims[0].name}」` : '用考核检验学习成果',
+        description: exam && exam.pct != null ? `当前维度最佳/最近记录 ${exam.pct} 分；可重考刷新。` : '按岗位权重抽题，真实成绩回写当前领域画像。',
+        meta: `本域已有 ${state.summary.hardExamCount || 0}/7 个硬技能维度成绩`,
+        href: examHref, cta: exam && exam.pct != null ? '再次考核' : '去考核',
+      },
+    ];
+    recommendationGrid.innerHTML = cards.map((card) =>
+      '<a class="learning-card" data-learning-kind="' + card.kind + '" href="' + esc(card.href) + '">' +
+        '<div class="learning-card-cover ' + card.kind + '"><span>' + card.mark + '</span><small>' + card.english + '</small></div>' +
+        '<div class="learning-card-body"><span class="learning-card-tag">' + esc(card.tag) + '</span>' +
+        '<h4>' + esc(card.title) + '</h4><p>' + esc(card.description) + '</p>' +
+        '<div class="learning-card-meta"><span>' + esc(card.meta) + '</span><span>' + esc(card.cta) + ' ›</span></div></div>' +
+      '</a>'
+    ).join('');
+  }
+
+  function renderDecorLearningPath(p) {
+    const catalog = window.DecorCatalog;
+    const learning = window.DecorLearning;
+    if (domain !== 'DECOR' || !catalog || !learning) return false;
+    let roleId = currentLearnRole || params.get('learnRole') || '';
+    if (!catalog.getRole(roleId)) {
+      let storedRole = '';
+      try { storedRole = localStorage.getItem('fs_decor_learn_role') || ''; } catch (e) {}
+      if (catalog.getRole(storedRole)) roleId = storedRole;
+    }
+    if (!catalog.getRole(roleId)) {
+      const byPosition = catalog.DECOR_ROLES.find((role) => role.position === selected);
+      roleId = byPosition ? byPosition.id : 'DESIGNER';
+    }
+    currentLearnRole = roleId;
+    const role = catalog.getRole(roleId);
+    // 家装五岗位均已进权威表；目录 roleId 与 position 一一对应，权重类逻辑照常读取权威权重。
+    if (role.position) selected = role.position;
+    const courses = catalog.coursesForRole(roleId);
+    const nextCourse = courses.find((course) => !learning.courseProgressSummary(localStorage, roleId, course).courseCompleted) || courses[0];
+    const progress = learning.roleProgress(localStorage, roleId);
+    const nextHref = learning.courseHref(nextCourse);
+
+    nextKicker.textContent = '我的下一步 · ' + role.name;
+    nextTitle.textContent = nextCourse.title;
+    nextDescription.textContent = nextCourse.summary;
+    nextCta.textContent = progress.completedEntries > 0 ? '继续任务课 →' : '开始任务课 →';
+    nextCta.setAttribute('href', nextHref);
+
+    recommendationGrid.innerHTML = [
+      { kind: 'course', mark: '学', english: 'COURSE', tag: '本岗位任务课', title: nextCourse.title, description: nextCourse.summary, meta: `已完成 ${progress.completedEntries}/${progress.totalEntries} 节`, href: nextHref, cta: '继续学习' },
+      { kind: 'practice', mark: '练', english: 'PRACTICE', tag: '家装通用练习', title: '在真实家装场景中练判断', description: '练习场景按现有内容提供，不等同于本任务课的专属练习。', meta: `当前领域已练 ${stateCount()} 个场景`, href: buildAcademyHref('/academy/practice/', domain, selected), cta: '去练习' },
+      { kind: 'exam', mark: '考', english: 'EXAM', tag: '通用家装考核', title: '检验七维通用能力', description: '使用现有家装题库和岗位权重；本任务课暂无一一对应的专属试卷。', meta: '课程学习不会自动视为考试通过', href: buildAcademyHref('/academy/exam/', domain, selected), cta: '去考核' },
+    ].map((card) =>
+      '<a class="learning-card" data-learning-kind="' + card.kind + '" href="' + esc(card.href) + '">' +
+        '<div class="learning-card-cover ' + card.kind + '"><span>' + card.mark + '</span><small>' + card.english + '</small></div>' +
+        '<div class="learning-card-body"><span class="learning-card-tag">' + esc(card.tag) + '</span>' +
+        '<h4>' + esc(card.title) + '</h4><p>' + esc(card.description) + '</p>' +
+        '<div class="learning-card-meta"><span>' + esc(card.meta) + '</span><span>' + esc(card.cta) + ' ›</span></div></div>' +
+      '</a>'
+    ).join('');
+
+    function stateCount() {
+      try {
+        const done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
+        return Object.keys(done).filter((id) => done[id] && done[id].domain === 'DECOR').length;
+      } catch (e) { return 0; }
+    }
+
+    if (allCourses) allCourses.setAttribute('href', '/academy/core-courses/?domain=DECOR&learnRole=' + encodeURIComponent(roleId));
+    nameEl.textContent = role.name;
+    hint.textContent = '这里是岗位任务学习路径；下方七维权重仅用于原有测评、考核与匹配，不代表九类学习身份已有各自权威权重。';
+    topsEl.innerHTML = '';
+    coverage.textContent = `本路径 ${courses.length} 门任务课，引用真实家装知识条目；未建专属题库的课程不生成“课程已通过”承诺。`;
+    actions.innerHTML = '<a href="' + esc(nextHref) + '" class="tc-go" style="text-decoration:none">继续任务课 →</a>' +
+      '<a href="/academy/core-courses/?domain=DECOR&learnRole=' + encodeURIComponent(roleId) + '" class="tc-go secondary" style="text-decoration:none">查看全部任务课 →</a>';
+    persistUrl();
+    return true;
+  }
+
+  function renderNextAction(p, state) {
+    if (renderDecorLearningPath(p)) return;
+    const action = buildNextLearningAction({ domain, role: p, summary: state.summary, care: state.care, hardScores: state.hardScores });
+    nextKicker.textContent = p ? `我的下一步 · ${p.position_name}` : '我的下一步';
+    nextTitle.textContent = action.title;
+    nextDescription.textContent = action.description;
+    nextCta.textContent = action.cta + ' →';
+    nextCta.setAttribute('href', action.href);
+    renderRecommendations(p, state);
+  }
+
   function render() {
     const p = selected ? positionMap[selected] : null;
+    const state = learningState(p);
     root.style.display = 'block';
+    const decorPathReady = domain === 'DECOR' && renderDecorLearningPath(p);
     renderButtons();
+    if (decorPathReady) {
+      if (allCourses) allCourses.setAttribute('href', '/academy/core-courses/?domain=DECOR&learnRole=' + encodeURIComponent(currentLearnRole));
+      if (window.AcademyContext) window.AcademyContext.syncLinks(document, { domain, position: selected });
+      return;
+    }
+    renderNextAction(p, state);
     if (allCourses) allCourses.setAttribute('href', buildAcademyHref('/academy/core-courses/', domain, selected));
     ['learn', 'practice', 'exam'].forEach((kind) => {
       const card = document.getElementById('mode-' + kind);
@@ -69,6 +256,7 @@ import { buildRolePaths } from '/academy/role-paths.mjs';
       topsEl.innerHTML = '';
       coverage.textContent = '';
       actions.innerHTML = '<a href="' + esc(buildAcademyHref('/care-test/', domain, '')) + '" class="tc-go" style="text-decoration:none">先做岗位测评 →</a>';
+      renderNextAction(null, state);
       return;
     }
 
@@ -98,6 +286,17 @@ import { buildRolePaths } from '/academy/role-paths.mjs';
     if (window.AcademyContext) {
       window.AcademyContext.syncLinks(document, { domain, position: selected });
     }
+  }
+
+  function selectDecorLearnRole(roleId) {
+    const role = window.DecorCatalog && window.DecorCatalog.getRole(roleId);
+    if (!role) return;
+    currentLearnRole = roleId;
+    selected = positionMap[role.position] ? role.position : selected;
+    params.set('learnRole', roleId);
+    try { localStorage.setItem('fs_decor_learn_role', roleId); } catch (e) {}
+    persistUrl();
+    render();
   }
 
   function selectPosition(pid) {

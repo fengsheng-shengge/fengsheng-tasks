@@ -64,6 +64,19 @@
   }
   .btn-primary { background: var(--brand-dark); color: #fff; }
   .btn-secondary { background: #f3f4f6; color: var(--text); }
+  .summary-bar button:disabled { opacity: .45; cursor: not-allowed; }
+  .exclusion-note {
+    background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+    border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; font-size: 12px;
+  }
+  .exclusion-note strong { display: block; margin-bottom: 4px; }
+  .exclusion-note ul { margin-left: 18px; }
+  .evidence-link .el-context-row {
+    display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
+    margin-top: 6px; font-size: 10px; color: var(--text-sub);
+  }
+  .evidence-link .el-stance { color: var(--brand-dark); font-weight: 600; }
+  .evidence-link .el-sign { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
 
   .pkg-item {
     background: var(--card);
@@ -199,6 +212,7 @@
 
   const $content = document.getElementById('pkgContent');
   const $summary = document.getElementById('summaryBar');
+  let packageReady = false;
 
   // 没参数 → 空态
   if (ids.length === 0 && !q) {
@@ -217,24 +231,29 @@
   // 搜索并渲染
   fetchAndRender();
 
+  async function fetchEntry(id) {
+    const resp = await fetch('/api/entry?id=' + encodeURIComponent(id));
+    if (!resp.ok) return null;
+    const entry = await resp.json();
+    return entry && entry.id ? entry : null;
+  }
+
   async function fetchAndRender() {
     try {
       let entries = [];
 
       if (q) {
-        // 关键词模式 → 取前 10 条
+        // 关键词模式 → 取前 10 条，再取完整详情避免搜索 DTO 缺字段
         const resp = await fetch('/api/search/v2?q=' + encodeURIComponent(q) + '&pageSize=10');
+        if (!resp.ok) throw new Error('search HTTP ' + resp.status);
         const data = await resp.json();
-        entries = data.results || [];
+        const hits = data.results || [];
+        const details = await Promise.all(hits.map(hit => fetchEntry(hit.id).catch(() => null)));
+        entries = details.filter(Boolean);
       } else {
-        // ID 模式 → 逐 ID 搜（Worker 不支持多 ID 查询，变通处理）
-        for (const id of ids) {
-          const resp = await fetch('/api/search/v2?q=id:' + id + '&pageSize=1');
-          const data = await resp.json();
-          if (data.results && data.results.length > 0) {
-            entries.push(data.results[0]);
-          }
-        }
+        // ID 模式直接读详情；q=id:xxx 并不是搜索接口支持的查询语法
+        const details = await Promise.all(ids.map(id => fetchEntry(id).catch(() => null)));
+        entries = details.filter(Boolean);
       }
 
       if (entries.length === 0) {
@@ -247,61 +266,67 @@
         return;
       }
 
-      // EvidenceAdapter 适配
       const adapter = window.EvidenceAdapter;
-      const adaptedList = entries.map(e => {
-        try { return adapter.adaptEntry(e); } catch(err) { return e; }
-      });
+      if (!adapter || typeof adapter.partitionForExport !== 'function' || !window.EvidenceLink) {
+        throw new Error('证据组件未加载');
+      }
+      const partition = adapter.partitionForExport(entries, { today: new Date() });
+      const eligible = partition.entries;
 
-      // 统计摘要
-      const totalEvidence = adaptedList.reduce((sum, e) => sum + ((e.evidence && e.evidence.length) || 0), 0);
-      const typeCount = {};
-      adaptedList.forEach(e => {
-        const et = e.entry_type || e.entryType || 'PROC';
-        typeCount[et] = (typeCount[et] || 0) + 1;
-      });
-      const staleCount = adaptedList.filter(e => {
-        try {
-          const exp = adapter.assessExpiry(e);
-          return exp.status === 'soft_expired' || exp.status === 'hard_blocked';
-        } catch(err) { return false; }
-      }).length;
-
-      // 渲染摘要栏
       $summary.style.display = 'flex';
       $summary.innerHTML = `
-        <div class="stat"><b>${adaptedList.length}</b> 条知识</div>
-        <div class="stat"><b>${totalEvidence}</b> 处证据引用</div>
-        <div class="stat"><b>${Object.keys(typeCount).length}</b> 种类型</div>
-        <div class="stat ${staleCount > 0 ? '' : ''}">${staleCount > 0 ? '⚠️ ' : '✅ '}时效 ${staleCount > 0 ? (adaptedList.length - staleCount) + '/' + adaptedList.length + ' 可核验' : '全部可核验'}</div>
+        <div class="stat"><b id="exportCount">${eligible.length}</b> 条可外发</div>
+        <div class="stat"><b>${eligible.reduce((sum, e) => sum + ((e.evidence && e.evidence.length) || 0), 0)}</b> 处依据</div>
+        <div class="stat">${partition.excluded.length > 0 ? '⚠️ 已排除 ' + partition.excluded.length + ' 条' : '✅ 全部通过外发校验'}</div>
         <div class="actions">
-          <button class="btn-secondary" onclick="window.print()">🖨️ 打印</button>
-          <button class="btn-primary" onclick="saveAsHTML()">💾 保存为 HTML</button>
+          <button id="printPackage" class="btn-secondary" ${eligible.length ? '' : 'disabled'}>🖨️ 打印</button>
+          <button id="savePackage" class="btn-primary" ${eligible.length ? '' : 'disabled'}>💾 保存为 HTML</button>
         </div>`;
+      document.getElementById('printPackage').addEventListener('click', window.printPackage);
+      document.getElementById('savePackage').addEventListener('click', window.saveAsHTML);
 
-      // 渲染每条
-      let html = '';
-      adaptedList.forEach((adapted, i) => {
-        const raw = entries[i];
-        const title = raw.name || adapted.entry_id || ('条目 #' + (i+1));
+      if (eligible.length === 0) {
+        packageReady = false;
+        $content.innerHTML = `
+          <div class="empty-state">
+            <h2>没有可外发的知识条目</h2>
+            <p>请重新核验或补充依据后再生成证据包。被排除内容不会进入打印或保存文件。</p>
+            <a href="/knowledge/">→ 回知识底座重新选择</a>
+          </div>`;
+        return;
+      }
+
+      const reasonLabels = partition.reasonLabels;
+      const reasonText = Object.keys(partition.counts)
+        .map(reason => `${reasonLabels[reason] || reason} ${partition.counts[reason]} 条`)
+        .join('；');
+      const exclusionHtml = partition.excluded.length > 0
+        ? `<aside class="exclusion-note" aria-label="外发排除说明"><strong>本次已排除 ${partition.excluded.length} 条，不进入证据包</strong><div>${escapeHtml(reasonText)}。接收方打开转发链接时会重新核验时效。</div></aside>`
+        : '';
+
+      let html = exclusionHtml;
+      eligible.forEach((adapted, i) => {
+        const title = adapted.name || adapted.entry_id || ('条目 #' + (i+1));
         const typeLabel = { LAW: '📜 法条类', POL: '🏛️ 政策类', PROC: '💡 流程类', RISK: '⚠️ 风险类', CASE: '⚖️ 案例类', DATA: '📊 数据类', STD: '📋 标准类', TERM: '📖 术语类' }[adapted.entry_type] || adapted.entry_type;
-        const oneLine = raw.oneLineAnswer || adapted.ol || '';
+        const oneLine = adapted.ol || '';
 
-        html += `<div class="pkg-item">
-          <div class="item-title">${escapeHtml(title)}</div>
+        html += `<article class="pkg-item" data-entry-id="${escapeHtml(adapted.entry_id || '')}">
+          <h2 class="item-title">${escapeHtml(title)}</h2>
           <div class="item-meta">
-            <span>${typeLabel || raw.entryType}</span>
-            ${oneLine ? '<span>· ' + escapeHtml(oneLine.slice(0,60)) + '</span>' : ''}
+            <span>${escapeHtml(typeLabel || adapted.entry_type || '')}</span>
           </div>
-          ${window.EvidenceLink ? window.EvidenceLink.render(adapted, { compact: false, max: 0, showCaveat: true }) : '<div style="font-size:12px;color:#999">EvidenceLink 组件加载中...</div>'}
-        </div>`;
+          ${oneLine ? '<p class="item-answer">' + escapeHtml(oneLine) + '</p>' : ''}
+          ${window.EvidenceLink.render(adapted, { compact: false, max: 0, showCaveat: true })}
+        </article>`;
       });
 
       $content.innerHTML = html;
+      packageReady = true;
 
     } catch(err) {
+      packageReady = false;
       console.error('证据包加载失败:', err);
-      $content.innerHTML = `<div class="empty-state"><h2>加载失败</h2><p>网络错误，请稍后再试</p><a href="/knowledge/">→ 去知识底座</a></div>`;
+      $content.innerHTML = `<div class="empty-state"><h2>加载失败</h2><p>网络错误或证据组件未加载，请稍后再试</p><a href="/knowledge/">→ 去知识底座</a></div>`;
     }
   }
 
@@ -309,8 +334,14 @@
     return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
+  window.printPackage = function() {
+    if (!packageReady) return;
+    window.print();
+  };
+
   // 保存为独立 HTML（去掉导航/脚本，纯证据包）
   window.saveAsHTML = function() {
+    if (!packageReady) return;
     const style = document.querySelector('style').outerHTML;
     const pkgDate = document.getElementById('pkgDate').textContent;
     const content = document.getElementById('pkgContent').innerHTML;
