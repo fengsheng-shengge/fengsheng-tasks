@@ -256,6 +256,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 <script src="/js/domain-config.js"></script>
 <script src="/academy/exam-results.js"></script>
 <script src="/academy/context-links.js"></script>
+<script src="/js/academy-ledger.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -944,13 +945,21 @@ if (_person && _cfg.getDims) {
     });
 })();
 
-// ========== 数据源加载（旧 localStorage 手动聚合 + Person 增强覆盖）==========
+// ========== 数据源加载（统一台账 + 旧 localStorage 兼容 + Person 增强覆盖）==========
 function loadAllData() {
   var care = null, examResults = {}, history = [], practiceDone = [], courseProgress = {}, reviewTags = {}, aiUsage = {};
   var practiceDoneRaw = {}, practiceDoneArr = [];
   try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch(e) {}
   try { examResults = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch(e) {}
   if (window.ExamResultsStore) examResults = window.ExamResultsStore.selectForDomain(examResults, CURRENT_DOMAIN);
+  // 批次 2：统一台账为准（fs_academy_ledger_v1，已含 <80 成绩与旧键迁移）；台账缺项时保留旧键读取
+  var ledgerSnapshot = null;
+  if (window.AcademyLedger && typeof window.AcademyLedger.snapshot === 'function') {
+    try { ledgerSnapshot = window.AcademyLedger.snapshot({ domain: CURRENT_DOMAIN }); } catch(e) { ledgerSnapshot = null; }
+  }
+  if (ledgerSnapshot && ledgerSnapshot.exams) {
+    Object.keys(ledgerSnapshot.exams).forEach(function(dim){ examResults[dim] = ledgerSnapshot.exams[dim]; });
+  }
   try { history = JSON.parse(localStorage.getItem('fs_care_history')) || []; } catch(e) {}
   try { practiceDoneRaw = JSON.parse(localStorage.getItem('fs_practice_done')) || {}; } catch(e) {}
   try { practiceDoneArr = JSON.parse(localStorage.getItem('fs_practice_done_arr')) || []; } catch(e) {}
