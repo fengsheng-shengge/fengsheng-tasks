@@ -539,6 +539,68 @@ body.has-bottom-bar{padding-bottom:70px}
     }, 50);
   }
 
+  // === F 区 / 详细解读 去重口径（渲染层，不改数据） ===
+  // 主库与 F 区逐字相同的 detail 为 0 条，但只差标点/空白的近似重复有一批
+  // （例：ABIL-AZ-001 的 detail 只比 oneLineAnswer 多一个句号），旧逻辑会把同一段
+  // 正文在页面上显示两遍。判定一律先归一（去空白 + 去中英标点与 % 等符号 + 转小写）：
+  //   ① 归一后完全相等            → 整节不渲染（保留「完全相等就隐藏」）
+  //   ② detail 被 F 文本完整包含   → detail 无增量信息，整节不渲染
+  //   ③ detail 以 F 文本开头       → 只渲染 F 之后的剩余增量（F 是摘要前缀）
+  //   ④ 其余（含 F 短句出现在长文中段）→ 长文有独有内容，全文渲染
+  // D 组口径已定（2026-12-16）：80 条长文中段包含一律保留全文、不截断，不做片段剔除。
+  // 返回 { mode, text }：mode 仅供自测统计口径，text 是详细解读实际要渲染的正文。
+  const FABE_DEDUPE_NOISE = /[\s。，、；：！？·—…\-–_,.;:!?()（）\[\]【】「」『』“”‘’"'《》<>\/\\|~`*#@&%$^+=]/;
+  const FABE_DEDUPE_CLAUSE = /[。，、；：！？,;:!?]/;
+  // 左括号要留给下游正文，不能被当作分隔符吃掉（否则增量会以「月度网签量】」这种残句开头）
+  const FABE_DEDUPE_OPENER = /[【「『（(《]/;
+  const fabeNormalize = (s) => String(s == null ? '' : s).replace(new RegExp(FABE_DEDUPE_NOISE.source, 'g'), '').toLowerCase();
+  // 把「归一后第 n 个字符」的下标映射回原串，保住原有标点与大小写
+  const fabeIndexAtNormalized = (text, n) => {
+    let seen = 0;
+    for (let i = 0; i < text.length; i++) {
+      if (seen >= n) return i;
+      if (!FABE_DEDUPE_NOISE.test(text[i])) seen++;
+    }
+    return text.length;
+  };
+  const fabeTrimEdges = (s) => s.replace(/^[\s。，、；：！？·—…\-–_,.;:!?]+|[\s。，、；：！？·—…\-–_,.;:!?]+$/g, '');
+  const buildFabeDetailRender = (detail, fText) => {
+    const full = String(detail == null ? '' : detail).trim();
+    const f = String(fText == null ? '' : fText).trim();
+    const fNorm = fabeNormalize(f);
+    const dNorm = fabeNormalize(full);
+    if (!full) return { mode: 'empty', text: '' };
+    if (!fNorm) return { mode: 'distinct', text: full };
+    if (dNorm === fNorm) return { mode: 'identical', text: '' };
+    if (dNorm.indexOf(fNorm) === 0) {
+      let cut = fabeIndexAtNormalized(full, fNorm.length);
+      if (/[.…]+$/.test(f)) {
+        // F 区是省略号截断的预览：增量回退到最近分句边界，避免从词中间起头
+        let boundary = -1;
+        for (let i = cut - 1; i >= 0; i--) {
+          if (FABE_DEDUPE_CLAUSE.test(full[i])) { boundary = i; break; }
+        }
+        if (boundary < 0) return { mode: 'preview', text: full };
+        cut = boundary + 1;
+      } else {
+        // 增量必须从分句边界起头；F 与后文直接粘连（如数字被截断）时保留全文
+        let next = cut;
+        while (next < full.length && FABE_DEDUPE_NOISE.test(full[next]) && !FABE_DEDUPE_OPENER.test(full[next])) next++;
+        if (next < full.length && !FABE_DEDUPE_CLAUSE.test(full.slice(cut, next)) && !FABE_DEDUPE_OPENER.test(full[next])) {
+          return { mode: 'distinct', text: full };
+        }
+        cut = next;
+      }
+      const rest = fabeTrimEdges(full.slice(cut));
+      if (!rest) return { mode: 'identical', text: '' };
+      return { mode: 'prefix', text: rest };
+    }
+    if (dNorm && fNorm.indexOf(dNorm) !== -1) return { mode: 'covered', text: '' };
+    return { mode: 'distinct', text: full };
+  };
+  // 自测钩子：tests/fabe-dedup.test.js 用真页面的判定函数遍历主库核对去重口径
+  window.__fabeDetailDedupe = buildFabeDetailRender;
+
   function renderEntryDetail(entry) {
     const main = $('#mainContent');
     if (!main) return;
@@ -569,17 +631,20 @@ body.has-bottom-bar{padding-bottom:70px}
     if (layer) badgesHtml += `<span class="badge badge-layer ${escapeHtml(layer)}">${escapeHtml(layerNames[layer] || layer)}</span>`;
 
     // === FABE Card ===
-    // F - Feature: oneLineAnswer + definition
+    // F - Feature: oneLineAnswer（API 已把 ola 映射过来）+ definition
+    // 空项整改 2026-12-16：def 字段全库缺失时旧逻辑回落到整段 detail，导致 F 区把
+    // 下文「详细解读」的长文原样显示一遍，两处逐字重复。这里不再回落到长文，
+    // detail 只在下方解读区出现一次。
+    const oneLineText = entry.oneLineAnswer || entry.ola || '';
+    const defText = entry.def || '';
     let fHtml = '';
-    if (entry.oneLineAnswer) {
-      fHtml += `<div class="fs-body" style="font-weight:600;margin-bottom:8px">${escapeHtml(entry.oneLineAnswer)}</div>`;
+    if (oneLineText) {
+      fHtml += `<div class="fs-body" style="font-weight:600;margin-bottom:8px">${escapeHtml(oneLineText)}</div>`;
     }
-    // def 与 detail 可能内容重叠（detail 为长文），优先展示 def，缺则用 detail 首段
-    const defText = entry.def || (entry.detail ? entry.detail.split('\n')[0] : '');
     if (defText) {
       fHtml += `<div class="fs-body" style="color:var(--ink-soft);font-size:13px">${escapeHtml(defText)}</div>`;
     }
-    if (!entry.oneLineAnswer && !defText) {
+    if (!oneLineText && !defText) {
       fHtml = '<div class="fs-empty">暂无特征描述</div>';
     }
 
@@ -744,15 +809,18 @@ body.has-bottom-bar{padding-bottom:70px}
     }
 
     // Build detail (long-form 详细解读) — 词条最丰富的实操内容
+    // 空项整改 2026-12-16：与 F 区近似重复（标点/空白差异）时不再整段重渲染，
+    // 详细解读只出 F 区尚未展示的那部分；完全相等则整节（含两个标题）不出。
+    const detailRender = buildFabeDetailRender(entry.detail, [oneLineText, defText].filter(Boolean).join(''));
     let detailHtml = '';
-    if (entry.detail && String(entry.detail).trim()) {
+    if (detailRender.text) {
       detailHtml = `
         <div class="detail-section">
           <div class="detail-head">
             <span class="detail-badge">详细解读</span>
             <span class="detail-title">实操要点与案例解析</span>
           </div>
-          <p>${escapeHtml(String(entry.detail))}</p>
+          <p>${escapeHtml(detailRender.text)}</p>
         </div>`;
     }
 
