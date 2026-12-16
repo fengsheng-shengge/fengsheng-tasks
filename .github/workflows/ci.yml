@@ -265,6 +265,14 @@ jobs:
           node --test scripts/test_report_sample_b3.mjs scripts/test_report_sample_lease.mjs scripts/test_report_sample_decor.mjs 2>&1 | tee report-sample.log
           echo "REPORT_SAMPLE_DONE"
 
+      - name: F 区 / 详细解读去重回归（#430）
+        run: |
+          # 与样板报告同 job、复用上一步装好的 node_modules（jsdom）；不新增 job / check 名。
+          set -o pipefail
+          node --check tests/fabe-dedup.test.js
+          node --test tests/fabe-dedup.test.js 2>&1 | tee fabe-dedup.log
+          echo "FABE_DEDUP_DONE"
+
       - name: 结果写入 Job Summary
         if: always()
         run: |
@@ -283,6 +291,12 @@ jobs:
               echo '## 样板报告回归（b3 / lease / decor）'
               echo '```'
               tail -20 report-sample.log
+              echo '```'
+            fi
+            if [ -f fabe-dedup.log ]; then
+              echo '## F 区 / 详细解读去重回归（#430）'
+              echo '```'
+              tail -20 fabe-dedup.log
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
