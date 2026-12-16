@@ -1,0 +1,828 @@
+{
+  "schema": "fs.report.sample.v2",
+  "id": "RPT-LEASE-L2-20261216-001",
+  "type": "showing",
+  "report_id": "RPT-LEASE-L2-20261216-001",
+  "sample": {
+    "enabled": true,
+    "badge": "样例",
+    "masked": true,
+    "note": "人名、电话、门牌、业主信息与实测数值均未写入；现场凭证只给槽位（照片/读数/记录号），标注「样例」或「待补」。"
+  },
+  "project": {
+    "name": "风声聚匠星云",
+    "module": "场景交付报告 · 租赁线",
+    "repo": "fengsheng-tasks",
+    "purpose": "为租赁首次看房（l2）报告提供内容定义，渲染结构对齐 rev3 fs.report.sample.v2",
+    "status": "definition-only",
+    "scope": "只出定义，不改线上页面、不部署、不提交、不合并"
+  },
+  "title": "租赁首次看房交付报告 · l2",
+  "subtitle": "租赁带看 · 租赁管家（LEASE）· 交易服务（TRANSACTION）· 首看场次",
+  "badge": "样例",
+  "badgeNote": "仅展示交付形态",
+  "generated_at": "2026-12-16T06:10:00.000Z",
+  "domain": "TRANSACTION",
+  "position": "LEASE",
+  "scene": "l2",
+  "sceneName": "租赁带看",
+  "client": {
+    "name": "租客 A",
+    "masked": true,
+    "profile": "首次在京租房 · 预算与押付方式已当面确认 · 期望 12 月下旬起租 · 通勤优先",
+    "note": "姓名、电话与工作单位已脱敏；需求由租客当面陈述，未写入未确认的偏好。"
+  },
+  "property": {
+    "name": "望京板块某小区 · 1 室 1 厅",
+    "code": "FS-BJ-XXXX",
+    "masked": true,
+    "area": "60㎡",
+    "floor": "中楼层 / 板楼",
+    "orientation": "南向",
+    "city": "北京",
+    "note": "门牌、单元、楼栋与业主信息已脱敏；城市与编号口径统一为北京，租金不写具体金额。"
+  },
+  "visit": {
+    "date": "近 7 日内",
+    "time": "15:00–16:05",
+    "round": "首看",
+    "broker": "经纪人 A",
+    "attendees": "租客本人到场，无第三方陪同"
+  },
+  "library": {
+    "source": "知识底座词条库",
+    "total": 6413,
+    "domains": 37,
+    "snapshot_date": "2026-12-16",
+    "note": "词条口径以 /api/entries 与 data/truth.json 为准，报告不另写数字。"
+  },
+  "conclusion": "首看完成：租客三条硬条件与房源基本匹配，费用与设施口径当场问清；六维中五维有现场依据，合约维度留到签约前逐条确认；产权核验、物业欠费、燃气过户三项待补，补齐前不进入定金与签约。",
+  "summary": "租赁首次看房（l2）定义：三段（看房前/看房中/看房后）× 17 条真实词条；六维（安全/健康/费用/权属/设施/合约）中前五维落在看房中，合约维度落在看房后；每维给出结论、判断口径（entry id + name + authority + lastVerified）与凭证槽位，缺项标「待补」。",
+  "source_snapshot": {
+    "entries_total": 6413,
+    "domains_total": 37,
+    "snapshot_date": "2026-12-16",
+    "lease_stage_counts": {
+      "l1": 349,
+      "l2": 336,
+      "l3": 309,
+      "l4": 319,
+      "l5": 319,
+      "l6": 582
+    },
+    "generated_from": [
+      "data/entries.json",
+      "data/domains/租住.json",
+      "data/domains/房东出租.json",
+      "data/dictionaries/service_stages.v1.json",
+      "data/v3/dimensions_multi.json",
+      "js/domain-config.js",
+      "reports/sample-b3.html",
+      "data/v3/report-samples/rpt-see-broker-b3-20261216-001.json",
+      "data/truth.json"
+    ],
+    "notes": [
+      "仓库没有 data/domains/租赁.json；租赁相关词条分布在 data/domains/租住.json（200）、租房.json（20）、房东出租.json（25）等分片，本次 17 条落在 租住.json 与 房东出租.json。",
+      "service_stages.v1.json 中 l1–l6 状态为 provisional，名称是当前工作定义；编码已可用，不阻塞存量校验。",
+      "reports/sample-b3.html 只注册了 /reports/sample-b3 路由，仓库内没有租赁样例页；本文件是定义稿，不新增页面。"
+    ]
+  },
+  "sections": [
+    {
+      "id": "pre",
+      "title": "看房前 · 需求、预算、入住时间与资质",
+      "conclusion": "需求拆成三条硬条件（租金上限、板块与通勤、起租时间），预算按押付方式锁定；租客侧材料只收必要页，房源侧产权与转租授权未核不做定金安排。",
+      "items": [
+        {
+          "text": "需求｜三条硬条件：租金上限、板块与通勤、起租时间；超出任一条不安排带看，避免无效行程。",
+          "basis": [
+            "RENT-018"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-P1",
+              "status": "样例",
+              "note": "需求确认记录槽位（不含真实姓名与电话）"
+            }
+          ]
+        },
+        {
+          "text": "预算｜先定押付方式（押一付三或押一付一），押金倍数按月租金卡上限；中介费口径单独说明，不计入租金预算。",
+          "basis": [
+            "RENT-009"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-P2",
+              "status": "样例",
+              "note": "预算与押付方式确认记录槽位（样例不写具体金额）"
+            }
+          ]
+        },
+        {
+          "text": "入住时间｜起租日与免租期先谈定，用搬入日期倒推看房与签约节点；免租期只认写进合同的条款。",
+          "basis": [
+            "RENT-162"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-P3",
+              "status": "样例",
+              "note": "起租日与免租期确认记录槽位"
+            }
+          ]
+        },
+        {
+          "text": "资质（租客侧）｜征信与收入证明的提供范围、用途先约定，只提供必要页；房东索要范围超出常规时当场核实依据。",
+          "basis": [
+            "RENT-082"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-P4",
+              "status": "待补",
+              "note": "资质材料清单待租客确认后补齐"
+            }
+          ]
+        },
+        {
+          "text": "资质（房源侧）｜产权人与签约人须一致，转租须有原房东同意转租的书面证明；两项未核前不进入定金环节。",
+          "basis": [
+            "P1-A4-017"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-P5",
+              "status": "待补",
+              "note": "产权人与授权书核验结论待查档后回填，现场不拍摄证件"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "during",
+      "title": "看房中 · 房屋状况、费用、权属、设施与安全健康",
+      "conclusion": "按验房清单逐项试机抄表：房屋状况与设施有现场依据，费用口径当场问清并留记录；权属只核到证件与授权层面，查档与物业欠费仍待补。",
+      "items": [
+        {
+          "text": "房屋状况｜按验房清单逐项过：水压与冷热、马桶冲水、插座试电、门窗锁具、墙面渗水霉斑、地面返潮。",
+          "basis": [
+            "RENT-106"
+          ],
+          "field": [
+            {
+              "kind": "photo",
+              "ref": "PH-D1",
+              "status": "样例",
+              "note": "厨房与卫生间现状照片槽位，实拍后替换"
+            }
+          ]
+        },
+        {
+          "text": "费用｜物业费由谁交、单价与周期当场问清；采暖费与公摊费用分别确认，写入合同费用条款。",
+          "basis": [
+            "RENT-011"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-D2",
+              "status": "待补",
+              "note": "物业费标准与欠费情况待物业书面确认"
+            }
+          ]
+        },
+        {
+          "text": "费用｜水电气按民用目录价，三表底数当场抄录并由双方签字，退租按同口径结清。",
+          "basis": [
+            "RENT-022"
+          ],
+          "field": [
+            {
+              "kind": "reading",
+              "ref": "RD-D3",
+              "status": "样例",
+              "note": "水/电/燃气表底数抄录槽位（样例不预填数值）"
+            }
+          ]
+        },
+        {
+          "text": "权属｜核验产权人与签约人姓名一致、转租有书面授权；房源信息与挂牌不一致时停止推荐并记录。",
+          "basis": [
+            "RENT-040"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-D4",
+              "status": "待补",
+              "note": "产权核验结论待不动产查档回执取得后回填"
+            }
+          ]
+        },
+        {
+          "text": "设施｜按清单核对空调、洗衣机、热水器、燃气灶的品牌、数量与运转状态，配置要求写进合同附件。",
+          "basis": [
+            "RENT-090"
+          ],
+          "field": [
+            {
+              "kind": "photo",
+              "ref": "PH-D5",
+              "status": "样例",
+              "note": "家电铭牌与运转状态照片槽位"
+            }
+          ]
+        },
+        {
+          "text": "安全健康｜闻味与目测排查燃气软管老化、热水器排烟、卫生间通风；异常当场记录并告知租客。",
+          "basis": [
+            "RENT-095"
+          ],
+          "field": [
+            {
+              "kind": "photo",
+              "ref": "PH-D6",
+              "status": "样例",
+              "note": "燃气软管与热水器排烟管照片槽位"
+            }
+          ]
+        },
+        {
+          "text": "安全健康｜新装修房源问清完工与交付时间，家具有刺鼻气味时提示租客入住前自测并按结果主张治理。",
+          "basis": [
+            "RENT-057"
+          ],
+          "field": [
+            {
+              "kind": "reading",
+              "ref": "RD-D7",
+              "status": "待补",
+              "note": "甲醛自测结果待租客入住前自测回填，报告不预填数值"
+            }
+          ]
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "safety",
+          "name": "安全",
+          "observation": "门禁与单元门可闭合、楼道照明与疏散通道可用；燃气软管与热水器排烟目测无破损，配电箱未见私拉乱接。",
+          "source": "现场亲见 + 管线目测",
+          "basis": [
+            "RENT-095",
+            "RENT-106"
+          ],
+          "field": [
+            {
+              "kind": "photo",
+              "ref": "PH-01",
+              "status": "样例",
+              "note": "楼道、疏散通道与燃气软管照片槽位"
+            }
+          ],
+          "basis_detail": [
+            {
+              "id": "RENT-095",
+              "name": "租房期间煤燃气泄漏的紧急处理",
+              "authority": "derived",
+              "lastVerified": "2026-09-08"
+            },
+            {
+              "id": "RENT-106",
+              "name": "租房前要不要自己先体检房子（验房清单）",
+              "authority": "derived",
+              "lastVerified": "2026-09-08"
+            }
+          ]
+        },
+        {
+          "key": "health",
+          "name": "健康",
+          "observation": "客厅南向采光覆盖主要活动区；临街一侧关窗后仍有车流声，夜间由租客复听；新装修房源有气味则提示自测。",
+          "source": "现场亲见 + 分时段观察",
+          "basis": [
+            "RENT-057"
+          ],
+          "field": [
+            {
+              "kind": "reading",
+              "ref": "RD-02",
+              "status": "待补",
+              "note": "噪音与甲醛读数待现场实测，样例不预填数值"
+            }
+          ],
+          "basis_detail": [
+            {
+              "id": "RENT-057",
+              "name": "租房家具甲醛超标怎么办",
+              "authority": "derived",
+              "lastVerified": "2026-09-08"
+            }
+          ]
+        },
+        {
+          "key": "cost",
+          "name": "费用",
+          "observation": "物业费、采暖费与水电气计价方式当场问清；三表底数须抄录并双方签字，避免退租结算争议。",
+          "source": "现场问询 + 合同费用条款核对",
+          "basis": [
+            "RENT-011",
+            "RENT-022"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-03",
+              "status": "样例",
+              "note": "费用口径问询记录槽位"
+            }
+          ],
+          "basis_detail": [
+            {
+              "id": "RENT-011",
+              "name": "租房要交物业费吗",
+              "authority": "industry",
+              "lastVerified": "2026-09-08"
+            },
+            {
+              "id": "RENT-022",
+              "name": "租房水电气怎么算合理",
+              "authority": "derived",
+              "lastVerified": "2026-09-08"
+            }
+          ]
+        },
+        {
+          "key": "title",
+          "name": "权属",
+          "observation": "产权人与签约人一致、转租有原房东书面授权；产权查档与物业欠费未取得前，不作「权属无瑕疵」结论。",
+          "source": "证件核验 + 查档（待补）",
+          "basis": [
+            "RENT-040",
+            "P1-A4-017"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-04",
+              "status": "待补",
+              "note": "查档回执与授权书核验记录待补"
+            }
+          ],
+          "basis_detail": [
+            {
+              "id": "RENT-040",
+              "name": "租房怎么核验房源真实性防诈骗",
+              "authority": "derived",
+              "lastVerified": "2026-09-08"
+            },
+            {
+              "id": "P1-A4-017",
+              "name": "遇到二房东租房怎么保护自己",
+              "authority": "court",
+              "lastVerified": "2026-08-04"
+            }
+          ]
+        },
+        {
+          "key": "facility",
+          "name": "设施",
+          "observation": "空调、洗衣机、热水器、燃气灶按清单试机，品牌与成色拍照留档；配置与维修责任写入合同附件。",
+          "source": "现场试机 + 清单核对",
+          "basis": [
+            "RENT-090"
+          ],
+          "field": [
+            {
+              "kind": "photo",
+              "ref": "PH-05",
+              "status": "样例",
+              "note": "家电铭牌与运转状态照片槽位"
+            }
+          ],
+          "basis_detail": [
+            {
+              "id": "RENT-090",
+              "name": "租房空调洗衣机等可以要求房东配吗",
+              "authority": "derived",
+              "lastVerified": "2026-09-08"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "post",
+      "title": "看房后 · 异议清单、待补与签约动作",
+      "conclusion": "客户核心异议是费用口径与定金风险，均按可退路径处理；产权核验、物业欠费、燃气过户三项待补，补齐前只做合同条款预审，不进入定金与签约。",
+      "items": [
+        {
+          "text": "异议（定金）｜租客提出先交定金锁房：按定金罚则说明，产权未核前不收；确需锁定则写「订金」或附可退条款。",
+          "basis": [
+            "RENT-078"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-A1",
+              "status": "待补",
+              "note": "定金/订金条款文本待合同确认后归档"
+            }
+          ]
+        },
+        {
+          "text": "待补｜产权核验：查档回执与权属页未取得，抵押、查封与共有情况无法确认，签约动作冻结。",
+          "basis": [],
+          "field": [],
+          "pendingReason": "产权核验（不动产查档回执）未取得"
+        },
+        {
+          "text": "待补｜物业欠费：物业费结清证明与历史欠费记录未取得，费用条款暂不锁定。",
+          "basis": [
+            "RENT-011"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-A3",
+              "status": "待补",
+              "note": "物业费结清证明待物业出具"
+            }
+          ]
+        },
+        {
+          "text": "待补｜燃气过户：燃气户名过户与表底确认未办理，交接清单暂缺该项。",
+          "basis": [
+            "RENT-022"
+          ],
+          "field": [
+            {
+              "kind": "reading",
+              "ref": "RD-A4",
+              "status": "待补",
+              "note": "燃气表底数与过户单号待补"
+            }
+          ]
+        },
+        {
+          "text": "签约动作｜网签备案：合同签订后走官方租赁平台备案，便于公积金提取与权益留痕。",
+          "basis": [
+            "RENT-023"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-A5",
+              "status": "待补",
+              "note": "备案编号待签约后回填"
+            }
+          ]
+        },
+        {
+          "text": "签约动作｜合同形式与条款：一律书面签约，六项必备条款逐条过；押金写明金额、退还节点与扣减情形。",
+          "basis": [
+            "OWN-LND-016",
+            "OWN-LND-013",
+            "OWN-LND-014"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-A6",
+              "status": "样例",
+              "note": "合同条款逐条确认记录槽位"
+            }
+          ]
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "contract",
+          "name": "合约",
+          "observation": "合同按书面形式、六项必备条款逐条过；押金上限、维修责任、退租与违约金口径已向租客说明，正式条款以签约文本为准。",
+          "source": "合同模板条款核对",
+          "basis": [
+            "OWN-LND-016",
+            "OWN-LND-013",
+            "OWN-LND-014"
+          ],
+          "field": [
+            {
+              "kind": "record",
+              "ref": "REC-06",
+              "status": "样例",
+              "note": "条款逐条确认记录槽位"
+            }
+          ],
+          "basis_detail": [
+            {
+              "id": "OWN-LND-016",
+              "name": "租赁合同必备条款有哪些",
+              "authority": "official",
+              "lastVerified": "2026-08-05"
+            },
+            {
+              "id": "OWN-LND-013",
+              "name": "租赁合同必须书面吗",
+              "authority": "official",
+              "lastVerified": "2026-08-05"
+            },
+            {
+              "id": "OWN-LND-014",
+              "name": "押金收多少合理",
+              "authority": "official",
+              "lastVerified": "2026-08-05"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "RENT-018",
+      "name": "第一次租房要注意什么",
+      "definition": "看房核实房东身份证与房产证一致、签约用标准合同、交接抄表拍照、付款留凭证。",
+      "source_url": "/entry/RENT-018",
+      "lastVerified": "2026-09-08",
+      "section": "pre",
+      "authority": "derived",
+      "entryType": "PROC",
+      "domain": "租住",
+      "derived": true
+    },
+    {
+      "id": "RENT-009",
+      "name": "租房押金一般多少",
+      "definition": "押金惯例为一个月租金，最多两个月；超过两个月应警惕资金链脆弱的二房东或黑中介。",
+      "source_url": "/entry/RENT-009",
+      "lastVerified": "2026-09-08",
+      "section": "pre",
+      "authority": "industry",
+      "entryType": "TERM",
+      "domain": "租住",
+      "derived": false
+    },
+    {
+      "id": "RENT-162",
+      "name": "租房子能不能要求免租期",
+      "definition": "免租期可谈，通常几天至一周；长租承诺与快速入住是筹码，谈定后须写进合同。",
+      "source_url": "/entry/RENT-162",
+      "lastVerified": "2026-09-08",
+      "section": "pre",
+      "authority": "derived",
+      "entryType": "PROC",
+      "domain": "租住",
+      "derived": true
+    },
+    {
+      "id": "RENT-082",
+      "name": "租房为什么房东要求看征信",
+      "definition": "房东查征信属常见风控，可提供正规渠道信用记录，拒绝超出必要范围的授权。",
+      "source_url": "/entry/RENT-082",
+      "lastVerified": "2026-09-08",
+      "section": "pre",
+      "authority": "industry",
+      "entryType": "TERM",
+      "domain": "租住",
+      "derived": false
+    },
+    {
+      "id": "P1-A4-017",
+      "name": "遇到二房东租房怎么保护自己",
+      "definition": "核验二房东与原房东的合同、同意转租的书面证明，并争取原房东在合同上签字确认。",
+      "source_url": "/entry/P1-A4-017",
+      "lastVerified": "2026-08-04",
+      "section": "pre",
+      "authority": "court",
+      "entryType": "RISK",
+      "domain": "租住",
+      "derived": false
+    },
+    {
+      "id": "RENT-106",
+      "name": "租房前要不要自己先体检房子（验房清单）",
+      "definition": "按水电、门窗、墙地、家具家电、厨卫逐项试机抄表，与房东共同核对后签字。",
+      "source_url": "/entry/RENT-106",
+      "lastVerified": "2026-09-08",
+      "section": "during",
+      "authority": "derived",
+      "entryType": "PROC",
+      "domain": "租住",
+      "derived": true
+    },
+    {
+      "id": "RENT-011",
+      "name": "租房要交物业费吗",
+      "definition": "物业费由谁承担无强制规定，按合同约定；签约前须确认金额、单价与缴纳周期。",
+      "source_url": "/entry/RENT-011",
+      "lastVerified": "2026-09-08",
+      "section": "during",
+      "authority": "industry",
+      "entryType": "TERM",
+      "domain": "租住",
+      "derived": false
+    },
+    {
+      "id": "RENT-022",
+      "name": "租房水电气怎么算合理",
+      "definition": "水电气按民用目录价计价，签约抄表双方签字、按月核对账单、退租当面结清。",
+      "source_url": "/entry/RENT-022",
+      "lastVerified": "2026-09-08",
+      "section": "during",
+      "authority": "derived",
+      "entryType": "RISK",
+      "domain": "租住",
+      "derived": true
+    },
+    {
+      "id": "RENT-040",
+      "name": "租房怎么核验房源真实性防诈骗",
+      "definition": "核验证件姓名一致与转租授权，拒绝先付定金或看房费，付款只对产权人或对公账户。",
+      "source_url": "/entry/RENT-040",
+      "lastVerified": "2026-09-08",
+      "section": "during",
+      "authority": "derived",
+      "entryType": "RISK",
+      "domain": "租住",
+      "derived": true
+    },
+    {
+      "id": "RENT-090",
+      "name": "租房空调洗衣机等可以要求房东配吗",
+      "definition": "家电配置可以谈，品牌、规格与新旧成色须写进合同附件，避免口头承诺。",
+      "source_url": "/entry/RENT-090",
+      "lastVerified": "2026-09-08",
+      "section": "during",
+      "authority": "derived",
+      "entryType": "PROC",
+      "domain": "租住",
+      "derived": true
+    },
+    {
+      "id": "RENT-057",
+      "name": "租房家具甲醛超标怎么办",
+      "definition": "新装修房源先确认完工交付时间，入住前自测初筛，明显超标要求治理或更换家具。",
+      "source_url": "/entry/RENT-057",
+      "lastVerified": "2026-09-08",
+      "section": "during",
+      "authority": "derived",
+      "entryType": "RISK",
+      "domain": "租住",
+      "derived": true
+    },
+    {
+      "id": "RENT-095",
+      "name": "租房期间煤燃气泄漏的紧急处理",
+      "definition": "关阀通风、禁开电器与明火、撤至室外报警；日常检查软管老化与热水器排烟。",
+      "source_url": "/entry/RENT-095",
+      "lastVerified": "2026-09-08",
+      "section": "during",
+      "authority": "derived",
+      "entryType": "RISK",
+      "domain": "租住",
+      "derived": true
+    },
+    {
+      "id": "RENT-078",
+      "name": "租房交定金没签合同能退吗",
+      "definition": "定金适用定金罚则、订金属预付款可退；未签约前不轻易支付定金，收则写明可退条件。",
+      "source_url": "/entry/RENT-078",
+      "lastVerified": "2026-09-08",
+      "section": "post",
+      "authority": "derived",
+      "entryType": "RISK",
+      "domain": "租住",
+      "derived": true
+    },
+    {
+      "id": "RENT-023",
+      "name": "租房网签备案有什么好处",
+      "definition": "合同备案更易维权，可凭备案提取公积金付房租，部分城市积分落户与入学加分。",
+      "source_url": "/entry/RENT-023",
+      "lastVerified": "2026-09-08",
+      "section": "post",
+      "authority": "official",
+      "entryType": "POL",
+      "domain": "租住",
+      "derived": false
+    },
+    {
+      "id": "OWN-LND-016",
+      "name": "租赁合同必备条款有哪些",
+      "definition": "期限、租金、押金、维修责任、违约责任、费用承担六项为租赁合同必备条款。",
+      "source_url": "/entry/OWN-LND-016",
+      "lastVerified": "2026-08-05",
+      "section": "post",
+      "authority": "official",
+      "entryType": "LAW",
+      "domain": "房东出租",
+      "derived": false
+    },
+    {
+      "id": "OWN-LND-013",
+      "name": "租赁合同必须书面吗",
+      "definition": "租期六个月以上应当书面；未书面且期限不明的视为不定期租赁，建议一律书面签约。",
+      "source_url": "/entry/OWN-LND-013",
+      "lastVerified": "2026-08-05",
+      "section": "post",
+      "authority": "official",
+      "entryType": "LAW",
+      "domain": "房东出租",
+      "derived": false
+    },
+    {
+      "id": "OWN-LND-014",
+      "name": "押金收多少合理",
+      "definition": "押金通常一至两个月租金，部分城市有上限；须写明金额、退还节点与扣减情形。",
+      "source_url": "/entry/OWN-LND-014",
+      "lastVerified": "2026-08-05",
+      "section": "post",
+      "authority": "official",
+      "entryType": "LAW",
+      "domain": "房东出租",
+      "derived": false
+    }
+  ],
+  "pending": [
+    {
+      "id": "P-01",
+      "item": "产权核验",
+      "reason": "不动产查档回执与权属页未取得，抵押、查封与共有情况无法确认",
+      "blocks": "定金与签约动作",
+      "fill_with": "查档回执编号（记录号槽位）",
+      "status": "待补"
+    },
+    {
+      "id": "P-02",
+      "item": "物业欠费",
+      "reason": "物业费结清证明与历史欠费记录未取得",
+      "blocks": "合同费用条款锁定",
+      "fill_with": "物业出具的结清证明编号（记录号槽位）",
+      "status": "待补"
+    },
+    {
+      "id": "P-03",
+      "item": "燃气过户",
+      "reason": "燃气户名过户与表底确认未办理",
+      "blocks": "入住交接清单",
+      "fill_with": "过户单号与燃气表底数（记录号/读数槽位）",
+      "status": "待补"
+    }
+  ],
+  "citations": [
+    {
+      "type": "schema",
+      "ref": "reports/sample-b3.html",
+      "use": "渲染字段（title/sections/dimensions/basis/field/evidence/footer）与六维表结构基线"
+    },
+    {
+      "type": "sample_data",
+      "ref": "data/v3/report-samples/rpt-see-broker-b3-20261216-001.json",
+      "use": "fs.report.sample.v2 字段范例、待补写法、evidence 与 footer 口径"
+    },
+    {
+      "type": "dictionary",
+      "ref": "data/dictionaries/service_stages.v1.json",
+      "use": "租赁线 l1–l6 编码；首看对应 l2「租赁带看」（provisional）"
+    },
+    {
+      "type": "dictionary",
+      "ref": "data/v3/dimensions_multi.json",
+      "use": "TRANSACTION 域下 LEASE 岗位编码（position=LEASE）"
+    },
+    {
+      "type": "config",
+      "ref": "js/domain-config.js",
+      "use": "R-lease 租赁管家 posKey=LEASE，租赁挂在 TRANSACTION 域（无独立 LEASE domain）"
+    },
+    {
+      "type": "entries",
+      "ref": "data/entries.json",
+      "use": "17 条判断口径的 name/authority/lastVerified/entryType/domain 原文"
+    },
+    {
+      "type": "shards",
+      "ref": "data/domains/租住.json + data/domains/房东出租.json",
+      "use": "分片一致性校验（entries.json 与 domains 分片同 id 同域）"
+    },
+    {
+      "type": "url",
+      "ref": "https://fengsheng.tech/reports/sample-b3?domain=TRANSACTION&position=BROKER&scene=b3",
+      "use": "线上渲染基线，只读参考，未改动"
+    }
+  ],
+  "footer": {
+    "usage": "本样例仅用于展示租赁首次看房（l2）的交付形态：三段结构、六维判断口径与现场证据分开、待补显式标注，不含评分与市场结论。",
+    "disclaimer": "内部样例 · 已经脱敏 · 未经身份核验与门店授权，不得作为对客户的正式交付文件，也不构成租金、法律或投资结论。",
+    "trace": "判断口径可回跳知识底座词条；现场证据为照片编号、表具读数与记录编号，缺项一律标注「待补」。",
+    "issuer": "出具：XX 门店 · 经纪人 A（工号已脱敏）· 有效期 30 天"
+  }
+}
