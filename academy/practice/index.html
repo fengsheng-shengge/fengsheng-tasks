@@ -276,7 +276,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 //  P3 进度: 练习进度条 + 已练标记
 // ============================================================
 
-var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0, choices: [], resultSubmitted: false, savedAttempt: false };
+var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0, choices: [], savedAttempt: false };
 var practiceJournal = null;
 var practiceCatalog = null;
 var practiceSaveError = false;
@@ -298,7 +298,6 @@ function resetAttemptState() {
   state.choiceCount = counter.choiceCount;
   state.savedAttempt = false;
   state.choices = [];
-  state.resultSubmitted = false;
   practiceSaveError = false;
 }
 
@@ -1452,55 +1451,40 @@ function render() {
     }
 
     if (state.turnIdx >= turns.length) {
-      if (!state.resultSubmitted) {
-        state.resultSubmitted = true;
-        var choiceTurnCount = 0;
-        for (var turnIndex = 0; turnIndex < turns.length; turnIndex++) {
-          if (turns[turnIndex].choices) choiceTurnCount++;
-        }
-        var practiceCompleted = choiceTurnCount > 0 && state.choiceCount === choiceTurnCount;
-        if (practiceCompleted) {
-          var practiceScore = Math.round(state.goodCount / state.choiceCount * 100);
-          try {
-            var done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-            if (!done[scene.id]) {
-              done[scene.id] = {
-                timestamp: new Date().toISOString(),
-                score: practiceScore,
-                correct: state.goodCount,
-                total: state.choiceCount
-              };
-              localStorage.setItem('fs_practice_done', JSON.stringify(done));
-            }
-          } catch(e) {}
-
-          // 新架构：Person 聚合层。只有实际完成全部选择回合才允许结算。
-          if (window.Person) {
-            try {
-              var _p = new window.Person();
-              _p.submitPractice(scene.id, practiceScore);
-            } catch(e2) {}
-          }
-        }
-      }
-
-      // D6：练习记录写入 practice journal（仅训练证据，不折算七维掌握分）
+      // D6 单点结算：一轮练习只写一处。journal 可用时写 journal（含本轮成绩），
+      // journal 不可用时退回旧完成标记；不再同时写 Person，也不重复写两套存储。
+      // 未答完全部选择回合不结算，避免空跑直接拿满分。
       var attemptScore = practiceJournal
         ? practiceJournal.practiceAttemptScore(state)
         : (state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : null);
+      var choiceTurnCount = 0;
+      for (var turnIndex = 0; turnIndex < turns.length; turnIndex++) {
+        if (turns[turnIndex].choices) choiceTurnCount++;
+      }
+      var practiceCompleted = choiceTurnCount > 0 && state.choiceCount === choiceTurnCount;
+
       var previousRecord = doneMap[scene.id] || null;
       var bestScore = previousRecord && Number.isInteger(previousRecord.bestScore) ? previousRecord.bestScore : null;
       if (attemptScore != null && (bestScore == null || attemptScore > bestScore)) bestScore = attemptScore;
 
-      if (!state.savedAttempt && attemptScore != null) {
+      if (!state.savedAttempt && practiceCompleted && attemptScore != null) {
         state.savedAttempt = true;
         try {
           var legacyDone = readLegacyPracticeDone();
-          if (!legacyDone[scene.id]) {
-            legacyDone[scene.id] = { timestamp: new Date().toISOString() };
+          if (!practiceJournal) {
+            // 降级：模块不可用时按旧口径把本轮成绩写进完成标记（重玩覆盖为本轮成绩）
+            legacyDone[scene.id] = {
+              timestamp: new Date().toISOString(),
+              score: attemptScore,
+              correct: state.goodCount,
+              total: state.choiceCount
+            };
             localStorage.setItem('fs_practice_done', JSON.stringify(legacyDone));
-          }
-          if (practiceJournal) {
+          } else {
+            if (!legacyDone[scene.id]) {
+              legacyDone[scene.id] = { timestamp: new Date().toISOString() };
+              localStorage.setItem('fs_practice_done', JSON.stringify(legacyDone));
+            }
             var storedRaw = localStorage.getItem(practiceJournal.PRACTICE_JOURNAL_KEY);
             var nextJournal = practiceJournal.recordPracticeAttempt(storedRaw, {
               domain: CURRENT_DOMAIN_PRACTICE,

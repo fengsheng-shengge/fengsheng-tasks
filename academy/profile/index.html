@@ -912,11 +912,12 @@ if (_person && _cfg.getDims) {
 (function loadPracticeProgress(){
   var legacy = {};
   try { legacy = JSON.parse(localStorage.getItem('fs_practice_done') || '{}') || {}; } catch(e) {}
+  function practiceSceneIds() {
+    var rows = window.PRACTICE_SCENE_CATALOG && window.PRACTICE_SCENE_CATALOG[CURRENT_DOMAIN];
+    return (rows || []).map(function(row){ return row[0]; });
+  }
   function legacySummary() {
-    var ids = [];
-    if (window.PRACTICE_SCENE_CATALOG && window.PRACTICE_SCENE_CATALOG[CURRENT_DOMAIN]) {
-      ids = window.PRACTICE_SCENE_CATALOG[CURRENT_DOMAIN].map(function(row){ return row[0]; });
-    }
+    var ids = practiceSceneIds();
     return {
       total: ids.length,
       completed: ids.filter(function(id){ return legacy[id]; }).length,
@@ -930,7 +931,8 @@ if (_person && _cfg.getDims) {
       return import('/academy/practice/practice-journal.mjs');
     })
     .then(function(journal){
-      var ids = window.PRACTICE_SCENE_CATALOG[CURRENT_DOMAIN].map(function(row){ return row[0]; });
+      var ids = practiceSceneIds();
+      if (!ids.length) throw new Error('no practice catalog for ' + CURRENT_DOMAIN);
       var raw = localStorage.getItem(journal.PRACTICE_JOURNAL_KEY);
       var merged = journal.mergeLegacyPracticeDone(raw, legacy, CURRENT_DOMAIN, ids);
       practiceProgress = journal.practiceDomainSummary(merged, CURRENT_DOMAIN, ids);
@@ -954,18 +956,28 @@ function loadAllData() {
   try { practiceDoneArr = JSON.parse(localStorage.getItem('fs_practice_done_arr')) || []; } catch(e) {}
   // fs_practice_done / fs_practice_done_arr 可能混有其它领域，按当前领域场景 id 过滤
   var practiceDoneCount = countPracticeForDomain(practiceDoneRaw, practiceDoneArr, CURRENT_DOMAIN);
-  // 练习质量：新版记录带 score（好做法/总选择），旧记录无分数则忽略
-  var practiceScores = [];
-  if (practiceDoneRaw && typeof practiceDoneRaw === 'object' && !Array.isArray(practiceDoneRaw)) {
-    Object.keys(practiceDoneRaw).forEach(function(id){
-      if (!practiceIdInDomain(id, CURRENT_DOMAIN)) return;
-      var v = practiceDoneRaw[id];
-      if (v && typeof v.score === 'number') practiceScores.push(v.score);
-    });
-  }
-  var practiceAvg = practiceScores.length
-    ? Math.round(practiceScores.reduce(function(a,b){ return a+b; }, 0) / practiceScores.length)
+  // 练习质量：优先读 D6 journal（每轮都落 lastScore/bestScore，重玩即更新）；
+  // journal 未就绪时才退回旧完成标记里的 score。
+  var practiceAvg = practiceProgress && practiceProgress.averageBestScore != null
+    ? practiceProgress.averageBestScore
     : null;
+  if (practiceAvg == null) {
+    var practiceScores = [];
+    if (practiceDoneRaw && typeof practiceDoneRaw === 'object' && !Array.isArray(practiceDoneRaw)) {
+      Object.keys(practiceDoneRaw).forEach(function(id){
+        if (!practiceIdInDomain(id, CURRENT_DOMAIN)) return;
+        var v = practiceDoneRaw[id];
+        if (v && typeof v.score === 'number') practiceScores.push(v.score);
+      });
+    }
+    practiceAvg = practiceScores.length
+      ? Math.round(practiceScores.reduce(function(a,b){ return a+b; }, 0) / practiceScores.length)
+      : null;
+  }
+  // 完成数同理以 journal 分域统计为准（ASSET/AFTER/SPECIAL 各自计数，不并入 TRANSACTION）
+  if (practiceProgress && Number.isInteger(practiceProgress.completed)) {
+    practiceDoneCount = practiceProgress.completed;
+  }
   try { courseProgress = JSON.parse(localStorage.getItem('fs_course_progress')) || {}; } catch(e) {}
   try { reviewTags = JSON.parse(localStorage.getItem('fs_review_tags')) || {}; } catch(e) {}
   try { aiUsage = JSON.parse(localStorage.getItem('fs_ai_tool_usage')) || {}; } catch(e) {}

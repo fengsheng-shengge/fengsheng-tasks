@@ -167,7 +167,56 @@ test('练习页接入计数重置、独立日志、本次结果和当前 domain 
   assert.match(practiceHtml, /resetAttemptState\(/);
   assert.match(practiceHtml, /本次选择/);
   assert.match(practiceHtml, /最佳/);
-  assert.doesNotMatch(practiceHtml, /_p\.submitPractice\(scene\.id, _score\)/);
+  // D6 单点结算：练习页不得再走 Person.submitPractice（否则与 journal 重复写入且回放成绩丢失）
+  assert.doesNotMatch(practiceHtml, /submitPractice/);
+  assert.equal(
+    (practiceHtml.match(/recordPracticeAttempt\(/g) || []).length,
+    1,
+    '一轮练习只能有一处 journal 写入'
+  );
+});
+
+test('ASSET/AFTER 与 SPECIAL 一样复用交易场景，但按域隔离不并入 TRANSACTION', async () => {
+  const catalog = await import('../academy/practice/practice-scene-catalog.mjs');
+  const journal = await loadJournal();
+  const txIds = catalog.practiceSceneIds('TRANSACTION');
+  for (const domain of ['SPECIAL', 'ASSET', 'AFTER']) {
+    assert.equal(catalog.practiceSceneIds(domain).length, 18, `${domain} 应为 18 个场景`);
+    assert.deepEqual(catalog.practiceSceneIds(domain), txIds, `${domain} 场景目录应与交易一致`);
+  }
+  const raw = journal.recordPracticeAttempt(null, {
+    domain: 'ASSET', sceneId: 'price-haggle', dim: 'DIM-4', score: 80,
+  });
+  assert.equal(journal.practiceDomainSummary(raw, 'ASSET', txIds).completed, 1);
+  assert.equal(journal.practiceDomainSummary(raw, 'ASSET', txIds).total, 18);
+  assert.equal(journal.practiceDomainSummary(raw, 'TRANSACTION', txIds).completed, 0, 'ASSET 不得静默并入交易');
+  assert.equal(journal.practiceDomainSummary(raw, 'AFTER', txIds).completed, 0);
+  assert.equal(journal.practiceDomainSummary(raw, 'SPECIAL', txIds).completed, 0);
+  const after = journal.recordPracticeAttempt(raw, {
+    domain: 'AFTER', sceneId: 'contract-signing', dim: 'DIM-5', score: 60,
+  });
+  assert.equal(journal.practiceDomainSummary(after, 'AFTER', txIds).completed, 1);
+  assert.equal(journal.practiceDomainSummary(after, 'ASSET', txIds).completed, 1, '两域互不覆盖');
+  assert.equal(journal.practiceDomainSummary(after, 'TRANSACTION', txIds).completed, 0);
+});
+
+test('重玩成绩进入画像口径：journal 最佳/最近成绩随每轮更新', async () => {
+  const journal = await loadJournal();
+  const ids = (await import('../academy/practice/practice-scene-catalog.mjs')).practiceSceneIds('TRANSACTION');
+  let raw = journal.recordPracticeAttempt(null, {
+    domain: 'TRANSACTION', sceneId: 'contract-signing', dim: 'DIM-5', score: 0,
+  });
+  assert.equal(journal.practiceDomainSummary(raw, 'TRANSACTION', ids).averageBestScore, 0);
+  raw = journal.recordPracticeAttempt(raw, {
+    domain: 'TRANSACTION', sceneId: 'contract-signing', dim: 'DIM-5', score: 100,
+  });
+  const summary = journal.practiceDomainSummary(raw, 'TRANSACTION', ids);
+  assert.equal(summary.attempts, 2, '重玩两次记两次训练');
+  assert.equal(summary.records[0].lastScore, 100, '画像读最近一轮成绩');
+  assert.equal(summary.averageBestScore, 100, '重玩 100 分后画像口径不再停在首轮 0%');
+  // 画像页取数口径必须来自 journal，而不是只读旧完成标记
+  assert.match(profileHtml, /practiceProgress\.averageBestScore/);
+  assert.match(profileHtml, /practiceProgress\.completed/);
 });
 
 test('画像按当前 domain 的真实场景目录计算完成率，不再写死 18', async () => {
@@ -207,6 +256,8 @@ test('场景目录与练习页真实 ID/DIM 完全一致，SPECIAL 沿用交易�
     assert.deepEqual(rows.map(r => r[0]).sort(), idsInHtml.sort());
   }
   assert.equal(catalog.PRACTICE_SCENE_CATALOG.SPECIAL, catalog.PRACTICE_SCENE_CATALOG.TRANSACTION);
+  assert.equal(catalog.PRACTICE_SCENE_CATALOG.ASSET, catalog.PRACTICE_SCENE_CATALOG.TRANSACTION);
+  assert.equal(catalog.PRACTICE_SCENE_CATALOG.AFTER, catalog.PRACTICE_SCENE_CATALOG.TRANSACTION);
 });
 
 test('考试未过回练链接保留 domain、position 和 dim', () => {

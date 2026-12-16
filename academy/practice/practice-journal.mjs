@@ -2,7 +2,9 @@
 // 旧 fs_practice_done 仅用于完成数兼容，不被当作正确率或能力证据。
 
 export const PRACTICE_JOURNAL_KEY = 'fs_practice_journal_v1';
-const PRACTICE_DOMAINS = ['TRANSACTION', 'DECOR', 'SPECIAL'];
+// 与练习页/画像开放的 5 个域保持一致；ASSET/AFTER/SPECIAL 复用交易场景，但记录按域隔离，
+// 不得静默归并到 TRANSACTION，否则分域画像会丢完成数。
+const PRACTICE_DOMAINS = ['TRANSACTION', 'ASSET', 'DECOR', 'AFTER', 'SPECIAL'];
 
 export function normalizePracticeDomain(value) {
   return PRACTICE_DOMAINS.includes(value) ? value : 'TRANSACTION';

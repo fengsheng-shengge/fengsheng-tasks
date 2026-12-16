@@ -20,6 +20,9 @@ function inlineScripts(source) {
   return scripts;
 }
 
+// 说明：JSDOM 内 eval 经典脚本时动态 import 不可用，practiceJournal 恒为 null，
+// 此处覆盖的是「journal 不可用时的降级单点结算」路径；journal 正常路径由
+// test_practice_loop.mjs 的函数级用例覆盖。
 function setup(t) {
   const dom = new JSDOM(html, {
     url: 'https://fengsheng.tech/academy/practice/?domain=TRANSACTION&position=BROKER&scene=contract-signing',
@@ -28,7 +31,6 @@ function setup(t) {
   });
   const { window } = dom;
   const timers = [];
-  const submissions = [];
   window.fetch = () => new Promise(() => {});
   window.setTimeout = (fn) => {
     timers.push(fn);
@@ -36,9 +38,6 @@ function setup(t) {
   };
   window.clearTimeout = () => {};
   window.AcademyContext = { syncLinks() {} };
-  window.Person = function PersonStub() {
-    this.submitPractice = (sceneId, score) => submissions.push({ sceneId, score });
-  };
 
   const code = inlineScripts(html).find((script) => script.includes('function chooseOption'));
   assert.ok(code, '应找到练习答题主脚本');
@@ -59,40 +58,42 @@ function setup(t) {
     return JSON.parse(window.localStorage.getItem('fs_practice_done') || '{}');
   }
 
-  return { window, state: window.state, timers, submissions, flushTimers, doneMap };
+  function journal() {
+    return window.localStorage.getItem('fs_practice_journal_v1');
+  }
+
+  return { window, state: window.state, timers, flushTimers, doneMap, journal };
 }
 
-test('直接进入场景只走过客户发言，未选择前不完成、不提交满分', (t) => {
+test('直接进入场景只走过客户发言，未选择前不完成、不结算', (t) => {
   const ctx = setup(t);
   ctx.flushTimers();
 
   assert.equal(ctx.state.turnIdx, 1, '应停在第一个选择回合');
   assert.equal(ctx.state.feedbackShown, false);
   assert.equal(ctx.state.choiceCount, 0);
-  assert.deepEqual(ctx.submissions, []);
   assert.deepEqual(ctx.doneMap(), {});
 
   ctx.window.nextTurn();
   assert.equal(ctx.state.turnIdx, 1, '未作答不能通过“下一题”跳过选择');
-  assert.deepEqual(ctx.submissions, []);
   assert.deepEqual(ctx.doneMap(), {});
 });
 
-test('即使直接处于结局状态，零有效作答也不得记完成或提交成绩', (t) => {
+test('即使直接处于结局状态，零有效作答也不得记完成或写成绩', (t) => {
   const ctx = setup(t);
   const scene = windowScene(ctx);
   ctx.state.turnIdx = scene.turns.length;
   ctx.window.render();
 
-  assert.deepEqual(ctx.submissions, []);
   assert.deepEqual(ctx.doneMap(), {});
+  assert.equal(ctx.journal(), null, '未作答不得写 journal');
 });
 
 function windowScene(ctx) {
   return ctx.window.HARD_SCENES.find((scene) => scene.id === 'contract-signing');
 }
 
-test('同一回合重复选择不重复计数，结局重复渲染只提交一次成绩', (t) => {
+test('同一回合重复选择不重复计数，结局重复渲染只结算一次', (t) => {
   const ctx = setup(t);
   ctx.flushTimers();
 
@@ -100,37 +101,50 @@ test('同一回合重复选择不重复计数，结局重复渲染只提交一�
   ctx.window.chooseOption(1);
   assert.equal(ctx.state.choiceCount, 1, '重复点击同一回合只计一次作答');
   assert.equal(ctx.state.goodCount, 1);
-  assert.deepEqual(ctx.submissions, [], '看结局前不写 Person');
+  assert.deepEqual(ctx.doneMap(), {}, '看结局前不写完成标记');
 
   ctx.window.nextTurn();
   assert.equal(ctx.state.turnIdx, 2);
-  assert.deepEqual(ctx.submissions, [{ sceneId: 'contract-signing', score: 100 }]);
-  assert.ok(ctx.doneMap()['contract-signing'], '真实答完后才记录完成');
+  assert.deepEqual(ctx.doneMap()['contract-signing'], {
+    timestamp: ctx.doneMap()['contract-signing'].timestamp,
+    score: 100,
+    correct: 1,
+    total: 1,
+  }, '真实答完后才按本轮成绩结算一次');
+  assert.equal(ctx.journal(), null, 'journal 不可用时不得伪造 journal 记录');
 
+  const snapshot = JSON.stringify(ctx.doneMap());
   ctx.window.render();
   ctx.window.render();
   ctx.window.nextTurn();
   assert.equal(ctx.state.turnIdx, 2, '结局不得继续推进');
-  assert.equal(ctx.submissions.length, 1, '同一轮成绩只提交一次');
+  assert.equal(JSON.stringify(ctx.doneMap()), snapshot, '同一轮成绩只结算一次');
   assert.equal(ctx.timers.length, 0, '结局不得再安排自动推进');
 });
 
-test('重玩清空上一轮计数和提交状态，坏结局成绩按本轮重新计算', (t) => {
+test('重玩清空上一轮计数和结算状态，坏结局成绩覆盖为本轮', (t) => {
   const ctx = setup(t);
   ctx.flushTimers();
   ctx.window.chooseOption(0);
   ctx.window.nextTurn();
-  assert.equal(ctx.submissions[0].score, 100);
+  assert.equal(ctx.doneMap()['contract-signing'].score, 100);
 
   ctx.window.resetScene();
   assert.equal(ctx.state.goodCount, 0);
   assert.equal(ctx.state.choiceCount, 0);
+  assert.equal(ctx.state.savedAttempt, false);
   ctx.flushTimers();
   ctx.window.chooseOption(1);
   ctx.window.nextTurn();
 
   assert.equal(ctx.state.choiceCount, 1);
   assert.equal(ctx.state.goodCount, 0);
-  assert.deepEqual(ctx.submissions.at(-1), { sceneId: 'contract-signing', score: 0 });
-  assert.equal(ctx.submissions.length, 2, '重玩是新一轮，可再提交一次');
+  assert.equal(ctx.doneMap()['contract-signing'].score, 0, '重玩成绩覆盖首轮，画像不再停在旧值');
+});
+
+test('练习页只有一处结算写入，不再重复调用 Person.submitPractice', () => {
+  assert.equal((html.match(/submitPractice/g) || []).length, 0);
+  assert.equal((html.match(/recordPracticeAttempt\(/g) || []).length, 1);
+  assert.equal((html.match(/localStorage\.setItem\('fs_practice_done'/g) || []).length, 2,
+    'journal 可用/不可用各一处互斥写入');
 });
