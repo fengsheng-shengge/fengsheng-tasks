@@ -462,6 +462,15 @@ test('正式发布与正式导出始终禁用，草稿 HTML 的 formal/publish �
   assert.equal(draft.status, 'local_draft');
 });
 
+// 外链闸门：canonical 只是给搜索引擎的声明，浏览器不会发起请求 → 唯一放行项。
+// 其余 script/img/link/iframe/audio/video/source 的外链一律继续拦；
+// rel 必须精确为 canonical 才放行，rel="stylesheet canonical" 这类多值写法照样拦。
+const EXTERNAL_ASSET_RE = /<(?:script|img|link|iframe|audio|video|source)\b[^>]*(?:src|href)=["'](?:https?:)?\/\//i;
+function assertNoExternalAssets(html, label) {
+  const scanned = html.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>/gi, '');
+  assert.doesNotMatch(scanned, EXTERNAL_ASSET_RE, label || '不得加载外部资源');
+}
+
 test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印和关键控件约束', function () {
   const root = path.resolve(__dirname, '..');
   const htmlPath = path.join(root, 'reports', 'index.html');
@@ -477,7 +486,7 @@ test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印
   scriptTags.forEach(function (match) {
     assert.equal(match[2].trim(), '', '不应存在内联脚本：' + match[1]);
   });
-  assert.doesNotMatch(html, /<(?:script|img|link|iframe|audio|video|source)\b[^>]*(?:src|href)=["'](?:https?:)?\/\//i);
+  assertNoExternalAssets(html, '报告页不得加载外部资源（canonical 声明除外）');
   assert.doesNotMatch(html, /@import|url\(\s*["']?https?:/i);
   assert.match(html, /name="viewport"[^>]+width=device-width/);
   assert.match(html, /@media \(max-width: 680px\)/);
@@ -512,6 +521,34 @@ test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印
   assert.ok(js.includes('input.value = current.data[item.name]'));
   assert.ok(!/fetch\s*\(|XMLHttpRequest|navigator\.sendBeacon|WebSocket|window\.open/.test(js));
   assert.ok(!/localStorage\.clear\s*\(/.test(js), '不得提供清空全部存储的操作');
+});
+
+test('外链闸门只放行 canonical：绝对 canonical 通过，外域样式/脚本仍必须失败', function () {
+  // ① 绝对 canonical 能通过（双引号 / 单引号 / 协议相对三种常见写法）
+  assertNoExternalAssets('<link rel="canonical" href="https://fengsheng.tech/reports/">', '绝对 canonical 不应被当成外部资源');
+  assertNoExternalAssets("<link rel='canonical' href='https://fengsheng.tech/reports/'>", '单引号 canonical 应放行');
+  assertNoExternalAssets('<link rel="canonical" href="//fengsheng.tech/reports/">', '协议相对 canonical 应放行');
+  assertNoExternalAssets('<link rel="stylesheet" href="/assets/report-drafts.css">', '站内相对资源应放行');
+
+  // ② 闸门没松：外域 stylesheet / script / img / iframe 仍必须失败
+  [
+    ['外域 stylesheet', '<link rel="stylesheet" href="https://cdn.example.com/a.css">'],
+    ['外域 stylesheet（协议相对）', '<link rel="stylesheet" href="//cdn.example.com/a.css">'],
+    ['外域 script', '<script src="https://cdn.example.com/a.js"></script>'],
+    ['外域 script（协议相对）', '<script src="//cdn.example.com/a.js"></script>'],
+    ['外域 img', '<img src="https://cdn.example.com/a.png">'],
+    ['外域 iframe', '<iframe src="https://cdn.example.com/a.html"></iframe>'],
+    ['多值 rel 不得借 canonical 放行', '<link rel="stylesheet canonical" href="https://cdn.example.com/a.css">']
+  ].forEach(function (item) {
+    assert.throws(function () {
+      assertNoExternalAssets(item[1], item[0]);
+    }, assert.AssertionError, item[0] + ' 必须被拦下');
+  });
+
+  // canonical 与外部脚本同时出现时，仍要拦住脚本（放行只针对 canonical 本身）
+  assert.throws(function () {
+    assertNoExternalAssets('<link rel="canonical" href="https://fengsheng.tech/reports/"><script src="https://cdn.example.com/a.js"></script>');
+  }, assert.AssertionError, '不能因为存在 canonical 就整体放行');
 });
 
 test('显式场景类型不会静默恢复其他类型的草稿', function () {
