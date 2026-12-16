@@ -414,7 +414,8 @@ test('真页面级 E2E：工作台 → 练习页 → 练一次 → 刷新 → �
     })()`);
     assert.equal(examProj.exists, true, '?position=PROJ 必须识别为工长');
     assert.equal(examProj.active, true, '?position=PROJ 落地后工长按钮必须 active');
-    assert.match(examProj.hint, /权威表待补/);
+    assert.doesNotMatch(examProj.hint, /权威表待补/, '权威表已补齐，不再出现待补标注');
+    assert.match(examProj.hint, /权重 TOP3/);
 
     await page.goto(`${base}/academy/exam/?domain=DECOR&position=QA`);
     await page.waitFor('!!document.querySelector(\'[data-exam-position]\')', 30000, '考试页岗位（QA）');

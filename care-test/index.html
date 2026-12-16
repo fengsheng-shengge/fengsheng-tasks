@@ -797,24 +797,7 @@ function loadPositionWeights(){
         POSITION_BY_DOMAIN[dk] = list;
       });
 
-      // 家装权威表只有三岗；工长 / 质检监理已进 decor-catalog，这里补进候选并用通用等权，
-      // 保证考/测链路不再把它们丢弃（权威表补齐后另开 PR）。
-      var decorList = POSITION_BY_DOMAIN.DECOR || [];
-      if (window.decorRoleIdOf && window.DOMAIN_CONFIG && window.DOMAIN_CONFIG.DIMENSIONS) {
-        var dims = window.DOMAIN_CONFIG.DIMENSIONS.DECOR || [];
-        var weights = {}, dimNames = {};
-        dims.forEach(function(d){ weights[d.id] = Number((1 / dims.length).toFixed(4)); dimNames[d.id] = d.name; });
-        [['FOREMAN', '工长'], ['QA_INSPECTOR', '质检监理']].forEach(function(pair){
-          if (decorList.some(function(p){ return p.position_id === pair[0]; })) return;
-          var rec = {
-            position_id: pair[0], position_name: pair[1],
-            weights: weights, dim_names: dimNames, authorityPending: true
-          };
-          decorList.push(rec);
-          POSITION_DATA[pair[0]] = rec;   // 提示与权重渲染走同一份记录
-        });
-        POSITION_BY_DOMAIN.DECOR = decorList;
-      }
+      // 家装五岗位（含 FOREMAN / QA_INSPECTOR）均由权威表提供，不再补目录兜底岗位。
 
       var params = new URLSearchParams(window.location.search);
       var urlPos = params.get('position') || '';
@@ -873,8 +856,7 @@ function updatePositionHint(){
   var tops = positionTopDims(rec, 3).map(function(x){
     return x.name + ' ' + Math.round(x.weight * 100) + '%';
   }).join(' · ');
-  hint.textContent = (rec.authorityPending ? '该岗位尚未进入权威岗位表，暂按通用等权测评（权威表待补）。' : '') +
-    '当前岗位：' + rec.position_name + '｜权重最高：' + tops + '。报告总分将切换为岗位加权适配分。';
+  hint.textContent = '当前岗位：' + rec.position_name + '｜权重最高：' + tops + '。报告总分将切换为岗位加权适配分。';
 }
 
 function selectPosition(btn, positionId){
