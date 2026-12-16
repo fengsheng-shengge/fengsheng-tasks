@@ -486,7 +486,8 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
 .kb-v2-chain-card.l5 .kb-v2-chain-label{color:#8c8c8c}
 .kb-v2-chain-title{font-size:15px;font-weight:700;color:var(--ink);margin-bottom:6px}
 
-/* V2.7: L2-L5 默认紧凑折叠 */
+/* V2.7: L2-L5 默认紧凑折叠（空项整改 2026-12-16：折叠态保留 desc 首行 + 展开暗示，
+   不再只剩「标题 + 计数」，避免访客读成页面没做完） */
 .kb-v2-chain-card.l2, .kb-v2-chain-card.l3, .kb-v2-chain-card.l4, .kb-v2-chain-card.l5{
   cursor:pointer;padding:14px 16px;
 }
@@ -494,15 +495,27 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
 .kb-v2-chain-card.l3 .kb-v2-chain-desc,
 .kb-v2-chain-card.l4 .kb-v2-chain-desc,
 .kb-v2-chain-card.l5 .kb-v2-chain-desc{
-  display:none;font-size:12px;color:var(--ink-soft);margin-top:8px;line-height:1.6;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;
+  font-size:12px;color:var(--ink-soft);margin-top:8px;line-height:1.6;
 }
 .kb-v2-chain-card.l2.open .kb-v2-chain-desc,
 .kb-v2-chain-card.l3.open .kb-v2-chain-desc,
 .kb-v2-chain-card.l4.open .kb-v2-chain-desc,
-.kb-v2-chain-card.l5.open .kb-v2-chain-desc{display:block}
+.kb-v2-chain-card.l5.open .kb-v2-chain-desc{display:block;overflow:visible}
+.kb-v2-chain-card.l2::after,
+.kb-v2-chain-card.l3::after,
+.kb-v2-chain-card.l4::after,
+.kb-v2-chain-card.l5::after{content:'展开 ▾';display:block;margin-top:8px;font-size:11px;font-weight:700;color:var(--p-light)}
+.kb-v2-chain-card.l2.open::after,
+.kb-v2-chain-card.l3.open::after,
+.kb-v2-chain-card.l4.open::after,
+.kb-v2-chain-card.l5.open::after{content:'收起 ▴'}
 .kb-v2-chain-card.open{grid-row:span 1;box-shadow:var(--shadow-md)}
 .kb-v2-chain-desc{font-size:12px;color:var(--ink-soft);line-height:1.6}
 .kb-v2-chain-count{font-size:24px;font-weight:800;margin:8px 0 4px}
+/* 计数未就绪/失败：给一句人话，不落「—」 */
+.kb-v2-chain-count.is-pending{font-size:13px;font-weight:600;color:var(--ink-soft)}
+.kb-v2-chain-count.is-error{font-size:13px;font-weight:700;color:#b47900;text-decoration:underline;cursor:pointer}
 .kb-metadata-status{padding:12px 14px;border:1px solid var(--line);border-radius:8px;color:var(--ink-soft);font-size:13px;line-height:1.7;background:var(--cream)}
 .kb-metadata-retry{margin-left:8px;padding:4px 12px;border:1px solid var(--p);border-radius:6px;background:white;color:var(--p);font:inherit;font-weight:600;cursor:pointer}
 .kb-v2-chain-card.l1 .kb-v2-chain-count{color:#d4380d}
@@ -923,7 +936,6 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   .api-code .c1{color:#c9a962}
   .qa-transparency{margin-top:14px;background:linear-gradient(135deg,rgba(26,61,36,.03),rgba(201,169,98,.05));border:1px solid var(--line);border-left:4px solid var(--fire,#c9a962);border-radius:12px;padding:14px 18px;font-size:12.5px;color:var(--ink-soft);line-height:1.8}
   .qa-transparency b{color:var(--ink)}
-  .qa-coming{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:100px;background:rgba(201,169,98,.12);color:#8a6d1f;font-size:12px;font-weight:700;margin-top:10px}
   @media(max-width:640px){.api-table code{white-space:normal}}
 </style>
 
@@ -934,7 +946,6 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
       <div class="section-tag">🔓 开放数据 · API</div>
       <h2 class="section-title">全量评估 · 开放可调</h2>
       <p class="section-sub">治理成熟度与内容质量分开披露——A 卡元数据全库可复算，B 卡内容抽检可复核，端点与频次透明</p>
-      <span class="qa-coming">🛠 API 开放公测筹备中 · 接入规范即将发布</span>
     </div>
   </div>
 
@@ -1049,31 +1060,31 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
     <div class="kb-v2-chain-card l1">
       <div class="kb-v2-chain-label">L1 · 最高</div>
       <div class="kb-v2-chain-title">🔴 法律强制</div>
-      <div class="kb-v2-chain-count" id="kbV2L1Count">—</div>
+      <div class="kb-v2-chain-count is-pending" id="kbV2L1Count">统计中…</div>
       <div class="kb-v2-chain-desc">《民法典》《消费者权益保护法》《劳动合同法》等全国人大及其常委会颁布的法律。违反 = 违法。</div>
     </div>
     <div class="kb-v2-chain-card l2" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L2</div>
       <div class="kb-v2-chain-title">🟤 行政规章</div>
-      <div class="kb-v2-chain-count" id="kbV2L2Count">—</div>
+      <div class="kb-v2-chain-count is-pending" id="kbV2L2Count">统计中…</div>
       <div class="kb-v2-chain-desc">国务院行政法规、部委规章、地方性法规、地方政府规章。违反 = 违规。</div>
     </div>
     <div class="kb-v2-chain-card l3" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L3</div>
       <div class="kb-v2-chain-title">🟡 行业标准</div>
-      <div class="kb-v2-chain-count" id="kbV2L3Count">—</div>
+      <div class="kb-v2-chain-count is-pending" id="kbV2L3Count">统计中…</div>
       <div class="kb-v2-chain-desc">国标 (GB)、行标、团体标准、地方标准。强制标准 = 合规底线，推荐标准 = 行业共识。</div>
     </div>
     <div class="kb-v2-chain-card l4" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L4</div>
       <div class="kb-v2-chain-title">🟢 司法判例</div>
-      <div class="kb-v2-chain-count" id="kbV2L4Count">—</div>
+      <div class="kb-v2-chain-count is-pending" id="kbV2L4Count">统计中…</div>
       <div class="kb-v2-chain-desc">最高院指导案例、地方高院典型案例、真实判例要点。同类纠纷可参照。</div>
     </div>
     <div class="kb-v2-chain-card l5" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L5 · 基础</div>
       <div class="kb-v2-chain-title">⚪ 经验规则</div>
-      <div class="kb-v2-chain-count" id="kbV2L5Count">—</div>
+      <div class="kb-v2-chain-count is-pending" id="kbV2L5Count">统计中…</div>
       <div class="kb-v2-chain-desc">行业惯例、业务 SOP、服务者通用经验、数据洞察。有道理但无强制力。</div>
     </div>
   </div>
@@ -1152,9 +1163,9 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
           <li>⚠️ 安全提示（老旧小区电梯 / 高空坠物 / 水电燃气）</li>
         </ul>
         <div class="kb-sop-entries">高频词条：
-          <a href="/knowledge/?q=带看+确认书" target="_blank">带看没签确认书</a> ·
-          <a href="/knowledge/?q=VR+带看" target="_blank">VR 带看怎么操作</a> ·
-          <a href="/knowledge/?q=带看+安全" target="_blank">带看安全提示义务</a>
+          <a href="/knowledge/?q=带看确认书" target="_blank">带看没签确认书</a> ·
+          <a href="/knowledge/?q=VR带看" target="_blank">VR 带看怎么操作</a> ·
+          <a href="/knowledge/?q=带看安全" target="_blank">带看安全提示义务</a>
         </div>
       </div>
 
@@ -1182,7 +1193,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&s=b3" target="_blank">💼 带看场景卡</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-3" target="_blank">🎓 学：带看专业方案课</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=带看+SOP" target="_blank">📚 查带看词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=带看" target="_blank">📚 查带看词条</a>
       </div>
 
       <button class="pillar-next" type="button" onclick="switchPillar('mission')">
@@ -1237,7 +1248,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&s=b4" target="_blank">💼 谈判场景卡</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-4" target="_blank">🎓 学：谈判斡旋策略课</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=谈判+议价" target="_blank">📚 查谈判词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=谈判" target="_blank">📚 查谈判词条</a>
       </div>
 
       <button class="pillar-next" type="button" onclick="switchPillar('vision')">
@@ -1263,9 +1274,9 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
         </ul>
         <div class="kb-sop-red">⚠️ 红线：客户没购房资格促成签约 = 你要担责！无证带看签合同 = 被查处罚款！</div>
         <div class="kb-sop-entries">高频词条：
-          <a href="/knowledge/?q=购房资格+中介" target="_blank">没购房资格要担责吗</a> ·
-          <a href="/knowledge/?q=经纪人证+带看" target="_blank">无证带看会怎样</a> ·
-          <a href="/knowledge/?q=签约+资质+核验" target="_blank">签约前资质核验流程</a>
+          <a href="/knowledge/?q=购房资格" target="_blank">没购房资格要担责吗</a> ·
+          <a href="/knowledge/?q=无证" target="_blank">无证带看会怎样</a> ·
+          <a href="/knowledge/?q=核验" target="_blank">签约前资质核验流程</a>
         </div>
       </div>
 
@@ -1395,7 +1406,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&c=buyer&s=b1" target="_blank">💼 购房场景卡（经纪人视角）</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-1" target="_blank">🎓 学：购房必备课（3 章）</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=买房+红线&layer=l1" target="_blank">📚 查：L1 法律强制词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=买房&layer=l1" target="_blank">📚 查：L1 法律强制词条</a>
       </div>
     </div>
 
@@ -1435,7 +1446,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=LEASE&role=LEASE&c=tenant&s=l1" target="_blank">💼 租赁场景卡（经纪人视角）</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-2" target="_blank">🎓 学：租客洞察与租赁合规</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=租房+押金&layer=l1" target="_blank">📚 查：租赁法律红线</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=租赁&layer=l1" target="_blank">📚 查：租赁法律红线</a>
       </div>
     </div>
 
@@ -1474,7 +1485,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/home-design/?role=DSGN&stage=d1" target="_blank">💼 家装工作台（全案设计师）</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-3" target="_blank">🎓 学：装修合同·验收·空气质量</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=装修+甲醛&layer=l1" target="_blank">📚 查：家装红线权威词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=甲醛&layer=l1" target="_blank">📚 查：家装红线权威词条</a>
       </div>
     </div>
 
@@ -1511,7 +1522,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/knowledge/?domain=特殊居住" target="_blank">💼 知识库：适老改造全词条</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-3" target="_blank">🎓 学：适老改造安全要点</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=适老+跌倒&layer=l1" target="_blank">📚 查：适老安全法律红线</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=跌倒&layer=l1" target="_blank">📚 查：适老安全法律红线</a>
       </div>
     </div>
 
@@ -1888,7 +1899,24 @@ function setHeavyMetadataStatus(retry) {
   const targets = ['kbV2L1Count', 'kbV2L2Count', 'kbV2L3Count', 'kbV2L4Count', 'kbV2L5Count'];
   targets.forEach(id => {
     const el = document.getElementById(id);
-    if (el && !/^\d+$/.test((el.textContent || '').trim())) el.textContent = '—';
+    if (!el) return;
+    if (/^\d+$/.test((el.textContent || '').trim())) return;   // 已有真实计数，不覆盖
+    // 空项整改 2026-12-16：取不到数时给「统计未能加载 · 重试」，不再统一写回「—」
+    if (retry) {
+      el.textContent = '统计未能加载 · 重试';
+      el.classList.remove('is-pending');
+      el.classList.add('is-error');
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.onclick = (e) => { e.stopPropagation(); loadHeavyMetadata().catch(() => {}); };
+    } else {
+      el.textContent = '统计中…';
+      el.classList.remove('is-error');
+      el.classList.add('is-pending');
+      el.removeAttribute('role');
+      el.removeAttribute('tabindex');
+      el.onclick = null;
+    }
   });
   ['consumer-buy-list', 'consumer-rent-list', 'consumer-decor-list', 'consumer-elder-list'].forEach(id => {
     const box = document.getElementById(id);
@@ -3257,7 +3285,13 @@ function kbInitChainCounts(){
   });
   for(let i=1;i<=5;i++){
     const el = document.getElementById('kbV2L'+i+'Count');
-    if(el) el.textContent = counts[i] || 0;
+    if(el){
+      el.textContent = counts[i] || 0;
+      el.classList.remove('is-pending', 'is-error');
+      el.removeAttribute('role');
+      el.removeAttribute('tabindex');
+      el.onclick = null;
+    }
   }
   console.log('✅ layerChain 计数更新:', counts);
 }
