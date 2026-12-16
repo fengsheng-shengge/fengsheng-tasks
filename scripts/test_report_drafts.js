@@ -471,6 +471,65 @@ function assertNoExternalAssets(html, label) {
   assert.doesNotMatch(scanned, EXTERNAL_ASSET_RE, label || '不得加载外部资源');
 }
 
+// Cloudflare Insights 需要放行 beacon 脚本与其上报端点。
+// 四张报表页共用同一套规则，但期望集合按页给（index 的 script-src 是 'self'，样张是 'unsafe-inline'）。
+const CSP_HOST_SCRIPT = 'https://static.cloudflareinsights.com';
+const CSP_HOST_CONNECT = 'https://cloudflareinsights.com';
+const REPORT_CSP_EXPECTED = {
+  'reports/index.html': {
+    'script-src': ["'self'", CSP_HOST_SCRIPT],
+    'connect-src': ["'self'", CSP_HOST_CONNECT]
+  },
+  'reports/sample-b3.html': {
+    'script-src': ["'unsafe-inline'", CSP_HOST_SCRIPT],
+    'connect-src': ["'self'", CSP_HOST_CONNECT]
+  },
+  'reports/sample-decor.html': {
+    'script-src': ["'unsafe-inline'", CSP_HOST_SCRIPT],
+    'connect-src': ["'self'", CSP_HOST_CONNECT]
+  },
+  'reports/sample-l2.html': {
+    'script-src': ["'unsafe-inline'", CSP_HOST_SCRIPT],
+    'connect-src': ["'self'", CSP_HOST_CONNECT]
+  }
+};
+
+function cspContent(html, label) {
+  const match = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
+  assert.ok(match, label + ' 缺少 meta CSP');
+  return match[1];
+}
+
+function cspTokens(content, directive, label) {
+  const match = content.match(new RegExp('(?:^|;)\\s*' + directive + '\\s+([^;]+)'));
+  assert.ok(match, label + ' 缺少 ' + directive);
+  return match[1].trim().split(/\s+/);
+}
+
+// 精确主机 + 反向断言：通配符、裸协议、后缀/前缀伪装一律不许
+function assertCspPolicy(content, expected, label) {
+  assert.match(content, /(?:^|;)\s*default-src\s+'none'/, label + " default-src 必须为 'none'");
+  Object.keys(expected).forEach(function (directive) {
+    const tokens = cspTokens(content, directive, label);
+    assert.deepEqual(tokens.slice().sort(), expected[directive].slice().sort(),
+      label + ' ' + directive + ' 放行集合不符：' + tokens.join(' '));
+    tokens.forEach(function (token) {
+      assert.ok(token !== '*', label + ' ' + directive + ' 不得含通配符');
+      assert.doesNotMatch(token, /^(?:https?|wss?|data|blob):$/i, label + ' ' + directive + ' 不得放行裸协议 ' + token);
+      ['cloudflareinsights.com', 'static.cloudflareinsights.com'].forEach(function (host) {
+        const disguise = new RegExp('^https://(?:[^/]+\\.)?' + host.replace(/\./g, '\\.') + '[.:-]', 'i');
+        assert.ok(!disguise.test(token), label + ' ' + directive + ' 不得使用 ' + host + ' 的后缀伪装 ' + token);
+      });
+    });
+  });
+}
+
+function assertReportCsp(html, pagePath) {
+  const expected = REPORT_CSP_EXPECTED[pagePath];
+  assert.ok(expected, '未登记 CSP 期望：' + pagePath);
+  assertCspPolicy(cspContent(html, pagePath), expected, pagePath);
+}
+
 test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印和关键控件约束', function () {
   const root = path.resolve(__dirname, '..');
   const htmlPath = path.join(root, 'reports', 'index.html');
@@ -478,9 +537,25 @@ test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印
   const html = fs.readFileSync(htmlPath, 'utf8');
   const js = fs.readFileSync(jsPath, 'utf8');
 
-  assert.match(html, /<meta http-equiv="Content-Security-Policy"[^>]+default-src 'none'/);
-  assert.match(html, /connect-src 'none'/);
-  assert.match(html, /script-src 'self'/);
+  // 四页（index + 三张样张）各跑一遍，期望集合按页给
+  Object.keys(REPORT_CSP_EXPECTED).forEach(function (pagePath) {
+    const pageHtml = pagePath === 'reports/index.html' ? html : fs.readFileSync(path.join(root, pagePath), 'utf8');
+    assertReportCsp(pageHtml, pagePath);
+  });
+
+  // 反向自测：通配、裸协议、后缀伪装必须被同一套断言拦下，防止闸门被写松
+  const baseCsp = cspContent(html, 'reports/index.html');
+  const expectedIndex = REPORT_CSP_EXPECTED['reports/index.html'];
+  [
+    ["script-src 通配符", baseCsp.replace("script-src 'self' " + CSP_HOST_SCRIPT, "script-src 'self' *")],
+    ["connect-src 裸协议", baseCsp.replace("connect-src 'self' " + CSP_HOST_CONNECT, 'connect-src https:')],
+    ["script-src 后缀伪装", baseCsp.replace(CSP_HOST_SCRIPT, CSP_HOST_SCRIPT + '.evil.test')],
+    ["connect-src 前缀伪装", baseCsp.replace(CSP_HOST_CONNECT, 'https://evil-cloudflareinsights.com')]
+  ].forEach(function (fixture) {
+    assert.throws(function () {
+      assertCspPolicy(fixture[1], expectedIndex, fixture[0]);
+    }, assert.AssertionError, fixture[0] + ' 必须被 CSP 断言拦下');
+  });
   const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   assert.ok(scriptTags.length > 0);
   scriptTags.forEach(function (match) {
