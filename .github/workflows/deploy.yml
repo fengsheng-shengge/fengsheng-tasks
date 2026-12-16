@@ -133,30 +133,57 @@ jobs:
 
       - name: Verify key pages + API + P1 新页面
         run: |
+          set -o pipefail
           PAGES_DOMAIN="https://fengsheng-ee9.pages.dev"
+          PAGE_FAIL=0
+          API_FAIL=0
+          P1_FAIL=0
+          DICT_FAIL=0
           echo "=== 静态页面 ==="
           for page in /index.html /care-test/ /quality-test/ /knowledge/ /dictionary/ /reports/ /knowledge/atlas/ /breeder/ /privacy/; do
-            CODE=$(curl -s -o /dev/null -w "%{http_code}" "$PAGES_DOMAIN$page" --max-time 10)
-            STATUS=$([ "$CODE" = "200" ] && echo "✓" || echo "✗")
+            CODE=$(curl -sS -L -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 10 --max-time 30 "$PAGES_DOMAIN$page")
+            case "$CODE" in
+              200|301|308) STATUS="✓" ;;
+              *) STATUS="✗"; PAGE_FAIL=$((PAGE_FAIL + 1)) ;;
+            esac
             echo "  $STATUS $page → HTTP $CODE"
           done
           echo ""
           echo "=== API 健康检查 ==="
           for api in /api/health /api/ai-advisor/health; do
-            CODE=$(curl -s -o /dev/null -w "%{http_code}" "$PAGES_DOMAIN$api" --max-time 10)
-            STATUS=$([ "$CODE" = "200" ] && echo "✓" || echo "✗")
+            CODE=$(curl -sS -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 10 --max-time 30 "$PAGES_DOMAIN$api")
+            if [ "$CODE" = "200" ]; then STATUS="✓"; else STATUS="✗"; API_FAIL=$((API_FAIL + 1)); fi
             echo "  $STATUS $api → HTTP $CODE"
           done
           echo ""
           echo "=== P1 新页面 ==="
           for page in /ai-advisor/ /trust-package/ /sales-champion/; do
-            CODE=$(curl -s -o /dev/null -w "%{http_code}" "$PAGES_DOMAIN$page" --max-time 10)
-            STATUS=$([ "$CODE" = "200" ] && echo "✓" || echo "✗")
+            CODE=$(curl -sS -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 10 --max-time 30 "$PAGES_DOMAIN$page")
+            if [ "$CODE" = "200" ]; then STATUS="✓"; else STATUS="✗"; P1_FAIL=$((P1_FAIL + 1)); fi
             echo "  $STATUS $page → HTTP $CODE"
           done
           echo ""
           echo "=== 场景词典 API ==="
-          curl -fsS --max-time 15 -H "Sec-Fetch-Site: same-origin" -H "Referer: $PAGES_DOMAIN/dictionary/" "$PAGES_DOMAIN/api/dictionary?businessLine=purchase&stage=b3&pageSize=1" | python3 -c "import json,sys; x=json.load(sys.stdin); assert x.get('businessLine')=='purchase' and x.get('total',0)>0; print('  ✓ businessLine/stage 筛选正常，total=',x['total'])"
+          rm -f /tmp/dict.json
+          if ! curl -sS -f -L -o /tmp/dict.json --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 10 --max-time 30 \
+            -H "Sec-Fetch-Site: same-origin" -H "Referer: $PAGES_DOMAIN/dictionary/" \
+            "$PAGES_DOMAIN/api/dictionary?businessLine=purchase&stage=b3&pageSize=1"; then
+            echo "词典接口请求失败" >&2
+            DICT_FAIL=$((DICT_FAIL + 1))
+          elif [ ! -s /tmp/dict.json ]; then
+            echo "接口空响应" >&2
+            DICT_FAIL=$((DICT_FAIL + 1))
+          elif ! python3 -c "import json; x=json.load(open('/tmp/dict.json')); assert x.get('businessLine')=='purchase' and x.get('total',0)>0; print('  ✓ businessLine/stage 筛选正常，total=',x['total'])"; then
+            echo "词典接口内容校验失败" >&2
+            DICT_FAIL=$((DICT_FAIL + 1))
+          fi
+          echo ""
+          echo "=== 验证汇总（失败计数：静态页 $PAGE_FAIL / API $API_FAIL / P1 $P1_FAIL / 词典 $DICT_FAIL）==="
+          if [ $((PAGE_FAIL + API_FAIL + P1_FAIL + DICT_FAIL)) -ne 0 ]; then
+            echo "::error::部署验证不通过：静态页 $PAGE_FAIL 项 / API $API_FAIL 项 / P1 $P1_FAIL 项 / 词典 $DICT_FAIL 项"
+            exit 1
+          fi
+          echo "  ✓ 四段全部通过"
 
   data-consistency:
     name: 数据一致性校验（知识库映射差集，非阻塞）
