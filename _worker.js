@@ -5495,7 +5495,8 @@ export default {
         // 2026-12-17 P2：next 统一给目录式规范地址（带尾斜杠），登录后一跳到位；
         // 文件型受保护路径（如 /design-prototype/xxx.html）保持原样，不追加尾斜杠。
         const gateNext = PROTECTED_PAGES.has(`${decodedPath}/`) ? `${decodedPath}/` : decodedPath;
-        return Response.redirect(`https://fengsheng.tech/gate?next=${encodeURIComponent(gateNext)}`, 302);
+        // 2026-12-17 终验：直指目录式 /gate/，避免 /gate → 308 /gate/ 造成两跳
+        return Response.redirect(`https://fengsheng.tech/gate/?next=${encodeURIComponent(gateNext)}`, 302);
       }
     }
 
