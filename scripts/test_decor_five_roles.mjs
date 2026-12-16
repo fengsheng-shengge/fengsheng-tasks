@@ -19,6 +19,7 @@ import {
   stagesForPosition,
   stagePracticeRecords,
   stageLearningStatus,
+  stageNextAction,
   readJson,
   readStrictDecorExams,
   buildStageHref,
@@ -186,7 +187,7 @@ function installStageLoopModule(window, stageApi) {
   if (!block) return false;
   let code = block.replace(/^<script type="module">/, '').replace(/<\/script>$/, '');
   code = code.replace(/^import[^;]*;\s*$/gm,
-    'const { DECOR_POSITIONS, normalizePosition, roleIdOf, getDecorStage, stagesForPosition, readJson, readStrictDecorExams, stageLearningStatus, buildStageHref, buildAcademyHref, stageReportPrefill, REPORT_PREFILL_KEY } = window.__STAGE;');
+    'const { DECOR_POSITIONS, normalizePosition, roleIdOf, getDecorStage, stagesForPosition, readJson, readStrictDecorExams, stageLearningStatus, stageNextAction, buildStageHref, buildAcademyHref, stageReportPrefill, REPORT_PREFILL_KEY } = window.__STAGE;');
   window.__STAGE = stageApi;
   // 模块里有顶层 await（读取词条名），包一层 async IIFE，在 jsdom window 上下文里执行，
   // 这样 document / location / localStorage 都指向真实页面环境。
@@ -199,7 +200,7 @@ test('工作台 DOM：PROJ p3 / QA q1 的阶段练习链接带正确岗位与阶
   const dom = loadHomeDesign('DSGN');
   const { window } = dom;
   try {
-    await installStageLoopModule(window, { DECOR_POSITIONS, normalizePosition, roleIdOf, getDecorStage, stagesForPosition, readJson, readStrictDecorExams, stageLearningStatus, buildStageHref, buildAcademyHref, stageReportPrefill: () => ({}), REPORT_PREFILL_KEY: 'fs_decor_report_prefill_v1' });
+    await installStageLoopModule(window, { DECOR_POSITIONS, normalizePosition, roleIdOf, getDecorStage, stagesForPosition, readJson, readStrictDecorExams, stageLearningStatus, stageNextAction, buildStageHref, buildAcademyHref, stageReportPrefill: () => ({}), REPORT_PREFILL_KEY: 'fs_decor_report_prefill_v1' });
     window.switchPositionTstep('PROJ');
     window.currentStage = 'p3';
     window.renderDecorStageLoop();
@@ -240,7 +241,7 @@ test('工作台身份：?role=PROJ&stage=p3 的 #rb-name 是工长交付，不�
 function installStageLoop(dom) {
   return installStageLoopModule(dom.window, {
     DECOR_POSITIONS, normalizePosition, roleIdOf, getDecorStage, stagesForPosition, readJson,
-    readStrictDecorExams, stageLearningStatus, buildStageHref, buildAcademyHref,
+    readStrictDecorExams, stageLearningStatus, stageNextAction, buildStageHref, buildAcademyHref,
     stageReportPrefill: () => ({}), REPORT_PREFILL_KEY: 'fs_decor_report_prefill_v1',
   });
 }
