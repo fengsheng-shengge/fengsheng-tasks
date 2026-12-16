@@ -471,18 +471,18 @@ test('真实点击：LEASE 点 l2 后入口可见（真实 DOM，不构造 m）'
   }
 });
 
-test('真实点击：BROKER 点 b3 仍出 b3 入口（guard 改动不回归）', async () => {
+test('真实点击：BROKER 点 b3 走常显槽位出 b3 入口（不回归）', async () => {
   const dom = await bootWorkspace('?role=BROKER');
   const doc = dom.window.document;
   try {
-    const b3 = doc.querySelector('#stage-tabs .st-tab[data-stage="b3"]');
-    assert.ok(b3);
-    b3.click();
+    doc.querySelector('#stage-tabs .st-tab[data-stage="b3"]').click();
     await tick(300);
-    const links = [...doc.querySelectorAll('.scenario-card a[href*="sample-b3"]')];
-    assert.ok(links.length > 0, 'b3 阶段必须仍渲染 b3 入口');
-    assert.equal(links[0].getAttribute('href'), '/reports/sample-b3.html?domain=TRANSACTION&position=BROKER&scene=b3');
-    assert.equal(doc.querySelectorAll('.scenario-card a[href*="sample-l2"]').length, 0);
+    const slot = doc.getElementById('report-sample-slot');
+    assert.equal(slot.hidden, false, 'b3 槽位可见');
+    const link = slot.querySelector('a.report-sample-link');
+    assert.equal(link.getAttribute('href'), '/reports/sample-b3.html?domain=TRANSACTION&position=BROKER&scene=b3');
+    assert.equal(doc.querySelectorAll('a[href*="sample-l2"]').length, 0, 'b3 阶段不出租赁入口');
+    assert.equal(doc.querySelectorAll('.scenario-card a[href*="sample-b3"]').length, 0, '卡片内不再挂入口');
   } finally {
     dom.window.close();
   }

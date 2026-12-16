@@ -473,21 +473,35 @@ function bootWorkspace(search) {
   });
 }
 
-test('workspace b3 卡入口：真实点击 BROKER b3 才出现（不构造 m）', async () => {
+test('真实点击：BROKER 点 b3 常显槽位出现，切 b4 隐藏，切回恢复', async () => {
   const dom = await bootWorkspace('?role=BROKER');
   const doc = dom.window.document;
   try {
+    const slot = doc.getElementById('report-sample-slot');
+    assert.ok(slot, '交付物槽位必须存在');
+
     doc.querySelector('#stage-tabs .st-tab[data-stage="b3"]').click();
     await tick(300);
-    const cards = [...doc.querySelectorAll('.scenario-card')];
-    assert.ok(cards.length > 0);
-    const links = [...doc.querySelectorAll('.scenario-card a[href*="sample-b3"]')];
-    assert.equal(links.length, cards.length, '每张 b3 卡都挂入口');
-    assert.equal(links[0].getAttribute('href'), '/reports/sample-b3.html?domain=TRANSACTION&position=BROKER&scene=b3');
+    assert.equal(slot.hidden, false, 'b3 阶段槽位必须可见');
+    const link = slot.querySelector('a.report-sample-link');
+    assert.ok(link, 'b3 必须渲染入口链接');
+    assert.equal(link.getAttribute('href'), '/reports/sample-b3.html?domain=TRANSACTION&position=BROKER&scene=b3');
+    assert.match(link.textContent, /查看带看交付报告样板/);
+    assert.match(slot.textContent, /样例 · 已脱敏/);
 
-    doc.querySelector('#stage-tabs .st-tab[data-stage="b1"]').click();
+    doc.querySelector('#stage-tabs .st-tab[data-stage="b4"]').click();
     await tick(300);
-    assert.equal(doc.querySelectorAll('.scenario-card a[href*="sample-b3"]').length, 0, '非 b3 阶段不出现');
+    assert.equal(slot.hidden, true, '非 b3 阶段必须隐藏');
+    assert.equal(doc.querySelectorAll('a[href*="sample-b3"]').length, 0);
+
+    doc.querySelector('#stage-tabs .st-tab[data-stage="b3"]').click();
+    await tick(300);
+    assert.equal(slot.hidden, false, '切回 b3 恢复');
+    assert.equal(doc.querySelectorAll('a[href*="sample-b3"]').length, 1, '全页只一个 b3 入口');
+
+    // 场景卡内不再挂入口（紧凑布局下卡片面板 display:none，卡片入口本来就看不见）
+    assert.equal(doc.querySelectorAll('.scenario-card a[href*="sample-b3"]').length, 0, '卡片内不得再有 b3 入口');
+    assert.doesNotMatch(workspaceHtml, /reportSampleRow/, 'workspace 不得保留卡片入口残留');
   } finally {
     dom.window.close();
   }
