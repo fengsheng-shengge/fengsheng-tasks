@@ -571,6 +571,26 @@ function isCorrect(q, val){
   var letter = String.fromCharCode(65 + parseInt(String(val).replace('opt',''),10));
   return letter === q.answer;
 }
+/* 温习词条：entry_id 不是检索关键词（/api/search/v2 的 name/alias/consumerQ/detail/subScene
+   都不含 id 字段，按 id 查必然 0 条），先用 /api/entry?id= 取词条名称，再按名称跳知识底座检索；
+   取不到名称时回落 /entry/?id=（该路由本来就按 id 打开词条详情）。 */
+function openReviewEntry(q){
+  var id = String((q && q.entry) || '').split('+')[0].trim();  // 复合 id（A+B）取首段
+  if(!id){
+    var stem = String((q && q.stem) || '').slice(0, 12);
+    if(stem) window.open('/knowledge/?q=' + encodeURIComponent(stem));
+    return;
+  }
+  var win = window.open('', '_blank');  // 同步开窗，避免异步回调被拦截
+  function go(url){ if(win) win.location.href = url; else window.open(url, '_blank'); }
+  fetch('/api/entry?id=' + encodeURIComponent(id))
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(d){
+      var name = d && d.name;
+      go(name ? '/knowledge/?q=' + encodeURIComponent(name) : '/entry/?id=' + encodeURIComponent(id));
+    })
+    .catch(function(){ go('/entry/?id=' + encodeURIComponent(id)); });
+}
 function reveal(){
   var q=state.qs[state.cur], qb=document.getElementById('qBody'), chosen=state.picks[state.cur];
   var opts=qb.querySelectorAll('.q-opt'); opts.forEach(function(o){ o.classList.add('disabled'); });
@@ -594,7 +614,7 @@ function reveal(){
     exp.innerHTML='<b>'+ (right?'✓ 回答正确':'✗ 回答有误') +'</b>　'+(q.explanation||'');
     var rv=document.createElement('div'); rv.className='review-link';
     rv.textContent='📖 温习词条：'+ q.stem.slice(0,18) + (q.entry ? ' (id:'+q.entry+')' : '');
-    rv.onclick=function(){ window.open('/knowledge/?q='+encodeURIComponent(q.entry||q.stem.slice(0,12))); };
+    rv.onclick=function(){ openReviewEntry(q); };
     exp.appendChild(rv); qb.appendChild(exp);
   }
 }
@@ -645,7 +665,7 @@ function finish(){
       }
       var hint=document.createElement('div'); hint.className='review-link';
       hint.textContent='📖 温习词条';
-      hint.onclick=function(){ window.open('/knowledge/?q='+encodeURIComponent(w.q.entry||w.q.stem.slice(0,12))); };
+      hint.onclick=function(){ openReviewEntry(w.q); };
       li.appendChild(hint); ul.appendChild(li);
     });
     wk.appendChild(ul); el.appendChild(wk);
