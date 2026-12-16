@@ -120,6 +120,8 @@ test('六个学习页面都接入共享导航同步', () => {
 });
 
 test('家装工作台旧岗位 ID 统一映射为学院权威岗位，未知值不猜测', () => {
+  // 同源归一化来自 decor-stages.generated.js（页面运行时先加载它，再调用共享模块）
+  new Function('window', readFileSync(resolve(root, 'academy/decor-stages.generated.js'), 'utf8'))(globalThis);
   const { normalizePosition } = loadHelper();
   assert.equal(typeof normalizePosition, 'function', '需要共享岗位归一化函数');
   // 2026-12-16 起家装五岗位统一：PROJ→FOREMAN（不再并入 CRAFTSMAN），QA→QA_INSPECTOR。

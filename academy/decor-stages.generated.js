@@ -161,3 +161,34 @@ window.DECOR_STAGES_BY_POSITION = {
     }
   ]
 };
+
+// 岗位归一化：与 decor-stage-loop 的 POSITION_ALIASES / ROLE_ID_BY_POSITION 同源生成，
+// Classic 页面（exam / care-test / context-links / home-design）统一走这两个函数，不另写映射表。
+window.DECOR_POSITION_ALIASES = {
+  "DSGN": "DSGN",
+  "DESIGNER": "DSGN",
+  "PROJ": "PROJ",
+  "FOREMAN": "PROJ",
+  "MGR": "MGR",
+  "PM_DECOR": "MGR",
+  "PROJ_MGR": "MGR",
+  "TRADES": "TRADES",
+  "CRAFTSMAN": "TRADES",
+  "QA": "QA",
+  "QA_INSPECTOR": "QA"
+};
+window.DECOR_ROLE_ID_BY_POSITION = {
+  "DSGN": "DESIGNER",
+  "PROJ": "FOREMAN",
+  "MGR": "PM_DECOR",
+  "TRADES": "CRAFTSMAN",
+  "QA": "QA_INSPECTOR"
+};
+window.decorNormalizePosition = function (value) {
+  var raw = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return window.DECOR_POSITION_ALIASES[raw] || '';
+};
+window.decorRoleIdOf = function (value) {
+  var key = window.decorNormalizePosition(value) || (typeof value === 'string' ? value.trim().toUpperCase() : '');
+  return window.DECOR_ROLE_ID_BY_POSITION[key] || '';
+};

@@ -148,6 +148,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
   }
   </script>
 <script src="/js/domain-config.js"></script>
+<script src="/academy/decor-stages.generated.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -1020,37 +1021,32 @@ function validPracticePosition(list, positionId) {
 
 // 旧分享链接里的岗位参数（旧 posKey / 大写 / 小写别名）归一化到规范 position_id。
 // 只做取值归一，不改变解析优先级：URL > 测评 > 域记忆 > 工作台 > 首位。
+// 仅保留非家装的历史别名；家装五岗位统一走 decor-stages.generated.js 的同源映射。
 var LEGACY_PRACTICE_POSITION_ALIASES = {
-  DSGN: 'DESIGNER',
-  DESIGNER: 'DESIGNER',
-  MGR: 'PM_DECOR',
-  PM_DECOR: 'PM_DECOR',
-  PROJ_MGR: 'PM_DECOR',
-  PROJ: 'FOREMAN',
-  FOREMAN: 'FOREMAN',
-  TRADES: 'CRAFTSMAN',
-  CRAFTSMAN: 'CRAFTSMAN',
-  QA: 'QA_INSPECTOR',
-  QA_INSPECTOR: 'QA_INSPECTOR',
   NEWHOME: 'NEW_HOME',
   AGENT: 'BROKER'
 };
 
-// 家装五岗位的目录 roleId：DOMAIN_CONFIG 只登记三岗，工长/质检监理也要能被 URL 正确解析。
-var DECOR_CATALOG_POSITION_IDS = ['FOREMAN', 'QA_INSPECTOR'];
-
+// 家装五岗位的目录 roleId 统一由 decorRoleIdOf 判定，本页不再维护第二份 ID 表。
 function validPracticePositionOrCatalogId(list, id) {
   if (validPracticePosition(list, id)) return true;
-  return DECOR_CATALOG_POSITION_IDS.indexOf(id) !== -1;
+  return !!(typeof window.decorRoleIdOf === 'function' && window.decorRoleIdOf(id));
 }
 
 function normalizePracticePositionId(value, list) {
   var raw = typeof value === 'string' ? value.trim() : '';
   if (!raw) return '';
+  // 当前领域没有候选岗位时不得跨域命中（保持既有回落规则）。
+  if (!Array.isArray(list) || !list.length) return '';
   var upper = raw.toUpperCase();
-  var candidates = [raw, upper, LEGACY_PRACTICE_POSITION_ALIASES[upper] || ''];
+  var normalizedRole = typeof window.decorRoleIdOf === 'function' ? window.decorRoleIdOf(raw) : '';
+  var candidates = [raw, upper, LEGACY_PRACTICE_POSITION_ALIASES[upper] || '', normalizedRole];
   for (var i = 0; i < candidates.length; i++) {
-    if (validPracticePositionOrCatalogId(list, candidates[i])) return candidates[i];
+    var value = candidates[i];
+    if (!value) continue;
+    if (validPracticePosition(list, value)) return value;
+    var mappedRole = typeof window.decorRoleIdOf === 'function' ? window.decorRoleIdOf(value) : '';
+    if (mappedRole && validPracticePositionOrCatalogId(list, mappedRole)) return mappedRole;
   }
   return '';
 }
@@ -1105,6 +1101,21 @@ function refreshPracticePositionCache() {
   PRACTICE_POSITION_LIST = PRACTICE_ROLE_PATHS.filter(function(role){
     return role.domain === CURRENT_DOMAIN_PRACTICE;
   });
+  // 家装：权威表缺工长 / 质检监理，补目录岗位，权重走通用等权，界面标注权威表待补。
+  if (CURRENT_DOMAIN_PRACTICE === 'DECOR' && !PRACTICE_POSITION_LIST.some(function(r){ return r.position_id === 'FOREMAN'; })) {
+    var decorDims = (window.DOMAIN_CONFIG && window.DOMAIN_CONFIG.DIMENSIONS && window.DOMAIN_CONFIG.DIMENSIONS.DECOR) || [];
+    var catWeights = {}, catNames = {};
+    decorDims.forEach(function(dim){
+      catWeights[dim.id] = Number((1 / decorDims.length).toFixed(4));
+      catNames[dim.id] = dim.name;
+    });
+    [['FOREMAN', '工长'], ['QA_INSPECTOR', '质检监理']].forEach(function(pair){
+      PRACTICE_POSITION_LIST.push({
+        domain: 'DECOR', position_id: pair[0], position_name: pair[1],
+        weights: catWeights, names: catNames, authorityPending: true
+      });
+    });
+  }
   PRACTICE_POSITION_LIST.forEach(function(role){
     POSITION_WEIGHTS[role.position_id] = role.weights || {};
     POSITION_NAMES[role.position_id] = role.names || {};

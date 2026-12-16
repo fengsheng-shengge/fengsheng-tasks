@@ -78,6 +78,9 @@ test('旧岗位参数（旧 posKey / 大小写别名）归一化到规范 positi
   const fnEnd = practiceHtml.indexOf('\n}\n', fnStart);
   assert.ok(start > -1 && fnStart > -1 && fnEnd > fnStart, '练习页缺少岗位归一化实现');
   const source = practiceHtml.slice(start, fnEnd + 3);
+  // 家装五岗位归一化来自同源生成文件，测试环境注入到 globalThis 后解析。
+  globalThis.window = globalThis;
+  new Function('window', readFileSync(resolve(here, '../academy/decor-stages.generated.js'), 'utf8'))(globalThis);
   const normalize = new Function(`${source}; return normalizePracticePositionId;`)();
 
   const list = [

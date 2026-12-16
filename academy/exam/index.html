@@ -365,6 +365,7 @@ a{text-decoration:none;color:inherit}
 
 <script src="/academy/exam-results.js"></script>
 <script src="/academy/context-links.js"></script>
+<script src="/academy/decor-stages.generated.js"></script>
 <script src="/tracker.js" defer></script>
 <script>
 function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
@@ -860,8 +861,21 @@ function examPositionRecord(domain, positionId) {
   return rec;
 }
 
+// 家装目录已落地但权威岗位表（dimensions_multi.json）仍缺的两岗：
+// 这里只登记显示名与「权威表待补」标记，别名归一化统一走 decor-stages.generated.js。
+var DECOR_CATALOG_POSITIONS = {
+  FOREMAN: { position_id: 'FOREMAN', position_name: '工长', authorityPending: true },
+  QA_INSPECTOR: { position_id: 'QA_INSPECTOR', position_name: '质检监理', authorityPending: true }
+};
+function decorCatalogPosition(positionId) {
+  if (CURRENT_DOMAIN !== 'DECOR' || !positionId) return null;
+  if (!window.decorRoleIdOf) return DECOR_CATALOG_POSITIONS[positionId] || null;
+  return DECOR_CATALOG_POSITIONS[window.decorRoleIdOf(positionId)] || null;
+}
 function isValidExamPosition(list, positionId) {
-  return !!positionId && list.some(function(p){ return p.position_id === positionId; });
+  if (!positionId) return false;
+  if (list.some(function(p){ return p.position_id === positionId; })) return true;
+  return !!decorCatalogPosition(positionId);
 }
 
 function readExamStorage(key) {
@@ -952,6 +966,25 @@ function loadExamPositions() {
         EXAM_POSITIONS[p.position_id] = rec;
         return rec;
       });
+      // 家装：权威表缺 FOREMAN / QA_INSPECTOR，补目录岗位，权重用通用等权（各维 1/7）。
+      if (CURRENT_DOMAIN === 'DECOR') {
+        Object.keys(DECOR_CATALOG_POSITIONS).forEach(function(pid){
+          if (EXAM_POSITIONS[pid]) return;
+          var weights = {}, names = {};
+          var dims = (window.DOMAIN_CONFIG && window.DOMAIN_CONFIG.DIMENSIONS && window.DOMAIN_CONFIG.DIMENSIONS.DECOR) || [];
+          dims.forEach(function(d){ weights[d.id] = Number((1 / dims.length).toFixed(4)); names[d.id] = d.name; });
+          var rec = {
+            domain: CURRENT_DOMAIN,
+            position_id: pid,
+            position_name: DECOR_CATALOG_POSITIONS[pid].position_name,
+            weights: weights,
+            names: names,
+            authorityPending: true
+          };
+          EXAM_POSITIONS[pid] = rec;
+          EXAM_POSITION_LIST.push(rec);
+        });
+      }
       EXAM_POSITION = resolveExamPosition(EXAM_POSITION_LIST);
       if (EXAM_POSITION) {
         try { localStorage.setItem('fs_care_position_' + CURRENT_DOMAIN, EXAM_POSITION); } catch(e){}
@@ -1006,7 +1039,10 @@ function updateExamPositionHint() {
   }).sort(function(a,b){ return b.weight-a.weight; }).slice(0,3).map(function(x){
     return examEsc(x.name) + ' ' + Math.round(x.weight*100) + '%';
   }).join(' · ');
-  hint.innerHTML = '当前岗位：<b>' + examEsc(rec.position_name) + '</b>｜权重 TOP3：' + tops +
+  var pendingNote = rec.authorityPending
+    ? '<span style="color:#a9572d">该岗位尚未进入权威岗位表，暂按通用等权考核（权威表待补）</span>｜'
+    : '';
+  hint.innerHTML = pendingNote + '当前岗位：<b>' + examEsc(rec.position_name) + '</b>｜权重 TOP3：' + tops +
     '。综合卷 20 题按权重分配到 7 个硬技能维度，各维度题库不足时自动封顶并把名额分给其他维度。' +
     examBankNoticeHtml(CURRENT_DOMAIN);
 }

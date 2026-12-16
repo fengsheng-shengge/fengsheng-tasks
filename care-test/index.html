@@ -141,6 +141,7 @@
   .hidden { display: none !important; }
 </style>
 <script src="/js/domain-config.js"></script>
+<script src="/academy/decor-stages.generated.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -796,6 +797,25 @@ function loadPositionWeights(){
         POSITION_BY_DOMAIN[dk] = list;
       });
 
+      // 家装权威表只有三岗；工长 / 质检监理已进 decor-catalog，这里补进候选并用通用等权，
+      // 保证考/测链路不再把它们丢弃（权威表补齐后另开 PR）。
+      var decorList = POSITION_BY_DOMAIN.DECOR || [];
+      if (window.decorRoleIdOf && window.DOMAIN_CONFIG && window.DOMAIN_CONFIG.DIMENSIONS) {
+        var dims = window.DOMAIN_CONFIG.DIMENSIONS.DECOR || [];
+        var weights = {}, dimNames = {};
+        dims.forEach(function(d){ weights[d.id] = Number((1 / dims.length).toFixed(4)); dimNames[d.id] = d.name; });
+        [['FOREMAN', '工长'], ['QA_INSPECTOR', '质检监理']].forEach(function(pair){
+          if (decorList.some(function(p){ return p.position_id === pair[0]; })) return;
+          var rec = {
+            position_id: pair[0], position_name: pair[1],
+            weights: weights, dim_names: dimNames, authorityPending: true
+          };
+          decorList.push(rec);
+          POSITION_DATA[pair[0]] = rec;   // 提示与权重渲染走同一份记录
+        });
+        POSITION_BY_DOMAIN.DECOR = decorList;
+      }
+
       var params = new URLSearchParams(window.location.search);
       var urlPos = params.get('position') || '';
       var savedPos = '';
@@ -803,10 +823,12 @@ function loadPositionWeights(){
       var candidates = [urlPos, savedPos];
       var list = POSITION_BY_DOMAIN[CURRENT_DOMAIN] || [];
       for(var i=0;i<candidates.length;i++){
-        if(candidates[i] && list.some(function(p){ return p.position_id === candidates[i]; })){
-          CURRENT_POSITION = candidates[i];
-          break;
-        }
+        var candidate = candidates[i] || '';
+        var matched = list.filter(function(p){
+          return p.position_id === candidate ||
+            (window.decorRoleIdOf && window.decorRoleIdOf(candidate) === p.position_id);
+        })[0];
+        if(matched){ CURRENT_POSITION = matched.position_id; break; }
       }
       renderPositionSelector();
     })
@@ -851,7 +873,8 @@ function updatePositionHint(){
   var tops = positionTopDims(rec, 3).map(function(x){
     return x.name + ' ' + Math.round(x.weight * 100) + '%';
   }).join(' · ');
-  hint.textContent = '当前岗位：' + rec.position_name + '｜权重最高：' + tops + '。报告总分将切换为岗位加权适配分。';
+  hint.textContent = (rec.authorityPending ? '该岗位尚未进入权威岗位表，暂按通用等权测评（权威表待补）。' : '') +
+    '当前岗位：' + rec.position_name + '｜权重最高：' + tops + '。报告总分将切换为岗位加权适配分。';
 }
 
 function selectPosition(btn, positionId){

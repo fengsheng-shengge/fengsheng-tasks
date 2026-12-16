@@ -1689,10 +1689,9 @@ function currentDecorLearnRole() {
     if (window.DecorCatalog && window.DecorCatalog.getRole(selectedTrade)) return selectedTrade;
     return '';
   }
-  if (currentPosition === 'PROJ') return 'FOREMAN';
-  if (currentPosition === 'MGR') return 'PM_DECOR';
-  if (currentPosition === 'QA') return 'QA_INSPECTOR';
-  return 'DESIGNER';
+  // 统一走 decor-stages.generated.js 的同源 roleId 映射（PROJ→FOREMAN、QA→QA_INSPECTOR 等）。
+  var mappedRole = typeof window.decorRoleIdOf === 'function' ? window.decorRoleIdOf(currentPosition) : '';
+  return mappedRole || 'DESIGNER';
 }
 
 function renderDecorGrowth() {

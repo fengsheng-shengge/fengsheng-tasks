@@ -10,21 +10,8 @@
   'use strict';
 
   var CONTEXT_PATH = /^\/academy(?:\/|$)/;
-  var LEGACY_POSITION_IDS = {
-    DECOR: {
-      DSGN: 'DESIGNER',
-      MGR: 'PM_DECOR',
-      PROJ: 'FOREMAN',
-      TRADES: 'CRAFTSMAN',
-      QA: 'QA_INSPECTOR',
-      // roleId 直接透传时保持同一口径
-      DESIGNER: 'DESIGNER',
-      FOREMAN: 'FOREMAN',
-      PM_DECOR: 'PM_DECOR',
-      CRAFTSMAN: 'CRAFTSMAN',
-      QA_INSPECTOR: 'QA_INSPECTOR',
-    },
-  };
+  // 家装五岗位不在此处维护映射表：统一调用 decor-stages.generated.js 的同源 decorRoleIdOf。
+  var LEGACY_POSITION_IDS = {};
 
   function isContextPath(pathname) {
     return CONTEXT_PATH.test(pathname || '');
@@ -32,8 +19,14 @@
 
   function normalizePosition(domain, position) {
     var value = String(position || '').trim();
+    if (!value) return '';
+    if (domain === 'DECOR') {
+      var G = typeof globalThis !== 'undefined' ? globalThis : null;
+      if (G && typeof G.decorRoleIdOf === 'function') return G.decorRoleIdOf(value) || value;
+      return value;
+    }
     var aliases = LEGACY_POSITION_IDS[domain];
-    return value && aliases && aliases[value] ? aliases[value] : value;
+    return aliases && aliases[value] ? aliases[value] : value;
   }
 
   function withContext(href, base, context) {
