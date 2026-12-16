@@ -551,17 +551,20 @@ body.has-bottom-bar{padding-bottom:70px}
     if (layer) badgesHtml += `<span class="badge badge-layer ${escapeHtml(layer)}">${escapeHtml(layerNames[layer] || layer)}</span>`;
 
     // === FABE Card ===
-    // F - Feature: oneLineAnswer + definition
+    // F - Feature: oneLineAnswer（API 已把 ola 映射过来）+ definition
+    // 空项整改 2026-12-16：def 字段全库缺失时旧逻辑回落到整段 detail，导致 F 区把
+    // 下文「详细解读」的长文原样显示一遍，两处逐字重复。这里不再回落到长文，
+    // detail 只在下方解读区出现一次。
+    const oneLineText = entry.oneLineAnswer || entry.ola || '';
+    const defText = entry.def || '';
     let fHtml = '';
-    if (entry.oneLineAnswer) {
-      fHtml += `<div class="fs-body" style="font-weight:600;margin-bottom:8px">${escapeHtml(entry.oneLineAnswer)}</div>`;
+    if (oneLineText) {
+      fHtml += `<div class="fs-body" style="font-weight:600;margin-bottom:8px">${escapeHtml(oneLineText)}</div>`;
     }
-    // def 与 detail 可能内容重叠（detail 为长文），优先展示 def，缺则用 detail 首段
-    const defText = entry.def || (entry.detail ? entry.detail.split('\n')[0] : '');
     if (defText) {
       fHtml += `<div class="fs-body" style="color:var(--ink-soft);font-size:13px">${escapeHtml(defText)}</div>`;
     }
-    if (!entry.oneLineAnswer && !defText) {
+    if (!oneLineText && !defText) {
       fHtml = '<div class="fs-empty">暂无特征描述</div>';
     }
 
@@ -726,15 +729,20 @@ body.has-bottom-bar{padding-bottom:70px}
     }
 
     // Build detail (long-form 详细解读) — 词条最丰富的实操内容
+    // 空项整改 2026-12-16：仅当长文与 F 区已展示的文字不完全相同时才渲染，
+    // 否则整节（含两个标题）不出，避免同一段正文在页面上出现两遍。
+    const normalizedText = (s) => String(s == null ? '' : s).replace(/\s+/g, '');
+    const fSectionText = normalizedText([oneLineText, defText].filter(Boolean).join(''));
+    const detailText = entry.detail ? String(entry.detail).trim() : '';
     let detailHtml = '';
-    if (entry.detail && String(entry.detail).trim()) {
+    if (detailText && normalizedText(detailText) !== fSectionText) {
       detailHtml = `
         <div class="detail-section">
           <div class="detail-head">
             <span class="detail-badge">详细解读</span>
             <span class="detail-title">实操要点与案例解析</span>
           </div>
-          <p>${escapeHtml(String(entry.detail))}</p>
+          <p>${escapeHtml(detailText)}</p>
         </div>`;
     }
 
