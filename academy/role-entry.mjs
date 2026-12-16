@@ -22,8 +22,13 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
   if (!root || !buttons || !nameEl || !hint || !topsEl || !actions || !coverage || !nextTitle || !nextDescription || !nextCta || !recommendationGrid) return;
 
   const params = new URLSearchParams(location.search);
-  const requestedDomain = params.get('domain') || 'TRANSACTION';
-  let domain = requestedDomain;
+  // 旧裸深链（无 domain）且 role/position 是家装专属码（PROJ / QA / FOREMAN / QA_INSPECTOR，
+  // 含大小写与别名归一后的结果）时推断家装域；其余 role 保持原默认 TRANSACTION（?role=BROKER 等不变）。
+  const DECOR_LEGACY_ROLE_CODES = ['PROJ', 'FOREMAN', 'QA', 'QA_INSPECTOR'];
+  const explicitDomain = params.get('domain') || '';
+  const legacyRoleCode = String(params.get('role') || params.get('position') || '').trim().toUpperCase();
+  const legacyDecorDomain = !explicitDomain && DECOR_LEGACY_ROLE_CODES.includes(legacyRoleCode);
+  let domain = explicitDomain || (legacyDecorDomain ? 'DECOR' : 'TRANSACTION');
   let positions = [];
   let positionMap = {};
   let selected = '';
