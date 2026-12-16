@@ -71,7 +71,25 @@ function startServer() {
       res.writeHead(500); res.end('error');
     }
   });
-  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
+  // listen 失败（EADDRINUSE/EACCES 等）必须 reject，否则 Promise 永不结算、测试挂到外部超时
+  // 端口默认随机；FS_E2E_LISTEN_PORT 仅供失败注入复现（监听已占用端口）
+  const listenPort = Number(process.env.FS_E2E_LISTEN_PORT || 0);
+  return new Promise((ok, bad) => {
+    const onListening = () => {
+      server.removeListener('error', onError);
+      ok(server);
+    };
+    const onError = (err) => {
+      server.removeListener('listening', onListening);
+      server.removeListener('error', onError);
+      // 先把 server 关掉，保证 reject 前不残留监听句柄
+      try { server.close(() => {}); } catch (e) { /* 未进入监听态 */ }
+      bad(err);
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(listenPort, '127.0.0.1');
+  });
 }
 
 function findChrome() {
@@ -380,12 +398,14 @@ async function newTab(port) {
 }
 
 test('真页面级 E2E：工作台 → 练习页 → 练一次 → 刷新 → 考/测落地', { timeout: 180000 }, async () => {
-  const server = await startServer();
-  const base = `http://127.0.0.1:${server.address().port}`;
-  // server 已监听，任何一步失败（含 Chrome 起不来）都必须走 finally 关掉，否则事件循环不退出
+  // server/chrome/page 全在 try 外声明：任何一步失败（含 listen 失败）都由 finally 收尾
+  let server = null;
   let chrome = null;
   let page = null;
+  let base = '';
   try {
+    server = await startServer();
+    base = `http://127.0.0.1:${server.address().port}`;
     chrome = await launchChrome();
     page = await newTab(chrome.port);
     // 1) 工作台：选工长 p3，读出练习入口（真实点击阶段块）
@@ -727,7 +747,7 @@ test('真页面级 E2E：工作台 → 练习页 → 练一次 → 刷新 → �
   } finally {
     if (page) page.close();
     await stopChrome(chrome && chrome.proc);
-    await closeServer(server);
+    if (server) await closeServer(server);
     // Chromium 退出时仍在写 profile，清理失败不影响结论
     await sleep(300);
     if (chrome) await rm(chrome.profileDir, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
