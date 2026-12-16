@@ -171,6 +171,35 @@ jobs:
             node --check tracker.js && echo "  ✓ tracker.js 语法正确" || echo "  ✗ tracker.js 有语法错误"
           fi
 
+  data-contract:
+    name: 数据契约（主库 vs 域分片）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          # 反例测试里要回放 a5451a8 的真实漂移，需要完整历史
+          fetch-depth: 0
+
+      - name: 数据契约校验
+        run: python3 scripts/check_data_contract.py
+
+      - name: 漂移反例自测（有漂移必失败 / 干净必通过）
+        run: python3 scripts/test_data_contract_drift.py
+
+      - name: 题库四口径漂移闸（T11：I-1~I-5）
+        run: node scripts/check-truth.mjs
+
+  data-rebuild:
+    name: 四链重建幂等回归
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: 重建不得吞分片独有数据（标签/manifest 元数据/换行）+ 二次重建零 diff
+        run: python3 scripts/test_rebuild_all_idempotent.py
+
   mp-failover:
     name: 小程序后端地址 failover 单测
     runs-on: ubuntu-latest
@@ -181,13 +210,139 @@ jobs:
           echo "=== 检查 11: 小程序后端地址 failover ==="
           node fs-mini-program/tests/failover.test.mjs
 
+  claims-audit:
+    name: 对外宣称合规（claim-whitelist）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 宣称合规校验
+        run: |
+          echo "=== 检查 12: 对外宣称白名单（data/claim-whitelist.json） ==="
+          node --check scripts/check-claims.mjs
+          node scripts/check-claims.mjs --self-test
+          node scripts/check-claims.mjs
+
+  arch-validation:
+    name: 架构断言（硬编码计数 / atlas 16 槽位 / legalRef 兼容）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        # 只读工作树即可，无需 fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          # 不跑 npm ci：本测试零第三方依赖
+
+      - name: 语法预检
+        run: node --check tests/arch-validation.test.js
+
+      - name: 运行架构断言
+        run: |
+          set -o pipefail
+          node --test tests/arch-validation.test.js 2>&1 | tee arch-validation.log
+
+      - name: 练习页真 Chrome E2E（真 DOM / 真 localStorage）
+        run: |
+          # 与 deploy.yml 同口径：本地静态服务 + 无头 Chrome，跑真实页面与真实 localStorage。
+          # GitHub-hosted ubuntu 自带 /usr/bin/google-chrome；找不到时测试直接失败，不 skip。
+          set -o pipefail
+          node --check scripts/test_decor_practice_e2e.mjs
+          node --test scripts/test_decor_practice_e2e.mjs 2>&1 | tee practice-e2e.log
+          echo "PRACTICE_E2E_DONE"
+
+      - name: 样板报告回归（b3 / lease / decor）
+        run: |
+          # 三支样板测试用 jsdom 解析页面，必须有 node_modules；本 job 其余步骤零依赖，
+          # 只在这一步按 lockfile 装依赖，不新增 job / check 名。
+          set -o pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --check scripts/test_report_sample_b3.mjs
+          node --check scripts/test_report_sample_lease.mjs
+          node --check scripts/test_report_sample_decor.mjs
+          node --test scripts/test_report_sample_b3.mjs scripts/test_report_sample_lease.mjs scripts/test_report_sample_decor.mjs 2>&1 | tee report-sample.log
+          echo "REPORT_SAMPLE_DONE"
+
+      - name: F 区 / 详细解读去重回归（#430）
+        run: |
+          # 与样板报告同 job、复用上一步装好的 node_modules（jsdom）；不新增 job / check 名。
+          set -o pipefail
+          node --check tests/fabe-dedup.test.js
+          node --test tests/fabe-dedup.test.js 2>&1 | tee fabe-dedup.log
+          echo "FABE_DEDUP_DONE"
+
+      - name: 结果写入 Job Summary
+        if: always()
+        run: |
+          {
+            echo '## 架构断言结果'
+            echo '```'
+            tail -60 arch-validation.log 2>/dev/null || echo '（无输出）'
+            echo '```'
+            if [ -f practice-e2e.log ]; then
+              echo '## 练习页真 Chrome E2E'
+              echo '```'
+              tail -40 practice-e2e.log
+              echo '```'
+            fi
+            if [ -f report-sample.log ]; then
+              echo '## 样板报告回归（b3 / lease / decor）'
+              echo '```'
+              tail -20 report-sample.log
+              echo '```'
+            fi
+            if [ -f fabe-dedup.log ]; then
+              echo '## F 区 / 详细解读去重回归（#430）'
+              echo '```'
+              tail -20 fabe-dedup.log
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   ci-result:
     name: CI Summary
-    needs: [lint, html-valid, js-lint, mp-failover]
+    needs: [lint, html-valid, js-lint, data-contract, data-rebuild, mp-failover, claims-audit, arch-validation]
     runs-on: ubuntu-latest
     if: always()
     steps:
       - name: CI Result
+        env:
+          # 把各 job 的真实结论带进汇总步骤，任一非 success 即让汇总失败
+          R_LINT: ${{ needs.lint.result }}
+          R_HTML_VALID: ${{ needs['html-valid'].result }}
+          R_JS_LINT: ${{ needs['js-lint'].result }}
+          R_DATA_CONTRACT: ${{ needs['data-contract'].result }}
+          R_DATA_REBUILD: ${{ needs['data-rebuild'].result }}
+          R_MP_FAILOVER: ${{ needs['mp-failover'].result }}
+          R_CLAIMS_AUDIT: ${{ needs['claims-audit'].result }}
+          R_ARCH: ${{ needs['arch-validation'].result }}
         run: |
+          echo "=== 汇总各检查项结论 ==="
+          failed=""
+          for pair in \
+            "lint:$R_LINT" \
+            "html-valid:$R_HTML_VALID" \
+            "js-lint:$R_JS_LINT" \
+            "data-contract:$R_DATA_CONTRACT" \
+            "data-rebuild:$R_DATA_REBUILD" \
+            "mp-failover:$R_MP_FAILOVER" \
+            "claims-audit:$R_CLAIMS_AUDIT" \
+            "arch-validation:$R_ARCH"; do
+            name="${pair%%:*}"
+            result="${pair#*:}"
+            case "$result" in
+              success) echo "  ✅ $name: $result" ;;
+              skipped) echo "  ⏭️ $name: $result（按规则跳过，不计失败）" ;;
+              *) echo "  ❌ $name: $result"; failed="$failed $name" ;;
+            esac
+          done
+          if [ -n "$failed" ]; then
+            echo ""
+            echo "❌ CI 未通过，失败项：$failed"
+            exit 1
+          fi
+          echo ""
           echo "## ✅ CI 检查完成"
           echo "所有检查项均通过，代码已就绪可部署。"

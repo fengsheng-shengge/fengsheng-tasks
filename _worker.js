@@ -121,6 +121,86 @@ const SECURITY_HEADERS = {
 
 const CSP_HEADER_STATIC = "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https: blob:; font-src 'self' data: https:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 
+const FS_VI_EXCLUDED_PREFIXES = [
+  '/fs-mini-program/', '/docs/', '/prototype/', '/design-prototype/',
+  '/design-prototype-v2.1/', '/home-design/', '/风声管理/', '/工单/',
+  '/lib/evidence/', '/.vi-preview/',
+];
+
+function fsPageGroup(pathname) {
+  let decoded = pathname;
+  try { decoded = decodeURIComponent(pathname); } catch { /* 保留原始路径 */ }
+  if (FS_VI_EXCLUDED_PREFIXES.some(prefix => decoded.startsWith(prefix))) return null;
+  if (decoded === '/' || decoded === '/index.html') return 'brand';
+  if (['/about', '/wotu', '/partner', '/ai-advisor', '/sales-champion', '/shuowenjiedao'].some(p => decoded === p || decoded === p + '/')) {
+    return 'brand-sub';
+  }
+  if (decoded.startsWith('/knowledge') || decoded.startsWith('/dictionary')
+    || decoded.startsWith('/entry') || decoded.startsWith('/search')
+    || decoded.startsWith('/standard') || decoded.startsWith('/evidence')) {
+    return 'knowledge';
+  }
+  return 'utility';
+}
+
+// 某些本地报告页通过 meta CSP 禁止外部样式；仅开放本站 CSS，不改变脚本/连接策略。
+function allowFsViStyleInCsp(html) {
+  return html.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^>]*>/gi, tag => {
+    return tag.replace(/\bcontent\s*=\s*(["'])([\s\S]*?)\1/i, (match, quote, csp) => {
+      let next;
+      if (/style-src/i.test(csp)) {
+        next = csp.replace(/style-src\s+[^;]*/i, directive => `${directive} 'self'`);
+      } else if (/default-src/i.test(csp)) {
+        next = csp.replace(/default-src\s+[^;]*;?/i, directive => `${directive} style-src 'self' 'unsafe-inline';`);
+      } else {
+        next = `${csp}; style-src 'self' 'unsafe-inline'`;
+      }
+      return `content=${quote}${next}${quote}`;
+    });
+  });
+}
+
+// 统一 VI 只处理正式 HTML 文档；不改 API、独立小程序构建或二进制资源。
+async function applyFsVi(resp, pathname) {
+  const contentType = resp.headers.get('Content-Type') || '';
+  if (!contentType.includes('text/html')) return resp;
+  const group = fsPageGroup(pathname);
+  if (!group) return resp;
+  const original = resp.clone();
+  const html = await resp.text();
+  if (html.includes('data-fs-vi="v1"')) return original;
+  if (/<meta[^>]+name=["']fs-vi["'][^>]*>/i.test(html)) return original;
+
+  const snippet = '<meta name="fs-vi" content="v1"><link rel="stylesheet" href="/assets/fs-vi.css?v=20261212-5">';
+  let transformed = allowFsViStyleInCsp(html);
+  if (/<\/head>/i.test(transformed)) {
+    transformed = transformed.replace(/<\/head>/i, snippet + '</head>');
+  } else if (/<head[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<head[^>]*>/i, match => match + snippet);
+  } else {
+    transformed = snippet + transformed;
+  }
+  if (/<html[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<html([^>]*)>/i, (match, attrs) => {
+      const nextAttrs = /\bdata-fs-vi=/i.test(attrs) ? attrs : `${attrs} data-fs-vi="v1"`;
+      if (/\bdata-fs-page=/i.test(nextAttrs)) return `<html${nextAttrs}>`;
+      return `<html${nextAttrs} data-fs-page="${group}">`;
+    });
+  }
+  if (/<body[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<body([^>]*)>/i, (match, attrs) => {
+      if (/\bdata-fs-page=/i.test(attrs)) return match;
+      return `<body${attrs} data-fs-page="${group}">`;
+    });
+  }
+  const headers = new Headers(resp.headers);
+  headers.delete('Content-Length');
+  headers.delete('Content-Encoding');
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+  return new Response(transformed, { status: resp.status, statusText: resp.statusText, headers });
+}
+
 function applySecurityHeaders(resp, isHtml = false) {
   const newResp = new Response(resp.body, resp);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
@@ -445,6 +525,155 @@ function jsonResponse(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), { status, headers: responseHeaders });
 }
 
+// ============================================================
+//  OpenAPI 3.1 机读规范（审计 2026-12-14 P1-1）
+//  此前 /openapi.json 未注册路由，落入 SPA 兜底返回首页 HTML（200 + text/html）。
+//  这里返回真实 JSON，覆盖知识底座对外声明的 7 个端点，且与页面端点表同源。
+// ============================================================
+function buildOpenApiSpec() {
+  const entrySchema = {
+    type: 'object',
+    properties: {
+      id: { type: 'string' },
+      name: { type: 'string' },
+      domain: { type: 'string' },
+      authority: { type: 'string' },
+      source: { type: 'string' },
+      lastVerified: { type: 'string' },
+      legalRef: { type: 'array', items: { type: 'string' } },
+    },
+  };
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: '风声聚匠星云 · 知识底座 API',
+      version: '1.0.0',
+      description: '知识底座公开读接口。站内同源请求免鉴权；外部调用需申请 Bearer Token，并携带 Origin: https://fengsheng.tech 或 Authorization: Bearer <TOKEN>。',
+      contact: { name: '风声团队', url: 'https://fengsheng.tech/knowledge/atlas/#api-open' },
+    },
+    servers: [{ url: 'https://fengsheng.tech', description: '生产环境' }],
+    security: [{ bearerAuth: [] }, { sameOrigin: [] }],
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: 'http', scheme: 'bearer', description: '对外接入 Token（申请制）' },
+        sameOrigin: { type: 'apiKey', in: 'header', name: 'Origin', description: '固定值 https://fengsheng.tech，站内同源免鉴权' },
+      },
+      schemas: {
+        Entry: entrySchema,
+        Error: { type: 'object', properties: { error: { type: 'string' } } },
+      },
+    },
+    paths: {
+      '/api/knowledge-stats': {
+        get: {
+          summary: '全库统计',
+          operationId: 'getKnowledgeStats',
+          responses: {
+            200: {
+              description: '总条数 / 域计数 / 样本',
+              content: { 'application/json': { schema: { type: 'object', properties: {
+                total_entries: { type: 'integer' },
+                total_domains: { type: 'integer' },
+                updated_at: { type: 'string' },
+              } } } },
+            },
+            401: { description: '未授权', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/entries': {
+        get: {
+          summary: '按域取词条',
+          operationId: 'listEntries',
+          parameters: [
+            { name: 'domain', in: 'query', required: false, schema: { type: 'string' } },
+            { name: 'offset', in: 'query', required: false, schema: { type: 'integer', minimum: 0 } },
+            { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 100 } },
+          ],
+          responses: {
+            200: { description: '词条数组', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' },
+              entries: { type: 'array', items: { $ref: '#/components/schemas/Entry' } },
+            } } } } },
+            401: { description: '未授权', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/entry': {
+        get: {
+          summary: '单条词条详情',
+          operationId: 'getEntry',
+          parameters: [{ name: 'id', in: 'query', required: true, schema: { type: 'string' } }],
+          responses: {
+            200: { description: '完整词条（含引证字段）', content: { 'application/json': { schema: { $ref: '#/components/schemas/Entry' } } } },
+            404: { description: '词条不存在', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/search/v2': {
+        get: {
+          summary: '全文检索',
+          operationId: 'searchV2',
+          parameters: [{ name: 'q', in: 'query', required: true, schema: { type: 'string' } }],
+          responses: {
+            200: { description: '命中词条 + 高亮', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' },
+              results: { type: 'array', items: { $ref: '#/components/schemas/Entry' } },
+            } } } } },
+          },
+        },
+      },
+      '/api/dictionary': {
+        get: {
+          summary: '业务字典',
+          operationId: 'getDictionary',
+          parameters: [
+            { name: 'page', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+            { name: 'pageSize', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+          ],
+          responses: {
+            200: { description: '词条 + 筛选维度', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' }, page: { type: 'integer' }, hasMore: { type: 'boolean' },
+            } } } } },
+          },
+        },
+      },
+      '/api/scene/entries': {
+        get: {
+          summary: '场景词条包',
+          operationId: 'getSceneEntries',
+          parameters: [
+            { name: 'clientType', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'stage', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'page', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+            { name: 'pageSize', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+          ],
+          responses: {
+            200: { description: '场景 × 生命周期词条', content: { 'application/json': { schema: { type: 'object' } } } },
+            400: { description: '参数缺失', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/stats/evidence': {
+        get: {
+          summary: '循证统计',
+          operationId: 'getEvidenceStats',
+          responses: {
+            200: { description: 'authority 五值 + 治理指标（可复算）', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' },
+              court: { type: 'integer' },
+              court_with_case: { type: 'integer' },
+              real_case_total: { type: 'integer' },
+              pending_review: { type: 'integer' },
+              authority: { type: 'object' },
+            } } } } },
+          },
+        },
+      },
+    },
+  };
+}
+
 async function parseBodyJson(request) {
   try {
     const text = await request.text();
@@ -610,7 +839,7 @@ const ERROR_THRESHOLD = 20;        // 20 errors/min → degraded
 let _degradedMode = false;
 let _degradedUntil = 0;
 const DEGRADED_DURATION_MS = 60_000; // 1 min degraded
-const _startTime = Date.now(); // Worker cold-start timestamp
+let _startTime = 0; // 本 isolate 首次请求时间（0 = 尚未初始化）；Worker 无进程级启动时间
 
 function recordError() {
   const now = Date.now();
@@ -1413,7 +1642,39 @@ async function handleFeedback(request, env) {
   try {
     const body = await request.json();
     // 兼容新旧字段名：前端旧版用 module/score，新版用 product/rating
-    const { uid, type, content, product, rating, module: oldModule, score, source } = body;
+    const { uid, type, content, product, rating, module: oldModule, score, source,
+      entry_id, issue_type, page_url, scene_code, contact } = body;
+    if (product === 'knowledge' || type === 'knowledge_entry_feedback' || type === 'knowledge_gap') {
+      const allowedIssues = ['error', 'outdated', 'missing', 'case_unverified', 'other'];
+      const normalizedIssue = String(issue_type || 'other');
+      const normalizedContent = typeof content === 'string' ? content.trim() : '';
+      const normalizedEntryId = typeof entry_id === 'string' ? entry_id.trim().slice(0, 80) : '';
+      if (!allowedIssues.includes(normalizedIssue)) {
+        return jsonResponse({ ok: false, error: 'INVALID_ISSUE_TYPE' }, 400);
+      }
+      if (normalizedContent.length < 5 || normalizedContent.length > 2000) {
+        return jsonResponse({ ok: false, error: '反馈内容需为 5–2000 个字符' }, 400);
+      }
+      if (normalizedEntryId && !/^[A-Za-z0-9_.:-]{1,80}$/.test(normalizedEntryId)) {
+        return jsonResponse({ ok: false, error: 'INVALID_ENTRY_ID' }, 400);
+      }
+      const normalizedUrl = typeof page_url === 'string' ? page_url.slice(0, 500) : '';
+      const normalizedScene = typeof scene_code === 'string' ? scene_code.slice(0, 80) : '';
+      const normalizedContact = typeof contact === 'string' ? contact.trim().slice(0, 200) : '';
+      const eventUid = typeof uid === 'string' ? uid.slice(0, 120) : 'anonymous';
+      const eventType = normalizedEntryId ? 'knowledge_entry_feedback' : 'knowledge_gap';
+      if (env.DB) {
+        await env.DB.prepare(
+          'INSERT INTO events (uid, event_type, product, data, ts, created_at) VALUES (?, ?, ?, ?, ?, unixepoch())'
+        ).bind(eventUid, eventType, 'knowledge', JSON.stringify({
+          content: normalizedContent, issue_type: normalizedIssue, entry_id: normalizedEntryId,
+          page_url: normalizedUrl, scene_code: normalizedScene, contact: normalizedContact,
+          source: 'knowledge_web', status: 'pending_review',
+        }), Date.now()).run();
+        await updateRollupForEvent(env, eventUid, eventType, 'knowledge');
+      }
+      return jsonResponse({ ok: true, message: '反馈已进入审核队列，不会直接修改正式词条。' });
+    }
     // content 为可选字段，空文本时用默认值兜底
     const eventContent = (content && content.trim()) ? content.trim() : '(用户提交评分反馈)';
     const eventType = type || 'feedback';
@@ -1434,31 +1695,48 @@ async function handleFeedback(request, env) {
   }
 }
 
-async function handleFeedbackExternal(request, env) {
+async function handleFeedbackExternal(request, env, ctx) {
+  // 2026-12-15: 本端点只接受 POST。
+  // 此前 GET / HEAD 也落到 request.json()，空 body 抛 "Unexpected end of JSON input" → 500。
+  if (request.method !== 'POST') {
+    return jsonResponse({ ok: false, error: 'method not allowed' }, 405, { Allow: 'POST, OPTIONS' });
+  }
+  let body;
   try {
-    const body = await request.json();
-    const web3Key = env.WEB3FORMS_KEY;
-    const formsubmitKey = env.FORMSUBMIT_KEY;
-    const payload = { access_key: web3Key, ...body };
-    fetch('https://api.web3forms.com/submit', {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: '请求体不是合法 JSON' }, 400);
+  }
+  if (!body) return jsonResponse({ ok: false, error: '请求体为空' }, 400);
+  const web3Key = env.WEB3FORMS_KEY;
+  const formsubmitKey = env.FORMSUBMIT_KEY;
+  const payload = { access_key: web3Key, ...body };
+  const fsPayload = {
+    ...body,
+    _replyto: body._replyto || 'feedback@fengsheng.tech',
+    _subject: body._subject || '风声用户反馈',
+  };
+  // 外发只是 best-effort 转发：交给 waitUntil 后台跑，并各自带 5s 超时。
+  // 之前是裸 fetch 不 await 不设超时 —— Worker 会把未结束的子请求挂到上游超时为止，
+  // 浏览器侧表现为 POST 长期 pending，按 networkidle 判定的爬虫因此误报「接口超时」。
+  const dispatch = Promise.allSettled([
+    fetchWithTimeout('https://api.web3forms.com/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-    }).catch(() => {});
-    const fsPayload = {
-      ...body,
-      _replyto: body._replyto || 'feedback@fengsheng.tech',
-      _subject: body._subject || '风声用户反馈',
-    };
-    fetch(`https://formsubmit.co/ajax/${formsubmitKey}`, {
+    }, 5_000),
+    fetchWithTimeout(`https://formsubmit.co/ajax/${formsubmitKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify(fsPayload),
-    }).catch(() => {});
-    return jsonResponse({ ok: true });
-  } catch (err) {
-    return jsonResponse({ error: '反馈提交失败: ' + err.message }, 500);
+    }, 5_000),
+  ]);
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(dispatch);
+  } else {
+    await dispatch;
   }
+  return jsonResponse({ ok: true });
 }
 
 async function handleEvent(request, env) {
@@ -2350,11 +2628,16 @@ async function handleStatsHealth(request, env) {
 // Enhanced heartbeat: comprehensive health check for external monitoring
 async function handleHeartbeat(request, env, ctx) {
   const now = new Date().toISOString();
+  // Worker 没有进程级 uptime，唯一真实可用的运行时长是当前 isolate 的存活时间。
+  // 冷启动标记缺失/无效时以本次请求为起点；绝不用 Date.now()/1000 充数
+  // （那是指时间戳，监控会把它读成十几年的运行时长）。
+  if (!(_startTime > 0)) _startTime = Date.now();
+  const uptimeSeconds = Math.max(0, (Date.now() - _startTime) / 1000);
   const checks = {
     status: 'ok',
     version: 'v20260804-1930',
     timestamp: now,
-    uptime_seconds: (Date.now() - _startTime) / 1000,
+    uptime_seconds: uptimeSeconds,
     circuit_breaker: _d1CircuitOpen ? 'open' : 'closed',
     degraded_mode: _degradedMode,
     checks: {}
@@ -2374,11 +2657,13 @@ async function handleHeartbeat(request, env, ctx) {
     checks.status = 'degraded';
   }
 
-  // Check 2: Domain data (spot-check one domain)
+  // Check 2: Domain data (spot-check the first domain from manifest — never hardcode a domain name)
   try {
-    const sample = await loadDomainEntries(env, '签约前');
+    const manifest = await loadManifest(env);
+    const sampleDomain = manifestDomainNames(manifest)[0];
+    const sample = sampleDomain ? await loadDomainEntries(env, sampleDomain) : [];
     if (sample && sample.length > 0) {
-      checks.checks.domain_data = { ok: true, sample_domain: '签约前', entry_count: sample.length };
+      checks.checks.domain_data = { ok: true, sample_domain: sampleDomain, entry_count: sample.length };
     } else {
       checks.checks.domain_data = { ok: false, error: 'domain data empty' };
       checks.status = 'degraded';
@@ -3054,7 +3339,7 @@ async function handleSearch(request, env, ctx) {
   }
 
   // Cache key includes filters
-  const cacheKeyStr = 'https://cache.local/v9/api/search?q=' + encodeURIComponent(q.slice(0, 20)) +
+  const cacheKeyStr = 'https://cache.local/v10/api/search?q=' + encodeURIComponent(q.slice(0, 20)) +
     '&d=' + (domainParam || '') + '&ct=' + (clientTypeParam || '') + '&st=' + (stageParam || '') + '&ly=' + (layerParam || '');
   const cacheKey = new Request(cacheKeyStr);
   const cache = caches.default;
@@ -3183,7 +3468,7 @@ async function handleEntryDetail(request, env, ctx) {
     return jsonResponse({ error: 'Missing ?id=ENTRY_ID parameter' }, 400);
   }
 
-  const cacheKey = new Request('https://cache.local/v9/api/entry?id=' + encodeURIComponent(id));
+  const cacheKey = new Request('https://cache.local/v10/api/entry?id=' + encodeURIComponent(id));
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3245,7 +3530,7 @@ async function handleSearchSuggest(request, env, ctx) {
     return jsonResponse({ query: '', suggestions: [] });
   }
 
-  const cacheKey = new Request('https://cache.local/v9/api/search/suggest?q=' + encodeURIComponent(q.slice(0, 20)));
+  const cacheKey = new Request('https://cache.local/v10/api/search/suggest?q=' + encodeURIComponent(q.slice(0, 20)));
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3300,6 +3585,26 @@ async function handleSearchSuggest(request, env, ctx) {
 //  P0 Batch2: Scene Detail (落地规格 API#2)
 //  GET /api/scene/detail?clientType=buyer&stage=pre&sceneDomain=购房
 // ============================================================
+function evidenceChainFields(e) {
+  return {
+    legalRef: e.legalRef || '',
+    caseRef: e.caseRef || '',
+    dataRef: e.dataRef || '',
+    dataSource: e.dataSource == null ? null : e.dataSource,
+    source: e.source || '',
+    source_url: e.source_url || '',
+    lastVerified: e.lastVerified || '',
+    authority: e.authority || null,
+    caveat: e.caveat || null,
+    evidence: Array.isArray(e.evidence) ? e.evidence : [],
+    l3_blocked: !!e.l3_blocked,
+    b_level_tag: !!e.b_level_tag,
+    stance: ['buyer', 'seller', 'neutral'].includes(e.stance) ? e.stance : null,
+    signedBy: e.signedBy || '',
+    verifiedBy: e.verifiedBy || '',
+  };
+}
+
 async function handleSceneDetail(request, env, ctx) {
   const url = new URL(request.url);
   const clientType = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64);
@@ -3309,7 +3614,7 @@ async function handleSceneDetail(request, env, ctx) {
     return jsonResponse({ error: 'clientType and stage are required', hint: '?clientType=buyer&stage=pre' }, 400);
   }
 
-  const cacheKey = new Request(`https://cache.local/v9/api/scene/detail?ct=${clientType}&st=${stage}&sd=${sceneDomain}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/scene/detail?ct=${clientType}&st=${stage}&sd=${sceneDomain}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3356,14 +3661,7 @@ async function handleSceneDetail(request, env, ctx) {
         entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
         consumerQ: e.consumerQ || '',
         // 🆕 蓝图 C1 深化：EvidenceLink 需要的证据链原始字段（与 search v2 对齐）
-        legalRef: e.legalRef || null,
-        caseRef: e.caseRef || null,
-        dataRef: e.dataRef || null,
-        source: e.source || null,
-        source_url: e.source_url || null,
-        lastVerified: e.lastVerified || null,
-        authority: e.authority || null,
-        caveat: e.caveat || null,
+        ...evidenceChainFields(e),
         ola: e.ola || e.oneLineAnswer || null,
         tags: e.tags || {},
       })),
@@ -3420,7 +3718,7 @@ async function handleSceneEntries(request, env, ctx) {
   const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1);
   const pageSize = Math.min(Math.max(parseInt(url.searchParams.get('pageSize') || '20', 10) || 20, 1), 100);
 
-  const cacheKey = new Request(`https://cache.local/v9/api/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}&p=${page}&ps=${pageSize}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}&p=${page}&ps=${pageSize}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3453,12 +3751,10 @@ async function handleSceneEntries(request, env, ctx) {
     entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
     consumerQ: e.consumerQ || '', subScene: e.subScene || '',
     layer: (e.tags || {}).layer || '', tags: e.tags || {},
-    cp: e.cp || [], dataSource: e.dataSource || '',
+    cp: e.cp || [],
     // Evidence chain fields (与 search v2 / scene detail 对齐)
-    legalRef: e.legalRef || '', caseRef: e.caseRef || '', dataRef: e.dataRef || '',
-    source: e.source || '', source_url: e.source_url || '',
-    lastVerified: e.lastVerified || '', authority: e.authority || '',
-    caveat: e.caveat || '', ola: e.ola || '',
+    ...evidenceChainFields(e),
+    ola: e.ola || '',
   }));
 
   const resp = jsonResponse({
@@ -3503,7 +3799,7 @@ async function handleSearchV2(request, env, ctx) {
     SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
   }
 
-  const cacheKey = new Request(`https://cache.local/v9/api/search/v2?q=${encodeURIComponent(q.slice(0, 30))}&et=${entryType || ''}&sev=${severity || ''}&ly=${layer || ''}&dom=${domain || ''}&p=${page}&ps=${pageSize}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/search/v2?q=${encodeURIComponent(q.slice(0, 30))}&et=${entryType || ''}&sev=${severity || ''}&ly=${layer || ''}&dom=${domain || ''}&p=${page}&ps=${pageSize}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3552,9 +3848,7 @@ async function handleSearchV2(request, env, ctx) {
         // 🆕 V2.2: 补 domain 字段 — 前端域筛选/UI 展示需要
         domain: e.domain || e.sceneDomain || '',
         // 🆕 证据链原始字段（EvidenceAdapter.migrateOldEntry 需要）
-        legalRef: e.legalRef || '', caseRef: e.caseRef || '', dataRef: e.dataRef || '',
-        source: e.source || '', source_url: e.source_url || '', lastVerified: e.lastVerified || '',
-        authority: e.authority || null, caveat: e.caveat || null,
+        ...evidenceChainFields(e),
         ola: e.ola || '', tags: e.tags || {},
         score, highlights,
       });
@@ -3621,7 +3915,7 @@ async function handleEntryRelated(request, env, ctx) {
   const limitParam = parseInt(url.searchParams.get('limit') || '10', 10);
   const limit = Math.min(Math.max(limitParam, 1), 30);
 
-  const cacheKey = new Request(`https://cache.local/v9/api/entry/related?id=${encodeURIComponent(id)}&limit=${limit}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/entry/related?id=${encodeURIComponent(id)}&limit=${limit}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3769,8 +4063,76 @@ function pickOptionalDomainFields(entry) {
   return out;
 }
 
+async function loadDictionaryQueryModules() {
+  try {
+    return await Promise.all([
+      import('./lib/knowledge/dictionary-filter.mjs'),
+      import('./lib/knowledge/entry-query.mjs'),
+    ]);
+  } catch (error) {
+    // 本地旧冒烟脚本只把 _worker.js 复制到临时目录；仅在 Node 下按工作目录回退。
+    if (typeof process === 'undefined' || typeof process.cwd !== 'function') throw error;
+    const rootUrl = new URL(`file://${process.cwd().replace(/\/+$/, '')}/`).href;
+    return Promise.all([
+      import(`${rootUrl}lib/knowledge/dictionary-filter.mjs`),
+      import(`${rootUrl}lib/knowledge/entry-query.mjs`),
+    ]);
+  }
+}
+
+// 业务场景分组映射：列表、筛选与导出共用；未知分组保持“不增加限制”的旧行为。
+const SUBSCENE_GROUPS = {
+  '带看匹配': ['需求确认', '房源匹配', '带看服务', '价格评估', '资格审查', '看房接待', '房源包装', '房源评估', '家庭画像与需求预判', '商圈分析与服务'],
+  '谈判斡旋': ['谈判斡旋', '议价谈判', '客户解码'],
+  '合同签署': ['合同审查', '合同条款', '合同签署', '网签备案', '资金监管', '付款方式', '定金订金', '阴阳合同', '税费计算', '税费缴纳', '税务筹划', '继承赠与', 'transfer_gift'],
+  '交易办理': ['贷款办理', '产权登记', '过户交房', '融资贷款', '抵押贷款', '贷款还款', '购房·贷款办理', '购房·整装服务', '资格审查', '贷款不批合同解除', '贷款审批失败退定金', '公积金贷款失败'],
+  '交房售后': ['交房流程', '交房验房', '售后服务', '权属维护'],
+  '纠纷处理': ['纠纷', '纠纷处理', '纠纷处置', '维权', '租客纠纷应对', '邻里纠纷', '物业费纠纷', '跳单后果', '跳单抗辩', '跳单认定', '跳单调解', 'dispute'],
+  '出租管理': ['出租管理', '租赁管理', '退租', '出租', '租住·租期内服务', '租住·续约谈判', '租住·转租换租', '租赁法规', '出租定价与空置控制', '租客筛选与背调', '租赁合同与押金约定', '转租纠纷', '押金保护新规'],
+  '业主服务': ['出售管理', '出售决策', '出售', '房屋维护', '房屋维护维修', '房产改造', '装修', '装修装饰', '资产运营', '空置期管理', '出售委托', '出售咨询', '委托托管与维修责任', '委托管理模式', '托管合同与风险', '代运营服务', '便民服务'],
+  '职业发展': ['职业发展', '考试', '考试考证', '资格考试', '技能', '成长', '成长发展', '专业技能', '通用基础'],
+  '合规风控': ['合规经营', '合规', '风险识别', '安全保障', '保险', '保险保障', '政策', '政策应对', '调控政策', '不动产法律', '法规政策'],
+  '社区服务': ['社区关系维护', '社区治理', '社区治理参与', '社区活动与口碑', '邻里关系', '物业管理', '社区服务', '公共收益归属', '公共设施维修', '物业管理'],
+  '学区教育': ['学区房', '学区政策', '学校评估', '教育规划'],
+};
+
 async function handleDictionary(request, env, ctx) {
   const url = new URL(request.url);
+  const [dictionaryFilter, entryQuery] = await loadDictionaryQueryModules();
+  const {
+    businessLineDomains,
+    filterDictionaryEntries,
+    isBusinessLine,
+  } = dictionaryFilter;
+  const {
+    asArray,
+    clientTypesForQuery,
+    entryDomain,
+    entryLayer,
+    stagesForQuery,
+  } = entryQuery;
+
+  // 业务线域筛选：all/缺省不限制；指定业务线必须读取有效 domains 配置。
+  const requestedBusinessLine = sanitizeQueryParam(url.searchParams.get('businessLine') || url.searchParams.get('bl') || '', 32) || null;
+  const businessLine = requestedBusinessLine === 'all' ? null : requestedBusinessLine;
+  if (businessLine && !isBusinessLine(businessLine)) {
+    return jsonResponse({
+      error: '无效的 businessLine',
+      code: 'INVALID_BUSINESS_LINE',
+      allowed: ['purchase', 'lease', 'decor', 'owner', 'career', 'cross'],
+    }, 400);
+  }
+  let sceneConfig = null;
+  if (businessLine) {
+    sceneConfig = await loadAssetJson(env, '/data/knowledge-scenes.json');
+    if (!businessLineDomains(sceneConfig, businessLine)) {
+      return jsonResponse({
+        error: '业务线场景配置不可用，拒绝在缺少 domains 映射时查询全库',
+        code: 'BUSINESS_LINE_CONFIG_UNAVAILABLE',
+        businessLine,
+      }, 503);
+    }
+  }
 
   // 7-dimension filters (新增 domain/场景域)
   const clientType = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64) || null;
@@ -3784,22 +4146,6 @@ async function handleDictionary(request, env, ctx) {
   const subSceneGroup = sanitizeQueryParam(url.searchParams.get('subSceneGroup') || '', 64) || null;
   const keyword = sanitizeQueryParam(url.searchParams.get('keyword') || '', 128) || null;
 
-  // 业务场景分组映射
-  const SUBSCENE_GROUPS = {
-    '带看匹配': ['需求确认', '房源匹配', '带看服务', '价格评估', '资格审查', '看房接待', '房源包装', '房源评估', '家庭画像与需求预判', '商圈分析与服务'],
-    '谈判斡旋': ['谈判斡旋', '议价谈判', '客户解码'],
-    '合同签署': ['合同审查', '合同条款', '合同签署', '网签备案', '资金监管', '付款方式', '定金订金', '阴阳合同', '税费计算', '税费缴纳', '税务筹划', '继承赠与'],
-    '交易办理': ['贷款办理', '产权登记', '过户交房', '融资贷款', '抵押贷款', '贷款还款', '购房·贷款办理', '购房·整装服务', '资格审查', '贷款不批合同解除', '贷款审批失败退定金', '公积金贷款失败'],
-    '交房售后': ['交房流程', '交房验房', '售后服务', '权属维护'],
-    '纠纷处理': ['纠纷', '纠纷处理', '纠纷处置', '维权', '租客纠纷应对', '邻里纠纷', '物业费纠纷', '跳单后果', '跳单抗辩', '跳单认定', '跳单调解'],
-    '出租管理': ['出租管理', '租赁管理', '退租', '出租', '租住·租期内服务', '租住·续约谈判', '租住·转租换租', '租赁法规', '出租定价与空置控制', '租客筛选与背调', '租赁合同与押金约定', '转租纠纷', '押金保护新规'],
-    '业主服务': ['出售管理', '出售决策', '出售', '房屋维护', '房屋维护维修', '房产改造', '装修', '装修装饰', '资产运营', '空置期管理', '出售委托', '出售咨询', '委托托管与维修责任', '委托管理模式', '托管合同与风险', '代运营服务', '便民服务'],
-    '职业发展': ['职业发展', '考试', '考试考证', '资格考试', '技能', '成长', '成长发展', '专业技能', '通用基础'],
-    '合规风控': ['合规经营', '合规', '风险识别', '安全保障', '保险', '保险保障', '政策', '政策应对', '调控政策', '不动产法律', '法规政策'],
-    '社区服务': ['社区关系维护', '社区治理', '社区治理参与', '社区活动与口碑', '邻里关系', '物业管理', '社区服务', '公共收益归属', '公共设施维修', '物业管理'],
-    '学区教育': ['学区房', '学区政策', '学校评估', '教育规划'],
-  };
-
   // Pagination
   const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1);
   const pageSize = Math.min(Math.max(parseInt(url.searchParams.get('pageSize') || '20', 10) || 20, 1), 100);
@@ -3808,56 +4154,34 @@ async function handleDictionary(request, env, ctx) {
   const sort = ['priority', 'severity', 'name'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : 'priority';
   const order = url.searchParams.get('order') === 'desc' ? 'desc' : 'asc';
 
-  const cacheKey = new Request(`https://cache.local/v10/api/dictionary?ct=${clientType || ''}&st=${stage || ''}&ly=${layer || ''}&dom=${domain || ''}&ss=${subScene || ''}&et=${entryType || ''}&sev=${severity || ''}&pri=${priority || ''}&sg=${subSceneGroup || ''}&kw=${keyword || ''}&p=${page}&ps=${pageSize}&sort=${sort}&order=${order}`);
+  const cacheKey = new Request(`https://cache.local/v11/api/dictionary?bl=${businessLine || ''}&ct=${clientType || ''}&st=${stage || ''}&ly=${layer || ''}&dom=${domain || ''}&ss=${subScene || ''}&et=${entryType || ''}&sev=${severity || ''}&pri=${priority || ''}&sg=${subSceneGroup || ''}&kw=${keyword || ''}&p=${page}&ps=${pageSize}&sort=${sort}&order=${order}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
 
   const allEntries = await loadAllEntries(env);
+  const customerAlias = await loadCustomerTypeAlias(env);
+  const aliasGroups = customerAlias.enabled ? customerAlias.groups.map(group => group.members) : [];
 
-  // Apply 7-dimension filters
-  let filtered = allEntries.filter(e => {
-    const tags = e.tags || {};
-    if (clientType) {
-      const ct = tags.clientType;
-      if (Array.isArray(ct)) { if (!ct.includes(clientType)) return false; }
-      else if (ct !== clientType) return false;
+  // Apply businessLine + tag-aware dimensions + keyword (all dimensions AND).
+  let filtered;
+  try {
+    filtered = filterDictionaryEntries(allEntries, {
+      businessLine, clientType, stage, layer, domain, subScene,
+      entryType, severity, priority, subSceneGroup, keyword,
+    }, sceneConfig, { subSceneGroups: SUBSCENE_GROUPS, aliasGroups });
+  } catch (error) {
+    if (error && error.code === 'INVALID_BUSINESS_LINE') {
+      return jsonResponse({ error: '无效的 businessLine', code: error.code }, 400);
     }
-    if (stage) {
-      const st = tags.stage;
-      if (Array.isArray(st)) { if (!st.includes(stage)) return false; }
-      else if (st !== stage) return false;
+    if (error && error.code === 'BUSINESS_LINE_CONFIG_UNAVAILABLE') {
+      return jsonResponse({
+        error: '业务线场景配置不可用，拒绝在缺少 domains 映射时查询全库',
+        code: error.code,
+        businessLine,
+      }, 503);
     }
-    if (layer) {
-      const ly = tags.layer;
-      if (Array.isArray(ly)) { if (!ly.includes(layer)) return false; }
-      else if (ly !== layer) return false;
-    }
-    if (domain) {
-      const d = e.domain || e.sceneDomain || '';
-      if (d !== domain) return false;
-    }
-    if (subScene && (e.subScene || '') !== subScene) return false;
-    if (entryType && e.entryType !== entryType) return false;
-    if (severity && e.severity !== severity) return false;
-    if (priority && e.priority !== priority) return false;
-    if (subSceneGroup) {
-      const sceneValues = SUBSCENE_GROUPS[subSceneGroup];
-      if (sceneValues) {
-        if (!sceneValues.includes(e.subScene || '')) return false;
-      }
-    }
-    return true;
-  });
-
-  // Keyword search (simple inclusion match across key fields)
-  if (keyword) {
-    const kw = keyword.toLowerCase();
-    filtered = filtered.filter(e => {
-      const fields = [e.name, e.detail, e.oneLineAnswer, e.consumerQ, e.ownerQ, e.subScene,
-        ...(e.alias || []), ...(e.cp || [])].filter(Boolean).map(String);
-      return fields.some(f => f.toLowerCase().includes(kw));
-    });
+    throw error;
   }
 
   const total = filtered.length;
@@ -3877,24 +4201,30 @@ async function handleDictionary(request, env, ctx) {
   const offset = (page - 1) * pageSize;
   const pageEntries = filtered.slice(offset, offset + pageSize);
 
-  // Build filter enumerations from ALL entries (not just filtered)
-  const allTags = allEntries.reduce((acc, e) => {
-    const tags = e.tags || {};
-    if (tags.clientType) { const v = Array.isArray(tags.clientType) ? tags.clientType : [tags.clientType]; v.forEach(x => acc.clientTypes.add(x)); }
-    if (tags.stage) { const v = Array.isArray(tags.stage) ? tags.stage : [tags.stage]; v.forEach(x => acc.stages.add(x)); }
-    if (tags.layer) { const v = Array.isArray(tags.layer) ? tags.layer : [tags.layer]; v.forEach(x => acc.layers.add(x)); }
-    const d = e.domain || e.sceneDomain || '';
-    if (d) acc.domains.add(d);
-    if (e.entryType) acc.entryTypes.add(e.entryType);
-    if (e.severity) acc.severities.add(e.severity);
-    if (e.priority) acc.priorities.add(e.priority);
-    return acc;
-  }, { clientTypes: new Set(), stages: new Set(), layers: new Set(), domains: new Set(), entryTypes: new Set(), severities: new Set(), priorities: new Set() });
+  // Build filter enumerations from ALL entries (not just filtered).
+  // Keep option values aligned with the same current-field/fallback semantics.
+  const allTags = {
+    clientTypes: new Set(), stages: new Set(), layers: new Set(), domains: new Set(),
+    entryTypes: new Set(), severities: new Set(), priorities: new Set(),
+  };
+  for (const e of allEntries) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) continue;
+    clientTypesForQuery(e, null, aliasGroups).forEach(value => allTags.clientTypes.add(value));
+    // agent 是服务者筛选维度，不属于 consumer_tags；保留旧标签枚举。
+    clientTypesForQuery(e, 'agent').forEach(value => allTags.clientTypes.add(value));
+    stagesForQuery(e, null).forEach(value => allTags.stages.add(value));
+    asArray(entryLayer(e)).forEach(value => allTags.layers.add(value));
+    const domainValue = entryDomain(e);
+    if (domainValue) allTags.domains.add(domainValue);
+    if (e.entryType) allTags.entryTypes.add(e.entryType);
+    if (e.severity) allTags.severities.add(e.severity);
+    if (e.priority) allTags.priorities.add(e.priority);
+  }
 
   const slimEntries = pageEntries.map(e => ({
     id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
     entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
-    subScene: e.subScene || '', layer: (e.tags || {}).layer || '',
+    subScene: e.subScene || '', layer: entryLayer(e) || '',
     consumerQ: e.consumerQ || '',
     ...pickOptionalDomainFields(e),
   }));
@@ -3914,7 +4244,8 @@ async function handleDictionary(request, env, ctx) {
       priorities: [...allTags.priorities].sort(),
       subSceneGroups: Object.keys(SUBSCENE_GROUPS).sort(),
     },
-    appliedFilters: { clientType, stage, layer, domain, subScene, entryType, severity, priority, subSceneGroup, keyword },
+    businessLine,
+    appliedFilters: { businessLine, clientType, stage, layer, domain, subScene, entryType, severity, priority, subSceneGroup, keyword },
     sort: { field: sort, order },
     entries: slimEntries,
   };
@@ -3941,7 +4272,7 @@ async function handleDailyV2(request, env, ctx) {
   const today = new Date().toISOString().slice(0, 10);
   const seed = today + clientType + (stage || '');
 
-  const cacheKey = new Request(`https://cache.local/v9/api/daily/v2?ct=${clientType}&st=${stage || ''}&count=${count}&date=${today}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/daily/v2?ct=${clientType}&st=${stage || ''}&count=${count}&date=${today}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -4246,7 +4577,7 @@ async function handleMiniSceneEntries(request, env, ctx) {
     return jsonResponse({ error: 'clientType and stage are required', hint: '?clientType=buyer&stage=pre' }, 400);
   }
 
-  const cacheKey = new Request(`https://cache.local/v9/api/mini/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/mini/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -4315,7 +4646,7 @@ async function handleMiniEntryDetail(request, env, ctx) {
     return jsonResponse({ error: 'Missing entry id', hint: '/api/mini/entry/ENTRY_ID or ?id=ENTRY_ID' }, 400);
   }
 
-  const cacheKey = new Request(`https://cache.local/v9/api/mini/entry/${encodeURIComponent(id)}`);
+  const cacheKey = new Request(`https://cache.local/v10/api/mini/entry/${encodeURIComponent(id)}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -4362,6 +4693,8 @@ async function handleMiniEntryDetail(request, env, ctx) {
 // ============================================================
 //  Main entry point
 // ============================================================
+
+export { applyFsVi, fsPageGroup };
 
 export default {
   async fetch(request, env, ctx) {
@@ -4412,6 +4745,20 @@ export default {
       });
     }
 
+    // Layer 0.1: 百度站点校验文件（审计 #370 B1）
+    // 必须早于 Layer 3/4 的恶意 UA 与 AI Scraper 拦截：Baiduspider 命中 /Baiduspider/i 会被 403，
+    // 而 robots.txt 对 Baiduspider 是 Allow，两者矛盾。该文件是纯静态 token，无需经过 UA 规则。
+    if (path === '/baidu_verify_codeva-8VhZ6pqDmC.html') {
+      return new Response('ce3ca0b009d08bad33686494aec23474', {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    }
+
     // Layer 0.5: API paths bypass UA/bot detection
     const isAPIPath = path.startsWith('/api/') || path.startsWith('/mentor-api/');
     const isIpDesignApi = path === '/ip-design' && (request.method === 'POST' || request.method === 'OPTIONS');
@@ -4419,6 +4766,13 @@ export default {
     // Layer 0.6: Host header validation — prevent DNS rebinding
     if (!validateHostHeader(request)) {
       return new Response('Invalid Host', { status: 400, headers: { 'Content-Type': 'text/plain' } });
+    }
+
+    // OpenAPI 机读规范（审计 #370 B2）
+    // 必须早于 Layer 3/4 UA 拦截：python-requests / PostmanRuntime / Go-http-client / axios /
+    // node-fetch / okhttp 等非浏览器 UA 命中 AI Scraper 规则会 403，导致规范不可机读。
+    if (path === '/openapi.json' || path === '/api/openapi.json') {
+      return jsonResponse(buildOpenApiSpec(), 200, { 'Cache-Control': 'public, max-age=300' });
     }
 
     // Layer 0.7: Degraded mode — if too many errors, serve minimal responses
@@ -4522,6 +4876,12 @@ export default {
       }
     }
 
+    // 知识底座 API 入口（审计 P1-1：/knowledge/api/ 此前 404）
+    // 收敛到 atlas 页的「开放数据 · API」区块，避免出现第二个规范页。
+    if (path === '/knowledge/api' || path === '/knowledge/api/') {
+      return Response.redirect('https://fengsheng.tech/knowledge/atlas/#api-open', 301);
+    }
+
     // Orphaned pages redirect
     const orphanedPaths = ['/guide/', '/mini-program/', '/knowledge-v3-fourpillars/', '/clients/', '/clients'];
     for (const orphanPath of orphanedPaths) {
@@ -4544,8 +4904,7 @@ export default {
       '/assessment':    '/care-test/',      '/assessment/':   '/care-test/',
       '/reply':         '/decoder/',         '/reply/':        '/decoder/',
       '/breeder':       '/academy/',         '/breeder/':      '/academy/',
-      // dictionary 并入知识底座 "全量浏览" 视图（暂用 /knowledge/ 承接）
-      '/dictionary':    '/knowledge/',       '/dictionary/':   '/knowledge/',
+      // 全量词典保留独立 URL；/knowledge/ 承接场景首页。
       // scene / curation / decoder / toolkit / standard 都独立存在，不加 301
       // skills 归档 → 直接 301 到 toolkit
       '/skills':        '/toolkit/',         '/skills/':       '/toolkit/',
@@ -4714,7 +5073,7 @@ export default {
       if (request.method !== 'POST') return jsonResponse({ ok: true, hint: 'POST to submit feedback' });
       return handleFeedback(request, env);
     }
-    if (path === '/api/feedback-external') return handleFeedbackExternal(request, env);
+    if (path === '/api/feedback-external') return handleFeedbackExternal(request, env, ctx);
 
     // Decode (六步解码)
     if (path === '/api/decode') return handleDecode(request, 1);
@@ -5050,16 +5409,27 @@ export default {
       '/dashboard', '/dashboard/',
       '/agent-assessment', '/agent-assessment/',
       '/management', '/management/',
-      '/okr', '/okr/',
+      // 2026-12-15 T05：演示态内部页纳入门禁（管理者看板 / 设计原型，含子页）
+      '/dashboard-manager',
+      '/design-prototype',
+      '/design-prototype-v2.1',
       // 2026-11-25 移除 standard 的门禁：它是面向公众的产品页（能力标准对外公开）
       // '/standard', '/standard/',
       // 2026-11-24 移除 quality-test/survey 的门禁：它们是面向公众的产品页（canonical+og 完整），
       // reply/skills 等公共页面都引用了 survey，用户点进去会被 gate 墙挡住 → "进不去"
       // '/quality-test', '/quality-test/',
-      '/s1-report', '/s1-report/',
+      // 2026-12-15 T04 移除 s1-report 的门禁：对外体验版页面（只保留体验额度，不出现价格）
+      // '/s1-report', '/s1-report/',
+      // 2026-12-15 T05 移除 /okr：该页已下线（死路径），不再登记门禁
       // '/survey', '/survey/',
     ]);
-    if (PROTECTED_PAGES.has(decodedPath)) {
+    // 目录前缀门禁：子页（如 /design-prototype/ai-advisor.html）同样需要口令
+    // v2.1 目录含「.」，不会被 SPA 兜底 404 拦住，必须显式列前缀，否则可绕过门禁
+    const PROTECTED_PREFIXES = ['/dashboard-manager/', '/design-prototype/', '/design-prototype-v2.1/'];
+    const isProtectedPath = PROTECTED_PAGES.has(decodedPath)
+      || PROTECTED_PAGES.has(decodedPath.endsWith('/') ? decodedPath : `${decodedPath}/`)
+      || PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));
+    if (isProtectedPath) {
       const cookieHeader = request.headers.get('Cookie') || '';
       const gm = cookieHeader.match(/(?:^|;\s*)fs_internal=([^;]+)/);
       let gateOk = false;
@@ -5077,12 +5447,22 @@ export default {
       }
     }
 
+    // 词条深链 /entry/<id>：内部改写到 /entry/?id=<id>，保证静态托管也能命中词条页
+    let assetRequest = request;
+    const entryDeepMatch = decodedPath.match(/^\/entry\/([A-Za-z0-9._-]+)\/?$/);
+    if (entryDeepMatch) {
+      const entryUrl = new URL(request.url);
+      entryUrl.pathname = '/entry/';
+      entryUrl.searchParams.set('id', entryDeepMatch[1]);
+      assetRequest = new Request(entryUrl.toString(), request);
+    }
+
     // All other requests → static assets (with security headers)
     let assetResp;
     try {
       // Promise.race: timeout for ASSETS binding (internal, not HTTP fetch)
       assetResp = await Promise.race([
-        env.ASSETS.fetch(request),
+        env.ASSETS.fetch(assetRequest),
         new Promise((_, reject) => setTimeout(() => reject(new Error('ASSETS_TIMEOUT')), 15_000)),
       ]);
     } catch (e) {
@@ -5117,7 +5497,7 @@ export default {
         '/mentor', '/partner', '/privacy', '/purchase', '/quality-test', '/reply',
         '/s1-report', '/scene', '/search', '/shuowenjiedao', '/skills', '/standard', '/survey',
         '/terms', '/showing-report', '/dict', '/decode', '/workspace/',
-        '/agreement', '/okr', '/docs', '/toolkit', '/knowledge/quiz',
+        '/agreement', '/docs', '/toolkit', '/knowledge/quiz',
         '/knowledge/quiz/', '/toolkit/methodology', '/toolkit/methodology/',
         '/gate', '/gate/',
         '/breeder/', '/care-test/', '/about/', '/agent-academy/', '/curation/', '/dashboard-manager/', '/purchase/', '/toolkit/',
@@ -5143,13 +5523,32 @@ export default {
         '/sales-champion', '/sales-champion/',
         // 证据包导出（蓝图 P4 · #245）
         '/evidence-package', '/evidence-package/',
+        // 场景交付报告：当前仅本机草稿，正式客户版需独立身份与发布留痕。
+        '/reports', '/reports/',
+        // b3 带看报告样板：Pages 会把 .html 308 到无扩展名路径，三条都要放行
+        '/reports/sample-b3', '/reports/sample-b3/', '/reports/sample-b3.html',
+        // d5 家装隐蔽验收样板：同上，.html 与无扩展名、尾斜杠三条都放行
+        '/reports/sample-decor', '/reports/sample-decor/', '/reports/sample-decor.html',
+        // l2 租赁首次看房样板：同上，.html 与无扩展名、尾斜杠三条都放行
+        '/reports/sample-l2', '/reports/sample-l2/', '/reports/sample-l2.html',
+        '/knowledge/atlas', '/knowledge/atlas/',
       ]);
       const normalized = path.endsWith('/') ? path.slice(0, -1) : path;
-      if (!KNOWN_ROUTES.has(path) && !KNOWN_ROUTES.has(normalized) && !KNOWN_ROUTES.has(normalized + '/')) {
+      // 词条深链 /entry/<id> 与 /entry/<id>/ 均放行（页面会从 pathname 解析 id）
+      const isEntryDeepLink = /^\/entry\/[A-Za-z0-9._-]+\/?$/.test(decodedPath);
+      if (!isEntryDeepLink && !KNOWN_ROUTES.has(path) && !KNOWN_ROUTES.has(normalized) && !KNOWN_ROUTES.has(normalized + '/')) {
         return notFoundResponse();
       }
     }
-    return applySecurityHeaders(assetResp, isHtml);
+    const viResp = isHtml && !path.startsWith('/fs-mini-program/')
+      ? await applyFsVi(assetResp, path)
+      : assetResp;
+    const finalResp = applySecurityHeaders(viResp, isHtml);
+    // 演示态/内部页：即使通过口令也禁止被搜索引擎收录
+    if (isProtectedPath) {
+      finalResp.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+    }
+    return finalResp;
 
     // ===== CRASH SHIELD: Catch unhandled errors =====
     } catch (err) {

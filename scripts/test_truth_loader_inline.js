@@ -295,6 +295,14 @@ for (const rel of PAGES) {
 // ============================================================================
 suite('L3 内联代码在真实 DOM 中执行');
 
+function captureUnhandledRejections(window, errors) {
+  window.addEventListener('unhandledrejection', event => {
+    if (event && typeof event.preventDefault === 'function') event.preventDefault();
+    const reason = event && event.reason;
+    errors.push(reason && reason.message ? reason.message : String(reason));
+  });
+}
+
 function makeFetchPolyfill() {
   // 直接读磁盘模拟 HTTP，避免依赖端口/缓存；只服务 truth.json
   return function fakeFetch(url) {
@@ -327,6 +335,7 @@ for (const rel of PAGES) {
       url: `http://inline-test.local/${rel}`,
     });
     const { window } = dom;
+    captureUnhandledRejections(window, errors);
     window.fetch = makeFetchPolyfill();
 
     const scriptEl = window.document.querySelector(`script[${MARKER}]`);
@@ -389,6 +398,15 @@ for (const rel of PAGES) {
       const el = window.document.querySelector('[data-truth="summary.entries_total"]');
       assert(el, '首页缺少 entries_total 标记元素');
       assertEq(el.textContent.trim(), expectedEntries, '首页词条数未被动态校正');
+
+      const evidenceCount = window.document.getElementById('homeEntriesCount');
+      assert(evidenceCount, '首页依据区缺少 #homeEntriesCount');
+      assertEq(evidenceCount.getAttribute('data-truth'), 'summary.entries_total',
+        '首页依据区词条数必须绑定 summary.entries_total');
+      assertEq(evidenceCount.textContent.trim(), expectedEntries,
+        `首页依据区词条数应为 ${expectedEntries}（实际 "${evidenceCount.textContent.trim()}"）`);
+      assert(evidenceCount.nextSibling && evidenceCount.nextSibling.textContent.includes('+'),
+        '首页依据区的“+”应位于动态数值节点之外');
     }
 
     assertEq(errors.length, 0, `jsdom 报告错误: ${errors.join('; ')}`);
@@ -500,6 +518,35 @@ window.TruthLoader = { ok: true };
 test('extractInlineBlock 对缺失标记返回 null（防止"零断言通过"）', () => {
   assertEq(extractInlineBlock('<html><body>no loader</body></html>'), null, '缺失标记应返回 null');
 });
+for (const testCase of [
+  { domain: 'TRANSACTION', expected: '240' },
+  { domain: 'DECOR', expected: '120' },
+  { domain: 'SPECIAL', expected: '30' },
+]) {
+  await testAsync(`学院 loader 在无全局领域变量时正确处理 ${testCase.domain}`, async () => {
+    const html = fs.readFileSync(path.join(BASE, 'academy/index.html'), 'utf-8');
+    const code = extractInlineBlock(html).content;
+    const dom = new JSDOM(html, {
+      runScripts: 'outside-only',
+      url: `http://inline-test.local/academy/?domain=${testCase.domain}`,
+    });
+    const { window } = dom;
+    const errors = [];
+    captureUnhandledRejections(window, errors);
+    window.fetch = makeFetchPolyfill();
+    const initialCount = window.document.getElementById('academyQuizCount');
+    if (testCase.domain === 'SPECIAL') initialCount.textContent = '30';
+    window.eval(code);
+    await new Promise(resolve => setTimeout(resolve, 120));
+    const count = window.document.getElementById('academyQuizCount');
+    assert(count, '缺少 academyQuizCount 元素');
+    assert(count.textContent.trim().startsWith(testCase.expected),
+      `${testCase.domain} 题量应为 ${testCase.expected}，实际 "${count.textContent}"；错误: ${errors.join('; ')}`);
+    assertEq(errors.length, 0, `${testCase.domain} loader 异常: ${errors.join('; ')}`);
+    window.close();
+  });
+}
+
 } // end runAsyncSuites
 
 // ============================================================================
