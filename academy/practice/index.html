@@ -148,6 +148,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
   }
   </script>
 <script src="/js/domain-config.js"></script>
+<script src="/academy/decor-stages.generated.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -276,7 +277,119 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 //  P3 进度: 练习进度条 + 已练标记
 // ============================================================
 
-var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0, choices: [], resultSubmitted: false };
+var state = { sceneId: null, turnIdx: 0, stepIdx: 0, feedbackShown: false, goodCount: 0, choiceCount: 0, choices: [], savedAttempt: false };
+var practiceJournal = null;
+var practiceCatalog = null;
+var decorStageLoop = null;
+var practiceSaveError = false;
+
+try {
+  Promise.all([
+    import('/academy/practice/practice-journal.mjs'),
+    import('/academy/practice/practice-scene-catalog.mjs'),
+    import('/academy/decor-stage-loop.mjs')
+  ]).then(function(mods) {
+    practiceJournal = mods[0];
+    practiceCatalog = mods[1];
+    decorStageLoop = mods[2];
+    render();
+  }).catch(function() { /* 存储不可用时仍可练习，旧完成标记继续工作 */ });
+} catch (e) { /* 旧浏览器保留基础练习 */ }
+
+function currentDecorStageContext() {
+  if (!decorStageLoop || CURRENT_DOMAIN_PRACTICE !== 'DECOR') return null;
+  var params = new URLSearchParams(location.search);
+  var stageKey = params.get('stage');
+  if (!stageKey || params.get('from') !== 'home-design') return null;
+  var position = CURRENT_JOB_PRACTICE || params.get('position') || '';
+  // 五岗位统一归一化（含 PROJ/FOREMAN、QA/QA_INSPECTOR），口径与 decor-stage-loop 一致。
+  var stage = decorStageLoop.getDecorStage(decorStageLoop.normalizePosition(position) || position, stageKey);
+  if (!stage || stage.positionId !== position) return null;
+  return stage;
+}
+
+// 逐选项 evidence：场景 → 权威词条。家装走 decor-stage-loop 的阶段登记（entryIds），
+// 其他域暂无场景级词条口径，返回空数组，由调用方决定是否渲染，不伪造依据。
+function sceneEvidenceIds(scene) {
+  if (!scene) return [];
+  if (Array.isArray(scene.entryIds) && scene.entryIds.length) return scene.entryIds.slice();
+  if (!decorStageLoop || CURRENT_DOMAIN_PRACTICE !== 'DECOR') return [];
+  // 从工作台带阶段上下文进来时，以当前阶段登记的 entryIds 为准。
+  var stage = currentDecorStageContext();
+  if (stage && stage.entryIds && stage.entryIds.length) return stage.entryIds.slice();
+  var stages = decorStageLoop.DECOR_STAGES || [];
+  for (var i = 0; i < stages.length; i++) {
+    var sceneIds = stages[i].sceneIds || [];
+    if (sceneIds.indexOf(scene.id) >= 0 && stages[i].entryIds && stages[i].entryIds.length) {
+      return stages[i].entryIds.slice();
+    }
+  }
+  return [];
+}
+
+// 反馈区与复盘的词条引用统一出口：href 落到 /entry/，data-entry-id 供 DOM 断言与埋点对齐。
+function evidenceLinksHtml(ids, className) {
+  if (!ids || !ids.length) return '';
+  return '<div class="' + className + '" style="margin-top:6px;font-size:12px;line-height:1.9;color:var(--fs-muted)">📗 依据：' +
+    ids.map(function (id) {
+      return '<a data-entry-id="' + practiceEsc(id) + '" href="/entry/?id=' + encodeURIComponent(id) +
+        '" target="_blank" rel="noopener" style="color:var(--fs-green);font-weight:700;margin-right:10px">' + practiceEsc(id) + '</a>';
+    }).join('') + '</div>';
+}
+
+function stageContextQuery(stage, extra) {
+  if (!decorStageLoop || !stage) return '';
+  var params = new URLSearchParams({
+    domain: 'DECOR', position: stage.positionId, stage: stage.key, from: 'home-design'
+  });
+  Object.keys(extra || {}).forEach(function(key) {
+    if (extra[key] != null && extra[key] !== '') params.set(key, extra[key]);
+  });
+  return params.toString();
+}
+
+function resetAttemptState() {
+  var counter = practiceJournal ? practiceJournal.createAttemptCounter() : { goodCount: 0, choiceCount: 0 };
+  state.goodCount = counter.goodCount;
+  state.choiceCount = counter.choiceCount;
+  state.savedAttempt = false;
+  state.choices = [];
+  practiceSaveError = false;
+}
+
+function readLegacyPracticeDone() {
+  try { return JSON.parse(localStorage.getItem('fs_practice_done') || '{}') || {}; }
+  catch (e) { return {}; }
+}
+
+function currentPracticeScene() {
+  var all = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
+  return all.find(function(s) { return s.id === state.sceneId; }) || null;
+}
+
+function getPracticeProgress() {
+  var ids = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN).map(function(s) { return s.id; });
+  var legacy = readLegacyPracticeDone();
+  if (practiceJournal && practiceCatalog) {
+    var raw = null;
+    try { raw = localStorage.getItem(practiceJournal.PRACTICE_JOURNAL_KEY); } catch (e) {}
+    var merged = practiceJournal.mergeLegacyPracticeDone(raw, legacy, CURRENT_DOMAIN_PRACTICE, ids);
+    var summary = practiceJournal.practiceDomainSummary(merged, CURRENT_DOMAIN_PRACTICE, ids);
+    return { summary: summary, records: summary.records.map(function(r) { return [r.sceneId, r]; }) };
+  }
+  var legacyIds = ids.filter(function(id) { return legacy[id]; });
+  return {
+    summary: {
+      total: ids.length,
+      completed: legacyIds.length,
+      attempts: 0,
+      averageBestScore: null
+    },
+    records: legacyIds.map(function(id) {
+      return [id, { sceneId: id, bestScore: null, legacyDone: true }];
+    })
+  };
+}
 
 // ===== 硬技能 8 场景（客户服务时间线 DIM-1~7）=====
 var HARD_SCENES = [
@@ -645,12 +758,7 @@ var DECOR_HARD_SCENES = [
       ]},
     ],
     endMsg:'客户晚上看到改完的照片，当场签了字。入住后特意给你发微信说"你是我遇到最靠谱的设计师"。'
-  }
-];
-
-// ===== 家装软技能 10 场景（共情/判断/担当/素养/服务 各 2 个）=====
-// 全量家装语境，替换交易域的首付/中介费/独家委托等经纪人场景
-var SOFT_SCENES_DECOR = [
+  },
   {
     id: 'decor-empathy-budget', icon: '💞', scene: 'SOFT-1 共情能力',
     name: '客户装修预算超了 8 万急哭了', desc: '半包算好 12 万，增项加到 20 万。业主收房本来就紧张。',
@@ -785,6 +893,82 @@ var SOFT_SCENES_DECOR = [
     ],
     endMsg:'52 天完工！小杨婚礼上给你发请柬，介绍了 3 个他朋友圈的准新人客户。'
   },
+{
+    id: 'decor-briefing-confirm', icon: '📋', scene: 'DIM-5 施工交底',
+    name: '三方交底：图纸、点位与材料确认', desc: '把图纸版本、水电点位、材料封样和房屋原状在开工前问清、记明。',
+    intro: '演示情境：设计师、工长和业主在现场。图纸有两版，餐桌与定制柜尺寸尚未复核，业主还提出增加智能马桶。请选择更稳妥的交底动作。本题训练沟通与留证，不替代真实项目的授权、复测和签字。',
+    turns: [
+      {speaker:'client', text:'图纸就按群里最新的来吧，点位大概标一下，反正后面还能改。'},
+      {choices:[
+        {text:'“我们先核对图纸版本和日期，逐张确认；点位按家具尺寸复核，变更写进交底记录，三方确认后再施工。”', feedback:'good', fbText:'✅ 先统一有效版本，再逐项确认并留痕。依据 JZ-D4-001：图纸、工艺、点位、验房四项都应确认。'},
+        {text:'“行，先施工，群里说过就行。”', feedback:'bad', fbText:'❌ “最新版”和口头“大概”无法确定施工依据，后期容易出现尺寸、点位和费用争议。'},
+        {text:'“点位都是标准尺寸，不用问家具。”', feedback:'bad', fbText:'❌ 开关、插座和给排水要与定制柜、设备及使用方式核对，不能用通用高度替代项目复核。'},
+      ]},
+      {speaker:'worker', text:'业主刚说要加智能马桶，插座和水路原来没标，现在怎么办？'},
+      {choices:[
+        {text:'“先核对设备要求和现场排水条件，把新增点位、费用与工期影响写成变更，经业主确认后再实施。”', feedback:'good', fbText:'✅ 新增需求要先核条件、再明确变更与费用，不能只在墙上补一个点。'},
+        {text:'“先接上，费用后面再说。”', feedback:'bad', fbText:'❌ 先施工后补费用和责任确认，容易形成增项与返工争议。'},
+      ]},
+      {speaker:'client', text:'进门这里原来就有划痕，不会算我们弄坏的吧？'},
+      {choices:[
+        {text:'“交底时一起拍照记录原有划痕、空鼓和管线现状，标明位置与时间，作为开工前原状资料。”', feedback:'good', fbText:'✅ 房屋原状影像能区分既有缺陷和施工新增问题；照片索引应写入真实交底记录。'},
+        {text:'“没事，完工后再说。”', feedback:'bad', fbText:'❌ 开工前不记录原状，完工后很难界定责任。'},
+      ]},
+    ],
+    endMsg:'演示结束：你完成了版本、点位、变更与原状四项确认。真实项目仍需参与方复核、授权和签字；本次得分只代表沟通训练。'
+},
+{
+    id: 'decor-pressure-record', icon: '💧', scene: 'DIM-5 施工交底',
+    name: '给水打压：读数与时长怎么记', desc: '面对“0.8MPa 保 30 分钟就行”的说法，按管材和标准核对试验条件。',
+    intro: '演示情境：水电封槽前，工长准备只口头说“打压没问题”。请根据知识词条 JZ-STD-HYD-001/002/003 选择动作。题目不是现场实测，不能据此判定任何真实管道合格。',
+    turns: [
+      {speaker:'worker', text:'打到 0.8MPa，保 30 分钟没掉压，直接封槽吧，大家都这么干。'},
+      {choices:[
+        {text:'“先记录管材、工作压力、试验压力和实际稳压时间。GB 50242-2002 对金属复合管和塑料管的观察时长、压降要求不同，不能只凭 30 分钟口头结论。”', feedback:'good', fbText:'✅ 先确认管材和设计/标准口径。国标规定试验压力为工作压力 1.5 倍且不小于 0.6MPa；塑料管有 1h 及后续 2h 的要求。'},
+        {text:'“0.8MPa、30 分钟是全国统一合格线，记住这个就行。”', feedback:'bad', fbText:'❌ 这是行业简化话术，不是 JZ-STD-HYD-002 所核对的全国统一口径。'},
+        {text:'“不掉压就不用记录，直接封。”', feedback:'bad', fbText:'❌ 没有原始读数、时长、管材和影像，后续无法复核；隐蔽前应保留记录。'},
+      ]},
+      {speaker:'client', text:'压力表读数正常，是不是以后用水就肯定没问题？'},
+      {choices:[
+        {text:'“打压检查不能替代通水试验。交付前还要逐点检查出水、连接和冷热方向；生活饮用水管道的吹洗等要求另按标准执行。”', feedback:'good', fbText:'✅ JZ-STD-HYD-003 明确：给水系统交付使用前必须进行通水试验并做好记录。'},
+        {text:'“对，打压合格就代表所有用水问题都不会发生。”', feedback:'bad', fbText:'❌ 打压与通水、排水、设备使用是不同检查，不能相互替代。'},
+      ]},
+      {speaker:'worker', text:'这里有个接头有点湿，要不要先擦干净再看？'},
+      {choices:[
+        {text:'“先保留渗漏迹象和压力读数影像，标记接头位置，排查处理后重新按适用要求试验并记录复测。”', feedback:'good', fbText:'✅ 异常应记录、处理并复测；擦除痕迹不能代替原因排查。'},
+        {text:'“擦掉就行，别写进记录。”', feedback:'bad', fbText:'❌ 隐瞒异常会把风险留到封闭之后，也破坏质量追溯。'},
+      ]},
+    ],
+    endMsg:'演示结束：你识别了统一话术的适用边界，并保留通水和异常复测意识。真实合格结论必须来自现场原始数据、适用标准与有权限的验收人员。'
+},
+{
+    id: 'decor-rectification-review', icon: '🔎', scene: 'DIM-6 交付兑现',
+    name: '整改复核：不能只说“已经改了”', desc: '把问题位置、整改证据、复测结果和未关闭事项逐项核对。',
+    intro: '演示情境：竣工前有瓷砖空鼓、墙面透底和柜门关不齐三项问题。工长发来“都改好了”，客户要求尽快签字。请选择可追溯的复核动作。',
+    turns: [
+      {speaker:'worker', text:'三个问题都处理完了，直接在验收单上写全部合格吧。'},
+      {choices:[
+        {text:'“按原问题编号逐项核对位置，查看整改前后影像和复测结果；已确认的记录复核人、时间，未完成的继续保留。”', feedback:'good', fbText:'✅ 整改闭环需要逐项证据与人工复核，不能凭一句“改好了”全部关闭。'},
+        {text:'“好，先写全部合格，后面有问题再说。”', feedback:'bad', fbText:'❌ 预先写全部合格会掩盖未核事项，也让报告失去事实记录作用。'},
+      ]},
+      {speaker:'client', text:'我明天搬家，剩下的小问题能不能先签字？'},
+      {choices:[
+        {text:'“可以把已复核项和未完成项分开列清，说明遗留风险、责任人和复验安排；是否签署由你依据合同和实际情况决定，我不替你写成全部合格。”', feedback:'good', fbText:'✅ 如实区分已完成与待复核，不用训练分数或客户催促替代验收结论。'},
+        {text:'“必须签全部合格，不然不能搬。”', feedback:'bad', fbText:'❌ 不应强迫客户接受不实结论；应提供真实清单和合同约定的处理路径。'},
+      ]},
+      {speaker:'worker', text:'这块砖我重新贴了，但还没检查有没有新的空鼓。'},
+      {choices:[
+        {text:'“先不要关闭该项。按检查要求复测并记录结果，确认后再更新状态和影像索引。”', feedback:'good', fbText:'✅ 返工本身不等于复核通过；需要检查整改结果是否消除原问题。'},
+        {text:'“重新贴过就算通过。”', feedback:'bad', fbText:'❌ 重新施工不代表结果已验证，仍需复查。'},
+      ]},
+    ],
+    endMsg:'演示结束：你完成了逐项复核、遗留事项透明化和复验安排。真实整改关闭必须由现场责任人依据合同、标准与实测证据人工确认。'
+}
+];
+
+// ===== 家装软技能 10 场景（共情/判断/担当/素养/服务 各 2 个）=====
+// 全量家装语境，替换交易域的首付/中介费/独家委托等经纪人场景
+var SOFT_SCENES_DECOR = [
 ];
 
 // ===== 领域 / 岗位上下文（权威岗位路径由 role-paths.mjs 构建）=====
@@ -866,22 +1050,32 @@ function validPracticePosition(list, positionId) {
 
 // 旧分享链接里的岗位参数（旧 posKey / 大写 / 小写别名）归一化到规范 position_id。
 // 只做取值归一，不改变解析优先级：URL > 测评 > 域记忆 > 工作台 > 首位。
+// 仅保留非家装的历史别名；家装五岗位统一走 decor-stages.generated.js 的同源映射。
 var LEGACY_PRACTICE_POSITION_ALIASES = {
-  DSGN: 'DESIGNER',
-  MGR: 'PM_DECOR',
-  PROJ_MGR: 'PM_DECOR',
-  TRADES: 'CRAFTSMAN',
   NEWHOME: 'NEW_HOME',
   AGENT: 'BROKER'
 };
 
+// 家装五岗位的目录 roleId 统一由 decorRoleIdOf 判定，本页不再维护第二份 ID 表。
+function validPracticePositionOrCatalogId(list, id) {
+  if (validPracticePosition(list, id)) return true;
+  return !!(typeof window.decorRoleIdOf === 'function' && window.decorRoleIdOf(id));
+}
+
 function normalizePracticePositionId(value, list) {
   var raw = typeof value === 'string' ? value.trim() : '';
   if (!raw) return '';
+  // 当前领域没有候选岗位时不得跨域命中（保持既有回落规则）。
+  if (!Array.isArray(list) || !list.length) return '';
   var upper = raw.toUpperCase();
-  var candidates = [raw, upper, LEGACY_PRACTICE_POSITION_ALIASES[upper] || ''];
+  var normalizedRole = typeof window.decorRoleIdOf === 'function' ? window.decorRoleIdOf(raw) : '';
+  var candidates = [raw, upper, LEGACY_PRACTICE_POSITION_ALIASES[upper] || '', normalizedRole];
   for (var i = 0; i < candidates.length; i++) {
-    if (validPracticePosition(list, candidates[i])) return candidates[i];
+    var value = candidates[i];
+    if (!value) continue;
+    if (validPracticePosition(list, value)) return value;
+    var mappedRole = typeof window.decorRoleIdOf === 'function' ? window.decorRoleIdOf(value) : '';
+    if (mappedRole && validPracticePositionOrCatalogId(list, mappedRole)) return mappedRole;
   }
   return '';
 }
@@ -905,7 +1099,7 @@ function resolveStoredPracticePosition(domain, list, includeUrl) {
     normalizePracticePositionId(readPracticeStorage('fs_workspace_position'), list)
   ];
   for (var i = 0; i < candidates.length; i++) {
-    if (validPracticePosition(list, candidates[i])) return candidates[i];
+    if (validPracticePositionOrCatalogId(list, candidates[i])) return candidates[i];
   }
   return list.length ? list[0].position_id : '';
 }
@@ -936,6 +1130,20 @@ function refreshPracticePositionCache() {
   PRACTICE_POSITION_LIST = PRACTICE_ROLE_PATHS.filter(function(role){
     return role.domain === CURRENT_DOMAIN_PRACTICE;
   });
+  if (CURRENT_DOMAIN_PRACTICE === 'DECOR' && !PRACTICE_POSITION_LIST.some(function(r){ return r.position_id === 'FOREMAN'; })) {
+    var decorDims = (window.DOMAIN_CONFIG && window.DOMAIN_CONFIG.DIMENSIONS && window.DOMAIN_CONFIG.DIMENSIONS.DECOR) || [];
+    var catWeights = {}, catNames = {};
+    decorDims.forEach(function(dim){
+      catWeights[dim.id] = Number((1 / decorDims.length).toFixed(4));
+      catNames[dim.id] = dim.name;
+    });
+    [['FOREMAN', '工长'], ['QA_INSPECTOR', '质检监理']].forEach(function(pair){
+      PRACTICE_POSITION_LIST.push({
+        domain: 'DECOR', position_id: pair[0], position_name: pair[1],
+        weights: catWeights, names: catNames, authorityPending: true
+      });
+    });
+  }
   PRACTICE_POSITION_LIST.forEach(function(role){
     POSITION_WEIGHTS[role.position_id] = role.weights || {};
     POSITION_NAMES[role.position_id] = role.names || {};
@@ -1238,17 +1446,21 @@ function bindPracticeControls() {
 function render() {
   var root = document.getElementById('root');
   var html = '';
+  var progress = getPracticeProgress();
   var doneMap = {};
-  try { doneMap = JSON.parse(localStorage.getItem('fs_practice_done') || '{}'); } catch(e) {}
+  progress.records.forEach(function(entry) { doneMap[entry[0]] = entry[1]; });
   var profileScores = getPracticeProfileScores();
   var hasProfile = Object.keys(profileScores).length > 0;
+  var stageContext = currentDecorStageContext();
+  var stageBackHref = stageContext && decorStageLoop ? decorStageLoop.buildStageHref('/home-design/', stageContext) : '';
+  var stageBackBar = stageContext ? '<div class="stage-back-link" data-stage-key="' + practiceEsc(stageContext.key) + '" style="background:#eef4ef;border:1px solid #cbdccf;border-radius:9px;padding:9px 13px;margin-bottom:12px;font-size:12px;color:#1a3d24">📍 当前来自：<b>' + practiceEsc(stageContext.name) + '</b> · 练习记录只在完成本轮后保存为该阶段来源 · <a href="' + practiceEsc(stageBackHref) + '" style="font-weight:700;color:#1a3d24">← 返回工作台本阶段</a></div>' : '';
 
   if (!state.sceneId) {
     var hardList = HARD_SCENES_DOMAIN;
     var hardDone = hardList.filter(function(s){ return doneMap[s.id]; }).length;
     var softDone = SOFT_SCENES_DOMAIN.filter(function(s){ return doneMap[s.id]; }).length;
-    var totalDone = hardDone + softDone;
-    var totalAll = hardList.length + SOFT_SCENES_DOMAIN.length;
+    var totalDone = progress.summary.completed;
+    var totalAll = progress.summary.total;
     var pct = totalDone > 0 ? Math.round(totalDone / totalAll * 100) : 0;
 
     // 硬技能：岗位权重降序 × 画像弱项升序；软技能只按画像弱项。
@@ -1268,6 +1480,7 @@ function render() {
       '<p class="pg-sub">练你的话术反应和价值判断 · 即时反馈 · 反复练习不丢人' +
       (totalDone > 0 ? ' · 已完成 ' + totalDone + '/' + totalAll + '（' + pct + '%）' : '') + '</p>';
 
+    html += stageBackBar;
     html += practiceRoleBarHtml() + practiceRecommendationsHtml();
 
     if (hasProfile && weakCount > 0) {
@@ -1283,7 +1496,10 @@ function render() {
         '<div style="background:var(--fs-line);border-radius:8px;height:8px;overflow:hidden">' +
           '<div style="background:var(--fs-green);height:100%;border-radius:8px;width:' + pct + '%"></div>' +
         '</div>' +
-        '<div style="font-size:11px;color:var(--fs-muted);margin-top:6px">硬技能 ' + hardDone + '/' + hardList.length + ' · 软技能 ' + softDone + '/' + SOFT_SCENES_DOMAIN.length + '</div>' +
+        '<div style="font-size:11px;color:var(--fs-muted);margin-top:6px">硬技能 ' + hardDone + '/' + hardList.length + ' · 软技能 ' + softDone + '/' + SOFT_SCENES_DOMAIN.length +
+          (progress.summary.attempts > 0 ? ' · 累计训练 ' + progress.summary.attempts + ' 次' : '') +
+          (progress.summary.averageBestScore != null ? ' · 平均最佳 ' + progress.summary.averageBestScore + '%' : '') +
+        '</div>' +
       '</div>';
     }
 
@@ -1294,7 +1510,7 @@ function render() {
         var dimCode = sceneDim(s.scene);
         var pScore = dimCode && profileScores[dimCode] != null ? profileScores[dimCode] : null;
         var isWeak = pScore != null && pScore < 70;
-        var badge = done ? '✓ 已练' : (isWeak ? '⚠️ 弱项' : '');
+        var badge = done ? ('✓ 已练' + (Number.isInteger(done.bestScore) ? ' · 最佳 ' + done.bestScore + '%' : '')) : (isWeak ? '⚠️ 弱项' : '');
         var badgeBg = done ? 'var(--fs-green)' : 'var(--fs-clay)';
         return '<div class="p-card' + (done ? ' active' : '') + (isWeak && !done ? ' is-weak' : '') + '" onclick="enterScene(\'' + s.id + '\')">' +
           '<div style="display:flex;justify-content:space-between;align-items:flex-start">' +
@@ -1313,7 +1529,7 @@ function render() {
         var dimCode = sceneDim(s.scene);
         var pScore = dimCode && profileScores[dimCode] != null ? profileScores[dimCode] : null;
         var isWeak = pScore != null && pScore < 70;
-        var badge = done ? '✓ 已练' : (isWeak ? '⚠️ 弱项' : '');
+        var badge = done ? ('✓ 已练' + (Number.isInteger(done.bestScore) ? ' · 最佳 ' + done.bestScore + '%' : '')) : (isWeak ? '⚠️ 弱项' : '');
         var badgeBg = done ? 'var(--fs-green)' : 'var(--fs-clay)';
         return '<div class="p-card soft' + (done ? ' active' : '') + (isWeak && !done ? ' is-weak' : '') + '" onclick="enterScene(\'' + s.id + '\')">' +
           '<div style="display:flex;justify-content:space-between;align-items:flex-start">' +
@@ -1336,6 +1552,7 @@ function render() {
     html += '<div class="pg"><h2 class="pg-h">' + scene.icon + ' ' + scene.name + '</h2>' +
       '<p class="pg-sub">' + scene.scene + ' · ' + scene.intro + '</p>' +
       practiceFallbackNoticeHtml() + '</div>';
+    html += stageBackBar;
 
     html += '<div class="chat-box"><div class="chat-hdr">' +
       '<div class="ch-title">' + scene.icon + ' ' + scene.name + '</div>' +
@@ -1344,7 +1561,8 @@ function render() {
 
     for (var i = 0; i <= state.turnIdx && i < turns.length; i++) {
       var t = turns[i];
-      if (t.speaker) {
+      // 空说话轮（text 为空或纯空白）不渲染：宁可少一条气泡，也不铺一个空壳占位。
+      if (t.speaker && String(t.text == null ? '' : t.text).trim()) {
         html += '<div class="msg ' + (t.speaker === 'me' ? 'me' : 'client') + '">' +
           '<div class="avatar">' + (t.speaker === 'me' ? '🤵' : '👤') + '</div>' +
           '<div><div class="name">' + (t.speaker === 'me' ? '你（经纪人）' : '客户') + '</div>' +
@@ -1370,6 +1588,7 @@ function render() {
           '<div class="feedback">' +
           '<div class="fback-title"><span class="fbadge ' + fbClass + '">' + (choice.feedback === 'good' ? '✅ 好做法' : '⚠️ 可以改进') + '</span>反馈</div>' +
           '<div class="fback-body">' + choice.fbText + '</div>' +
+          evidenceLinksHtml(sceneEvidenceIds(scene), 'fback-evidence') +
           '<div style="margin-top:14px;display:flex;gap:10px">' +
             '<button style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-green);color:var(--fs-paper)" onclick="nextTurn()">' +
             (state.turnIdx + 1 >= turns.length ? '🏁 看结局' : '继续 →') + '</button>' +
@@ -1390,39 +1609,78 @@ function render() {
     }
 
     if (state.turnIdx >= turns.length) {
-      if (!state.resultSubmitted) {
-        state.resultSubmitted = true;
-        var choiceTurnCount = 0;
-        for (var turnIndex = 0; turnIndex < turns.length; turnIndex++) {
-          if (turns[turnIndex].choices) choiceTurnCount++;
-        }
-        var practiceCompleted = choiceTurnCount > 0 && state.choiceCount === choiceTurnCount;
-        if (practiceCompleted) {
-          var practiceScore = Math.round(state.goodCount / state.choiceCount * 100);
-          try {
-            var done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-            if (!done[scene.id]) {
-              done[scene.id] = {
-                timestamp: new Date().toISOString(),
-                score: practiceScore,
-                correct: state.goodCount,
-                total: state.choiceCount
-              };
-              localStorage.setItem('fs_practice_done', JSON.stringify(done));
-            }
-          } catch(e) {}
+      // D6 单点结算：一轮练习只写一处。journal 可用时写 journal（含本轮成绩），
+      // journal 不可用时退回旧完成标记；不再同时写 Person，也不重复写两套存储。
+      // 未答完全部选择回合不结算，避免空跑直接拿满分。
+      var attemptScore = practiceJournal
+        ? practiceJournal.practiceAttemptScore(state)
+        : (state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : null);
+      var choiceTurnCount = 0;
+      for (var turnIndex = 0; turnIndex < turns.length; turnIndex++) {
+        if (turns[turnIndex].choices) choiceTurnCount++;
+      }
+      var practiceCompleted = choiceTurnCount > 0 && state.choiceCount === choiceTurnCount;
 
-          // 新架构：Person 聚合层。只有实际完成全部选择回合才允许结算。
-          if (window.Person) {
-            try {
-              var _p = new window.Person();
-              _p.submitPractice(scene.id, practiceScore);
-            } catch(e2) {}
+      var previousRecord = doneMap[scene.id] || null;
+      var bestScore = previousRecord && Number.isInteger(previousRecord.bestScore) ? previousRecord.bestScore : null;
+      if (attemptScore != null && (bestScore == null || attemptScore > bestScore)) bestScore = attemptScore;
+
+      if (!state.savedAttempt && practiceCompleted && attemptScore != null) {
+        state.savedAttempt = true;
+        try {
+          var legacyDone = readLegacyPracticeDone();
+          if (!practiceJournal) {
+            // 降级：模块不可用时按旧口径写完成标记，但必须带域信息，
+            // 否则历史汇总会被广播到多个域（D6 分域串账）。
+            legacyDone[scene.id] = {
+              timestamp: new Date().toISOString(),
+              score: attemptScore,
+              correct: state.goodCount,
+              total: state.choiceCount,
+              domain: CURRENT_DOMAIN_PRACTICE
+            };
+            localStorage.setItem('fs_practice_done', JSON.stringify(legacyDone));
+          } else {
+            // journal 可用时只写分域 journal，不再写全局 fs_practice_done
+            var storedRaw = localStorage.getItem(practiceJournal.PRACTICE_JOURNAL_KEY);
+            var stageContext = currentDecorStageContext();
+            if (!stageContext && CURRENT_DOMAIN_PRACTICE === 'DECOR') {
+              var lateParams = new URLSearchParams(location.search);
+              var lateKey = lateParams.get('stage');
+              var latePosition = CURRENT_JOB_PRACTICE || lateParams.get('position') || '';
+              if (decorStageLoop && lateKey && lateParams.get('from') === 'home-design') {
+                stageContext = decorStageLoop.getDecorStage(decorStageLoop.normalizePosition(latePosition) || latePosition, lateKey);
+              }
+              if (stageContext && stageContext.positionId !== latePosition) stageContext = null;
+            }
+            var nextJournal = practiceJournal.recordPracticeAttempt(storedRaw, {
+              domain: CURRENT_DOMAIN_PRACTICE,
+              sceneId: scene.id,
+              dim: sceneDim(scene.scene),
+              score: attemptScore,
+              position: stageContext ? stageContext.positionId : '',
+              stage: stageContext ? stageContext.key : '',
+              choices: state.choices,
+              entryIds: stageContext ? stageContext.entryIds : []
+            });
+            localStorage.setItem(practiceJournal.PRACTICE_JOURNAL_KEY, JSON.stringify(nextJournal));
           }
+        } catch (storageError) {
+          practiceSaveError = true;
         }
       }
 
-    var resultScore = state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100;
+    var resultStage = currentDecorStageContext();
+    var resultStageQuery = resultStage ? stageContextQuery(resultStage) : '';
+    var resultStageHome = resultStage && decorStageLoop ? decorStageLoop.buildStageHref('/home-design/', resultStage) : '';
+    var resultReportHref = resultStage ? '/reports/?' + stageContextQuery(resultStage, { new: 'decor-stage' }) : '';
+    var resultProfileHref = resultStage ? '/academy/profile/?' + stageContextQuery(resultStage) : practiceProfileHref();
+    var resultExamHref = resultStage ? '/academy/exam/?' + stageContextQuery(resultStage, { dim: resultStage.dim }) : practiceExamHref(scene);
+    var stageEvidenceHtml = resultStage && resultStage.entryIds.length ? '<div style="margin-top:10px;font-size:12px;color:var(--fs-muted)">📗 本阶段依据：' + resultStage.entryIds.map(function(id) {
+      return '<a href="/entry/?id=' + encodeURIComponent(id) + '" target="_blank" rel="noopener" style="color:var(--fs-green);margin-right:10px">' + practiceEsc(id) + '</a>';
+    }).join('') + '</div>' : '';
+
+    var resultScore = attemptScore != null ? attemptScore : (state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100);
     var resultBadge = resultScore >= 80
       ? '<span style="font-size:10px;background:var(--fs-green);color:var(--fs-paper);padding:2px 8px;border-radius:8px;margin-left:8px">🏅 已解锁达标徽章</span>'
       : '<span style="font-size:10px;background:var(--fs-line);color:var(--fs-green);padding:2px 8px;border-radius:8px;margin-left:8px">完成记录 · 80 分解锁徽章</span>';
@@ -1435,10 +1693,15 @@ function render() {
         return;
       }
       var ok = picked.feedback === 'good';
-      reviewRows += '<div style="border-left:3px solid ' + (ok ? '#3d5a3e' : '#c46a3a') + ';padding:5px 9px;margin:5px 0;background:var(--fs-paper);border-radius:0 6px 6px 0">' +
+      var pickedText = String(picked.text == null ? '' : picked.text).trim();
+      var pickedFb = String(picked.fbText == null ? '' : picked.fbText).trim();
+      // 没有选项文本也没有反馈的空记录不铺行，避免复盘里出现只剩边框的空壳。
+      if (!pickedText && !pickedFb) return;
+      reviewRows += '<div class="review-row" data-review-turn="' + (ti + 1) + '" style="border-left:3px solid ' + (ok ? '#3d5a3e' : '#c46a3a') + ';padding:5px 9px;margin:5px 0;background:var(--fs-paper);border-radius:0 6px 6px 0">' +
         '<div style="font-size:11.5px;color:' + (ok ? '#3d5a3e' : '#c46a3a') + ';font-weight:700">第 ' + (ti+1) + ' 轮 · ' + (ok ? '✅ 好做法' : '⚠️ 可以改进') + '</div>' +
         '<div style="font-size:12px;color:var(--fs-ink);margin-top:2px">你的选择：' + picked.text + '</div>' +
-        '<div style="font-size:11.5px;color:var(--fs-muted);margin-top:2px">复盘：' + picked.fbText + '</div>' +
+        (pickedFb ? '<div style="font-size:11.5px;color:var(--fs-muted);margin-top:2px">复盘：' + picked.fbText + '</div>' : '') +
+        evidenceLinksHtml(sceneEvidenceIds(scene), 'review-evidence') +
       '</div>';
     });
 
@@ -1448,15 +1711,20 @@ function render() {
       '<div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px">' +
         '<div style="font-size:12px;color:var(--fs-muted)">本次得分 <b style="font-size:20px;color:var(--fs-green);margin-left:4px">' + resultScore + '</b>/100</div>' +
         '<div style="font-size:12px;color:var(--fs-muted)">正确率 <b style="color:var(--fs-green);margin-left:4px">' + state.goodCount + '/' + state.choiceCount + '</b>（' + resultScore + '%）</div>' +
-        '<div style="font-size:12px;color:var(--fs-muted)">已写入画像（Person 场景应对力）</div>' +
+        '<div style="font-size:12px;color:var(--fs-muted)">本次选择 <b style="color:var(--fs-green);margin-left:4px">' + state.choiceCount + '</b> 次 · 好做法 ' + state.goodCount + ' 次</div>' +
+        '<div style="font-size:12px;color:var(--fs-muted)">历史最佳 <b style="color:var(--fs-green);margin-left:4px">' + (bestScore == null ? '首次记录' : bestScore + '%') + '</b></div>' +
       '</div>' +
+      (practiceSaveError ? '<div style="margin-top:10px;font-size:12px;color:var(--fs-clay)">本机存储不可用，本次训练结果未保存；你仍可继续练习。</div>' : '') +
       (reviewRows ? '<div style="margin-top:10px"><div style="font-size:12px;font-weight:700;color:var(--fs-green);margin-bottom:4px">📝 逐选项复盘</div>' + reviewRows + '</div>' : '') +
-      '<div style="background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:var(--fs-green)">💡 <b>闭环提醒</b>：练完不算——去 <a href="' + practiceExamHref(scene) + '" style="color:var(--fs-green);font-weight:700">岗位考核</a> 考对应维度，考过 80 分才进能力画像</div>' +
+      stageEvidenceHtml +
+      '<div style="background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:var(--fs-green)">💡 <b>闭环提醒</b>：练习记录只作训练证据、不折算能力分——去 <a href="' + resultExamHref + '" style="color:var(--fs-green);font-weight:700">对应维度考核</a>；通用维度卷不是本阶段专属试卷，考核通过后按既有规则进入能力画像</div>' +
           '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">' +
-            '<a href="' + practiceExamHref(scene) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-clay);color:var(--fs-paper);font-weight:700;text-decoration:none">📝 去考核 →</a>' +
+            '<a href="' + resultExamHref + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-clay);color:var(--fs-paper);font-weight:700;text-decoration:none">📝 去考核 →</a>' +
+            (resultStageHome ? '<a class="stage-return-home" href="' + practiceEsc(resultStageHome) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;background:var(--fs-green);color:var(--fs-paper);font-weight:700;text-decoration:none">← 返回本阶段</a>' : '') +
+            (resultReportHref ? '<a href="' + practiceEsc(resultReportHref) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid #c9a962;background:#faf5ea;color:#795f2d;font-weight:700;text-decoration:none">📄 生成训练草稿</a>' : '') +
             '<button onclick="resetScene()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-green);color:var(--fs-paper)">🔄 重玩这个</button>' +
             '<button onclick="backToList()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);background:var(--fs-paper);cursor:pointer;color:var(--fs-green)">🎭 选下一个</button>' +
-            '<a href="' + practiceProfileHref() + '" style="display:inline-block;background:var(--fs-paper);color:var(--fs-green);font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);text-decoration:none">🏆 看画像</a>' +
+            '<a href="' + resultProfileHref + '" style="display:inline-block;background:var(--fs-paper);color:var(--fs-green);font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);text-decoration:none">🏆 看成长结果</a>' +
           '</div>' +
         '</div>';
     }
@@ -1472,27 +1740,37 @@ function render() {
   if (cb) cb.scrollTop = cb.scrollHeight;
 }
 
+function practiceEscapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function (character) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
+  });
+}
+function resetAnswers() {
+  state.answers = [];
+}
 function enterScene(id) {
   state.sceneId = id; state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false;
-  state.goodCount = 0; state.choiceCount = 0; state.choices = []; state.resultSubmitted = false;
+  resetAttemptState();
   render();
 }
 function chooseOption(i) {
   if (state.feedbackShown || state.turnIdx < 0) return;
-  var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
-  var scene = ALL_SCENES.find(function(s){ return s.id === state.sceneId; });
+  var scene = currentPracticeScene();
   var turn = scene && scene.turns[state.turnIdx];
   var choice = turn && turn.choices && turn.choices[i];
   if (!choice) return;
   state.stepIdx = i; state.feedbackShown = true;
-  state.choiceCount++;
-  if (choice.feedback === 'good') state.goodCount++;
+  if (practiceJournal) {
+    practiceJournal.recordPracticeChoice(state, choice.feedback);
+  } else {
+    state.choiceCount++;
+    if (choice.feedback === 'good') state.goodCount++;
+  }
   state.choices[state.turnIdx] = { idx: i, text: choice.text, feedback: choice.feedback, fbText: choice.fbText };
   render();
 }
 function nextTurn() {
-  var ALL_SCENES = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
-  var scene = ALL_SCENES.find(function(s){ return s.id === state.sceneId; });
+  var scene = currentPracticeScene();
   if (!scene || state.turnIdx >= scene.turns.length) return;
   var turn = scene.turns[state.turnIdx];
   if (turn.choices && !state.feedbackShown) return;
@@ -1500,7 +1778,7 @@ function nextTurn() {
 }
 function resetScene() {
   state.turnIdx = 0; state.stepIdx = 0; state.feedbackShown = false;
-  state.goodCount = 0; state.choiceCount = 0; state.choices = []; state.resultSubmitted = false;
+  resetAttemptState();
   render();
 }
 function backToList() { state.sceneId = null; render(); }
@@ -1515,19 +1793,22 @@ window.backToList = backToList;
 // URL 参数支持
 (function bootstrap() {
   var params = new URLSearchParams(location.search);
-  var sceneId = params.get('scene');
+  var sceneId = params.get('sceneId') || params.get('scene');
   var dim = params.get('dim');
   if (sceneId) {
     var all = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
     for (var i = 0; i < all.length; i++) {
-      if (all[i].id === sceneId) { state.sceneId = sceneId; break; }
+      if (all[i].id === sceneId) { state.sceneId = sceneId; resetAttemptState(); break; }
     }
   }
   if (!state.sceneId && dim) {
+    if (!/^DIM-[1-7]$/.test(dim) && !/^SOFT-[1-5]$/.test(dim)) dim = '';
     var all2 = HARD_SCENES_DOMAIN.concat(SOFT_SCENES_DOMAIN);
     for (var j = 0; j < all2.length; j++) {
-      if (all2[j].scene && all2[j].scene.indexOf(dim) >= 0) {
-        state.sceneId = all2[j].id; break;
+      if (dim && sceneDim(all2[j].scene) === dim) {
+        state.sceneId = all2[j].id;
+        resetAttemptState();
+        break;
       }
     }
   }

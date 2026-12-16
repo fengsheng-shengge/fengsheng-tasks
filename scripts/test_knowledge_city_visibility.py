@@ -46,15 +46,21 @@ class TestKnowledgeCityVisibility(unittest.TestCase):
         truth_path = os.path.join(BASE, 'data', 'truth.json')
         with open(truth_path, encoding='utf-8') as handle:
             summary = json.load(handle)['summary']
-        total = summary['entries_total']
-        domains = summary['domains_count']
 
-        self.assertRegex(self.html, rf'let totalEntries = {total};')
-        self.assertRegex(self.html, rf'let totalDomains = {domains};')
-        for element_id in ('heroEntryCount', 'dictStatNum', 'kbMetricEntries', 'guideEntryCount'):
-            match = re.search(rf'id="{element_id}"[^>]*>([^<]+)<', self.html)
-            self.assertIsNotNone(match, element_id)
-            self.assertEqual(match.group(1).strip(), f'{total:,}', element_id)
+        # 2026-12-16：页面已全面升级为 data-truth 动态读数（铁检：全站无手写规划数），
+        # 初始计数一致性由「动态绑定存在 + 占位符不伪造数字」保证，
+        # 不再断言硬编码字面量 let totalEntries/totalDomains。
+        self.assertRegex(self.html, r'data-truth="summary\.entries_total"')
+        self.assertRegex(self.html, r'data-truth="summary\.domains_count"')
+        # 所有挂 data-truth 的元素，静态占位一律不得伪造真实数字（运行时由 truth.json 值覆盖）
+        # 先剥离 HTML/JS 块注释，避免把使用说明里的示例标签误伤
+        cleaned = re.sub(r'<!--.*?-->', '', self.html, flags=re.S)
+        cleaned = re.sub(r'/\*.*?\*/', '', cleaned, flags=re.S)
+        for m in re.finditer(
+                r'<[a-z]+[^>]*data-truth="summary\.(?:entries_total|domains_count)"[^>]*>([^<]*)<',
+                cleaned):
+            self.assertIn(m.group(1).strip(), ('—', '加载中…', '', '0'),
+                          '占位符伪造数字（应写「—」由运行时填充）: ' + m.group(0))
 
     def test_block_count_loading_state_is_not_false_zero(self):
         self.assertNotIn("(block.total||0)+' 条'", self.html)

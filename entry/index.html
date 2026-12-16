@@ -117,6 +117,27 @@ a{color:inherit;text-decoration:none}
 .fabe-section .fs-ref{font-size:12px;color:var(--ink-soft);line-height:1.6;margin-top:6px;padding:8px 12px;background:rgba(26,61,36,0.03);border-radius:8px;border-left:3px solid var(--p)}
 .fabe-section .fs-ref .ref-item{margin-bottom:4px}
 .fabe-section .fs-ref .ref-item:last-child{margin-bottom:0}
+/* 证据区块：每条依据都链到 /evidence/?id=<词条id>，需要可点样式（P0-2） */
+.fabe-section .fs-ref a.ref-item{display:block;color:var(--p-light);text-decoration:underline;text-underline-offset:2px}
+.fabe-section .fs-ref a.ref-item:hover{color:var(--p)}
+.fabe-section a.fs-ref-link{color:var(--p-light);text-decoration:underline;text-underline-offset:2px}
+.fabe-section a.fs-ref-link:hover{color:var(--p)}
+.fabe-section .fs-evidence-link{display:inline-flex;align-items:center;gap:4px;margin-top:10px;padding:6px 12px;border:1px solid var(--line);border-radius:100px;background:var(--cream);font-size:12px;font-weight:600;color:var(--p)}
+.fabe-section .fs-evidence-link:hover{background:var(--p);color:#fff;border-color:var(--p)}
+/* E 区挂载 EvidenceLink 组件后的卡片样式（组件只注入 ev-state 徽章 CSS，卡片外观由页面提供） */
+.fabe-section .evidence-link .el-card{background:var(--cream);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:6px}
+.fabe-section .evidence-link .el-card.expired{opacity:.85;background:#fffbeb;border-color:#fcd34d}
+.fabe-section .evidence-link .el-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--ink-soft)}
+.fabe-section .evidence-link .el-title{font-size:13px;line-height:1.6;color:var(--ink);margin-top:4px}
+.fabe-section .evidence-link .el-meta{font-size:11px;color:var(--ink-soft);margin-top:2px}
+.fabe-section .evidence-link .el-badge{font-size:10px;padding:1px 6px;border-radius:3px;background:rgba(0,0,0,0.06);white-space:nowrap}
+.fabe-section .evidence-link .el-link{display:inline-block;margin:6px 10px 0 0;font-size:12px;font-weight:600;color:var(--p-light);text-decoration:underline;text-underline-offset:2px}
+.fabe-section .evidence-link .el-link:hover{color:var(--p)}
+.fabe-section .evidence-link .el-link.pending{color:var(--ink-soft);text-decoration:none;font-weight:400}
+.fabe-section .evidence-link .el-caveat{font-size:11px;color:var(--ink-soft);margin-top:8px}
+.fabe-section .evidence-link .el-caveat .caveat{display:block;margin-top:2px}
+.fabe-section .evidence-link .el-sign,.fabe-section .evidence-link .el-context-row{font-size:11px;color:var(--ink-soft);margin-top:4px}
+.fabe-section .evidence-link .el-disclaimer{font-size:10px;color:var(--ink-soft);margin-top:6px;opacity:.8}
 
 @media(max-width:768px){
   .fabe-sections{grid-template-columns:1fr}
@@ -470,6 +491,36 @@ body.has-bottom-bar{padding-bottom:70px}
     return map[rel] || rel;
   }
 
+  // E 区证据链挂载：按稳定挂载点 #fabe-evidence 定位，不依赖 .fabe-section 的序号/数量
+  // 覆盖：① 无 E 区/无挂载点 → 直接跳过；② 字段缺失或 L3 拦截 → 组件返回空，保留静态兜底；
+  //       ③ 单来源 → 一条独立链接；④ 多来源 → 组件按 extractHttpUrls 拆成多条独立链接
+  function mountEvidence(entry) {
+    const mount = document.getElementById('fabe-evidence');
+    if (!mount) return;
+    const body = mount.querySelector('.fs-evidence-body') || mount;
+    const tryRender = () => {
+      if (!window.EvidenceLink || typeof window.EvidenceLink.render !== 'function') return 'waiting';
+      let html = '';
+      try {
+        html = window.EvidenceLink.render(entry, { showCaveat: true }) || '';
+      } catch (err) {
+        console.warn('[entry] EvidenceLink 渲染失败，保留静态依据', err);
+        return 'empty';
+      }
+      if (!html) return 'empty';   // 字段缺失/无依据/L3 拦截 → 静态兜底更完整，保留
+      body.innerHTML = html;
+      mount.setAttribute('data-evidence-mounted', '1');
+      return 'rendered';
+    };
+    if (tryRender() !== 'waiting') return;
+    // 组件由 defer script 异步加载，未就绪时短暂轮询（最多 5s）
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries++;
+      if (tryRender() !== 'waiting' || tries > 100) clearInterval(timer);
+    }, 50);
+  }
+
   function renderEntryDetail(entry) {
     const main = $('#mainContent');
     if (!main) return;
@@ -573,37 +624,34 @@ body.has-bottom-bar{padding-bottom:70px}
       bHtml = '<div class="fs-empty">暂无消费者利益信息</div>';
     }
 
-    // E - Evidence: legalRef + dataRef + caseRef → EvidenceLink 组件渲染（蓝图 C1）
-    // 先用兜底纯文本渲染（EvidenceLink 由 defer script 异步加载），稍后组件就绪后替换
+    // E - Evidence: legalRef + dataRef + caseRef → 每条依据都链到 /evidence/?id=<词条id>
+    // 这是组件未就绪时的静态兜底；组件加载完成后由 renderEntryDetail 末尾的 mountEvidence 覆盖 #fabe-evidence
+    const evidenceHref = '/evidence/?id=' + encodeURIComponent(entry.id || entryId);
+    const asRefList = (value) => (Array.isArray(value) ? value : [value])
+      .map((item) => String(item == null ? '' : item).trim())
+      .filter(Boolean);
+    let evidenceCount = 0;
     let eHtml = '';
-    if (entry.legalRef) {
-      const refs = Array.isArray(entry.legalRef) ? entry.legalRef : [entry.legalRef];
+    const legalRefs = asRefList(entry.legalRef);
+    if (legalRefs.length) {
       eHtml += '<div class="fs-ref">';
-      refs.forEach(r => { eHtml += `<div class="ref-item">${escapeHtml(r)}</div>`; });
+      legalRefs.forEach(r => { eHtml += `<a class="ref-item" href="${evidenceHref}" title="查看该依据详情">${escapeHtml(r)}</a>`; });
       eHtml += '</div>';
+      evidenceCount += legalRefs.length;
     }
-    if (entry.dataRef) eHtml += `<div class="fs-body" style="margin-top:8px;font-size:13px">数据引证：${escapeHtml(entry.dataRef)}</div>`;
-    if (entry.caseRef) eHtml += `<div class="fs-body" style="margin-top:4px;font-size:13px">案例引证：${escapeHtml(entry.caseRef)}</div>`;
-    if (!eHtml) eHtml = '<div class="fs-empty">暂无引证信息</div>';
-
-    // 稍后 EvidenceLink defer 加载完成后替换为组件渲染
-    (function(deferredEntry){
-      var tries = 0;
-      var timer = setInterval(function(){
-        tries++;
-        if (window.EvidenceLink && typeof window.EvidenceLink.render === 'function') {
-          clearInterval(timer);
-          var newHtml = window.EvidenceLink.render(deferredEntry, { showCaveat: true });
-          if (newHtml) {
-            // 找到 evidence section 并替换（fabe-card 里的 E section）
-            var sections = document.querySelectorAll('.fabe-section');
-            if (sections.length >= 5) sections[4].innerHTML = '<div class="fs-head"><span class="fs-letter e">E</span><span class="fs-label">证据链</span><span class="fs-sub">每条带来源+时间+验证状态</span></div>' + newHtml;
-          }
-        } else if (tries > 20) {
-          clearInterval(timer);
-        }
-      }, 50);
-    })(entry);
+    asRefList(entry.dataRef).forEach(r => {
+      eHtml += `<div class="fs-body" style="margin-top:8px;font-size:13px"><a class="fs-ref-link" href="${evidenceHref}" title="查看该依据详情">数据引证：${escapeHtml(r)}</a></div>`;
+      evidenceCount += 1;
+    });
+    asRefList(entry.caseRef).forEach(r => {
+      eHtml += `<div class="fs-body" style="margin-top:4px;font-size:13px"><a class="fs-ref-link" href="${evidenceHref}" title="查看该依据详情">案例引证：${escapeHtml(r)}</a></div>`;
+      evidenceCount += 1;
+    });
+    if (evidenceCount > 0) {
+      eHtml += `<a class="fs-evidence-link" href="${evidenceHref}">查看依据详情 →</a>`;
+    } else {
+      eHtml = '<div class="fs-empty">暂无独立依据</div>';
+    }
 
     const fabeCardHtml = `
       <div class="fabe-card">
@@ -636,13 +684,15 @@ body.has-bottom-bar{padding-bottom:70px}
             </div>
             ${bHtml}
           </div>
-          <div class="fabe-section">
+          <div class="fabe-section" id="fabe-evidence">
             <div class="fs-head">
               <span class="fs-letter e">E</span>
               <span class="fs-label">证据</span>
               <span class="fs-sub">法律/数据/案例</span>
             </div>
-            ${eHtml}
+            <div class="fs-evidence-body">
+              ${eHtml}
+            </div>
           </div>
         </div>
       </div>`;
@@ -723,6 +773,9 @@ body.has-bottom-bar{padding-bottom:70px}
       ${caveatHtml}
       ${aliasHtml}
     `;
+
+    // E 区证据链：DOM 就绪后挂载 EvidenceLink（组件未就绪时保留静态兜底）
+    mountEvidence(entry);
 
     // Update document title
     document.title = `风声聚匠星云 · ${entry.name || '词条详情'}`;
