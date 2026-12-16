@@ -4817,14 +4817,21 @@
       var tools = (m.tools || []).map(function(t){ return '<div class="secondary-item">' + t + ' →</div>'; }).join("");
       var consumerInfo = CONSUMER_NAMES[m.consumer] || CONSUMER_NAMES.buyer;
 
-      // 批次 3：仅 BROKER 的 b3 带看卡挂交付物入口（样例报告，带 domain/position/scene 参数）
+      // 批次 3：交付物入口按域 + 岗位 + 阶段收敛（BROKER/b3 带看、PM_DECOR/d5 家装隐蔽验收）
       var reportSampleRow = "";
       var _rsRole = (typeof currentPosition !== "undefined" && currentPosition) ? currentPosition : "BROKER";
-      var _rsDomain = (typeof ROLE_DOMAIN_MAP !== "undefined" && ROLE_DOMAIN_MAP[_rsRole]) || "TRANSACTION";
+      var _rsDomain = (typeof ROLE_DOMAIN_MAP !== "undefined" && ROLE_DOMAIN_MAP[_rsRole]) ||
+        (_rsRole === "PM_DECOR" ? "DECOR" : "TRANSACTION");
       if (m.stage === "b3" && _rsRole === "BROKER" && _rsDomain === "TRANSACTION") {
         reportSampleRow = '<div class="report-sample-row">' +
           '<a class="report-sample-link" href="/reports/sample-b3.html?domain=' + encodeURIComponent(_rsDomain) +
             '&position=' + encodeURIComponent(_rsRole) + '&scene=b3">查看带看交付报告样板 →</a>' +
+          '<span class="report-sample-tag">样例 · 已脱敏</span>' +
+        '</div>';
+      } else if (m.stage === "d5" && _rsRole === "PM_DECOR" && _rsDomain === "DECOR") {
+        reportSampleRow = '<div class="report-sample-row">' +
+          '<a class="report-sample-link" href="/reports/sample-decor.html?domain=' + encodeURIComponent(_rsDomain) +
+            '&position=' + encodeURIComponent(_rsRole) + '&scene=d5">查看家装隐蔽验收样板 →</a>' +
           '<span class="report-sample-tag">样例 · 已脱敏</span>' +
         '</div>';
       }
