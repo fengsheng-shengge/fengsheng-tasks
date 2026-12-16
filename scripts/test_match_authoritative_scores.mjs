@@ -150,9 +150,10 @@ test('匹配页评分与自定义 JD 不把未测维度当 0，学习摘要已�
   assert.match(dom.window.document.getElementById('match-cards').textContent, /岗位|匹配/);
 });
 
-test('匹配页可应用权威岗位配置，加载失败才回退通用参考模型', () => {
+test('匹配页只应用权威岗位配置，加载失败不回退旧岗位权重', () => {
   const html = readFileSync(resolve(root, 'academy/match/index.html'), 'utf8');
   assert.match(html, /dimensions_multi\.json/);
   assert.match(html, /applyRoleModel/);
-  assert.match(html, /通用参考模型/);
+  assert.doesNotMatch(html, /通用参考模型/);
+  assert.match(html, /不会回退到旧岗位权重/);
 });
