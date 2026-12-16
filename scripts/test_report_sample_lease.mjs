@@ -258,7 +258,11 @@ test('入口 gating：画像 TRANSACTION+LEASE 与工作台 LEASE/l2', () => {
   assert.doesNotMatch(workspaceHtml, /m\.stage === "l2"/, '守卫不得再拿不存在的 l2 直接比对 m.stage');
   assert.doesNotMatch(workspaceHtml, /sample-l2\.html[^\n]*domain=' \+/, '租赁入口不拼接动态参数');
 
-  // 阶段标签与字典对齐：l2=租赁带看、l3=条件磋商（只改标签，阶段内容不动）
+  // 六阶段整批对齐字典：名称逐条取 data/dictionaries/service_stages.v1.json
+  const dict = JSON.parse(readFileSync(resolve(root, 'data/dictionaries/service_stages.v1.json'), 'utf8'));
+  const dictLease = dict.values.filter((v) => v.business_line === 'LEASE').sort((a, b) => a.code.localeCompare(b.code));
+  assert.equal(dictLease.length, 6);
+
   const stageStart = workspaceHtml.indexOf('var LEASE_STAGES = [');
   const stageEnd = workspaceHtml.indexOf('var LEASE_DIMS', stageStart);
   assert.ok(stageStart > 0 && stageEnd > stageStart);
@@ -266,10 +270,61 @@ test('入口 gating：画像 TRANSACTION+LEASE 与工作台 LEASE/l2', () => {
   stageCtx.window = stageCtx;
   vm.createContext(stageCtx);
   vm.runInContext(workspaceHtml.slice(stageStart, stageEnd) + '\n__out = LEASE_STAGES;', stageCtx);
-  const stageNames = Object.fromEntries(stageCtx.__out.map((s) => [s.key, s.name]));
-  assert.equal(stageNames.l2, '租赁带看', 'l2 标签须与字典一致');
-  assert.equal(stageNames.l3, '条件磋商');
-  assert.equal(stageNames.l1, '双边获客', '其余阶段标签不得改动');
+  const stages = JSON.parse(JSON.stringify(stageCtx.__out));
+  assert.deepEqual(stages.map((x) => x.key), ['l1', 'l2', 'l3', 'l4', 'l5', 'l6']);
+  stages.forEach((st, i) => {
+    assert.equal(st.name, dictLease[i].name, `${st.key} 名称必须与字典逐字一致`);
+    assert.ok(st.desc && st.desc.length >= 8, `${st.key} desc 不能为空`);
+  });
+  assert.equal(stages[0].name, '租赁获客与需求匹配');
+  assert.equal(stages[1].name, '租赁带看');
+  assert.equal(stages[2].name, '租赁条件磋商');
+  assert.equal(stages[3].name, '租赁合同签署');
+  assert.equal(stages[4].name, '入住交接与租期服务');
+  assert.equal(stages[5].name, '退租/续租/出售');
+  assert.match(stages[0].desc, /获客.*匹配|匹配.*获客/);
+  assert.match(stages[1].desc, /带看/);
+
+  // 三层拆解内容整体随阶段后移：旧 l2 的需求匹配 → 新 l1，旧 l3 的带看 → 新 l2，依此类推
+  const layerStart = workspaceHtml.indexOf('var LEASE_LAYER = {');
+  const layerEnd = workspaceHtml.indexOf('};', layerStart) + 2;
+  const layerCtx = {};
+  layerCtx.window = layerCtx;
+  vm.createContext(layerCtx);
+  vm.runInContext(workspaceHtml.slice(layerStart, layerEnd) + '\n__out = LEASE_LAYER;', layerCtx);
+  const layer = JSON.parse(JSON.stringify(layerCtx.__out));
+  assert.deepEqual(Object.keys(layer), ['l1', 'l2', 'l3', 'l4', 'l5', 'l6']);
+  Object.values(layer).forEach((v) => {
+    assert.ok(v.actions.length >= 3, `${'每阶段至少三项动作'}`);
+    ['confusion', 'why', 'practiceScene', 'red'].forEach((k) => assert.ok(v[k] && v[k].length > 6, `${k} 不能为空`));
+    assert.ok(Array.isArray(v.refs) && v.refs.length > 0);
+  });
+  assert.match(layer.l1.actions.join(''), /回访老业主|房源/, 'l1 保留获客动作');
+  assert.match(layer.l1.actions.join('') + layer.l1.confusion, /预算|需求/, 'l1 并入需求匹配');
+  assert.match(layer.l2.actions.join(''), /带看/, 'l2 是带看内容');
+  assert.match(layer.l2.practiceScene, /看完|看房|带看/);
+  assert.match(layer.l3.practiceScene, /押一付一|租金/, 'l3 是条件磋商（旧 l4 内容）');
+  assert.match(layer.l4.practiceScene, /合同|押金/, 'l4 是合同签署（旧 l5 内容）');
+  assert.match(layer.l5.actions.join(''), /租金到期|收租/, 'l5 是租期服务（旧 l6 内容）');
+  assert.match(layer.l6.actions.join(''), /续租|退租|出售/, 'l6 是退租/续租/出售');
+  assert.match(layer.l2.red, /门牌号|截客/, '带看红线随内容迁移，不留在 l1');
+
+  // 别名：l1 合并旧 l1+l2，需要同时命中 prepare 与 market
+  const aliasStart = workspaceHtml.indexOf('var STAGE_KEY_ALIAS = {');
+  const aliasEnd = workspaceHtml.indexOf('};', aliasStart) + 2;
+  const aliasCtx = {};
+  aliasCtx.window = aliasCtx;
+  vm.createContext(aliasCtx);
+  vm.runInContext(workspaceHtml.slice(aliasStart, aliasEnd) + '\n__out = STAGE_KEY_ALIAS;', aliasCtx);
+  const alias = JSON.parse(JSON.stringify(aliasCtx.__out));
+  assert.deepEqual(alias.l1, ['prepare', 'market']);
+  assert.equal(alias.l2, 'invite');
+  assert.equal(alias.l3, 'negotiate');
+  assert.equal(alias.l4, 'transaction');
+  assert.equal(alias.l5, 'closing');
+
+  // 样板入口文案：l2=带看，文案不变
+  assert.match(workspaceHtml, /查看租赁带看交付报告样板/, 'l2 样板入口文案保持「带看」');
 });
 
 function tick(ms) { return new Promise((r) => setTimeout(r, ms)); }
@@ -312,7 +367,8 @@ test('真实点击：LEASE 点 l2 后入口可见（真实 DOM，不构造 m）'
     // 真实卡片 data-stage 是场景源 key（b2），因此入口不能挂在卡片的 m.stage 上
     const cards = [...doc.querySelectorAll('.scenario-card')];
     assert.ok(cards.length > 0, 'l2 阶段必须有场景卡');
-    assert.ok(cards.every((c) => c.getAttribute('data-stage') === 'b2'));
+    // 真实卡片 data-stage 是场景源 key（l2 现映射 invite → b3），入口不能挂在卡片的 m.stage 上
+    assert.ok(cards.every((c) => c.getAttribute('data-stage') === 'b3'));
 
     const slot = doc.getElementById('report-sample-slot');
     assert.ok(slot, '交付物槽位必须存在');
