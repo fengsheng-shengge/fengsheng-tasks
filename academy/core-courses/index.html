@@ -699,6 +699,9 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 </script>
 
 <script src="/academy/context-links.js"></script>
+<script src="/academy/decor-catalog.js"></script>
+<script src="/academy/decor-learning.js"></script>
+<script src="/academy/decor-course-page.js"></script>
 <script type="module">
 import {
   resolvePositionId,
@@ -1074,6 +1077,7 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
   domainSelect.addEventListener('change', () => switchDomainState(domainSelect.value));
 
   renderDomainControls();
+  if (domain === 'DECOR') return; // 家装使用独立岗位任务课程，旧 DIM 权重只保留给原测评/匹配。
   renderSourceNote();
 
   fetch('/data/v3/dimensions_multi.json')

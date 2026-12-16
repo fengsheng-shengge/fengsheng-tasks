@@ -9,10 +9,24 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
-  var CONTEXT_PATH = /^\/academy\/(?:$|core-courses(?:\/|$)|practice(?:\/|$)|exam(?:\/|$)|profile(?:\/|$)|match(?:\/|$))/;
+  var CONTEXT_PATH = /^\/academy(?:\/|$)/;
+  var LEGACY_POSITION_IDS = {
+    DECOR: {
+      DSGN: 'DESIGNER',
+      MGR: 'PM_DECOR',
+      PROJ: 'CRAFTSMAN',
+      TRADES: 'CRAFTSMAN',
+    },
+  };
 
   function isContextPath(pathname) {
     return CONTEXT_PATH.test(pathname || '');
+  }
+
+  function normalizePosition(domain, position) {
+    var value = String(position || '').trim();
+    var aliases = LEGACY_POSITION_IDS[domain];
+    return value && aliases && aliases[value] ? aliases[value] : value;
   }
 
   function withContext(href, base, context) {
@@ -23,7 +37,7 @@
     if (url.origin !== new URL(base || url.href).origin) return href;
 
     var domain = context && context.domain;
-    var position = context && context.position;
+    var position = normalizePosition(domain, context && context.position);
     if (url.pathname === '/care-test/' || url.pathname === '/care-test/index.html') {
       if (domain) url.searchParams.set('domain', domain);
       else url.searchParams.delete('domain');
@@ -62,5 +76,10 @@
     });
   }
 
-  return { isContextPath: isContextPath, withContext: withContext, syncLinks: syncLinks };
+  return {
+    isContextPath: isContextPath,
+    normalizePosition: normalizePosition,
+    withContext: withContext,
+    syncLinks: syncLinks,
+  };
 });

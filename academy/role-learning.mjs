@@ -108,13 +108,21 @@ export function rankPracticeScenes(scenes, ctx = {}) {
 }
 
 export function buildAcademyHref(path, domain, positionId, options = {}) {
-  const params = new URLSearchParams();
+  const raw = String(path || '');
+  const hashIndex = raw.indexOf('#');
+  const hash = hashIndex >= 0 ? raw.slice(hashIndex) : '';
+  const withoutHash = hashIndex >= 0 ? raw.slice(0, hashIndex) : raw;
+  const queryIndex = withoutHash.indexOf('?');
+  const base = queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash;
+  const params = new URLSearchParams(queryIndex >= 0 ? withoutHash.slice(queryIndex + 1) : '');
   if (domain) params.set('domain', domain);
+  else params.delete('domain');
   if (positionId) params.set('position', positionId);
+  else params.delete('position');
   if (options.focus) params.set('focus', String(options.focus));
   if (options.dim) params.set('dim', String(options.dim));
   const query = params.toString();
-  return path + (query ? '?' + query : '');
+  return base + (query ? '?' + query : '') + hash;
 }
 
 export function readPositionStorage(storage, domain) {

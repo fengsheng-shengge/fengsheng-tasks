@@ -118,3 +118,118 @@ test('六个学习页面都接入共享导航同步', () => {
     assert.ok(callAt > loaderAt, `${page} 必须在首次调用前加载共享模块`);
   }
 });
+
+test('家装工作台旧岗位 ID 统一映射为学院权威岗位，未知值不猜测', () => {
+  const { normalizePosition } = loadHelper();
+  assert.equal(typeof normalizePosition, 'function', '需要共享岗位归一化函数');
+  const expected = {
+    DSGN: 'DESIGNER',
+    MGR: 'PM_DECOR',
+    PROJ: 'CRAFTSMAN',
+    TRADES: 'CRAFTSMAN',
+  };
+  for (const [workbench, academy] of Object.entries(expected)) {
+    assert.equal(normalizePosition('DECOR', workbench), academy);
+  }
+  assert.equal(normalizePosition('DECOR', 'DESIGNER'), 'DESIGNER');
+  assert.equal(normalizePosition('DECOR', 'UNKNOWN'), 'UNKNOWN');
+  assert.equal(normalizePosition('TRANSACTION', 'DSGN'), 'DSGN');
+});
+
+function createContextPage(page, query) {
+  const filePath = page.endsWith('/') ? `${page}index.html` : page;
+  const html = readFileSync(resolve(root, filePath.replace(/^\//, '')), 'utf8');
+  const contextCode = readFileSync(resolve(root, 'academy/context-links.js'), 'utf8');
+  const dom = new JSDOM(html, {
+    url: `https://fengsheng.tech${page}${query}`,
+    runScripts: 'dangerously',
+    beforeParse(window) {
+      window.eval(contextCode);
+      if (page === '/home-design/') {
+        const root = resolve(import.meta.dirname, '..');
+        for (const file of [
+          'academy/decor-catalog.js', 'academy/decor-learning.js',
+          'academy/exam-results.js', 'academy/learning-records.js',
+          'academy/decor-scene-map.js', 'academy/decor-scene-results.js'
+        ]) {
+          window.eval(readFileSync(resolve(root, file), 'utf8'));
+        }
+      }
+    },
+  });
+  return dom;
+}
+
+function absoluteUrl(href) {
+  return new URL(href, 'https://fengsheng.tech/');
+}
+
+test('家装工作台切换四个角色后，课程、考核、测评和学院导航均携带权威岗位上下文', () => {
+  const dom = createContextPage('/home-design/', '?role=DSGN&stage=d1');
+  const { window } = dom;
+  const expected = [
+    ['DSGN', 'DESIGNER'],
+    ['MGR', 'PM_DECOR'],
+    ['PROJ', 'CRAFTSMAN'],
+    ['TRADES', 'CRAFTSMAN'],
+  ];
+
+  for (const [workbench, academy] of expected) {
+    window.switchPositionTstep(workbench);
+    const links = [
+      window.document.querySelector('#lc-learn a.bp-learn-item'),
+      window.document.querySelector('#lc-learn-cta'),
+      window.document.querySelector('#lc-practice-tasks a[href*="/academy/exam/"]'),
+      window.document.querySelector('#lc-practice-tasks a[href*="/care-test/"]'),
+      window.document.querySelector('.nav-links a[href*="/academy/"]'),
+    ].filter(Boolean);
+    assert.equal(links.length, 5, `${workbench}: 五类学习入口都必须存在`);
+
+    for (const link of links) {
+      const url = absoluteUrl(link.getAttribute('href'));
+      assert.equal(url.searchParams.get('domain'), 'DECOR', `${workbench}: ${url.pathname}`);
+      assert.equal(url.searchParams.get('position'), academy, `${workbench}: ${url.pathname}`);
+      assert.equal(url.searchParams.has('role'), false, `${workbench}: 不得继续传旧 role`);
+    }
+  }
+  window.close();
+});
+
+test('交易课程详情继续归一化旧 role，并把 position 传给练考画像', () => {
+  const html = readFileSync(resolve(root, 'academy/core-courses/learn/index.html'), 'utf8');
+  assert.ok(html.includes('<script src="/academy/context-links.js"></script>'), '课程详情必须加载共享岗位归一化');
+
+  const dom = createContextPage(
+    '/academy/core-courses/learn/',
+    '?id=3&domain=TRANSACTION&role=BROKER'
+  );
+  const links = [...dom.window.document.querySelectorAll('#course-root a[href*="/academy/"]')];
+  assert.ok(links.length >= 4, '课程页应生成考核、练习和画像入口');
+
+  for (const link of links) {
+    const url = absoluteUrl(link.getAttribute('href'));
+    assert.equal(url.searchParams.get('domain'), 'TRANSACTION', url.pathname);
+    assert.equal(url.searchParams.get('position'), 'BROKER', url.pathname);
+    assert.equal(url.searchParams.has('role'), false, url.pathname);
+  }
+  dom.window.close();
+
+  const explicit = createContextPage(
+    '/academy/core-courses/learn/',
+    '?id=3&domain=TRANSACTION&position=BROKER&role=DSGN'
+  );
+  const practice = explicit.window.document.querySelector('#course-root a[href*="/academy/practice/"]');
+  const target = absoluteUrl(practice.getAttribute('href'));
+  assert.equal(target.searchParams.get('position'), 'BROKER', '新 position 优先于旧 role');
+  assert.equal(target.searchParams.has('role'), false);
+  explicit.window.close();
+});
+
+test('旧家装 DIM 课程链接不再渲染交易章节，由家装课程模块接管', () => {
+  const html = readFileSync(resolve(root, 'academy/core-courses/learn/index.html'), 'utf8');
+  const renderAt = html.indexOf('function render()');
+  const decorBranch = html.indexOf("decorParams.get('domain') === 'DECOR'", renderAt);
+  const legacyId = html.indexOf('var id = getQueryId();', renderAt);
+  assert.ok(decorBranch > renderAt && decorBranch < legacyId, 'DECOR 必须在旧 COURSES 渲染前分支');
+  assert.match(html, /window\.__renderDecorLearn/);
+});

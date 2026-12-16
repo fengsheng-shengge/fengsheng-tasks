@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { JSDOM } from 'jsdom';
 
 import {
   ACADEMY_DOMAINS,
@@ -10,6 +12,7 @@ import {
   buildAcademyHref,
   buildRolePaths,
   buildPracticeRecommendations,
+  buildNextLearningAction,
   sceneDim,
   positionKey,
 } from '../academy/role-paths.mjs';
@@ -17,6 +20,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const authority = JSON.parse(readFileSync(resolve(root, 'data/v3/dimensions_multi.json'), 'utf8'));
+const require = createRequire(import.meta.url);
 
 function syntheticAuthority(positions, domain = 'ASSET') {
   return {
@@ -93,6 +97,12 @@ test('buildAcademyHref 按需保留和省略上下文参数，并编码特殊字
   assert.equal(buildAcademyHref('/academy/exam/', 'SPECIAL'), '/academy/exam/?domain=SPECIAL');
   assert.equal(buildAcademyHref('/academy/'), '/academy/');
   assert.equal(buildAcademyHref('/academy/', 'A&B', 'P 1'), '/academy/?domain=A%26B&position=P+1');
+  const preserving = buildAcademyHref('/academy/core-courses/learn/?id=8&chapter=2&domain=OLD', 'DECOR', 'DESIGNER');
+  assert.match(preserving, /[?&]id=8/);
+  assert.match(preserving, /[?&]chapter=2/);
+  assert.match(preserving, /[?&]domain=DECOR/);
+  assert.doesNotMatch(preserving, /domain=OLD/);
+  assert.match(preserving, /[?&]position=DESIGNER/);
 });
 
 test('领域常量覆盖五个学院领域，考核题库映射明确区分本地与通用回退', () => {
@@ -277,6 +287,115 @@ test('场景维度解析只接受 DIM-1~7，不把 SOFT 或其他编号误当硬
   assert.equal(sceneDim({ scene: 'DIM-8 不存在' }), '');
 });
 
+test('方案 C 下一步：空记录先测评，进行中课程可直接继续对应章节', () => {
+  const role = buildRolePaths(authority).find((p) => p.domain === 'DECOR' && p.position_id === 'DESIGNER');
+  const empty = buildNextLearningAction({ domain: 'DECOR', role, summary: {
+    courses: { byDim: {} }, practice: { count: 0 }, examDims: [], hardExamDims: []
+  }, care: null });
+  assert.equal(empty.kind, 'test');
+  assert.match(empty.href, /^\/care-test\/\?domain=DECOR&position=DESIGNER/);
+
+  const continuing = buildNextLearningAction({ domain: 'DECOR', role, care: { total: 70 }, summary: {
+    courses: { byDim: { 'DIM-3': { completed: false, chaptersDone: 2, totalChapters: 5 } } },
+    practice: { count: 0 }, examDims: [], hardExamDims: []
+  } });
+  assert.equal(continuing.kind, 'course');
+  assert.equal(continuing.dim, 'DIM-3');
+  assert.match(continuing.href, /id=3/);
+  assert.match(continuing.href, /dim=DIM-3/);
+  assert.match(continuing.href, /chapter=2/);
+  assert.match(continuing.href, /position=DESIGNER/);
+  assert.equal(continuing.cta, '继续第 3 章');
+});
+
+test('方案 C 下一步：已学优先练岗位 TOP 维度，已练未考则优先考核', () => {
+  const role = buildRolePaths(authority).find((p) => p.domain === 'DECOR' && p.position_id === 'DESIGNER');
+  const learned = buildNextLearningAction({ domain: 'DECOR', role, care: { total: 70 }, summary: {
+    courses: { byDim: { 'DIM-3': { completed: true, chaptersDone: 5, totalChapters: 5 } } },
+    practice: { count: 0, sceneIds: [] }, examDims: [], hardExamDims: []
+  } });
+  assert.equal(learned.kind, 'practice');
+  assert.match(learned.href, /^\/academy\/practice\/\?domain=DECOR&position=DESIGNER&dim=DIM-/);
+
+  const practiced = buildNextLearningAction({ domain: 'DECOR', role, care: { total: 70 }, summary: {
+    courses: { byDim: {} }, practice: { count: 1, sceneIds: ['decor-quote-expensive'] },
+    examDims: [], hardExamDims: []
+  } });
+  assert.equal(practiced.kind, 'exam');
+  assert.match(practiced.href, /^\/academy\/exam\/\?domain=DECOR&position=DESIGNER&dim=DIM-/);
+
+  const weak = buildNextLearningAction({ domain: 'DECOR', role, care: { dim_scores: {} },
+    hardScores: { 'DIM-3': 61 }, summary: {
+      courses: { byDim: {} }, practice: { count: 1, sceneIds: ['decor-quote-expensive'] },
+      examDims: ['DIM-3'], hardExamDims: ['DIM-3']
+    } });
+  assert.equal(weak.kind, 'review');
+  assert.equal(weak.dim, 'DIM-3');
+});
+
+test('学院首页采用方案 C：首屏继续学习与推荐卡，不再重复长篇六步说明', () => {
+  assert.match(indexHtml, /id="academy-next-action"/);
+  assert.match(indexHtml, /id="academy-recommendation-grid"/);
+  assert.doesNotMatch(indexHtml, /id="timeline"/);
+  assert.match(indexHtml, /我的学习记录|学习记录/);
+});
+
+test('家装首页真实加载九类学习路径，下一步与推荐使用岗位任务课，切换岗位同步上下文', async (t) => {
+  const ids = ['academy-next-action', 'academy-role-buttons', 'academy-role-name', 'academy-role-hint',
+    'academy-role-tops', 'academy-role-actions', 'academy-role-coverage', 'academy-role-course-link',
+    'next-action-title', 'academy-next-description', 'academy-next-cta', 'academy-next-kicker',
+    'academy-recommendation-grid', 'mode-learn', 'mode-practice', 'mode-exam'];
+  const moduleDom = new JSDOM('<!doctype html><body>' + ids.map((id) => `<div id="${id}"></div>`).join('') + '</body>', {
+    url: 'https://fengsheng.tech/academy/?domain=DECOR&position=DESIGNER',
+    runScripts: 'outside-only', pretendToBeVisual: true
+  });
+  t.after(() => moduleDom.window.close());
+  const mw = moduleDom.window;
+  mw.LearningRecords = require('../academy/learning-records.js');
+  mw.ExamResultsStore = require('../academy/exam-results.js');
+  mw.DecorCatalog = require('../academy/decor-catalog.js');
+  mw.DecorLearning = require('../academy/decor-learning.js');
+  mw.fetch = async () => ({ ok: true, json: async () => authority });
+  const modules = new Map();
+  for (const file of ['role-learning.mjs', 'role-paths.mjs']) {
+    const source = readFileSync(resolve(root, 'academy', file), 'utf8')
+      .replace(/^import[\s\S]*?from\s*'[^']+';\s*$/gm, '')
+      .replace(/^export\s+/gm, '');
+    const module = { exports: {} };
+    const exportNames = file === 'role-learning.mjs'
+      ? ['normalizePositionId', 'resolvePositionId', 'topWeightDims', 'rankCourses', 'buildAcademyHref', 'readPositionStorage']
+      : ['ACADEMY_DOMAINS', 'EXAM_BANK_DOMAINS', 'positionKey', 'buildAcademyHref', 'buildRolePaths', 'buildNextLearningAction', 'courseIdForDim'];
+    const fn = new Function('window', 'globalThis', 'URLSearchParams', 'buildSharedAcademyHref', source + '\nreturn { ' + exportNames.join(', ') + ' };');
+    const sharedHref = file === 'role-paths.mjs' ? modules.get('role-learning.mjs').buildAcademyHref : undefined;
+    Object.assign(module.exports, fn(mw, mw, mw.URLSearchParams, sharedHref));
+    modules.set(file, module.exports);
+  }
+  const learning = modules.get('role-learning.mjs');
+  const paths = modules.get('role-paths.mjs');
+  let entry = readFileSync(resolve(root, 'academy/role-entry.mjs'), 'utf8')
+    .replace(/^import[\s\S]*?from\s*'\/academy\/role-learning\.mjs';/m, `const { resolvePositionId, buildAcademyHref, readPositionStorage } = window.__learning;`)
+    .replace(/^import[\s\S]*?from\s*'\/academy\/role-paths\.mjs';/m, `const { buildRolePaths, buildNextLearningAction, courseIdForDim } = window.__paths;`);
+  mw.__learning = learning;
+  mw.__paths = paths;
+  mw.eval(entry);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(mw.document.getElementById('academy-role-name').textContent, '室内设计师');
+  assert.match(mw.document.getElementById('next-action-title').textContent, /量房|户型/);
+  assert.match(mw.document.getElementById('academy-next-cta').getAttribute('href'), /course=decor-designer/);
+  assert.match(mw.location.search, /learnRole=DESIGNER/);
+  assert.equal(mw.document.querySelectorAll('.learning-card').length, 3);
+  assert.equal(mw.document.querySelectorAll('[data-decor-learn-role]').length, 9);
+  assert.equal(mw.document.querySelector('[data-decor-learn-role="DESIGNER"]').getAttribute('aria-pressed'), 'true');
+  mw.document.querySelector('[data-decor-learn-role="QA_INSPECTOR"]').click();
+  assert.equal(mw.document.getElementById('academy-role-name').textContent, '装修质检监理');
+  assert.match(mw.location.search, /learnRole=QA_INSPECTOR/);
+  assert.match(mw.document.getElementById('academy-next-cta').getAttribute('href'), /learnRole=QA_INSPECTOR/);
+  assert.match(mw.document.getElementById('academy-next-cta').getAttribute('href'), /position=PM_DECOR/);
+  assert.match(mw.document.querySelector('[data-learning-kind="practice"]').getAttribute('href'), /position=PM_DECOR/);
+  assert.match(mw.document.querySelector('[data-learning-kind="exam"]').textContent, /通用家装考核/);
+});
+
 test('页面接入共享岗位路径，而不是继续只列三个领域', () => {
   for (const [file, html] of [
     ['academy/index.html', indexHtml],
@@ -284,7 +403,7 @@ test('页面接入共享岗位路径，而不是继续只列三个领域', () =>
     ['academy/practice/index.html', practiceHtml],
     ['academy/exam/index.html', examHtml],
   ]) {
-    assert.match(html, /dimensions_multi\.json|role-learning\.mjs|role-paths\.mjs/, `${file} 应读取权威岗位配置或共享岗位逻辑`);
+    assert.match(html, /dimensions_multi\.json|role-entry\.mjs|role-learning\.mjs|role-paths\.mjs/, `${file} 应读取权威岗位配置或共享岗位逻辑`);
   }
   assert.match(indexHtml, /ds-asset/);
   assert.match(indexHtml, /ds-after/);

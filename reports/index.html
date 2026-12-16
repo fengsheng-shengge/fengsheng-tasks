@@ -218,7 +218,18 @@
       color: inherit;
       text-align: left;
     }
+    .draft-type-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .draft-type { color: var(--gold-dark); font-size: 10px; font-weight: 700; letter-spacing: .06em; }
+    .draft-demo-badge {
+      padding: 1px 5px;
+      border: 1px solid #b87935;
+      border-radius: 3px;
+      background: #fff0d8;
+      color: #754216;
+      font-size: 9px;
+      font-weight: 750;
+      letter-spacing: .02em;
+    }
     .draft-title {
       width: 100%;
       overflow: hidden;
@@ -326,6 +337,8 @@
     .active-meta { margin: 14px 0 0; color: var(--faint); font-size: 10px; overflow-wrap: anywhere; }
 
     .preview-workspace { min-width: 0; padding: 26px 34px 40px; }
+    .workspace.is-demo-landing { display: block; }
+    .workspace.is-demo-landing .preview-workspace { max-width: 1040px; width: 100%; margin: 0 auto; }
     .preview-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
     .preview-toolbar h2 { margin: 0; color: var(--green-950); font-size: 19px; }
     .preview-toolbar p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
@@ -388,6 +401,32 @@
       line-height: 1.8;
     }
     .report-boundary-top { margin: 18px 0 16px; }
+    .report-demo-banner {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin: 16px 0 0;
+      padding: 13px 15px;
+      border: 2px solid #a35d24;
+      background: #fff0d8;
+      color: #6e3912;
+      font-size: 11px;
+      line-height: 1.7;
+    }
+    .report-demo-banner strong { color: #572a0b; font-size: 13px; letter-spacing: .03em; }
+    .demo-editor-notice {
+      margin: 0 0 18px;
+      padding: 12px 14px;
+      border: 2px solid #a35d24;
+      background: #fff0d8;
+      color: #6e3912;
+      font-size: 12.5px;
+      font-weight: 650;
+      line-height: 1.75;
+    }
+    .report-doc[data-demo="true"] { border-color: #c58a50; }
     .report-meta { display: grid; grid-template-columns: 1.3fr .8fr 1fr; gap: 10px; padding: 11px 0 20px; color: var(--faint); font-size: 9.5px; }
     .report-meta strong { display: block; margin-top: 2px; color: #4d594f; font-size: 10.5px; font-weight: 600; overflow-wrap: anywhere; }
     .report-section { margin-top: 22px; break-inside: auto; }
@@ -522,6 +561,8 @@
       .report-masthead > p { font-size: 8pt; }
       .report-boundary { padding: 2.5mm 3mm; font-size: 7.5pt; line-height: 1.65; }
       .report-boundary-top { margin: 3.5mm 0 3mm; }
+      .report-demo-banner { margin: 3mm 0 0; padding: 2.5mm 3mm; border-width: .6pt; font-size: 7.5pt; }
+      .report-demo-banner strong { font-size: 9pt; }
       .report-meta { padding: 0 0 3mm; font-size: 7pt; }
       .report-meta strong { font-size: 7.5pt; }
       .report-section { margin-top: 4mm; }
@@ -569,7 +610,7 @@
     </noscript>
 
     <div class="workspace">
-      <aside class="draft-manager" aria-labelledby="draft-manager-title">
+      <aside class="draft-manager" id="draft-manager" aria-labelledby="draft-manager-title">
         <div class="manager-heading">
           <h2 id="draft-manager-title">本机草稿</h2>
           <span class="draft-count" id="draft-count">0 份</span>
@@ -594,12 +635,20 @@
               <option value="district">商圈板块</option>
               <option value="property">楼盘 / 小区推荐</option>
               <option value="showing">六维带看</option>
+              <option value="decor_briefing">家装三方交底与点位</option>
+              <option value="decor_hidden">水电隐蔽 / 打压检查</option>
+              <option value="decor_rectification">家装整改与复核</option>
               <option value="generic" selected>通用交付</option>
             </select>
           </div>
         </div>
 
+        <p class="demo-editor-notice" id="demo-preview-notice" role="note" hidden></p>
         <p class="storage-warning" id="storage-warning" role="alert" hidden></p>
+        <p id="scene-report-generator" class="field-hint" hidden style="padding:10px 12px;border:1px solid #c5d8ca;border-radius:8px;background:#f4f9f4">
+          <span id="scene-report-source">检测到家装场景上下文。仅在点击按钮后读取本机学习记录并预填，不会自动判定现场合格。</span><br>
+          <button class="button button-outline" id="generate-scene-report" type="button" style="margin-top:8px">读取本机训练记录并生成场景草稿</button>
+        </p>
 
         <form id="draft-form" novalidate>
           <div id="form-groups"></div>
@@ -623,6 +672,7 @@
             <p>请逐项核对。浏览器打印目标可选择“另存为 PDF”。</p>
           </div>
           <div class="preview-actions">
+            <button class="button button-gold" id="load-demo-draft" type="button" hidden>载入为可编辑演示草稿</button>
             <button class="button button-outline" id="back-edit" type="button">返回修改</button>
             <button class="button button-primary" id="print-draft-preview" type="button">打印 / PDF 草稿</button>
           </div>
@@ -632,6 +682,13 @@
     </div>
   </main>
 
+  <script src="../academy/decor-catalog.js" defer></script>
+  <script src="../academy/decor-learning.js" defer></script>
+  <script src="../academy/learning-records.js" defer></script>
+  <script src="../academy/exam-results.js" defer></script>
+  <script src="../academy/decor-scene-map.js" defer></script>
+  <script src="../academy/decor-scene-results.js" defer></script>
+  <script src="../assets/report-drafts.js" defer></script>
   <script type="module" src="/academy/decor-stage-report-entry.mjs"></script>
 </body>
 </html>
