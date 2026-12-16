@@ -479,8 +479,12 @@ test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印
   const js = fs.readFileSync(jsPath, 'utf8');
 
   assert.match(html, /<meta http-equiv="Content-Security-Policy"[^>]+default-src 'none'/);
-  assert.match(html, /connect-src 'none'/);
-  assert.match(html, /script-src 'self'/);
+  // Cloudflare Insights 需要放行 beacon 脚本与其上报端点；放行范围必须精确到这两个主机，
+  // 不得退化成通配符或裸协议（否则等于放开全部外域）。
+  assert.match(html, /script-src 'self' https:\/\/static\.cloudflareinsights\.com[;'"]/);
+  assert.match(html, /connect-src 'self' https:\/\/cloudflareinsights\.com[;'"]/);
+  assert.doesNotMatch(html, /(?:script-src|connect-src)[^;"]*\*/);
+  assert.doesNotMatch(html, /(?:script-src|connect-src)[^;"]*\shttps:(?:\s|;|'|")/);
   const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   assert.ok(scriptTags.length > 0);
   scriptTags.forEach(function (match) {
