@@ -1130,20 +1130,6 @@ function refreshPracticePositionCache() {
   PRACTICE_POSITION_LIST = PRACTICE_ROLE_PATHS.filter(function(role){
     return role.domain === CURRENT_DOMAIN_PRACTICE;
   });
-  if (CURRENT_DOMAIN_PRACTICE === 'DECOR' && !PRACTICE_POSITION_LIST.some(function(r){ return r.position_id === 'FOREMAN'; })) {
-    var decorDims = (window.DOMAIN_CONFIG && window.DOMAIN_CONFIG.DIMENSIONS && window.DOMAIN_CONFIG.DIMENSIONS.DECOR) || [];
-    var catWeights = {}, catNames = {};
-    decorDims.forEach(function(dim){
-      catWeights[dim.id] = Number((1 / decorDims.length).toFixed(4));
-      catNames[dim.id] = dim.name;
-    });
-    [['FOREMAN', '工长'], ['QA_INSPECTOR', '质检监理']].forEach(function(pair){
-      PRACTICE_POSITION_LIST.push({
-        domain: 'DECOR', position_id: pair[0], position_name: pair[1],
-        weights: catWeights, names: catNames, authorityPending: true
-      });
-    });
-  }
   PRACTICE_POSITION_LIST.forEach(function(role){
     POSITION_WEIGHTS[role.position_id] = role.weights || {};
     POSITION_NAMES[role.position_id] = role.names || {};
@@ -1676,9 +1662,9 @@ function render() {
     var resultReportHref = resultStage ? '/reports/?' + stageContextQuery(resultStage, { new: 'decor-stage' }) : '';
     var resultProfileHref = resultStage ? '/academy/profile/?' + stageContextQuery(resultStage) : practiceProfileHref();
     var resultExamHref = resultStage ? '/academy/exam/?' + stageContextQuery(resultStage, { dim: resultStage.dim }) : practiceExamHref(scene);
-    var stageEvidenceHtml = resultStage && resultStage.entryIds.length ? '<div style="margin-top:10px;font-size:12px;color:var(--fs-muted)">📗 本阶段依据：' + resultStage.entryIds.map(function(id) {
-      return '<a href="/entry/?id=' + encodeURIComponent(id) + '" target="_blank" rel="noopener" style="color:var(--fs-green);margin-right:10px">' + practiceEsc(id) + '</a>';
-    }).join('') + '</div>' : '';
+    // 结算摘要与反馈区、逐选项复盘共用同一条取值链（sceneEvidenceIds → evidenceLinksHtml），
+    // 三处 href 与 data-entry-id 必须逐一一致，不在这里另拼一套链接。
+    var stageEvidenceHtml = evidenceLinksHtml(sceneEvidenceIds(scene), 'result-evidence');
 
     var resultScore = attemptScore != null ? attemptScore : (state.choiceCount > 0 ? Math.round(state.goodCount / state.choiceCount * 100) : 100);
     var resultBadge = resultScore >= 80
