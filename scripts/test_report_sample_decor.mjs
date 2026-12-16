@@ -200,22 +200,72 @@ test('入口：画像与工作台只在 DECOR + PM_DECOR + d5 显示', () => {
   assert.match(entry('TRANSACTION', 'BROKER'), /sample-b3\.html/);
   ['SPECIAL', 'ASSET', 'AFTER'].forEach((d) => assert.equal(entry(d, 'PM_DECOR'), ''));
 
-  const wsStart = workspaceHtml.indexOf('// 批次 3：交付物入口按域 + 岗位 + 阶段收敛');
+  // 工作台不挂家装入口（DECOR 会 redirect 到 home-design），确认没有死代码
+  assert.doesNotMatch(workspaceHtml, /sample-decor\.html/, 'workspace 不得残留家装入口死代码');
+  const wsStart = workspaceHtml.indexOf('// 批次 3：交付物入口仅 BROKER/b3 挂工作台');
   const wsEnd = workspaceHtml.indexOf('var speechBlocks', wsStart);
   assert.ok(wsStart > 0 && wsEnd > wsStart);
+  const map = { BROKER: 'TRANSACTION', LEASE: 'TRANSACTION', NEW_HOME: 'TRANSACTION', ELDER: 'SPECIAL', TRAVEL: 'SPECIAL', COMMERCIAL: 'SPECIAL' };
   function wsRow(stage, position) {
-    const map = { BROKER: 'TRANSACTION', LEASE: 'TRANSACTION', NEW_HOME: 'TRANSACTION', ELDER: 'SPECIAL', TRAVEL: 'SPECIAL', COMMERCIAL: 'SPECIAL' };
     const ctx = { encodeURIComponent, console, currentPosition: position, ROLE_DOMAIN_MAP: map, m: { stage } };
     ctx.window = ctx;
     vm.createContext(ctx);
     vm.runInContext(workspaceHtml.slice(wsStart, wsEnd) + '\n__out = reportSampleRow;', ctx);
     return ctx.__out;
   }
-  assert.match(wsRow('d5', 'PM_DECOR'), /sample-decor\.html\?domain=DECOR&position=PM_DECOR&scene=d5/);
-  assert.equal(wsRow('d5', 'DESIGNER'), '');
-  assert.equal(wsRow('d5', 'BROKER'), '');
-  assert.equal(wsRow('d4', 'PM_DECOR'), '');
   assert.match(wsRow('b3', 'BROKER'), /sample-b3\.html/);
+  assert.equal(wsRow('d5', 'PM_DECOR'), '', '工作台 d5 不再渲染家装入口');
+});
+
+test('DECOR redirect → home-design 落点真实渲染 d5 家装入口', async () => {
+  // 1) 取 workspace 里的 redirect 构造函数，按 ?m=DECOR&role=PM_DECOR&s=d5 生成落点
+  const fnStart = workspaceHtml.indexOf('function decorRedirectUrl(roleKey, stageKey){');
+  const fnEnd = workspaceHtml.indexOf('var DECOR_ROLE_KEYS', fnStart);
+  assert.ok(fnStart > 0 && fnEnd > fnStart, 'workspace 必须保留 decorRedirectUrl');
+  const fnCtx = { encodeURIComponent };
+  fnCtx.window = fnCtx;
+  vm.createContext(fnCtx);
+  vm.runInContext(workspaceHtml.slice(fnStart, fnEnd) + '\n__out = [decorRedirectUrl("PM_DECOR", "d5"), decorRedirectUrl("PM_DECOR", ""), decorRedirectUrl("", "")];', fnCtx);
+  const [redirect, redirectDefault, redirectPlain] = fnCtx.__out;
+  assert.equal(redirect, '/home-design/?role=PM_DECOR&stage=d5');
+  assert.equal(redirectDefault, '/home-design/?role=PM_DECOR&stage=d5', 'PM_DECOR 未带 stage 时默认 d5');
+  assert.equal(redirectPlain, '/home-design/');
+
+  // 2) 真的把 home-design 跑起来（仅剥离外部依赖脚本，页面内联逻辑原样执行）
+  const homeHtml = readFileSync(resolve(root, 'home-design/index.html'), 'utf8')
+    .replace('<script src="/js/domain-config.js"></script>', '')
+    .replace('<script src="/js/person.js"></script>', '')
+    .replace('<script src="/tracker.js" defer></script>', '');
+  const dom = new JSDOM(homeHtml, {
+    url: 'https://fengsheng.tech' + redirect,
+    runScripts: 'dangerously',
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  try {
+    const doc = dom.window.document;
+    assert.match(doc.getElementById('rb-name').textContent, /项目经理/, 'PM_DECOR 归一为 MGR');
+    assert.equal(dom.window.currentPosition, 'MGR');
+    assert.equal(dom.window.currentStage, 'm4', 'd5 映射到 MGR m4 质量巡检');
+    assert.match(doc.getElementById('layered-stage-name').textContent, /质量巡检/);
+
+    const slot = doc.getElementById('report-sample-slot');
+    assert.ok(slot && slot.hidden === false, '隐蔽验收阶段必须展示入口槽位');
+    const link = slot.querySelector('a.report-sample-link');
+    assert.ok(link, '落点必须真实渲染出入口链接');
+    assert.equal(link.getAttribute('href'), '/reports/sample-decor.html?domain=DECOR&position=PM_DECOR&scene=d5',
+      '入口链接须带 domain/position/scene 三个参数');
+    assert.match(link.textContent, /家装隐蔽验收样板/);
+    assert.match(slot.textContent, /样例 · 已脱敏/);
+
+    // 切到非隐蔽验收阶段后入口消失
+    dom.window.selectStage('m1');
+    assert.equal(doc.getElementById('report-sample-slot').hidden, true, '非 m4 阶段不渲染入口');
+    assert.equal(doc.querySelectorAll('a[href*="sample-decor"]').length, 0);
+    dom.window.selectStage('m4');
+    assert.equal(doc.querySelectorAll('a[href*="sample-decor"]').length, 1, '全页只在 m4 出现一次');
+  } finally {
+    dom.window.close();
+  }
 });
 
 test('路由：KNOWN_ROUTES 含三条 /reports/sample-decor，页面文件存在', () => {

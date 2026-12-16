@@ -391,7 +391,7 @@ test('交付物入口：仅 TRANSACTION + BROKER 渲染', () => {
 
 function runWorkspaceSampleRow(stage, position) {
   const map = { BROKER: 'TRANSACTION', LEASE: 'TRANSACTION', NEW_HOME: 'TRANSACTION', ELDER: 'SPECIAL', TRAVEL: 'SPECIAL', COMMERCIAL: 'SPECIAL' };
-  const start = workspaceHtml.indexOf('// 批次 3：交付物入口按域 + 岗位 + 阶段收敛');
+  const start = workspaceHtml.indexOf('// 批次 3：交付物入口仅 BROKER/b3 挂工作台');
   const end = workspaceHtml.indexOf('var speechBlocks', start);
   assert.ok(start > 0 && end > start);
   const context = { encodeURIComponent, console, currentPosition: position, ROLE_DOMAIN_MAP: map, m: { stage } };
