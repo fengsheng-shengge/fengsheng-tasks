@@ -501,16 +501,19 @@ const LEGALREF_FILES = [
   'lib/evidence/data-adapter.js', '_worker.js',
 ];
 function scanLegalRef() {
-  const safe = new Set(BASELINE.legalref_safe.map(x => `${x.file}|${x.line}`));
+  // 匹配键 = file + code 指纹（空白归一），line 只作报错提示，不参与判定：
+  // 页面只上下挪行、不改代码时不再误红。
+  const fp = (file, code) => `${file}|${String(code).replace(/\s+/g, ' ').trim()}`;
+  const safe = new Set(BASELINE.legalref_safe.map(x => fp(x.file, x.code)));
   const known = new Set();
   BASELINE.known_baseline.filter(x => x.kind === 'legalref_guard')
-    .forEach(x => x.lines.forEach(l => known.add(`${x.file}|${l}`)));
+    .forEach(x => (x.code || []).forEach(c => known.add(fp(x.file, c))));
   const findings = [];
   for (const file of LEGALREF_FILES) {
     const lines = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n');
     lines.forEach((code, i) => {
       if (!/[A-Za-z_$][\w$]*\.legalRef\b/.test(code)) return;
-      const key = `${file}|${i + 1}`;
+      const key = fp(file, code);
       let cls;
       if (/Array\.isArray\(\s*(?:[A-Za-z_$][\w$]*\.)?legalRef\b/.test(code)) cls = 'safe_rule';
       else if (/(asRefList|toRefList|ensureArray|toRefText|normalizeRef|nonEmpty\()/.test(code)) cls = 'safe_rule';

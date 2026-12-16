@@ -768,13 +768,13 @@
     },
     {
       "file": "knowledge/atlas/index.html",
-      "line": 2641,
+      "line": 2659,
       "code": "var legal = raw.legalRef || raw.legal_ref;",
       "reason": "紧随其后的渲染分支用 Array.isArray(legal) 归一；空数组循环为空不产卡"
     },
     {
       "file": "knowledge/atlas/index.html",
-      "line": 2790,
+      "line": 2816,
       "code": "const raw = e.source_raw || e.legalRef || e.source || '';",
       "reason": "交给 kbGetLayer，函数内显式 Array.isArray(raw) ? raw.join(' ')，数组已兼容"
     },
@@ -832,21 +832,28 @@
       ],
       "status": "pending_fix",
       "reason": "if (entry.legalRef) 对空数组为真 → 渲染空「法条依据」块；escapeHtml(entry.legalRef) 会把数组强转成 \"a,b\"",
-      "fix_plan": "改为 const refs = Array.isArray(entry.legalRef) ? entry.legalRef.filter(Boolean) : [entry.legalRef].filter(Boolean); if (refs.length) { refs.map(escapeHtml).join('') }"
+      "fix_plan": "改为 const refs = Array.isArray(entry.legalRef) ? entry.legalRef.filter(Boolean) : [entry.legalRef].filter(Boolean); if (refs.length) { refs.map(escapeHtml).join('') }",
+      "code": [
+        "if (entry.legalRef) {",
+        "<div class=\"modal-field-value\">${escapeHtml(entry.legalRef)}</div>"
+      ]
     },
     {
       "id": "legalref-entry",
       "kind": "legalref_guard",
       "file": "entry/index.html",
       "lines": [
-        591,
-        592,
-        594,
-        596
+        635,
+        636,
+        638,
+        640
       ],
       "status": "resolved_on_main",
       "reason": "当前 main 已用 asRefList() 归一（数组→数组、空值→[]、逐项 trim+filter），空数组不渲染、数组不丢内容",
-      "fix_plan": "无需修复；保留为回归锚点——新增 legalRef 消费点必须复用 asRefList 或等价的归一函数"
+      "fix_plan": "无需修复；保留为回归锚点——新增 legalRef 消费点必须复用 asRefList 或等价的归一函数",
+      "code": [
+        "const legalRefs = asRefList(entry.legalRef);"
+      ]
     },
     {
       "id": "legalref-curation",
@@ -862,7 +869,15 @@
       ],
       "status": "pending_fix",
       "reason": "normalizeEntry 把 legalRef 塞进字符串字段（e.legalRef || ''），isRealLegal 用 String(ref).trim() 判真，输出时 escHtml 把数组压成 \"a,b\"；空数组也会被判为「有真实法源」",
-      "fix_plan": "归一为字符串：Array.isArray(e.legalRef) ? e.legalRef.filter(Boolean).join('；') : (e.legalRef || '')；isRealLegal 增加空数组判定"
+      "fix_plan": "归一为字符串：Array.isArray(e.legalRef) ? e.legalRef.filter(Boolean).join('；') : (e.legalRef || '')；isRealLegal 增加空数组判定",
+      "code": [
+        "def: e.def||'', legalRef: e.legalRef||'', consumerBenefit: e.consumerBenefit||'',",
+        "const realLegalStrong = strong.filter(x => isRealLegal(x.e.legalRef)).length",
+        ".sort((a,b) => (isRealLegal(b.e.legalRef)?1:0) - (isRealLegal(a.e.legalRef)?1:0) || b.score - a.score)",
+        "legalRef: isRealLegal(x.e.legalRef) ? x.e.legalRef : null,",
+        "hasLegal: isRealLegal(x.e.legalRef),",
+        "(s.hasLegal ? '真实法源 ✓ ' + escHtml(s.legalRef) : '经验要点 · 依据整理中') +"
+      ]
     },
     {
       "id": "legalref-workspace",
@@ -873,7 +888,10 @@
       ],
       "status": "pending_fix",
       "reason": "var hasRef = e.legalRef || e.dataRef || ...：空数组为真 → needEvidence 过滤放行「无依据」词条",
-      "fix_plan": "改为 const hasRef = (Array.isArray(e.legalRef) ? e.legalRef.length : e.legalRef) || ...；或统一走非空判定 helper"
+      "fix_plan": "改为 const hasRef = (Array.isArray(e.legalRef) ? e.legalRef.length : e.legalRef) || ...；或统一走非空判定 helper",
+      "code": [
+        "var hasRef = e.legalRef || e.dataRef || e.source_url || e.source_url_2;"
+      ]
     },
     {
       "id": "atlas-pillar7-subitems",
