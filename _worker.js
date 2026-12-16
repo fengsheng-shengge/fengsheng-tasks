@@ -1805,25 +1805,38 @@ async function handleEvent(request, env) {
           Math.floor(ts / 1000)
         );
       });
+      let writeResults = [];
       try {
-        if (batch.length) await env.DB.batch(batch);
+        if (batch.length) writeResults = await env.DB.batch(batch);
       } catch (e) {
         // 2026-11-05：写入失败原来被 catch 吞掉只回 {ok:true}，
         // 调用方以为写成功了 —— 埋点在 D1 出问题时就是这样悄悄丢掉的。
         console.error('events: DB write failed', e.message);
-        return jsonResponse({ ok: false, stored: 0, skipped, page_cleared: clearedPage, error: String(e && e.message || e) }, 503);
+        // 2026-12-17：D1 额度/过载类失败让客户端退避，而不是紧跟重试放大。
+        return jsonResponse({ ok: false, stored: 0, skipped, page_cleared: clearedPage, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
       }
+      // 2026-12-17 去重口径：只有 meta.changes > 0 的事件才真正落库。
+      // 没有唯一索引时 INSERT OR IGNORE 永不忽略（001 只建了普通索引），
+      // 客户端重试 3–4 次 → 同一 uid|ts|type|data 写 3–4 行，物化层也重复累加。
+      // migration/010 补部分唯一索引后，这里开始真正生效。
+      const inserted = [];
+      for (let i = 0; i < accepted.length; i += 1) {
+        const meta = writeResults && writeResults[i] && writeResults[i].meta;
+        const changes = meta && Number.isFinite(Number(meta.changes)) ? Number(meta.changes) : 1;
+        if (changes > 0) inserted.push(accepted[i]);
+      }
+      const duplicates = accepted.length - inserted.length;
       // 2026-11-05 统计物化层：增量维护 stats_* 表（写 events 之后单独一批）。
       // 单独一批的理由：① 物化层故障绝不能连累埋点数据本身；
       // ② 事件批次可能很大，混在一起会撞 D1 单请求语句数上限。
       // 物化层万一漂移，由每日重建任务（d1-stats-rollup.yml）从 events 全量重算兜底。
-      if (batch.length) {
+      // 2026-12-17：去掉前置 rollupTablesExist() 的 SELECT（每次冷启动/5 分钟一次），
+      // 表缺失时 batch 会抛 no such table，走下面的 catch，不影响埋点。
+      if (inserted.length) {
         try {
-          if (await rollupTablesExist(env)) {
-            const rollupStmts = buildRollupStatements(env, accepted);
-            for (let i = 0; i < rollupStmts.length; i += 100) {
-              await env.DB.batch(rollupStmts.slice(i, i + 100));
-            }
+          const rollupStmts = buildRollupStatements(env, inserted);
+          for (let i = 0; i < rollupStmts.length; i += 100) {
+            await env.DB.batch(rollupStmts.slice(i, i + 100));
           }
         } catch (e) {
           console.error('stats rollup: 增量维护失败（每日重建任务会自动修复，不影响埋点）:', e.message);
@@ -1832,14 +1845,14 @@ async function handleEvent(request, env) {
       if (skipped || clearedPage) {
         console.warn(`events: rejected ${skipped} event(s) with invalid product, cleared page on ${clearedPage} event(s)`);
       }
-      console.log(`events: wrote ${batch.length} event(s), skipped ${skipped}, page-cleared ${clearedPage}`);
-      return jsonResponse({ ok: true, stored: batch.length, skipped, page_cleared: clearedPage });
+      console.log(`events: wrote ${inserted.length} event(s), duplicates ${duplicates}, skipped ${skipped}, page-cleared ${clearedPage}`);
+      return jsonResponse({ ok: true, stored: inserted.length, duplicates, skipped, page_cleared: clearedPage });
     } else if (trackingEvents.length) {
       console.log(`events: received ${trackingEvents.length} event(s) (no DB, not persisted)`);
     }
   } catch (e) {
     console.error('events: write failed', e.message);
-    return jsonResponse({ ok: false, error: String(e && e.message || e) }, 503);
+    return jsonResponse({ ok: false, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
   }
   return jsonResponse({ ok: true });
 }
@@ -2146,6 +2159,11 @@ function buildRollupStatements(env, accepted) {
     pc.feedback += isFb ? 1 : 0;
     pc.clicks += isCk ? 1 : 0;
     pc.events += 1;
+    // 2026-12-17 复核修正：stats_uid 必须覆盖「所有事件」的 uid。
+    // 005 全量重建是 INSERT OR REPLACE ... SELECT uid ... FROM events GROUP BY uid，
+    // 006 硬断言 COUNT(*) stats_uid = COUNT(DISTINCT uid) events。
+    // 若只给 pageview/chat 维护，增量与重建会对不上、total_users 口径漂移。
+    // 每批每个 uid 一次索引读，成本可接受，保留。
     let uc = perUid.get(ev.uid);
     if (!uc) { uc = { pv: 0, chat: 0 }; perUid.set(ev.uid, uc); }
     if (isPv) uc.pv = 1;
@@ -5156,7 +5174,9 @@ export default {
     if (path === '/api/heartbeat') return handleHeartbeat(request, env, ctx);
 
     // /api/chats — dedicated chat count endpoint (fix chats=0 root cause)
-    if (path === '/api/chats') return handleChats(request, env, ctx);
+    // 2026-12-17：此前唯一绕过统计缓存层与 D1 预算闸门的读接口（每次 4–5 条 events 查询），
+    // 与 /api/stats 同口径走 15 分钟缓存 + 预算预扣，堵住额度被单点打穿的缺口。
+    if (path === '/api/chats') return handleStatsCached(request, env, ctx, handleChats);
 
     // V2.2 Issue #258 API 契约对齐（alias / 新增）
     // GET /api/scene-cards — 读取 data/v3/scene_cards.json
