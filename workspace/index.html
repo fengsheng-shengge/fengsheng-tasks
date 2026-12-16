@@ -2044,7 +2044,7 @@
       <div class="layered-body" id="layered-body">
         <!-- 🎯 核心动作 4 步（默认显示） -->
         <div class="bp-card bp-actions">
-          <div class="bp-head"><span class="bp-icon">🎯</span><span class="bp-title">你现在按顺序做这 4 件事</span></div>
+          <div class="bp-head"><span class="bp-icon">🎯</span><span class="bp-title">你现在按顺序做这几件事</span></div>
           <ol class="bp-actions-list" id="lc-actions"></ol>
         </div>
 
@@ -2479,7 +2479,7 @@
     };
 
     // ───── 2. 租赁顾问 LEASE ─────
-    // 岗位卡 coreScenes: 租客需求匹配 → 房源带看 → 租赁合同签订 → 押金与维修责任说明 → 续租退租协调
+    // 岗位卡 coreScenes（按六阶段重排）: 获客与需求匹配 → 带看 → 条件磋商 → 合同签署 → 入住交接与租期服务 → 退租/续租/出售
     // 维度权重: INSIGHT 0.20 最高（要双边洞察），其他 5 维平均 0.15
     // 租赁六阶段（按 data/dictionaries/service_stages.v1.json 对齐；l1 = 旧 l1 获客 + 旧 l2 需求匹配合并）
     var LEASE_STAGES = [
@@ -2547,7 +2547,7 @@
             why:"退租、续租、出售决定这套房的空置成本和口碑复购——服务到尾，下一单还在你手上",
             practiceScene:"业主说：房子我打算卖掉，租客还有半年到期，能不能带人来看？",
             refs: ["ABIL-ZL-004","ABIL-GEN-019"],
-            red:"🚨 别承诺「随时可以带看」——买卖不破租赁，必须提前通知并取得租客同意。<strong class=vtag>【难而正确】</strong>守住法律边界" }
+            red:"🚨 别承诺「随时可以带看」——买卖不破租赁，必须提前通知并取得租客配合。<strong class=vtag>【难而正确】</strong>守住法律边界" }
     };
 
     // ───── 3. 新房置业顾问 NEW_HOME ─────
@@ -4577,13 +4577,14 @@
         b4:{dim:'DIM-4',domain:'TRANSACTION',course:'谈判斡旋与价格策略'},
         b5:{dim:'DIM-5',domain:'TRANSACTION',course:'签约合规与风险控制'},
         b6:{dim:'DIM-6',domain:'TRANSACTION',course:'交易履约与过户交付'},
-        // LEASE 租赁管家
-        l1:{dim:'DIM-1',domain:'LEASE',course:'租赁房源获取与业主维护'},
-        l2:{dim:'DIM-2',domain:'LEASE',course:'租客需求匹配'},
-        l3:{dim:'DIM-3',domain:'LEASE',course:'看房带看与沟通'},
-        l4:{dim:'DIM-4',domain:'LEASE',course:'租金谈判与条件交换'},
-        l5:{dim:'DIM-5',domain:'LEASE',course:'签约入住与合同备案'},
-        l6:{dim:'DIM-6',domain:'LEASE',course:'售后维护与续租复购'},
+        // LEASE 租赁管家 —— 与六阶段语义一一对应（l1 双挂获客 + 需求匹配）
+        l1:{dim:'DIM-1',domain:'LEASE',course:'租赁获客与业主维护',
+            alt:{dim:'DIM-2',course:'租客需求澄清与匹配'}},
+        l2:{dim:'DIM-3',domain:'LEASE',course:'看房带看与沟通'},
+        l3:{dim:'DIM-4',domain:'LEASE',course:'租金谈判与条件交换'},
+        l4:{dim:'DIM-5',domain:'LEASE',course:'签约入住与合同备案'},
+        l5:{dim:'DIM-6',domain:'LEASE',course:'租期服务与收租维护'},
+        l6:{dim:'DIM-6',domain:'LEASE',course:'退租续租与租期出售'},
         // NEW_HOME 新房顾问
         n1:{dim:'DIM-1',domain:'NEW_HOME',course:'渠道获客与客户来源开发'},
         n2:{dim:'DIM-2',domain:'NEW_HOME',course:'案场破冰与客户关系建立'},
@@ -4621,6 +4622,10 @@
       // 📖 学一学：直接跳学习成长中心的对应课程（不再跳知识底座！）
       var learnHtml = '';
       learnHtml += '<a class="bp-learn-item" href="/academy/core-courses/learn/?dim=' + _dim + '" target="_blank" onclick="markLearned(\'' + stageKey + '\',\'' + encodeURIComponent(_dimInfo.course) + '\')">📘 ' + _dimInfo.course + '（完整章节）</a>';
+      // 双挂阶段（如 l1 获客 + 需求匹配）再补一条副课程
+      if(_dimInfo.alt && _dimInfo.alt.dim){
+        learnHtml += '<a class="bp-learn-item bp-learn-alt" href="/academy/core-courses/learn/?dim=' + _dimInfo.alt.dim + '" target="_blank" onclick="markLearned(\'' + stageKey + '\',\'' + encodeURIComponent(_dimInfo.alt.course) + '\')">📘 ' + _dimInfo.alt.course + '（完整章节）</a>';
+      }
       // 附加 2 条知识底座作为补充
       var stageAliases = resolveStageAliases(stageKey);
       var extras = [];
@@ -4834,8 +4839,8 @@
       var DIM_BY_STAGE = {
         // BROKER 买卖经纪人
         b1:{id:1,name:"房源开发核验"}, b2:{id:2,name:"客户需求解码"}, b3:{id:3,name:"带看讲解"}, b4:{id:4,name:"谈判斡旋"}, b5:{id:5,name:"签约协办"}, b6:{id:6,name:"过户交房"},
-        // LEASE 租赁管家
-        l1:{id:1,name:"业主/房源获取"}, l2:{id:2,name:"租客需求匹配"}, l3:{id:3,name:"看房带看"}, l4:{id:4,name:"租金谈判"}, l5:{id:5,name:"签约入住"}, l6:{id:6,name:"售后维护"},
+        // LEASE 租赁管家（与六阶段语义一一对应）
+        l1:{id:1,name:"获客与需求匹配"}, l2:{id:3,name:"看房带看"}, l3:{id:4,name:"租金谈判"}, l4:{id:5,name:"签约入住"}, l5:{id:6,name:"租期服务"}, l6:{id:6,name:"退租/续租/出售"},
         // NEW_HOME 新房顾问
         n1:{id:1,name:"渠道获客"}, n2:{id:2,name:"案场破冰"}, n3:{id:3,name:"沙盘讲盘"}, n4:{id:4,name:"样板间体验"}, n5:{id:5,name:"价格谈判"}, n6:{id:6,name:"认购签约"}
       };

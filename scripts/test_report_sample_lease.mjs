@@ -355,6 +355,85 @@ function bootWorkspace(search) {
   });
 }
 
+test('阶段 → DIM/课程映射与 DIM_BY_STAGE 租赁行按语义定死', () => {
+  const mapStart = workspaceHtml.indexOf('var _dimMap = {');
+  const mapEnd = workspaceHtml.indexOf('// 只按 stage key 精确查表', mapStart);
+  assert.ok(mapStart > 0 && mapEnd > mapStart);
+  const ctx = {};
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(workspaceHtml.slice(mapStart, mapEnd) + '\n__out = _dimMap;', ctx);
+  const dimMap = JSON.parse(JSON.stringify(ctx.__out));
+
+  const expected = {
+    l1: { dim: 'DIM-1', course: '租赁获客与业主维护', alt: { dim: 'DIM-2', course: '租客需求澄清与匹配' } },
+    l2: { dim: 'DIM-3', course: '看房带看与沟通' },
+    l3: { dim: 'DIM-4', course: '租金谈判与条件交换' },
+    l4: { dim: 'DIM-5', course: '签约入住与合同备案' },
+    l5: { dim: 'DIM-6', course: '租期服务与收租维护' },
+    l6: { dim: 'DIM-6', course: '退租续租与租期出售' },
+  };
+  Object.keys(expected).forEach((k) => {
+    assert.equal(dimMap[k].domain, 'LEASE', `${k} domain`);
+    assert.equal(dimMap[k].dim, expected[k].dim, `${k} 主 DIM 映射`);
+    assert.equal(dimMap[k].course, expected[k].course, `${k} 课程标题`);
+  });
+  assert.deepEqual(dimMap.l1.alt, expected.l1.alt, 'l1 双挂需求匹配（DIM-2）');
+
+  // 每阶段课程标题必须与阶段语义对应，杜绝再次错位
+  const semantic = { l1: /获客|业主/, l2: /带看|看房/, l3: /租金谈判|条件交换/, l4: /签约入住|合同/, l5: /租期服务|收租/, l6: /退租|续租/ };
+  Object.keys(semantic).forEach((k) => {
+    assert.match(dimMap[k].course, semantic[k], `${k} 课程标题必须与阶段语义一致`);
+  });
+  assert.notEqual(dimMap.l2.course, '租客需求匹配', 'l2 不得再挂需求匹配');
+
+  // DIM_BY_STAGE 租赁行同步
+  const dbStart = workspaceHtml.indexOf('var DIM_BY_STAGE = {');
+  const dbEnd = workspaceHtml.indexOf('};', dbStart) + 2;
+  const ctx2 = {};
+  ctx2.window = ctx2;
+  vm.createContext(ctx2);
+  vm.runInContext(workspaceHtml.slice(dbStart, dbEnd) + '\n__out = DIM_BY_STAGE;', ctx2);
+  const dimByStage = JSON.parse(JSON.stringify(ctx2.__out));
+  assert.deepEqual(dimByStage.l1, { id: 1, name: '获客与需求匹配' });
+  assert.deepEqual(dimByStage.l2, { id: 3, name: '看房带看' });
+  assert.deepEqual(dimByStage.l3, { id: 4, name: '租金谈判' });
+  assert.deepEqual(dimByStage.l4, { id: 5, name: '签约入住' });
+  assert.deepEqual(dimByStage.l5, { id: 6, name: '租期服务' });
+  assert.deepEqual(dimByStage.l6, { id: 6, name: '退租/续租/出售' });
+
+  // 标题不再写死数字；l6 红线用「配合」
+  assert.doesNotMatch(workspaceHtml, /按顺序做这 4 件事/, '标题不得写死 4 件事');
+  assert.match(workspaceHtml, /你现在按顺序做这几件事/);
+  assert.match(workspaceHtml, /取得租客配合/);
+  assert.doesNotMatch(workspaceHtml, /取得租客同意/);
+});
+
+test('真实点击 l2：学一学课程标题为「看房带看与沟通」', async () => {
+  const dom = await bootWorkspace('?role=LEASE');
+  const doc = dom.window.document;
+  try {
+    doc.querySelector('#stage-tabs .st-tab[data-stage="l2"]').click();
+    await tick(400);
+    const items = [...doc.querySelectorAll('#lc-learn .bp-learn-item')];
+    assert.ok(items.length >= 1, '必须渲染学一学入口');
+    assert.match(items[0].textContent, /看房带看与沟通/, 'l2 学一学标题必须与阶段语义一致');
+    assert.equal(items[0].getAttribute('href'), '/academy/core-courses/learn/?dim=DIM-3');
+
+    doc.querySelector('#stage-tabs .st-tab[data-stage="l1"]').click();
+    await tick(400);
+    const l1Items = [...doc.querySelectorAll('#lc-learn .bp-learn-item')];
+    assert.match(l1Items[0].textContent, /租赁获客与业主维护/);
+    assert.equal(l1Items[0].getAttribute('href'), '/academy/core-courses/learn/?dim=DIM-1');
+    const alts = [...doc.querySelectorAll('#lc-learn .bp-learn-alt')];
+    assert.equal(alts.length, 1, 'l1 双挂一门副课');
+    assert.match(alts[0].textContent, /租客需求澄清与匹配/);
+    assert.equal(alts[0].getAttribute('href'), '/academy/core-courses/learn/?dim=DIM-2');
+  } finally {
+    dom.window.close();
+  }
+});
+
 test('真实点击：LEASE 点 l2 后入口可见（真实 DOM，不构造 m）', async () => {
   const dom = await bootWorkspace('?role=LEASE');
   const doc = dom.window.document;
