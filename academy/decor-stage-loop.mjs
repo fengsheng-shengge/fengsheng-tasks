@@ -108,6 +108,30 @@ const STAGE_ROWS = [
     '只有人工复核和证据齐全才关闭问题；系统不会根据考试分数自动判定整改合格。'],
 ];
 
+// 岗位归一化单一口径：工作台五岗位（DSGN/PROJ/MGR/TRADES/QA）↔ 目录 roleId
+// （DESIGNER/FOREMAN/PM_DECOR/CRAFTSMAN/QA_INSPECTOR）↔ 旧链接写法，一律映射到工作台 key。
+export const POSITION_ALIASES = Object.freeze({
+  DSGN: 'DSGN', DESIGNER: 'DSGN',
+  PROJ: 'PROJ', FOREMAN: 'PROJ',
+  MGR: 'MGR', PM_DECOR: 'MGR', PROJ_MGR: 'MGR',
+  TRADES: 'TRADES', CRAFTSMAN: 'TRADES',
+  QA: 'QA', QA_INSPECTOR: 'QA',
+});
+
+export const ROLE_ID_BY_POSITION = Object.freeze({
+  DSGN: 'DESIGNER', PROJ: 'FOREMAN', MGR: 'PM_DECOR', TRADES: 'CRAFTSMAN', QA: 'QA_INSPECTOR',
+});
+
+export function normalizePosition(value) {
+  const raw = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return POSITION_ALIASES[raw] || '';
+}
+
+export function roleIdOf(value) {
+  const key = normalizePosition(value) || (typeof value === 'string' ? value.trim().toUpperCase() : '');
+  return ROLE_ID_BY_POSITION[key] || '';
+}
+
 export const DECOR_STAGES = STAGE_ROWS.map(row => {
   const [position, key, name, dim, courseName, entryIds, sceneIds, practiceMatch, practiceNote] = row;
   const stage = {

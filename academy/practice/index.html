@@ -301,8 +301,8 @@ function currentDecorStageContext() {
   var stageKey = params.get('stage');
   if (!stageKey || params.get('from') !== 'home-design') return null;
   var position = CURRENT_JOB_PRACTICE || params.get('position') || '';
-  var aliases = { DESIGNER: 'DSGN', PM_DECOR: 'MGR', CRAFTSMAN: 'TRADES' };
-  var stage = decorStageLoop.getDecorStage(aliases[position] || position, stageKey);
+  // 五岗位统一归一化（含 PROJ/FOREMAN、QA/QA_INSPECTOR），口径与 decor-stage-loop 一致。
+  var stage = decorStageLoop.getDecorStage(decorStageLoop.normalizePosition(position) || position, stageKey);
   if (!stage || stage.positionId !== position) return null;
   return stage;
 }
@@ -1022,12 +1022,27 @@ function validPracticePosition(list, positionId) {
 // 只做取值归一，不改变解析优先级：URL > 测评 > 域记忆 > 工作台 > 首位。
 var LEGACY_PRACTICE_POSITION_ALIASES = {
   DSGN: 'DESIGNER',
+  DESIGNER: 'DESIGNER',
   MGR: 'PM_DECOR',
+  PM_DECOR: 'PM_DECOR',
   PROJ_MGR: 'PM_DECOR',
+  PROJ: 'FOREMAN',
+  FOREMAN: 'FOREMAN',
   TRADES: 'CRAFTSMAN',
+  CRAFTSMAN: 'CRAFTSMAN',
+  QA: 'QA_INSPECTOR',
+  QA_INSPECTOR: 'QA_INSPECTOR',
   NEWHOME: 'NEW_HOME',
   AGENT: 'BROKER'
 };
+
+// 家装五岗位的目录 roleId：DOMAIN_CONFIG 只登记三岗，工长/质检监理也要能被 URL 正确解析。
+var DECOR_CATALOG_POSITION_IDS = ['FOREMAN', 'QA_INSPECTOR'];
+
+function validPracticePositionOrCatalogId(list, id) {
+  if (validPracticePosition(list, id)) return true;
+  return DECOR_CATALOG_POSITION_IDS.indexOf(id) !== -1;
+}
 
 function normalizePracticePositionId(value, list) {
   var raw = typeof value === 'string' ? value.trim() : '';
@@ -1035,7 +1050,7 @@ function normalizePracticePositionId(value, list) {
   var upper = raw.toUpperCase();
   var candidates = [raw, upper, LEGACY_PRACTICE_POSITION_ALIASES[upper] || ''];
   for (var i = 0; i < candidates.length; i++) {
-    if (validPracticePosition(list, candidates[i])) return candidates[i];
+    if (validPracticePositionOrCatalogId(list, candidates[i])) return candidates[i];
   }
   return '';
 }
@@ -1059,7 +1074,7 @@ function resolveStoredPracticePosition(domain, list, includeUrl) {
     normalizePracticePositionId(readPracticeStorage('fs_workspace_position'), list)
   ];
   for (var i = 0; i < candidates.length; i++) {
-    if (validPracticePosition(list, candidates[i])) return candidates[i];
+    if (validPracticePositionOrCatalogId(list, candidates[i])) return candidates[i];
   }
   return list.length ? list[0].position_id : '';
 }
@@ -1592,9 +1607,8 @@ function render() {
               var lateParams = new URLSearchParams(location.search);
               var lateKey = lateParams.get('stage');
               var latePosition = CURRENT_JOB_PRACTICE || lateParams.get('position') || '';
-              var lateAliases = { DESIGNER: 'DSGN', PM_DECOR: 'MGR', CRAFTSMAN: 'TRADES' };
               if (decorStageLoop && lateKey && lateParams.get('from') === 'home-design') {
-                stageContext = decorStageLoop.getDecorStage(lateAliases[latePosition] || latePosition, lateKey);
+                stageContext = decorStageLoop.getDecorStage(decorStageLoop.normalizePosition(latePosition) || latePosition, lateKey);
               }
               if (stageContext && stageContext.positionId !== latePosition) stageContext = null;
             }

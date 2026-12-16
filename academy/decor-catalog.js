@@ -8,13 +8,13 @@
   var DECOR_ROLES = [
     { id: 'DESIGNER', name: '室内设计师', workbenchRole: 'DSGN', description: '量房、需求转译、方案报价、合同交底与软装落地', position: 'DESIGNER' },
     { id: 'PM_DECOR', name: '装修项目经理', workbenchRole: 'MGR', description: '项目启动、工期协同、巡检变更、验收结算与质保', position: 'PM_DECOR' },
-    { id: 'FOREMAN', name: '工长', workbenchRole: 'PROJ', description: '现场勘测、图纸材料、班组施工、隐蔽验收与交付', position: 'PM_DECOR' },
+    { id: 'FOREMAN', name: '工长', workbenchRole: 'PROJ', description: '现场勘测、图纸材料、班组施工、隐蔽验收与交付', position: 'FOREMAN' },
     { id: 'ELECTRICIAN', name: '水电工程师', workbenchRole: 'TRADES', description: '点位弹线、开槽布管、给水打压、通电测试与隐蔽配合', position: 'CRAFTSMAN' },
     { id: 'TILER', name: '瓦工', workbenchRole: 'TRADES', description: '基层找平、防水配合、瓷砖铺贴、空鼓防治与成品保护', position: 'CRAFTSMAN' },
     { id: 'CARPENTER', name: '木工', workbenchRole: 'TRADES', description: '放样下料、龙骨吊顶、柜体安装、细部收口与防裂', position: 'CRAFTSMAN' },
     { id: 'PAINTER', name: '油漆工', workbenchRole: 'TRADES', description: '基层处理、腻子打磨、乳胶漆施工与墙面验收', position: 'CRAFTSMAN' },
     { id: 'WATERPROOF', name: '防水工', workbenchRole: 'TRADES', description: '防水构造、施工高度、闭水试验、渗漏修复与复检', position: 'CRAFTSMAN' },
-    { id: 'QA_INSPECTOR', name: '装修质检监理', workbenchRole: '', description: '材料与工序检查、隐蔽验收、节点验收、整改复核与交付资料', position: 'PM_DECOR' },
+    { id: 'QA_INSPECTOR', name: '装修质检监理', workbenchRole: 'QA', description: '材料与工序检查、隐蔽验收、节点验收、整改复核与交付资料', position: 'QA_INSPECTOR' },
   ];
 
   var courses = [];

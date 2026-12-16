@@ -65,6 +65,8 @@ function countExtCourses(html) {
 
 const courses = parseCourses(read('academy/core-courses/learn/index.html'));
 const coreCourses = Object.keys(courses).length;
+const hardCourses = Object.keys(courses).filter((k) => /^DIM-/.test((courses[k] || {}).dim || '')).length;
+const softCourses = Object.keys(courses).filter((k) => /^SOFT-/.test((courses[k] || {}).dim || '')).length;
 const coreChapters = Object.keys(courses)
   .reduce((sum, key) => sum + ((courses[key] && courses[key].chapters) || []).length, 0);
 const { hard, soft } = parseDomainConfig();
@@ -72,11 +74,15 @@ const extCourses = countExtCourses(read('academy/ext-courses/index.html'));
 
 const payload = {
   core_courses: coreCourses,
+  hard_courses: hardCourses,
+  soft_courses: softCourses,
   core_chapters: coreChapters,
   ext_courses: extCourses,
   hard_dims: hard,
   soft_dims: soft,
   sources: {
+    hard_courses: 'academy/core-courses/learn/index.html · dim 以 DIM- 开头的课程数',
+    soft_courses: 'academy/core-courses/learn/index.html · dim 以 SOFT- 开头的课程数',
     core_courses: 'academy/core-courses/learn/index.html · COURSES 数据',
     core_chapters: 'academy/core-courses/learn/index.html · chapters 数组条目合计',
     ext_courses: 'academy/ext-courses/index.html · 实际课程卡数量',
@@ -97,4 +103,4 @@ if (process.argv.includes('--check')) {
 }
 
 writeFileSync(OUT, text);
-console.log(`✅ 已写入 data/academy-counts.json：通用课 ${coreCourses} 门 / ${coreChapters} 章，外部推荐课 ${extCourses} 门，硬技能 ${hard} 维 + 软技能 ${soft} 维`);
+console.log(`✅ 已写入 data/academy-counts.json：通用课 ${coreCourses} 门（硬 ${hardCourses} / 软 ${softCourses}）/ ${coreChapters} 章，外部推荐课 ${extCourses} 门，硬技能 ${hard} 维 + 软技能 ${soft} 维`);

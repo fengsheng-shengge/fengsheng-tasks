@@ -5,15 +5,15 @@ import {
   readStrictDecorExams,
   stageLearningStatus,
   stageReportPrefill,
+  normalizePosition,
   REPORT_PREFILL_KEY,
 } from '/academy/decor-stage-loop.mjs';
 
 export function prepareDecorStagePrefill() {
   const params = new URLSearchParams(location.search);
   if (params.get('new') !== 'decor-stage') return null;
-  const aliases = { DESIGNER: 'DSGN', PM_DECOR: 'MGR', CRAFTSMAN: 'TRADES' };
   const requestedPosition = params.get('position') || '';
-  const stage = getDecorStage(aliases[requestedPosition] || requestedPosition, params.get('stage'));
+  const stage = getDecorStage(normalizePosition(requestedPosition) || requestedPosition, params.get('stage'));
   if (!stage || stage.positionId !== requestedPosition) return null;
   try {
     const store = localStorage;

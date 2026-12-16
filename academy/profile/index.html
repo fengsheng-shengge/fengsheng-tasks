@@ -909,8 +909,9 @@ function decorRoleFromQuery() {
   var learnRole = __pp.get('learnRole') || '';
   if (window.DecorCatalog && window.DecorCatalog.getRole(learnRole)) return learnRole;
   var position = __pp.get('position') || CURRENT_POSITION;
-  var mapping = { DESIGNER: 'DESIGNER', PM_DECOR: 'PM_DECOR', CRAFTSMAN: 'ELECTRICIAN' };
-  return mapping[position] || 'DESIGNER';
+  // 五岗位统一：工作台 key 与 roleId 都归一到 decor-catalog 的 roleId，避免半映射。
+  var mapping = { DSGN: 'DESIGNER', DESIGNER: 'DESIGNER', PROJ: 'FOREMAN', FOREMAN: 'FOREMAN', MGR: 'PM_DECOR', PM_DECOR: 'PM_DECOR', TRADES: 'CRAFTSMAN', CRAFTSMAN: 'CRAFTSMAN', QA: 'QA_INSPECTOR', QA_INSPECTOR: 'QA_INSPECTOR' };
+  return mapping[String(position || '').trim().toUpperCase()] || 'DESIGNER';
 }
 
 function selectDecorProfileRole(roleId) {
@@ -2198,6 +2199,7 @@ import {
   readStrictDecorExams,
   stageLearningStatus,
   buildStageHref,
+  normalizePosition,
   buildAcademyHref,
 } from '/academy/decor-stage-loop.mjs';
 
@@ -2213,8 +2215,7 @@ window.renderDecorStageGrowth = function(domain, requestedPosition) {
   if (!section || !root) return;
   if (domain !== 'DECOR') { section.style.display = 'none'; root.innerHTML = ''; return; }
   section.style.display = '';
-  const aliases = { DESIGNER: 'DSGN', PM_DECOR: 'MGR', CRAFTSMAN: 'TRADES' };
-  let position = aliases[requestedPosition] || requestedPosition || '';
+  let position = normalizePosition(requestedPosition) || requestedPosition || '';
   if (!DECOR_POSITIONS[position]) position = 'DSGN';
   const store = localStorage;
   const reads = readJson(store, 'fs_decor_stage_reads_v1', {});

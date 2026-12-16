@@ -36,8 +36,11 @@ export function resolvePositionId(ctx) {
     normalizePositionId(ctx.domainMemory),
     normalizePositionId(ctx.workspace),
   ];
+  // 家装五岗位：工长/质检监理已在 decor-catalog 落地，但 dimensions_multi.json 仍只有三岗，
+  // 这里按目录 roleId 放行，避免学习中心把它们回落成设计师。
+  const decorCatalogOnly = domain === 'DECOR' ? ['FOREMAN', 'QA_INSPECTOR'] : [];
   for (const candidate of candidates) {
-    if (candidate && list.includes(candidate)) return candidate;
+    if (candidate && (list.includes(candidate) || decorCatalogOnly.includes(candidate))) return candidate;
   }
   return '';
 }

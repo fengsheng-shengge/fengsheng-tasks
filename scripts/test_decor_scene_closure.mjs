@@ -179,7 +179,8 @@ test('场景报告入口在用户点击后读取本机记录并预填真实草�
 test('工作台五岗位均有入口和脚本，当前阶段渲染学练测考评、真实词条、结果和报告动作', () => {
   const html = readFileSync(new URL('../home-design/index.html', import.meta.url), 'utf8');
   assert.match(html, /POSITION_META[\s\S]*QA:\s*\{/);
-  assert.match(html, /QA_STAGES\s*=/);
+  // 阶段名只允许来自 decor-stage-loop 派生清单，不再要求页面内自有 QA_STAGES 字面量。
+  assert.match(html, /decor-stages\.generated\.js/);
   assert.match(html, /script src="\/academy\/decor-scene-map\.js"/);
   assert.match(html, /script src="\/academy\/decor-scene-results\.js"/);
   assert.match(html, /id="lc-scene-result"/);

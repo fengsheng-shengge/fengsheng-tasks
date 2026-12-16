@@ -14,8 +14,15 @@
     DECOR: {
       DSGN: 'DESIGNER',
       MGR: 'PM_DECOR',
-      PROJ: 'CRAFTSMAN',
+      PROJ: 'FOREMAN',
       TRADES: 'CRAFTSMAN',
+      QA: 'QA_INSPECTOR',
+      // roleId 直接透传时保持同一口径
+      DESIGNER: 'DESIGNER',
+      FOREMAN: 'FOREMAN',
+      PM_DECOR: 'PM_DECOR',
+      CRAFTSMAN: 'CRAFTSMAN',
+      QA_INSPECTOR: 'QA_INSPECTOR',
     },
   };
 

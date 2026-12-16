@@ -888,6 +888,7 @@
         <option value="PROJ">工长交付</option>
         <option value="MGR">项目经理</option>
         <option value="TRADES">技术工人</option>
+        <option value="QA">质检监理</option>
       </select>
     </div>
     <div class="tstep">
@@ -1249,6 +1250,7 @@
 
 <script src="/academy/context-links.js"></script>
 <script src="/academy/decor-catalog.js"></script>
+<script src="/academy/decor-stages.generated.js"></script>
 <script src="/academy/decor-learning.js"></script>
 <script src="/academy/decor-scene-map.js"></script>
 <script src="/academy/exam-results.js"></script>
@@ -1380,14 +1382,20 @@ var DSGN_LAYER = {
 };
 
 // ───── 2. 工长交付 PROJ_STAGES ─────
-var PROJ_STAGES = [
-  { key:'p1', icon:'🤝', name:'现场交底',   desc:'设计师→工长技术交底 · 工艺确认' },
-  { key:'p2', icon:'🔨', name:'拆改清运',   desc:'墙体拆改 · 垃圾清运 · 电梯保护' },
-  { key:'p3', icon:'💧', name:'水电隐蔽',   desc:'强弱电分离 · 走顶走地 · 打压测试' },
-  { key:'p4', icon:'🧱', name:'泥木吊顶',   desc:'瓷砖铺贴 · 木作柜体 · 吊顶龙骨' },
-  { key:'p5', icon:'🎨', name:'油漆安装',   desc:'墙面乳胶漆 · 地板安装 · 灯具五金' },
-  { key:'p6', icon:'✅', name:'竣工验收',   desc:'43 项验收清单 · 三方签字 · 质保移交' }
-];
+// 阶段名称与顺序来自 decor-stage-loop.mjs（经 scripts/gen_decor_stages.mjs 生成），
+// 这里只保留工作台展示用的图标与一句提示，避免第二份阶段名。
+var PROJ_STAGE_UI = {
+  p1: { icon:'🤝', desc:'设计师→工长技术交底 · 工艺确认' },
+  p2: { icon:'🔨', desc:'拆改清运 · 垃圾清运 · 电梯保护' },
+  p3: { icon:'💧', desc:'强弱电分离 · 走顶走地 · 打压测试' },
+  p4: { icon:'🧱', desc:'瓷砖铺贴 · 木作柜体 · 吊顶龙骨' },
+  p5: { icon:'🎨', desc:'墙面乳胶漆 · 地板安装 · 灯具五金' },
+  p6: { icon:'✅', desc:'验收清单 · 三方签字 · 质保移交' }
+};
+var PROJ_STAGES = ((window.DECOR_STAGES_BY_POSITION || {}).PROJ || []).map(function (stage) {
+  var ui = PROJ_STAGE_UI[stage.key] || {};
+  return { key: stage.key, icon: ui.icon || '•', name: stage.name, desc: ui.desc || '' };
+});
 
 var PROJ_LAYER = {
   p1: {
@@ -1492,12 +1500,16 @@ var TRADES_LAYER = {
 };
 
 // ───── 岗位 → Timeline 映射表（与 workspace 完全同结构）─────
-var QA_STAGES = [
-  { key:'q1', icon:'📦', name:'材料进场', desc:'品牌型号 · 批次凭证 · 环保资料' },
-  { key:'q2', icon:'💧', name:'隐蔽验收', desc:'水电打压 · 电路绝缘 · 防水影像' },
-  { key:'q3', icon:'🧱', name:'中期巡检', desc:'空鼓找平 · 吊顶柜体 · 问题清单' },
-  { key:'q4', icon:'✅', name:'整改复核', desc:'逐项复验 · 交付资料 · 遗留事项' }
-];
+var QA_STAGE_UI = {
+  q1: { icon:'📦', desc:'品牌型号 · 批次凭证 · 环保资料' },
+  q2: { icon:'💧', desc:'水电打压 · 电路绝缘 · 防水影像' },
+  q3: { icon:'🧱', desc:'空鼓找平 · 吊顶柜体 · 问题清单' },
+  q4: { icon:'✅', desc:'逐项复验 · 交付资料 · 遗留事项' }
+};
+var QA_STAGES = ((window.DECOR_STAGES_BY_POSITION || {}).QA || []).map(function (stage) {
+  var ui = QA_STAGE_UI[stage.key] || {};
+  return { key: stage.key, icon: ui.icon || '•', name: stage.name, desc: ui.desc || '' };
+});
 var QA_LAYER = {
   q1: { actions:['核对合同、报价与现场材料的品牌、型号、规格和批次','检查产品合格、环保和检测资料，记录缺失或不符项','对进场材料和成品保护拍照，问题未核清前不要口头放行'], why:'材料身份和使用部位要能追溯；学习过材料知识不等于已完成现场检测。', red:'🚨 不因“看着差不多”接受替代型号，也不伪造检测结论。' },
   q2: { actions:['封槽、封闭前核对给水打压、通水、电路绝缘和管路影像','按管材与设计/适用标准核对压力、时长、压降，不只记“没问题”','把渗漏、松动、间距和防水问题写成位置明确的整改项并安排复测'], why:'隐蔽工程封闭后复查成本高，原始读数、影像和整改闭环比口头承诺重要。', red:'🚨 不用练习分数或通用考试成绩替代现场验收，不在缺数据时写合格。' },

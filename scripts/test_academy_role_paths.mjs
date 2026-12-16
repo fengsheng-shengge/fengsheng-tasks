@@ -391,8 +391,9 @@ test('家装首页真实加载九类学习路径，下一步与推荐使用岗�
   assert.equal(mw.document.getElementById('academy-role-name').textContent, '装修质检监理');
   assert.match(mw.location.search, /learnRole=QA_INSPECTOR/);
   assert.match(mw.document.getElementById('academy-next-cta').getAttribute('href'), /learnRole=QA_INSPECTOR/);
-  assert.match(mw.document.getElementById('academy-next-cta').getAttribute('href'), /position=PM_DECOR/);
-  assert.match(mw.document.querySelector('[data-learning-kind="practice"]').getAttribute('href'), /position=PM_DECOR/);
+  // 质检监理不再半映射到 PM_DECOR，统一使用目录 roleId QA_INSPECTOR。
+  assert.match(mw.document.getElementById('academy-next-cta').getAttribute('href'), /position=QA_INSPECTOR/);
+  assert.match(mw.document.querySelector('[data-learning-kind="practice"]').getAttribute('href'), /position=QA_INSPECTOR/);
   assert.match(mw.document.querySelector('[data-learning-kind="exam"]').textContent, /通用家装考核/);
 });
 

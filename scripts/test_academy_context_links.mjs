@@ -122,11 +122,13 @@ test('六个学习页面都接入共享导航同步', () => {
 test('家装工作台旧岗位 ID 统一映射为学院权威岗位，未知值不猜测', () => {
   const { normalizePosition } = loadHelper();
   assert.equal(typeof normalizePosition, 'function', '需要共享岗位归一化函数');
+  // 2026-12-16 起家装五岗位统一：PROJ→FOREMAN（不再并入 CRAFTSMAN），QA→QA_INSPECTOR。
   const expected = {
     DSGN: 'DESIGNER',
     MGR: 'PM_DECOR',
-    PROJ: 'CRAFTSMAN',
+    PROJ: 'FOREMAN',
     TRADES: 'CRAFTSMAN',
+    QA: 'QA_INSPECTOR',
   };
   for (const [workbench, academy] of Object.entries(expected)) {
     assert.equal(normalizePosition('DECOR', workbench), academy);
@@ -148,6 +150,7 @@ function createContextPage(page, query) {
       if (page === '/home-design/') {
         const root = resolve(import.meta.dirname, '..');
         for (const file of [
+          'academy/decor-stages.generated.js',
           'academy/decor-catalog.js', 'academy/decor-learning.js',
           'academy/exam-results.js', 'academy/learning-records.js',
           'academy/decor-scene-map.js', 'academy/decor-scene-results.js'
@@ -164,14 +167,15 @@ function absoluteUrl(href) {
   return new URL(href, 'https://fengsheng.tech/');
 }
 
-test('家装工作台切换四个角色后，课程、考核、测评和学院导航均携带权威岗位上下文', () => {
+test('家装工作台切换五个角色后，课程、考核、测评和学院导航均携带权威岗位上下文', () => {
   const dom = createContextPage('/home-design/', '?role=DSGN&stage=d1');
   const { window } = dom;
   const expected = [
     ['DSGN', 'DESIGNER'],
     ['MGR', 'PM_DECOR'],
-    ['PROJ', 'CRAFTSMAN'],
+    ['PROJ', 'FOREMAN'],
     ['TRADES', 'CRAFTSMAN'],
+    ['QA', 'QA_INSPECTOR'],
   ];
 
   for (const [workbench, academy] of expected) {
