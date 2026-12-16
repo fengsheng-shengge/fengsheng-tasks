@@ -91,6 +91,16 @@ export function practiceDomainSummary(raw, domain, sceneIds) {
   };
 }
 
+// 历史完成标记的域归属：显式 domain 优先；无域信息时只按场景 id 前缀判定，
+// 不再把同一条历史记录广播到多个域（交易场景 → TRANSACTION，家装场景 → DECOR）。
+export function legacyPracticeDoneDomain(sceneId, record) {
+  const explicit = record && (record.domain || record.sceneDomain || record.scene_domain);
+  if (typeof explicit === 'string' && explicit.trim()) {
+    return normalizePracticeDomain(explicit.trim().toUpperCase());
+  }
+  return /^decor-/.test(String(sceneId || '')) ? 'DECOR' : 'TRANSACTION';
+}
+
 export function mergeLegacyPracticeDone(rawJournal, legacyDone, domain, sceneIds) {
   const journal = readPracticeJournal(rawJournal);
   const normalizedDomain = normalizePracticeDomain(domain);
@@ -104,6 +114,7 @@ export function mergeLegacyPracticeDone(rawJournal, legacyDone, domain, sceneIds
   const fallbackTimestamp = new Date(0).toISOString();
   for (const id of sceneIds) {
     if (!done[id] || scenes[id]) continue;
+    if (legacyPracticeDoneDomain(id, done[id]) !== normalizedDomain) continue;
     scenes[id] = {
       dim: '',
       attempts: 0,

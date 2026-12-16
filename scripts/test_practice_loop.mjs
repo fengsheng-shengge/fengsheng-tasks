@@ -88,16 +88,64 @@ test('练习记录按 domain 和 scene 隔离，累计次数并保留最佳/最�
 test('旧 fs_practice_done 只迁移完成标记，不伪造次数或正确率', async () => {
   const j = await loadJournal();
   const raw = j.mergeLegacyPracticeDone(null, {
-    'old-scene': { timestamp: '2026-12-10T00:00:00.000Z' },
+    'decor-old-scene': { timestamp: '2026-12-10T00:00:00.000Z' },
     'false-scene': false,
     ignored: true,
-  }, 'DECOR', ['old-scene', 'false-scene']);
-  const summary = j.practiceDomainSummary(raw, 'DECOR', ['old-scene', 'false-scene']);
+  }, 'DECOR', ['decor-old-scene', 'false-scene']);
+  const summary = j.practiceDomainSummary(raw, 'DECOR', ['decor-old-scene', 'false-scene']);
   assert.equal(summary.completed, 1);
   assert.equal(summary.attempts, 0);
   assert.equal(summary.averageBestScore, null);
   assert.equal(summary.records[0].legacyDone, true);
   assert.equal(summary.records.some(r => r.sceneId === 'false-scene'), false);
+});
+
+test('历史无域完成标记不广播：只在 TRANSACTION 计完成，ASSET/AFTER/SPECIAL 保持 0', async () => {
+  const j = await loadJournal();
+  const legacy = {
+    'price-haggle': { timestamp: '2026-12-10T00:00:00.000Z' },
+    'contract-signing': { timestamp: '2026-12-10T00:00:00.000Z' },
+    'decor-waterproof': { timestamp: '2026-12-10T00:00:00.000Z' },
+  };
+  const counts = {};
+  for (const domain of ['TRANSACTION', 'ASSET', 'AFTER', 'SPECIAL', 'DECOR']) {
+    const ids = (await import('../academy/practice/practice-scene-catalog.mjs')).practiceSceneIds(domain);
+    const merged = j.mergeLegacyPracticeDone(null, legacy, domain, ids);
+    counts[domain] = j.practiceDomainSummary(merged, domain, ids).completed;
+  }
+  assert.deepEqual(counts, {
+    TRANSACTION: 2,
+    ASSET: 0,
+    AFTER: 0,
+    SPECIAL: 0,
+    DECOR: 1,
+  }, '历史无域记录只回到 TRANSACTION / DECOR，不得广播到 ASSET/AFTER/SPECIAL');
+  assert.equal(j.legacyPracticeDoneDomain('price-haggle', { timestamp: 'x' }), 'TRANSACTION');
+  assert.equal(j.legacyPracticeDoneDomain('decor-waterproof', { timestamp: 'x' }), 'DECOR');
+  assert.equal(j.legacyPracticeDoneDomain('price-haggle', { domain: 'asset' }), 'ASSET', '带域记录按域归属');
+});
+
+test('分域完成数不串账：练交易只加 TRANSACTION，练 ASSET 只加 ASSET', async () => {
+  const j = await loadJournal();
+  const catalog = await import('../academy/practice/practice-scene-catalog.mjs');
+  const idsOf = (domain) => catalog.practiceSceneIds(domain);
+  const completed = (raw, domain) => j.practiceDomainSummary(raw, domain, idsOf(domain)).completed;
+
+  const afterTransaction = j.recordPracticeAttempt(null, {
+    domain: 'TRANSACTION', sceneId: 'price-haggle', dim: 'DIM-4', score: 80,
+  });
+  assert.equal(completed(afterTransaction, 'TRANSACTION'), 1);
+  assert.equal(completed(afterTransaction, 'ASSET'), 0);
+  assert.equal(completed(afterTransaction, 'AFTER'), 0);
+  assert.equal(completed(afterTransaction, 'SPECIAL'), 0);
+
+  const afterAsset = j.recordPracticeAttempt(afterTransaction, {
+    domain: 'ASSET', sceneId: 'contract-signing', dim: 'DIM-5', score: 90,
+  });
+  assert.equal(completed(afterAsset, 'TRANSACTION'), 1, '练 ASSET 不得让交易域 +1');
+  assert.equal(completed(afterAsset, 'ASSET'), 1);
+  assert.equal(completed(afterAsset, 'AFTER'), 0);
+  assert.equal(completed(afterAsset, 'SPECIAL'), 0);
 });
 
 test('损坏的练习记录安全回退，非法场景/成绩拒绝写入', async () => {
