@@ -217,6 +217,50 @@ test('入口：画像与工作台只在 DECOR + PM_DECOR + d5 显示', () => {
   assert.equal(wsRow('d5', 'PM_DECOR'), '', '工作台 d5 不再渲染家装入口');
 });
 
+
+test('workspace 实际初始化后生成的落点（带 stage / 不带 stage）', () => {
+  const paramsStart = workspaceHtml.indexOf('function getWorkspaceURLParams(){');
+  const paramsEnd = workspaceHtml.indexOf('// 🆕 K-02 统一 URL 更新 helper', paramsStart);
+  const urlStart = workspaceHtml.indexOf('function decorRedirectUrl(roleKey, stageKey){');
+  const urlEnd = workspaceHtml.indexOf('var DECOR_ROLE_KEYS', urlStart);
+  const initStart = workspaceHtml.indexOf('var up = getWorkspaceURLParams();');
+  const initEnd = workspaceHtml.indexOf('// 3. TRANSACTION / SPECIAL → workspace 内切', initStart);
+  assert.ok(paramsStart > 0 && paramsEnd > paramsStart, '缺 getWorkspaceURLParams');
+  assert.ok(urlStart > 0 && urlEnd > urlStart, '缺 decorRedirectUrl');
+  assert.ok(initStart > 0 && initEnd > initStart, '缺 DECOR 初始化分支');
+
+  // 初始化分支里带 return，用函数包一层；location.href 由 setter 记录
+  const source = '(function(){' + workspaceHtml.slice(paramsStart, paramsEnd) + workspaceHtml.slice(urlStart, urlEnd) +
+    workspaceHtml.slice(initStart, initEnd) + '})();';
+
+  function landedOn(search) {
+    const location = { search, pathname: '/workspace/', href: 'https://fengsheng.tech/workspace/' + search };
+    let navigated = null;
+    Object.defineProperty(location, 'href', {
+      get() { return 'https://fengsheng.tech/workspace/' + search; },
+      set(v) { navigated = v; },
+      configurable: true,
+    });
+    const ctx = {
+      URLSearchParams, encodeURIComponent, console, location,
+      ROLE_DOMAIN_MAP: { BROKER: 'TRANSACTION', LEASE: 'TRANSACTION', NEW_HOME: 'TRANSACTION', ELDER: 'SPECIAL', TRAVEL: 'SPECIAL', COMMERCIAL: 'SPECIAL' },
+      MODULE_DEFAULT_ROLE: { TRANSACTION: 'BROKER', SPECIAL: 'ELDER', DECOR: 'DESIGNER' },
+      DECOR_ROLE_KEYS: { PM_DECOR: true, DESIGNER: true, CRAFTSMAN: true },
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(source, ctx);
+    return navigated;
+  }
+
+  assert.equal(landedOn('?m=DECOR&role=PM_DECOR'), '/home-design/?role=PM_DECOR&stage=d5',
+    '初始化后落点必须是 stage=d5（不带 stage 的入口）');
+  assert.equal(landedOn('?m=DECOR&role=PM_DECOR&s=m4'), '/home-design/?role=PM_DECOR&stage=d5',
+    '初始化后落点必须是 stage=d5（已解析出 m4 的入口）');
+  assert.equal(landedOn('?m=DECOR&role=DESIGNER'), '/home-design/?role=DESIGNER',
+    '其他家装岗位不加 stage');
+});
+
 test('DECOR redirect → home-design 落点真实渲染 d5 家装入口', async () => {
   // 1) 取 workspace 里的 redirect 构造函数，按 ?m=DECOR&role=PM_DECOR&s=d5 生成落点
   const fnStart = workspaceHtml.indexOf('function decorRedirectUrl(roleKey, stageKey){');
@@ -225,10 +269,14 @@ test('DECOR redirect → home-design 落点真实渲染 d5 家装入口', async 
   const fnCtx = { encodeURIComponent };
   fnCtx.window = fnCtx;
   vm.createContext(fnCtx);
-  vm.runInContext(workspaceHtml.slice(fnStart, fnEnd) + '\n__out = [decorRedirectUrl("PM_DECOR", "d5"), decorRedirectUrl("PM_DECOR", ""), decorRedirectUrl("", "")];', fnCtx);
-  const [redirect, redirectDefault, redirectPlain] = fnCtx.__out;
+  vm.runInContext(workspaceHtml.slice(fnStart, fnEnd) + '\n__out = [' +
+    'decorRedirectUrl("PM_DECOR", "d5"), decorRedirectUrl("PM_DECOR", ""), decorRedirectUrl("PM_DECOR", "m4"), ' +
+    'decorRedirectUrl("DESIGNER", "d1"), decorRedirectUrl("", "")];', fnCtx);
+  const [redirect, redirectDefault, redirectFromM4, designerRedirect, redirectPlain] = fnCtx.__out;
   assert.equal(redirect, '/home-design/?role=PM_DECOR&stage=d5');
   assert.equal(redirectDefault, '/home-design/?role=PM_DECOR&stage=d5', 'PM_DECOR 未带 stage 时默认 d5');
+  assert.equal(redirectFromM4, '/home-design/?role=PM_DECOR&stage=d5', 'workspace 内部阶段码 m4 必须归一回 d5');
+  assert.equal(designerRedirect, '/home-design/?role=DESIGNER&stage=d1', '其他岗位不被改写');
   assert.equal(redirectPlain, '/home-design/');
 
   // 2) 真的把 home-design 跑起来（仅剥离外部依赖脚本，页面内联逻辑原样执行）
@@ -246,6 +294,7 @@ test('DECOR redirect → home-design 落点真实渲染 d5 家装入口', async 
     assert.match(doc.getElementById('rb-name').textContent, /项目经理/, 'PM_DECOR 归一为 MGR');
     assert.equal(dom.window.currentPosition, 'MGR');
     assert.equal(dom.window.currentStage, 'm4', 'd5 映射到 MGR m4 质量巡检');
+    assert.match(dom.window.location.search, /(^|[?&])stage=d5(&|$)/, '地址栏保持验收口径 stage=d5');
     assert.match(doc.getElementById('layered-stage-name').textContent, /质量巡检/);
 
     const slot = doc.getElementById('report-sample-slot');

@@ -3666,8 +3666,9 @@
     var MODULE_PAGE_MAP = { TRANSACTION: "/workspace/", SPECIAL: "/workspace/", DECOR: "/home-design/" };
     // DECOR → home-design 透传岗位与阶段（home-design 侧把 PM_DECOR 归一为 MGR、d5 落到软装定制卡）
     function decorRedirectUrl(roleKey, stageKey){
-      // PM_DECOR 默认落到 d5 施工跟进（home-design 侧归一为 MGR m4 隐蔽验收）
-      var stage = stageKey || (roleKey === "PM_DECOR" ? "d5" : "");
+      // PM_DECOR 统一落到 d5 施工跟进：未带 stage 或带 m1–m4（workspace 内部阶段码）都归一回 d5
+      var stage = stageKey || "";
+      if(roleKey === "PM_DECOR" && (!stage || stage.charAt(0) === "m")) stage = "d5";
       var qs = [];
       if(roleKey) qs.push("role=" + encodeURIComponent(roleKey));
       if(stage) qs.push("stage=" + encodeURIComponent(stage));

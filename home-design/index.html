@@ -1428,6 +1428,12 @@ var currentPosition = "DSGN";
   if (aliasStage && STAGES.some(function(s){ return s.key === aliasStage; })) {
     selectStage(aliasStage);
   }
+  // 入口 URL 口径保持 stage=d5（页面内部仍渲染 m4 隐蔽验收），避免地址栏与验收口径不一致
+  if (initStage && initStage !== currentStage && aliasStage === currentStage) {
+    var stageUrl = new URL(location.href);
+    stageUrl.searchParams.set('stage', initStage);
+    history.replaceState(null, '', stageUrl.pathname + stageUrl.search);
+  }
 
   // 旧链接回落（?role=PROJ 等）时同步地址栏，保证页面状态与 URL 一致
   if (initRole !== currentPosition) {
