@@ -639,7 +639,7 @@ button,select{font:inherit}
     DECOR: {
       label: '家装服务', dims: 7, scenes: 16, exam_qs: 120, test_qs: 35, test_min: 12, role: '设计师·项目经理',
       timeline_sub: '设计师/项目经理按下方顺序走一遍，从短板维度切入',
-      courses_desc: '品牌获客 / 住户画像 / 全案设计 / 方案呈现 / 施工交底 / 交付兑现 / 数字化工具。测出短板补哪门。',
+      courses_desc: '户型诊断 / 方案呈现 / 透明报价 / 合同解读 / 施工管理 / 验收标准 / 数字化工具。测出短板补哪门。',
       scene_desc: '模拟家装场景的真实对话——报价比隔壁贵 2 万怎么回、承重墙能不能砸怎么说、软装硬装先后怎么排。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     },
@@ -746,7 +746,7 @@ button,select{font:inherit}
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
     <div>
       <div style="font-size:18px;font-weight:700;color:#1a1a1a">题库全景 · <span id="qeTotal" style="color:#3d5a3e">215</span> 道</div>
-      <div id="qeSub" style="font-size:12.5px;color:#555;margin-top:3px">2 个题库 · <span id="qeDomains">0</span> 个业务域 · <span id="qeRoles">0</span> 个角色标签</div>
+      <div id="qeSub" style="font-size:12.5px;color:#555;margin-top:3px">2 个题库 · <span id="qeDomains">0</span> 个题库标签域 · <span id="qeRoles">0</span> 个角色标签</div>
     </div>
     <a href="/knowledge/quiz/" style="background:#3d5a3e;color:#fff;padding:9px 18px;border-radius:8px;font-weight:600;text-decoration:none;font-size:13px">进入动态题库 →</a>
   </div>
@@ -759,7 +759,7 @@ button,select{font:inherit}
 
   <!-- TOP 业务域 -->
   <div style="margin-bottom:16px">
-    <div style="font-size:12px;font-weight:600;color:#555;margin-bottom:8px">高频业务域 TOP 5</div>
+    <div style="font-size:12px;font-weight:600;color:#555;margin-bottom:8px">高频题库标签 TOP 5</div>
     <div id="qeDomainChips" style="display:flex;flex-wrap:wrap;gap:6px"></div>
   </div>
 
@@ -854,7 +854,7 @@ button,select{font:inherit}
       document.getElementById('qeTotal').textContent = total.toLocaleString();
       document.getElementById('qeDomains').textContent = Object.keys(domains_dist).length;
       document.getElementById('qeRoles').textContent = Object.keys(roles_dist).length;
-      document.getElementById('qeSub').textContent = files + ' 个题库 · ' + Object.keys(domains_dist).length + ' 个业务域 · ' + Object.keys(roles_dist).length + ' 个角色标签';
+      document.getElementById('qeSub').textContent = files + ' 个题库 · ' + Object.keys(domains_dist).length + ' 个题库标签域 · ' + Object.keys(roles_dist).length + ' 个角色标签';
 
       // 2. 角色题次分布条：同一题可命中多个 consumer 标签，不能跨标签相加为去重题数。
       var barsEl = document.getElementById('qeRoleBars');
@@ -927,7 +927,7 @@ button,select{font:inherit}
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
+ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：

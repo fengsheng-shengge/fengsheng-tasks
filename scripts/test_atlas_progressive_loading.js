@@ -71,7 +71,7 @@ function createHarness(options) {
   const entryModalHtml = extractElementById(pageHtml, 'entryModal');
   const dom = new JSDOM('<!doctype html><html><body>' +
     '<div id="domainsList"></div>' +
-    '<div id="dictVerifyBadge"></div>' +
+    extractElementById(pageHtml, 'dictVerifyBadge') +
     '<div id="dictSectionSub"></div>' +
     '<div id="heroEntryCount"></div><div id="heroDomainCount"></div>' +
     '<div id="dictStatNum"></div><div id="dictDomainStatNum"></div>' +
@@ -170,6 +170,8 @@ function createHarness(options) {
       changePage: (...args) => changePage(...args)
     };
   `);
+  // 徽章由页面内联 truth-loader 按 data-truth 渲染千分位，必须一并执行才能验证真实展示值
+  window.eval(inlineScripts.find(source => source.includes('function applyTruthToDOM')));
 
   return {
     window,
@@ -200,7 +202,7 @@ test('truth 到达后立即渲染全部域，不等待全量词条接口', async
       '示例词未返回时不得显示误导性的 +344');
     assert.equal(harness.fullEntryRequests().length, 0, '首屏不得请求 limit=10000 全量词条');
     assert.equal(harness.requests.some(r => r.pathname.endsWith('/data/entries.json')), false);
-    assert.ok(harness.document.querySelector('#dictVerifyBadge').textContent.includes('6413'));
+    assert.ok(harness.document.querySelector('#dictVerifyBadge').textContent.includes('6,413'));
   } finally {
     await harness.close();
   }

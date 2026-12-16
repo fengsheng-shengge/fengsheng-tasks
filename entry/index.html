@@ -515,10 +515,34 @@ body.has-bottom-bar{padding-bottom:70px}
     }
 
     // A - Advantage: corePoint + cp
+    // 审计 2026-12-14 P1-6：cp 存在 1-2 字符碎片（「。」「，」「误」）和重复话术，
+    // 且数组形态既渲染 chip 又拼一段正文，导致同一句出现两遍。渲染层统一过滤 + 去重。
+    const isMeaningfulPhrase = (s, minLen) => {
+      const t = String(s == null ? '' : s).trim();
+      const floor = typeof minLen === 'number' ? minLen : 3;
+      if (t.length < floor) return false;
+      return !/^[。，、；：！？·—…\s"'“”‘’()（）]+$/.test(t);
+    };
+    const normalizePhrase = (s) => String(s == null ? '' : s)
+      .replace(/\s+/g, '')
+      .replace(/[「」『』"'“”‘’]/g, '')
+      .replace(/[。，、；：！？]$/, '');
+    const seenPhrases = new Set();
+    const dedupePhrases = (list, minLen) => {
+      const out = [];
+      (Array.isArray(list) ? list : [list]).forEach((p) => {
+        if (!isMeaningfulPhrase(p, minLen)) return;
+        const key = normalizePhrase(p);
+        if (!key || seenPhrases.has(key)) return;
+        seenPhrases.add(key);
+        out.push(String(p).trim());
+      });
+      return out;
+    };
     let aHtml = '';
-    const corePointList = (Array.isArray(entry.corePoint) && entry.corePoint.length)
-      ? entry.corePoint
-      : (Array.isArray(entry.cp) ? entry.cp : []);
+    const corePointList = dedupePhrases(
+      (Array.isArray(entry.corePoint) && entry.corePoint.length) ? entry.corePoint : entry.cp
+    );
     if (corePointList.length > 0) {
       aHtml += '<div class="fs-tags">';
       corePointList.forEach(p => {
@@ -526,8 +550,10 @@ body.has-bottom-bar{padding-bottom:70px}
       });
       aHtml += '</div>';
     }
-    if (entry.cp) {
-      aHtml += `<div class="fs-body" style="margin-top:8px">${escapeHtml(entry.cp)}</div>`;
+    // 仅当 cp 是字符串时才补正文；数组已在 chip 中展示，不再重复拼一次
+    if (typeof entry.cp === 'string') {
+      const cpText = dedupePhrases(entry.cp);
+      if (cpText.length) aHtml += `<div class="fs-body" style="margin-top:8px">${escapeHtml(cpText[0])}</div>`;
     }
     if (!aHtml) {
       aHtml = '<div class="fs-empty">暂无竞争优势信息</div>';
@@ -535,11 +561,13 @@ body.has-bottom-bar{padding-bottom:70px}
 
     // B - Benefit: consumerBenefit + consumerQ
     let bHtml = '';
-    if (entry.consumerBenefit) {
-      bHtml += `<div class="fs-body">${escapeHtml(entry.consumerBenefit)}</div>`;
+    const benefitList = dedupePhrases(entry.consumerBenefit, 1);
+    if (benefitList.length) {
+      bHtml += `<div class="fs-body">${escapeHtml(benefitList[0])}</div>`;
     }
-    if (entry.consumerQ) {
-      bHtml += `<div class="fs-body" style="margin-top:8px;font-size:13px;color:var(--ink-soft);font-style:italic">"${escapeHtml(entry.consumerQ)}"</div>`;
+    const questionList = dedupePhrases(entry.consumerQ, 1);
+    if (questionList.length) {
+      bHtml += `<div class="fs-body" style="margin-top:8px;font-size:13px;color:var(--ink-soft);font-style:italic">"${escapeHtml(questionList[0])}"</div>`;
     }
     if (!bHtml) {
       bHtml = '<div class="fs-empty">暂无消费者利益信息</div>';
