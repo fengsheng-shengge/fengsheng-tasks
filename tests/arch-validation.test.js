@@ -671,6 +671,66 @@ test('已知缺陷基线完整：4 处 legalRef + atlas 子项均带 fix_plan', 
   assert.ok(atlasDefect && atlasDefect.fix_plan, 'atlas 家装子项缺 fix_plan');
 });
 
+// ====== dictionary 全量 vs 筛选口径 ======
+console.log('\n========== dictionary 全量/筛选口径 ==========');
+const DICT_FILE = 'dictionary/index.html';
+const dictHtml = fs.readFileSync(path.join(ROOT, DICT_FILE), 'utf8');
+const dictLineAt = pos => makeLineAt(dictHtml)(pos);
+
+// 定位键 = file + 函数体代码指纹；line 只在报错时用于定位，页面上下挪行不影响判定
+function dictFunctionSource(name) {
+  const marker = 'function ' + name + '(';
+  const start = dictHtml.indexOf(marker);
+  assert.notStrictEqual(start, -1, `${DICT_FILE} 缺函数 ${name}`);
+  assert.strictEqual(dictHtml.indexOf(marker, start + 1), -1, `${DICT_FILE} 出现重复函数 ${name}`);
+  let depth = 0;
+  for (let i = dictHtml.indexOf('{', start); i < dictHtml.length; i++) {
+    if (dictHtml[i] === '{') depth++;
+    else if (dictHtml[i] === '}') {
+      depth--;
+      if (depth === 0) return { source: dictHtml.slice(start, i + 1), line: dictLineAt(start) };
+    }
+  }
+  assert.fail(`${DICT_FILE} 函数 ${name} 未闭合`);
+}
+
+function dictFail(loc, code, msg) {
+  emitError(DICT_FILE, loc.line, code, msg);
+  assert.fail(`${DICT_FILE}:${loc.line} [${code}] ${msg}`);
+}
+
+test('dictionary 全量数字绑定 truth.summary.entries_total，不硬编码', () => {
+  const total = dictFunctionSource('getEntriesTotal');
+  const count = dictFunctionSource('renderCount');
+  if (!total.source.includes('summary.entries_total')) dictFail(total, 'DICT_TOTAL_UNBOUND', 'getEntriesTotal 未读取 truth.summary.entries_total');
+  if (!count.source.includes('getEntriesTotal()')) dictFail(count, 'DICT_TOTAL_UNBOUND', 'renderCount 未使用 getEntriesTotal()');
+  if (/6,413/.test(total.source) || /6,413/.test(count.source)) dictFail(count, 'DICT_TOTAL_HARDCODED', 'renderCount/getEntriesTotal 仍硬编码 6,413');
+  if (!/data-truth="summary\.entries_total"/.test(dictHtml)) dictFail({ line: 1 }, 'DICT_TOTAL_UNBOUND', 'hero 数字未绑定 data-truth="summary.entries_total"');
+});
+
+test('dictionary 筛选计数带「已筛选」标识，阶段 chip 标注不可相加', () => {
+  const count = dictFunctionSource('renderCount');
+  if (!count.source.includes('已筛选')) dictFail(count, 'DICT_FILTER_UNMARKED', 'renderCount 筛选计数缺「已筛选」标识');
+  if (!count.source.includes('（全量）')) dictFail(count, 'DICT_TOTAL_UNMARKED', 'renderCount 无筛选时未标注（全量）');
+  const summary = dictFunctionSource('renderSummary');
+  if (!summary.source.includes('阶段为岗位六阶段标签，可多选、不可相加')) dictFail(summary, 'DICT_STAGE_NOTE_MISSING', 'renderSummary 缺阶段口径说明');
+});
+
+test('dictionary 筛选态 h1 不显示「全量词典」', () => {
+  const h1 = dictHtml.match(/<h1[^>]*id="dictHeading"[^>]*>\s*([^<]*?)\s*<\/h1>/);
+  if (!h1) dictFail({ line: 1 }, 'DICT_H1_MISSING', 'h1 缺 id="dictHeading"');
+  if (h1[1] !== '全量词典') dictFail({ line: 1 }, 'DICT_H1_DEFAULT', `h1 默认文案应为「全量词典」，实际「${h1[1]}」`);
+  const heading = dictFunctionSource('renderHeading');
+  if (!heading.source.includes('dictHeadingText(')) dictFail(heading, 'DICT_H1_UNBOUND', 'renderHeading 未使用 dictHeadingText()');
+  const text = dictFunctionSource('dictHeadingText');
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(text.source + '\nthis.headingFor = dictHeadingText;', sandbox);
+  if (sandbox.headingFor(false) !== '全量词典') dictFail(text, 'DICT_H1_DEFAULT', '无筛选时 h1 应为「全量词典」');
+  if (sandbox.headingFor(true) !== '筛选结果') dictFail(text, 'DICT_H1_FILTERED', '筛选态 h1 应为「筛选结果」');
+  if (sandbox.headingFor(true).includes('全量词典')) dictFail(text, 'DICT_H1_FILTERED', '筛选态 h1 仍含「全量词典」');
+});
+
 // ====== 汇总 ======
 console.log(`\n========== 交叉验证结果 ==========`);
 console.log(`  ✅ 通过: ${PASSED}`);

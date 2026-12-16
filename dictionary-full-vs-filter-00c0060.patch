@@ -1,0 +1,220 @@
+diff --git a/dictionary/index.html b/dictionary/index.html
+index 8b510b1..700f569 100644
+--- a/dictionary/index.html
++++ b/dictionary/index.html
+@@ -143,6 +143,7 @@ tbody tr{cursor:pointer;transition:background .15s}
+   .mobile-filter-bar{display:flex}.filters-wrap{position:fixed;left:0;right:0;bottom:0;z-index:1001;max-height:82dvh;overflow-y:auto;border-radius:18px 18px 0 0;margin:0;padding:18px 18px calc(22px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;box-shadow:0 -12px 40px rgba(20,40,25,.18)}.filters-wrap.open{transform:translateY(0)}.filter-backdrop.show{display:block;position:fixed;inset:0;z-index:1000;background:rgba(15,32,22,.45)}.filter-row{gap:9px}.filter-label{padding-top:8px}.filter-chip{display:inline-flex;align-items:center;min-height:40px;padding:6px 13px}.table-wrap{display:none}.entry-cards{display:grid;gap:10px;margin-bottom:20px}.entry-card{display:block;background:#fff;border:1px solid var(--line);border-radius:12px;padding:15px 16px;min-height:44px}.entry-card:active{background:#f5f8f4}.entry-card-top{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:7px}.entry-card h3{font-size:15px;line-height:1.45;margin:0 0 6px}.entry-card .card-q{font-size:12px;color:var(--p);font-weight:650;margin:0 0 4px}.entry-card .card-a{font-size:12px;color:var(--ink-soft);margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.entry-card .card-meta{display:flex;gap:10px;margin-top:10px;font-size:10px;color:var(--ink-soft);flex-wrap:wrap}.pagination{gap:5px}.page-btn{min-width:42px;min-height:42px}.search-row{gap:8px}.search-box{min-width:100%;max-width:none}.count-badge{width:100%}.scene-tabs{flex-wrap:nowrap;overflow-x:auto;margin-left:-16px;margin-right:-16px;border-radius:0;padding:6px 16px}.scene-tab{flex:none}.hero-sub{font-size:12px}.evidence-note{margin-top:-4px}body.filter-open{overflow:hidden}
+ }
+ @media(prefers-reduced-motion:reduce){.filters-wrap{transition:none}}
++.stage-note{background:transparent;padding:0;color:var(--ink-soft);opacity:.85}
+ 
+ /* Footer */
+ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft);font-size:13px;border-top:1px solid var(--line)}
+@@ -265,8 +266,8 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+ 
+ <main>
+   <div class="hero">
+-    <h1>全量词典</h1>
+-    <p class="hero-sub"><span data-truth="summary.entries_total" data-format="int">6,413</span>条词条 · 按业务场景分类 · 多维度筛选定位</p>
++    <h1 id="dictHeading">全量词典</h1>
++    <p class="hero-sub">全量 <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条 · 按业务场景分类 · 多维度筛选定位</p>
+   </div>
+ 
+   <!-- 业务场景 Tabs -->
+@@ -391,7 +392,9 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+     sort: 'priority', order: 'asc',
+     entries: [],
+     loading: false,
+-    requestSeq: 0
++    requestSeq: 0,
++    loaded: false,
++    truth: null
+   };
+ 
+   var $ = function(s) { return document.querySelector(s); };
+@@ -485,6 +488,8 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+     setupEvents();
+     setupMobileFilters();
+     setupFeedback();
++    renderHeading();
++    loadTruthSummary();
+     if (params.get('feedback') === '1') {
+       setTimeout(function() { var button = $('#knowledgeFeedbackBtn'); if (button) button.click(); }, 300);
+     }
+@@ -511,6 +516,41 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+     }
+   }
+ 
++  function dictHeadingText(isFiltered) {
++    return isFiltered ? '筛选结果' : '全量词典';
++  }
++
++  // 筛选态不得再显示「全量词典」，避免把筛选结果读成全量
++  function renderHeading() {
++    var h1 = $('#dictHeading');
++    if (!h1) return;
++    var filtered = hasActiveFilters();
++    h1.textContent = dictHeadingText(filtered);
++    h1.setAttribute('data-filtered', filtered ? '1' : '0');
++  }
++
++  // 全量口径只读 truth.summary.entries_total，不在页面写死数字
++  function loadTruthSummary() {
++    function applyTruth(truth) {
++      if (!truth || !truth.summary) return;
++      state.truth = truth;
++      if (state.loaded) renderCount();
++      renderHeading();
++    }
++    function viaLoader() {
++      if (!window.TruthLoader || typeof window.TruthLoader.get !== 'function') return false;
++      window.TruthLoader.get().then(applyTruth).catch(function() {});
++      return true;
++    }
++    if (viaLoader()) return;
++    // truth-loader 在本脚本之后才定义，DOMContentLoaded 时再取一次
++    if (document.readyState === 'loading') {
++      document.addEventListener('DOMContentLoaded', function() { viaLoader(); });
++    } else {
++      setTimeout(viaLoader, 0);
++    }
++  }
++
+   function setupFeedback() {
+     if (!window.KnowledgeFeedback) {
+       window.addEventListener('load', function() {
+@@ -686,12 +726,14 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+         state.totalPages = Math.ceil(state.total / state.pageSize);
+         state.filterOptions = data.filters || {};
+         state.loading = false;
++        state.loaded = true;
+ 
+         renderFilters();
+         renderTable();
+         renderCards();
+         renderPagination();
+         renderCount();
++        renderHeading();
+         renderSummary();
+       })
+       .catch(function(err) {
+@@ -849,7 +891,12 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+     if (state.keyword) active.push('关键词：' + state.keyword);
+     var hasFilters = active.length > 0;
+     el.hidden = !hasFilters;
++    // 阶段是词条上的岗位六阶段标签，同一词条可带多个阶段，数量不可相加
++    var stageNote = state.filters.stage
++      ? '<span class="active-filter-note stage-note">阶段为岗位六阶段标签，可多选、不可相加</span>'
++      : '';
+     el.innerHTML = (hasFilters ? '<span class="active-filter-note">' + active.map(escapeHtml).join('</span><span class="active-filter-note">') + '</span>' : '') +
++      stageNote +
+       (hasFilters ? '<button type="button" class="clear-filters" id="summaryClear">清空全部</button>' : '');
+     var clear = $('#summaryClear');
+     if (clear) clear.addEventListener('click', clearAllFilters);
+@@ -898,11 +945,33 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+     });
+   }
+ 
++  function hasActiveFilters() {
++    if (state.businessLine || state.keyword) return true;
++    return Object.keys(state.filters).some(function(k) { return !!state.filters[k]; });
++  }
++
++  function getEntriesTotal() {
++    var truth = state.truth;
++    var value = truth && truth.summary ? truth.summary.entries_total : null;
++    return (typeof value === 'number' && isFinite(value)) ? value : null;
++  }
++
++  function formatCount(value) {
++    return Number(value || 0).toLocaleString('en-US');
++  }
++
+   function renderCount() {
+     var badge = $('#countBadge');
+-    if (badge) {
+-      badge.innerHTML = '共 <strong>' + state.total + '</strong> 条词条';
++    if (!badge) return;
++    var entriesTotal = getEntriesTotal();
++    if (!hasActiveFilters()) {
++      // 无筛选时接口 total 即全量；truth 就绪后以 truth.summary.entries_total 为准
++      badge.innerHTML = '共 <strong>' + formatCount(entriesTotal === null ? state.total : entriesTotal) + '</strong> 条词条（全量）';
++      return;
+     }
++    // 筛选态：当前结果数 vs 全量，全量来自 truth.summary.entries_total
++    badge.innerHTML = '已筛选 <strong>' + formatCount(state.total) + '</strong> 条' +
++      (entriesTotal === null ? '' : ' / 全量 <strong>' + formatCount(entriesTotal) + '</strong> 条');
+   }
+ 
+   function escapeHtml(str) {
+diff --git a/tests/arch-validation.test.js b/tests/arch-validation.test.js
+index d51d323..2ceabe9 100644
+--- a/tests/arch-validation.test.js
++++ b/tests/arch-validation.test.js
+@@ -671,6 +671,66 @@ test('已知缺陷基线完整：4 处 legalRef + atlas 子项均带 fix_plan',
+   assert.ok(atlasDefect && atlasDefect.fix_plan, 'atlas 家装子项缺 fix_plan');
+ });
+ 
++// ====== dictionary 全量 vs 筛选口径 ======
++console.log('\n========== dictionary 全量/筛选口径 ==========');
++const DICT_FILE = 'dictionary/index.html';
++const dictHtml = fs.readFileSync(path.join(ROOT, DICT_FILE), 'utf8');
++const dictLineAt = pos => makeLineAt(dictHtml)(pos);
++
++// 定位键 = file + 函数体代码指纹；line 只在报错时用于定位，页面上下挪行不影响判定
++function dictFunctionSource(name) {
++  const marker = 'function ' + name + '(';
++  const start = dictHtml.indexOf(marker);
++  assert.notStrictEqual(start, -1, `${DICT_FILE} 缺函数 ${name}`);
++  assert.strictEqual(dictHtml.indexOf(marker, start + 1), -1, `${DICT_FILE} 出现重复函数 ${name}`);
++  let depth = 0;
++  for (let i = dictHtml.indexOf('{', start); i < dictHtml.length; i++) {
++    if (dictHtml[i] === '{') depth++;
++    else if (dictHtml[i] === '}') {
++      depth--;
++      if (depth === 0) return { source: dictHtml.slice(start, i + 1), line: dictLineAt(start) };
++    }
++  }
++  assert.fail(`${DICT_FILE} 函数 ${name} 未闭合`);
++}
++
++function dictFail(loc, code, msg) {
++  emitError(DICT_FILE, loc.line, code, msg);
++  assert.fail(`${DICT_FILE}:${loc.line} [${code}] ${msg}`);
++}
++
++test('dictionary 全量数字绑定 truth.summary.entries_total，不硬编码', () => {
++  const total = dictFunctionSource('getEntriesTotal');
++  const count = dictFunctionSource('renderCount');
++  if (!total.source.includes('summary.entries_total')) dictFail(total, 'DICT_TOTAL_UNBOUND', 'getEntriesTotal 未读取 truth.summary.entries_total');
++  if (!count.source.includes('getEntriesTotal()')) dictFail(count, 'DICT_TOTAL_UNBOUND', 'renderCount 未使用 getEntriesTotal()');
++  if (/6,413/.test(total.source) || /6,413/.test(count.source)) dictFail(count, 'DICT_TOTAL_HARDCODED', 'renderCount/getEntriesTotal 仍硬编码 6,413');
++  if (!/data-truth="summary\.entries_total"/.test(dictHtml)) dictFail({ line: 1 }, 'DICT_TOTAL_UNBOUND', 'hero 数字未绑定 data-truth="summary.entries_total"');
++});
++
++test('dictionary 筛选计数带「已筛选」标识，阶段 chip 标注不可相加', () => {
++  const count = dictFunctionSource('renderCount');
++  if (!count.source.includes('已筛选')) dictFail(count, 'DICT_FILTER_UNMARKED', 'renderCount 筛选计数缺「已筛选」标识');
++  if (!count.source.includes('（全量）')) dictFail(count, 'DICT_TOTAL_UNMARKED', 'renderCount 无筛选时未标注（全量）');
++  const summary = dictFunctionSource('renderSummary');
++  if (!summary.source.includes('阶段为岗位六阶段标签，可多选、不可相加')) dictFail(summary, 'DICT_STAGE_NOTE_MISSING', 'renderSummary 缺阶段口径说明');
++});
++
++test('dictionary 筛选态 h1 不显示「全量词典」', () => {
++  const h1 = dictHtml.match(/<h1[^>]*id="dictHeading"[^>]*>\s*([^<]*?)\s*<\/h1>/);
++  if (!h1) dictFail({ line: 1 }, 'DICT_H1_MISSING', 'h1 缺 id="dictHeading"');
++  if (h1[1] !== '全量词典') dictFail({ line: 1 }, 'DICT_H1_DEFAULT', `h1 默认文案应为「全量词典」，实际「${h1[1]}」`);
++  const heading = dictFunctionSource('renderHeading');
++  if (!heading.source.includes('dictHeadingText(')) dictFail(heading, 'DICT_H1_UNBOUND', 'renderHeading 未使用 dictHeadingText()');
++  const text = dictFunctionSource('dictHeadingText');
++  const sandbox = {};
++  vm.createContext(sandbox);
++  vm.runInContext(text.source + '\nthis.headingFor = dictHeadingText;', sandbox);
++  if (sandbox.headingFor(false) !== '全量词典') dictFail(text, 'DICT_H1_DEFAULT', '无筛选时 h1 应为「全量词典」');
++  if (sandbox.headingFor(true) !== '筛选结果') dictFail(text, 'DICT_H1_FILTERED', '筛选态 h1 应为「筛选结果」');
++  if (sandbox.headingFor(true).includes('全量词典')) dictFail(text, 'DICT_H1_FILTERED', '筛选态 h1 仍含「全量词典」');
++});
++
+ // ====== 汇总 ======
+ console.log(`\n========== 交叉验证结果 ==========`);
+ console.log(`  ✅ 通过: ${PASSED}`);
