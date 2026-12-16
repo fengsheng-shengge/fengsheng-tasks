@@ -8,6 +8,24 @@
   }[ch]));
   const encode = encodeURIComponent;
 
+  const DECOR_STAGE_REPORTS = {
+    d4: {
+      type: 'decor_briefing',
+      title: '三方交底与点位确认记录',
+      description: '整理图纸版本、三方参与人、水电与设备点位、房屋原状及待确认变更；不代表已完成交底、签署或验收。'
+    },
+    d5: {
+      type: 'decor_hidden',
+      title: '水电隐蔽 / 打压检查记录',
+      description: '记录隐蔽范围、影像索引、打压读数与待复核偏差；知识依据不等于现场验收证据，不代表已验收。'
+    },
+    d6: {
+      type: 'decor_rectification',
+      title: '整改清单与复核记录',
+      description: '逐项记录问题、整改证据、复核过程和遗留分歧；不自动关闭问题，不代表整改已经复核通过。'
+    }
+  };
+
   function toast(message) {
     const el = $('#toast');
     el.textContent = message;
@@ -123,18 +141,49 @@
     $('#allStageLink').textContent = stage ? '查看本阶段全部知识内容 →' : '在全量词典中查看这条线的全部内容 →';
   }
 
+  function reportSceneQuery() {
+    return '&scene=' + encode(currentLine().code + ':' + state.stage);
+  }
+
+  function renderDecorDemoEntry() {
+    const container = $('#report-demo-links');
+    if (!container) return;
+    const config = state.line === 'decor' ? DECOR_STAGE_REPORTS[state.stage] : null;
+    if (!config) {
+      container.hidden = true;
+      container.innerHTML = '';
+      return;
+    }
+
+    const demoHref = '/reports/?type=' + encode(config.type) + '&demo=1';
+    const blankHref = '/reports/?type=' + encode(config.type) + reportSceneQuery();
+    container.hidden = false;
+    container.innerHTML = `<section class="demo-entry" aria-label="${esc(config.title)}演示与空白草稿">
+      <strong>${esc(config.title)} · 演示样例</strong><span class="demo-entry-arrow" aria-hidden="true">↗</span>
+      <small>${esc(config.description)} 演示为虚构项目、非真实现场、非验收结论。</small>
+      <div class="demo-entry-actions">
+        <a class="demo-primary" data-report-demo="view" href="${esc(demoHref)}">查看演示样例 →</a>
+        <a class="demo-blank" data-report-demo="blank" href="${esc(blankHref)}">新建空白草稿 →</a>
+      </div>
+    </section>`;
+  }
+
   function renderReports(types) {
     const reports = state.index.report_types;
-    const unique = [...new Set(types)];
-    $('#reportList').innerHTML = unique.map((type, index) => {
+    const specialConfig = state.line === 'decor' ? DECOR_STAGE_REPORTS[state.stage] : null;
+    const unique = [...new Set((types || []).concat(specialConfig ? ['generic'] : []))];
+    const standard = $('#report-standard-links') || $('#reportList');
+    standard.innerHTML = unique.map((type) => {
       const report = reports[type];
       if (!report) return '';
       const isNew = type === 'district' || type === 'property';
       const icon = { district: '◎', property: '▦', showing: '✓', generic: '↗' }[type] || '↗';
-      return `<a class="report-card" href="${esc(report.href)}&scene=${encode(currentLine().code + ':' + state.stage)}">
+      const separator = report.href.indexOf('?') >= 0 ? '&' : '?';
+      return `<a class="report-card" href="${esc(report.href + separator + 'scene=' + encode(currentLine().code + ':' + state.stage))}">
         <div class="rc-top"><span class="rc-icon" aria-hidden="true">${icon}</span><strong>${esc(report.label)}</strong><span class="rc-arrow">↗</span></div>
         <p>${esc(report.description)}</p><div class="rc-meta">${isNew ? '<span class="rc-tag new">带看前模板</span>' : ''}<span class="rc-tag">本机草稿</span><span class="rc-tag">来源与待核事项</span></div></a>`;
     }).join('');
+    renderDecorDemoEntry();
   }
 
   function selectLine(code) {

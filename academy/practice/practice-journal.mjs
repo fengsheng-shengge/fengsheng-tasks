@@ -77,7 +77,10 @@ export function recordPracticeAttempt(raw, input) {
   const contexts = previous && previous.contexts && typeof previous.contexts === 'object'
     ? { ...previous.contexts }
     : {};
-  if (position && /^(DESIGNER|PM_DECOR|CRAFTSMAN)$/.test(position) && /^(d[1-6]|m[1-4]|t[0-4])$/.test(stage)) {
+  // 五岗位（含工长 FOREMAN / 质检监理 QA_INSPECTOR）与 p/q 阶段都要落库；
+  // 只接受 decor-stage-loop 里真实存在的 positionId + stage 组合。
+  if (position && /^(DESIGNER|PM_DECOR|CRAFTSMAN|FOREMAN|QA_INSPECTOR)$/.test(position)
+      && /^(d[1-6]|m[1-4]|t[0-4]|p[1-6]|q[1-4])$/.test(stage)) {
     const contextKey = position + '__' + stage;
     const previousContext = contexts[contextKey];
     const contextAttempts = previousContext && Number.isInteger(previousContext.attempts) ? previousContext.attempts : 0;
@@ -87,6 +90,26 @@ export function recordPracticeAttempt(raw, input) {
       bestScore: Math.max(score, previousContext && Number.isInteger(previousContext.bestScore) ? previousContext.bestScore : 0),
       lastPracticedAt: timestamp,
     };
+    if (Array.isArray(input.choices)) {
+      contexts[contextKey].lastAttempt = {
+        timestamp,
+        sceneId,
+        score,
+        choices: input.choices.slice(0, 20).map(choice => ({
+          idx: Number.isInteger(choice && choice.idx) ? choice.idx : null,
+          text: choice && typeof choice.text === 'string'
+            ? choice.text.slice(0, 1000)
+            : (choice && typeof choice.choiceText === 'string' ? choice.choiceText.slice(0, 1000) : ''),
+          feedback: choice && choice.feedback === 'good' ? 'good' : 'bad',
+          fbText: choice && typeof choice.fbText === 'string'
+            ? choice.fbText.slice(0, 2000)
+            : (choice && typeof choice.feedbackText === 'string' ? choice.feedbackText.slice(0, 2000) : ''),
+        })),
+        entryIds: Array.isArray(input.entryIds)
+          ? [...new Set(input.entryIds.filter(id => typeof id === 'string'))].slice(0, 10)
+          : [],
+      };
+    }
   }
   if (Object.keys(contexts).length) next.contexts = contexts;
 
