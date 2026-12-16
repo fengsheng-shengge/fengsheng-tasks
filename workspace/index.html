@@ -1656,6 +1656,7 @@
   }
 </style>
 <script src="/js/domain-config.js"></script>
+<script src="/js/academy-ledger.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -5152,6 +5153,11 @@
       var target = domain.positions.find(function(p){ return p.position_id === positionId; });
       if(!target) return;
       localStorage.setItem(POS_KEY, positionId);
+      // P2 修复：Banner 内切岗位后同步地址栏（m + role），刷新/分享不再回退到上一个岗位
+      var targetModule = (typeof ROLE_DOMAIN_MAP !== "undefined" && ROLE_DOMAIN_MAP[positionId]) || domainId;
+      if(typeof updateURLPatch === "function"){
+        updateURLPatch({ m: targetModule, role: positionId });
+      }
       // ✅ 完整链路：岗位 Banner → 阶段 Timeline → 三段选择带 → 能力卡 → 循证依据
       if(typeof switchPositionTimeline === 'function'){
         switchPositionTimeline(positionId);
@@ -5336,17 +5342,28 @@
     // 读 localStorage 数据
     const profile = JSON.parse(localStorage.getItem('fs_care_profile') || 'null');
     const sceneCount = parseInt(localStorage.getItem('fs_scene_count') || '0');
-    // 学/考口径与学习成长中心同源：
-    //   fs_course_progress = { dim: [已完成章节] }（learn 页写）→ 有进度的维度数 = 学过的课程数
-    //   fs_exam_results    = { dim: {...} }（exam 页写）      → 已考核的维度数
-    const _courseProg = JSON.parse(localStorage.getItem('fs_course_progress') || '{}');
-    const courseCount = Object.keys(_courseProg).filter(function(k){
-      var v = _courseProg[k];
-      return Array.isArray(v) ? v.length > 0 : !!v;
-    }).length;
-    const _examResults = JSON.parse(localStorage.getItem('fs_exam_results') || '{}');
-    const examCount = Object.keys(_examResults).length;
     const domain = localStorage.getItem('fs_workspace_domain') || 'TRANSACTION';
+    // 学/考口径与学习成长中心同源：统一台账 fs_academy_ledger_v1（js/academy-ledger.js）
+    //   成绩 = 台账 exams（含 <80 与旧 fs_exam_results 迁移），进度 = 台账课程/练习聚合
+    //   台账不可用时退回 #400 的旧键读取，保证可回退
+    let courseCount = 0;
+    let examCount = 0;
+    const _ledgerSnap = (window.AcademyLedger && typeof window.AcademyLedger.snapshot === 'function')
+      ? (function(){ try { return window.AcademyLedger.snapshot({ domain: domain }); } catch(e) { return null; } })()
+      : null;
+    if (_ledgerSnap) {
+      courseCount = _ledgerSnap.courseCount;
+      examCount = _ledgerSnap.examCount;
+    } else {
+      // 回退路径（台账脚本缺失时）：fs_course_progress = { dim: [已完成章节] }；fs_exam_results = { dim: {...} }
+      const _courseProg = JSON.parse(localStorage.getItem('fs_course_progress') || '{}');
+      courseCount = Object.keys(_courseProg).filter(function(k){
+        var v = _courseProg[k];
+        return Array.isArray(v) ? v.length > 0 : !!v;
+      }).length;
+      const _examResults = JSON.parse(localStorage.getItem('fs_exam_results') || '{}');
+      examCount = Object.keys(_examResults).length;
+    }
 
     // 读岗位
     const pos = localStorage.getItem('fs_workspace_position') || 'BROKER';
