@@ -5529,6 +5529,8 @@ export default {
         '/reports/sample-b3', '/reports/sample-b3/', '/reports/sample-b3.html',
         // d5 家装隐蔽验收样板：同上，.html 与无扩展名、尾斜杠三条都放行
         '/reports/sample-decor', '/reports/sample-decor/', '/reports/sample-decor.html',
+        // l2 租赁首次看房样板：同上，.html 与无扩展名、尾斜杠三条都放行
+        '/reports/sample-l2', '/reports/sample-l2/', '/reports/sample-l2.html',
         '/knowledge/atlas', '/knowledge/atlas/',
       ]);
       const normalized = path.endsWith('/') ? path.slice(0, -1) : path;

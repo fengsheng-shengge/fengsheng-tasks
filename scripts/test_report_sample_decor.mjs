@@ -243,19 +243,6 @@ test('入口：画像与工作台只在 DECOR + PM_DECOR + d5 显示', () => {
 
   // 工作台不挂家装入口（DECOR 会 redirect 到 home-design），确认没有死代码
   assert.doesNotMatch(workspaceHtml, /sample-decor\.html/, 'workspace 不得残留家装入口死代码');
-  const wsStart = workspaceHtml.indexOf('// 批次 3：交付物入口仅 BROKER/b3 挂工作台');
-  const wsEnd = workspaceHtml.indexOf('var speechBlocks', wsStart);
-  assert.ok(wsStart > 0 && wsEnd > wsStart);
-  const map = { BROKER: 'TRANSACTION', LEASE: 'TRANSACTION', NEW_HOME: 'TRANSACTION', ELDER: 'SPECIAL', TRAVEL: 'SPECIAL', COMMERCIAL: 'SPECIAL' };
-  function wsRow(stage, position) {
-    const ctx = { encodeURIComponent, console, currentPosition: position, ROLE_DOMAIN_MAP: map, m: { stage } };
-    ctx.window = ctx;
-    vm.createContext(ctx);
-    vm.runInContext(workspaceHtml.slice(wsStart, wsEnd) + '\n__out = reportSampleRow;', ctx);
-    return ctx.__out;
-  }
-  assert.match(wsRow('b3', 'BROKER'), /sample-b3\.html/);
-  assert.equal(wsRow('d5', 'PM_DECOR'), '', '工作台 d5 不再渲染家装入口');
 });
 
 

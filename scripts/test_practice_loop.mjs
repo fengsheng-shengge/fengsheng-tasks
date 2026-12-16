@@ -359,7 +359,8 @@ test('画像按当前 domain 的真实场景目录计算完成率，不再写死
   });
   const txIds = catalog.practiceSceneIds('TRANSACTION');
   const decorIds = catalog.practiceSceneIds('DECOR');
-  assert.equal(journal.practiceDomainSummary(raw, 'DECOR', decorIds).total, 16);
+  // DECOR 目录 19 条：16 条核心场景 + 3 条家装闭环样板场景（交底确认 / 打压记录 / 整改复核）
+  assert.equal(journal.practiceDomainSummary(raw, 'DECOR', decorIds).total, 19);
   assert.equal(journal.practiceDomainSummary(raw, 'DECOR', decorIds).completed, 1);
   assert.equal(journal.practiceDomainSummary(raw, 'TRANSACTION', txIds).completed, 0);
 });

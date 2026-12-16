@@ -1,3 +1,5 @@
+import { buildAcademyHref as buildSharedAcademyHref } from './role-learning.mjs';
+
 /**
  * 学习成长 · 全领域岗位路径纯函数。
  * 岗位、名称、维度与权重只来自 data/v3/dimensions_multi.json。
@@ -27,11 +29,7 @@ export function positionKey(domain, positionId) {
 }
 
 export function buildAcademyHref(path, domain, positionId) {
-  const params = new URLSearchParams();
-  if (domain) params.set('domain', domain);
-  if (positionId) params.set('position', positionId);
-  const query = params.toString();
-  return `${path}${query ? `?${query}` : ''}`;
+  return buildSharedAcademyHref(path, domain, positionId);
 }
 
 export function buildRolePaths(authority) {
@@ -75,6 +73,97 @@ export function buildRolePaths(authority) {
     }
   }
   return paths;
+}
+
+export function courseIdForDim(dim) {
+  const match = /^(DIM|SOFT)-([1-7])$/.exec(String(dim || ''));
+  if (!match) return null;
+  const number = Number(match[2]);
+  if (match[1] === 'SOFT' && number > 5) return null;
+  return match[1] === 'SOFT' ? 7 + number : number;
+}
+
+/**
+ * 首页唯一主下一步。只使用真实测评、章节、练习与考试状态；
+ * 未测分数保持 null，不用 0 制造“薄弱项”。
+ */
+export function buildNextLearningAction({ domain, role, summary, care, hardScores } = {}) {
+  const safeSummary = summary || {};
+  const courses = safeSummary.courses || {};
+  const byDim = courses.byDim || {};
+  const practice = safeSummary.practice || { count: 0, sceneIds: [] };
+  const examDims = new Set(safeSummary.examDims || []);
+  const position = role && role.position_id;
+  const withContext = (path, dim) => {
+    const href = buildAcademyHref(path, domain || (role && role.domain), position);
+    return href + (dim ? `${href.includes('?') ? '&' : '?'}dim=${encodeURIComponent(dim)}` : '');
+  };
+
+  if (!care && !(safeSummary.examDims || []).length && !Object.keys(byDim).some((dim) => byDim[dim] && byDim[dim].chaptersDone > 0)) {
+    return {
+      kind: 'test',
+      title: '先测出你的能力起点',
+      description: '约 20 分钟，生成硬技能 7 维与软技能 5 维结果，再按岗位权重安排下一步。',
+      cta: '开始能力测评',
+      href: buildAcademyHref('/care-test/', domain || (role && role.domain), position),
+    };
+  }
+
+  const inProgress = Object.keys(byDim)
+    .filter((dim) => /^(DIM|SOFT)-\d+$/.test(dim))
+    .map((dim) => ({ dim, ...byDim[dim] }))
+    .find((course) => !course.completed && course.chaptersDone > 0 && course.chaptersDone < course.totalChapters);
+  if (inProgress) {
+    const courseId = courseIdForDim(inProgress.dim);
+    const href = withContext(`/academy/core-courses/learn/?id=${courseId}`, inProgress.dim) +
+      `&chapter=${inProgress.chaptersDone}`;
+    return {
+      kind: 'course', dim: inProgress.dim,
+      title: `继续学习 ${inProgress.dim}`,
+      description: `已完成 ${inProgress.chaptersDone}/${inProgress.totalChapters} 章，从第 ${inProgress.chaptersDone + 1} 章接着学。`,
+      cta: `继续第 ${inProgress.chaptersDone + 1} 章`, href,
+    };
+  }
+
+  const order = role && role.dimensions && role.dimensions.length
+    ? role.dimensions.map((dim) => dim.dim)
+    : Object.keys(byDim);
+  const measuredWeak = order.find((dim) => hardScores && hardScores[dim] != null && hardScores[dim] < 70);
+  if (measuredWeak) {
+    return {
+      kind: 'review', dim: measuredWeak,
+      title: `优先回补 ${measuredWeak}`,
+      description: `当前实测 ${hardScores[measuredWeak]} 分；先复习对应章节，再练同维度场景或重考。`,
+      cta: '查看提升路径', href: withContext('/academy/core-courses/', measuredWeak),
+    };
+  }
+
+  const learnedDim = order.find((dim) => byDim[dim] && byDim[dim].completed);
+  if ((!practice.count || practice.count === 0) && learnedDim) {
+    return {
+      kind: 'practice', dim: learnedDim,
+      title: `把 ${learnedDim} 知识练成分寸`,
+      description: '进入同领域、同维度的真实服务场景，完成一次有选择、有复盘的练习。',
+      cta: '去练推荐场景', href: withContext('/academy/practice/', learnedDim),
+    };
+  }
+
+  const untestedDim = order.find((dim) => !examDims.has(dim)) || order[0];
+  if (untestedDim) {
+    return {
+      kind: 'exam', dim: untestedDim,
+      title: practice.count ? '用一次考核检验学习成果' : '从岗位重点维度开始考核',
+      description: `优先检验 ${untestedDim}；未测维度不会按 0 分计入岗位匹配。`,
+      cta: '去考这个维度', href: withContext('/academy/exam/', untestedDim),
+    };
+  }
+
+  return {
+    kind: 'profile',
+    title: '查看你的能力画像与岗位匹配',
+    description: '课程、练习和考试已记录；下一步查看真实覆盖率、弱项与岗位路径。',
+    cta: '查看能力画像', href: buildAcademyHref('/academy/profile/', domain || (role && role.domain), position),
+  };
 }
 
 export function sceneDim(scene) {
