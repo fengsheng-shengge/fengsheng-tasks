@@ -239,6 +239,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
   .fs-top-logo { flex:0 0 auto; }
 }
 </style>
+<link rel="stylesheet" href="/assets/decor-stage-ui.css">
 </head>
 <body>
 
@@ -1328,7 +1329,7 @@ function render() {
   var hasProfile = Object.keys(profileScores).length > 0;
   var stageContext = currentDecorStageContext();
   var stageBackHref = stageContext && decorStageLoop ? decorStageLoop.buildStageHref('/home-design/', stageContext) : '';
-  var stageBackBar = stageContext ? '<div class="stage-back-link" data-stage-key="' + practiceEsc(stageContext.key) + '" style="background:#eef4ef;border:1px solid #cbdccf;border-radius:9px;padding:9px 13px;margin-bottom:12px;font-size:12px;color:#1a3d24">📍 当前来自：<b>' + practiceEsc(stageContext.name) + '</b> · 练习记录只在完成本轮后保存为该阶段来源 · <a href="' + practiceEsc(stageBackHref) + '" style="font-weight:700;color:#1a3d24">← 返回工作台本阶段</a></div>' : '';
+  var stageBackBar = stageContext ? '<div class="stage-back-link fs-stage-context" data-stage-key="' + practiceEsc(stageContext.key) + '"><a href="' + practiceEsc(stageBackHref) + '">← 返回工作台本阶段</a><span class="fs-stage-context-main">' + practiceEsc(stageContext.key.toUpperCase() + ' · ' + stageContext.name) + '</span><span class="fs-stage-context-dim">' + practiceEsc(stageContext.dim + ' · ' + stageContext.dimName) + '</span><span>完成本轮后才保存为该阶段来源</span></div>' : '';
 
   if (!state.sceneId) {
     var hardList = HARD_SCENES_DOMAIN;
@@ -1587,13 +1588,13 @@ function render() {
       (reviewRows ? '<div style="margin-top:10px"><div style="font-size:12px;font-weight:700;color:var(--fs-green);margin-bottom:4px">📝 逐选项复盘</div>' + reviewRows + '</div>' : '') +
       stageEvidenceHtml +
       '<div style="background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12.5px;color:var(--fs-green)">💡 <b>闭环提醒</b>：练习记录只作训练证据、不折算能力分——去 <a href="' + resultExamHref + '" style="color:var(--fs-green);font-weight:700">对应维度考核</a>；通用维度卷不是本阶段专属试卷，考核通过后按既有规则进入能力画像</div>' +
-          '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">' +
-            '<a href="' + resultExamHref + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-clay);color:var(--fs-paper);font-weight:700;text-decoration:none">📝 去考核 →</a>' +
-            (resultStageHome ? '<a class="stage-return-home" href="' + practiceEsc(resultStageHome) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;background:var(--fs-green);color:var(--fs-paper);font-weight:700;text-decoration:none">← 返回本阶段</a>' : '') +
-            (resultReportHref ? '<a href="' + practiceEsc(resultReportHref) + '" style="display:inline-block;font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid #c9a962;background:#faf5ea;color:#795f2d;font-weight:700;text-decoration:none">📄 生成训练草稿</a>' : '') +
-            '<button onclick="resetScene()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;background:var(--fs-green);color:var(--fs-paper)">🔄 重玩这个</button>' +
-            '<button onclick="backToList()" style="font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);background:var(--fs-paper);cursor:pointer;color:var(--fs-green)">🎭 选下一个</button>' +
-            '<a href="' + resultProfileHref + '" style="display:inline-block;background:var(--fs-paper);color:var(--fs-green);font-size:13px;padding:8px 20px;border-radius:8px;border:1px solid var(--fs-line);text-decoration:none">🏆 看成长结果</a>' +
+          '<div class="fs-stage-next-actions" style="margin-top:14px">' +
+            (resultStageHome ? '<a class="fs-stage-btn fs-stage-btn-primary stage-return-home" href="' + practiceEsc(resultStageHome) + '">← 返回本阶段</a>' : '<a class="fs-stage-btn fs-stage-btn-primary" href="' + resultExamHref + '">📝 去考核 →</a>') +
+            '<a class="fs-stage-btn" href="' + resultExamHref + '">📝 ' + (resultStageHome ? '去对应维度考核' : '去考核') + '</a>' +
+            '<a class="fs-stage-btn" href="' + resultProfileHref + '">🏆 看成长结果</a>' +
+            (resultReportHref ? '<a class="fs-stage-btn fs-stage-btn-gold" href="' + practiceEsc(resultReportHref) + '">📄 生成训练草稿</a>' : '') +
+            '<button class="fs-stage-btn" onclick="resetScene()">🔄 再练一次</button>' +
+            '<button class="fs-stage-btn" onclick="backToList()">🎭 选下一个</button>' +
           '</div>' +
         '</div>';
     }

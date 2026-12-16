@@ -188,7 +188,7 @@ function contextKey(stage) {
 }
 
 export function stagePracticeRecords(raw, stage) {
-  const empty = { attempts: 0, bestScore: null, lastScore: null, lastPracticedAt: null, records: [], relatedHistory: [] };
+  const empty = { attempts: 0, bestScore: null, lastScore: null, lastPracticedAt: null, lastAttempt: null, records: [], relatedHistory: [] };
   if (!stage) return empty;
   const journal = practiceJournal(raw);
   const scenes = isRecord(journal.domains.DECOR) ? journal.domains.DECOR : {};
@@ -220,11 +220,25 @@ export function stagePracticeRecords(raw, stage) {
   const attempts = records.reduce((sum, record) => sum + (Number(record.attempts) || 0), 0);
   const bestScores = records.map(record => finiteScore(record.bestScore)).filter(value => value != null);
   const latest = records.slice().sort((a, b) => String(b.lastPracticedAt || '').localeCompare(String(a.lastPracticedAt || '')))[0];
+  const rawAttempt = latest && isRecord(latest.lastAttempt) ? latest.lastAttempt : null;
+  const lastAttempt = rawAttempt ? {
+    timestamp: typeof rawAttempt.timestamp === 'string' ? rawAttempt.timestamp : (latest.lastPracticedAt || null),
+    sceneId: typeof rawAttempt.sceneId === 'string' ? rawAttempt.sceneId : latest.sceneId,
+    score: finiteScore(rawAttempt.score),
+    choices: Array.isArray(rawAttempt.choices) ? rawAttempt.choices.filter(choice => isRecord(choice) && typeof choice.text === 'string' && choice.text.trim()).slice(0, 20).map(choice => ({
+      idx: Number.isInteger(choice.idx) ? choice.idx : null,
+      text: choice.text.slice(0, 1000),
+      feedback: choice.feedback === 'good' ? 'good' : 'bad',
+      fbText: typeof choice.fbText === 'string' ? choice.fbText.slice(0, 2000) : '',
+    })) : [],
+    entryIds: Array.isArray(rawAttempt.entryIds) ? [...new Set(rawAttempt.entryIds.filter(id => typeof id === 'string'))].slice(0, 10) : [],
+  } : null;
   return {
     attempts,
     bestScore: bestScores.length ? Math.max(...bestScores) : null,
     lastScore: latest ? finiteScore(latest.lastScore) : null,
     lastPracticedAt: latest && latest.lastPracticedAt || null,
+    lastAttempt,
     records,
     relatedHistory,
   };
@@ -242,6 +256,18 @@ export function careScoreForStage(care, stage) {
   return null;
 }
 
+const NEXT_ACTION_KEYS = ['learn', 'practice', 'exam', 'assess', 'result'];
+
+// 唯一主行动只负责引导，不锁定流程；显式 step 供任务清单使用。
+export function stageNextAction(status, explicitStep) {
+  if (NEXT_ACTION_KEYS.includes(explicitStep)) return { key: explicitStep, explicit: true };
+  if (!status || !status.knowledge || !status.knowledge.complete) return { key: 'learn', explicit: false };
+  if (!status.practice || !status.practice.attempts) return { key: 'practice', explicit: false };
+  if (!status.exam || status.exam.pct == null) return { key: 'exam', explicit: false };
+  if (!status.care || status.care.pct == null) return { key: 'assess', explicit: false };
+  return { key: 'result', explicit: false };
+}
+
 export function stageLearningStatus(input) {
   const options = input || {};
   const stage = options.stage;
@@ -255,17 +281,18 @@ export function stageLearningStatus(input) {
   const readIds = new Set(Array.isArray(options.readEntryIds) ? options.readEntryIds : []);
   const read = stage.entryIds.filter(id => readIds.has(id)).length;
   const status = {
-    knowledge: { read, total: stage.entryIds.length, complete: read >= stage.entryIds.length },
+    knowledge: {
+      read,
+      total: stage.entryIds.length,
+      complete: read >= stage.entryIds.length,
+      nextEntryId: stage.entryIds.find(id => !readIds.has(id)) || stage.entryIds[0],
+    },
     course: { done, total, complete: total > 0 && done >= total },
     exam: { pct: exam ? finiteScore(exam.pct) : null, timestamp: exam && exam.timestamp || null },
     care: { pct: careScoreForStage(options.care, stage) },
     practice,
   };
-  if (!status.knowledge.complete) status.nextAction = 'learn';
-  else if (!practice.attempts) status.nextAction = 'practice';
-  else if (status.exam.pct == null) status.nextAction = 'exam';
-  else if (status.care.pct == null) status.nextAction = 'assess';
-  else status.nextAction = 'result';
+  status.nextAction = stageNextAction(status).key;
   return status;
 }
 

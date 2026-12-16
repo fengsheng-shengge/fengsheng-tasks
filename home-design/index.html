@@ -828,6 +828,7 @@
 
   /* === 8. 禁止用户缩放的 viewport 自动补充 === */
 </style>
+<link rel="stylesheet" href="/assets/decor-stage-ui.css">
 
 </head>
 <body>
@@ -1844,6 +1845,7 @@ import {
   readJson,
   readStrictDecorExams,
   stageLearningStatus,
+  stageNextAction,
 } from '/academy/decor-stage-loop.mjs';
 
 const READ_KEY = 'fs_decor_stage_reads_v1';
@@ -1883,6 +1885,11 @@ function readState(stage) {
 
 function pctText(value) { return value == null ? '未记录' : value + ' 分'; }
 function readHref(id) { return '/entry/?id=' + encodeURIComponent(id); }
+function stageTimeText(value) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(date);
+}
 
 function render(stage) {
   const panel = document.getElementById('stage-loop-panel');
@@ -1894,37 +1901,73 @@ function render(stage) {
   const careHref = buildAcademyHref('/care-test/', stage);
   const profileHref = buildAcademyHref('/academy/profile/', stage);
   const reportHref = buildAcademyHref('/reports/', stage, { new: 'decor-stage' });
-  const next = {
-    learn: [readHref(stage.entryIds[0]), '先读本阶段词条'],
-    practice: [practiceHref, '完成一次场景练习'],
-    exam: [examHref, '考对应维度'],
-    assess: [careHref, '完成能力测评'],
-    result: [profileHref, '查看成长结果'],
+  const nextCopy = {
+    learn: ['先读本阶段知识词条', '先确认本阶段的真实知识依据；阅读标记只表示已打开确认，不代表专业认证。', '阅读词条 →'],
+    practice: ['完成一次本阶段来源的场景练习', '练习只记录训练证据，不折算能力分；没有专属对话的阶段使用明确标注的通用/相邻场景。', '开始练习 →'],
+    exam: ['完成 ' + stage.dim + ' 通用维度考核', '这是对应维度的通用卷，不是 ' + stage.key.toUpperCase() + ' 阶段专属试卷；已有成绩不会强制重考。', '去考核 →'],
+    assess: ['补充 ' + stage.dimName + ' 家装能力测评', '测评结果与通用考核分开记录，用于成长建议，不覆盖已有考试成绩。', '开始测评 →'],
+    result: ['本阶段训练已有记录，查看成长结果', '可以复盘最近作答、阶段轨迹与能力画像；也可以继续练习或生成人工交付草稿。', '查看成长结果 →'],
   }[status.nextAction];
+  const next = stageNextAction(status);
+  const nextHref = { learn: readHref(status.knowledge.nextEntryId), practice: practiceHref, exam: examHref, assess: careHref, result: profileHref }[next.key];
 
   const stats = [
-    ['本阶段词条', status.knowledge.read + '/' + status.knowledge.total + ' 已确认'],
-    ['本阶段来源练习', status.practice.attempts ? status.practice.attempts + ' 次' : '未记录'],
-    ['对应维度通用考核', pctText(status.exam.pct)],
-    ['对应维度家装测评', pctText(status.care.pct)],
+    ['本阶段词条', status.knowledge.read + '/' + status.knowledge.total + ' 已确认', status.knowledge.complete ? '已确认' : '待阅读'],
+    ['本阶段来源练习', status.practice.attempts ? status.practice.attempts + ' 次' : '未记录', status.practice.lastScore == null ? '不倒填历史' : '最近 ' + status.practice.lastScore + ' 分'],
+    ['对应维度通用考核', pctText(status.exam.pct), '非阶段专属试卷'],
+    ['对应维度家装测评', pctText(status.care.pct), '与考核分分开记录'],
   ];
+  const taskRows = [
+    { key: 'learn', icon: '📗', name: '学 · 本阶段词条', state: status.knowledge.read + '/' + status.knowledge.total + ' 已确认', href: readHref(stage.entryIds[0]), action: '阅读' },
+    { key: 'practice', icon: '🎭', name: '练 · 场景对话', state: status.practice.attempts ? status.practice.attempts + ' 次 · 最近 ' + status.practice.lastScore + ' 分' : '本阶段未记录', href: practiceHref, action: '练习' },
+    { key: 'exam', icon: '📝', name: '考 · ' + stage.dim + ' ' + stage.dimName, state: pctText(status.exam.pct) + ' · 通用卷', href: examHref, action: '考核' },
+    { key: 'assess', icon: '📊', name: '评 · 家装能力测评', state: pctText(status.care.pct), href: careHref, action: '测评' },
+  ].map(task => '<a class="fs-stage-task' + (next.key === task.key && !next.explicit ? ' is-current' : '') + (task.key === 'learn' && status.knowledge.complete ? ' is-done' : '') + '" data-stage-task="' + task.key + '" href="' + esc(task.href) + '">' +
+    '<span class="fs-stage-task-name">' + task.icon + ' ' + esc(task.name) + '</span>' +
+    '<span class="fs-stage-task-state">' + esc(task.state) + '</span>' +
+    '<span class="fs-stage-task-link">' + task.action + ' →</span></a>').join('');
 
-  panel.innerHTML = '<div class="stage-loop-card">' +
-    '<div class="stage-loop-head"><div class="stage-loop-title">本阶段训练结果 · ' + esc(stage.name) + '</div>' +
-      '<div class="stage-loop-note">只统计从当前岗位/阶段进入的练习；分数不折算能力分</div></div>' +
-    '<div class="stage-loop-stats">' + stats.map(([label, value]) =>
-      '<div class="stage-loop-stat"><div class="stage-loop-stat-label">' + label + '</div><div class="stage-loop-stat-value">' + esc(value) + '</div></div>'
+  const attempt = status.practice.lastAttempt;
+  const attemptReviews = attempt ? attempt.choices.slice(0, 5).map(choice =>
+    '<div class="fs-stage-review-item' + (choice.feedback === 'good' ? '' : ' is-bad') + '">' +
+      '<strong>' + (choice.feedback === 'good' ? '✓ 好做法' : '△ 可改进') + '</strong>' +
+      (choice.text ? ' · ' + esc(choice.text) : '') +
+      (choice.fbText ? '<p>' + esc(choice.fbText) + '</p>' : '') +
+    '</div>').join('') : '';
+  const evidence = status.practice.attempts
+    ? '<div class="fs-stage-attempt-meta"><span class="fs-stage-attempt-score">' + esc(status.practice.lastScore == null ? '—' : status.practice.lastScore) + '</span><span>最近得分 / 100</span><span>本阶段累计 ' + status.practice.attempts + ' 次</span>' +
+        (status.practice.lastPracticedAt ? '<span>' + esc(stageTimeText(status.practice.lastPracticedAt)) + '</span>' : '') + '</div>' +
+      (attempt ? (attemptReviews ? '<div class="fs-stage-review">' + attemptReviews + '</div>' : '<div class="fs-stage-disclaimer">本轮没有可展示的逐题文本，可进入练习页查看场景。</div>') +
+        (attempt.entryIds.length ? '<div class="fs-stage-entry-links">知识依据：' + attempt.entryIds.map(id => '<a href="' + esc(readHref(id)) + '" target="_blank" rel="noopener">' + esc(id) + '</a>').join('') + '</div>' : '')
+        : '<div class="fs-stage-disclaimer">历史阶段汇总未保存本轮作答明细，因此只显示次数与成绩；其他阶段或无来源的旧明细不会移到这里。</div>')
+    : '<div class="fs-stage-empty">暂无本阶段来源的练习记录。完成一轮对话并答完全部选择后，这里会显示最近得分、作答反馈和知识依据。' +
+        (status.practice.relatedHistory.length ? '同场景的其他历史成绩只保留在原全域统计中，不会倒填到本阶段。' : '') + '</div>';
+
+  panel.innerHTML = '<div class="fs-stage-shell">' +
+    '<div class="fs-stage-context"><a href="' + esc(buildStageHref('/home-design/', stage)) + '">← 工作台本阶段</a>' +
+      '<span class="fs-stage-context-main">' + esc(stage.key.toUpperCase() + ' · ' + stage.name) + '</span>' +
+      '<span>' + esc(stage.positionId === 'DESIGNER' ? '全案设计师' : stage.positionId === 'PM_DECOR' ? '项目经理' : '技术工人') + '</span>' +
+      '<span class="fs-stage-context-dim">' + esc(stage.dim + ' · ' + stage.dimName) + '</span></div>' +
+    '<section class="fs-stage-next" aria-labelledby="fs-stage-next-title">' +
+      '<div class="fs-stage-next-kicker">下一步 / NEXT STEP</div>' +
+      '<h2 class="fs-stage-next-title" id="fs-stage-next-title">' + esc(nextCopy[0]) + '</h2>' +
+      '<p class="fs-stage-next-desc">' + esc(nextCopy[1]) + '</p>' +
+      '<div class="fs-stage-next-actions"><a class="fs-stage-btn fs-stage-btn-primary" href="' + esc(nextHref) + '">' + esc(nextCopy[2]) + '</a>' +
+      '<a class="fs-stage-btn-quiet fs-stage-btn" href="' + esc(profileHref) + '">查看成长结果</a></div>' +
+    '</section>' +
+    '<div class="fs-stage-stats">' + stats.map(([label, value, note]) =>
+      '<div class="fs-stage-stat"><div class="fs-stage-stat-label">' + esc(label) + '</div><div class="fs-stage-stat-value">' + esc(value) + '</div><div class="fs-stage-stat-note">' + esc(note) + '</div></div>'
     ).join('') + '</div>' +
-    '<div class="stage-loop-actions">' +
-      '<a class="stage-loop-btn stage-loop-btn-primary" href="' + esc(next[0]) + '">' + esc(next[1]) + ' →</a>' +
-      '<a class="stage-loop-btn" href="' + esc(practiceHref) + '">🎭 练一练</a>' +
-      '<a class="stage-loop-btn" href="' + esc(examHref) + '">📝 通用维度考核</a>' +
-      '<a class="stage-loop-btn" href="' + esc(careHref) + '">📊 能力测评</a>' +
-      '<a class="stage-loop-btn" href="' + esc(profileHref) + '">🏆 学习成长</a>' +
-      '<a class="stage-loop-btn stage-loop-btn-gold" href="' + esc(reportHref) + '">📄 生成训练记录草稿</a>' +
-    '</div>' +
-    '<div class="stage-loop-related">' + esc(stage.practiceNote) +
-      (status.practice.relatedHistory.length ? ' 同场景历史成绩不会倒填为本阶段完成记录。' : '') +
+    '<div class="fs-stage-grid"><div class="fs-stage-card"><div class="fs-stage-card-head"><h3 class="fs-stage-card-title">本阶段任务</h3><span class="fs-stage-card-note">可自由跳步，完成状态自动更新</span></div>' +
+      '<div class="fs-stage-tasks">' + taskRows + '</div><div class="fs-stage-disclaimer">' + esc(stage.practiceNote) + '</div></div>' +
+      '<div class="fs-stage-card fs-stage-evidence"><div class="fs-stage-card-head"><h3 class="fs-stage-card-title">最近训练证据</h3><a class="fs-stage-card-note" href="' + esc(practiceHref) + '">去练习 →</a></div>' + evidence + '</div></div>' +
+    '<div class="fs-stage-card"><div class="fs-stage-card-head"><h3 class="fs-stage-card-title">补充工具</h3><span class="fs-stage-card-note">通用内容与人工交付工具不属于阶段专属结论</span></div>' +
+      '<div class="fs-stage-tools">' +
+        '<a class="fs-stage-btn" href="' + esc(buildAcademyHref('/academy/core-courses/learn/', stage)) + '">补充通用维度课</a>' +
+        (stage.reportSample ? '<a class="fs-stage-btn" href="' + esc(stage.reportSample) + '">查看演示样例</a>' : '') +
+        '<a class="fs-stage-btn fs-stage-btn-gold" href="' + esc(reportHref) + '">生成训练记录草稿</a>' +
+      '</div>' +
+      '<div class="fs-stage-disclaimer">训练记录 ≠ 现场事实 / 验收结论；样例为虚构演示。缺失成绩保持“未记录”，不按 0 分处理。</div>' +
     '</div>' +
   '</div>';
 
