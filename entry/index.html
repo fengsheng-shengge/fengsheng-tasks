@@ -453,6 +453,32 @@ body.has-bottom-bar{padding-bottom:70px}
   const entryId = resolveEntryId();
 
   // ============================
+  // Canonical：按当前词条 id 生成，缺 id 时不输出该标签
+  // 深链 /entry/<id> 与 /entry/?id=<id> 指向同一条词条，统一收敛到 /entry/?id=<id>；
+  // 词条 id 只在运行时可知，故静态 HTML 不预置 canonical，由本函数按需创建/更新/移除。
+  // ============================
+  function applyCanonical(id) {
+    const existing = document.querySelector('link[rel="canonical"]');
+    if (!id) {
+      if (existing) existing.remove();
+      return '';
+    }
+    const href = 'https://fengsheng.tech/entry/?id=' + encodeURIComponent(id);
+    let link = existing;
+    if (!link) {
+      link = document.createElement('link');
+      link.setAttribute('rel', 'canonical');
+      document.head.appendChild(link);
+    }
+    link.setAttribute('href', href);
+    return href;
+  }
+  // 自测钩子：tests/seo-canonical-sitemap.test.js 直接跑本函数，核对有 id / 无 id 两种行为
+  window.__entryApplyCanonical = applyCanonical;
+
+  applyCanonical(entryId);
+
+  // ============================
   // Render skeleton -> real content
   // ============================
 
@@ -936,6 +962,9 @@ body.has-bottom-bar{padding-bottom:70px}
       }
 
       const entry = await entryResp.json();
+
+      // 服务端返回的 id 为准：深链大小写/别名不一致时把 canonical 收敛到权威 id
+      if (entry.id && entry.id !== entryId) applyCanonical(entry.id);
 
       // Render entry detail
       renderEntryDetail(entry);
