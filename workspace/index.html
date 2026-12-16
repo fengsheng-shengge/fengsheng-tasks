@@ -666,6 +666,10 @@
   .scenario-card.open .scenario-chevron { transform: rotate(90deg); color: var(--gold); }
   .scenario-body { display: none; padding: 14px 18px 18px; border-top: 1px solid var(--line); }
   .scenario-card.open .scenario-body { display: block; }
+  .report-sample-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px; background: var(--gold-bg); border: 1px dashed #e0d3b3; border-radius: 8px; }
+  .report-sample-link { font-size: 12px; font-weight: 600; color: #8a7040; }
+  .report-sample-link:hover { text-decoration: underline; }
+  .report-sample-tag { font-size: 10px; color: #8a7040; opacity: .8; }
   .solution-line { font-size: 13px; color: var(--body); padding: 8px 12px; background: #fafaf7; border-radius: 6px; border-left: 3px solid var(--muted); margin-bottom: 12px; }
   .anti-pattern-box { font-size: 12px; color: #b91c1c; padding: 8px 12px; background: rgba(239,68,68,0.06); border-radius: 6px; border: 1px solid rgba(239,68,68,0.25); margin-bottom: 12px; line-height: 1.7; }
   .anti-pattern-box strong { color: #7f1d1d; }
@@ -4813,6 +4817,18 @@
       var tools = (m.tools || []).map(function(t){ return '<div class="secondary-item">' + t + ' →</div>'; }).join("");
       var consumerInfo = CONSUMER_NAMES[m.consumer] || CONSUMER_NAMES.buyer;
 
+      // 批次 3：b3 带看场景卡挂交付物入口（样例报告，带 domain/position/scene 参数）
+      var reportSampleRow = "";
+      if (m.stage === "b3") {
+        var _rsRole = (typeof currentPosition !== "undefined" && currentPosition) ? currentPosition : "BROKER";
+        var _rsDomain = (typeof ROLE_DOMAIN_MAP !== "undefined" && ROLE_DOMAIN_MAP[_rsRole]) || "TRANSACTION";
+        reportSampleRow = '<div class="report-sample-row">' +
+          '<a class="report-sample-link" href="/reports/sample-b3.html?domain=' + encodeURIComponent(_rsDomain) +
+            '&position=' + encodeURIComponent(_rsRole) + '&scene=b3">查看带看交付报告样板 →</a>' +
+          '<span class="report-sample-tag">样例 · 已脱敏</span>' +
+        '</div>';
+      }
+
       var speechBlocks = variants.map(function(v, vi){
         return '<div class="speech-variant">' +
           '<div class="speech-variant-head" onclick="onVariantToggle(this)">' +
@@ -4841,6 +4857,7 @@
           '<div class="scenario-chevron">›</div>' +
         '</div>' +
         '<div class="scenario-body">' +
+          reportSampleRow +
           '<div class="solution-line">' + m.solution + '</div>' +
           // 🆕 K-03: sceneCards 独有的"别这么做"警示
           (m.antiPattern ? '<div class="anti-pattern-box">⚠️ ' + m.antiPattern + '</div>' : "") +

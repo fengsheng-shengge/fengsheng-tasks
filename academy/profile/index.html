@@ -256,6 +256,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 <script src="/js/domain-config.js"></script>
 <script src="/academy/exam-results.js"></script>
 <script src="/academy/context-links.js"></script>
+<script src="/js/academy-ledger.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -947,6 +948,16 @@ function loadAllData() {
   try { care = JSON.parse(localStorage.getItem('fs_care_profile')); } catch(e) {}
   try { examResults = JSON.parse(localStorage.getItem('fs_exam_results')) || {}; } catch(e) {}
   if (window.ExamResultsStore) examResults = window.ExamResultsStore.selectForDomain(examResults, CURRENT_DOMAIN);
+  // ===== 统一台账接入（批次 3）=====
+  // js/academy-ledger.js 是成绩单一事实源：load() 已把旧 fs_exam_results / fs_exam_history 幂等迁入，
+  // 因此这里用台账快照覆盖上面按旧键拼装的结果；台账不可用时保留旧键读取路径。
+  if (window.AcademyLedger && typeof window.AcademyLedger.snapshot === 'function') {
+    try {
+      var _ledgerSnap = window.AcademyLedger.snapshot({ domain: CURRENT_DOMAIN });
+      if (_ledgerSnap && _ledgerSnap.exams) examResults = _ledgerSnap.exams;
+    } catch(e) { /* 台账异常时退回旧键 */ }
+  }
+  // ===== 统一台账接入结束 =====
   try { history = JSON.parse(localStorage.getItem('fs_care_history')) || []; } catch(e) {}
   try { practiceDoneRaw = JSON.parse(localStorage.getItem('fs_practice_done')) || {}; } catch(e) {}
   try { practiceDoneArr = JSON.parse(localStorage.getItem('fs_practice_done_arr')) || []; } catch(e) {}
@@ -1404,6 +1415,7 @@ function renderHeader(fs, lv, d) {
       '<div class="ph-actions">' +
         '<a class="ph-btn primary" href="' + (levelDef ? '#level-path-here' : careHref) + '">' + (levelDef ? ' 查看晋升路径' : ' 立即测评定级') + '</a>' +
         '<a class="ph-btn" href="/academy/exam/?domain=' + encodeURIComponent(CURRENT_DOMAIN) + (CURRENT_POSITION ? '&position=' + encodeURIComponent(CURRENT_POSITION) : '') + '"> 去考核</a>' +
+        '<a class="ph-btn" href="/reports/sample-b3.html?domain=' + encodeURIComponent(CURRENT_DOMAIN) + '&position=' + encodeURIComponent(CURRENT_POSITION || 'BROKER') + '&scene=b3" title="b3 带看交付报告样板（已脱敏样例）">交付物 · 带看样板</a>' +
       '</div>' +
     '</div>' +
     '<div class="ph-right">' +
