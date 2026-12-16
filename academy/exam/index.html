@@ -892,9 +892,21 @@ function resolveExamPosition(list) {
     readExamStorage('fs_workspace_position')
   ];
   for (var i=0;i<candidates.length;i++) {
-    if (isValidExamPosition(list, candidates[i])) return candidates[i];
+    if (isValidExamPosition(list, candidates[i])) return canonicalExamPosition(candidates[i]);
   }
   return '';
+}
+
+// 返回规范 position_id（PROJ→FOREMAN、QA→QA_INSPECTOR），避免落地后 active 为空。
+function canonicalExamPosition(value) {
+  if (!value) return '';
+  try {
+    if (window.decorRoleIdOf) {
+      var resolved = window.decorRoleIdOf(value);
+      if (resolved) return resolved;
+    }
+  } catch(e) {}
+  return value;
 }
 
 // 切换领域必须丢弃旧领域 position，再从新领域自己的记忆恢复。

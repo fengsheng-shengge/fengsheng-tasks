@@ -221,55 +221,62 @@ test('工作台 DOM：PROJ p3 / QA q1 的阶段练习链接带正确岗位与阶
   }
 });
 
-test('练习页 DOM 解析：URL 的 FOREMAN / QA_INSPECTOR 不被丢弃并定位到阶段', () => {
-  const html = read('academy/practice/index.html');
-  const start = html.indexOf('function validPracticePosition');
-  const fnStart = html.indexOf('function normalizePracticePositionId');
-  const fnEnd = html.indexOf('\n}\n', fnStart);
-  const source = html.slice(start, fnEnd + 3);
-  const list = [{ position_id: 'DESIGNER' }, { position_id: 'PM_DECOR' }, { position_id: 'CRAFTSMAN' }];
-  new Function('window', read('academy/decor-stages.generated.js'))(globalThis);
-  const normalize = new Function('window', `${source}; return normalizePracticePositionId;`)(globalThis);
-  assert.equal(normalize('FOREMAN', list), 'FOREMAN');
-  assert.equal(normalize('QA_INSPECTOR', list), 'QA_INSPECTOR');
-  assert.equal(normalize('PROJ', list), 'FOREMAN');
-  assert.equal(normalize('QA', list), 'QA_INSPECTOR');
-
-  const stageP3 = getDecorStage('PROJ', 'p3');
-  assert.equal(stageP3.positionId, normalize('PROJ', list));
-  assert.equal(getDecorStage('QA', 'q1').positionId, 'QA_INSPECTOR');
-});
-
-test('练习一次并刷新后：localStorage 里的阶段上下文仍可读出', () => {
-  const stage = getDecorStage('QA', 'q1');
-  const scene = stage.sceneIds[0];
-  const raw = recordPracticeAttempt({}, {
-    domain: 'DECOR', sceneId: scene, dim: stage.dim, score: 88,
-    position: stage.positionId, stage: stage.key, timestamp: '2026-12-16T03:00:00Z',
-  });
-  // 模拟刷新：序列化写入后再读
-  const reloaded = JSON.parse(JSON.stringify(raw));
-  const records = stagePracticeRecords(reloaded, stage);
-  assert.equal(records.attempts, 1);
-  assert.equal(records.bestScore, 88);
+test('练习页真实覆盖由页面级 E2E 接管：不得退回抽函数或序列化模拟刷新', () => {
+  // 练习页 URL 解析与「练一次 + 刷新后记录仍在」的断言落在真实浏览器 DOM 与真实 localStorage 上，
+  // 由 scripts/test_decor_practice_e2e.mjs 执行；此处只守护栏，防止回退成 new Function 抽函数 /
+  // JSON 序列化往返这类假页面级测试。
+  const e2e = read('scripts/test_decor_practice_e2e.mjs');
+  assert.match(e2e, /Page\.navigate/, 'E2E 必须真实导航页面');
+  assert.match(e2e, /location\.reload\(\)/, 'E2E 必须真实刷新页面');
+  assert.match(e2e, /localStorage\.getItem/, 'E2E 必须断言真实 localStorage');
+  assert.match(e2e, /data-practice-position="FOREMAN"/, 'E2E 必须断言工长按钮 active');
+  assert.match(e2e, /data-practice-position="QA_INSPECTOR"/, 'E2E 必须断言质检监理按钮 active');
+  assert.match(e2e, /data-exam-position="FOREMAN"/, 'E2E 必须断言考试页工长落地');
+  assert.doesNotMatch(e2e, /new Function\s*\(/, 'E2E 不得用 new Function 抽取页面函数');
+  assert.doesNotMatch(e2e, /JSON\.parse\(\s*JSON\.stringify\(/, 'E2E 不得用序列化往返模拟刷新');
 });
 
 test('考/测落地页 DOM：FOREMAN / QA_INSPECTOR 不被丢弃且标注权威表待补', async () => {
   const authority = JSON.parse(read('data/v3/dimensions_multi.json'));
-  const examDom = new JSDOM(read('academy/exam/index.html'), {
-    url: 'https://fengsheng.tech/academy/exam/?domain=DECOR&position=FOREMAN',
-    runScripts: 'dangerously', pretendToBeVisual: true,
-    beforeParse(window) {
-      window.fetch = async () => ({ ok: true, json: async () => authority });
-      for (const file of ['academy/decor-stages.generated.js', 'academy/context-links.js']) window.eval(read(file));
-    },
-  });
-  await new Promise((r) => setTimeout(r, 80));
+  const loadExam = async (position) => {
+    const dom = new JSDOM(read('academy/exam/index.html'), {
+      url: `https://fengsheng.tech/academy/exam/?domain=DECOR&position=${position}`,
+      runScripts: 'dangerously', pretendToBeVisual: true,
+      beforeParse(window) {
+        window.fetch = async () => ({ ok: true, json: async () => authority });
+        for (const file of ['academy/decor-stages.generated.js', 'academy/context-links.js']) window.eval(read(file));
+      },
+    });
+    await new Promise((r) => setTimeout(r, 80));
+    return dom;
+  };
+
+  const examDom = await loadExam('FOREMAN');
   const examChip = examDom.window.document.querySelector('[data-exam-position="FOREMAN"]');
   assert.ok(examChip, '考试页必须渲染工长岗位');
   assert.match(examChip.className, /active/);
   assert.match(examDom.window.document.getElementById('position-exam-hint').textContent, /权威表待补/);
   examDom.window.close();
+
+  // 别名落地：?position=PROJ / ?position=QA 必须解析成规范 position_id 再渲染，active 不能为空
+  const aliasCases = [
+    { param: 'PROJ', chip: 'FOREMAN', label: '工长' },
+    { param: 'QA', chip: 'QA_INSPECTOR', label: '质检监理' },
+  ];
+  for (const item of aliasCases) {
+    const dom = await loadExam(item.param);
+    try {
+      const chip = dom.window.document.querySelector(`[data-exam-position="${item.chip}"]`);
+      assert.ok(chip, `?position=${item.param} 必须渲染${item.label}岗位`);
+      assert.match(chip.className, /active/, `?position=${item.param} 落地后${item.label}按钮必须 active`);
+      assert.equal(chip.getAttribute('aria-pressed'), 'true', `?position=${item.param} 落地后${item.label}按钮 aria-pressed 必须为 true`);
+      const hint = dom.window.document.getElementById('position-exam-hint').textContent;
+      assert.match(hint, /权威表待补/, `?position=${item.param} 提示区必须正常显示权威表待补`);
+      assert.match(hint, new RegExp(item.label), `?position=${item.param} 提示区必须指向${item.label}`);
+    } finally {
+      dom.window.close();
+    }
+  }
 
   const careDom = new JSDOM(read('care-test/index.html'), {
     url: 'https://fengsheng.tech/care-test/?domain=DECOR&position=QA_INSPECTOR',
