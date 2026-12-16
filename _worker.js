@@ -4967,6 +4967,23 @@ export default {
       return Response.redirect(`https://fengsheng.tech${path}/`, 301);
     }
 
+    // 别名前缀路由（2026-12-16）：/dict/*、/decode/*、/showing-report/* 等
+    // 根因：_redirects 只有静态托管链路才生效，本仓用 advanced mode（_worker.js）接管，
+    // 这些「200 重写」承诺从未落地，子路径一路走到 SPA 兜底（*.html/未知路径 → 首页）。
+    // 语义对齐 _redirects：保留 query，子路径收敛到规范页根，HTTP 200。
+    const aliasPrefixRewrites = [
+      ['/dict', '/dictionary/'],
+      ['/decode', '/decoder/'],
+      ['/showing-report', '/s1-report/'],
+      ['/shining-report', '/s1-report/'],
+    ];
+    const aliasHit = aliasPrefixRewrites.find(([from]) => path === from || path.startsWith(`${from}/`));
+    if (aliasHit) {
+      const aliasUrl = new URL(aliasHit[1], request.url);
+      aliasUrl.search = url.search;
+      return env.ASSETS.fetch(new Request(aliasUrl.toString(), request));
+    }
+
     // Path rewrites (alias routes → actual content path)
     const pathRewrites = {
       '/showing-report': '/s1-report/',
