@@ -653,35 +653,35 @@ window.FSJson = (function () {
   var DEFAULT_DOMAIN = 'TRANSACTION';
   var DOMAIN_LABELS = {
     ASSET: {
-      label: '资产运营', dims: 7, scenes: 18, exam_qs: 180, role: '资管经理·租赁管家',
+      label: '资产运营', dims: 7, role: '资管经理·租赁管家',
       timeline_sub: '资管经理与租赁管家按岗位权重，从需求、方案、履约等短板切入',
       courses_desc: '暂用通用交易课程，按资产运营岗位权重排序；本页尚未接入资产运营专属课程。',
       scene_desc: '暂用通用交易场景做沟通与判断练习，非资产运营岗位专属场景。',
       exam_desc: '暂用通用交易题库，按资产运营岗位权重组卷；非岗位专属题库。'
     },
     AFTER: {
-      label: '后市场服务', dims: 7, scenes: 18, exam_qs: 180, role: '维修师傅·家政保洁',
+      label: '后市场服务', dims: 7, role: '维修师傅·家政保洁',
       timeline_sub: '维修师傅与家政保洁按岗位权重，从履约、方案与服务维度切入',
       courses_desc: '暂用通用交易课程，按后市场岗位权重排序；本页尚未接入维修、保洁专属课程。',
       scene_desc: '暂用通用交易场景做服务沟通练习，非维修或保洁岗位专属场景。',
       exam_desc: '暂用通用交易题库，按后市场岗位权重组卷；非岗位专属题库。'
     },
     TRANSACTION: {
-      label: '交易服务', dims: 7, scenes: 18, exam_qs: 120, role: '经纪人',
+      label: '交易服务', dims: 7, role: '经纪人',
       timeline_sub: '新经纪人按下方顺序走一遍，老经纪人从任意步切入均可',
       courses_desc: '获客触达 / 需求洞察 / 专业方案 / 带看谈判 / 交易履约 / 售后复购 / 数字化协同。测出短板补哪门。',
       scene_desc: '模拟交易场景的真实对话——买家压价怎么回、独家委托怎么签、异议怎么拆。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     },
     DECOR: {
-      label: '家装服务', dims: 7, scenes: 6, exam_qs: 35, role: '设计师·工长·项目经理',
+      label: '家装服务', dims: 7, role: '设计师·工长·项目经理',
       timeline_sub: '设计师/工长/项目经理按下方顺序走一遍，从短板维度切入',
       courses_desc: '品牌获客 / 住户画像 / 全案设计 / 方案呈现 / 施工交底 / 交付兑现 / 数字化工具。测出短板补哪门。',
       scene_desc: '模拟家装场景的真实对话——报价比隔壁贵 2 万怎么回、承重墙能不能砸怎么说、软装硬装先后怎么排。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     },
     SPECIAL: {
-      label: '特殊居住', dims: 7, scenes: 4, exam_qs: 30, role: '适老顾问·旅居顾问·商业地产',
+      label: '特殊居住', dims: 7, role: '适老顾问·旅居顾问·商业地产',
       timeline_sub: '适老顾问/旅居顾问按下方顺序走一遍，从短板维度切入',
       courses_desc: '获客触达 / 需求洞察（老人身体评估/旅居动机识别） / 专业方案（适老化改造/旅居目的地匹配） / 带看谈判 / 交易履约（合规风控） / 售后复购 / 数字化协同。测出短板补哪门。',
       scene_desc: '模拟特殊居住场景的真实对话——老人身体评估有哪些维度怎么聊、家属意见不一致怎么协调、适老化改造方案怎么报价。练完给评分和话术复盘。',
@@ -738,16 +738,42 @@ window.FSJson = (function () {
     // timeline & plans：domain 相关的硬编码动态替换
     var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
     _('tcSub',          function(e){ e.textContent = info.timeline_sub; });
-    _('tcSceneCount',   function(e){ e.textContent = info.scenes; });
     _('heroTestMin',    function(e){ e.textContent = info.test_min || 20; });
-    _('academyQuizCount2', function(e){ e.textContent = info.exam_qs; });
-    _('pcSceneCount',   function(e){ e.innerHTML = info.scenes + '<small>个</small>'; });
     _('pcCoursesDesc',  function(e){ e.textContent = info.courses_desc; });
     _('pcSceneDesc',    function(e){ e.textContent = info.scene_desc; });
-    _('academyQuizBig', function(e){ e.innerHTML = info.exam_qs + '<small>道</small>'; });
-    _('academyQuizTotal', function(e){ e.textContent = info.exam_qs; });
+    applyCardCounts();
   };
+  // 域卡片数字（场景数 / 题库数）只认配置聚合值，页面不写死；配置未就绪时保留静态占位。
+  var CARD_METRICS = null;
+  function applyCardCounts(){
+    var m = CARD_METRICS && CARD_METRICS[CURRENT_DOMAIN];
+    if (!m) return;
+    var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
+    if (typeof m.scenes === 'number') {
+      _('tcSceneCount',    function(e){ e.textContent = m.scenes; });
+      _('pcSceneCount',    function(e){ e.innerHTML = m.scenes + '<small>个</small>'; });
+    }
+    if (typeof m.exam_qs === 'number') {
+      _('academyQuizCount2', function(e){ e.textContent = m.exam_qs; });
+      _('academyQuizBig',    function(e){ e.innerHTML = m.exam_qs + '<small>道</small>'; });
+      _('academyQuizTotal',  function(e){ e.textContent = m.exam_qs; });
+    }
+  }
+  function loadCardMetrics(){
+    var truthPromise = ((window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get('/data/truth.json')
+      : fetch('/data/truth.json?_=' + Date.now()).then(function(r){ return r.ok ? r.json() : null; }))
+      .catch(function(){ return null; });
+    Promise.all([import('/academy/domain-card-metrics.mjs'), truthPromise])
+      .then(function(res){
+        if (!res[0] || typeof res[0].buildDomainCardMetrics !== 'function') return;
+        CARD_METRICS = res[0].buildDomainCardMetrics(res[1]);
+        applyCardCounts();
+      })
+      .catch(function(){ /* 配置不可用：保留静态占位，不猜数 */ });
+  }
   applyDomain();
+  loadCardMetrics();
   // DOMContentLoaded 再跑一次——plans/link-box 等靠后 DOM 可能还没解析
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', applyDomain);
