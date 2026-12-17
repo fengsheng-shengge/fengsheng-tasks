@@ -7,6 +7,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 const ReportDrafts = require('../assets/report-drafts.js');
+require('../assets/report-demo-cases.js').forEach(function (item) {
+  ReportDrafts.registerDemoCase(item);
+});
 
 let passed = 0;
 const tests = [];
@@ -203,10 +206,20 @@ test('decor_rectification 覆盖问题清单、责任期限、整改证据、逐
   }).join('')));
 });
 
-test('三类演示均为 normalize 后完整虚构数据，引用真实词条并保留知识与现场证据边界', function () {
-  assert.deepEqual(Object.keys(ReportDrafts.DEMO_DRAFTS || {}).sort(), [
-    'decor_briefing', 'decor_hidden', 'decor_rectification'
+test('14 个虚构案例按 7 类各 2 个唯一 ID 对齐，全部字段完整且保留证据边界', function () {
+  const cases = ReportDrafts.getDemoCases();
+  assert.equal(cases.length, 14, '目标为 7 类 × 2 个，共 14 个案例');
+  assert.equal(new Set(cases.map(function (item) { return item.id; })).size, 14, '案例 ID 不得重复');
+  assert.deepEqual(cases.map(function (item) { return item.id; }), [
+    'district-commute-life', 'district-night-access',
+    'property-commute-layout', 'property-elder-check',
+    'showing-rain-evening', 'showing-vacant-prehandover',
+    'decor-briefing-kitchen', 'decor-briefing-bath',
+    'decor-hidden-pressure', 'decor-hidden-electrical-waterproof',
+    'decor-rectification-finish', 'decor-rectification-equipment-drain',
+    'generic-stage-handoff', 'generic-followup'
   ]);
+
   const entries = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'data', 'entries.json'), 'utf8'));
   const entryIds = new Set(entries.map(function (entry) { return entry.id; }));
   const expectedEntries = {
@@ -215,39 +228,65 @@ test('三类演示均为 normalize 后完整虚构数据，引用真实词条并
     decor_rectification: ['JZ-STD-ACC-009', 'JZ-M3-003', 'JZ-STD-ACC-015']
   };
 
-  Object.keys(expectedEntries).forEach(function (type) {
-    const demo = ReportDrafts.getDemoDraft(type);
-    assert.ok(demo, type + ' 缺少演示样例');
-    assert.equal(demo.type, type);
-    assert.equal(demo.isDemo, true);
-    assert.equal(demo.status, 'local_draft');
-    assert.equal(demo.formalPublished, false);
-    assert.equal(demo.id, null, '演示载入前不得占用正式草稿 ID');
-    assert.ok(demo.data.clientName.includes('演示（虚构）'));
-    assert.ok(demo.data.city.includes('演示（虚构）'));
-    assert.ok(demo.data.decorProjectName.includes('演示（虚构）'));
-    assert.ok(demo.data.sources.includes('知识依据不等于现场验收证据'));
-    assert.ok(demo.data.risks.includes('非真实现场') || demo.data.facts.includes('非真实现场'));
-    ReportDrafts.getFieldNames(type).forEach(function (name) {
-      assert.equal(typeof demo.data[name], 'string');
-      assert.ok(demo.data[name].trim().length >= 4, type + '.' + name + ' 演示内容不能为空或过于空泛');
-      assert.ok(!/^待补充$|^待核验$/.test(demo.data[name].trim()), type + '.' + name + ' 不得只放占位符');
-    });
-    expectedEntries[type].forEach(function (id) {
-      assert.ok(entryIds.has(id), id + ' 必须是真实词条 ID');
-      assert.ok(demo.data.sources.includes(id), type + ' 来源缺少 ' + id);
-    });
+  ReportDrafts.REPORT_TYPES.forEach(function (typeConfig) {
+    const type = typeConfig.type;
+    const ofType = ReportDrafts.getDemoCases(type);
+    assert.equal(ofType.length, 2, type + ' 必须恰好有 2 个案例');
+    assert.equal(ReportDrafts.DEMO_DRAFTS[type].type, type);
+    assert.equal(ReportDrafts.getDemoDraft(type).type, type);
 
-    const model = ReportDrafts.buildReportViewModel(demo);
-    assert.equal(model.isDemo, true);
-    assert.ok(model.demoNotice.includes('演示样例·虚构项目·非真实现场·非验收结论'));
-    assert.deepEqual(model.generatedConclusions, []);
-    const html = ReportDrafts.renderReportHTML(demo);
-    assert.ok(html.includes('演示样例·虚构项目·非真实现场·非验收结论'));
-    assert.ok(html.includes('data-demo="true"'));
-    assert.ok(!/综合得分|排名第|自动判定为合格|建议起诉|保证验收通过/.test(html));
+    ofType.forEach(function (item) {
+      assert.ok(item.title.length >= 4, item.id + ' 缺少案例标题');
+      assert.ok(item.summary.length >= 10, item.id + ' 缺少案例简介');
+      const demo = item.draft;
+      assert.equal(demo.type, type);
+      assert.equal(demo.isDemo, true);
+      assert.equal(demo.status, 'local_draft');
+      assert.equal(demo.formalPublished, false);
+      assert.equal(demo.id, null, '演示载入前不得占用正式草稿 ID');
+      assert.ok(demo.data.clientName.includes('演示（虚构）'), item.id + ' 客户必须明确虚构');
+      assert.ok(demo.data.city.includes('虚构'), item.id + ' 城市必须明确虚构');
+      if (type.startsWith('decor_')) {
+        assert.ok(demo.data.decorProjectName.includes('演示（虚构）'), item.id + ' 项目必须明确虚构');
+      }
+      assert.ok(demo.data.sources.includes('知识依据不等于现场验收证据') ||
+        demo.data.sources.includes('未提供可核验的知识索引'), item.id + ' 必须说明来源边界');
+      assert.ok(demo.data.risks.includes('非真实现场') || demo.data.facts.includes('非真实现场') ||
+        demo.data.risks.includes('虚构') || demo.data.facts.includes('虚构'), item.id + ' 必须标明虚构');
+      ReportDrafts.getFieldNames(type).forEach(function (name) {
+        assert.equal(typeof demo.data[name], 'string');
+        assert.ok(demo.data[name].trim().length >= 4, item.id + '.' + name + ' 演示内容不能为空或过于空泛');
+        assert.ok(!/^待补充$|^待核验$/.test(demo.data[name].trim()), item.id + '.' + name + ' 不得只放占位符');
+      });
+
+      const citedIds = demo.data.sources.match(/JZ-[A-Z0-9-]+/g) || [];
+      citedIds.forEach(function (id) {
+        assert.ok(entryIds.has(id), item.id + ' 引用了不存在的真实词条 ID：' + id);
+      });
+      const isLegacyFirstCase = item.id === 'decor-briefing-kitchen' ||
+        item.id === 'decor-hidden-pressure' || item.id === 'decor-rectification-finish';
+      if (isLegacyFirstCase) {
+        expectedEntries[type].forEach(function (id) {
+          assert.ok(demo.data.sources.includes(id), item.id + ' 应保留原有知识索引 ' + id);
+        });
+      }
+
+      const model = ReportDrafts.buildReportViewModel(demo);
+      assert.equal(model.isDemo, true);
+      assert.ok(model.demoNotice.includes('演示样例·虚构项目·非真实现场·非验收结论'));
+      assert.deepEqual(model.generatedConclusions, []);
+      const html = ReportDrafts.renderReportHTML(demo);
+      assert.ok(html.includes('演示样例·虚构项目·非真实现场·非验收结论'));
+      assert.ok(html.includes('data-demo="true"'));
+      assert.ok(!/综合得分|排名第|自动判定为合格|建议起诉|保证验收通过/.test(html), item.id + ' 不得生成排名、合格或法律结论');
+    });
   });
-  assert.equal(ReportDrafts.getDemoDraft('generic'), null);
+
+  const specific = ReportDrafts.getDemoCase('district', 'district-night-access');
+  assert.equal(specific.type, 'district');
+  assert.ok(specific.draft.data.districtB.includes('白鹭'));
+  assert.equal(ReportDrafts.getDemoCase('district', 'missing-case'), null);
+  assert.ok(ReportDrafts.getDemoDraft('district', 'district-night-access').data.districtB.includes('白鹭'));
 });
 
 test('isDemo 仅接受布尔 true，normalize/save/update/list/viewModel/HTML 全链路保留', function () {
@@ -656,8 +695,10 @@ function reportDomOptions(url, storage) {
 
 function bootReportDom(url, storage) {
   const dom = new JSDOM(fs.readFileSync(path.resolve(__dirname, '..', 'reports', 'index.html'), 'utf8')
-    .replace(/<script src="\.\.\/assets\/report-drafts\.js" defer><\/script>/, ''), reportDomOptions(url, storage));
+    .replace(/<script src="\.\.\/assets\/report-drafts\.js" defer><\/script>/, '')
+    .replace(/<script src="\.\.\/assets\/report-demo-cases\.js" defer><\/script>/, ''), reportDomOptions(url, storage));
   dom.window.eval(fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'report-drafts.js'), 'utf8'));
+  dom.window.eval(fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'report-demo-cases.js'), 'utf8'));
   if (dom.window.document.readyState === 'loading') {
     dom.window.document.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
   }
@@ -808,6 +849,105 @@ test('demo=1 只显示样例预览和载入按钮，不自动写存储；点击�
   assert.equal(edited.data.city, '演示（虚构）城市·编辑后仍为样例');
   doc.getElementById('preview-draft').click();
   assert.ok(doc.getElementById('report-preview').innerHTML.includes('演示样例·虚构项目·非真实现场·非验收结论'));
+  dom.window.close();
+});
+
+test('案例库展示 7 类 14 个案例，选择和切换只预览，主动使用后才保存', async function () {
+  const storage = memoryStorage();
+  const dom = bootReportDom('https://example.test/reports/?type=district', storage);
+  const doc = dom.window.document;
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+
+  assert.ok(doc.getElementById('open-demo-library'), '编辑页需要案例库入口');
+  doc.getElementById('open-demo-library').click();
+  assert.equal(doc.getElementById('demo-library').hidden, false);
+  assert.equal(doc.querySelectorAll('[data-demo-case]').length, 14);
+  ReportDrafts.REPORT_TYPES.forEach(function (config) {
+    assert.equal(doc.querySelectorAll('[data-demo-type="' + config.type + '"]').length, 2,
+      config.type + ' 案例库应恰好显示 2 张卡');
+  });
+  assert.equal(storage.size(), 0, '打开案例库不得写入草稿');
+
+  const second = doc.querySelector('[data-demo-case="district-night-access"]');
+  second.click();
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+  assert.equal(doc.getElementById('demo-library').hidden, true);
+  assert.equal(doc.getElementById('preview-view').hidden, false);
+  assert.ok(doc.getElementById('report-preview').textContent.includes('白鹭'));
+  assert.equal(doc.getElementById('demo-case-title').textContent, '青榆 / 白鹭：夜间通行与现状限制核查');
+  assert.equal(storage.size(), 0, '切换到指定案例预览不得保存');
+  assert.equal(doc.getElementById('draft-manager').hidden, true);
+  doc.getElementById('print-draft-preview').click();
+  assert.ok(doc.getElementById('report-preview').innerHTML.includes('data-demo="true"'),
+    '案例打印重渲染仍必须保留虚构演示横幅和水印');
+  assert.ok(doc.getElementById('report-preview').textContent.includes('白鹭'),
+    '打印重渲染不得从隐藏的空白编辑表单收集数据并覆盖案例');
+
+  doc.getElementById('next-demo-case').click();
+  assert.ok(doc.getElementById('report-preview').textContent.includes('云川'), '同类型下一个案例应可循环切换');
+  doc.getElementById('previous-demo-case').click();
+  assert.ok(doc.getElementById('report-preview').textContent.includes('白鹭'));
+
+  doc.getElementById('load-demo-draft').click();
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+  assert.equal(storage.size(), 3, '只有使用案例才写入记录、索引和 active');
+  assert.equal(doc.getElementById('editor-view').hidden, false);
+  assert.equal(doc.getElementById('field-districtB').value.includes('白鹭'), true);
+  assert.equal(doc.getElementById('field-city').value.includes('虚构'), true);
+  dom.window.close();
+
+  const direct = bootReportDom('https://example.test/reports/?type=property&demo=1&case=property-elder-check', memoryStorage());
+  await new Promise(function (resolve) { direct.window.setTimeout(resolve, 20); });
+  const directDoc = direct.window.document;
+  assert.equal(directDoc.getElementById('preview-view').hidden, false);
+  assert.ok(directDoc.getElementById('report-preview').innerHTML.includes('data-demo="true"'),
+    '直达案例的首次预览必须带虚构演示标记');
+  assert.equal(directDoc.getElementById('demo-case-switcher').hidden, false,
+    '直达案例首次预览必须显示案例切换工具');
+  assert.ok(directDoc.getElementById('report-preview').textContent.includes('暖阳里'));
+  assert.equal(directDoc.getElementById('demo-case-title').textContent, '暖阳里 / 和光庭 / 安澜苑：长辈同住与核查进度');
+  direct.window.close();
+
+  const unknown = bootReportDom('https://example.test/reports/?type=district&demo=1&case=unknown', memoryStorage());
+  await new Promise(function (resolve) { unknown.window.setTimeout(resolve, 20); });
+  assert.ok(unknown.window.document.getElementById('report-preview').textContent.includes('云川'));
+  unknown.window.close();
+});
+
+test('案例数据晚于主脚本执行但早于 DOMContentLoaded 时，直达 case 仍精确生效', async function () {
+  const dom = new JSDOM(fs.readFileSync(path.resolve(__dirname, '..', 'reports', 'index.html'), 'utf8')
+    .replace(/<script src="\.\.\/assets\/report-drafts\.js" defer><\/script>/, '')
+    .replace(/<script src="\.\.\/assets\/report-demo-cases\.js" defer><\/script>/, ''),
+  reportDomOptions('https://example.test/reports/?demo=1&type=decor_hidden&case=decor-hidden-electrical-waterproof', memoryStorage()));
+  // 复现阶段模块先初始化、扩展案例数据后到达的竞态：先让应用完成初始化，再注册第二个案例。
+  dom.window.eval(fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'report-drafts.js'), 'utf8'));
+  dom.window.document.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+  assert.equal(dom.window.document.getElementById('demo-case-title').textContent,
+    '示例家园：给水打压与线管固定复查');
+  dom.window.eval(fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'report-demo-cases.js'), 'utf8'));
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+  assert.ok(dom.window.__reportDraftLocal, '扩展案例尚未注册时，初始化也不得因 current=null 中断');
+  assert.equal(dom.window.document.getElementById('demo-case-title').textContent,
+    '栖梧里：电气回路与防水资料补核');
+  assert.ok(dom.window.document.getElementById('report-preview').textContent.includes('栖梧里'));
+  dom.window.close();
+});
+
+test('案例数据先于主脚本执行时也会被消费，新类型 demo 不回落为空白草稿', async function () {
+  const dom = new JSDOM(fs.readFileSync(path.resolve(__dirname, '..', 'reports', 'index.html'), 'utf8')
+    .replace(/<script src="\.\.\/assets\/report-drafts\.js" defer><\/script>/, '')
+    .replace(/<script src="\.\.\/assets\/report-demo-cases\.js" defer><\/script>/, ''),
+  reportDomOptions('https://example.test/reports/?demo=1&type=generic&case=generic-followup', memoryStorage()));
+  dom.window.eval(fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'report-demo-cases.js'), 'utf8'));
+  assert.equal(dom.window.ReportDrafts, undefined);
+  dom.window.eval(fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'report-drafts.js'), 'utf8'));
+  dom.window.document.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+  assert.equal(dom.window.ReportDrafts.getDemoCases().length, 14);
+  assert.equal(dom.window.document.getElementById('demo-case-title').textContent,
+    '客户材料补充与二次沟通跟进');
+  assert.ok(dom.window.document.getElementById('report-preview').innerHTML.includes('data-demo="true"'));
   dom.window.close();
 });
 

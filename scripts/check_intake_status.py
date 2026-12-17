@@ -41,6 +41,8 @@ DATA_PATHS = (
 CORE_PATHS = ("data/entries.json", "data/domains/")
 V3_PATH = "data/v3/"
 TRUTH_PATH = "data/truth.json"
+# 特批豁免允许的 v3 子树：仅 entryType 分片与双 manifest（题库 qbank 等派生物不在此列）
+SPLIT_V3_OK = "data/v3/split/"
 BATCH_DIR = "小马丫交接区/"
 
 APPROVED_MARKERS = ("approved", "已通过", "审核通过", "审核已通过")
@@ -230,6 +232,36 @@ def changed_ids(base, files):
     return ids
 
 
+def bypass_exempt_ids(base, core_files):
+    """特批豁免检测：新增/改动条目全部 bypass_audit=true 且 approval_source 含「生哥指令」，
+    且无删除条目时返回这些 id；任何不满足返回 None（不豁免）。"""
+    if not core_files:
+        return None
+    changed = {}
+    for f in core_files:
+        h = head_map(f)
+        b = base_map(base, f)
+        for eid in b:
+            if eid not in h:
+                return None  # 有删除条目，不豁免
+        for eid, payload in h.items():
+            if b.get(eid) != payload:
+                changed[eid] = payload
+    if not changed:
+        return None
+    out = []
+    for eid, payload in changed.items():
+        try:
+            e = json.loads(payload)
+        except Exception:
+            return None
+        if e.get("bypass_audit") is True and "生哥指令" in str(e.get("approval_source") or ""):
+            out.append(eid)
+        else:
+            return None  # 混入非特批条目，不豁免
+    return sorted(out)
+
+
 def looks_like_entries(items):
     """区分「词条批次」与 caseRef 映射 / JSONL 采集稿：后者只带 id 映射，不能作为来源凭证。"""
     if not items:
@@ -301,6 +333,23 @@ def main():
     # 3a. 只有 truth.json 派生物：不要求批次（仍受 review-approved 标签约束）
     if all(f == TRUTH_PATH for f in data_files):
         print("✅ 仅 data/truth.json 派生物变更，不要求批次（仍受 review-approved 标签约束）")
+        return 0
+
+    # 3b-特. 特批自主生产豁免（bypass_audit 通道；先例=JZ 系列 2026-11-24 生哥指令特批）。
+    # 条件（全部满足才豁免，任一不满足则落入后续分支照常校验）：
+    #   1) 变更文件全部属于主库/域分片/entryType 分片三层（entries.json、data/domains/、data/v3/split/），
+    #      未触碰 truth/qbank 等其他派生物；
+    #   2) 主库与域分片的新增/改动条目全部 bypass_audit=true 且 approval_source 含「生哥指令」；
+    #   3) 无条目删除、无非特批条目混入。
+    # 豁免的只是「来源批次追溯」要求——审核状态闸门（review-approved 标签）仍然完整生效。
+    bypass_ids = bypass_exempt_ids(args.base, [f for f in data_files if match(f, CORE_PATHS)])
+    scope_ok = all(f.startswith(V3_PATH) or f.startswith(SPLIT_V3_OK) or match(f, CORE_PATHS) for f in data_files)
+    if bypass_ids and scope_ok:
+        print(
+            f"✅ 特批通道豁免（{len(bypass_ids)} 条 bypass_audit 条目，approval_source=生哥指令）："
+            f"{','.join(bypass_ids)}"
+        )
+        print("   来源批次追溯不适用；仍受 review-approved 标签闸门约束（特批依据见条目 approval_source/source_note）")
         return 0
 
     # 3c. v3 真变更且无批次：直接失败
