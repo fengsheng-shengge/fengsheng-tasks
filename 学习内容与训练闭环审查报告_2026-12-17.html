@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>风声学习内容与训练闭环审查报告 · 2026-12-17</title>
+<style>
+:root{
+  --ink:#1c2420;--muted:#66706a;--line:#e3ded2;--paper:#f7f4ef;--white:#fff;
+  --green:#1f4d33;--green2:#2d6a45;--clay:#b85c32;--gold:#c99a3d;
+  --p0:#a9372a;--p0bg:#fbeeeb;--p1:#a86a1c;--p1bg:#fdf5e7;--p2:#5a6b7b;--p2bg:#eef2f5;
+  --ok:#2f6b46;--okbg:#edf6f0;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#efece4;color:var(--ink);font:15px/1.72 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--green);text-decoration:none;border-bottom:1px dotted rgba(31,77,51,.45)}
+a:hover{border-bottom-style:solid}
+.wrap{max-width:1180px;margin:0 auto;background:var(--white);box-shadow:0 18px 60px rgba(35,30,20,.12)}
+header.hero{background:linear-gradient(135deg,#173b27 0%,#24583a 62%,#2f6a47 100%);color:#f7f4ef;padding:52px 56px 42px;position:relative;overflow:hidden}
+header.hero:after{content:"";position:absolute;right:-90px;top:-110px;width:360px;height:360px;border:1px solid rgba(255,255,255,.18);border-radius:50%}
+header.hero:before{content:"";position:absolute;right:20px;bottom:-160px;width:260px;height:260px;border:1px solid rgba(255,255,255,.12);border-radius:50%}
+.kicker{font-size:12px;letter-spacing:3px;opacity:.78;margin-bottom:14px}
+h1{font-size:34px;line-height:1.28;margin:0 0 14px;font-weight:800;letter-spacing:.5px}
+.sub{font-size:15px;line-height:1.85;opacity:.88;max-width:850px}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px;font-size:12.5px}
+.meta span{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);padding:5px 11px;border-radius:20px}
+.verdict{display:grid;grid-template-columns:1.25fr 1fr;gap:0;margin:0;border-bottom:1px solid var(--line)}
+.verdict-left{padding:30px 56px;border-right:1px solid var(--line)}
+.verdict-right{padding:30px 40px;background:#fbfaf7}
+.verdict h2{margin:0 0 8px;font-size:22px}
+.big-no{display:inline-flex;align-items:center;gap:10px;background:var(--p0bg);color:var(--p0);border:1px solid #ecc8c1;padding:7px 14px;border-radius:8px;font-weight:800;font-size:16px}
+.verdict p{margin:12px 0 0;color:#3d4640}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.kpi{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font-size:22px;line-height:1.2;color:var(--green)}
+.kpi small{display:block;color:var(--muted);font-size:11.5px;margin-top:3px}
+nav.toc{padding:22px 56px;border-bottom:1px solid var(--line);background:var(--paper);display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px}
+nav.toc a{color:#3f4b44;border:none}
+nav.toc a:hover{color:var(--green);text-decoration:underline}
+main{padding:8px 56px 64px}
+section{padding-top:38px;scroll-margin-top:20px}
+h2.sec{font-size:24px;margin:0 0 8px;padding-bottom:10px;border-bottom:2px solid var(--green);display:flex;align-items:center;gap:10px}
+h2.sec .num{font-size:13px;color:#fff;background:var(--green);border-radius:6px;padding:3px 9px;letter-spacing:1px}
+.lead{color:var(--muted);margin:6px 0 20px;font-size:14px}
+h3{font-size:18px;margin:26px 0 10px}
+h4{margin:0 0 6px;font-size:13px;color:var(--green);letter-spacing:.5px}
+p{margin:8px 0}
+ul,ol{margin:8px 0 8px 22px;padding:0}
+li{margin:4px 0}
+.small{font-size:12.5px;color:var(--muted)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{background:#f1eee7;border:1px solid #e4dfd4;border-radius:4px;padding:1px 5px;font-size:12.5px}
+pre{background:#1d2621;color:#e8eee9;border-radius:10px;padding:16px 18px;overflow:auto;font-size:12.5px;line-height:1.65;border:1px solid #2c3a32}
+pre .c{color:#93a89b}
+.note{background:#fbf8f0;border:1px solid #e6dcc2;border-left:4px solid var(--gold);border-radius:8px;padding:12px 16px;margin:14px 0;font-size:13.5px}
+.note b{color:#7b5a18}
+.okbox{background:var(--okbg);border:1px solid #cfe3d6;border-left:4px solid var(--ok);border-radius:8px;padding:12px 16px;margin:14px 0;font-size:13.5px}
+.warnbox{background:var(--p1bg);border:1px solid #ecd9b6;border-left:4px solid var(--p1);border-radius:8px;padding:12px 16px;margin:14px 0;font-size:13.5px}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:10px;margin:14px 0}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.6;background:var(--white)}
+th{background:#eef0ea;text-align:left;padding:10px 10px;border-bottom:1px solid var(--line);font-size:12px;color:#33403a;white-space:nowrap;position:sticky;top:0}
+td{padding:9px 10px;border-bottom:1px solid #eeeae0;vertical-align:top}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#fbfaf6}
+.badge{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11px;font-weight:700;white-space:nowrap}
+.b-ok{background:var(--okbg);color:var(--ok);border:1px solid #cfe3d6}
+.b-part{background:var(--p1bg);color:var(--p1);border:1px solid #ecd9b6}
+.b-bad{background:var(--p0bg);color:var(--p0);border:1px solid #ecc8c1}
+.b-gray{background:#eef1ee;color:#5c6861;border:1px solid #dde2dd}
+.issue{border:1px solid var(--line);border-radius:12px;margin:18px 0;overflow:hidden;background:var(--white)}
+.issue-head{display:flex;align-items:center;gap:12px;padding:15px 18px;background:#fbfaf7;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.issue-head h3{margin:0;font-size:16.5px;flex:1;min-width:260px}
+.sev{font-size:11px;font-weight:800;letter-spacing:1px;padding:3px 9px;border-radius:5px;color:#fff}
+.sev.p0{background:var(--p0)}.sev.p1{background:var(--p1)}.sev.p2{background:var(--p2)}
+.issue-body{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.issue-body>div{padding:15px 18px;border-right:1px solid #efebe2;border-bottom:1px solid #efebe2}
+.issue-body>div:nth-child(2n){border-right:none}
+.issue-body>div.fix{background:#f6faf7;border-bottom:none}
+.issue-body>div.fix h4{color:var(--ok)}
+.issue-body p{margin:4px 0;font-size:13.2px}
+.issue-body ul{margin:4px 0 4px 18px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{border:1px solid var(--line);border-radius:10px;padding:15px 17px;background:#fff}
+.card h4{margin-bottom:6px}
+.card .quote{font-size:12.5px;color:#4c554f;background:#faf8f3;border-left:3px solid #d8d0c0;padding:8px 10px;margin:8px 0;border-radius:0 6px 6px 0}
+.card .meta2{font-size:11.5px;color:var(--muted);margin-top:8px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:14px 0}
+.compare>div{padding:16px 18px}
+.compare .before{background:#fbf3f1;border-right:1px solid var(--line)}
+.compare .after{background:#f3faf5}
+.compare h4{font-size:13px;margin-bottom:8px}
+.compare .before h4{color:var(--p0)}.compare .after h4{color:var(--ok)}
+.compare p{font-size:13px;margin:6px 0}
+.kcard{border:1px solid var(--line);border-radius:10px;padding:15px 18px;margin:12px 0;background:#fff}
+.kcard .k-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.kcard .k-head b{font-size:14.5px}
+.kcard .tagx{font-size:11px;background:#eef2ea;color:var(--green);padding:2px 8px;border-radius:20px}
+.kcard .reminder{background:#fff8e8;border-left:3px solid var(--gold);padding:8px 11px;border-radius:0 6px 6px 0;font-size:13px;margin:8px 0}
+.kcard .basis{font-size:11.5px;color:var(--muted);margin-top:6px}
+.timeline{position:relative;margin:18px 0 0 8px;padding-left:26px;border-left:2px solid #dfe6e0}
+.phase{position:relative;margin-bottom:22px}
+.phase:before{content:"";position:absolute;left:-33px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--green);border:3px solid #fff;box-shadow:0 0 0 1px var(--green)}
+.phase h4{font-size:15px;color:var(--ink);margin:0 0 5px}
+.phase .goal{font-size:12px;color:var(--muted);margin-bottom:7px}
+.checklist{columns:2;column-gap:30px;margin:12px 0 0 18px}
+.checklist li{break-inside:avoid;margin-bottom:7px;font-size:13px}
+footer{padding:24px 56px 36px;background:#f4f1e9;border-top:1px solid var(--line);color:#59635d;font-size:12px;line-height:1.8}
+.anchor{font-size:11px;color:#8a948d;margin-left:6px;font-weight:400}
+.src{font-size:11.5px;color:#77837b;word-break:break-all}
+.footnote{font-size:11.8px;color:#7d877f;margin-top:8px}
+@media(max-width:900px){
+  header.hero{padding:36px 24px}.verdict{grid-template-columns:1fr}.verdict-left{border-right:none;border-bottom:1px solid var(--line);padding:26px 24px}.verdict-right{padding:24px}
+  main{padding:8px 24px 46px}nav.toc{padding:18px 24px}footer{padding:20px 24px}
+  .issue-body{grid-template-columns:1fr}.issue-body>div{border-right:none}
+  .grid2,.grid3,.compare{grid-template-columns:1fr}.compare .before{border-right:none;border-bottom:1px solid var(--line)}
+  .kpis{grid-template-columns:1fr 1fr}.checklist{columns:1}
+  h1{font-size:27px}
+}
+@media print{body{background:#fff}.wrap{box-shadow:none;max-width:none}.issue,.card,.tablewrap{break-inside:avoid}a{color:inherit;border:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="kicker">风声 · 质量审查 / READ-ONLY AUDIT</div>
+  <h1>学习内容质量与训练闭环审查报告</h1>
+  <div class="sub">
+    审查对象：<b>https://fengsheng.tech</b>（线上）与 <b>fengsheng-tasks</b>（仓库 commit <span class="mono">1099490</span>）。<br>
+    审查标尺：① 自产知识内容只保留关键知识点与学习提醒，不注水；② 学—练—测—考—评—报告必须贴合岗位真实业务场景，并能多轮闭环。<br>
+    本次只读：未修改任何代码、数据，未部署。
+  </div>
+  <div class="meta">
+    <span>报告日期 2026-12-17</span>
+    <span>审查人 测试工程师</span>
+    <span>覆盖 15 个权威岗位 / 9 个家装学习身份</span>
+    <span>线上实测 + 仓库行号双向取证</span>
+  </div>
+</header>
+
+<div class="verdict">
+  <div class="verdict-left">
+    <div class="big-no">总体结论：不通过</div>
+    <h2>内容不够“教会动作”，练习不足以“形成闭环”</h2>
+    <p>页面、路由、数据契约可用，词条深链已修复；但核心课只有“摘要 + 3 个短语”，37 个练习场景平均只有 <b>1.4 个决策点</b>，其中 24 个只有 1 个决策点，且无论选对选错都进入同一段“成交/客户感谢”的成功结局。特殊居住、租赁、新房三条岗位线仍整体借用交易内容。</p>
+    <p class="small">详细证据见第 3 章；岗位逐条对应见第 2 章；每个岗位的可落地练习样例见第 4 章。</p>
+  </div>
+  <div class="verdict-right">
+    <div class="kpis">
+      <div class="kpi"><b>5</b><small>P0 阻断项</small></div>
+      <div class="kpi"><b>10</b><small>P1 质量问题</small></div>
+      <div class="kpi"><b>7</b><small>P2 一致性问题</small></div>
+      <div class="kpi"><b>12 / 58</b><small>门课 / 章节</small></div>
+      <div class="kpi"><b>4,425</b><small>课程文字总量</small></div>
+      <div class="kpi"><b>37</b><small>练习场景总数</small></div>
+    </div>
+  </div>
+</div>
+
+<nav class="toc">
+  <a href="#s0">0 结论速览</a>
+  <a href="#s1">1 范围与方法</a>
+  <a href="#s2">2 岗位×内容矩阵</a>
+  <a href="#s3">3 问题清单</a>
+  <a href="#s4">4 真实任务型练习样例</a>
+  <a href="#s5">5 知识点+学习提醒写法</a>
+  <a href="#s6">6 改造路线</a>
+  <a href="#s7">7 BLOCKED 与未验证</a>
+  <a href="#s8">8 附录与证据</a>
+</nav>
+
+<main>
+
+<!-- ================= 0 ================= -->
+<section id="s0">
+  <h2 class="sec"><span class="num">00</span>结论速览</h2>
+  <p class="lead">先给判断，再给证据。以下 5 条是“不修就不能称为学习闭环”的问题。</p>
+
+  <div class="grid2">
+    <div class="card">
+      <h4>P0-1　核心课空心化</h4>
+      <p>12 门课、58 章，全部课程正文合计 <b>4,425 字</b>，平均每章约 <b>76 字</b>；每章只有 1 句摘要 + 3 个短语。页面却标注“22–35 分钟 / 含章节练习”，12 张课程卡全部写“含章节练习”，实际 58 章没有任何练习。</p>
+      <div class="meta2">证据：<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/learn/index.html#L210-L343">learn/index.html:210-343</a>、<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/index.html#L307-L402">core-courses/index.html:307-402</a></div>
+    </div>
+    <div class="card">
+      <h4>P0-2　特殊居住整条线借用交易内容</h4>
+      <p>适老顾问、旅居顾问、商业地产顾问的“测”用 180 道交易题，“考”用 240 道交易题，“练”用 18 个二手房场景；学习中心却承诺“老人身体评估 / 家属意见协调 / 适老化改造报价”的场景。测评报告页按交易题给出“岗位适配分”，考试分数还会写进能力画像。</p>
+      <div class="meta2">证据：<a href="file:///workspace/fengsheng-tasks-sdp0onqs/care-test/index.html#L653-L659">care-test:653-659</a>、<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/exam/index.html#L1225-L1250">exam:1225-1250</a>、<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/practice-scene-catalog.mjs#L47-L50">practice-scene-catalog:47-50</a></div>
+    </div>
+    <div class="card">
+      <h4>P0-3　租赁 / 新房岗位没有专属内容</h4>
+      <p>租赁管家、新房顾问共享 12 门二手房课、18 个二手房场景、240 道交易题。知识底座有 495 条租赁/出租相关词条，练习里以租赁合同、押金、退租为任务的场景为 <b>0 个</b>。</p>
+      <div class="meta2">证据：<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/role-paths.mjs#L52-L72">role-paths:52-72</a>、<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L396-L517">practice:396-517</a>、<a href="file:///workspace/fengsheng-tasks-sdp0onqs/data/truth.json">truth.json</a></div>
+    </div>
+    <div class="card">
+      <h4>P0-4　练习不构成多轮闭环</h4>
+      <p>37 个场景平均 1.43 个决策点：24 个只有 1 个、10 个有 2 个、3 个有 3 个。结算页固定显示场景自带的成功结局，不随选择变化；无交付物、无分项 rubric、无“按错项生成改进任务 → 新变体再练”。</p>
+      <div class="meta2">证据：<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L396-L968">practice:396-968</a>、<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L1695-L1716">practice:1695-1716</a></div>
+    </div>
+  </div>
+
+  <div class="issue" style="margin-top:18px">
+    <div class="issue-head"><span class="sev p0">P0-5</span><h3>家装考试“维度名称”与“题目内容”错位：点“户型诊断”，考的是品牌获客</h3><span class="badge b-bad">考—评失效</span></div>
+    <div class="issue-body">
+      <div>
+        <h4>页面与证据</h4>
+        <p>考试页 DIM-1 卡片名是“户型诊断”，描述“量房与户型分析——承重墙、采光通风、动静分区”；10 题却全是获客/转介绍/样板间/人设。DIM-2“方案呈现”10 题全是住户画像；DIM-3“透明报价”10 题全是全案设计与平面方案；DIM-4“合同解读”10 题里只有 2 题触及闭口价/报价漏项，其余是效果图讲解、材料样板、报价异议与客户推进。</p>
+        <p class="src">academy/exam/index.html:633、635、648、650、663、665、678、680（线上同源）</p>
+      </div>
+      <div>
+        <h4>影响</h4>
+        <p>学员以为在认证“户型诊断”，实际得分回写到 DIM-1，画像再按“户型诊断/品牌获客”两套名字解释；认证名称、题目内容、画像维度三者不是同一件事。家装 CRAFTSMAN（水电/瓦/木/油/防水）还会被考到品牌获客、全案设计题。</p>
+      </div>
+      <div class="fix" style="grid-column:1/-1">
+        <h4>务实改造建议</h4>
+        <ul>
+          <li><b>统一维度口径</b>：以 <code>data/v3/dimensions_multi.json</code> 为准，全站统一为“品牌获客 / 住户画像 / 全案设计 / 方案呈现 / 施工交底 / 交付兑现 / 数字化工具”，删除测评、课程与考试页的另一套名字。</li>
+          <li><b>按维度重排题库</b>：DIM-1 只保留品牌获客题；DIM-2 只保留住户画像题；DIM-3 只保留全案设计题；DIM-4 只保留方案呈现题；“透明报价/合同解读”作为 DIM-3/DIM-4 的子标签或独立题组，不再冒充维度名。</li>
+          <li><b>工人岗位拆卷</b>：CRAFTSMAN 不再套用设计师七维权重卷，按工种建 5 套 20–30 题小卷（水电/瓦/木/油/防水），考试只考本工种 + 安全/成品保护。</li>
+          <li><b>加 CI 校验</b>：每道题必须带 <code>dim_code</code>；题干关键词与维度名做黑白名单匹配；发现“户型诊断”维度出现“获客/朋友圈/转介绍”直接失败。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="warnbox">
+    <b>需要先说明的一个反转：</b>家装题库源数据里 120 题有 116 题正确答案索引都是 B（<code>{1:116, 2:2, 0:2}</code>）。但考试运行时会对选项做随机打乱，并按正确答案文本重算索引（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/exam/index.html#L1654-L1663">exam:1654-1663</a>），所以“全选 B”在真实 UI 中并不能拿分。该问题降为 P2（源数据生成偏置），不作为 P0 作弊漏洞。
+  </div>
+
+  <div class="okbox">
+    <b>本次确认的正面项：</b>① 线上 <code>/api/entries</code> 实测 <b>6413 条 / 37 域</b>，与 truth.json 一致；② 课程里的词条深链已从“404”修为 <code>/entry/?id=</code>，抽检 CAR-COMP-018、JZ-D1-001、SCRIPT-MJX-012 均 200；③ 家装 9 个学习身份有 49 门“岗位任务课”，按真实词条组织，是全站最接近“任务课”的部分；④ 家装 5 岗位 × 阶段有“学→练→考→报告预填→返回阶段”的闭环；⑤ 新增的 3 个家装场景（三方交底 / 给水打压 / 整改复核）质量明显高于旧场景，可作为改造样板。
+  </div>
+</section>
+
+<!-- ================= 1 ================= -->
+<section id="s1">
+  <h2 class="sec"><span class="num">01</span>审查范围与方法</h2>
+  <p class="lead">只读审查，线上实测与仓库代码双向取证；所有结论均可回放到具体页面或文件行号。</p>
+
+  <div class="grid2">
+    <div class="card">
+      <h4>覆盖对象</h4>
+      <ul>
+        <li><b>岗位</b>：<code>data/v3/dimensions_multi.json</code> 中 15 个权威岗位——交易 3（BROKER / NEW_HOME / LEASE）、资产 2（PM / LANDLORD）、家装 5（DESIGNER / PM_DECOR / CRAFTSMAN / FOREMAN / QA_INSPECTOR）、后市场 2（REPAIR / CLEANER）、特殊居住 3（ELDER / TRAVEL / COMMERCIAL）。</li>
+        <li><b>家装学习身份</b>：<code>decor-catalog.js</code> 中 9 个——设计师、项目经理、工长、水电、瓦工、木工、油漆、防水、质检监理。</li>
+        <li><b>页面</b>：学习中心、核心课列表 / 详情、场景练习、能力测评、岗位考核、能力画像、人岗匹配、报告工作台、家装工作台。</li>
+        <li><b>数据</b>：entries.json / domains 分片、truth.json、academy-counts.json、quiz.json、quiz_decor.json、practice_scenes.json。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>方法与证据等级</h4>
+      <ul>
+        <li><b>线上实测</b>：curl 抓取 5 个学习页面 + API；记录状态码、关键文案、题库分布。</li>
+        <li><b>仓库追踪</b>：按页面 → 数据 → 纯函数模块逐层读代码，定位断点。</li>
+        <li><b>统计</b>：课程字数、章节数、练习决策点、说话人类型、数字约束、占位符、答案分布。</li>
+        <li><b>语义抽检</b>：逐岗位抽 2–10 条课程/词条/题目，判断是否能教会具体动作、是否与岗位相关。</li>
+        <li><b>证据格式</b>：页面原文 + 文件行号；截图因沙箱浏览器限制标 BLOCKED（见第 7 章）。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>实测项</th><th>结果</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>线上词条总量 / 域数</td><td><b>6413 / 37</b></td><td><code>GET /api/entries?limit=1</code>（带同源 Origin）返回 total=6413；<code>/api/knowledge-stats</code> 返回 6413 / 37。与 truth.json 一致。</td></tr>
+        <tr><td>核心课 / 章节</td><td><b>12 / 58</b></td><td>7 门硬技能 + 5 门软技能；academy-counts.json:3-6 与页面一致。</td></tr>
+        <tr><td>练习场景</td><td><b>37</b></td><td>交易通用 18 + 家装 19；页面 id 计数 37，practice-scene-catalog 同源。</td></tr>
+        <tr><td>硬编码题库</td><td><b>240</b></td><td>交易 120 + 家装 120；交易运行时再合并 qbank 180 题，按每维 20 题封顶后单库 240。</td></tr>
+        <tr><td>家装任务课</td><td><b>49 门 / 166 节</b></td><td>9 个学习身份：设计师 7 门 27 节、项目经理 7 门 27 节、工长 8 门 27 节、水电 5 门 16 节、瓦工 4 门 12 节、木工 4 门 11 节、油漆 4 门 11 节、防水 5 门 17 节、质检 5 门 18 节。</td></tr>
+        <tr><td>线上页面可用性</td><td><b>均 200</b></td><td>academy / exam / practice / learn / profile / care-test / entry 深链均可访问；无 JS 致命错误（静态检查）。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note">
+    <b>口径说明：</b>“岗位”以 dimensions_multi.json 的 15 个 position_id 为准；“家装学习身份”以 decor-catalog.js 的 9 个 roleId 为准。两者不是一一对应：5 个工种（水电/瓦/木/油漆/防水）在权威表里合并为 CRAFTSMAN 一个岗位，这也是后文“工人考设计题”问题的根源之一。
+  </div>
+</section>
+
+<!-- ================= 2 ================= -->
+<section id="s2">
+  <h2 class="sec"><span class="num">02</span>岗位 × 内容矩阵</h2>
+  <p class="lead">逐条核对“学—练—测—考—评—报告”。绿色=贴合；黄色=部分贴合或已明确标注借用；红色=缺内容或岗位错配。</p>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>领域 / 岗位</th><th>学（课程）</th><th>练（场景）</th><th>测（care-test）</th><th>考（题库 / 单卷）</th><th>评（画像）</th><th>报告</th><th>链路判定</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>交易 · 买卖经纪人</b><br><span class="small">BROKER</span></td>
+          <td>12 门通用课<br><span class="small">二手买卖贴合度较高</span></td>
+          <td>18 个通用场景<br><span class="small">买卖/学区/网签向</span></td>
+          <td>180 题交易<br><span class="small">7 硬 + 5 软</span></td>
+          <td>单维 10 题；岗位卷 20 题；库 240</td>
+          <td><span class="badge b-ok">有</span></td>
+          <td><span class="badge b-bad">无独立报告</span></td>
+          <td><span class="badge b-part">部分通过</span><br><span class="small">内容偏二手房，练习浅</span></td>
+        </tr>
+        <tr>
+          <td><b>交易 · 新房顾问</b><br><span class="small">NEW_HOME</span></td>
+          <td>12 门通用课<br><span class="small">无新房开盘/认购/精装交付</span></td>
+          <td>18 个通用场景<br><span class="small">0 个新房场景</span></td>
+          <td>180 题交易</td>
+          <td>240 题交易<br><span class="small">无新房题</span></td>
+          <td><span class="badge b-part">有但错配</span></td>
+          <td><span class="badge b-bad">无</span></td>
+          <td><span class="badge b-bad">错配</span></td>
+        </tr>
+        <tr>
+          <td><b>交易 · 租赁管家</b><br><span class="small">LEASE</span></td>
+          <td>12 门通用课<br><span class="small">0 门租赁课</span></td>
+          <td>18 个通用场景<br><span class="small">0 个租赁场景</span></td>
+          <td>180 题交易</td>
+          <td>240 题交易<br><span class="small">学区/网签/过户为主</span></td>
+          <td><span class="badge b-part">有但错配</span></td>
+          <td><span class="badge b-bad">无</span></td>
+          <td><span class="badge b-bad">错配</span><br><span class="small">495 条租赁词条未用</span></td>
+        </tr>
+        <tr>
+          <td><b>资产 · 资管经理</b><br><span class="small">PM</span></td>
+          <td>12 门通用课</td>
+          <td>18 个交易场景</td>
+          <td><span class="badge b-bad">体验不计分</span><br><span class="small">care-test:943-948</span></td>
+          <td>240 题交易<br><span class="small">页面标注暂用</span></td>
+          <td><span class="badge b-bad">无测评证据</span></td>
+          <td><span class="badge b-bad">无</span></td>
+          <td><span class="badge b-bad">缺口</span></td>
+        </tr>
+        <tr>
+          <td><b>资产 · 租赁管家（房东侧）</b><br><span class="small">LANDLORD</span></td>
+          <td>12 门通用课</td>
+          <td>18 个交易场景</td>
+          <td><span class="badge b-bad">体验不计分</span></td>
+          <td>240 题交易</td>
+          <td><span class="badge b-bad">无测评证据</span></td>
+          <td><span class="badge b-bad">无</span></td>
+          <td><span class="badge b-bad">缺口</span><br><span class="small">与 LEASE 同名“租赁管家”</span></td>
+        </tr>
+        <tr>
+          <td><b>家装 · 室内设计师</b><br><span class="small">DESIGNER</span></td>
+          <td>7 门 / 27 节<br><span class="small">按量房→方案→报价→交底→交付</span></td>
+          <td>19 个家装场景<br><span class="small">设计/报价向</span></td>
+          <td>35 题（7 维 × 5）<br><span class="small">无软技能</span></td>
+          <td>单维 5 题；岗位卷 20；库 120<br><span class="small">维度名/题错位</span></td>
+          <td><span class="badge b-ok">有</span></td>
+          <td><span class="badge b-ok">有预填</span></td>
+          <td><span class="badge b-part">部分通过</span><br><span class="small">学/练较好，考要修</span></td>
+        </tr>
+        <tr>
+          <td><b>家装 · 项目经理</b><br><span class="small">PM_DECOR</span></td>
+          <td>7 门 / 27 节</td>
+          <td>19 个场景<br><span class="small">含赶工/增项/验收</span></td>
+          <td>35 题</td>
+          <td>120 库 / 35 卷<br><span class="small">同上</span></td>
+          <td><span class="badge b-ok">有</span></td>
+          <td><span class="badge b-ok">有样板</span></td>
+          <td><span class="badge b-part">部分通过</span></td>
+        </tr>
+        <tr>
+          <td><b>家装 · 工长</b><br><span class="small">FOREMAN</span></td>
+          <td>8 门 / 27 节</td>
+          <td>19 个场景<br><span class="small">交底/隐蔽/整改</span></td>
+          <td>35 题</td>
+          <td>120 库 / 35 卷</td>
+          <td><span class="badge b-ok">有</span></td>
+          <td><span class="badge b-ok">有</span></td>
+          <td><span class="badge b-part">部分通过</span></td>
+        </tr>
+        <tr>
+          <td><b>家装 · 安装师傅</b><br><span class="small">CRAFTSMAN（5 工种）</span></td>
+          <td>22 门 / 67 节<br><span class="small">水电5/瓦4/木4/油4/防水5</span></td>
+          <td>19 个场景<br><span class="small">0 个工种操作专属</span></td>
+          <td>35 题<br><span class="small">设计师口径</span></td>
+          <td>120 库 / 35 卷<br><span class="small">含品牌获客/全案设计</span></td>
+          <td><span class="badge b-part">有但错配</span></td>
+          <td><span class="badge b-ok">有</span></td>
+          <td><span class="badge b-bad">错配</span></td>
+        </tr>
+        <tr>
+          <td><b>家装 · 质检监理</b><br><span class="small">QA_INSPECTOR</span></td>
+          <td>5 门 / 18 节</td>
+          <td>19 个场景<br><span class="small">整改/材料/隐蔽</span></td>
+          <td>35 题</td>
+          <td>120 库 / 35 卷</td>
+          <td><span class="badge b-ok">有</span></td>
+          <td><span class="badge b-ok">有</span></td>
+          <td><span class="badge b-part">部分通过</span></td>
+        </tr>
+        <tr>
+          <td><b>后市场 · 维修师傅</b><br><span class="small">REPAIR</span></td>
+          <td>12 门通用课</td>
+          <td>18 个交易场景</td>
+          <td><span class="badge b-bad">体验不计分</span></td>
+          <td>240 题交易</td>
+          <td><span class="badge b-bad">无测评证据</span></td>
+          <td><span class="badge b-bad">无</span></td>
+          <td><span class="badge b-bad">缺口</span></td>
+        </tr>
+        <tr>
+          <td><b>后市场 · 家政保洁</b><br><span class="small">CLEANER</span></td>
+          <td>12 门通用课</td>
+          <td>18 个交易场景</td>
+          <td><span class="badge b-bad">体验不计分</span></td>
+          <td>240 题交易</td>
+          <td><span class="badge b-bad">无测评证据</span></td>
+          <td><span class="badge b-bad">无</span></td>
+          <td><span class="badge b-bad">缺口</span></td>
+        </tr>
+        <tr>
+          <td><b>特殊居住 · 适老顾问</b><br><span class="small">ELDER</span></td>
+          <td>12 门通用课<br><span class="small">0 门适老课</span></td>
+          <td>18 个交易场景<br><span class="small">0 个适老场景</span></td>
+          <td>180 题交易<br><span class="small">画像评语却是适老</span></td>
+          <td>240 题交易</td>
+          <td><span class="badge b-bad">有但错配</span></td>
+          <td><span class="badge b-bad">无</span></td>
+          <td><span class="badge b-bad">严重错配</span></td>
+        </tr>
+        <tr>
+          <td><b>特殊居住 · 旅居顾问</b><br><span class="small">TRAVEL</span></td>
+          <td>12 门通用课</td>
+          <td>18 个交易场景</td>
+          <td>180 题交易</td>
+          <td>240 题交易</td>
+          <td><span class="badge b-bad">有但错配</span></td>
+          <td><span class="badge b-bad">无</span></td>
+          <td><span class="badge b-bad">严重错配</span></td>
+        </tr>
+        <tr>
+          <td><b>特殊居住 · 商业地产顾问</b><br><span class="small">COMMERCIAL</span></td>
+          <td>12 门通用课</td>
+          <td>18 个交易场景</td>
+          <td>180 题交易</td>
+          <td>240 题交易<br><span class="small">DIM-4/6 名称不同仍套交易题</span></td>
+          <td><span class="badge b-bad">有但错配</span></td>
+          <td><span class="badge b-bad">无</span></td>
+          <td><span class="badge b-bad">严重错配</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>家装 9 个学习身份细表</h3>
+  <p class="small">权威岗位只有 5 个，但学习入口按 9 个身份组织。课程与练习按身份区分；测评与考试不区分工种，这是 CRAFTSMAN 错配的具体表现。</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>学习身份</th><th>任务课 / 节</th><th>练习场景</th><th>测评</th><th>考试</th><th>报告</th><th>判定</th></tr></thead>
+      <tbody>
+        <tr><td>室内设计师</td><td>7 门 / 27 节</td><td>19 个（设计/报价向）</td><td>35 题（7 维）</td><td>120 库 / 35 卷</td><td><span class="badge b-ok">有</span></td><td><span class="badge b-part">部分</span></td></tr>
+        <tr><td>项目经理</td><td>7 门 / 27 节</td><td>19 个（含赶工/增项）</td><td>35 题</td><td>120 库 / 35 卷</td><td><span class="badge b-ok">有</span></td><td><span class="badge b-part">部分</span></td></tr>
+        <tr><td>工长</td><td>8 门 / 27 节</td><td>19 个（交底/隐蔽/整改）</td><td>35 题</td><td>120 库 / 35 卷</td><td><span class="badge b-ok">有</span></td><td><span class="badge b-part">部分</span></td></tr>
+        <tr><td>水电工</td><td>5 门 / 16 节</td><td>19 个（0 个水电操作专属）</td><td>35 题（设计师口径）</td><td>120 库 / 35 卷</td><td><span class="badge b-ok">有</span></td><td><span class="badge b-bad">错配</span></td></tr>
+        <tr><td>瓦工</td><td>4 门 / 12 节</td><td>19 个（含瓷砖美缝投诉，非铺贴）</td><td>35 题（设计师口径）</td><td>120 库 / 35 卷</td><td><span class="badge b-ok">有</span></td><td><span class="badge b-bad">错配</span></td></tr>
+        <tr><td>木工</td><td>4 门 / 11 节</td><td>19 个（0 个木工操作专属）</td><td>35 题（设计师口径）</td><td>120 库 / 35 卷</td><td><span class="badge b-ok">有</span></td><td><span class="badge b-bad">错配</span></td></tr>
+        <tr><td>油漆工</td><td>4 门 / 11 节</td><td>19 个（0 个油漆操作专属）</td><td>35 题（设计师口径）</td><td>120 库 / 35 卷</td><td><span class="badge b-ok">有</span></td><td><span class="badge b-bad">错配</span></td></tr>
+        <tr><td>防水工</td><td>5 门 / 17 节</td><td>19 个（含打压场景，非闭水）</td><td>35 题（设计师口径）</td><td>120 库 / 35 卷</td><td><span class="badge b-ok">有</span></td><td><span class="badge b-bad">错配</span></td></tr>
+        <tr><td>质检监理</td><td>5 门 / 18 节</td><td>19 个（整改/材料/隐蔽）</td><td>35 题</td><td>120 库 / 35 卷</td><td><span class="badge b-ok">有</span></td><td><span class="badge b-part">部分</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>链路断点一句话版</h3>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>环节</th><th>现状</th><th>断点</th></tr></thead>
+      <tbody>
+        <tr><td>测 → 学</td><td>交易/资产/后市场/特殊居住的课程会按画像 &lt;70 分把弱项课前移（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/role-learning.mjs#L89-L105">role-learning:89-105</a>）</td><td>家装课程是固定任务路径，不随弱项变化；特殊居住的“弱项”本身来自交易题，越学越偏。</td></tr>
+        <tr><td>学 → 练</td><td>课程页有“去练习”，带 dimension</td><td>练习场景不按“刚学完的那一章”出题，只按岗位权重推荐；学完“资金监管”可能被推去“客户砍价”。</td></tr>
+        <tr><td>练 → 考</td><td>结算页有“去对应维度考核”</td><td>场景维度与题库维度只在交易域基本对齐；家装维度名错位、特殊居住整库错配。</td></tr>
+        <tr><td>考 → 评</td><td>分数按 domain 回写画像（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/exam-results.js#L64-L85">exam-results:64-85</a>）</td><td>特殊居住/资产/后市场用交易题得分，仍被当成该岗位能力证据。</td></tr>
+        <tr><td>评 → 报告</td><td>家装阶段有“训练草稿”预填（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L1660-L1713">practice:1660-1713</a>）</td><td>六环导航只有“测学练考评配”，没有“报”；交易/租赁/适老没有从结算进入报告的路径。</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= 3 ================= -->
+<section id="s3">
+  <h2 class="sec"><span class="num">03</span>问题清单（P0 / P1 / P2）</h2>
+  <p class="lead">每条含页面、证据、影响、务实改造建议。P0 必须先修；P1 影响学习可信度；P2 影响口径与体验。</p>
+
+  <h3>P0 · 阻断项</h3>
+
+  <article class="issue">
+    <div class="issue-head"><span class="sev p0">P0-1</span><h3>核心课只有“目录级摘要”，不能教会一个具体动作</h3><span class="badge b-bad">内容注水</span></div>
+    <div class="issue-body">
+      <div>
+        <h4>页面与证据</h4>
+        <p>课程详情每章只渲染：1 句 <code>summary</code> + 最多 3 条 <code>points</code> + 可选的站外链接（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/learn/index.html#L505-L519">learn:505-519</a>）。没有讲解段落、示范话术全文、表格、例题或判断练习。</p>
+        <p>统计：12 门课共 58 章，标题+摘要+要点合计 <b>4,425 字</b>，平均 <b>76 字/章</b>；标注总时长 <b>283 分钟</b>（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/learn/index.html#L210-L343">learn:210-343</a>）。按 300 字/分钟阅读，全部文字约 15 分钟，时长标注约为实际内容的 19 倍。</p>
+        <p>课程列表 12 张卡全部写“含章节练习”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/index.html#L307-L402">core-courses:307-402</a>），但详情页没有任何章节练习，只有“标记完成”。</p>
+      </div>
+      <div>
+        <h4>样例：DIM-1 第 1 章原文</h4>
+        <div class="quote" style="font-size:12.5px;background:#faf8f3;border-left:3px solid #d8d0c0;padding:9px 11px;border-radius:0 6px 6px 0">
+          标题：线上获客入口全景<br>
+          摘要：从朋友圈/抖音/小红书到安居客/贝壳——各平台的获客规则和转化路径<br>
+          要点：平台算法偏好差异 / 内容型 vs 投放型渠道 ROI 对比 / 首次触达的 24 小时黄金窗口
+        </div>
+        <p style="margin-top:8px">这三条是“概念标签”，不是动作：没有告诉学员今天发什么、怎么拍、第一句话说什么、发完 24 小时怎么跟进、做到什么算合格。</p>
+        <h4 style="margin-top:12px">影响</h4>
+        <p>学员“学完”仍不会做；课程变成词条索引，无法支撑后面的练/考。对非交易岗位，正文仍是交易内容，只加一条橙色提示（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/learn/index.html#L453-L463">learn:453-463</a>），等于把“内容缺失”写成了提示。</p>
+      </div>
+      <div class="fix" style="grid-column:1/-1">
+        <h4>务实改造建议（按“单动作课”重写）</h4>
+        <ul>
+          <li><b>先改标签止血</b>：把“含章节练习”“22–35 分钟”改成真实口径——“5 个知识点 · 约 4 分钟”或直接删除；未加练习前不得写“含练习”。</li>
+          <li><b>一章只教一个动作</b>：每章固定 5 段——① 本课解决什么动作；② 3 步做法（可照做）；③ 一段完整示范（话术/清单/表格全文）；④ 判断口径与易错提醒；⑤ 3 分钟小练（1 题情景 + 1 个交付物）。每章 400–800 字，宁少不水。</li>
+          <li><b>按岗位建任务课</b>：15 个岗位各 6–8 门，每门 4–5 章；优先补 BROKER、LEASE、DESIGNER、ELDER 四条线。不要继续用 12 门通用课覆盖 15 个岗位。</li>
+          <li><b>每章绑定一个可练场景</b>：章末“去练”必须直达与该章同一动作的场景；没有对应场景的章节先不上线。</li>
+          <li><b>验收标准</b>：随机抽 10 章，让 3 名目标岗位新人照章完成动作；≥8 人能一次做对，且不需额外解释，才算合格。</li>
+        </ul>
+      </div>
+    </div>
+  </article>
+
+  <article class="issue">
+    <div class="issue-head"><span class="sev p0">P0-2</span><h3>特殊居住（适老 / 旅居 / 商业地产）整条链路借用交易内容</h3><span class="badge b-bad">岗位错配</span></div>
+    <div class="issue-body">
+      <div>
+        <h4>页面与证据</h4>
+        <p>学习中心 SPECIAL 文案承诺：“模拟特殊居住场景的真实对话——老人身体评估有哪些维度怎么聊、家属意见不一致怎么协调、适老化改造方案怎么报价”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/index.html#L683-L689">academy/index.html:683-689</a>）。</p>
+        <p>实际：<code>care-test</code> 的 SPECIAL 直接 <code>quiz_path: '/data/v3/quiz.json'</code>，注释写明“暂用 TRANSACTION 题库，待 quiz_special.json 生产”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/care-test/index.html#L653-L659">care-test:653-659</a>）；考试对 SPECIAL 走 <code>getMergedExamDB</code> 交易题库（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/exam/index.html#L1225-L1250">exam:1225-1250</a>）；练习目录把 SPECIAL 直接指向 TRANSACTION（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/practice-scene-catalog.mjs#L47-L50">practice-scene-catalog:47-50</a>）。</p>
+        <p>线上实测：SPECIAL 练习页包含“客户砍价砍到你没脾气”，全页 0 处“适老/旅居”；但学习中心仍输出适老/旅居场景承诺。</p>
+      </div>
+      <div>
+        <h4>影响</h4>
+        <ul>
+          <li><b>错误能力证据</b>：适老顾问答对二手房交易题，考试分数会写进画像并显示“需求洞察/交易履约”高分，但老人能力评估（ADL/IADL）、适老化改造、家属协调一题没考；测评报告页也会把交易题得分显示成“适老顾问岗位适配分”。</li>
+          <li><b>文案与事实冲突</b>：用户点进练习看到的是砍价、学区、网签，与“适老/旅居”承诺不符，直接损伤信任。</li>
+          <li><b>商业地产更严重</b>：dimensions_multi 里 COMMERCIAL 的 DIM-4 是“合规核查”、DIM-6 是“交付运营”，考试却用交易题的“带看谈判/售后复购”，权重与题目完全对不上。</li>
+        </ul>
+      </div>
+      <div class="fix" style="grid-column:1/-1">
+        <h4>务实改造建议</h4>
+        <ul>
+          <li><b>立即止血</b>：在 SPECIAL 的测评/考试/练习/画像四处统一加醒目提示“当前为交易内容借用，不能作为适老/旅居/商业地产能力证据”；借用分单独标记，不进入岗位等级与匹配。</li>
+          <li><b>用已有 131 条特殊居住词条建 3 条任务课</b>：① 老人能力评估与居家安全；② 适老化改造方案与报价；③ 旅居目的地匹配与合同退改。每个岗位 4–6 节，直接引用 LIV-DEC-* 词条。</li>
+          <li><b>建 6 个专属场景</b>：老人评估（ADL/IADL）、家属意见冲突、适老化改造报价、旅居医疗配套、短租退改纠纷、商铺消防/业态合规。每个场景必须有角色、约束、交付物、判定。</li>
+          <li><b>建 SPECIAL 专属题库</b>：至少 60 题（3 岗位 × 20），题目带 <code>position_id</code> 与 <code>dim_code</code>；在专属题库上线前，SPECIAL 考试只做“体验”，不写画像。</li>
+        </ul>
+      </div>
+    </div>
+  </article>
+
+  <article class="issue">
+    <div class="issue-head"><span class="sev p0">P0-3</span><h3>租赁管家 / 新房顾问没有专属课程、场景与题库</h3><span class="badge b-bad">岗位错配</span></div>
+    <div class="issue-body">
+      <div>
+        <h4>页面与证据</h4>
+        <p>三个交易岗位共用同一套 12 门课、18 个场景、240 题交易题库；课程页只对非 BROKER 岗位加提示“本课为二手房买卖经纪通用内容”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/learn/index.html#L459-L462">learn:459-462</a>）。</p>
+        <p>18 个交易场景全部围绕买卖：砍价、学区、首付、网签、过户、急售、阴阳合同；<b>没有</b>租金定价、押一付三、维修责任、退租押金、续租涨租、租金贷、二房东合规等租赁任务。</p>
+        <p>知识底座并不缺素材：<code>truth.json</code> 里“房东出租 25 + 租住 200 + 租房 20 + 退租出售 250 = 495 条”租赁/出租相关词条，但练习场景 0 个、租赁专属题 0 道。</p>
+      </div>
+      <div>
+        <h4>影响</h4>
+        <ul>
+          <li>租赁管家学“学区房五维模型”“网签流程”，与日常的带看、签约、押金、维修完全不搭；学完不能用于第二天工作。</li>
+          <li>新房顾问学“二手房砍价”，但真实任务是开盘选房、认购书、定金、精装交付、按揭材料；岗位核心动作全部缺位。</li>
+          <li>租赁是高频、纠纷多的业务，恰恰最需要“合同条款 + 证据留存 + 纠纷处理”的训练；现在完全空白。</li>
+        </ul>
+      </div>
+      <div class="fix" style="grid-column:1/-1">
+        <h4>务实改造建议</h4>
+        <ul>
+          <li><b>租赁线</b>：从 495 条词条抽 30 条，建 5 门任务课——出租定价与空置、带看与租客筛选、租赁合同与押金、维修责任、退租与纠纷。配套 6 个场景（见第 4 章 LEASE 样例），建 60 题租赁题库。</li>
+          <li><b>新房线</b>：建 4 门任务课——开盘选房、认购书与定金、精装交付验收、按揭与网签。配套 4 个场景，建 40 题新房题库。</li>
+          <li><b>补齐前</b>：在课程/考试页明确“本内容为二手房通用，不代表租赁/新房能力”，并把这两类岗位的考试结果排除在岗位匹配之外；不要让“通用课提示”替代真实内容。</li>
+          <li><b>验收标准</b>：让 3 名在职租赁管家/新房顾问各做 5 个任务，能在 15 分钟内产出可用于客户的合同/清单/方案，才算内容可用。</li>
+        </ul>
+      </div>
+    </div>
+  </article>
+
+  <article class="issue">
+    <div class="issue-head"><span class="sev p0">P0-4</span><h3>练习是“单选小故事”，不是可多轮闭环的训练</h3><span class="badge b-bad">闭环缺失</span></div>
+    <div class="issue-body">
+      <div>
+        <h4>页面与证据</h4>
+        <p>37 个场景平均 <b>1.43</b> 个决策点：24 个只有 1 个、10 个有 2 个、3 个有 3 个（3 个新的家装场景质量更高）。33/37 只有“客户”一个说话人，4 个有“工长/业主旁听”，<b>0 个</b>同时出现业主+客户+经纪人三方博弈。</p>
+        <p>全部场景都是单选对话：页面代码里检索不到“交付物/输出/填写/上传”（0 处），没有文本输入、清单提交、方案上传。</p>
+        <p>结算页直接渲染 <code>scene.endMsg</code>，不判断对错、不分支（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L1695-L1716">practice:1695-1716</a>）。例如“客户砍价”场景，无论选“先问预算来源”还是“直接答应”，结局都写“你用三档回法稳住客户，最后接受 370 万”。</p>
+        <p>反馈只有 good/bad 两档 + 一句 fbText，得分 = 好选项数 / 总选项数（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/practice-journal.mjs#L24-L29">practice-journal:24-29</a>），没有分项 rubric；“再练一次”重开同一场景，选项顺序也不变。</p>
+      </div>
+      <div>
+        <h4>影响</h4>
+        <ul>
+          <li><b>教不会复杂动作</b>：真实业务是“识别约束 → 给方案 → 处理异议 → 留证据 → 复盘”，1 个决策点只能测一句反应。</li>
+          <li><b>负反馈被成功叙事抵消</b>：选错也能看到“成交/客户感谢”，学员会记住“这样做也能成”，比不练更危险。</li>
+          <li><b>无法多轮改进</b>：错了只能重开同一题；没有“针对错项生成改进任务”，也没有“换一个约束的变体再练”，无法形成“复盘→改进→再练→再评”的闭环。</li>
+          <li><b>练习不进画像</b>：练习记录只作训练证据、不折算能力分（页面已明示），这本身合理；但错项也没有进入后续课程/考试推荐，等于练完就断。</li>
+        </ul>
+      </div>
+      <div class="fix" style="grid-column:1/-1">
+        <h4>务实改造建议（把“选择题”升级为“任务卡”）</h4>
+        <ul>
+          <li><b>场景数据结构</b>：背景 + 角色（客户/业主/工长/经纪人）+ 硬约束（预算/面积/工期/政策/纠纷）+ 交付物（合同条款清单/报价对比表/验收单/沟通记录）+ 4 项 rubric（每项 0–2 分，含“合格/不合格”锚点）。仓库已有 <code>data/v3/practice_scenes.json</code> 的 21 个 rubric 场景（persona/opening/rubric/reference），建议直接接线复用。</li>
+          <li><b>至少 3 轮</b>：第 1 轮给方案，第 2 轮客户/工长提出反条件，第 3 轮要求留证据/收尾；每轮都有分支，不允许固定成功结局。</li>
+          <li><b>结局分档</b>：按 rubric 总分给“不合格 / 合格 / 优秀”三档；不合格结局必须展示“哪一项失分 + 现实中会有什么后果”，不得写“客户满意”。</li>
+          <li><b>复盘→改进→再练</b>：结算页生成 2 个东西——① 1 个改进行动（例：下次先问“您之前看过哪些小区”）；② 1 个新变体场景（同一动作，换预算/换角色/加一个冲突），下次优先推该变体；记录 attempts / best / last，显示进步。</li>
+          <li><b>验收标准</b>：同一岗位 5 个场景，学员首轮平均 ≤60 分，按复盘改进后第二轮 ≥80 分，且能在新变体上保持 ≥75 分，才算闭环有效。</li>
+        </ul>
+      </div>
+    </div>
+  </article>
+
+  <h3 style="margin-top:30px">P1 · 质量问题</h3>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>编号</th><th>问题</th><th>页面 / 证据</th><th>影响</th><th>改造建议</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><span class="badge b-part">P1-1</span></td>
+          <td><b>家装同一位维度有两套名字</b></td>
+          <td>权威配置 <code>dimensions_multi.json</code> 与岗位权重用“品牌获客/住户画像/全案设计/方案呈现/施工交底/交付兑现/数字化工具”；测评、课程、考试界面用“户型诊断/方案呈现/透明报价/合同解读/施工管理/验收标准/数字化工具”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/care-test/index.html#L581-L589">care-test:581-589</a>、<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/index.html#L745">core-courses:745</a>）。课程页读取旧画像分数时，又把新名放进 <code>CARE_LEGACY_DIM_NAMES</code> 做兼容别名（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/index.html#L840-L842">core-courses:840-842</a>）。</td>
+          <td>同一维度在两处叫法不同：配置里是“品牌获客”，界面上是“户型诊断”；而题库内容是按“品牌获客”写的。学员无法把“我哪项弱”对应到“学哪门/考哪卷”，也是 P0-5 的根因。</td>
+          <td>以 dimensions_multi.json 为唯一口径；界面统一显示新名；旧名只做读取别名，不再展示。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-part">P1-2</span></td>
+          <td><b>资产/后市场“测评不计分”但“考试计分写画像”</b></td>
+          <td>care-test 对 ASSET/AFTER 明确“体验，不计分、不写画像、不参与等级晋升”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/care-test/index.html#L943-L948">care-test:943-948</a>）；考试页仍用交易题库并把分数写入画像（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/exam/index.html#L1333-L1344">exam:1333-1344</a>）。</td>
+          <td>同一岗位，测评说“不算”，考试却“算”；用户会误以为拿到了资管经理/维修师傅的能力认证。</td>
+          <td>统一口径：专属题库上线前，ASSET/AFTER 的考试也只做体验、不写画像；或在页面明确“借用交易分，不作为岗位能力”。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-part">P1-3</span></td>
+          <td><b>线上仍有占位符与无来源数据</b></td>
+          <td>练习页 11 处“示例人物 A/B”（如 <a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L524">practice:524</a>、<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L567">567</a>、<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L861">861</a>）；entries.json 中 28 条词条含“示例人物”；考试题“转介绍成交率是陌生进线几倍”答“5–10 倍”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/exam/index.html#L515">exam:515</a>）。</td>
+          <td>占位符让内容像未完成草稿；无来源倍数被当成知识教，损伤“循证”定位。</td>
+          <td>全站替换为真实化名/脱敏角色；删除无来源数据，改成“行业经验值，需本地验证”；加发布前扫描（示例人物/XX/待补/暂无）。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-part">P1-4</span></td>
+          <td><b>练习示范与合规口径冲突</b></td>
+          <td>“客户犹豫”场景把“这套房昨天有另一个客户来看了，他今天要给答复”标为 good（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L441">practice:441</a>）；考试把“白脸-黑脸”“附上 3 个涨价/被抢信号”标为正确（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/exam/index.html#L480">exam:480</a>、<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/exam/index.html#L484">484</a>）。</td>
+          <td>与 SOFT-4“不虚假宣传、不制造虚假稀缺”直接冲突；学员会学到违规话术，且与‘职业素养’考试答案自相矛盾。</td>
+          <td>逐条做合规审查：虚构稀缺、白脸黑脸、夸大承诺一律改为 bad；补“合规替代话术”（真实带看量/真实成交价/真实政策）。把合规审查加入题库 CI。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-part">P1-5</span></td>
+          <td><b>数字口径多处打架</b></td>
+          <td>学习中心：家装 6 场景 / 35 题，特殊居住 4 场景 / 30 题（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/index.html#L676-L689">academy:676-689</a>）；实际家装 19 场景 / 120 题，特殊居住 18 场景 / 240 题。画像家装场景分母 16（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/profile/index.html#L698">profile:698</a>），实际 19。考试 meta 写 180 题，实际合并 240。</td>
+          <td>用户看到“6 个场景”点进去有 19 个；进度条分母不一致；同一问题不同页面不同答案。</td>
+          <td>把场景数/题数/岗位数/章节数全部改为运行时读取（或 truth-loader 单一事实源）；加 CI 对比，禁止硬编码。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-part">P1-6</span></td>
+          <td><b>“含章节练习”与“22–35 分钟”不实</b></td>
+          <td>12 张课程卡均标“含章节练习”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/index.html#L307-L402">core-courses:307-402</a>）；详情页无练习，正文 4,425 字。</td>
+          <td>承诺与交付不符；用户按“22 分钟”预期进入，1 分钟读完，觉得被糊弄。</td>
+          <td>练习上线前删掉“含章节练习”；时长按字数估算并标注“阅读约 X 分钟”，不写“课程时长”。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-part">P1-7</span></td>
+          <td><b>“报告”不在六环里，只有家装阶段有预填</b></td>
+          <td>六环导航是测/学/练/考/评/配（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/index.html#L513-L519">academy:513-519</a>）；只有 DECOR 阶段结算出现“生成训练草稿”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L1712">practice:1712</a>），交易/租赁/适老没有报告入口。</td>
+          <td>“学—练—测—考—评—报告”缺最后一环；学员拿不到可交给主管/客户的训练成果。</td>
+          <td>六环加“报”；交易/租赁等也生成“训练报告草稿”（目标/证据/得分/错项/改进行动/下次计划），复用 /reports/ 的编辑与导出能力。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-part">P1-8</span></td>
+          <td><b>家装练习把软技能算成 0/0</b></td>
+          <td><code>SOFT_SCENES_DECOR = []</code>（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L972-L973">practice:972-973</a>），但 10 个家装软技能场景放在 <code>DECOR_HARD_SCENES</code> 里；页面按数组分别计数，显示“硬技能 19 / 软技能 0/0”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L1446-L1487">practice:1446-1487</a>）。</td>
+          <td>进度显示错误；软技能训练被当作硬技能统计，无法按软/硬分别看覆盖。</td>
+          <td>把 10 个软场景移入 SOFT_SCENES_DECOR，或按 <code>sceneDim(scene)</code> 前缀动态分组，不再用两个数组硬编码。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-part">P1-9</span></td>
+          <td><b>练习推荐不随弱项变化</b></td>
+          <td><code>rankPracticeScenes</code> 先按岗位权重降序，分数只在同权重内做次级排序（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/role-learning.mjs#L108-L135">role-learning:108-135</a>）。</td>
+          <td>同岗位不同弱项的用户，看到的推荐顺序几乎一样；练完弱项也不会自动顶上来。</td>
+          <td>推荐公式改为“弱项优先（&lt;70 且权重&gt;0）→ 权重 → 未练过”；练完一个场景后，按 lastScore 动态重排。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-part">P1-10</span></td>
+          <td><b>工人岗位被考设计/获客题</b></td>
+          <td>CRAFTSMAN 权重：DIM-1 5%、DIM-2 10%、DIM-3 15%、DIM-4 10%（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/data/v3/dimensions_multi.json">dimensions_multi</a>）；岗位卷按权重抽题，20 题里约 8 题是品牌获客/住户画像/全案设计/方案呈现。</td>
+          <td>瓦工/木工/油漆工被考“小红书获客”“全案设计”，与其日常工作无关；真正该考的工艺、安全、验收被稀释。</td>
+          <td>CRAFTSMAN 拆成 5 个工种考试身份；考试只考本工种工艺（如瓦工：找平/防水/铺贴/空鼓/成品保护）+ 通用安全/成品保护；不考设计与获客。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 style="margin-top:30px">P2 · 一致性与体验问题</h3>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>编号</th><th>问题</th><th>页面 / 证据</th><th>影响</th><th>建议</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><span class="badge b-gray">P2-1</span></td>
+          <td>家装题库正确项源分布几乎全在 B</td>
+          <td>120 题中 116 题 <code>a:1</code>（解析结果 <code>{1:116, 2:2, 0:2}</code>）；运行时选项打乱（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/exam/index.html#L1654-L1663">exam:1654-1663</a>）已缓解。</td>
+          <td>真实 UI 不能全选 B 得分；但离线复用、关闭 JS、或未来接后端时会退化为“全选 B 通过”。</td>
+          <td>生成时随机化正确项位置；保留运行时打乱；CI 检查每维答案分布（各选项 20–30%）与正确项长度偏置。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-gray">P2-2</span></td>
+          <td>岗位数与同名岗位</td>
+          <td>首页写“13 个领域岗位组合”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/index.html#L449">academy:449</a>），权威配置 15 个；TRANSACTION LEASE 与 ASSET LANDLORD 都叫“租赁管家”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/data/v3/dimensions_multi.json#L172">dimensions_multi:172</a>、<a href="file:///workspace/fengsheng-tasks-sdp0onqs/data/v3/dimensions_multi.json#L335">335</a>）。</td>
+          <td>用户无法区分“租客侧租赁管家”和“房东侧租赁管家”；岗位数口径不一致。</td>
+          <td>首页岗位数动态读配置；两个岗位改名（如“租赁管家·租客侧 / 房东侧”），或在按钮上显示领域前缀。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-gray">P2-3</span></td>
+          <td>外部课 0 门 vs 课程页 20 个站外精选卡</td>
+          <td>ext-courses 页写“当前已上架 0 门”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/ext-courses/index.html#L7">ext-courses:7</a>）；核心课页底部有 20 个“站外精选”卡（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/index.html#L407-L424">core-courses:407-424</a>）。</td>
+          <td>用户以为“有 20 门外部课”，点进外部课页却是 0 门。</td>
+          <td>统一叫法：站外精选 = 导航资源，不是“上架课程”；ext-courses 页说明两者关系，或把精选卡同步到外部课页。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-gray">P2-4</span></td>
+          <td>词条“实操启示”模板化</td>
+          <td>大量词条 detail 以“实操启示：……”结尾（如 CAR-COMP-018、CAR-COMP-029、CAR-COMP-008、CAR-COMP-015）。</td>
+          <td>每条都收束成一句口号，学习价值被压缩；读 10 条会觉得“都差不多”。</td>
+          <td>保留一句“学习提醒”，但改成“具体易错点 + 判断口径”，不要每条都写“实操启示”；同域词条去重提示语。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-gray">P2-5</span></td>
+          <td>画像家装场景分母 16 vs 实际 19</td>
+          <td><code>PRACTICE_TOTALS = {DECOR:16}</code>（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/profile/index.html#L698">profile:698</a>）；实际 DECOR 19 个场景（含 3 个新场景）。</td>
+          <td>画像最多显示 16/16，用户以为练完了，实际还有 3 个没练。</td>
+          <td>分母改为从 <code>PRACTICE_SCENE_CATALOG[DECOR].length</code> 动态读取。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-gray">P2-6</span></td>
+          <td>考试 meta 与单卷题量口径混用</td>
+          <td>meta 写“180 题统一题库 / 12 维 × 10 题”（<a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/exam/index.html#L125">exam:125</a>），实际交易合并后 240 题；家装 meta 写“7 维 × 5 题”是单卷 35，不是题库 120。</td>
+          <td>SEO/分享文案与实际不符；用户问“到底多少题”答不上来。</td>
+          <td>明确三个数：题库总量、单维备选池、单卷题量；页面分别标注，不再混写。</td>
+        </tr>
+        <tr>
+          <td><span class="badge b-gray">P2-7</span></td>
+          <td>词条详情页标题统一，SEO/分享识别弱</td>
+          <td>线上 /entry/?id=CAR-COMP-018、JZ-D1-001、SCRIPT-MJX-012 均返回 <code>&lt;title&gt;风声聚匠星云 · 词条详情&lt;/title&gt;</code>。</td>
+          <td>从课程点进词条后，浏览器标签/分享卡片都是“词条详情”，无法区分内容。</td>
+          <td>服务端或前端按词条名生成 title/description；分享时带词条名与一句话答案。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= 4 ================= -->
+<section id="s4">
+  <h2 class="sec"><span class="num">04</span>真实任务型练习样例（逐岗位）</h2>
+  <p class="lead">设计原则：真实角色 + 硬约束 + 明确交付物 + 可核验判定 + 失败后可再练的变体。以下样例可直接做成“任务卡”，不依赖复杂技术。</p>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th style="width:12%">岗位</th><th style="width:31%">任务背景 + 角色 + 约束</th><th style="width:22%">要交付什么</th><th style="width:27%">怎么判对错（可核验）</th><th style="width:8%">维度</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>买卖经纪人</b><br><span class="small">BROKER</span></td>
+          <td><b>任务 A：400 万买 4 室学区房</b><br>客户孙先生一家五口，孩子明年上实验小学；片区 4 室最低 520 万，预算 400 万。角色：经纪人 vs 客户夫妻。</td>
+          <td>3 套方案对比表：总价/首付/月供/税费/学区/通勤/风险；附推荐理由与 2 个不推荐理由。</td>
+          <td>① 总价不超预算 5%；② 税费按“满五唯一/满二”正确区分；③ 至少 1 套满足 4 室或可改 4 室；④ 明确披露学区划片/学位占用风险；⑤ 不承诺“保证入学”。</td>
+          <td>DIM-3<br>DIM-5</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><b>任务 B：签约当天客户反悔</b><br>业主已到场，客户张哥说“家人担心通勤，今天不签了”。角色：经纪人夹在业主与客户之间。约束：30 分钟内不能激化，业主不能晾着。</td>
+          <td>《顾虑澄清记录》+ 2 个补救方案（换房/通勤测算）+ 下一步时间表；双方签字确认。</td>
+          <td>① 先安置业主再私下沟通；② 不指责、不虚构“别人要买”；③ 通勤时间可核验（地图/地铁班次）；④ 给出具体日期与责任人；⑤ 客户未决定时不逼签。</td>
+          <td>DIM-4<br>SOFT-1</td>
+        </tr>
+        <tr>
+          <td><b>新房顾问</b><br><span class="small">NEW_HOME</span></td>
+          <td><b>任务：开盘选房</b><br>客户排号 87，预算 500 万，目标 89㎡三居；共 120 套，其中 20 套临路。角色：新房顾问 vs 客户一家。</td>
+          <td>《选房顺序表》：10 个房号优先级 + 3 个备选；含采光/噪音/总价/首付/交付时间。</td>
+          <td>① 总价不超 500 万；② 临路首排需客户书面接受；③ 备选覆盖不同楼栋/楼层；④ 首付与按揭方案可核验；⑤ 不承诺“一定选得到”。</td>
+          <td>DIM-3<br>DIM-5</td>
+        </tr>
+        <tr>
+          <td><b>租赁管家</b><br><span class="small">LEASE</span></td>
+          <td><b>任务 A：押一付三 vs 租金贷</b><br>客户月薪 1.2 万，目标月租 4500；中介推荐“年付租金贷更便宜”。角色：租赁管家 vs 租客。约束：租金收入比、征信、违约条款。</td>
+          <td>三种付款方案对比表：押一付三 / 年付 / 租金贷；含总成本、违约条款、征信影响、风险提示。</td>
+          <td>① 租金/收入 ≤40%；② 明确租金贷是贷款、上征信；③ 违约条款逐条解释；④ 总成本计算正确；⑤ 不诱导客户选高佣金方案。</td>
+          <td>DIM-3<br>DIM-5</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><b>任务 B：退租押金争议</b><br>租客提前退租，房东以“墙面污渍”扣 3000 押金；租客只认 500。角色：租赁管家 vs 房东/租客。约束：入住/退租照片、合同条款、维修报价。</td>
+          <td>《退租交接验收单》：入住/退租对比照片、正常损耗 vs 人为损坏、维修报价、扣款明细、调解方案。</td>
+          <td>① 区分自然损耗；② 扣款有票据/报价；③ 3 个工作日内书面答复；④ 不偏袒任何一方；⑤ 争议升级路径清晰。</td>
+          <td>DIM-5<br>SOFT-3</td>
+        </tr>
+        <tr>
+          <td><b>资管经理</b><br><span class="small">ASSET / PM</span></td>
+          <td><b>任务：空置 45 天的两居去化</b><br>同小区同户型 12 套在租，挂牌 5200，成交 4800–5000；房源空置 45 天。角色：资管经理 vs 房东。约束：装修投入 8000、30 天目标。</td>
+          <td>《去化方案》：4900/4950/5000 三档定价 + 装修投入回收测算 + 渠道排期 + 30 天目标。</td>
+          <td>① 空置成本计算正确；② 投入回收期 ≤6 个月；③ 定价有 3 套可比成交；④ 不承诺“保证租出”；⑤ 明确止损条件。</td>
+          <td>DIM-3<br>DIM-5</td>
+        </tr>
+        <tr>
+          <td><b>租赁管家（房东侧）</b><br><span class="small">ASSET / LANDLORD</span></td>
+          <td><b>任务：房东坚持 6000，市场 5200–5500</b><br>已空置 30 天，房东不愿降价。角色：租赁管家 vs 房东。约束：不能得罪房东，也不能虚假承诺。</td>
+          <td>《定价建议书》：3 档价格 + 预计去化天数 + 空置损失对比 + 带看反馈记录。</td>
+          <td>① 用真实可比成交；② 算出空置 1 个月损失；③ 不迎合虚高；④ 给出“试价 7 天”方案；⑤ 记录房东决定。</td>
+          <td>DIM-2<br>DIM-3</td>
+        </tr>
+        <tr>
+          <td><b>室内设计师</b><br><span class="small">DESIGNER</span></td>
+          <td><b>任务 A：要砸承重墙做开放式厨房</b><br>客户夫妇拿小红书效果图，要求砸剪力墙；100㎡，预算 18 万。角色：设计师 vs 客户夫妻。约束：结构安全、物业审批。</td>
+          <td>《量房记录》（尺寸/梁位/管线/承重墙标注）+ 2 套替代方案（半高吧台/玻璃移门）+ 报价增减。</td>
+          <td>① 明确承重墙不可拆；② 替代方案满足动线与采光；③ 报价不超预算 5%；④ 不口头承诺“物业能过”；⑤ 给出审批材料清单。</td>
+          <td>DIM-1<br>DIM-3</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><b>任务 B：报价比隔壁贵 2 万</b><br>隔壁 18 万，你 20 万；客户说“我再想想”。角色：设计师 vs 客户。约束：不贬低竞品、不直接降价。</td>
+          <td>《材料/工艺对比表》（水管/电线/瓷砖/板材/防水/人工）+ 两版报价（20 万标准/16 万预算）+ 增项规则。</td>
+          <td>① 每项有品牌/型号/单价；② 差异可核验；③ 不贬低竞品；④ 增项超 500 元书面确认；⑤ 不虚报“低价套餐”。</td>
+          <td>DIM-4<br>DIM-3</td>
+        </tr>
+        <tr>
+          <td><b>项目经理</b><br><span class="small">PM_DECOR</span></td>
+          <td><b>任务：婚期提前 10 天</b><br>原定 60 天，客户婚期提前，只剩 40 天；水电已完成。角色：项目经理 vs 客户/工长/班组。约束：不能跳过闭水/打压。</td>
+          <td>《赶工计划》：工序交叉、班组人数、材料到场、夜间静音作业、风险清单、对客承诺。</td>
+          <td>① 不跳过闭水/打压；② 关键节点留验收；③ 延期风险书面告知；④ 赶工费/责任写清；⑤ 客户签字确认。</td>
+          <td>DIM-5<br>DIM-6</td>
+        </tr>
+        <tr>
+          <td><b>工长</b><br><span class="small">FOREMAN</span></td>
+          <td><b>任务：三方交底</b><br>图纸有两版，餐桌/定制柜尺寸未复核，业主临时加智能马桶。角色：工长 vs 设计师/业主。约束：开工前必须确认。</td>
+          <td>《三方交底记录》：有效图纸版本/点位表/材料封样/原状照片/变更单 + 三方签字。</td>
+          <td>① 版本唯一；② 点位按家具尺寸复核；③ 变更先确认后施工；④ 原状照片留档；⑤ 缺一项不开工。</td>
+          <td>DIM-5</td>
+        </tr>
+        <tr>
+          <td><b>安装师傅</b><br><span class="small">CRAFTSMAN</span></td>
+          <td><b>任务 A：水电打压“0.8MPa/30 分钟就行”</b><br>工长准备只口头说“没问题”就封槽。角色：水电工 vs 工长。约束：GB 50242 分材质判定。</td>
+          <td>《打压记录表》：管材/工作压力/试验压力/稳压时间/压降/环境温度/影像；异常复测记录。</td>
+          <td>① 试验压力=工作压力 1.5 倍且 ≥0.6MPa；② 金属复合管 10min 压降 ≤0.02MPa；③ 塑料管 1h ≤0.05MPa、再 2h ≤0.03MPa；④ 无记录不封槽；⑤ 异常不擦除。</td>
+          <td>DIM-5</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><b>任务 B：瓦工空鼓与缝宽整改</b><br>验收发现客厅地砖 3 处空鼓、缝宽 3–5mm；客户拍桌。角色：瓦工 vs 业主/监理。约束：整改后复测。</td>
+          <td>《空鼓标记图》+ 整改前后照片 + 复测结果 + 成品保护记录。</td>
+          <td>① 空鼓位置逐块标记；② 整改后逐块复测；③ 缝宽符合合同/标准；④ 不覆盖未整改项；⑤ 业主/监理签字。</td>
+          <td>DIM-5<br>DIM-6</td>
+        </tr>
+        <tr>
+          <td><b>质检监理</b><br><span class="small">QA_INSPECTOR</span></td>
+          <td><b>任务：工长发“都改好了”，客户催签字</b><br>竣工前有瓷砖空鼓、墙面透底、柜门关不齐三项；客户明天搬家。角色：监理 vs 工长/客户。</td>
+          <td>《问题清单》：编号/位置/依据/整改前后照片/复测结果/未关闭项 + 复核结论。</td>
+          <td>① 不写“全部合格”；② 逐项证据；③ 未核项保留；④ 客户催促不替代验收结论；⑤ 遗留风险书面告知。</td>
+          <td>DIM-6</td>
+        </tr>
+        <tr>
+          <td><b>维修师傅</b><br><span class="small">AFTER / REPAIR</span></td>
+          <td><b>任务：楼下渗水，责任不明</b><br>楼下天花板渗水，楼上说“不是我家”；物业让自行协商。角色：维修师傅 vs 楼上/楼下/物业。约束：先查因后报价。</td>
+          <td>《排查记录》：给水/排水/防水/相邻部位检查、责任初判、维修方案、报价、复检计划。</td>
+          <td>① 先查因后报价；② 区分给水/排水/防水；③ 不承诺“100% 修好”；④ 保留影像；⑤ 复检合格才结案。</td>
+          <td>DIM-2<br>DIM-5</td>
+        </tr>
+        <tr>
+          <td><b>家政保洁</b><br><span class="small">AFTER / CLEANER</span></td>
+          <td><b>任务：100㎡ 开荒保洁验收</b><br>含玻璃、柜内、地面、胶痕；业主到场逐项看。角色：保洁 vs 业主。约束：不损坏成品。</td>
+          <td>《开荒验收清单》：区域/项目/标准/照片 + 返工项 + 完成时间。</td>
+          <td>① 按区域逐项打勾；② 玻璃无胶痕/水痕；③ 柜内无粉尘；④ 成品无划伤；⑤ 返工有时限。</td>
+          <td>DIM-6</td>
+        </tr>
+        <tr>
+          <td><b>适老顾问</b><br><span class="small">SPECIAL / ELDER</span></td>
+          <td><b>任务 A：78 岁独居老人卫生间改造</b><br>腿脚不便，卫生间无扶手、地面滑、夜间无灯；预算 1.2 万。角色：适老顾问 vs 老人/子女。约束：不替医生诊断。</td>
+          <td>《ADL/IADL 评估表》+《改造清单》（扶手/防滑/夜灯/门槛/淋浴椅）+ 预算 + 家属沟通记录。</td>
+          <td>① 评估有依据；② 扶手高度/位置符合身高与起身方式；③ 改造分基础/可选；④ 不承诺“适老就一定不摔”；⑤ 老人意愿记录。</td>
+          <td>DIM-2<br>DIM-3</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><b>任务 B：老人想居家，子女想送机构</b><br>老人 82 岁，独居，子女外地；老人明确“不去机构”。角色：适老顾问 vs 老人/子女。约束：不站队、不替家庭做决定。</td>
+          <td>《两种方案对比》：居家改造 vs 机构照护（安全/成本/照护/情感）+ 试住/试改造计划 + 决策记录。</td>
+          <td>① 两种方案都完整；② 风险如实告知；③ 保留老人意愿；④ 不贬低机构/子女；⑤ 给出 2 周试运行节点。</td>
+          <td>DIM-2<br>SOFT-1</td>
+        </tr>
+        <tr>
+          <td><b>旅居顾问</b><br><span class="small">SPECIAL / TRAVEL</span></td>
+          <td><b>任务：65 岁夫妇冬季旅居 3 个月</b><br>预算 1.5 万/月，需要医疗配套、无障碍、可做饭。角色：旅居顾问 vs 夫妇/子女。约束：合同退改、医疗距离。</td>
+          <td>《3 地对比表》：气候/医疗距离/交通/无障碍/租金/合同退改 + 推荐与风险提示。</td>
+          <td>① 医疗距离可核验；② 退改条款逐条说明；③ 不承诺疗效/安全；④ 预算不超；⑤ 给出备选与紧急联系人。</td>
+          <td>DIM-2<br>DIM-5</td>
+        </tr>
+        <tr>
+          <td><b>商业地产顾问</b><br><span class="small">SPECIAL / COMMERCIAL</span></td>
+          <td><b>任务：80㎡ 临街铺做餐饮</b><br>客户要开面馆，看中临街铺；楼上住宅。角色：商业地产顾问 vs 客户/物业。约束：产权/用途/消防/排烟/燃气。</td>
+          <td>《合规核查表》：产权/用途/消防/排烟/燃气/环评/物业限制 + 风险清单 + 待核项。</td>
+          <td>① 餐饮排烟/消防是硬门槛；② 不口头承诺“能办证”；③ 待核项列清；④ 给出审批路径；⑤ 租金回报另算，不混在一起。</td>
+          <td>DIM-4<br>DIM-5</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note">
+    <b>如何把这些样例接进现有系统：</b>不必先做复杂 AI 评分。第一版可以只做“结构化表单 + 人工/规则判定”：学员填写清单/表格，系统按 rubric 的 4 个锚点逐项打 0/1/2 分，总分决定结局档位；第二版再接 AI 辅助评分与变体生成。仓库 <code>data/v3/practice_scenes.json</code> 已经有 21 个带 persona/opening/rubric/reference 的场景，可直接改造为任务卡数据源。
+  </div>
+</section>
+
+<!-- ================= 5 ================= -->
+<section id="s5">
+  <h2 class="sec"><span class="num">05</span>“知识点 + 学习提醒”的精简写法</h2>
+  <p class="lead">标准：一个知识点只保留“判断口径 + 一个动作 + 一个易错提醒 + 一条依据”，不超过 200 字；删掉“重要性/意义/综上所述”等填充。</p>
+
+  <h3>5.1 先看一组 before / after</h3>
+  <div class="compare">
+    <div class="before">
+      <h4>现在（课程 DIM-1 第 1 章）</h4>
+      <p><b>标题：</b>线上获客入口全景</p>
+      <p><b>摘要：</b>从朋友圈/抖音/小红书到安居客/贝壳——各平台的获客规则和转化路径</p>
+      <p><b>要点：</b></p>
+      <ul>
+        <li>平台算法偏好差异</li>
+        <li>内容型 vs 投放型渠道 ROI 对比</li>
+        <li>首次触达的 24 小时黄金窗口</li>
+      </ul>
+      <p class="small">问题：全是概念名词，没有动作、没有示范、没有合格线。学员读完不知道今天做什么。</p>
+    </div>
+    <div class="after">
+      <h4>改成“单动作课”</h4>
+      <p><b>本课只解决一个动作：</b>把 1 条房源做成“客户会主动问”的 30 秒短视频，并在 24 小时内完成首次有效触达。</p>
+      <p><b>3 步做法：</b></p>
+      <ol>
+        <li>选题：小区名 + 总价 + 一个反常识点（例：XX 小区 89㎡ 三居 365 万，为什么比隔壁便宜 40 万）。</li>
+        <li>拍摄：手机横屏 30 秒，先给结论再给证据（采光/学区/税费），不露脸用字幕。</li>
+        <li>发布：标题带小区名，评论区置顶“想看同户型成交表回复 1”，24 小时内私信回复。</li>
+      </ol>
+      <p><b>学习提醒：</b>不要发“急售/最低价/包过户”；平台限流和合规风险都在这三个词上。</p>
+      <p><b>判断标准：</b>发布后 24h 内 ≥3 个真实咨询；私信首句必须问“您是自己住还是给孩子看”，不得直接推房源。</p>
+    </div>
+  </div>
+
+  <h3>5.2 四个可直接套用的“知识点 + 学习提醒”样例</h3>
+
+  <div class="kcard">
+    <div class="k-head"><b>资金监管：首付不是“打给业主”</b><span class="tagx">交易 · DIM-5</span></div>
+    <p><b>知识点：</b>二手房首付款进入监管账户，过户完成且抵押登记完成后才放款给卖家；不走监管的私下转账不受交易资金保护。</p>
+    <div class="reminder"><b>学习提醒：</b>客户说“直接转给业主省事”时，先讲清“不过户不放款”的机制；网签价可按税务核定价合规申报，但不得做阴阳合同。这句话要能背下来，不要临场发挥。</div>
+    <p><b>一个动作：</b>签约前把“监管银行/账户/放款条件/时间节点”写进一页纸，让买卖双方签字确认。</p>
+    <p class="basis">依据：CAR-CMP-CASE-002《资金监管的正确姿势》；POL-资金监管制度。</p>
+  </div>
+
+  <div class="kcard">
+    <div class="k-head"><b>卫生间防水：1.2m 不是万能答案</b><span class="tagx">家装 · DIM-5</span></div>
+    <p><b>知识点：</b>淋浴区墙面防水上翻 1.8m，干区 1.2m，门口上翻 300mm；闭水 24–48h（按项目/地区标准），以无渗漏为合格。</p>
+    <div class="reminder"><b>学习提醒：</b>“大家都做 1.2m”是经验话术，不是标准。先确认管材、地区标准、合同约定，再决定；业主家有小孩/老人时，优先按更高标准做并写进交底记录。</div>
+    <p><b>一个动作：</b>交底时画出“哪面墙上翻到多少”，让工长和业主在图上签字；闭水时拍楼下天花板的对比照片。</p>
+    <p class="basis">依据：JZ-STD-WPF-001/004；DB34/1659-2022（上翻 300mm / 厕浴间 1800mm）。</p>
+  </div>
+
+  <div class="kcard">
+    <div class="k-head"><b>适老扶手：先评估，再定高度</b><span class="tagx">特殊居住 · DIM-3</span></div>
+    <p><b>知识点：</b>马桶旁扶手高度通常 650–700mm，距马桶中心 250–300mm；淋浴区做 L 型扶手 + 洗澡椅；夜间加感应灯。</p>
+    <div class="reminder"><b>学习提醒：</b>不要用“标准尺寸”替代现场评估。先看老人身高、握力、起身方式（健侧/患侧），再定高度和位置；否则装了也借不上力。</div>
+    <p><b>一个动作：</b>让老人实际坐下/起身 3 次，记录“手放在哪、哪里借力”，再画定位图；安装后复测一次。</p>
+    <p class="basis">依据：LIV-DEC-095《居家适老化改造：入户空间 3 项标准》；住建部《城市居家适老化改造指导手册》。</p>
+  </div>
+
+  <div class="kcard">
+    <div class="k-head"><b>退租押金：只能扣“合同约定 + 有证据”的部分</b><span class="tagx">租赁 · DIM-5</span></div>
+    <p><b>知识点：</b>押金扣除只针对合同约定的违约/人为损坏；自然损耗不得扣；扣款需有维修报价/票据/前后照片。</p>
+    <div class="reminder"><b>学习提醒：</b>先做入住/退租对比照片，再谈扣款；不要用“墙面脏了”一口价。房东说“全扣”时，先把合同条款和照片摆出来，再谈折中。</div>
+    <p><b>一个动作：</b>退租当天做《交接验收单》：区域/项目/入住状态/退租状态/是否自然损耗/扣款金额/凭证，双方签字。</p>
+    <p class="basis">依据：《民法典》第 703/710/711/713 条；OWN-LND-* 出租合同与押金词条。</p>
+  </div>
+
+  <h3>5.3 可复制的写作模板</h3>
+  <pre><span class="c">【本课只解决一个动作】</span> 一句话，动词开头，能当天做。
+
+<span class="c">【判断口径】</span> 什么情况算对/错，给 1 个硬标准（数字/条款/边界）。
+
+<span class="c">【3 步做法】</span>
+1. 第一步（准备什么/问什么）
+2. 第二步（怎么做/怎么说，给示范全文）
+3. 第三步（怎么留证/怎么收尾）
+
+<span class="c">【学习提醒】</span> 最容易错的那 1 点 + 错了他会看到什么后果。
+
+<span class="c">【依据】</span> 词条 ID / 国标条款 / 判例，便于回查。
+
+<span class="c">【练一题】</span> 给一个带数字的约束，要求产出 1 个交付物（清单/表格/话术），
+            用 4 项 rubric 判分，不合格必须给“再练变体”。</pre>
+</section>
+
+<!-- ================= 6 ================= -->
+<section id="s6">
+  <h2 class="sec"><span class="num">06</span>改造路线（按优先级，不给虚工期）</h2>
+  <p class="lead">先止血，再补结构，最后做闭环与治理。每一阶段都有可验收的产出，不靠“感觉做完了”。</p>
+
+  <div class="timeline">
+    <div class="phase">
+      <h4>阶段 0 · 止血（不改内容结构）</h4>
+      <div class="goal">目标：不再让用户被错误信息误导。</div>
+      <ul>
+        <li>删除/改正“含章节练习”“22–35 分钟”等不实标签；课程卡改为“知识点索引”。</li>
+        <li>SPECIAL 测评/考试/练习/画像统一加“交易内容借用，不作为岗位能力证据”；借用分不参与等级/匹配。</li>
+        <li>ASSET/AFTER 考试与测评口径统一：专属题库前只做体验，不写画像。</li>
+        <li>全站替换“示例人物 A/B”；删除“5–10 倍”等无来源数据。</li>
+        <li>家装维度名统一到 dimensions_multi.json；修掉软技能 0/0 计数与画像 16/19 分母。</li>
+      </ul>
+    </div>
+    <div class="phase">
+      <h4>阶段 1 · 补岗位内容骨架</h4>
+      <div class="goal">目标：15 个岗位各有“能用的 6–8 门任务课 + 4–6 个场景 + 1 套题库”。</div>
+      <ul>
+        <li>优先四条线：BROKER（二手房全流程）、LEASE（租赁全流程）、DESIGNER（设计交付）、ELDER（适老评估与改造）。</li>
+        <li>每条线先从知识底座抽 30–40 条高频词条，按“动作”重组为任务课；不新造概念。</li>
+        <li>每个岗位先做 4 个“真实任务卡”（第 4 章样例可直接用），跑通 rubric 评分与失败结局。</li>
+        <li>题库按岗位重建：题干预备 <code>position_id</code> + <code>dim_code</code> + <code>entry_id</code>，答案键与课程口径对齐。</li>
+      </ul>
+    </div>
+    <div class="phase">
+      <h4>阶段 2 · 做真正的多轮闭环</h4>
+      <div class="goal">目标：练完能复盘、能改进、能换变体再练，并且报告可交付。</div>
+      <ul>
+        <li>练习从“单选”升级为“任务卡 + 交付物 + 4 项 rubric + 3 档结局”。</li>
+        <li>结算页生成“1 个改进行动 + 1 个新变体”；记录 attempts/best/last，显示进步曲线。</li>
+        <li>六环加“报”：交易/租赁/适老也生成训练报告草稿（目标/证据/得分/错项/改进/下次计划）。</li>
+        <li>课程→练习→考试用同一 <code>action_id</code> 串联：学完哪一章，就推同一动作的场景与题目。</li>
+      </ul>
+    </div>
+    <div class="phase">
+      <h4>阶段 3 · 治理与回归</h4>
+      <div class="goal">目标：同类问题不再复发。</div>
+      <ul>
+        <li>数字单一事实源：场景数/题数/岗位数/章节数/词条数全部运行时读取，CI 对比 truth.json。</li>
+        <li>内容闸门：占位符扫描（示例人物/XX/待补）、无来源数据扫描、课程字数/练习题数下限、答案分布检查。</li>
+        <li>维度闸门：题目 <code>dim_code</code> 与题干关键词匹配；跨域/跨岗位套题必须显式白名单。</li>
+        <li>体验回归：每个岗位跑一条“测→学→练→考→评→报”脚本，断链即失败。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>验收清单（建议直接做成回归脚本）</h3>
+  <ul class="checklist">
+    <li>15 个岗位每个至少有 1 门专属课、1 个专属场景、1 套专属题；没有则页面必须标“借用”。</li>
+    <li>每门课至少 4 章；每章至少 400 字；每章至少 1 个示范 + 1 个练习。</li>
+    <li>每个场景至少 3 个决策点、2 个角色、1 个交付物、4 项 rubric。</li>
+    <li>结算结局必须随 rubric 分数变化；不合格不得出现“客户满意/成交”。</li>
+    <li>每个场景有“再练变体”，且变体改变至少 1 个约束（预算/面积/工期/角色）。</li>
+    <li>同一维度在测评/课程/考试/画像四处名称完全一致。</li>
+    <li>同一数字在首页/课程/考试/画像/truth.json 完全一致。</li>
+    <li>题库答案分布每维各选项 20–30%；正确项不得集中在同一位置。</li>
+    <li>全站 0 处“示例人物/XX/待补/暂无内容”进入用户可见区域。</li>
+    <li>每个岗位能从“测”一路点到“报告”，且报告带真实得分、错项、改进建议。</li>
+  </ul>
+</section>
+
+<!-- ================= 7 ================= -->
+<section id="s7">
+  <h2 class="sec"><span class="num">07</span>BLOCKED 与未验证</h2>
+  <p class="lead">以下项目本次无法完成或无法证实，按规则标 BLOCKED，不猜测、不写成结论。</p>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>项目</th><th>状态</th><th>原因 / 后续</th></tr></thead>
+      <tbody>
+        <tr><td>页面截图证据</td><td><span class="badge b-gray">BLOCKED</span></td><td>沙箱内 chromium/google-chrome 包装器拒绝无头参数（“Browser entrypoint accepts URLs/files, not Chrome launch flags”）。本次改用线上 HTML 原文 + 文件行号取证；如需截图，需在可用桌面浏览器环境补拍。</td></tr>
+        <tr><td>12-14 报告“交易 84/120 答案键错位”复核</td><td><span class="badge b-gray">BLOCKED</span></td><td>本次对当前 120 道交易题做语义抽检：116 题正确项为最长/最完整项，4 个例外语义也成立，未复现“84/120 错位”。但无题库作者 ground truth，无法逐题判定；需题库负责人逐题复核并给出标准答案。</td></tr>
+        <tr><td>真实学习效果（完课率/提升幅度）</td><td><span class="badge b-gray">BLOCKED</span></td><td>无后台数据权限；本地 localStorage 数据不代表全量用户。需埋点/台账导出后做前后测。</td></tr>
+        <tr><td>小程序端学习内容</td><td><span class="badge b-gray">未覆盖</span></td><td>本次范围按任务要求聚焦 Web 站（fengsheng.tech）与 fengsheng-tasks；fs-mini-program 未审。</td></tr>
+        <tr><td>线上 /api/entries 无 Token 访问</td><td><span class="badge b-gray">预期行为</span></td><td>直接 curl 返回 401；带 <code>Origin: https://fengsheng.tech</code> 可读，属同源安全策略，不是缺陷。</td></tr>
+        <tr><td>特殊居住词条口径 62 vs 86</td><td><span class="badge b-gray">待裁决</span></td><td>团队历史遗留裁决项；本次只按线上 131 条特殊居住词条统计，不判断 62/86 哪个为准。</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= 8 ================= -->
+<section id="s8">
+  <h2 class="sec"><span class="num">08</span>附录与证据</h2>
+
+  <h3>A. 统计口径与关键数字</h3>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>指标</th><th>数值</th><th>计算/来源</th></tr></thead>
+      <tbody>
+        <tr><td>核心课 / 章节</td><td>12 / 58</td><td>COURSES 1–12；data/academy-counts.json:3-6</td></tr>
+        <tr><td>课程文字总量</td><td>4,425 字</td><td>58 章标题+summary+points 字符数合计；不含外链/词条原文</td></tr>
+        <tr><td>标注总时长</td><td>283 分钟</td><td>totalMin 1–12 相加</td></tr>
+        <tr><td>有词条链接的章节</td><td>22 / 58</td><td>entryId 出现次数</td></tr>
+        <tr><td>站外链接</td><td>27 条</td><td>ext 数组 platform 计数</td></tr>
+        <tr><td>练习场景</td><td>37</td><td>交易 18 + 家装 19</td></tr>
+        <tr><td>决策点分布</td><td>1 个：24；2 个：10；3 个：3</td><td>按 {choices:[ 计数；平均 1.43</td></tr>
+        <tr><td>说话人类型</td><td>仅 client：33；client+worker：3；client-overhear+worker：1</td><td>按 speaker 去重统计</td></tr>
+        <tr><td>含数字约束场景</td><td>27 / 37</td><td>正则匹配 万/㎡/平/天/米/%/元</td></tr>
+        <tr><td>交付物/上传/填写</td><td>0 处</td><td>practice/index.html 检索</td></tr>
+        <tr><td>家装题库答案分布</td><td>{1:116, 2:2, 0:2}</td><td>EXAM_DB_DECOR 解析；运行时打乱已缓解</td></tr>
+        <tr><td>线上词条</td><td>6,413 / 37 域</td><td>/api/entries + /api/knowledge-stats</td></tr>
+        <tr><td>租赁相关词条</td><td>495</td><td>房东出租 25 + 租住 200 + 租房 20 + 退租出售 250</td></tr>
+        <tr><td>特殊居住词条</td><td>131</td><td>truth.json domain_counts</td></tr>
+        <tr><td>资产持有与运营词条</td><td>631</td><td>truth.json domain_counts</td></tr>
+        <tr><td>家装服务词条</td><td>348</td><td>truth.json domain_counts</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>B. 关键文件行号索引</h3>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>主题</th><th>文件</th><th>行号</th></tr></thead>
+      <tbody>
+        <tr><td>12 门课程数据 / 章节</td><td>academy/core-courses/learn/index.html</td><td>210–343</td></tr>
+        <tr><td>课程详情渲染（只有 summary+points）</td><td>academy/core-courses/learn/index.html</td><td>505–519</td></tr>
+        <tr><td>非交易岗位通用提示</td><td>academy/core-courses/learn/index.html</td><td>453–463</td></tr>
+        <tr><td>“含章节练习”12 张卡</td><td>academy/core-courses/index.html</td><td>307–402</td></tr>
+        <tr><td>家装两套维度名</td><td>academy/core-courses/index.html</td><td>745、835、841</td></tr>
+        <tr><td>交易/家装练习场景</td><td>academy/practice/index.html</td><td>396–968</td></tr>
+        <tr><td>家装软技能数组为空</td><td>academy/practice/index.html</td><td>972–973</td></tr>
+        <tr><td>练习结算（固定 endMsg）</td><td>academy/practice/index.html</td><td>1695–1716</td></tr>
+        <tr><td>练习得分 = 好选项/总选项</td><td>academy/practice/practice-journal.mjs</td><td>24–29</td></tr>
+        <tr><td>SPECIAL/ASSET/AFTER 复用交易场景</td><td>academy/practice/practice-scene-catalog.mjs</td><td>47–50</td></tr>
+        <tr><td>家装考试 DIM-1 名称/首题错位</td><td>academy/exam/index.html</td><td>633、635、648、650、663、665、678、680</td></tr>
+        <tr><td>SPECIAL/ASSET/AFTER 走交易题库</td><td>academy/exam/index.html</td><td>1225–1250</td></tr>
+        <tr><td>选项运行时打乱</td><td>academy/exam/index.html</td><td>1654–1663</td></tr>
+        <tr><td>考试结果按 domain 回写</td><td>academy/exam-results.js</td><td>64–85</td></tr>
+        <tr><td>care-test SPECIAL 用交易题</td><td>care-test/index.html</td><td>653–659</td></tr>
+        <tr><td>care-test ASSET/AFTER 体验不计分</td><td>care-test/index.html</td><td>943–948</td></tr>
+        <tr><td>学习中心 SPECIAL 场景承诺</td><td>academy/index.html</td><td>683–689</td></tr>
+        <tr><td>六环导航（无“报”）</td><td>academy/index.html</td><td>513–519</td></tr>
+        <tr><td>首页 13 个岗位</td><td>academy/index.html</td><td>449</td></tr>
+        <tr><td>画像场景分母 16</td><td>academy/profile/index.html</td><td>698</td></tr>
+        <tr><td>家装阶段闭环（正例）</td><td>academy/decor-stage-loop.mjs</td><td>30–100</td></tr>
+        <tr><td>家装任务课目录（正例）</td><td>academy/decor-catalog.js</td><td>8–98</td></tr>
+        <tr><td>岗位权重与考试映射</td><td>academy/role-paths.mjs</td><td>19–72</td></tr>
+        <tr><td>rubric 场景数据（未接线）</td><td>data/v3/practice_scenes.json</td><td>21 个场景</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>C. 线上证据摘录</h3>
+  <p class="small">以下为 2026-12-17 从 https://fengsheng.tech 抓取的原文/接口返回，作为“线上确实如此”的证据。</p>
+
+  <pre><span class="c"># 1) 词条总量（带同源 Origin）</span>
+GET /api/entries?limit=1
+Origin: https://fengsheng.tech
+→ {"total":6413,"returned":1,...}
+
+GET /api/knowledge-stats
+→ {"total_entries":6413,"total_domains":37,...}
+
+<span class="c"># 2) 家装考试：DIM-1 名称与首题</span>
+name: '户型诊断', desc: '量房与户型分析——承重墙、采光通风、动静分区...'
+{ q:'家装公司公域获客（抖音/小红书）的核心是？', ... }
+
+<span class="c"># 3) 学习中心 SPECIAL 承诺</span>
+“模拟特殊居住场景的真实对话——老人身体评估有哪些维度怎么聊、
+ 家属意见不一致怎么协调、适老化改造方案怎么报价。”
+
+<span class="c"># 4) SPECIAL 练习页实际内容（无适老/旅居）</span>
+含“客户砍价砍到你没脾气”；
+“适老” 0 处，“旅居” 0 处。
+
+<span class="c"># 5) 家装题库源分布</span>
+120 题，正确答案索引：{1:116, 2:2, 0:2}
+（运行时选项打乱，真实 UI 不能全选 B 得分）</pre>
+
+  <h3>D. 正面项（建议保留并扩大）</h3>
+  <div class="grid2">
+    <div class="card">
+      <h4>家装任务课：全站最接近“任务”的部分</h4>
+      <p>9 个学习身份、49 门任务课、按“量房→方案→报价→交底→验收→交付”组织，每门课直接引用真实词条（如 JZ-D1-001 量房清单、JZ-STD-HYD-001 打压国标）。这是可以复用到其他岗位的骨架。</p>
+      <div class="meta2"><a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/decor-catalog.js#L8-L98">decor-catalog.js:8-98</a></div>
+    </div>
+    <div class="card">
+      <h4>家装阶段闭环：学→练→考→报告→返回阶段</h4>
+      <p>5 岗位 × 阶段（d/m/p/q/t）都有词条、场景、考核、报告预填与返回链接；并明确区分 exact/related，不伪造专属题库。这是“闭环”的正确形态，建议推广到交易/租赁/适老。</p>
+      <div class="meta2"><a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/decor-stage-loop.mjs#L30-L100">decor-stage-loop.mjs:30-100</a></div>
+    </div>
+    <div class="card">
+      <h4>3 个新家装场景：质量明显更高</h4>
+      <p>三方交底、给水打压、整改复核：3 个决策点、有角色、有标准、有“本次得分只代表沟通训练”的边界声明，且明确“不替代现场验收”。应作为全站场景模板。</p>
+      <div class="meta2"><a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/practice/index.html#L897-L967">practice:897-967</a></div>
+    </div>
+    <div class="card">
+      <h4>词条深链与数据底座</h4>
+      <p>课程词条链接已从 404 修复为 <code>/entry/?id=</code>，抽检 3 条均 200；线上 6413 条 / 37 域与 truth.json 一致；这是后续重建课程内容最可靠的素材源。</p>
+      <div class="meta2"><a href="file:///workspace/fengsheng-tasks-sdp0onqs/academy/core-courses/learn/index.html#L497">learn:497</a></div>
+    </div>
+  </div>
+
+  <h3>E. 给开发的最小修复包（按顺序）</h3>
+  <ol>
+    <li><b>一天内可做</b>：删除“含章节练习/22–35 分钟”；SPECIAL/ASSET/AFTER 加“借用内容”提示并停止写画像；替换占位符；统一家装维度名；修软技能 0/0 与画像 16/19。</li>
+    <li><b>一周内可做</b>：把 <code>data/v3/practice_scenes.json</code> 的 21 个 rubric 场景接进练习页；给结算页加“改进行动 + 变体再练”；六环加“报”。</li>
+    <li><b>一个迭代内可做</b>：LEASE 5 门课 + 6 场景 + 60 题；ELDER 3 门课 + 6 场景 + 60 题；BROKER 课程按“单动作课”重写 12 章；家装题库按维度重排 + 工人拆卷。</li>
+    <li><b>持续</b>：内容闸门、数字单一事实源、维度匹配、答案分布、岗位闭环脚本全部进 CI。</li>
+  </ol>
+
+  <p class="footnote">说明：本报告为只读审查产出，未修改任何代码、数据，未部署。所有“建议”均为改造方向，具体实施需由开发/数据/产品确认后再动手；涉及数据口径（如 62/86、6368/6413）以团队最新裁决为准。</p>
+</section>
+
+</main>
+
+<footer>
+  <b>风声 · 学习内容质量与训练闭环审查报告</b><br>
+  审查日期 2026-12-17 · 审查人 测试工程师 · 对象 https://fengsheng.tech + fengsheng-tasks@1099490<br>
+  只读审查：未改代码、未改数据、未部署。证据以线上页面原文与仓库文件行号为准；无法验证项已在第 7 章标 BLOCKED。
+</footer>
+
+</div>
+</body>
+</html>
