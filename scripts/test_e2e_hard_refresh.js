@@ -48,7 +48,7 @@ const PAGES = [
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
       badgeContains: '__TRUTH_DATE__',
-      entriesValue: '6,368',
+      entriesValue: '6,413',
       consoleLogMustContain: 'truth-loader',
     }
   },
@@ -81,7 +81,7 @@ const PAGES = [
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
       badgeContains: '__TRUTH_DATE__',
-      entriesValue: '6,368',
+      entriesValue: '6,413',
       consoleLogMustContain: 'truth-loader',
     }
   },
@@ -92,7 +92,7 @@ const PAGES = [
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
       badgeContains: '__TRUTH_DATE__',
-      entriesValue: '6,368',
+      entriesValue: '6,413',
       consoleLogMustContain: 'truth-loader',
     }
   },
@@ -112,7 +112,7 @@ const PAGES = [
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
       badgeContains: '__TRUTH_DATE__',
-      entriesValue: '6,368',
+      entriesValue: '6,413',
       consoleLogMustContain: 'truth-loader',
     }
   },
@@ -142,7 +142,7 @@ const PAGES = [
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
       badgeContains: '__TRUTH_DATE__',
-      entriesValue: '6,368',
+      entriesValue: '6,413',
       consoleLogMustContain: 'truth-loader',
     }
   },

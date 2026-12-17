@@ -121,80 +121,186 @@
 
   var RETRY_MAX = 3;
   var RETRY_BACKOFF = 1000;
+  // 2026-12-17：/api/event 返回 503（D1 额度/过载）时不再紧跟重试 3 次。
+  // 503 是「服务端整体不可用」，紧跟重试只会把同一事件重复写 3–4 次并放大 D1 读。
+  // 改成：短退避（优先听 Retry-After）+ pending 收敛到 1 条，退避结束再补发 1 次。
+  var BUSY_BACKOFF = 15000;
+  var BUSY_MAX_BACKOFF = 300000;
+  var STORAGE_BACKOFF = 'fs_event_backoff_until';
+
+  // 事件指纹 = uid + ts + type + data。入队判重与 flush 补发都用它，
+  // 保证同一条事件只发一次（历史缺陷：init 里 queue 与 flush 各发一次，同 ts/uid 的 pageview 双发）。
+  // data 必须参与指纹：同一毫秒内的 scroll_depth 只是 data.depth 不同，
+  // 若只按 uid|ts|type 判重，同毫秒的四档深度会被吞成一条。
+  var inflight = Object.create(null);
+  var backoffUntil = 0;
+
+  function readBackoffUntil() {
+    try {
+      return parseInt(localStorage.getItem(STORAGE_BACKOFF) || '0', 10) || 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  // 退避截止时间落 localStorage：跨页面加载也生效，避免「失败事件跨页补发」时立刻重打。
+  function setBackoffUntil(ts) {
+    backoffUntil = ts;
+    try {
+      if (ts > 0) localStorage.setItem(STORAGE_BACKOFF, String(ts));
+      else localStorage.removeItem(STORAGE_BACKOFF);
+    } catch (e) {}
+  }
+
+  backoffUntil = readBackoffUntil();
+
+  function eventKey(evt) {
+    if (!evt) return '';
+    var data = '';
+    try {
+      data = JSON.stringify(evt.data || {});
+    } catch (e) {
+      data = '';
+    }
+    return (evt.uid || '') + '|' + (evt.ts || '') + '|' + (evt.type || '') + '|' + data;
+  }
+
+  function hasEvent(list, key) {
+    for (var i = 0; i < list.length; i++) {
+      if (eventKey(list[i]) === key) return true;
+    }
+    return false;
+  }
+
+  function markInflight(list, flag) {
+    for (var i = 0; i < list.length; i++) {
+      var k = eventKey(list[i]);
+      if (flag) inflight[k] = true;
+      else delete inflight[k];
+    }
+  }
+
+  // 取待发事件：跳过正在发送中的同一条，flush / online 不会重复补发
+  function takeSendable() {
+    var list = getPending();
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      if (!inflight[eventKey(list[i])]) out.push(list[i]);
+    }
+    return out;
+  }
+
+  // 503 后把 pending 收敛到 1 条（保留最新的一条）。
+  // 目的：服务端整体不可用期间，积压队列越大，恢复瞬间的放大越猛。
+  // 不静默：被收敛掉的条数会打 console.warn，保留的 1 条继续等退避后补发。
+  function keepSinglePending(fallbackList) {
+    var current = getPending();
+    var list = current.length ? current : (fallbackList || []);
+    if (list.length > 1) {
+      console.warn('[tracker] /api/event 503，pending 由 ' + list.length + ' 条收敛为 1 条');
+      list = list.slice(list.length - 1);
+    }
+    setPending(list);
+  }
 
   function trySend(list, retryCount) {
     if (!list || !list.length) return;
     if (!navigator.onLine) return;
+    // 退避窗口内不发（跨页 flush / online 事件也走这里）
+    if (Date.now() < backoffUntil) return;
     retryCount = retryCount || 0;
+    var snapshot = list.slice();
+    markInflight(snapshot, true);
     try {
       var xhr = new XMLHttpRequest();
       xhr.open('POST', ENDPOINT, true);
       xhr.setRequestHeader('Content-Type', 'application/json');
       xhr.timeout = 5000;
-      var snapshot = list.slice();
       var body = JSON.stringify(snapshot);
 
       xhr.onload = function () {
         if (xhr.status >= 200 && xhr.status < 300) {
           var current = getPending();
-          var remaining = [];
           var sentKeys = {};
           for (var si = 0; si < snapshot.length; si++) {
-            sentKeys[hashEvent(snapshot[si])] = true;
+            sentKeys[eventKey(snapshot[si])] = true;
           }
+          var remaining = [];
           for (var i = 0; i < current.length; i++) {
-            if (!sentKeys[hashEvent(current[i])]) remaining.push(current[i]);
+            if (!sentKeys[eventKey(current[i])]) remaining.push(current[i]);
           }
           setPending(remaining);
+          markInflight(snapshot, false);
+        } else if (xhr.status === 503) {
+          // 服务端过载 / D1 额度：不紧跟重试。短退避 + pending 收敛到 1 条。
+          markInflight(snapshot, false);
+          var wait = BUSY_BACKOFF;
+          try {
+            var ra = xhr.getResponseHeader ? parseInt(xhr.getResponseHeader('Retry-After'), 10) : NaN;
+            if (ra > 0) wait = Math.min(ra * 1000, BUSY_MAX_BACKOFF);
+          } catch (e) {}
+          setBackoffUntil(Date.now() + wait);
+          keepSinglePending(snapshot);
+          console.warn('[tracker] /api/event 503：进入 ' + Math.round(wait / 1000) + 's 退避，退避结束后补发 pending');
+          setTimeout(function () {
+            setBackoffUntil(0);
+            flushPending();
+          }, wait);
         } else if (retryCount < RETRY_MAX) {
           setTimeout(function () {
-            trySend(list, retryCount + 1);
+            trySend(snapshot, retryCount + 1);
           }, RETRY_BACKOFF * (retryCount + 1));
+        } else {
+          markInflight(snapshot, false);
         }
       };
       xhr.onerror = function () {
         if (retryCount < RETRY_MAX) {
           setTimeout(function () {
-            trySend(list, retryCount + 1);
+            trySend(snapshot, retryCount + 1);
           }, RETRY_BACKOFF * (retryCount + 1));
+        } else {
+          markInflight(snapshot, false);
         }
+      };
+      // 超时不重试，但要解掉 inflight：事件仍留在 pending，等下次 flush/online 补发
+      xhr.ontimeout = function () {
+        markInflight(snapshot, false);
       };
       xhr.send(body);
     } catch (e) {
       if (retryCount < RETRY_MAX) {
         setTimeout(function () {
-          trySend(list, retryCount + 1);
+          trySend(snapshot, retryCount + 1);
         }, RETRY_BACKOFF * (retryCount + 1));
+      } else {
+        markInflight(snapshot, false);
       }
-    }
-  }
-
-  function hashEvent(evt) {
-    try {
-      var h = 0;
-      var s = JSON.stringify(evt);
-      for (var i = 0; i < s.length; i++) {
-        var c = s.charCodeAt(i);
-        h = ((h << 5) - h) + c;
-        h = h & h;
-      }
-      return 'h' + h;
-    } catch (e) {
-      return 'h0';
     }
   }
 
   function queue(event) {
+    var key = eventKey(event);
     var list = getPending();
+    // 入队即判重：pending 里已有同 uid/ts/type，或同一条正在发送中 → 丢弃，不重复入队
+    if (hasEvent(list, key) || inflight[key]) return;
     list.push(event);
+    // 503 退避期间只保留最新 1 条，避免退避结束后把积压一次性打出去
+    if (Date.now() < backoffUntil && list.length > 1) {
+      list = list.slice(list.length - 1);
+    }
     setPending(list);
-    try {
-      setTimeout(function () { trySend(list); }, 0);
-    } catch (e) {}
+    if (Date.now() >= backoffUntil) {
+      try {
+        setTimeout(function () { trySend(takeSendable()); }, 0);
+      } catch (e) {}
+    }
   }
 
   function flushPending() {
-    trySend(getPending());
+    if (!navigator.onLine) return;
+    if (Date.now() < backoffUntil) return;
+    trySend(takeSendable());
   }
 
   window.fsTrack = function fsTrack(name, data) {
@@ -261,11 +367,20 @@
   function setupSendBeacon() {
     try {
       window.addEventListener('beforeunload', function () {
-        var pending = getPending();
-        if (pending.length && navigator.sendBeacon) {
-          var blob = new Blob([JSON.stringify(pending)], { type: 'application/json' });
-          navigator.sendBeacon(ENDPOINT, blob);
-          setPending([]);
+        var pending = takeSendable();
+        if (!pending.length || !navigator.sendBeacon) return;
+        // 只发最新 1 条：其余留在 pending 由下一页按退避规则补发。
+        // 原实现把整个积压一次打出去并无条件清空，beacon 失败就真丢了。
+        var evt = pending[pending.length - 1];
+        var blob = new Blob([JSON.stringify([evt])], { type: 'application/json' });
+        if (navigator.sendBeacon(ENDPOINT, blob)) {
+          var key = eventKey(evt);
+          var remaining = [];
+          var current = getPending();
+          for (var i = 0; i < current.length; i++) {
+            if (eventKey(current[i]) !== key) remaining.push(current[i]);
+          }
+          setPending(remaining);
         }
       });
     } catch (e) {}
@@ -317,6 +432,14 @@
     setupSendBeacon();
     setupScrollDepth();
     flushPending();
+    // 上一页留下 503 退避：本页不立刻重打，但要把退避结束后的补发排上，
+    // 否则事件会一直躺在 pending 里等下一条事件或 online。
+    if (backoffUntil > Date.now()) {
+      setTimeout(function () {
+        setBackoffUntil(0);
+        flushPending();
+      }, backoffUntil - Date.now());
+    }
     window.addEventListener('online', flushPending);
   }
 

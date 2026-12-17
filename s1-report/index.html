@@ -806,19 +806,38 @@ let state={
 };
 let stats={reports:0,points:0,streak:0,lastSignDate:'',lastReportDate:'',combo:0,lastComboTime:0,freeUsed:0,trialStarted:null};
 let _eventLog=[];
+let _toastTimer=null; // Toast 定时器：必须在脚本首部声明，供加载期与后续 showToast 复用
 const FREE_LIMIT=10; // 体验额度上限（本机计数，换设备或清缓存会重置）
 
 // ══════════════════════════════════════
 //  L6+: 数据回收链路（服务端Beacon）
 // ══════════════════════════════════════
-const BEACON_ENDPOINT='https://api.fengsheng.tech/v1/events'; // 预留服务端端点
+const BEACON_ENDPOINT='/api/events'; // 同源端点（_worker.js handleEvent）；原独立 api 子域无解析，已并入站点同源
+function beaconUid(){
+  try{
+    let u=localStorage.getItem('fs_uid');
+    if(!u){u='s1-'+Math.random().toString(36).slice(2,10);localStorage.setItem('fs_uid',u);}
+    return u;
+  }catch(e){return 'anon';}
+}
 function sendBeacon(data){
   try{
+    const payload={
+      type:(data&&data.event)||'event',
+      uid:beaconUid(),
+      url:location.href,
+      page:location.pathname,
+      product:'s1-report',
+      title:document.title,
+      ts:Date.now(),
+      data:data||{}
+    };
+    const body=JSON.stringify(payload);
     // 优先使用 send Beacon（页面关闭也能发送）
     if(navigator.sendBeacon){
-      navigator.sendBeacon(BEACON_ENDPOINT, JSON.stringify({...data,_t:Date.now(),_v:'2.0'}));
+      navigator.sendBeacon(BEACON_ENDPOINT,new Blob([body],{type:'application/json'}));
     }else{
-      fetch(BEACON_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,_t:Date.now(),_v:'2.0'}),keepalive:true}).catch(()=>{});
+      fetch(BEACON_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:body,keepalive:true}).catch(()=>{});
     }
   }catch(e){/* beacon静默失败不影响用户体验 */}
 }
@@ -1829,7 +1848,11 @@ function showReport(){
   saveStats();
   updateStatsUI();
   checkAchievements();
-}
+
+  // 报告编号：入库前生成，保证历史记录 id 与本次报告一致
+  state.reportId='R'+Date.now().toString(36).toUpperCase();
+
+  // 历史入库：仅在这是真实生成完成的报告时写入（空记录不入库）
   saveReportToHistory();
 
   // L4: 随机激励语
@@ -1840,8 +1863,7 @@ function showReport(){
 
   // 滚动到顶部
   window.scrollTo(0,0);
-
-  state.reportId='R'+Date.now().toString(36).toUpperCase();
+}
 
 // L4: 数字滚动动画
 function animateScore(target){
@@ -2041,14 +2063,14 @@ function showMotivationQuote(){
 // ══════════════════════════════════════
 //  L4: Toast系统（增强版）
 // ══════════════════════════════════════
-let _toastTimer=null;
 function showToast(msg,type,duration){
   duration=duration||2600;
   const t=document.getElementById('toast');
+  if(!t)return;
+  if(_toastTimer){clearTimeout(_toastTimer);_toastTimer=null;}
   t.textContent=msg;
   t.className='toast show '+(type||'');
-  if(_toastTimer)clearTimeout(_toastTimer);
-  _toastTimer=setTimeout(()=>{t.classList.remove('show');},duration);
+  _toastTimer=setTimeout(()=>{t.classList.remove('show');_toastTimer=null;},duration);
 }
 
 // ══════════════════════════════════════
@@ -2103,6 +2125,8 @@ function esc(str){ // XSS防护
 //  历史记录
 // ══════════════════════════════════════
 function saveReportToHistory(){
+  // 只写真实生成成功的报告：无报告编号或评分为 0 属于空记录，直接跳过
+  if(!state.reportId||!(state.finalScore>0))return;
   let hist=[];try{hist=JSON.parse(localStorage.getItem('fs_s1_history')||'[]');}catch(e){}
   hist.unshift({
     id:state.reportId,date:new Date().toISOString(),

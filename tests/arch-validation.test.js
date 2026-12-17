@@ -309,7 +309,13 @@ test('atlas 全量词条数字绑定 truth.summary.entries_total', () => {
     const re = new RegExp('id="' + id + '"[^>]*data-truth="summary\\.entries_total"');
     assert(re.test(atlasHtml), `${id} 未绑定 truth.summary.entries_total`);
   });
-  assert(!atlasHtml.includes('6,413'), 'atlas 仍有旧硬编码词条数 6,413');
+  // 注释示例不算展示：HTML 注释全局剥离；块注释只在 <script>/<style> 片段内剥离，
+  // 避免正文里可见的 /* 6,413 */ 被一并吞掉而漏检。
+  const atlasVisible = atlasHtml
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2\s*>)/gi,
+      (m, open, tag, body, close) => open + body.replace(/\/\*[\s\S]*?\*\//g, '') + close);
+  assert(!atlasVisible.includes('6,413'), 'atlas 仍有旧硬编码词条数 6,413');
 });
 
 test('atlas 搜索命中数使用后端 total 并标注前 50 条内命中', () => {
