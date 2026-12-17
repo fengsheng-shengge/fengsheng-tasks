@@ -1,0 +1,316 @@
+diff --git a/care-test/index.html b/care-test/index.html
+index d4409d2..48058e9 100644
+--- a/care-test/index.html
++++ b/care-test/index.html
+@@ -297,7 +297,7 @@ window.FSJson = (function () {
+     <p style="opacity:.9">7 个维度 · care-test 自测题库共 <span id="intro-total-count" data-truth="summary.self_test_total" data-format="int">215</span> 题 · 本次 <span id="intro-question-count">—</span> 题 · <span id="intro-time-count">按题量估算</span><br>按 domain 切换题库 · 多域相加才到题库合计 · 完全免费</p>
+     <!-- ★ Issue 1 修复：首屏快速开始按钮 -->
+     <div style="text-align:center;margin:20px 0 6px;">
+-      <button id="start-test-top" onclick="scrollToTest()" style="background:#1a3d24;color:#fff;border:none;padding:14px 42px;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 4px 15px rgba(26,61,36,0.35);transition:all .2s;">开始测评 →</button>
++      <button id="start-test-top" onclick="startTestFromTop()" style="background:#1a3d24;color:#fff;border:none;padding:14px 42px;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 4px 15px rgba(26,61,36,0.35);transition:all .2s;">开始测评 →</button>
+     </div>
+   </div>
+ 
+@@ -1317,17 +1317,17 @@ function showPage(pageId) {
+   document.getElementById(pageId).classList.add('active');
+ }
+ 
+-// ★ Issue 1 修复：首屏"开始测评"快速跳转
+-function scrollToTest() {
+-  var btn = document.querySelector('.start-btn');
+-  if (btn && btn.scrollIntoView) {
+-    btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+-    // 轻微高亮提示用户
+-    setTimeout(function(){ btn.style.boxShadow = '0 0 0 3px #c9a962, 0 4px 15px rgba(26,61,36,0.35)'; }, 350);
+-    setTimeout(function(){ btn.style.boxShadow = ''; }, 1200);
+-  } else {
+-    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
++// ★ 首屏「开始测评」：直接进入测评首题，不再只做锚点滚动
++function startTestFromTop() {
++  var btn = document.getElementById('start-test-top');
++  if (btn && (btn.disabled || btn.getAttribute('aria-disabled') === 'true')) return;
++  if (!DOMAIN_TEST_SUPPORTED) return;
++  // 题库异步加载中：给出可见提示，避免静默无响应
++  if (!QUESTIONS || !QUESTIONS.length) {
++    showToast('题库加载中，请稍候再试');
++    return;
+   }
++  startQuiz();
+ }
+ 
+ // ============================================================
+diff --git a/gate/index.html b/gate/index.html
+index 6487fbb..a94837e 100644
+--- a/gate/index.html
++++ b/gate/index.html
+@@ -132,11 +132,11 @@ button:disabled{opacity:.6;cursor:not-allowed}
+   <div class="badge">内部页面</div>
+   <h1>内部访问</h1>
+   <p class="sub">此页面仅供内部使用，请输入访问口令。</p>
+-  <form id="gateForm">
+-    <input id="pass" type="password" placeholder="访问口令" autocomplete="current-password" required>
++  <form id="gateForm" novalidate>
++    <input id="pass" type="password" placeholder="访问口令" autocomplete="current-password" aria-required="true" aria-describedby="msg" required>
+     <button type="submit" id="submitBtn">进入</button>
+   </form>
+-  <div class="msg" id="msg"></div>
++  <div class="msg" id="msg" role="alert" aria-live="assertive"></div>
+   <a class="back" href="/">← 返回首页</a>
+ </main>
+ <script>
+@@ -151,11 +151,20 @@ button:disabled{opacity:.6;cursor:not-allowed}
+   form.addEventListener('submit', function (e) {
+     e.preventDefault();
+     msg.textContent = '';
++    var pass = (input.value || '').trim();
++    // 空提交不再静默：给出可见 + 读屏可感知的提示，并把焦点送回输入框
++    if (!pass) {
++      input.setAttribute('aria-invalid', 'true');
++      msg.textContent = '请输入访问口令后再点「进入」';
++      input.focus();
++      return;
++    }
++    input.removeAttribute('aria-invalid');
+     btn.disabled = true;
+     fetch('/api/internal-gate', {
+       method: 'POST',
+       headers: { 'Content-Type': 'application/json' },
+-      body: JSON.stringify({ pass: input.value })
++      body: JSON.stringify({ pass: pass })
+     }).then(function (r) {
+       return r.json().then(function (j) { return { status: r.status, body: j }; });
+     }).then(function (res) {
+@@ -163,6 +172,7 @@ button:disabled{opacity:.6;cursor:not-allowed}
+       if (res.status === 200 && res.body && res.body.ok) {
+         location.href = next;
+       } else {
++        input.setAttribute('aria-invalid', 'true');
+         msg.textContent = (res.body && res.body.error) || '口令不正确';
+       }
+     }).catch(function () {
+@@ -170,6 +180,10 @@ button:disabled{opacity:.6;cursor:not-allowed}
+       msg.textContent = '网络异常，请稍后重试';
+     });
+   });
++  input.addEventListener('input', function () {
++    if (msg.textContent) msg.textContent = '';
++    input.removeAttribute('aria-invalid');
++  });
+ })();
+ </script>
+ 
+diff --git a/home-design/index.html b/home-design/index.html
+index a5abb71..5bac2d5 100644
+--- a/home-design/index.html
++++ b/home-design/index.html
+@@ -302,6 +302,14 @@
+     display: flex; align-items: stretch; gap: 0;
+     padding-bottom: 12px; overflow-x: auto;
+   }
++  /* 横滑提示：仅在阶段表真的可横向滚动时由 JS 显示，不改动 C 组已交付的单栏+滚动条布局 */
++  .jt-swipe-hint {
++    display: none;
++    padding: 2px 4px 6px;
++    font-size: 11px; color: var(--muted); line-height: 1.5;
++  }
++  .jt-swipe-hint.is-on { display: block; }
++  .jt-stages:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+   .jt-stage { display: flex; align-items: center; gap: 0; flex-shrink: 0; }
+   .jt-step {
+     flex-shrink: 0; padding: 10px 18px; border-radius: 10px;
+@@ -942,7 +950,8 @@
+   <div class="layout-wrapper">
+   <div class="journey-timeline" id="journey-timeline">
+     <div class="jt-label">💫 客户家装全流程 — 走到哪一步了？</div>
+-    <div class="jt-stages" id="jt-stages"></div>
++    <div class="jt-swipe-hint" id="jt-swipe-hint">↔ 左右滑动查看完整阶段</div>
++    <div class="jt-stages" id="jt-stages" role="group" aria-label="客户家装全流程阶段" aria-describedby="jt-swipe-hint" tabindex="0"></div>
+   </div>
+ 
+   <!-- ═══════════════ 6. 主内容 ═══════════════ -->
+@@ -1947,8 +1956,25 @@ function renderJourneyTimeline(){
+       arrow +
+     '</div>';
+   }).join("");
++  updateJtSwipeHint();
++}
++
++// 横滑提示：阶段表实际可横向滚动时才出现（含读屏可感知），不可横滑时彻底隐藏
++function updateJtSwipeHint(){
++  var wrap = document.getElementById("jt-stages");
++  var hint = document.getElementById("jt-swipe-hint");
++  if(!wrap || !hint) return;
++  var overflowX = window.getComputedStyle(wrap).overflowX;
++  var scrollable = /(auto|scroll)/.test(overflowX) && (wrap.scrollWidth - wrap.clientWidth > 2);
++  hint.classList.toggle("is-on", scrollable);
++  if(scrollable) wrap.setAttribute("tabindex", "0");
++  else wrap.removeAttribute("tabindex");
+ }
+ 
++window.addEventListener("resize", updateJtSwipeHint);
++window.addEventListener("orientationchange", updateJtSwipeHint);
++window.addEventListener("load", updateJtSwipeHint);
++
+ // 切换阶段
+ function selectStage(stageKey){
+   currentStage = stageKey;
+diff --git a/s1-report/index.html b/s1-report/index.html
+index a342332..0860668 100644
+--- a/s1-report/index.html
++++ b/s1-report/index.html
+@@ -232,14 +232,16 @@ textarea{resize:vertical;min-height:64px}
+ .btn-upgrade:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(196,154,46,.45)}
+ .btn-secondary{display:inline-flex;align-items:center;gap:6px;background:transparent;color:var(--sec);border:2px solid var(--sec);padding:12px 28px;border-radius:50px;font-size:14px;font-weight:700;cursor:pointer;transition:all .25s;margin-top:10px;width:100%;justify-content:center}
+ 
+-/* ═══════ L3: 成就弹窗 ═════════ */
+-.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
++/* ═══════ L3: 成就弹窗（改为非阻断式悬浮卡：不铺满全屏、不拦点击） ═════════ */
++.modal-overlay{display:none;position:fixed;left:12px;right:12px;top:64px;bottom:auto;z-index:150;align-items:flex-start;justify-content:center;background:transparent;pointer-events:none}
+ .modal-overlay.show{display:flex}
+-.achievement-modal{background:var(--card-bg);border-radius:20px;padding:36px 28px;text-align:center;max-width:320px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.2);animation:popIn .4s cubic-bezier(.175,.885,.32,1.275) both}
++.achievement-modal{pointer-events:auto;position:relative;background:var(--card-bg);border-radius:16px;padding:18px 20px;text-align:center;max-width:340px;width:100%;max-height:calc(100dvh - 96px);overflow-y:auto;box-shadow:0 16px 44px rgba(0,0,0,.22),0 0 0 1px rgba(26,48,16,.06);animation:popIn .4s cubic-bezier(.175,.885,.32,1.275) both}
++.am-close{position:absolute;top:2px;right:4px;width:32px;height:32px;padding:0;border:none;background:transparent;color:#9a9a92;font-size:20px;line-height:1;border-radius:50%;cursor:pointer}
++.am-close:hover{background:#f1f3ee;color:#43523f}
+ @keyframes popIn{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}
+-.am-icon{font-size:56px;margin-bottom:12px}
+-.am-title{font-size:22px;font-weight:900;color:var(--pri);margin-bottom:6px}
+-.am-desc{font-size:14px;color:#777;margin-bottom:20px}
++.am-icon{font-size:44px;margin-bottom:8px}
++.am-title{font-size:18px;font-weight:900;color:var(--pri);margin-bottom:4px}
++.am-desc{font-size:13px;color:#777;margin-bottom:14px}
+ .am-btn{background:var(--grad);color:#fff;border:none;padding:12px 36px;border-radius:50px;font-size:15px;font-weight:700;cursor:pointer}
+ 
+ /* ═══════ L3: 每日签到面板 ═════════ */
+@@ -256,7 +258,8 @@ textarea{resize:vertical;min-height:64px}
+ .daily-close{background:#eef2ef;border:none;color:#777;padding:10px 28px;border-radius:50px;font-size:14px;font-weight:600;cursor:pointer}
+ 
+ /* ═══════ L3: 连击系统提示 ═════════ */
+-.combo-toast{position:fixed;top:60px;left:50%;transform:translateX(-50%) translateY(-100px);background:linear-gradient(135deg,#ff6b35,#f7931e);color:#fff;padding:10px 24px;border-radius:50px;font-size:14px;font-weight:800;z-index:300;opacity:0;transition:all .4s cubic-bezier(.175,.885,.32,1.275);white-space:nowrap;pointer-events:none;box-shadow:0 4px 16px rgba(255,107,53,.4)}
++/* 停靠底部安全区，且层级低于成就卡片：避免在 360px/桌面遮住报告「下一步行动建议」 */
++.combo-toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(16px);background:linear-gradient(135deg,#ff6b35,#f7931e);color:#fff;padding:10px 24px;border-radius:50px;font-size:14px;font-weight:800;z-index:140;opacity:0;transition:all .4s cubic-bezier(.175,.885,.32,1.275);white-space:normal;text-align:center;max-width:calc(100vw - 32px);box-sizing:border-box;pointer-events:none;box-shadow:0 4px 16px rgba(255,107,53,.4)}
+ .combo-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+ 
+ /* ═══════ L4: Toast系统（增强版） ═════════ */
+@@ -426,13 +429,13 @@ textarea{resize:vertical;min-height:64px}
+ <canvas id="confettiCanvas"></canvas>
+ 
+ <!-- ══ L3: 连击Toast ══ -->
+-<div class="combo-toast" id="comboToast">🔥 连击 x2！</div>
++<div class="combo-toast" id="comboToast" role="status" aria-live="polite">🔥 连击 x2！</div>
+ 
+ <!-- ══ L4: Toast ══ -->
+-<div class="toast" id="toast"></div>
++<div class="toast" id="toast" role="status" aria-live="polite"></div>
+ 
+ <!-- ══ L3: 成就弹窗 ═════════ -->
+-<div class="modal-overlay" id="achievementModal"><div class="achievement-modal"><div class="am-icon" id="amIcon">🏆</div><div class="am-title" id="amTitle">成就解锁！</div><div class="am-desc" id="amDesc">描述</div><button class="am-btn" onclick="closeAchievement()">太棒了</button></div></div>
++<div class="modal-overlay" id="achievementModal" aria-live="polite"><div class="achievement-modal" role="dialog" aria-modal="false" aria-labelledby="amTitle" aria-describedby="amDesc"><button class="am-close" type="button" aria-label="关闭成就提示" onclick="closeAchievement()">×</button><div class="am-icon" id="amIcon">🏆</div><div class="am-title" id="amTitle">成就解锁！</div><div class="am-desc" id="amDesc">描述</div><button class="am-btn" onclick="closeAchievement()">太棒了</button></div></div>
+ 
+ <!-- ══ L3: 每日签到 ═════════ -->
+ <div class="daily-panel" id="dailyPanel"><div class="daily-box"><div class="daily-title">☀️ 每日签到</div><div class="daily-sub">连续签到获得额外积分奖励</div><div class="days-grid" id="daysGrid"></div><div class="daily-reward" id="dailyReward"></div><button class="daily-close" onclick="closeDaily()">关闭</button></div></div>
+@@ -1975,9 +1978,29 @@ function unlockAchievement(id){
+   document.getElementById('amTitle').textContent=ach.title;
+   document.getElementById('amDesc').textContent=ach.desc;
+   document.getElementById('achievementModal').classList.add('show');
++  // 打开弹窗的这一次点击，冒泡到 document 时不能把它立刻关掉
++  window._achSkipDocClick=true;
++  setTimeout(function(){window._achSkipDocClick=false;},0);
++  // 自动收起：成就卡不再铺满全屏，超时自行关闭，不阻塞报告阅读与「下一步行动建议」
++  if(window._achTimer)clearTimeout(window._achTimer);
++  window._achTimer=setTimeout(()=>closeAchievement(),6000);
+ }
+ 
+-function closeAchievement(){document.getElementById('achievementModal').classList.remove('show');}
++function closeAchievement(){
++  document.getElementById('achievementModal').classList.remove('show');
++  if(window._achTimer){clearTimeout(window._achTimer);window._achTimer=null;}
++}
++
++// Esc 关闭 + 点击卡片以外任意位置关闭（document 级，覆盖全屏空白与卡片外侧）
++document.addEventListener('keydown',function(e){
++  if(e.key==='Escape')closeAchievement();
++});
++document.addEventListener('click',function(e){
++  if(!document.getElementById('achievementModal').classList.contains('show'))return;
++  if(window._achSkipDocClick){window._achSkipDocClick=false;return;}
++  if(e.target && e.target.closest && e.target.closest('.achievement-modal'))return;
++  closeAchievement();
++});
+ 
+ function checkAchievements(){
+   // Count-based
+diff --git a/search/index.html b/search/index.html
+index ef09915..f0c3ecd 100644
+--- a/search/index.html
++++ b/search/index.html
+@@ -108,6 +108,7 @@ main{flex:1;max-width:1240px;width:100%;margin:0 auto;padding:32px 32px 60px}
+ .result-card + .result-card{border-top:none}
+ .result-card:hover{background:rgba(247,244,239,0.5);border-color:rgba(26,61,36,0.2)}
+ .result-card:hover + .result-card{border-top-color:rgba(26,61,36,0.2)}
++.result-card:focus-visible{outline:2px solid var(--p);outline-offset:-2px}
+ /* ============ EvidenceLink 组件样式（蓝图 C1 深化） ============ */
+ .result-evidence{margin-top:10px}
+ .result-evidence .evidence-link{margin-top:0}
+@@ -457,6 +458,8 @@ footer{background:var(--cream-deep);padding:32px 32px 20px;color:var(--ink-soft)
+     $input.addEventListener('keydown', onKeydown);
+     $input.addEventListener('focus', onFocus);
+     $clear.addEventListener('click', onClear);
++    $resultsList.addEventListener('click', onResultCardClick);
++    $resultsList.addEventListener('keydown', onResultCardKeydown);
+     document.addEventListener('click', onDocClick);
+   }
+ 
+@@ -490,6 +493,32 @@ footer{background:var(--cream-deep);padding:32px 32px 20px;color:var(--ink-soft)
+     }
+   }
+ 
++  // ========== 结果整卡交互（与卡内主链接同一跳转目标） ==========
++  function cardFromEvent(e) {
++    if (!e.target || !e.target.closest) return null;
++    // 卡内已有真实链接/按钮时交还原生语义，不重复接管
++    if (e.target.closest('a,button,input,select,textarea')) return null;
++    return e.target.closest('.result-card');
++  }
++
++  function onResultCardClick(e) {
++    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
++    const card = cardFromEvent(e);
++    if (!card) return;
++    const href = card.getAttribute('data-href');
++    if (href) window.location.href = href;
++  }
++
++  function onResultCardKeydown(e) {
++    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
++    const card = cardFromEvent(e);
++    if (!card) return;
++    const href = card.getAttribute('data-href');
++    if (!href) return;
++    e.preventDefault();
++    window.location.href = href;
++  }
++
+   function onClear() {
+     $input.value = '';
+     state.query = '';
+@@ -863,8 +892,10 @@ footer{background:var(--cream-deep);padding:32px 32px 20px;color:var(--ink-soft)
+       const descHl = highlightText(r.oneLineAnswer || '', state.query);
+       const sevClass = r.severity ? 'severity-' + r.severity : '';
+       const priClass = r.priority ? ('priority-' + r.priority) : 'priority';
++      // 整卡跳转与卡内主链接保持同一目标（只做整卡命中，不改链接本身语义）
++      const gotoHref = '/knowledge/?q=' + encodeURIComponent(r.name || state.query);
+ 
+-      html += '<div class="result-card" data-id="' + escapeHtml(r.id) + '">' +
++      html += '<div class="result-card" data-id="' + escapeHtml(r.id) + '" data-href="' + escapeHtml(gotoHref) + '" role="link" tabindex="0" aria-label="' + escapeHtml('查看「' + (r.name || state.query) + '」的知识底座依据') + '">' +
+         '<div class="result-card-head">' +
+         '<div class="result-name">' + nameHl + '</div>' +
+         '<div class="result-score">' + r.score + '</div>' +
+@@ -883,7 +914,7 @@ footer{background:var(--cream-deep);padding:32px 32px 20px;color:var(--ink-soft)
+       }
+       html += '</div>' +
+         '<div class="result-evidence" data-evidence-idx="' + (state.results.length - 1) + '"></div>' +
+-        '<div class="result-goto"><a href="/knowledge/?q=' + encodeURIComponent(r.name || state.query) + '">🔎 去知识底座查证依据 →</a></div>' +
++        '<div class="result-goto"><a href="' + escapeHtml(gotoHref) + '">🔎 去知识底座查证依据 →</a></div>' +
+         '</div>';
+     }
+     $resultsList.innerHTML = html;
