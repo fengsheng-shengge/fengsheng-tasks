@@ -1978,6 +1978,9 @@ function unlockAchievement(id){
   document.getElementById('amTitle').textContent=ach.title;
   document.getElementById('amDesc').textContent=ach.desc;
   document.getElementById('achievementModal').classList.add('show');
+  // 打开弹窗的这一次点击，冒泡到 document 时不能把它立刻关掉
+  window._achSkipDocClick=true;
+  setTimeout(function(){window._achSkipDocClick=false;},0);
   // 自动收起：成就卡不再铺满全屏，超时自行关闭，不阻塞报告阅读与「下一步行动建议」
   if(window._achTimer)clearTimeout(window._achTimer);
   window._achTimer=setTimeout(()=>closeAchievement(),6000);
@@ -1988,12 +1991,15 @@ function closeAchievement(){
   if(window._achTimer){clearTimeout(window._achTimer);window._achTimer=null;}
 }
 
-// Esc 关闭 + 点击空白处关闭，保证 360px/桌面都能随时收起
+// Esc 关闭 + 点击卡片以外任意位置关闭（document 级，覆盖全屏空白与卡片外侧）
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape')closeAchievement();
 });
-document.getElementById('achievementModal').addEventListener('click',function(e){
-  if(e.target===this)closeAchievement();
+document.addEventListener('click',function(e){
+  if(!document.getElementById('achievementModal').classList.contains('show'))return;
+  if(window._achSkipDocClick){window._achSkipDocClick=false;return;}
+  if(e.target && e.target.closest && e.target.closest('.achievement-modal'))return;
+  closeAchievement();
 });
 
 function checkAchievements(){
