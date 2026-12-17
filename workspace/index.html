@@ -1696,6 +1696,7 @@ window.FSJson = (function () {
 })();
 </script>
 <script src="/js/domain-config.js"></script>
+<script src="/js/borrowed-content.js"></script>
 <script src="/js/academy-ledger.js"></script>
 <script src="/js/person.js"></script>
 
@@ -3269,7 +3270,13 @@ window.FSJson = (function () {
         var j = i + Math.floor(Math.random() * (pool.length - i));
         var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
       }
-      return pool.slice(0, n);
+      // LS11-102：原生题（counts_to_profile !== false）排在借用题之前，首题优先岗位本域内容；
+      // 借用题仍然展示，但带「借用」标注且不计分。
+      var picked = pool.slice(0, n);
+      picked.sort(function(a, b){
+        return (a && a.counts_to_profile === false ? 1 : 0) - (b && b.counts_to_profile === false ? 1 : 0);
+      });
+      return picked;
     }
 
     // 3. 加载 sales-sop.json + 初始化阶段三层数据
@@ -4908,10 +4915,19 @@ window.FSJson = (function () {
           // 渲染 mini quiz
           if(questions.length > 0){
             var qHtml = '<div style="margin-top:8px">';
+            if(window.BorrowedContent){
+              var _borrowedCount = questions.filter(function(q){ return q && q.counts_to_profile === false; }).length;
+              if(_borrowedCount > 0){
+                qHtml += '<div style="font-size:10.5px;color:#a34f22;font-weight:700;margin-bottom:4px">当前为借用内容 · 本组 ' + _borrowedCount + '/' + questions.length + ' 题来自其他领域题库 · 仅练习、不计分、不写画像</div>';
+              }
+            }
             qHtml += '<div style="font-size:11px;color:#c5a034;font-weight:700;margin-bottom:4px">🎯 即时小练 · 3 道随机题（点击看答案）</div>';
             questions.forEach(function(q, qi){
+              var _borrowChip = (q && q.counts_to_profile === false)
+                ? '<span style="margin-left:6px;padding:1px 5px;border-radius:6px;background:#fdf1e7;color:#a34f22;font-size:9.5px;font-weight:700">借用 · ' + (window.BorrowedContent ? window.BorrowedContent.domainLabel(q.source || 'TRANSACTION') : '交易服务') + '</span>'
+                : '';
               qHtml += '<div style="border:1px solid #c5d8e3;border-radius:6px;padding:8px 10px;margin-bottom:6px;background:#fafcfd">';
-              qHtml += '<div style="font-size:11.5px;font-weight:600;color:#264653;margin-bottom:4px">' + (qi+1) + '. ' + q.question + '</div>';
+              qHtml += '<div style="font-size:11.5px;font-weight:600;color:#264653;margin-bottom:4px">' + (qi+1) + '. ' + q.question + _borrowChip + '</div>';
               qHtml += '<button onclick="__fs_showAns(' + qi + ',this)" data-q="' + qi + '" data-open="0" style="font-size:10.5px;padding:3px 8px;border:1px solid #264653;background:#fff;color:#264653;border-radius:4px;cursor:pointer">查看答案</button>';
               qHtml += '<div class="__fs_q_ans" id="__fs_ans_' + qi + '" style="display:none;margin-top:6px;padding:6px 8px;background:#fff8e6;border-left:3px solid #c5a034;font-size:11px;line-height:1.5"></div>';
               qHtml += '</div>';

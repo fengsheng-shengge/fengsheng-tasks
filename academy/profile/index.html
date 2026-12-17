@@ -1560,6 +1560,7 @@ function render() {
 
   // ====== 五源合成 ======
   renderFiveSources(fs);
+  renderBorrowedStatus(d);
 
   // ====== AI 工具使用 ======
   renderAIUsage(fs);
@@ -1627,6 +1628,31 @@ function renderFiveSources(fs) {
     '</div>';
   }).join('');
   root.innerHTML = html;
+}
+
+// ===== 借用内容计数（LS11-102）=====
+// 借用内容应在写入画像前就被排除（考试页 / 测评页打标），画像侧只做只读统计：
+// 正常数据下此处恒为 0；若大于 0，说明有借用记录绕过了写入侧打标。
+function renderBorrowedStatus(d){
+  var root = document.getElementById('five-src-here');
+  if (!root || !root.parentNode) return;
+  var borrowed = 0;
+  Object.keys((d && d.exam) || {}).forEach(function(k){
+    var e = d.exam[k];
+    if (e && e.counts_to_profile === false) borrowed += 1;
+  });
+  if (d && d.care && d.care.counts_to_profile === false) borrowed += 1;
+  var previous = document.getElementById('borrowed-status');
+  if (previous) previous.parentNode.removeChild(previous);
+  var note = document.createElement('div');
+  note.id = 'borrowed-status';
+  note.setAttribute('data-borrowed-count', String(borrowed));
+  note.style.cssText = 'margin-top:10px;font-size:11px;line-height:1.6;color:' + (borrowed ? '#a34f22' : '#3d5a3e') + ';';
+  note.textContent = '借用内容计入画像：' + borrowed + ' 条' +
+    (borrowed
+      ? '（借用内容应不计分，请检查是否绕过了写入侧打标）'
+      : ' · 借用域的考试与测评已按「不计分、不写画像」处理');
+  root.parentNode.appendChild(note);
 }
 
 // ===== 批次 3 交付物入口（按域 + 岗位收敛）=====
