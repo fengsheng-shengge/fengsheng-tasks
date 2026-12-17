@@ -2319,6 +2319,7 @@ window.FSJson = (function () {
   <!-- 🆕 Evidence Schema v1.0 证据链组件（M1 12.31 上线）-->
   <script src="/lib/evidence/data-adapter.js" defer></script>
   <script src="/lib/evidence/evidence-link.js" defer></script>
+  <script src="/lib/evidence/scene-evidence-match.js" defer></script>
   <!-- V2.2 Issue #258 七事件埋点 SDK -->
   <script src="/tracker.js" defer></script>
 
@@ -2334,6 +2335,11 @@ window.FSJson = (function () {
 
     var DOM_KEY = "fs_workspace_domain";
     var POS_KEY = "fs_workspace_position";
+    // 岗位 → 循证模块。用于纠正 localStorage 残留的跨模块值（如 BROKER 页面残留 SPECIAL）。
+    var KB_MODULE_BY_POSITION = {
+      BROKER: "TRANSACTION", LEASE: "TRANSACTION", NEW_HOME: "TRANSACTION",
+      DESIGNER: "DECOR", ELDER: "SPECIAL", TRAVEL: "SPECIAL", COMMERCIAL: "SPECIAL"
+    };
     var modelData = null;
     var questionMap = null;
     var sceneCards = null;   // 🆕 V2.2 K-03 精选场景卡（优先于 question_map 旧数据源）
@@ -4728,6 +4734,15 @@ window.FSJson = (function () {
       return div.innerHTML;
     }
 
+    // 属性值转义：标题里可能出现英文引号，直接拼进 data-* 会截断标签
+    function escapeAttr(str){
+      return String(str == null ? "" : str)
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
     // 极简 markdown：只把 **text** 转成 <strong>text</strong>，用于进阶卡片描述
     function md(text){
       return (text || "").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
@@ -5158,7 +5173,7 @@ window.FSJson = (function () {
         '</div>';
       }).join("");
 
-      return '<div class="scenario-card ' + (isOpen ? "open" : "") + '" data-stage="' + (m.stage || '') + '" data-consumer="' + (m.consumer || '') + '" data-card-id="' + (m.id || '') + '">' +
+      return '<div class="scenario-card ' + (isOpen ? "open" : "") + '" data-stage="' + (m.stage || '') + '" data-consumer="' + (m.consumer || '') + '" data-card-id="' + (m.id || '') + '" data-card-title="' + escapeAttr(m.title || '') + '" data-evidence-ref="' + escapeAttr((m.evidenceRef || []).join(',')) + '">' +
         '<div class="scenario-head" onclick="onScToggle(this)">' +
           '<div class="scenario-icon">' + getDimIcon(dim_id) + '</div>' +
           '<div class="scenario-main">' +
@@ -5805,7 +5820,14 @@ window.FSJson = (function () {
     }
     // 🔧 P2-fix: 一律走 loadKBRelationsV2 —— 支持 SPECIAL/TRANSACTION/DECOR 共用
     var currentModule = (typeof localStorage !== 'undefined' && localStorage.getItem('fs_workspace_domain')) || 'TRANSACTION';
-    var kbCtx = { stage: stage, stageTags: stageTags, consumer: consumer, cardId: cardId, keyword: keyword, module: currentModule };
+    var expectedModule = KB_MODULE_BY_POSITION[(typeof currentPosition !== 'undefined' && currentPosition) || 'BROKER'] || 'TRANSACTION';
+    // 卡片级匹配：evidenceRef 优先，其次用 kb_query.keyword / 卡片标题在候选池里打分
+    var cardTitle = card.getAttribute('data-card-title') || '';
+    var evidenceRef = (card.getAttribute('data-evidence-ref') || '').split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+    var kbCtx = {
+      stage: stage, stageTags: stageTags, consumer: consumer, cardId: cardId, keyword: keyword,
+      title: cardTitle, evidenceRef: evidenceRef, module: currentModule, expectedModule: expectedModule
+    };
     loadKBRelationsV2(kbEl, kbCtx);
     _loadedKbCards.add(kbEl);
   }
@@ -5873,21 +5895,30 @@ window.FSJson = (function () {
   function loadKBRelationsV2(kbEl, ctx) {
     var matches = [];
     var stageTags = ctx.stageTags || (ctx.stage ? [ctx.stage] : []);
-    var consumer = ctx.consumer || '';
-    var keyword = ctx.keyword || '';
-    var cardId = ctx.cardId || '';
+    var matcher = (typeof window !== 'undefined') && window.FsKbEvidenceMatch;
 
-    // 🔧 P1-fix: module 支持 SPECIAL/TRANSACTION/DECOR 共用（从 ctx.module 读取）
-    var module = ctx.module || 'TRANSACTION';
-    if (rawEntriesCache && rawEntriesCache.length) {
+    if (matcher && rawEntriesCache && rawEntriesCache.length) {
+      var result = matcher.matchCardEvidence(rawEntriesCache, {
+        stageTags: stageTags,
+        consumer: ctx.consumer || '',
+        cardId: ctx.cardId || '',
+        keyword: ctx.keyword || '',
+        title: ctx.title || '',
+        evidenceRef: ctx.evidenceRef || [],
+        module: ctx.module || 'TRANSACTION',
+        expectedModule: ctx.expectedModule || '',
+        useTitleFallback: (typeof currentPosition !== 'undefined' && currentPosition === 'BROKER')
+      });
+      matches = (result && result.matches) || [];
+    } else if (rawEntriesCache && rawEntriesCache.length) {
+      // 兼容兜底：匹配模块未加载时保持旧逻辑（stage + consumer + module 顺序取前 6）
+      var consumer = ctx.consumer || '';
+      var module = ctx.module || 'TRANSACTION';
       matches = rawEntriesCache.filter(function(e){
-        // stage 匹配（ctx.stageTags 已按岗位映射到 entries 的 stage_tags 码）
         var stageOk = !stageTags.length || stageTags.some(function(t){
           return (e.stage_tags || []).indexOf(t) >= 0;
         });
-        // consumer 匹配
         var consumerOk = !consumer || consumer === 'all' || (e.consumer_tags || []).indexOf(consumer) >= 0;
-        // module 匹配：从 ctx.module 传入（SPECIAL/TRANSACTION/DECOR）
         var moduleOk = (e.module_tags || []).indexOf(module) >= 0;
         return stageOk && consumerOk && moduleOk;
       }).slice(0, 6);
