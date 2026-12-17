@@ -478,6 +478,7 @@ const CSP_HOST_CONNECT = 'https://cloudflareinsights.com';
 const REPORT_CSP_EXPECTED = {
   'reports/index.html': {
     'script-src': ["'self'", CSP_HOST_SCRIPT],
+    'style-src': ["'unsafe-inline'", "'self'"],
     'connect-src': ["'self'", CSP_HOST_CONNECT]
   },
   'reports/sample-b3.html': {
@@ -662,6 +663,108 @@ function bootReportDom(url, storage) {
   }
   return dom;
 }
+
+test('方案 A：分组导航跟随真实报告类型重建，主操作位于字段之前', async function () {
+  const storage = memoryStorage();
+  const dom = bootReportDom('https://example.test/reports/?type=generic', storage);
+  const doc = dom.window.document;
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+
+  const nav = doc.getElementById('section-nav-links');
+  const formGroups = doc.getElementById('form-groups');
+  const actions = doc.getElementById('composer-actions');
+  assert.ok(nav, '缺少报告分组导航');
+  assert.ok(actions, '缺少顶部编辑操作区');
+  assert.ok(formGroups.compareDocumentPosition(actions) & dom.window.Node.DOCUMENT_POSITION_PRECEDING,
+    '保存、预览和打印必须位于字段之前，进入表单后立即可见');
+  ['save-draft', 'preview-draft', 'print-draft'].forEach(function (id) {
+    assert.ok(actions.contains(doc.getElementById(id)), id + ' 必须位于顶部操作区');
+  });
+
+  function expectedSectionIds(type) {
+    return ReportDrafts.getFormGroups(type).map(function (group) { return 'form-' + group.id; });
+  }
+  function actualSectionIds() {
+    return Array.from(nav.querySelectorAll('a[href^="#form-"]')).map(function (link) {
+      return link.getAttribute('href').slice(1);
+    });
+  }
+
+  assert.deepEqual(actualSectionIds(), expectedSectionIds('generic'));
+  actualSectionIds().forEach(function (id) {
+    assert.ok(doc.getElementById(id), '分组导航目标不存在：' + id);
+  });
+
+  const typeSelect = doc.getElementById('report-type');
+  typeSelect.value = 'decor_hidden';
+  typeSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  assert.deepEqual(actualSectionIds(), expectedSectionIds('decor_hidden'), '切换报告类型后必须重建分组导航');
+  actualSectionIds().forEach(function (id) {
+    assert.ok(doc.getElementById(id), '切换类型后的导航目标不存在：' + id);
+  });
+  assert.equal(doc.getElementById('field-waterPressureRecord').value, '');
+  assert.equal(storage.size(), 0, '切换类型和渲染导航不得自动保存草稿');
+
+  const scrollPadding = doc.documentElement.style.scrollPaddingTop;
+  assert.ok(scrollPadding, '需要在文档根节点设置锚点滚动留白');
+  const paddingValue = Number.parseFloat(scrollPadding);
+  assert.ok(Number.isFinite(paddingValue) && paddingValue >= 80,
+    '锚点留白必须覆盖移动端两行操作区，实际为 ' + scrollPadding);
+  dom.window.close();
+});
+
+test('移动端草稿管理按钮展开/收起草稿列表，选择草稿后自动收起', async function () {
+  const first = {
+    id: 'rpt_mobile_nav', type: 'generic', isDemo: false,
+    data: { clientName: '移动端草稿', city: '' }
+  };
+  const storage = memoryStorage({
+    [ReportDrafts.STORAGE_PREFIX + first.id]: JSON.stringify(first),
+    [ReportDrafts.INDEX_KEY]: JSON.stringify([first.id])
+  });
+  const dom = bootReportDom('https://example.test/reports/?type=generic', storage);
+  const doc = dom.window.document;
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+
+  const toggle = doc.getElementById('draft-manager-toggle');
+  const manager = doc.getElementById('draft-manager');
+  assert.ok(toggle, '缺少移动端草稿管理开关');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(toggle.getAttribute('aria-controls'), 'draft-manager-body');
+  assert.ok(manager.classList.contains('is-collapsed'), '移动端默认应收起草稿列表');
+
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.ok(manager.classList.contains('is-open'), '点击后应展开草稿列表');
+  assert.ok(!manager.classList.contains('is-collapsed'));
+
+  doc.querySelector('[data-open-id="' + first.id + '"]').click();
+  assert.equal(doc.getElementById('field-clientName').value, '移动端草稿');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false', '选择草稿后应收起管理区，回到编辑');
+  assert.ok(manager.classList.contains('is-collapsed'));
+  dom.window.close();
+});
+
+test('报告脚本被经典脚本与阶段模块重复加载时，控件只初始化一次', async function () {
+  const storage = memoryStorage();
+  const dom = bootReportDom('https://example.test/reports/?type=generic', storage);
+  const doc = dom.window.document;
+  await new Promise(function (resolve) { dom.window.setTimeout(resolve, 20); });
+
+  // decor-stage-report-entry.mjs 会再次 import 同一 UMD 资源；重复执行不得再绑定一套监听。
+  dom.window.eval(fs.readFileSync(path.resolve(__dirname, '..', 'assets', 'report-drafts.js'), 'utf8'));
+  const toggle = doc.getElementById('draft-manager-toggle');
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true', '重复初始化会让开关被两个监听器一开一关');
+  assert.ok(doc.getElementById('draft-manager').classList.contains('is-open'));
+
+  const nav = doc.getElementById('section-nav-links');
+  const firstLink = nav.querySelector('a');
+  firstLink.click();
+  assert.equal(nav.querySelectorAll('a').length, ReportDrafts.getFormGroups('generic').length,
+    '重复初始化不得叠加分组导航');
+  dom.window.close();
+});
 
 test('demo=1 只显示样例预览和载入按钮，不自动写存储；点击后才保存并进入编辑', async function () {
   const storage = memoryStorage();
