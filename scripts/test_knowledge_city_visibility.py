@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """知识底座单城市样板入口的展示开关回归测试。"""
 
+import json
 import os
 import re
 import unittest
@@ -40,6 +41,51 @@ class TestKnowledgeCityVisibility(unittest.TestCase):
         self.assertIn('底座调用北京知识体系', self.html)
         self.assertIn('async function loadCityArch()', self.html)
         self.assertIn("domain:'城市数据'", self.html)
+
+    def test_initial_counts_match_current_truth(self):
+        truth_path = os.path.join(BASE, 'data', 'truth.json')
+        with open(truth_path, encoding='utf-8') as handle:
+            summary = json.load(handle)['summary']
+
+        # 2026-12-16：页面已全面升级为 data-truth 动态读数（铁检：全站无手写规划数），
+        # 初始计数一致性由「动态绑定存在 + 占位符不伪造数字」保证，
+        # 不再断言硬编码字面量 let totalEntries/totalDomains。
+        self.assertRegex(self.html, r'data-truth="summary\.entries_total"')
+        self.assertRegex(self.html, r'data-truth="summary\.domains_count"')
+        # 所有挂 data-truth 的元素，静态占位一律不得伪造真实数字（运行时由 truth.json 值覆盖）
+        # 先剥离 HTML/JS 块注释，避免把使用说明里的示例标签误伤
+        cleaned = re.sub(r'<!--.*?-->', '', self.html, flags=re.S)
+        cleaned = re.sub(r'/\*.*?\*/', '', cleaned, flags=re.S)
+        for m in re.finditer(
+                r'<[a-z]+[^>]*data-truth="summary\.(?:entries_total|domains_count)"[^>]*>([^<]*)<',
+                cleaned):
+            self.assertIn(m.group(1).strip(), ('—', '加载中…', '', '0'),
+                          '占位符伪造数字（应写「—」由运行时填充）: ' + m.group(0))
+
+    def test_block_count_loading_state_is_not_false_zero(self):
+        self.assertNotIn("(block.total||0)+' 条'", self.html)
+        self.assertIn("block.total == null ? '加载中…'", self.html)
+
+    def test_every_current_domain_is_grouped_exactly_once(self):
+        truth_path = os.path.join(BASE, 'data', 'truth.json')
+        with open(truth_path, encoding='utf-8') as handle:
+            counts = json.load(handle)['summary']['domain_counts']
+
+        block_sources = re.findall(
+            r"const\s+BLOCK_[A-Z]+\s*=\s*\{.*?domains:\s*\{(.*?)\}\s*\};",
+            self.html,
+            re.S,
+        )
+        self.assertEqual(len(block_sources), 6)
+        grouped = []
+        for source in block_sources:
+            grouped.extend(re.findall(r"'([^']+)'\s*:\s*\{", source))
+
+        self.assertEqual(len(grouped), len(set(grouped)), '同一域不得重复分组')
+        missing = set(counts) - set(grouped)
+        self.assertEqual(missing, set(), f'当前真实域未分组: {sorted(missing)}')
+        # 页面可保留无当前词条的历史占位域；它们不会生成数据卡，也不影响全库计数。
+        self.assertEqual(sum(counts.get(name, 0) for name in grouped), sum(counts.values()))
 
 
 class TestSceneHomeNationalScope(unittest.TestCase):

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>话术陪练 · 风声聚匠星云 · 经纪人练谈判/获客/带看</title>
+<title>【演示】话术陪练 · 风声聚匠星云 · 经纪人练谈判/获客/带看</title>
 <style>
 :root{--ink:#1a3d24;--gold:#c9a962;--bg:#f7f5f0;--card:#fff;--line:#e8e3d8;--ink-soft:#5c6d62;--ok:#2d7a4a;--ai-blue:#4a6fa5;--danger:#b85c38}
 *{margin:0;padding:0;box-sizing:border-box}
@@ -41,8 +41,8 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
 .kb-card .kb-src{font-size:10px;color:var(--ink-soft);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
 .kb-card .kb-short{background:rgba(184,92,56,.08);border-left-color:var(--danger);border-left-width:3px;border-left-style:solid;padding:8px;border-radius:0 6px 6px 0;margin-top:8px;font-size:11px;color:var(--danger)}
 .kb-card .kb-short::before{content:"⚠️ 短板必填：";font-weight:600}
-.kb-card .kb-link{display:block;margin-top:8px;padding-top:6px;border-top:1px dashed var(--line);font-size:10px;color:var(--ai-blue);text-decoration:none;opacity:.8;transition:opacity .15s}
-.kb-card .kb-link:hover{opacity:1;font-weight:600}
+.kb-link{display:flex;align-items:center;min-height:44px;margin-top:8px;padding-top:6px;border-top:1px dashed var(--line);font-size:10px;color:var(--ai-blue);text-decoration:none;opacity:.8;transition:opacity .15s}
+.kb-link:hover{opacity:1;font-weight:600}
 
 /* 快捷选择菜单 */
 .quick-menu{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -221,6 +221,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
 
 </head>
 <body>
+<div id="fs-demo-badge" title="【演示】本页人物、案例与数字均为演示数据，不代表真实业绩" style="position:fixed;left:0;bottom:0;z-index:99999;background:#b3261e;color:#fff;font:700 11px/1.6 -apple-system,'PingFang SC',sans-serif;padding:3px 10px;border-radius:0 10px 0 0;letter-spacing:.5px;pointer-events:none">演示数据</div>
 
 <nav class="fs-top-nav">
   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声</span></a>
@@ -243,9 +244,8 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
 <div class="wrap">
 
 <div class="nav">
-  <a href="./index.html">① 总览矩阵</a>
-  <a href="./ai-advisor.html" class="active">② 话术陪练落地页</a>
-  <a href="./sales-champion.html">③ 销冠示范库</a>
+  <a href="/ai-advisor/" class="active">话术陪练落地页</a>
+  <a href="/sales-champion/">销冠示范库</a>
 </div>
 
 <div class="hero">
@@ -290,11 +290,11 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
 <div class="chat-wrap">
   <div class="chat-header">
     <h3>🤖 话术陪练 · 销冠接待</h3>
-    <div class="meta">复刻望京南李姐 · 7 年销冠 · 学区房 62%</div>
+    <div class="meta">复刻示范案例 · 示例人物 A · 7 年销冠 · 学区房 62%</div>
     <div class="trust-badge">🔒 可追溯</div>
   </div>
   <div class="chat-body" id="chat-body">
-    <div class="msg ai">您好！我是模拟陪练，复刻了风声望京南店李姐的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
+    <div class="msg ai">您好！我是模拟陪练，复刻了风声望京南店示例人物 A 的销冠经验。<br><br>我可以帮您了解：学区房、二手房流程、贷款税费、小区优缺点等。<br><br>👇 选一个您最关心的，或者直接打字问我。</div>
     <div class="quick-menu">
       <button onclick="sendQ('我想找学区房，预算 650 万')">🏫 学区房 650 万</button>
       <button onclick="sendQ('二手房税费怎么算？')">💰 税费计算</button>
@@ -433,14 +433,15 @@ function processAI(text){
   var msgId = addMsg(html, true);
 
   // 异步拉真实知识底座条目替换 step 4 + 渲染 EvidenceLink
-  fetchRealEntries(text, match).then(function(realEntries){
+  fetchRealEntries(text, match).then(function(real){
+    var realEntries = real.entries;
     // 🆕 蓝图 P4：替换四件套锚点条占位符
     var badgeRow = document.getElementById('ai-badge-row');
     if (badgeRow) badgeRow.outerHTML = renderBadgeRow(realEntries, match);
     // 替换 step 4 为真实数据
     updateTraceStep4(realEntries, match);
     // 替换 kb-card 区域为 EvidenceLink 渲染
-    renderRealKB(realEntries, match, msgId);
+    renderRealKB(realEntries, match, msgId, real.term);
   }).catch(function(err){
     console.warn('[ai-advisor] 知识底座查询失败，保留模拟 kbs:', err);
     // 🆕 降级：锚点条显示"查证失败"
@@ -456,7 +457,7 @@ function processAI(text){
 async function fetchRealEntries(userText, match){
   var query = userText.trim();
   var keyMatch = Object.keys(QMAP).find(function(k){ return query.toLowerCase().indexOf(k.toLowerCase()) >= 0; });
-  var searchQuery = query || keyMatch || match.answer.slice(0,10);
+  var searchQuery = query || keyMatch || '';
 
   var results = [];
   var triedFallback = false;
@@ -489,17 +490,21 @@ async function fetchRealEntries(userText, match){
     }
   }
 
+  // 查证跳转用真实词条名，不用答案前 10 字（答案前缀常带标点/虚词，检索必 0 条）
+  var term = (results[0] && (results[0].name || results[0].title)) || keyMatch || query;
+
   // EvidenceAdapter 适配 + 过期过滤
   var adapter = window.EvidenceAdapter;
   var adapted = results.map(function(r){
     try { return adapter.adaptEntry(r); } catch(e) { return r; }
   });
-  return adapted.filter(function(e){
+  var fresh = adapted.filter(function(e){
     try {
       var exp = adapter.assessExpiry(e);
       return exp.status !== 'soft_expired' && exp.status !== 'hard_blocked';
     } catch(e2) { return true; }
   });
+  return { entries: fresh, term: term };
 }
 
 // 蓝图 P4：追溯面板 step 4 显示真实统计
@@ -587,7 +592,7 @@ function renderBadgeRow(entries, match){
 }
 
 // 蓝图 P4：EvidenceLink 渲染真实知识条目（替换硬编码 kb-card）
-function renderRealKB(entries, match, msgId){
+function renderRealKB(entries, match, msgId, term){
   var kbHtml = '<div style="margin-top:10px">📚 知识底座真实条目（EvidenceLink 证据链）：</div>';
   var ev = window.EvidenceLink;
   entries.forEach(function(e, i){
@@ -604,8 +609,9 @@ function renderRealKB(entries, match, msgId){
   if(entries.length === 0){
     kbHtml += '<div class="kb-card"><div class="kb-t">未在知识底座找到匹配条目</div><div class="kb-src">建议用更具体的关键词再试</div></div>';
   }
-  // 消息尾部查证跳转
-  kbHtml += '<a class="kb-link" href="/knowledge/?q=' + encodeURIComponent(match.answer.slice(0,10)) + '" target="_blank" rel="noopener">🔎 跳转知识底座完整查证 →</a>';
+  // 消息尾部查证跳转：优先用本轮真实词条名，拿不到词条才落知识底座首页（不拼 0 条关键词）
+  var verifyHref = term ? '/knowledge/?q=' + encodeURIComponent(term) : '/knowledge/';
+  kbHtml += '<a class="kb-link" href="' + verifyHref + '" target="_blank" rel="noopener">🔎 跳转知识底座完整查证 →</a>';
 
   var target = document.getElementById('ai-kb-real');
   if(target){ target.outerHTML = kbHtml; }

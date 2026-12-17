@@ -92,6 +92,9 @@
     border-bottom-color: var(--gold);
     font-weight: 600;
   }
+  /* P2：未开放领域（资产运营/后市场服务）明示不可用，点击/回车给 toast */
+  .domain-tab[aria-disabled="true"] { cursor: not-allowed; }
+  .domain-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   .domain-tag {
     font-size: 10px;
     background: rgba(255,255,255,0.15);
@@ -362,6 +365,24 @@
   .vi-btn-ghost:hover { background: var(--primary-bg); }
   .vi-or { font-size: 12px; color: var(--muted); }
 
+  .stage-loop-panel { margin: 0 0 14px; }
+  .stage-loop-card { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: 12px; padding: 14px 18px; }
+  .stage-loop-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .stage-loop-title { font-size: 14px; font-weight: 700; color: var(--primary); }
+  .stage-loop-note { font-size: 11px; color: var(--muted); }
+  .stage-loop-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .stage-loop-stat { background: #fafaf5; border: 1px solid #eeeae0; border-radius: 8px; padding: 8px 10px; min-width: 0; }
+  .stage-loop-stat-label { font-size: 10.5px; color: var(--muted); }
+  .stage-loop-stat-value { font-size: 13px; font-weight: 700; color: var(--ink); margin-top: 2px; overflow-wrap: anywhere; }
+  .stage-loop-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 11px; }
+  .stage-loop-btn { display: inline-block; font-size: 12px; font-weight: 700; padding: 7px 13px; border-radius: 7px; text-decoration: none; border: 1px solid var(--line); color: var(--primary); background: #fff; cursor: pointer; }
+  .stage-loop-btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .stage-loop-btn-gold { background: var(--gold-bg); border-color: rgba(201,169,98,.55); color: #795f2d; }
+  .stage-loop-related { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+  .stage-read-btn { border: 0; background: none; color: var(--primary); font: inherit; font-weight: 700; cursor: pointer; padding: 0 0 0 4px; }
+  .stage-read-btn.is-read { color: var(--success); }
+  @media (max-width: 760px) { .stage-loop-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
   /* ═══════════════════ 成长进度条 · 与 workspace 一致 ═══════════════════ */
   .growth-bar {
     background: linear-gradient(135deg, #1a3d24 0%, #2d5a3d 100%);
@@ -547,6 +568,11 @@
   .bp-check-link { font-size: 12px; font-weight: 600; color: var(--gold); text-decoration: none; }
   .bp-check-link:hover { text-decoration: underline; }
 
+  /* 批次 3：交付物入口（与 workspace b3 卡样式一致） */
+  .report-sample-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; padding: 8px 12px; background: rgba(201,169,98,0.08); border: 1px dashed #e0d3b3; border-radius: 8px; }
+  .report-sample-link { font-size: 12px; font-weight: 600; color: #8a7040; text-decoration: none; }
+  .report-sample-link:hover { text-decoration: underline; }
+  .report-sample-tag { font-size: 10px; color: #8a7040; opacity: .8; }
   /* 阶段浏览面板 */
   .stage-browse-panel { margin-top: 14px; animation: fadeIn 0.3s ease; }
   .stage-browse-hint {
@@ -652,7 +678,25 @@
     .role-banner { flex-wrap: wrap; }
     .role-banner .rb-icon { width: 48px; height: 48px; font-size: 28px; border-radius: 12px; }
     .role-banner .rb-switch { flex: 0 0 100%; }
+    /* 2026-12-17 终验：岗位 pill 与「去测→」触控高度补到 44px（仅移动端，1440 不变） */
+    .role-banner .rb-switch-pill { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; }
+    .bp-check-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+    .vi-btn { display: inline-flex; align-items: center; min-height: 44px; }
     .main { padding: 24px 14px; }
+    /* P1 移动端断点：左栏 Timeline 从并排改为上方横滑条，主区单栏占满 */
+    .layout-wrapper { display: block; }
+    .layout-wrapper .journey-timeline {
+      position: static;
+      width: auto;
+      max-height: none;
+      margin: 12px 12px 0;
+      padding: 10px 12px;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+    .layout-wrapper .jt-stages { flex-direction: row; overflow-x: auto; padding-bottom: 2px; }
+    .layout-wrapper .jt-step { width: auto; flex-shrink: 0; min-width: 132px; }
+    .layout-wrapper .main { padding: 16px 14px 28px; }
     .growth-bar { flex-direction: column; }
     .gb-right { min-width: 0; }
     .search-section { padding: 20px 16px; }
@@ -805,6 +849,7 @@
 
   /* === 8. 禁止用户缩放的 viewport 自动补充 === */
 </style>
+<link rel="stylesheet" href="/assets/decor-stage-ui.css">
 
 </head>
 <body>
@@ -844,8 +889,8 @@
     <a href="/workspace/" class="domain-tab">🏠 交易服务</a>
     <a href="/workspace/?m=SPECIAL&role=TRAVEL" class="domain-tab">🌿 特殊居住</a>
     <div class="domain-tab active">🛠 家装服务</div>
-    <div class="domain-tab">🔑 资产运营 <span class="domain-tag">即将</span></div>
-    <div class="domain-tab">🔧 后市场服务 <span class="domain-tag">即将</span></div>
+    <div class="domain-tab" role="button" tabindex="0" aria-disabled="true" title="资产运营领域筹备中，暂不可用">🔑 资产运营 <span class="domain-tag">即将</span></div>
+    <div class="domain-tab" role="button" tabindex="0" aria-disabled="true" title="后市场服务领域筹备中，暂不可用">🔧 后市场服务 <span class="domain-tag">即将</span></div>
   </div>
 
   <!-- ═══════════════ V1.6: 三段选择带 — 模块›角色›旅程段（与 workspace 统一）═══
@@ -865,6 +910,7 @@
         <option value="PROJ">工长交付</option>
         <option value="MGR">项目经理</option>
         <option value="TRADES">技术工人</option>
+        <option value="QA">质检监理</option>
       </select>
     </div>
     <div class="tstep">
@@ -940,8 +986,8 @@
       </div>
       <div class="gb-right">
         <div class="gb-next-label">⚡ 下一步推荐</div>
-        <div class="gb-next-item" id="gb-next-item">先选岗位 →</div>
-        <div class="gb-next-sub" id="gb-next-sub">设计师 / 工长 两套 Timeline</div>
+        <a class="gb-next-item" id="gb-next-item" href="/academy/core-courses/?domain=DECOR" style="display:block;color:inherit;text-decoration:none">先选岗位 →</a>
+        <div class="gb-next-sub" id="gb-next-sub">按真实岗位任务学习</div>
       </div>
     </div>
 
@@ -973,6 +1019,12 @@
         </div>
       </div>
     </div>
+
+    <!-- 阶段学习结果与下一步：独立模块渲染，只读现有学习账本 -->
+    <div class="stage-loop-panel" id="stage-loop-panel" aria-live="polite"></div>
+
+    <!-- 交付物样板与训练记录草稿入口（按阶段渲染，常显不折叠） -->
+    <div class="report-sample-slot" id="report-sample-slot" hidden></div>
 
     <!-- 搜索问题入口 -->
     <div class="search-section">
@@ -1052,13 +1104,19 @@
           </div>
         </div>
 
+        <!-- 本场景结果：测学练考评与报告的统一出口 -->
+        <div class="bp-card" id="lc-scene-result" style="background:#fff;border:1px solid #c5d8ca">
+          <div class="bp-head"><span class="bp-icon">🧭</span><span class="bp-title">本场景结果与下一步</span><span class="bp-sub">只读取本机真实记录，不把通用成绩当场景实操结论</span></div>
+          <div id="lc-scene-result-body" style="font-size:12px;color:var(--body)">选择阶段后汇总课程、练习、测评与考核。</div>
+        </div>
+
         <!-- 🚫 红线 + ✅ 小测 -->
         <div class="bp-card bp-footer">
           <div class="bp-red" id="lc-red">选岗位后告诉你这个阶段绝对不能踩的红线。</div>
           <div class="bp-check">
             <span class="bp-check-icon">✅</span>
-            <span class="bp-check-text">这个阶段的小测 5 分钟就能完成，帮你验收学得怎么样</span>
-            <a class="bp-check-link" href="/care-test/?domain=DECOR&dim=DSGN">去测 →</a>
+            <span class="bp-check-text">能力测评为通用家装情景题；是否有本场景专属题目以页面标注为准</span>
+            <a class="bp-check-link" id="lc-care-check" data-loop="care" href="/care-test/?domain=DECOR">去测 →</a>
           </div>
           <!-- 🆕 关联能力项（与 workspace 对齐） -->
           <div id="lc-refs" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed #e0ddd4;font-size:11px;color:#7a6030">
@@ -1212,6 +1270,14 @@
     © 2026 fengsheng.tech
   </div>
 
+<script src="/academy/context-links.js"></script>
+<script src="/academy/decor-catalog.js"></script>
+<script src="/academy/decor-stages.generated.js"></script>
+<script src="/academy/decor-learning.js"></script>
+<script src="/academy/decor-scene-map.js"></script>
+<script src="/academy/exam-results.js"></script>
+<script src="/academy/decor-scene-results.js"></script>
+<script src="/academy/learning-records.js"></script>
 <script>
 /* ═══════════════════════════════════════════════════════
    家装服务者 DATA 层
@@ -1234,17 +1300,21 @@ var POSITION_META = {
   DSGN:   { icon:'📐', name:'全案设计师',   desc:'从量房到软装交付——硬装+软装全案定制，对消费者承诺拎包入住，合同约定的交付如实兑现' },
   PROJ:   { icon:'👷', name:'工长交付',     desc:'从现场交底到竣工验收——按标准施工，给客户一个放心的家' },
   MGR:    { icon:'📋', name:'项目经理管理', desc:'从预算管控到团队协调——管好进度、成本、质量三件事' },
-  TRADES: { icon:'🔧', name:'技术工人',     desc:'水电/泥木/油漆/安装——手艺就是你的饭碗' }
+  TRADES: { icon:'🔧', name:'技术工人',     desc:'水电/泥木/油漆/安装——手艺就是你的饭碗' },
+  QA:     { icon:'🔎', name:'质检监理',     desc:'材料进场、隐蔽验收、中期检查、整改复核——用证据关闭问题' }
 };
 // 从 DOMAIN_CONFIG 覆盖岗位名和图标（保持 POSITION_META key 不变）
 (function(){
-  var _map = { Rdesign:'DSGN', Rforeman:'PROJ', Rproject:'MGR', Rtrades:'TRADES' };
   if (_decorRoles && _decorRoles.length) {
-    var keys = Object.keys(_map);
     for (var i = 0; i < _decorRoles.length; i++) {
       var role = _decorRoles[i];
-      // POSITION_META 顺序: 全案设计师, 项目经理/工长, 工长, 技术工人（约等于 role 数组顺序）
-      var posKey = ['DSGN','MGR','PROJ','TRADES'][i];
+      // 按角色自身 posKey / position 归一到工作台五岗位 key，禁止用数组下标对齐：
+      // DOMAIN_CONFIG 只有三岗（DESIGNER / PM_DECOR / CRAFTSMAN），四元素下标表会把
+      // CRAFTSMAN 的「技术工人」写到 PROJ，导致 ?role=PROJ 时 #rb-name 显示错岗。
+      var rawKey = role.posKey || role.position || role.position_id || '';
+      var posKey = (typeof window.decorNormalizePosition === 'function' && window.decorNormalizePosition(rawKey)) || '';
+      // 兜底只兜「无 posKey 的旧四岗数组」（design/project/foreman/trades），顺序与之下标一致。
+      if (!posKey) posKey = ['DSGN','MGR','PROJ','TRADES'][i] || '';
       if (posKey && POSITION_META[posKey]) {
         POSITION_META[posKey].name = role.name || POSITION_META[posKey].name;
         POSITION_META[posKey].icon = role.icon || POSITION_META[posKey].icon;
@@ -1339,14 +1409,20 @@ var DSGN_LAYER = {
 };
 
 // ───── 2. 工长交付 PROJ_STAGES ─────
-var PROJ_STAGES = [
-  { key:'p1', icon:'🤝', name:'现场交底',   desc:'设计师→工长技术交底 · 工艺确认' },
-  { key:'p2', icon:'🔨', name:'拆改清运',   desc:'墙体拆改 · 垃圾清运 · 电梯保护' },
-  { key:'p3', icon:'💧', name:'水电隐蔽',   desc:'强弱电分离 · 走顶走地 · 打压测试' },
-  { key:'p4', icon:'🧱', name:'泥木吊顶',   desc:'瓷砖铺贴 · 木作柜体 · 吊顶龙骨' },
-  { key:'p5', icon:'🎨', name:'油漆安装',   desc:'墙面乳胶漆 · 地板安装 · 灯具五金' },
-  { key:'p6', icon:'✅', name:'竣工验收',   desc:'43 项验收清单 · 三方签字 · 质保移交' }
-];
+// 阶段名称与顺序来自 decor-stage-loop.mjs（经 scripts/gen_decor_stages.mjs 生成），
+// 这里只保留工作台展示用的图标与一句提示，避免第二份阶段名。
+var PROJ_STAGE_UI = {
+  p1: { icon:'🤝', desc:'设计师→工长技术交底 · 工艺确认' },
+  p2: { icon:'🔨', desc:'拆改清运 · 垃圾清运 · 电梯保护' },
+  p3: { icon:'💧', desc:'强弱电分离 · 走顶走地 · 打压测试' },
+  p4: { icon:'🧱', desc:'瓷砖铺贴 · 木作柜体 · 吊顶龙骨' },
+  p5: { icon:'🎨', desc:'墙面乳胶漆 · 地板安装 · 灯具五金' },
+  p6: { icon:'✅', desc:'验收清单 · 三方签字 · 质保移交' }
+};
+var PROJ_STAGES = ((window.DECOR_STAGES_BY_POSITION || {}).PROJ || []).map(function (stage) {
+  var ui = PROJ_STAGE_UI[stage.key] || {};
+  return { key: stage.key, icon: ui.icon || '•', name: stage.name, desc: ui.desc || '' };
+});
 
 var PROJ_LAYER = {
   p1: {
@@ -1451,17 +1527,65 @@ var TRADES_LAYER = {
 };
 
 // ───── 岗位 → Timeline 映射表（与 workspace 完全同结构）─────
+var QA_STAGE_UI = {
+  q1: { icon:'📦', desc:'品牌型号 · 批次凭证 · 环保资料' },
+  q2: { icon:'💧', desc:'水电打压 · 电路绝缘 · 防水影像' },
+  q3: { icon:'🧱', desc:'空鼓找平 · 吊顶柜体 · 问题清单' },
+  q4: { icon:'✅', desc:'逐项复验 · 交付资料 · 遗留事项' }
+};
+var QA_STAGES = ((window.DECOR_STAGES_BY_POSITION || {}).QA || []).map(function (stage) {
+  var ui = QA_STAGE_UI[stage.key] || {};
+  return { key: stage.key, icon: ui.icon || '•', name: stage.name, desc: ui.desc || '' };
+});
+var QA_LAYER = {
+  q1: { actions:['核对合同、报价与现场材料的品牌、型号、规格和批次','检查产品合格、环保和检测资料，记录缺失或不符项','对进场材料和成品保护拍照，问题未核清前不要口头放行'], why:'材料身份和使用部位要能追溯；学习过材料知识不等于已完成现场检测。', red:'🚨 不因“看着差不多”接受替代型号，也不伪造检测结论。' },
+  q2: { actions:['封槽、封闭前核对给水打压、通水、电路绝缘和管路影像','按管材与设计/适用标准核对压力、时长、压降，不只记“没问题”','把渗漏、松动、间距和防水问题写成位置明确的整改项并安排复测'], why:'隐蔽工程封闭后复查成本高，原始读数、影像和整改闭环比口头承诺重要。', red:'🚨 不用练习分数或通用考试成绩替代现场验收，不在缺数据时写合格。' },
+  q3: { actions:['按具体房间、墙面和砖位记录空鼓、平整、吊顶和柜体问题','每项写清检查依据、责任人、整改期限和所需证据','返工后按原问题编号复核，新增问题另行记录'], why:'巡检的价值在于问题可定位、责任可追溯、结果可复查。', red:'🚨 不把“已整改”直接等同于“已复核通过”。' },
+  q4: { actions:['逐项核对整改前后影像、复测数据和未关闭事项','检查竣工、质保、环境检测等交付资料及合同约定','将已复核、待复验和遗留分歧分别列示，由有权限的人确认'], why:'交付不是全部写成合格，而是让客户和责任人清楚真实状态与下一步。', red:'🚨 不替客户或责任人签署验收意见，不自动关闭整改问题。' }
+};
+
 var POSITION_TIMELINE = {
   DSGN:   { stages: DSGN_STAGES,   layer: DSGN_LAYER   },
   PROJ:   { stages: PROJ_STAGES,   layer: PROJ_LAYER   },
   MGR:    { stages: MGR_STAGES,    layer: MGR_LAYER    },
-  TRADES: { stages: TRADES_STAGES, layer: TRADES_LAYER }
+  TRADES: { stages: TRADES_STAGES, layer: TRADES_LAYER },
+  QA:     { stages: QA_STAGES,     layer: QA_LAYER     }
 };
 
 var STAGES = DSGN_STAGES.slice();
-var POSITION_STAGES = { DSGN: true, PROJ: true, MGR: true, TRADES: true };
+var POSITION_STAGES = { DSGN: true, PROJ: true, MGR: true, TRADES: true, QA: true };
 var currentStage = "d1";
 var currentPosition = "DSGN";
+
+// 家装 SOP 使用 DSGN/MGR/PROJ/TRADES；进入学院与测评时统一转换为权威岗位 ID。
+function academyPositionId(){
+  return window.AcademyContext && typeof window.AcademyContext.normalizePosition === 'function'
+    ? window.AcademyContext.normalizePosition('DECOR', currentPosition)
+    : currentPosition;
+}
+function withAcademyContext(href, learnRole){
+  var position = academyPositionId();
+  if (learnRole && window.DecorCatalog && window.DecorCatalog.getRole(learnRole)) {
+    position = window.DecorCatalog.getRole(learnRole).position || position;
+  }
+  return window.AcademyContext
+    ? window.AcademyContext.withContext(href, location.href, { domain:'DECOR', position:position })
+    : href;
+}
+function sceneAcademyHref(builder, scene, roleId){
+  var href = builder(scene, roleId);
+  var position = roleId && window.DecorCatalog && window.DecorCatalog.getRole(roleId)
+    ? window.DecorCatalog.getRole(roleId).position : academyPositionId();
+  return withAcademyContext(href, roleId).replace(/([?&])position=[^&]*/, '$1position=' + encodeURIComponent(position));
+}
+function syncAcademyLinks(){
+  if (!window.AcademyContext) return;
+  window.AcademyContext.syncLinks(document, {
+    base: location.href,
+    domain: 'DECOR',
+    position: academyPositionId()
+  });
+}
 
 /* ═══════════════════════════════════════════════════════
    渲染逻辑（复用 workspace 的函数签名）
@@ -1479,16 +1603,30 @@ var currentPosition = "DSGN";
 
   // V1.6: URL 参数解析（?role=DSGN / ?stage=d3）
   var urlParams = new URLSearchParams(location.search);
-  var initRole = urlParams.get("role") || "DSGN";
+  // 兼容 workspace 侧岗位码（PM_DECOR / DESIGNER / CRAFTSMAN）
+  var ROLE_ALIAS = { DESIGNER: "DSGN", PM_DECOR: "MGR", CRAFTSMAN: "TRADES" };
+  var rawRole = urlParams.get("role") || "DSGN";
+  var initRole = ROLE_ALIAS[rawRole] || rawRole;
   var initStage = urlParams.get("stage");
 
-  // 渲染岗位 Timeline
+  // 渲染岗位 Timeline；URL stage 必须同时决定首屏内容，而不只是下拉框。
   switchPosition(initRole);
+  // MGR 只有 m1–m4：d5（隐蔽验收）映射到 m4 质量巡检，地址栏仍保留 stage=d5 的验收口径。
+  var STAGE_ALIAS = { MGR: { d5: 'm4' } };
+  var aliasStage = (STAGE_ALIAS[initRole] || {})[initStage] || initStage;
+  if (aliasStage && STAGES.some(function (stage) { return stage.key === aliasStage; })) {
+    selectStage(aliasStage);
+  }
+  if (initStage && initStage !== currentStage && aliasStage === currentStage) {
+    var stageUrl = new URL(location.href);
+    stageUrl.searchParams.set('stage', initStage);
+    history.replaceState(null, '', stageUrl.pathname + stageUrl.search);
+  }
 
   // V1.6: 三段选择带初始化
   var tstepRole = document.getElementById("tstep-role");
   if(tstepRole) tstepRole.value = initRole;
-  initTstepStageSelect(initRole, initStage);
+  initTstepStageSelect(initRole, currentStage);
 
   // V1.3: Person 能力分数徽章
   renderAbilityScores();
@@ -1558,6 +1696,202 @@ function renderRBSwitchPills(){
   }).join("");
 }
 
+// 报告文本转义：优先复用 DecorSceneResults，模块未加载时用等价本地实现，避免首屏抛错。
+function reportEscape(value) {
+  if (window.DecorSceneResults && typeof window.DecorSceneResults.escapeReportText === 'function') {
+    return window.DecorSceneResults.escapeReportText(value);
+  }
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+  });
+}
+
+function currentDecorLearnRole() {
+  if (currentPosition === 'TRADES') {
+    var selectedTrade = localStorage.getItem('fs_decor_selected_trade') || '';
+    if (['t1', 't2', 't3', 't4'].indexOf(currentStage) >= 0) {
+      return ({ t1: 'ELECTRICIAN', t2: 'TILER', t3: 'CARPENTER', t4: 'PAINTER' })[currentStage];
+    }
+    if (selectedTrade === 'WATERPROOF' && currentStage === 't2') return 'WATERPROOF';
+    if (window.DecorCatalog && window.DecorCatalog.getRole(selectedTrade)) return selectedTrade;
+    return '';
+  }
+  // 统一走 decor-stages.generated.js 的同源 roleId 映射（PROJ→FOREMAN、QA→QA_INSPECTOR 等）。
+  var mappedRole = typeof window.decorRoleIdOf === 'function' ? window.decorRoleIdOf(currentPosition) : '';
+  return mappedRole || 'DESIGNER';
+}
+
+function renderDecorGrowth() {
+  var meta = POSITION_META[currentPosition];
+  var roleId = currentDecorLearnRole();
+  var role = window.DecorCatalog && window.DecorCatalog.getRole(roleId);
+  var progress = window.DecorLearning ? window.DecorLearning.roleProgress(localStorage, roleId) : null;
+  if (!meta) return;
+  if (!role || !progress) {
+    document.getElementById('gb-domain-tag').textContent = meta.name + ' · 先选具体工种';
+    document.getElementById('gb-path').textContent = '📚 选择水电、瓦工、木工、油漆或防水后读取岗位任务课';
+    var choose = document.getElementById('gb-next-item');
+    choose.textContent = '在本阶段选择具体工种';
+    document.getElementById('gb-next-sub').textContent = '不会把其他工种的学习进度当作你的进度';
+    return;
+  }
+
+  var practiceDone = {};
+  try { practiceDone = JSON.parse(localStorage.getItem('fs_practice_done') || '{}') || {}; } catch (e) {}
+  var practiceCount = window.LearningRecords
+    ? window.LearningRecords.practiceSummary(practiceDone, 'DECOR').count
+    : 0;
+  var examResults = {};
+  try { examResults = JSON.parse(localStorage.getItem('fs_exam_results') || '{}') || {}; } catch (e) {}
+  var decorExams = window.ExamResultsStore
+    ? window.ExamResultsStore.selectForDomain(examResults, 'DECOR')
+    : {};
+  var examCount = Object.keys(decorExams).filter(function (dim) {
+    var record = decorExams[dim];
+    return record && record.pct != null && isFinite(record.pct);
+  }).length;
+  var pct = progress.courses ? Math.round(progress.completedCourses / progress.courses * 100) : 0;
+  var courses = window.DecorCatalog.coursesForRole(roleId);
+  var nextCourse = courses.find(function (course) {
+    return !window.DecorLearning.courseProgressSummary(localStorage, roleId, course).courseCompleted;
+  }) || courses[0];
+  var nextSummary = nextCourse
+    ? window.DecorLearning.courseProgressSummary(localStorage, roleId, nextCourse)
+    : null;
+
+  document.getElementById('gb-domain-tag').textContent = meta.name + ' · ' + role.name;
+  document.getElementById('gb-level-badge').textContent = '📚 学习记录';
+  document.getElementById('gb-progress-fill').style.width = pct + '%';
+  document.getElementById('gb-progress-pct').textContent = pct + '%';
+  document.getElementById('gb-path').textContent =
+    '📚 课程 ' + progress.completedCourses + '/' + progress.courses + ' 门 · ' +
+    '🎭 练习 ' + practiceCount + ' 个场景 · 🎯 通用考核 ' + examCount + ' 维';
+  var nextItem = document.getElementById('gb-next-item');
+  var nextSub = document.getElementById('gb-next-sub');
+  nextItem.textContent = nextCourse ? '下一步：' + nextCourse.title : '查看岗位课程';
+  nextSub.textContent = nextSummary
+    ? '本节课程已完成 ' + nextSummary.completedEntries + '/' + nextSummary.totalEntries + ' 个知识条目 · 点击进入任务课'
+    : '按岗位任务学习，不把通用考核当作课程专属试卷';
+  if (nextItem && nextCourse) {
+    nextItem.setAttribute('href', window.DecorLearning.courseHref(nextCourse));
+    nextItem.setAttribute('aria-label', '继续学习：' + nextCourse.title);
+  }
+}
+
+var decorEntriesPromise = null;
+function loadDecorSceneEntries() {
+  if (window.DecorSceneEntries) return Promise.resolve(window.DecorSceneEntries);
+  if (decorEntriesPromise) return decorEntriesPromise;
+  if (typeof fetch !== 'function') return Promise.resolve({});
+  decorEntriesPromise = fetch('/data/domains/家装服务.json')
+    .then(function (response) {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response.json();
+    })
+    .then(function (entries) {
+      var lookup = {};
+      (entries || []).forEach(function (entry) { if (entry && entry.id) lookup[entry.id] = entry; });
+      window.DecorSceneEntries = lookup;
+      if (currentPosition && currentStage) {
+        var route = currentSceneRoute();
+        if (route.scene && document.getElementById('lc-learn-entries')) {
+          var learnExtra = document.getElementById('lc-learn-entries');
+          learnExtra.innerHTML = route.scene.entryIds.slice(0, 3).map(function (entryId) {
+            var entry = lookup[entryId];
+            return '<a class="bp-learn-item" href="/entry/?id=' + encodeURIComponent(entryId) + '" target="_blank">📚 ' +
+              reportEscape(entry && entry.name ? entry.name : entryId) +
+              ' <span style="font-size:10px;color:#77736a">查看词条与来源 →</span></a>';
+          }).join('');
+        }
+        if (document.getElementById('kb-stage-items')) renderKBStagePicks(currentStage, currentPosition);
+      }
+      return lookup;
+    })
+    .catch(function () { return {}; });
+  return decorEntriesPromise;
+}
+
+function currentSceneRoute() {
+  if (!window.DecorSceneMap) return { scene: null, roleId: currentDecorLearnRole(), course: null };
+  var selectedTrade = '';
+  try { selectedTrade = localStorage.getItem('fs_decor_selected_trade') || ''; } catch (error) {}
+  if (currentPosition === 'TRADES' && ['t1', 't2', 't3', 't4'].indexOf(currentStage) >= 0) {
+    selectedTrade = ({ t1: 'ELECTRICIAN', t2: 'TILER', t3: 'CARPENTER', t4: 'PAINTER' })[currentStage];
+  }
+  return window.DecorSceneMap.resolve(currentPosition, currentStage, selectedTrade);
+}
+
+function escapeWorkbenchHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function (character) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
+  });
+}
+
+function sceneStatus(label, state, detail, href) {
+  var done = state === 'done';
+  var partial = state === 'partial';
+  var color = done ? '#1a3d24' : (partial ? '#8a7040' : '#77736a');
+  return '<a data-loop="' + label + '" href="' + href + '" target="_blank" style="display:block;flex:1 1 150px;min-width:140px;border:1px solid #e2e6df;border-radius:8px;padding:9px 10px;text-decoration:none;color:inherit;background:' + (done ? '#f1f7f1' : '#fafaf7') + '">' +
+    '<div style="font-weight:700;color:' + color + '">' + (done ? '✓' : partial ? '◐' : '○') + ' ' + label + '</div>' +
+    '<div style="font-size:11px;line-height:1.55;margin-top:3px;color:#5e625b">' + detail + '</div></a>';
+}
+
+function renderSceneResult(route) {
+  var body = document.getElementById('lc-scene-result-body');
+  if (!body || !window.DecorSceneResults) return null;
+  route = route || currentSceneRoute();
+  if (!route.scene) {
+    body.textContent = '当前阶段暂未配置场景映射；请从学习成长中心选择岗位课程。';
+    return null;
+  }
+  var roleId = route.roleId || currentDecorLearnRole();
+  var result = window.DecorSceneResults.summarize(localStorage, route.scene, roleId);
+  var courseDetail = result.course.courseCompleted
+    ? '主任务课已完成 ' + result.course.totalEntries + '/' + result.course.totalEntries + ' 个条目'
+    : '主任务课 ' + result.course.completedEntries + '/' + result.course.totalEntries + ' 个条目';
+  var practiceDetail = result.practice.rows.length
+    ? result.practice.rows.map(function (row) {
+        return reportEscape(row.sceneName) + '：最近 ' + (row.latestScore == null ? '—' : row.latestScore + ' 分') +
+          ' / 最好 ' + (row.bestScore == null ? '—' : row.bestScore + ' 分');
+      }).join('<br>')
+    : (route.scene.practice.mode === 'structured' ? '尚无本场景练习完成记录' : '暂无逐题场景；AI 对练不自动评分');
+  var examDetail = result.exam.status === 'missing'
+    ? '未记录成绩；无本场景专属试卷'
+    : reportEscape(result.exam.label) + ' ' + result.exam.pct + ' 分（通用，非场景实操）';
+  var careDetail = result.care.status === 'missing'
+    ? '尚无通用能力测评记录'
+    : '已有通用测评' + (result.care.pct == null ? '' : '；关联维度 ' + result.care.pct + ' 分');
+  var reportHref = window.DecorSceneResults.reportHref(route.scene, roleId);
+  var nextHref = result.nextAction.href;
+  var html = '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+    sceneStatus('学', result.course.courseCompleted ? 'done' : 'partial', courseDetail,
+      route.course ? window.DecorLearning.courseHref(route.course) : '/academy/core-courses/?domain=DECOR&learnRole=' + encodeURIComponent(roleId)) +
+    sceneStatus('练', result.practice.status === 'recorded' ? 'done' : 'todo', practiceDetail,
+      sceneAcademyHref(window.DecorSceneResults.practiceHref, route.scene, roleId)) +
+    sceneStatus('测', result.care.status === 'recorded' ? 'done' : 'todo', careDetail,
+      sceneAcademyHref(window.DecorSceneResults.careHref, route.scene, roleId)) +
+    sceneStatus('考', result.exam.status === 'missing' ? 'todo' : 'partial', examDetail,
+      sceneAcademyHref(window.DecorSceneResults.examHref, route.scene, roleId)) +
+    sceneStatus('评', 'partial', '在学习画像查看九岗位课程、练习明细与通用考核',
+      sceneAcademyHref(window.DecorSceneResults.profileHref, route.scene, roleId)) +
+    '</div>' +
+    '<div style="margin-top:10px;padding:9px 10px;background:#faf7ef;border-left:3px solid #c5a034;border-radius:6px;line-height:1.65">' +
+      '<b>下一步：</b>' + reportEscape(route.scene.nextAction) +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:7px">' +
+        '<a data-loop="next" href="' + nextHref + '" target="_blank" style="color:#1a3d24;font-weight:700">继续未完成项 →</a>' +
+        '<a data-loop="report" href="' + reportHref + '" target="_blank" style="color:#8a7040;font-weight:700">生成本场景学习/交付草稿 →</a>' +
+        (route.scene.reportType !== 'generic' ? '<a data-loop="report-demo" href="/reports/?type=' + encodeURIComponent(route.scene.reportType) + '&demo=1" target="_blank" style="color:#8a7040">查看完整演示样例 →</a>' : '') +
+      '</div>' +
+    '</div>' +
+    '<div style="font-size:11px;color:#77736a;margin-top:7px;line-height:1.6">' + reportEscape(route.scene.exam.note) +
+      (result.practice.hasAnswerDetails ? ' 已保存最近一次逐题选择，可在练习结算和学习画像回顾。' : ' 旧练习若只有总分，不会补造逐题明细。') +
+    '</div>';
+  body.innerHTML = html;
+  var careLink = document.getElementById('lc-care-check');
+  if (careLink) careLink.href = sceneAcademyHref(window.DecorSceneResults.careHref, route.scene, roleId);
+  return result;
+}
+
 // 切换岗位
 function switchPosition(positionId){
   currentPosition = positionId;
@@ -1573,10 +1907,8 @@ function switchPosition(positionId){
   document.getElementById("rb-name").textContent = meta.name;
   document.getElementById("rb-desc").textContent = meta.desc;
 
-  // 2. 更新成长条标签
-  document.getElementById("gb-domain-tag").textContent = meta.name;
-  document.getElementById("gb-next-item").textContent = "已切到" + meta.name;
-  document.getElementById("gb-next-sub").textContent = "共 " + STAGES.length + " 个阶段 SOP";
+  // 2. 成长条读取真实岗位课程、练习与通用考核记录
+  renderDecorGrowth();
 
   // 3. 重新渲染 Banner 切换 pills active
   renderRBSwitchPills();
@@ -1586,6 +1918,7 @@ function switchPosition(positionId){
 
   // 5. 渲染三层拆解（第一阶段）
   selectStage(currentStage);
+  syncAcademyLinks();
 
   // V1.6: 同步三段选择带（双入口一致性）
   var tstepRole = document.getElementById("tstep-role");
@@ -1619,6 +1952,7 @@ function renderJourneyTimeline(){
 // 切换阶段
 function selectStage(stageKey){
   currentStage = stageKey;
+  renderDecorGrowth();
   renderJourneyTimeline();
   renderLayeredView(stageKey);
   renderStageBrowse();
@@ -1627,6 +1961,7 @@ function selectStage(stageKey){
   var url = new URL(location.href);
   url.searchParams.set("stage", stageKey);
   history.replaceState(null, "", url.pathname + url.search);
+  syncAcademyLinks();
   var tstepStage = document.getElementById("tstep-stage");
   if(tstepStage) tstepStage.value = stageKey;
 }
@@ -1649,6 +1984,20 @@ function renderLayeredView(stageKey){
   if(actionsTitle) actionsTitle.textContent = "你现在按顺序做这 " + (s.actions ? s.actions.length : 3) + " 件事";
   document.getElementById("lc-actions").innerHTML = (s.actions || []).map(function(a){ return "<li>" + a + "</li>"; }).join("");
 
+  // 批次 3：项目经理 · 隐蔽工程验收阶段挂交付物样板入口（链接参数固定 DECOR/PM_DECOR/d5）
+  var sampleSlot = document.getElementById("report-sample-slot");
+  if (sampleSlot) {
+    if (currentPosition === "MGR" && stageKey === "m4") {
+      sampleSlot.hidden = false;
+      sampleSlot.innerHTML = '<div class="report-sample-row">' +
+        '<a class="report-sample-link" href="/reports/sample-decor.html?domain=DECOR&position=PM_DECOR&scene=d5">查看家装隐蔽验收样板 →</a>' +
+        '<span class="report-sample-tag">样例 · 已脱敏</span></div>';
+    } else {
+      sampleSlot.hidden = true;
+      sampleSlot.innerHTML = "";
+    }
+  }
+
   // 纠结什么
   var confEl = document.getElementById("lc-confusion");
   var confCard = document.getElementById("bp-confusion-card");
@@ -1662,84 +2011,93 @@ function renderLayeredView(stageKey){
   // 为什么这么做
   document.getElementById("lc-why").textContent = s.why || "选岗位后我告诉你背后的道理。";
 
-  // 🆕 统一映射表：家装 4 岗位 + 阶段 → academy dim + 课程名
-  var _decorDimMap = {
-    // DSGN 全案设计师 6 阶段
-    d1:{dim:'DIM-3',course:'量房勘测与需求洞察'},
-    d2:{dim:'DIM-3',course:'方案设计与风格呈现'},
-    d3:{dim:'DIM-4',course:'报价预算与合同签订'},
-    d4:{dim:'DIM-5',course:'材料选择与三方交底'},
-    d5:{dim:'DIM-5',course:'硬装跟踪与软装衔接'},
-    d6:{dim:'DIM-6',course:'竣工验收与交付移交'},
-    // PROJ 项目经理 6 阶段
-    p1:{dim:'DIM-5',course:'项目启动与现场勘测'},
-    p2:{dim:'DIM-5',course:'图纸确认与材料封样'},
-    p3:{dim:'DIM-5',course:'工期管理与现场施工'},
-    p4:{dim:'DIM-5',course:'中期验收与隐蔽工程'},
-    p5:{dim:'DIM-6',course:'硬装验收与质量标准'},
-    p6:{dim:'DIM-6',course:'整体交付与质保移交'},
-    // MGR 工程总监 4 阶段
-    m1:{dim:'DIM-6',course:'项目启动与团队分工'},
-    m2:{dim:'DIM-5',course:'工期计划与多班组协同'},
-    m3:{dim:'DIM-5',course:'质量巡检与标准执行'},
-    m4:{dim:'DIM-6',course:'竣工结算与质保管理'},
-    // TRADES 工长/工种 5 阶段
-    t0:{dim:'DIM-5',course:'弹线定位与放线标准'},
-    t1:{dim:'DIM-5',course:'开槽布管与水电施工'},
-    t2:{dim:'DIM-5',course:'泥工铺贴与防水标准'},
-    t3:{dim:'DIM-5',course:'木工吊顶与柜体安装'},
-    t4:{dim:'DIM-5',course:'油漆施工与墙面验收'}
+  // 学习路径按真实岗位任务组织；旧 DIM 仅保留给通用测评/考核，不再决定课程正文。
+  var _selectedTrade = localStorage.getItem('fs_decor_selected_trade') || '';
+  if (currentPosition === 'TRADES' && ['t1', 't2', 't3', 't4'].indexOf(currentStage) >= 0) {
+    _selectedTrade = ({ t1: 'ELECTRICIAN', t2: 'TILER', t3: 'CARPENTER', t4: 'PAINTER' })[currentStage];
+  }
+  var _sceneRoute = currentSceneRoute();
+  var _scene = _sceneRoute.scene;
+  var _learnRoute = { courseId: _sceneRoute.courseId || '', chooseRole: !_sceneRoute.roleId };
+  if (_learnRoute.courseId && window.DecorCatalog) {
+    var _routedCourse = window.DecorCatalog.getCourse(_learnRoute.courseId);
+    if (_routedCourse && currentPosition === 'TRADES') _selectedTrade = _routedCourse.roleId;
+  }
+  var _learnCourse = _sceneRoute.course || null;
+  var _decorInfo = {
+    dim: '',
+    course: _learnCourse ? _learnCourse.title : '选择具体工种后查看对应课程'
   };
-  var _decorInfo = _decorDimMap[currentStage] || _decorDimMap['d1'];
-  var _decorDim = _decorInfo.dim;
+  var _decorDim = '';
+  var _learnHref = _learnCourse
+    ? window.DecorLearning.courseHref(_learnCourse)
+    : '/academy/core-courses/?domain=DECOR&learnRole=' + encodeURIComponent(_selectedTrade || 'ELECTRICIAN');
 
-  // 📖 学一学：直接跳学习成长中心对应课程（不再跳知识底座搜索！）
+  // 📖 学一学：进入本阶段、本工种的任务课。
   var learnHtml = '';
-  learnHtml += '<a class="bp-learn-item" href="/academy/core-courses/learn/?dim=' + _decorDim + '" target="_blank">📘 ' + _decorInfo.course + '（完整章节 · ' + currentStage.toUpperCase() + ' 阶段）</a>';
-  // 附加 2 条家装知识底座词条
-  var stageLearnMap = {
-    'd1': ['量房注意事项', '住户画像模板'],
-    'd2': ['硬装软装预算分配', '小空间怎么显大'],
-    'd3': ['家装合同闭口价', '装修增项上限'],
-    'd4': ['三方交底注意事项', '水电改造规范'],
-    'd5': ['软装怎么选', '家具进场顺序'],
-    'd6': ['竣工验收标准', '装修质保期限'],
-    'p1': ['现场勘测 SOP', '硬装流程'],
-    'p2': ['全案设计交底', '工长图纸确认'],
-    'p3': ['现场管理', '工期节点把控'],
-    'p4': ['隐蔽工程验收', '瓷砖空鼓原因'],
-    'p5': ['硬装验收标准', '木地板安装验收'],
-    'p6': ['整体验收交付', '尾款结算'],
-    'm1': ['项目启动会', '家装项目经理职责'],
-    'm2': ['工期计划管理', '多人多阶段协同'],
-    'm3': ['现场巡检流程', '隐蔽工程监管'],
-    'm4': ['竣工结算', '质保期管理'],
-    't0': ['弹线定位方法', '插座点位标准尺寸'],
-    't1': ['开槽规范', '承重墙不能动'],
-    't2': ['瓷砖铺贴空鼓原因', '防水涂刷标准'],
-    't3': ['轻钢龙骨吊顶规范', '木门安装调平'],
-    't4': ['乳胶漆施工工艺', '墙面找平验收']
-  };
-  var extras = (stageLearnMap[currentStage] || stageLearnMap['d1']).slice(0, 2);
-  extras.forEach(function(q){
-    learnHtml += '<a class="bp-learn-item" href="/knowledge/?q=' + encodeURIComponent(q) + '" target="_blank">' + q + '</a>';
+  learnHtml += '<a class="bp-learn-item" href="' + _learnHref + '" target="_blank">📘 ' + _decorInfo.course + '（家装任务课 · ' + currentStage.toUpperCase() + ' 阶段）</a>';
+  if (currentPosition === 'TRADES') {
+    var tradeOptions = [
+      ['ELECTRICIAN','水电工程师'], ['TILER','瓦工'], ['CARPENTER','木工'],
+      ['PAINTER','油漆工'], ['WATERPROOF','防水工']
+    ];
+    learnHtml += '<label class="bp-learn-item" style="display:flex;gap:8px;align-items:center">🛠 具体工种：' +
+      '<select id="decor-trade-select" style="min-height:36px;flex:1">' +
+      tradeOptions.map(function (item) {
+        return '<option value="' + item[0] + '"' + (_selectedTrade === item[0] ? ' selected' : '') + '>' + item[1] + '</option>';
+      }).join('') + '</select></label>';
+  }
+  // 直接引用注册表中已核验存在的词条，不再用未验证的搜索词和硬编码结论。
+  var _entryLookup = {};
+  if (window.DecorSceneEntries) _entryLookup = window.DecorSceneEntries;
+  learnHtml += '<div id="lc-learn-entries">';
+  (_scene ? _scene.entryIds.slice(0, 3) : []).forEach(function (entryId) {
+    var entry = _entryLookup[entryId];
+    var title = entry && entry.name ? entry.name : entryId;
+    learnHtml += '<a class="bp-learn-item" href="/entry/?id=' + encodeURIComponent(entryId) + '" target="_blank">📚 ' +
+      reportEscape(title) + ' <span style="font-size:10px;color:#77736a">查看词条与来源 →</span></a>';
   });
+  learnHtml += '</div>';
   document.getElementById("lc-learn").innerHTML = learnHtml;
-  // CTA 按钮：跳学习成长中心
+  loadDecorSceneEntries();
+  var tradeSelect = document.getElementById('decor-trade-select');
+  if (tradeSelect) tradeSelect.addEventListener('change', function () {
+    try { localStorage.setItem('fs_decor_selected_trade', tradeSelect.value); } catch (e) {}
+    renderDecorGrowth();
+    renderLayeredView(currentStage);
+  });
+  // CTA 按钮：跳本阶段岗位任务课或工种选择页。
   var learnCta = document.getElementById("lc-learn-cta");
-  if(learnCta) learnCta.href = "/academy/core-courses/learn/?dim=" + _decorDim;
+  if(learnCta) learnCta.href = _learnHref;
 
-  // 🤖 练一练：3 步闭环（场景 → 考核 → 反馈）
-  var sceneText = s.practiceScene || "选岗位后，我给你一段真实客户对话，模拟练一把。";
-  document.getElementById("lc-practice-scene").innerHTML = '<b>🎬 训练场景：</b>' + sceneText;
+  // 🤖 练一练：优先具体结构化场景；没有准确映射时只承诺 AI 对练，不自动评分。
+  var sceneText = _scene ? _scene.title + '：' + _scene.summary : (s.practiceScene || '当前阶段可进行 AI 对练。');
+  document.getElementById("lc-practice-scene").innerHTML = '<b>🎬 本阶段任务：</b>' +
+    reportEscape(sceneText);
 
   var tasksHtml = '';
-  // 任务 1：AI 模拟练对话（家装场景）
-  tasksHtml += '<a class="bp-practice-task" href="/ai-advisor/?stage=' + currentStage + '&dim=' + _decorDim + '&domain=DECOR" target="_blank" style="display:block;background:#264653;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none;transition:background .15s" onmouseover="this.style.background=\'#1a343f\'" onmouseout="this.style.background=\'#264653\'">🤖 任务 1 · AI 模拟客户对话（家装场景）→</a>';
-  // 任务 2：维度小测验收
-  tasksHtml += '<a class="bp-practice-task" href="/academy/exam/?dim=' + _decorDim + '&domain=DECOR" target="_blank" style="display:block;background:#c5a034;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none;transition:background .15s" onmouseover="this.style.background=\'#a88728\'" onmouseout="this.style.background=\'#c5a034\'">📝 任务 2 · ' + _decorInfo.course + ' 小测（10 题）→</a>';
-  // 任务 3：错题 + 能力画像反馈
-  tasksHtml += '<a class="bp-practice-task" href="/care-test/?dim=' + _decorDim + '&domain=DECOR" target="_blank" style="display:block;background:#1a3d24;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;text-decoration:none;transition:background .15s" onmouseover="this.style.background=\'#14301c\'" onmouseout="this.style.background=\'#1a3d24\'">📊 任务 3 · 家装能力画像诊断（含错题）→</a>';
+  if (_scene && _scene.practice.mode === 'structured') {
+    _scene.practice.sceneIds.slice(0, 3).forEach(function (sceneId, index) {
+      tasksHtml += '<a class="bp-practice-task" data-loop="practice" href="' +
+        sceneAcademyHref(window.DecorSceneResults.practiceHref, _scene, _sceneRoute.roleId) + '&sceneId=' + encodeURIComponent(sceneId) +
+        '" target="_blank" style="display:block;background:#264653;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none">🎭 场景练习 ' +
+        (_scene.practice.sceneIds.length > 1 ? index + 1 : '') + ' · 完成后查看逐题回顾 →</a>';
+    });
+  } else {
+    tasksHtml += '<a class="bp-practice-task" data-loop="practice" href="' +
+      (_scene ? window.DecorSceneResults.aiHref(_scene) : '/ai-advisor/?stage=' + currentStage + '&domain=DECOR') +
+      '" target="_blank" style="display:block;background:#264653;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none">🤖 AI 模拟对练（不自动评分）→</a>';
+  }
+  tasksHtml += '<a class="bp-practice-task" data-loop="care" href="' +
+    (_scene ? sceneAcademyHref(window.DecorSceneResults.careHref, _scene, _sceneRoute.roleId) : withAcademyContext('/care-test/')) +
+    '" target="_blank" style="display:block;background:#1a3d24;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none">📊 能力测评 · 通用家装情景题 →</a>';
+  tasksHtml += '<a class="bp-practice-task" data-loop="exam" href="' +
+    (_scene ? sceneAcademyHref(window.DecorSceneResults.examHref, _scene, _sceneRoute.roleId) : withAcademyContext('/academy/exam/')) +
+    '" target="_blank" style="display:block;background:#c5a034;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none">📝 ' +
+    (_scene && _scene.exam.mode === 'dim' ? '通用「' + _scene.exam.label + '」维度考核（非场景专属）' : '通用家装考核（非本阶段专属）') + ' →</a>';
+  tasksHtml += '<a class="bp-practice-task" data-loop="profile" href="' +
+    (_scene ? sceneAcademyHref(window.DecorSceneResults.profileHref, _scene, _sceneRoute.roleId) : withAcademyContext('/academy/profile/')) +
+    '" target="_blank" style="display:block;background:#1a3d24;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;text-decoration:none">📊 学习画像：课程、练习明细与考核结果 →</a>';
   document.getElementById("lc-practice-tasks").innerHTML = tasksHtml;
 
   // 红线
@@ -1759,48 +2117,33 @@ function renderLayeredView(stageKey){
     }
   }
 
-  // 🆕 知识底座本阶段精选（与 workspace kb-stage-panel 对齐）
+  // 当前场景结果与知识底座真实词条。
+  renderSceneResult(_sceneRoute);
   renderKBStagePicks(stageKey, currentPosition);
+  renderStageBrowse();
 }
 
-// 🆕 知识底座精选渲染（按阶段+岗位筛选 3 条）
+// 知识底座精选：只展示注册表中真实存在的词条与来源，不把搜索结果当已核验条目。
 function renderKBStagePicks(stageKey, positionId){
   var itemsWrap = document.getElementById("kb-stage-items");
   if(!itemsWrap) return;
-
-  // 按阶段给不同精选（用 q 参数直跳 knowledge 搜索）
-  var KB_PICKS = {
-    DSGN: {
-      d1: [{q:'量房精度误差标准',title:'量房精度误差允许范围是多少？',cp:'激光测距仪 + 水平仪，每毫米都要准'},{q:'承重墙怎么识别',title:'怎么区分承重墙和非承重墙？',cp:'看结构图纸 · 听敲击声 · 看墙体厚度'},{q:'物业装修报备',title:'新房装修需要向物业报备什么？',cp:'装修许可证 + 施工出入证 + 电梯保护'}],
-      d2: [{q:'平面布局优化',title:'小户型怎么改显得宽敞？',cp:'动线上优化 · 储物下沉 · 自然采光最大化'},{q:'效果图和实景差',title:'效果图和实景差距大怎么办？',cp:'选靠谱设计师 · 材料样板先行'},{q:'软装搭配原则',title:'软装怎么搭不显乱？',cp:'主色70%+辅色25%+点缀5%'}],
-      d3: [{q:'装修报价分项',title:'装修报价应该包含哪些项？',cp:'人工费+材料费+管理费+税费，漏项就是坑'},{q:'闭口价合同',title:'闭口价合同怎么签才不吃亏？',cp:'明确范围 · 增项上限 · 材料品牌型号全写清'},{q:'管理费一般几个点',title:'家装管理费一般收几个点？',cp:'正规公司8-12% · 工长队可能不收但利润暗加'}],
-      d4: [{q:'装修合同关键条款',title:'签装修合同必须看哪几条？',cp:'总价包干 · 材料清单 · 质保年限 · 延期赔付'},{q:'增项超过多少钱',title:'增项超过多少比例可以拒付？',cp:'行业惯例5% · 合同约定优先'},{q:'合同陷阱识别',title:'装修合同常见陷阱有哪些？',cp:'模糊材料品牌 · 漏报必做项目 · 工期不写死'}],
-      d5: [{q:'现场交底要点',title:'设计师现场交底要交什么？',cp:'图纸齐全 · 工艺确认 · 点位标清'},{q:'业主到场确认',title:'交底时业主必须到场吗？',cp:'是 · 三方签字确认，避免后期扯皮'},{q:'交底记录',title:'现场交底要不要做记录？',cp:'必须 · 书面+拍照 · 三方签字'}],
-      d6: [{q:'物业报备流程',title:'装修前物业报备流程是什么？',cp:'拿户型图+装修方案 → 填表 → 交押金 → 领证'},{q:'装修工期排期',title:'家装一般工期多久？',cp:'刚需10-15天 · 品质20-30天 · 精工30-45天'},{q:'装修垃圾清运',title:'装修垃圾谁负责清运？',cp:'物业统一清运 · 费用含在物业费或装修押金里'}]
-    },
-    PROJ: {
-      p1: [{q:'现场交底要点',title:'工长现场交底必须确认什么？',cp:'图纸节点 · 工艺做法 · 业主特殊需求'},{q:'施工顺序',title:'家装施工顺序是什么？',cp:'拆改→水电→泥木→油漆→安装'}],
-      p2: [{q:'承重墙识别',title:'砸墙前怎么确认不是承重墙？',cp:'查图纸+问物业+听敲击+看厚度'}, {q:'垃圾清运规定',title:'装修垃圾清运有什么规定？',cp:'袋装 · 指定堆放点 · 禁止高空抛物'}],
-      p3: [{q:'水电改造规范',title:'水电改造有哪些强制规范？',cp:'强电走顶弱电走地 · 强弱电间距≥30cm'},{q:'水管打压测试',title:'水管打压测试怎么测？',cp:'0.8MPa保压30分钟不掉压合格'}],
-      p4: [{q:'瓷砖铺贴空鼓率',title:'瓷砖空鼓率允许多少？',cp:'≤5% · 单块边角 ≤10%'},{q:'吊顶龙骨间距',title:'吊顶龙骨间距多少？',cp:'主龙骨≤1500mm · 副龙骨≤400mm'}],
-      p5: [{q:'乳胶漆遍数',title:'乳胶漆一般刷几遍？',cp:'一底两面 · 少一遍透底'},{q:'地板安装地面找平',title:'地板安装前地面找平标准？',cp:'2米内落差≤2mm'}],
-      p6: [{q:'竣工验收标准',title:'家装竣工验收看什么？',cp:'按43项验收清单 · 水电打压 · 瓷砖空鼓 · 墙面平整'},{q:'质保年限',title:'家装各部分质保几年？',cp:'水电5年 · 防水5年 · 墙面2年'}]
-    }
-  };
-
-  var picks = (KB_PICKS[positionId] && KB_PICKS[positionId][stageKey]) || [
-    {q:'家装服务标准流程',title:'家装服务标准流程是什么？',cp:'量房→方案→报价→合同→施工→验收'},
-    {q:'装修预算分配',title:'装修预算怎么分配合理？',cp:'硬装60% · 软装30% · 家电10%'},
-    {q:'装修避坑指南',title:'家装最容易踩的坑有哪些？',cp:'漏项报价 · 模糊品牌 · 偷工减料 · 闭口价不含'}
-  ];
-
+  var route = currentSceneRoute();
+  var scene = route.scene;
+  var picks = scene ? scene.entryIds.slice(0, 4) : [];
   var tagEl = document.getElementById("kb-stage-tag");
-  if(tagEl) tagEl.textContent = picks.length + " 条精选";
-
-  itemsWrap.innerHTML = picks.map(function(p){
-    return '<a href="/knowledge/?q=' + encodeURIComponent(p.q) + '" style="display:block;padding:10px 14px;background:#fafaf5;border-radius:8px;border-left:3px solid var(--gold);text-decoration:none;transition:transform 0.15s" onmouseover="this.style.transform=\'translateX(2px)\'" onmouseout="this.style.transform=\'\'">' +
-      '<div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:3px">' + p.title + '</div>' +
-      '<div style="font-size:11px;color:var(--body);line-height:1.5">' + p.cp + '</div>' +
+  if(tagEl) tagEl.textContent = picks.length + " 条直接依据";
+  if (!picks.length) {
+    itemsWrap.innerHTML = '<div style="padding:12px;color:#77736a;font-size:12px">本阶段暂无直接词条映射，请从知识底座按主题检索并核对来源。</div>';
+    return;
+  }
+  itemsWrap.innerHTML = picks.map(function(entryId){
+    var entry = (window.DecorSceneEntries || {})[entryId];
+    var title = entry && entry.name ? entry.name : entryId;
+    var summary = entry && entry.oneLineAnswer ? entry.oneLineAnswer : '查看词条正文、适用边界与来源。';
+    return '<a href="/entry/?id=' + encodeURIComponent(entryId) + '" style="display:block;padding:10px 14px;background:#fafaf5;border-radius:8px;border-left:3px solid var(--gold);text-decoration:none">' +
+      '<div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:3px">' + reportEscape(title) + '</div>' +
+      '<div style="font-size:11px;color:var(--body);line-height:1.5">' + reportEscape(summary) + '</div>' +
+      '<div style="font-size:10px;color:#8a7040;margin-top:4px">' + entryId + ' · 查看正文与来源 →</div>' +
     '</a>';
   }).join("");
 }
@@ -1815,52 +2158,322 @@ function renderStageBrowse(){
   if(nameEl) nameEl.textContent = (stageMeta.icon || '📋') + " " + (stageMeta.name || '');
   var countEl = document.getElementById("browse-stage-count");
 
-  // 从 LAYER 里取场景：优先当前 stage + 前后各 1 个相邻 stage
-  var layer = POSITION_TIMELINE[currentPosition] && POSITION_TIMELINE[currentPosition].layer;
-  var sceneList = [];
-  if(layer){
-    // 优先当前 stage 及相邻 stage key 排序
-    var stageKeys = STAGES.map(function(s){ return s.key; });
-    var curIdx = stageKeys.indexOf(currentStage);
-    // 生成优先顺序：当前 → 前1 → 后1 → 其余全按原序
-    var priorityKeys = [currentStage];
-    if(curIdx > 0) priorityKeys.push(stageKeys[curIdx - 1]);
-    if(curIdx < stageKeys.length - 1) priorityKeys.push(stageKeys[curIdx + 1]);
-    for(var i = 0; i < stageKeys.length; i++){
-      if(priorityKeys.indexOf(stageKeys[i]) === -1) priorityKeys.push(stageKeys[i]);
-    }
-    for(var pi = 0; pi < priorityKeys.length; pi++){
-      var sk = priorityKeys[pi];
-      var scene = layer[sk] && layer[sk].practiceScene;
-      if(scene){
-        var sMeta = STAGES.find(function(x){ return x.key === sk; }) || {};
-        var isCurrent = sk === currentStage;
-        sceneList.push({ key: sk, icon: sMeta.icon || '🎬', name: sMeta.name || sk, text: scene, isCurrent: isCurrent });
-      }
-    }
-  }
-  // 渲染场景列表（最多 6 条，当前 stage 的排最前）
-  var html = sceneList.slice(0, 6).map(function(s){
-    var badge = s.isCurrent ? '<span style="margin-left:6px;font-size:9px;background:var(--gold);color:#fff;padding:1px 6px;border-radius:4px;font-weight:600">当前阶段</span>' : '';
-    return '<div style="padding:10px 14px;background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-size:12.5px;line-height:1.6' + (s.isCurrent ? ';border-color:var(--gold);background:rgba(201,169,98,0.05)' : '') + '">' +
-      '<div style="font-weight:700;color:var(--primary);margin-bottom:4px">' + s.icon + ' ' + s.name + badge + '</div>' +
-      '<div style="color:var(--ink-3)">' + s.text + '</div>' +
-      '<a href="/care-test/?domain=DECOR" style="display:inline-block;margin-top:6px;font-size:11px;color:var(--gold);font-weight:600;text-decoration:none">🎯 去测 →</a>' +
+  // 场景清单直接来自统一注册表；当前阶段排最前，不再因旧 practiceScene 缺失而显示“建设中”。
+  var sceneList = window.DecorSceneMap ? window.DecorSceneMap.scenesForWorkbench(currentPosition) : [];
+  sceneList = sceneList.slice().sort(function (a, b) {
+    return (b.stageId === currentStage ? 1 : 0) - (a.stageId === currentStage ? 1 : 0);
+  });
+  var stageMetaById = {};
+  (POSITION_TIMELINE[currentPosition] && POSITION_TIMELINE[currentPosition].stages || []).forEach(function (item) {
+    stageMetaById[item.key] = item;
+  });
+  var html = sceneList.map(function(scene){
+    var sMeta = stageMetaById[scene.stageId] || {};
+    var isCurrent = scene.stageId === currentStage;
+    var route = { scene: scene, roleId: scene.roleId || (scene.roleIds || [])[0] || currentDecorLearnRole() };
+    return '<div style="padding:10px 14px;background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-size:12.5px;line-height:1.6' + (isCurrent ? ';border-color:var(--gold);background:rgba(201,169,98,0.05)' : '') + '">' +
+      '<div style="font-weight:700;color:var(--primary);margin-bottom:4px">' + (sMeta.icon || '🎬') + ' ' + escapeWorkbenchHtml(scene.title) +
+      (isCurrent ? '<span style="margin-left:6px;font-size:9px;background:var(--gold);color:#fff;padding:1px 6px;border-radius:4px;font-weight:600">当前阶段</span>' : '') + '</div>' +
+      '<div style="color:var(--ink-3)">' + escapeWorkbenchHtml(scene.summary) + '</div>' +
+      '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;font-size:11px">' +
+      '<a href="' + sceneAcademyHref(window.DecorSceneResults.practiceHref, scene, route.roleId) + '" style="color:#264653;font-weight:600;text-decoration:none">去练 →</a>' +
+      '<a href="' + sceneAcademyHref(window.DecorSceneResults.careHref, scene, route.roleId) + '" style="color:var(--gold);font-weight:600;text-decoration:none">去测 →</a>' +
+      '<a href="' + sceneAcademyHref(window.DecorSceneResults.examHref, scene, route.roleId) + '" style="color:#8a7040;font-weight:600;text-decoration:none">通用考核 →</a>' +
+      '<a href="' + window.DecorSceneResults.reportHref(scene, route.roleId) + '" style="color:var(--primary);font-weight:600;text-decoration:none">场景报告 →</a></div>' +
+      (scene.practice && scene.practice.mode === 'ai_only' && scene.practice.note
+        ? '<div style="margin-top:6px;font-size:11px;line-height:1.6;color:#8a7040;background:#faf7ef;border-left:3px solid #c5a034;border-radius:4px;padding:6px 8px">' + escapeWorkbenchHtml(scene.practice.note) + '</div>'
+        : '') +
     '</div>';
   }).join('');
   if(html) {
     panel.classList.remove('empty-state');
-    panel.innerHTML = html + '<div style="text-align:center;margin-top:10px"><a href="/care-test/?domain=DECOR" style="font-size:12px;color:var(--primary);font-weight:600;text-decoration:none">完整家装能力测评（60 题）→</a></div>';
+    panel.innerHTML = html;
     if(countEl) countEl.textContent = sceneList.length + " 个场景";
   } else {
-    panel.innerHTML = '<div style="text-align:center;padding:14px;color:var(--ink-3);font-size:12px">📚 当前岗位的场景库加载中，先看上方「三层拆解」里的核心动作吧！</div>';
-    if(countEl) countEl.textContent = "加载中";
+    panel.innerHTML = '<div style="text-align:center;padding:14px;color:var(--ink-3);font-size:12px">请先选择具体工种，再查看对应阶段任务。</div>';
+    if(countEl) countEl.textContent = "0";
   }
 }
 
 function toggleStageBrowse(){
   document.getElementById("stage-browse").classList.toggle("collapsed");
 }
+</script>
+
+<script type="module">
+import {
+  getDecorStage,
+  buildAcademyHref,
+  buildStageHref,
+  readJson,
+  readStrictDecorExams,
+  stageLearningStatus,
+  stageNextAction,
+} from '/academy/decor-stage-loop.mjs';
+
+const READ_KEY = 'fs_decor_stage_reads_v1';
+let entryNames = {};
+try {
+  const response = await fetch('/data/domains/家装服务.json');
+  if (response.ok) {
+    const entries = await response.json();
+    entryNames = Object.fromEntries((Array.isArray(entries) ? entries : []).map(entry => [entry.id, entry.name]));
+  }
+} catch { /* 词条名称加载失败时仍可用已校验 ID 进入词条 */ }
+
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[ch]);
+}
+
+function storage() { try { return window.localStorage; } catch { return null; } }
+
+function readState(stage) {
+  const store = storage();
+  const readsByStage = readJson(store, READ_KEY, {});
+  const stageReads = readsByStage && typeof readsByStage === 'object' ? readsByStage[stage.positionId + '__' + stage.key] : null;
+  const care = readJson(store, 'fs_care_profile', null);
+  const courseProgress = readJson(store, 'fs_course_progress', {});
+  return stageLearningStatus({
+    stage,
+    courseProgress,
+    chapterCount: 5,
+    exams: readStrictDecorExams(store),
+    care,
+    practiceRaw: store && store.getItem('fs_practice_journal_v1'),
+    readEntryIds: Array.isArray(stageReads) ? stageReads : [],
+  });
+}
+
+function pctText(value) { return value == null ? '未记录' : value + ' 分'; }
+function readHref(id) { return '/entry/?id=' + encodeURIComponent(id); }
+function stageTimeText(value) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(date);
+}
+
+// 技术工人五工种：工作台五个工种子入口都要能选工种，选择结果与旧学习面板共用同一个本地键。
+const TRADE_OPTIONS = [
+  ['ELECTRICIAN', '水电工程师'], ['TILER', '瓦工'], ['CARPENTER', '木工'],
+  ['PAINTER', '油漆工'], ['WATERPROOF', '防水工'],
+];
+const TRADE_BY_STAGE = { t0: 'ELECTRICIAN', t1: 'ELECTRICIAN', t2: 'TILER', t3: 'CARPENTER', t4: 'PAINTER' };
+
+function selectedTradeFor(stage) {
+  let stored = '';
+  try {
+    const store = storage();
+    stored = (store && store.getItem('fs_decor_selected_trade')) || '';
+  } catch { stored = ''; }
+  if (TRADE_OPTIONS.some(([id]) => id === stored)) return stored;
+  return TRADE_BY_STAGE[stage.key] || 'ELECTRICIAN';
+}
+
+// 学习入口必须带 course 参数：/academy/core-courses/learn/ 只认 ?course=<课程 id>，
+// 缺参数会落到「课程不存在」。课程 id 一律取自 DecorCatalog 目录，不在这里拼课程名。
+function stageCourseId(stage, tradeRole) {
+  const catalog = window.DecorCatalog;
+  if (!catalog) return '';
+  // 技术工人先按所选工种找本阶段任务课：WORKBENCH_LEARN_MAP.TRADES 不区分工种，
+  // 先查 map 会让五个工种子入口都落到瓦工课。
+  const roleId = stage.position === 'TRADES'
+    ? (tradeRole || '')
+    : (typeof window.decorRoleIdOf === 'function' ? window.decorRoleIdOf(stage.position) : '');
+  if (stage.position !== 'TRADES') {
+    const mapped = ((catalog.WORKBENCH_LEARN_MAP || {})[stage.position] || {})[stage.key];
+    if (typeof mapped === 'string' && catalog.getCourse(mapped)) return mapped;
+  }
+  if (!roleId) return '';
+  const courses = catalog.coursesForRole(roleId) || [];
+  const hit = courses.find(course => course.stageId === stage.key) || courses[0];
+  return hit ? hit.id : '';
+}
+
+function render(stage) {
+  const panel = document.getElementById('stage-loop-panel');
+  if (!panel || !stage) return;
+  const status = readState(stage);
+  const practiceScene = stage.sceneIds[0];
+  const practiceHref = buildAcademyHref('/academy/practice/', stage, { scene: practiceScene });
+  const examHref = buildAcademyHref('/academy/exam/', stage);
+  const careHref = buildAcademyHref('/care-test/', stage);
+  const profileHref = buildAcademyHref('/academy/profile/', stage);
+  const reportHref = buildAcademyHref('/reports/', stage, { new: 'decor-stage' });
+  const nextCopy = {
+    learn: ['先读本阶段知识词条', '先确认本阶段的真实知识依据；阅读标记只表示已打开确认，不代表专业认证。', '阅读词条 →'],
+    practice: ['完成一次本阶段来源的场景练习', '练习只记录训练证据，不折算能力分；没有专属对话的阶段使用明确标注的通用/相邻场景。', '开始练习 →'],
+    exam: ['完成 ' + stage.dim + ' 通用维度考核', '这是对应维度的通用卷，不是 ' + stage.key.toUpperCase() + ' 阶段专属试卷；已有成绩不会强制重考。', '去考核 →'],
+    assess: ['补充 ' + stage.dimName + ' 家装能力测评', '测评结果与通用考核分开记录，用于成长建议，不覆盖已有考试成绩。', '开始测评 →'],
+    result: ['本阶段训练已有记录，查看成长结果', '可以复盘最近作答、阶段轨迹与能力画像；也可以继续练习或生成人工交付草稿。', '查看成长结果 →'],
+  }[status.nextAction];
+  const next = stageNextAction(status);
+  const nextHref = { learn: readHref(status.knowledge.nextEntryId), practice: practiceHref, exam: examHref, assess: careHref, result: profileHref }[next.key];
+
+  const stats = [
+    ['本阶段词条', status.knowledge.read + '/' + status.knowledge.total + ' 已确认', status.knowledge.complete ? '已确认' : '待阅读'],
+    ['本阶段来源练习', status.practice.attempts ? status.practice.attempts + ' 次' : '未记录', status.practice.lastScore == null ? '不倒填历史' : '最近 ' + status.practice.lastScore + ' 分'],
+    ['对应维度通用考核', pctText(status.exam.pct), '非阶段专属试卷'],
+    ['对应维度家装测评', pctText(status.care.pct), '与考核分分开记录'],
+  ];
+  const taskRows = [
+    { key: 'learn', icon: '📗', name: '学 · 本阶段词条', state: status.knowledge.read + '/' + status.knowledge.total + ' 已确认', href: readHref(stage.entryIds[0]), action: '阅读' },
+    { key: 'practice', icon: '🎭', name: '练 · 场景对话', state: status.practice.attempts ? status.practice.attempts + ' 次 · 最近 ' + status.practice.lastScore + ' 分' : '本阶段未记录', href: practiceHref, action: '练习' },
+    { key: 'exam', icon: '📝', name: '考 · ' + stage.dim + ' ' + stage.dimName, state: pctText(status.exam.pct) + ' · 通用卷', href: examHref, action: '考核' },
+    { key: 'assess', icon: '📊', name: '评 · 家装能力测评', state: pctText(status.care.pct), href: careHref, action: '测评' },
+  ].map(task => '<a class="fs-stage-task' + (next.key === task.key && !next.explicit ? ' is-current' : '') + (task.key === 'learn' && status.knowledge.complete ? ' is-done' : '') + '" data-stage-task="' + task.key + '" href="' + esc(task.href) + '">' +
+    '<span class="fs-stage-task-name">' + task.icon + ' ' + esc(task.name) + '</span>' +
+    '<span class="fs-stage-task-state">' + esc(task.state) + '</span>' +
+    '<span class="fs-stage-task-link">' + task.action + ' →</span></a>').join('');
+
+  const attempt = status.practice.lastAttempt;
+  const attemptReviews = attempt ? attempt.choices.slice(0, 5).map(choice =>
+    '<div class="fs-stage-review-item' + (choice.feedback === 'good' ? '' : ' is-bad') + '">' +
+      '<strong>' + (choice.feedback === 'good' ? '✓ 好做法' : '△ 可改进') + '</strong>' +
+      (choice.text ? ' · ' + esc(choice.text) : '') +
+      (choice.fbText ? '<p>' + esc(choice.fbText) + '</p>' : '') +
+    '</div>').join('') : '';
+  const evidence = status.practice.attempts
+    ? '<div class="fs-stage-attempt-meta"><span class="fs-stage-attempt-score">' + esc(status.practice.lastScore == null ? '—' : status.practice.lastScore) + '</span><span>最近得分 / 100</span><span>本阶段累计 ' + status.practice.attempts + ' 次</span>' +
+        (status.practice.lastPracticedAt ? '<span>' + esc(stageTimeText(status.practice.lastPracticedAt)) + '</span>' : '') + '</div>' +
+      (attempt ? (attemptReviews ? '<div class="fs-stage-review">' + attemptReviews + '</div>' : '<div class="fs-stage-disclaimer">本轮没有可展示的逐题文本，可进入练习页查看场景。</div>') +
+        (attempt.entryIds.length ? '<div class="fs-stage-entry-links">知识依据：' + attempt.entryIds.map(id => '<a href="' + esc(readHref(id)) + '" target="_blank" rel="noopener">' + esc(id) + '</a>').join('') + '</div>' : '')
+        : '<div class="fs-stage-disclaimer">历史阶段汇总未保存本轮作答明细，因此只显示次数与成绩；其他阶段或无来源的旧明细不会移到这里。</div>')
+    : '<div class="fs-stage-empty">暂无本阶段来源的练习记录。完成一轮对话并答完全部选择后，这里会显示最近得分、作答反馈和知识依据。' +
+        (status.practice.relatedHistory.length ? '同场景的其他历史成绩只保留在原全域统计中，不会倒填到本阶段。' : '') + '</div>';
+
+  panel.innerHTML = '<div class="fs-stage-shell">' +
+    '<div class="fs-stage-context"><a href="' + esc(buildStageHref('/home-design/', stage)) + '">← 工作台本阶段</a>' +
+      '<span class="fs-stage-context-main">' + esc(stage.key.toUpperCase() + ' · ' + stage.name) + '</span>' +
+      '<span>' + esc(stage.positionId === 'DESIGNER' ? '全案设计师' : stage.positionId === 'PM_DECOR' ? '项目经理' : '技术工人') + '</span>' +
+      '<span class="fs-stage-context-dim">' + esc(stage.dim + ' · ' + stage.dimName) + '</span></div>' +
+    '<section class="fs-stage-next" aria-labelledby="fs-stage-next-title">' +
+      '<div class="fs-stage-next-kicker">下一步 / NEXT STEP</div>' +
+      '<h2 class="fs-stage-next-title" id="fs-stage-next-title">' + esc(nextCopy[0]) + '</h2>' +
+      '<p class="fs-stage-next-desc">' + esc(nextCopy[1]) + '</p>' +
+      '<div class="fs-stage-next-actions"><a class="fs-stage-btn fs-stage-btn-primary" href="' + esc(nextHref) + '">' + esc(nextCopy[2]) + '</a>' +
+      '<a class="fs-stage-btn-quiet fs-stage-btn" href="' + esc(profileHref) + '">查看成长结果</a></div>' +
+    '</section>' +
+    '<div class="fs-stage-stats">' + stats.map(([label, value, note]) =>
+      '<div class="fs-stage-stat"><div class="fs-stage-stat-label">' + esc(label) + '</div><div class="fs-stage-stat-value">' + esc(value) + '</div><div class="fs-stage-stat-note">' + esc(note) + '</div></div>'
+    ).join('') + '</div>' +
+    '<div class="fs-stage-grid"><div class="fs-stage-card"><div class="fs-stage-card-head"><h3 class="fs-stage-card-title">本阶段任务</h3><span class="fs-stage-card-note">可自由跳步，完成状态自动更新</span></div>' +
+      '<div class="fs-stage-tasks">' + taskRows + '</div><div class="fs-stage-disclaimer">' + esc(stage.practiceNote) + '</div></div>' +
+      '<div class="fs-stage-card fs-stage-evidence"><div class="fs-stage-card-head"><h3 class="fs-stage-card-title">最近训练证据</h3><a class="fs-stage-card-note" href="' + esc(practiceHref) + '">去练习 →</a></div>' + evidence + '</div></div>' +
+    '<div class="fs-stage-card"><div class="fs-stage-card-head"><h3 class="fs-stage-card-title">补充工具</h3><span class="fs-stage-card-note">通用内容与人工交付工具不属于阶段专属结论</span></div>' +
+      '<div class="fs-stage-tools">' +
+        '<a class="fs-stage-btn" href="' + esc(buildAcademyHref('/academy/core-courses/learn/', stage)) + '">补充通用维度课</a>' +
+        (stage.reportSample ? '<a class="fs-stage-btn" href="' + esc(stage.reportSample) + '">查看演示样例</a>' : '') +
+        '<a class="fs-stage-btn fs-stage-btn-gold" href="' + esc(reportHref) + '">生成训练记录草稿</a>' +
+      '</div>' +
+      '<div class="fs-stage-disclaimer">训练记录 ≠ 现场事实 / 验收结论；样例为虚构演示。缺失成绩保持“未记录”，不按 0 分处理。</div>' +
+    '</div>' +
+  '</div>';
+
+  const learn = document.getElementById('lc-learn');
+  if (learn) {
+    const tradeRole = stage.position === 'TRADES' ? selectedTradeFor(stage) : '';
+    const courseId = stageCourseId(stage, tradeRole);
+    const course = courseId && window.DecorCatalog ? window.DecorCatalog.getCourse(courseId) : null;
+    const courseHref = courseId
+      ? buildAcademyHref('/academy/core-courses/learn/', stage, { course: courseId })
+      : buildAcademyHref('/academy/core-courses/', stage);
+    learn.innerHTML = stage.entryIds.map(id => {
+      const isRead = status.knowledge && (readJson(storage(), READ_KEY, {})[stage.positionId + '__' + stage.key] || []).includes(id);
+      return '<a class="bp-learn-item" href="' + readHref(id) + '" target="_blank" rel="noopener">📗 ' +
+        esc(entryNames[id] || id) + '</a><button type="button" class="stage-read-btn' + (isRead ? ' is-read' : '') +
+        '" data-stage-read="' + esc(id) + '" aria-pressed="' + !!isRead + '">' + (isRead ? '✓ 已读' : '标记已读') + '</button>';
+    }).join('') +
+    '<a class="bp-learn-item" data-stage-course href="' + esc(courseHref) + '" target="_blank" rel="noopener">🎓 ' +
+      (course ? '本阶段岗位任务课：' + esc(course.title) : '补充：' + esc(stage.dimName) + '通用维度课') + ' →</a>' +
+    (stage.position === 'TRADES'
+      ? '<label class="bp-learn-item" style="display:flex;gap:8px;align-items:center">🛠 具体工种：' +
+        '<select id="stage-learn-trade" aria-label="选择具体工种" style="min-height:36px;flex:1">' +
+        TRADE_OPTIONS.map(([id, name]) => '<option value="' + id + '"' + (id === tradeRole ? ' selected' : '') + '>' + name + '</option>').join('') +
+        '</select></label>'
+      : '');
+    learn.querySelectorAll('[data-stage-read]').forEach(button => {
+      button.addEventListener('click', () => {
+        const store = storage();
+        if (!store) return;
+        const all = readJson(store, READ_KEY, {});
+        const key = stage.positionId + '__' + stage.key;
+        const ids = all && typeof all === 'object' && Array.isArray(all[key]) ? all[key] : [];
+        const entryId = button.getAttribute('data-stage-read');
+        all[key] = [...new Set(ids.concat(entryId))];
+        try { store.setItem(READ_KEY, JSON.stringify(all)); } catch { return; }
+        render(stage);
+      });
+    });
+    const tradeSelect = document.getElementById('stage-learn-trade');
+    if (tradeSelect) {
+      tradeSelect.addEventListener('change', () => {
+        try { const store = storage(); if (store) store.setItem('fs_decor_selected_trade', tradeSelect.value); } catch { /* 本地存储不可用不影响查看 */ }
+        render(stage);
+      });
+    }
+  }
+  const learnCta = document.getElementById('lc-learn-cta');
+  if (learnCta) {
+    learnCta.href = readHref(stage.entryIds[0]);
+    learnCta.target = '_blank';
+    learnCta.rel = 'noopener';
+  }
+
+  const tasks = document.getElementById('lc-practice-tasks');
+  if (tasks) {
+    tasks.innerHTML =
+      '<a class="bp-practice-task" style="display:block;background:#264653;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none" href="' + esc(practiceHref) + '">🎬 相关对话练习 · ' + esc(stage.practiceMatch === 'exact' ? '直接对应场景' : '通用/相邻场景') + ' →</a>' +
+      '<a class="bp-practice-task" style="display:block;background:#c5a034;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;margin-bottom:6px;text-decoration:none" href="' + esc(examHref) + '">📝 ' + esc(stage.dim + ' ' + stage.dimName) + ' · 通用维度考核（非阶段专属试卷）→</a>' +
+      '<a class="bp-practice-task" style="display:block;background:#1a3d24;color:#fff;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:6px;text-decoration:none" href="' + esc(careHref) + '">📊 ' + esc(stage.dimName) + ' · 能力测评与成长建议 →</a>';
+  }
+
+  const sampleSlot = document.getElementById('report-sample-slot');
+  if (sampleSlot) {
+    const links = [];
+    if (stage.reportSample) links.push('<a class="report-sample-link" href="' + esc(stage.reportSample) + '">查看家装隐蔽验收演示样例 →</a>');
+    links.push('<a class="report-sample-link" href="' + esc(reportHref) + '">从本阶段训练记录新建人工交付草稿 →</a>');
+    sampleSlot.hidden = false;
+    sampleSlot.innerHTML = '<div class="report-sample-row">' + links.join('') +
+      '<span class="report-sample-tag">训练记录 ≠ 现场事实 / 验收结论；样例为虚构演示</span></div>';
+  }
+
+  const nextItem = document.getElementById('gb-next-item');
+  const nextSub = document.getElementById('gb-next-sub');
+  if (nextItem) nextItem.textContent = next[1];
+  if (nextSub) nextSub.textContent = stage.key.toUpperCase() + ' · ' + stage.name + ' · ' + status.knowledge.read + '/' + status.knowledge.total + ' 词条已确认';
+  if (window.__fsStageLoop) window.__fsStageLoop.status = status;
+}
+
+function renderCurrent() {
+  if (typeof currentPosition === 'undefined' || typeof currentStage === 'undefined') return;
+  const stage = getDecorStage(currentPosition, currentStage);
+  if (stage) render(stage);
+}
+
+window.renderDecorStageLoop = renderCurrent;
+window.addEventListener('storage', event => {
+  if (event.key === READ_KEY || event.key === 'fs_practice_journal_v1' || event.key === 'fs_exam_results' || event.key === 'fs_care_profile') renderCurrent();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renderCurrent(); });
+const originalSelectStage = window.selectStage;
+if (typeof originalSelectStage === 'function') {
+  window.selectStage = function(stageKey) {
+    const result = originalSelectStage.apply(this, arguments);
+    renderCurrent();
+    return result;
+  };
+}
+const originalSwitchPosition = window.switchPosition;
+if (typeof originalSwitchPosition === 'function') {
+  window.switchPosition = function(positionId) {
+    const result = originalSwitchPosition.apply(this, arguments);
+    renderCurrent();
+    return result;
+  };
+}
+renderCurrent();
 </script>
 
 
@@ -1891,6 +2504,38 @@ function toggleStageBrowse(){
       cb.checked = false;
       document.body.classList.remove('__fs_menu_open');
     }
+  });
+})();
+</script>
+<!-- P2：未开放领域点击反馈（此前点击完全静默） -->
+<script>
+(function() {
+  var timer = null;
+  function toast(msg) {
+    var el = document.getElementById('__fs_hd_toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = '__fs_hd_toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      el.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#1a3d24;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.15);opacity:0;transition:opacity .2s;';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.style.opacity = '1';
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function() { el.style.opacity = '0'; }, 2500);
+  }
+  document.querySelectorAll('.domain-tab[aria-disabled="true"]').forEach(function(tab) {
+    function notify() {
+      toast(tab.textContent.replace('即将', '').trim() + '领域筹备中，暂不可用');
+    }
+    tab.addEventListener('click', notify);
+    tab.addEventListener('keydown', function(e) {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      e.preventDefault();
+      notify();
+    });
   });
 })();
 </script>

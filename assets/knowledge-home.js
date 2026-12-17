@@ -8,6 +8,24 @@
   }[ch]));
   const encode = encodeURIComponent;
 
+  const DECOR_STAGE_REPORTS = {
+    d4: {
+      type: 'decor_briefing',
+      title: '三方交底与点位确认记录',
+      description: '整理图纸版本、三方参与人、水电与设备点位、房屋原状及待确认变更；不代表已完成交底、签署或验收。'
+    },
+    d5: {
+      type: 'decor_hidden',
+      title: '水电隐蔽 / 打压检查记录',
+      description: '记录隐蔽范围、影像索引、打压读数与待复核偏差；知识依据不等于现场验收证据，不代表已验收。'
+    },
+    d6: {
+      type: 'decor_rectification',
+      title: '整改清单与复核记录',
+      description: '逐项记录问题、整改证据、复核过程和遗留分歧；不自动关闭问题，不代表整改已经复核通过。'
+    }
+  };
+
   function toast(message) {
     const el = $('#toast');
     el.textContent = message;
@@ -90,10 +108,22 @@
     return labels.length ? labels.slice(0, 2).join(' · ') : '查看正文与适用边界';
   }
 
+  function emptyActions(primaryHref, primaryLabel, secondaryHref, secondaryLabel) {
+    return `<div class="empty-actions"><a class="empty-action primary" href="${esc(primaryHref)}">${esc(primaryLabel)}</a><a class="empty-action" href="${esc(secondaryHref)}">${esc(secondaryLabel)}</a></div>`;
+  }
+
   function renderEntries(stage) {
     if (!stage || !stage.featured.length) {
       const domainMode = currentLine().mode === 'domains';
-      $('#entryList').innerHTML = `<div class="empty-state"><strong>${domainMode ? '请选择一个知识域' : '本阶段尚未配置精选内容'}</strong>${domainMode ? '上方保留该业务线的全部知识域入口；也可以直接浏览全部分类。' : '不使用无关条目凑数。你可以浏览全部相关结果，或提交内容补充。'}<div style="margin-top:12px"><a class="text-link" href="${dictionaryUrl()}">浏览全部相关内容 →</a></div></div>`;
+      const title = domainMode ? currentLine().name + ' · 精选词条尚未配置' : '本阶段尚未配置精选内容';
+      const reason = domainMode
+        ? '精选清单按业务线单独配置，这条线还没有配；此处不借用购房、租赁线的词条充数，也不做默认推荐。'
+        : '该阶段精选清单为空，不使用无关条目凑数，也不按热度自动补位。';
+      const where = domainMode
+        ? `上方 ${currentLine().domains.length} 个知识域入口可直达这条线的全部词条，也可在全量词典里按业务线与知识域筛选。`
+        : '可先看本阶段全部相关内容，或到全量词典按业务线、阶段和知识域筛选。';
+      const primaryLabel = domainMode ? '浏览该业务线全部内容 →' : '浏览本阶段全部相关内容 →';
+      $('#entryList').innerHTML = `<div class="empty-state"><strong>${esc(title)}</strong><p class="empty-reason">${esc(reason)}</p><p class="empty-reason">${esc(where)}</p>${emptyActions(dictionaryUrl(), primaryLabel, '/dictionary/?feedback=1', '提交内容缺口 →')}</div>`;
     } else {
       $('#entryList').innerHTML = stage.featured.map((entry) => `<a class="entry" href="/entry/?id=${encode(entry.id)}">
         <div class="entry-top"><span class="type${entry.severity === 'hard' ? ' risk' : ''}">${esc(entry.severity === 'hard' ? '风险/红线' : entry.entryTypeLabel)}</span><span class="type">${esc(entry.entryTypeLabel)}</span><span class="entry-id">${esc(entry.id)}</span></div>
@@ -101,23 +131,59 @@
         <div class="entry-foot"><span>${esc(evidenceLabel(entry))}</span><span>查看详情 →</span></div></a>`).join('');
     }
     $('#entryPanelTitle').textContent = stage ? stage.name + ' · 内容参考' : '按知识域浏览';
-    $('#entryPanelDesc').textContent = stage ? `精选 ${stage.featured.length} 条；非搜索排名，非专业复核背书。` : '选择具体知识域查看全部词条。';
-    $('#entryCount').textContent = stage ? stage.count.toLocaleString('zh-CN') + ' 条相关' : '';
+    $('#entryPanelDesc').textContent = stage
+      ? (stage.featured.length
+        ? `精选 ${stage.featured.length} 条；非搜索排名，非专业复核背书。`
+        : '本阶段精选尚未配置；下方是进入全部内容的入口，非搜索排名，非专业复核背书。')
+      : '这条业务线暂未配置精选词条，仅提供知识域与全部内容入口。';
+    $('#entryCount').textContent = stage ? stage.count.toLocaleString('zh-CN') + ' 条相关' : currentLine().domains.length + ' 个知识域';
     $('#allStageLink').href = dictionaryUrl();
+    $('#allStageLink').textContent = stage ? '查看本阶段全部知识内容 →' : '在全量词典中查看这条线的全部内容 →';
+  }
+
+  function reportSceneQuery() {
+    return '&scene=' + encode(currentLine().code + ':' + state.stage);
+  }
+
+  function renderDecorDemoEntry() {
+    const container = $('#report-demo-links');
+    if (!container) return;
+    const config = state.line === 'decor' ? DECOR_STAGE_REPORTS[state.stage] : null;
+    if (!config) {
+      container.hidden = true;
+      container.innerHTML = '';
+      return;
+    }
+
+    const demoHref = '/reports/?type=' + encode(config.type) + '&demo=1';
+    const blankHref = '/reports/?type=' + encode(config.type) + reportSceneQuery();
+    container.hidden = false;
+    container.innerHTML = `<section class="demo-entry" aria-label="${esc(config.title)}演示与空白草稿">
+      <strong>${esc(config.title)} · 演示样例</strong><span class="demo-entry-arrow" aria-hidden="true">↗</span>
+      <small>${esc(config.description)} 演示为虚构项目、非真实现场、非验收结论。</small>
+      <div class="demo-entry-actions">
+        <a class="demo-primary" data-report-demo="view" href="${esc(demoHref)}">查看演示样例 →</a>
+        <a class="demo-blank" data-report-demo="blank" href="${esc(blankHref)}">新建空白草稿 →</a>
+      </div>
+    </section>`;
   }
 
   function renderReports(types) {
     const reports = state.index.report_types;
-    const unique = [...new Set(types)];
-    $('#reportList').innerHTML = unique.map((type, index) => {
+    const specialConfig = state.line === 'decor' ? DECOR_STAGE_REPORTS[state.stage] : null;
+    const unique = [...new Set((types || []).concat(specialConfig ? ['generic'] : []))];
+    const standard = $('#report-standard-links') || $('#reportList');
+    standard.innerHTML = unique.map((type) => {
       const report = reports[type];
       if (!report) return '';
       const isNew = type === 'district' || type === 'property';
       const icon = { district: '◎', property: '▦', showing: '✓', generic: '↗' }[type] || '↗';
-      return `<a class="report-card" href="${esc(report.href)}&scene=${encode(currentLine().code + ':' + state.stage)}">
+      const separator = report.href.indexOf('?') >= 0 ? '&' : '?';
+      return `<a class="report-card" href="${esc(report.href + separator + 'scene=' + encode(currentLine().code + ':' + state.stage))}">
         <div class="rc-top"><span class="rc-icon" aria-hidden="true">${icon}</span><strong>${esc(report.label)}</strong><span class="rc-arrow">↗</span></div>
         <p>${esc(report.description)}</p><div class="rc-meta">${isNew ? '<span class="rc-tag new">带看前模板</span>' : ''}<span class="rc-tag">本机草稿</span><span class="rc-tag">来源与待核事项</span></div></a>`;
     }).join('');
+    renderDecorDemoEntry();
   }
 
   function selectLine(code) {
@@ -189,7 +255,7 @@
       if (!response.ok) throw new Error('scene index ' + response.status);
       state.index = await response.json();
       if (!state.index.lines.some((item) => item.code === state.line)) state.line = 'purchase';
-      const total = state.index.total_entries || 6368;
+      const total = state.index.total_entries || 6413;
       $('#totalEntries').textContent = total.toLocaleString('zh-CN');
       $('#totalDomains').textContent = state.index.lines.reduce((set, line) => new Set([...set, ...line.domains]), new Set()).size;
       renderLineTabs();

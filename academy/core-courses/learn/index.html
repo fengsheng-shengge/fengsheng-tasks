@@ -166,6 +166,15 @@ a{text-decoration:none;color:inherit}
   /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
 </style>
 
+<style>
+/* 390px 移动端：顶部导航不横向溢出 */
+@media (max-width: 640px) {
+  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:12px; overflow-x:clip; }
+  .fs-top-links { display:none !important; }
+  .fs-top-actions { margin-left:auto; min-width:0; flex:1 1 0%; overflow-x:auto; scrollbar-width:none; }
+  .fs-top-logo { flex:0 0 auto; }
+}
+</style>
 </head>
 <body>
 
@@ -190,6 +199,10 @@ a{text-decoration:none;color:inherit}
 </div>
 
 <script src="/tracker.js" defer></script>
+<script src="/academy/context-links.js"></script>
+<script src="/academy/decor-catalog.js"></script>
+<script src="/academy/decor-learning.js"></script>
+<script src="/academy/decor-learn-page.js"></script>
 <script>
 function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
 
@@ -232,11 +245,11 @@ var COURSES = {
     dim: 'DIM-4', name: '带看谈判', totalMin: 28,
     desc: '带看路线设计、卖点怎么说、客户嫌贵怎么回、砍价怎么接。',
     chapters: [
-      {title:'带看路线的锚定效应', type:'script', summary:'先看差的再看好的，还是反过来？路线顺序影响客户判断', points:['先看次优 → 最后看最优（锚定高点）','先看最优 → 降低预期（容易接受次优）','避免：同价位同质房源连续看'], ext:[{platform:'B站',title:'房产经纪人带看转化指南',url:'https://www.bilibili.com/opus/1128724608053149699',why:'带看 4 步控场——路上挖需求+房源讲解公式'}]},
-      {title:'卖点 FAB 法则', type:'abil', summary:'Feature（特征）→ Advantage（优势）→ Benefit（利益）', points:['不说"朝南"，说"朝南，冬天日照 4 小时，省电费"','不说"学区"，说"对口实验小学，步行 5 分钟"','Benefit 必须是客户个人利益']},
-      {title:'客户嫌贵的 6 种回法', type:'script', summary:'"太贵了"不是拒绝，是邀请你说服他', points:['对比法：同小区同户型上周成交 X 万','价值拆解：按年/月/天拆解价格','稀缺性：这个户型小区只剩 2 套'], ext:[{platform:'搜狐',title:'客户质疑价格贵别硬杠：房产销售要懂人性沟通',url:'https://news.sohu.com/a/1100948834_122652127',why:'先接住情绪再拆解差异'}]},
-      {title:'砍价谈判的让步策略', type:'proc', summary:'永远不要第一步就让到底。让步要有条件', points:['不让步 → 让小步 → 让大步（阶梯式）','每次让步要换东西（"我让 X，你接受 Y"）','最后一步要困难（请示老板）'], ext:[{platform:'B站',title:'正确的卖房谈判策略：帮房子卖出合理价',url:'https://www.bilibili.com/video/BV1mh8JzZEmg/',why:'20 年房产实战，业主视角反着学更懂对方'},{platform:'B站',title:'买房话术攻防实战：拆解话术/识别破底价',url:'https://www.bilibili.com/video/BV1Pv411k7us',why:'议价攻防全流程拆解'}]},
-      {title:'带看后立即跟进的 24 小时法则', type:'proc', summary:'带看完 24 小时内客户记忆最清晰，跟进要趁早', points:['当天晚上发带看回顾','第二天问想法+新问题','不要等客户找你']},
+      {title:'带看路线的锚定效应', type:'script', entryId:'BK-SERVICE-002', summary:'先看差的再看好的，还是反过来？路线顺序影响客户判断', points:['先看次优 → 最后看最优（锚定高点）','先看最优 → 降低预期（容易接受次优）','避免：同价位同质房源连续看'], ext:[{platform:'B站',title:'房产经纪人带看转化指南',url:'https://www.bilibili.com/opus/1128724608053149699',why:'带看 4 步控场——路上挖需求+房源讲解公式'}]},
+      {title:'卖点 FAB 法则', type:'abil', entryId:'SCRIPT-MJX-012', summary:'Feature（特征）→ Advantage（优势）→ Benefit（利益）', points:['不说"朝南"，说"朝南，冬天日照 4 小时，省电费"','不说"学区"，说"对口实验小学，步行 5 分钟"','Benefit 必须是客户个人利益']},
+      {title:'客户嫌贵的 6 种回法', type:'script', entryId:'P0-SEE-018', summary:'"太贵了"不是拒绝，是邀请你说服他', points:['对比法：同小区同户型上周成交 X 万','价值拆解：按年/月/天拆解价格','稀缺性：这个户型小区只剩 2 套'], ext:[{platform:'搜狐',title:'客户质疑价格贵别硬杠：房产销售要懂人性沟通',url:'https://news.sohu.com/a/1100948834_122652127',why:'先接住情绪再拆解差异'}]},
+      {title:'砍价谈判的让步策略', type:'proc', entryId:'SCRIPT-MJX-017', summary:'永远不要第一步就让到底。让步要有条件', points:['不让步 → 让小步 → 让大步（阶梯式）','每次让步要换东西（"我让 X，你接受 Y"）','最后一步要困难（请示老板）'], ext:[{platform:'B站',title:'正确的卖房谈判策略：帮房子卖出合理价',url:'https://www.bilibili.com/video/BV1mh8JzZEmg/',why:'20 年房产实战，业主视角反着学更懂对方'},{platform:'B站',title:'买房话术攻防实战：拆解话术/识别破底价',url:'https://www.bilibili.com/video/BV1Pv411k7us',why:'议价攻防全流程拆解'}]},
+      {title:'带看后立即跟进的 24 小时法则', type:'proc', entryId:'SCRIPT-MJX-016', summary:'带看完 24 小时内客户记忆最清晰，跟进要趁早', points:['当天晚上发带看回顾','第二天问想法+新问题','不要等客户找你']},
     ]
   },
   5: {
@@ -298,7 +311,7 @@ var COURSES = {
     dim: 'SOFT-3', name: '责任担当', totalMin: 18,
     desc: '客户漏交税、算错首付、踩坑——你选择提醒还是装没看见？',
     chapters: [
-      {title:'"不关我事"的代价', type:'risk', entryId:'OWN-COMP-003', summary:'经纪人的责任边界：哪些是你的事，哪些不是', points:['客户漏交税/算错首付 → 你有义务提醒','合同条款客户没看 → 你有义务解释','客户做了错误决策 → 你有义务给出专业意见','装没看见 → 出事了客户找你']},
+      {title:'"不关我事"的代价', type:'risk', entryId:'CAR-COMPLY-016', summary:'经纪人的责任边界：哪些是你的事，哪些不是', points:['客户漏交税/算错首付 → 你有义务提醒','合同条款客户没看 → 你有义务解释','客户做了错误决策 → 你有义务给出专业意见','装没看见 → 出事了客户找你']},
       {title:'利益冲突下的选择', type:'case', summary:'当你的佣金和客户利益冲突时', points:['高佣金房源 vs 适合客户的房源 → 选适合的','催单成交 vs 让客户想清楚 → 让客户想清楚','隐瞒瑕疵 vs 如实告知 → 如实告知'], ext:[{platform:'新浪财经',title:'以诚立身：从"金牌经纪人"到"社区好邻居"',url:'https://finance.sina.com.cn/jjxw/2026-02-10/doc-inhmfysy1846770.shtml',why:'年轻人首付刚好够时，劝他别买单价偏高房源的良知时刻'}]},
       {title:'成交后的责任延续', type:'proc', summary:'签单不是终点，是服务的新起点', points:['网签/资金监管节点提醒','过户材料清单确认','交房交接陪同','入住后 1 周回访']},
       {title:'客户踩坑后的补救', type:'proc', summary:'客户因为没听你的建议踩了坑，怎么办', points:['不指责，先共情','帮分析问题 + 给出补救方案','下次更坚定地给出专业意见','维护长期信任比一单佣金重要']},
@@ -309,7 +322,7 @@ var COURSES = {
     dim: 'SOFT-4', name: '职业素养', totalMin: 25,
     desc: '不做阴阳合同、不编造房源、不承诺"最低折扣"——职业红线不能碰。',
     chapters: [
-      {title:'阴阳合同的法律后果', type:'law', entryId:'LAW-001', summary:'签低价合同避税？轻则罚款，重则吊销执照', points:['税务机关查处 → 补税 + 滞纳金 + 罚款','阴阳合同纠纷 → 法院不支持','经纪公司连带责任','吊销营业执照 + 个人征信污点'], ext:[{platform:'澎湃新闻',title:'看房后另选中介成交算不算"跳单"？',url:'https://app.xinhuanet.com/news/article.html?articleId=20260827a1eefa194baa430db24d16e080cf7b6e',why:'民法典 965 条跳单认定三要件解读'}]},
+      {title:'阴阳合同的法律后果', type:'law', entryId:'SNG-DUAL-001', summary:'签低价合同避税？轻则罚款，重则吊销执照', points:['税务机关查处 → 补税 + 滞纳金 + 罚款','阴阳合同纠纷 → 法院不支持','经纪公司连带责任','吊销营业执照 + 个人征信污点'], ext:[{platform:'澎湃新闻',title:'看房后另选中介成交算不算"跳单"？',url:'https://app.xinhuanet.com/news/article.html?articleId=20260827a1eefa194baa430db24d16e080cf7b6e',why:'民法典 965 条跳单认定三要件解读'}]},
       {title:'房源信息发布的合规红线', type:'std', entryId:'CAR-COMP-012', summary:'哪些话不能说，哪些图不能发', points:['不得发布虚假房源（实际不存在/已成交）','不得隐瞒重大瑕疵（漏水/违建/抵押）','不得贬低同行/竞品小区','不得使用违禁词（最便宜/最低价/包赚）'], ext:[{platform:'B站',title:'揭秘二手房套路："有人出价没卖"的谎言',url:'https://www.bilibili.com/video/BV1zFFTziEkZ/',why:'行业乱象拆解 → 合规反面教材'},{platform:'法治网',title:'雇人假装看房疯狂砍价？警惕"压价戏码"',url:'http://m.legaldaily.com.cn/index/content/2025-09/24/content_9262493.htm',why:'中介招募演员假装买房可能涉嫌民事欺诈'}]},
       {title:'不承诺"最低折扣"的话术', type:'script', summary:'客户要求"你给我最低折扣"怎么回', points:['"我能帮你争取到最优惠的条件，但不承诺是最低的"','"价格是市场决定的，我帮你做的是让每一分钱都花在刀刃上"','"我可以给你分析同小区成交记录，你自己判断"']},
       {title:'客户让你隐瞒信息怎么办', type:'case', summary:'业主让你隐瞒房屋瑕疵，怎么办', points:['拒绝 → 这是你的职业底线','解释：隐瞒会签阴阳合同，法律风险极大','建议：如实告知但帮业主做价值提升方案','实在不行 → 不接这个单']},
@@ -346,6 +359,40 @@ function findCourseIdByDim(dim) {
   }
   return null;
 }
+// 只允许合法领域/岗位枚举进入页面与链接，避免 URL 参数注入 innerHTML
+// 枚举内置在函数里：既保持白名单校验，也让函数单独摘出运行时无需外部常量。
+function safeContextDomain(value) {
+  var VALID_DOMAINS = { TRANSACTION:1, DECOR:1, ASSET:1, AFTER:1, SPECIAL:1 };
+  var v = String(value || '').toUpperCase();
+  return VALID_DOMAINS[v] ? v : '';
+}
+function safeContextPosition(value) {
+  var VALID_POSITIONS = { BROKER:1, NEW_HOME:1, LEASE:1, PM:1, LANDLORD:1, DESIGNER:1, PM_DECOR:1, CRAFTSMAN:1, REPAIR:1, CLEANER:1, ELDER:1, TRAVEL:1, COMMERCIAL:1 };
+  var v = String(value || '').toUpperCase();
+  return VALID_POSITIONS[v] ? v : '';
+}
+// D4：保留学习岗位上下文；旧家装工作台 role 统一转换为学院权威 position。
+function learningContext() {
+  var p = new URLSearchParams(location.search);
+  var domain = p.get('domain') || '';
+  var rawPosition = p.get('position') || p.get('role') || '';
+  var position = window.AcademyContext && typeof window.AcademyContext.normalizePosition === 'function'
+    ? window.AcademyContext.normalizePosition(domain, rawPosition)
+    : rawPosition;
+  return { domain: domain, position: position };
+}
+// D4：保留学习岗位上下文；只追加参数，不改变课程内容与进度存储（参数经枚举校验后再拼接）
+function learningContextQuery(extra) {
+  var q = new URLSearchParams();
+  var ctx = learningContext();
+  var domain = safeContextDomain(ctx.domain);
+  var position = safeContextPosition(ctx.position);
+  if (domain) q.set('domain', domain);
+  if (position) q.set('position', position);
+  if (extra) Object.keys(extra).forEach(function(k){ if (extra[k]) q.set(k, extra[k]); });
+  var s = q.toString();
+  return s ? '?' + s : '';
+}
 
 function getProgress(dim) {
   try {
@@ -361,6 +408,11 @@ function saveProgress(dim, doneChapters) {
 
 function render() {
   var root = document.getElementById('course-root');
+  var decorParams = new URLSearchParams(location.search);
+  if (decorParams.get('domain') === 'DECOR') {
+    if (window.__renderDecorLearn) window.__renderDecorLearn();
+    return;
+  }
   var id = getQueryId();
   // v2：支持 ?dim=DIM-4 自动定位
   if (!id) {
@@ -374,16 +426,44 @@ function render() {
       location.replace('/academy/core-courses/learn/?id=1');
       return;
     }
-    root.innerHTML = '<div class="back-bar"><a href="/academy/core-courses/">← 返回核心课列表</a></div>' +
-      '<div class="no-course">课程不存在 · <a href="/academy/core-courses/">查看全部 12 门课 →</a></div>';
+    root.innerHTML = '<div class="back-bar"><a href="/academy/core-courses/' + learningContextQuery() + '">← 返回核心课列表</a></div>' +
+      '<div class="no-course">课程不存在 · <a href="/academy/core-courses/' + learningContextQuery() + '">查看全部 12 门课 →</a></div>';
     return;
   }
+  var _ctxDomain = safeContextDomain(new URLSearchParams(location.search).get('domain'));
   var course = COURSES[id];
+  if (_ctxDomain === 'DECOR' && id >= 1 && id <= 7) {
+    var _decorNames = ['户型诊断','方案呈现','透明报价','合同解读','施工管理','验收标准','数字化工具'];
+    var _decorDescs = [
+      '量房与户型分析——承重墙、采光通风、动静分区与动线缺陷，先看清房子再谈方案。',
+      '平面方案 + 效果图 + 材料搭配，把设计意图讲成客户听得懂的生活场景。',
+      '分项报价与三档档次——预算拆解、增项预警、同类对比，让客户知道每一笔花在哪。',
+      '闭口价、增项条款、质保责任——签约前把权责边界和风险讲清楚。',
+      '图纸会审、工种衔接、材料进场与工期节点，把设计方案落到工地。',
+      '国标与行业验收规范——隐蔽工程、竣工验收、问题整改的判定尺子。',
+      '设计软件、项目管理与客户 CRM 的协同用法，减少重复录入与信息断档。'
+    ];
+    course = Object.assign({}, course, { name: _decorNames[id - 1], desc: _decorDescs[id - 1] });
+  }
   var done = getProgress(course.dim);
   var pct = Math.round(done.length / course.chapters.length * 100);
+  var ctxParams = new URLSearchParams(location.search);
+  var ctxDomain = _ctxDomain;
+  var ctxPosition = safeContextPosition(ctxParams.get('position') || ctxParams.get('role'));
+  var genericNotice = '';
+  if (ctxDomain && ctxDomain !== 'TRANSACTION') {
+    var domainName = ({DECOR:'家装服务',ASSET:'资产运营',AFTER:'后市场服务',SPECIAL:'特殊居住'})[ctxDomain] || ctxDomain;
+    genericNotice = '<div style="background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;padding:12px 16px;margin:12px 0;font-size:12.5px;color:#7a4a22;line-height:1.7">' +
+      '⚠️ <b>通用课程提示（' + domainName + '）</b>：本课正文与案例仍为交易服务通用内容，尚未制作' + domainName + '专属正文。请以章节点要、知识底座' + domainName + '词条和对应场景练习为准；我们已在页面显著标注该差异。' +
+      '</div>';
+  } else if (ctxPosition && ctxPosition !== 'BROKER') {
+    genericNotice = '<div style="background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;padding:12px 16px;margin:12px 0;font-size:12.5px;color:#7a4a22;line-height:1.7">' +
+      '⚠️ <b>通用课程提示</b>：当前岗位（' + ctxPosition + '）暂无专属课程正文，本课为二手房买卖经纪通用内容。请结合岗位维度权重、对应场景练习与知识底座词条学习。' +
+      '</div>';
+  }
 
   // header
-  var html = '<div class="back-bar"><a href="/academy/core-courses/">← 返回核心课列表</a></div>' +
+  var html = '<div class="back-bar"><a href="/academy/core-courses/' + learningContextQuery() + '">← 返回核心课列表</a></div>' +
     '<div class="course-hdr">' +
       '<span class="ch-badge">' + course.dim + '</span>' +
       '<h1>' + course.name + '</h1>' +
@@ -395,14 +475,17 @@ function render() {
       '</div>' +
     '</div>';
 
+  html += genericNotice;
+  var qPerDim = ctxDomain === 'DECOR' ? 5 : 10;
+
   // progress
   html += '<div class="progress-box">' +
     '<div class="progress-bar"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
     '<div class="progress-label">学习进度 · <span>' + pct + '%</span></div>' +
     '<div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">' +
-      '<a href="/academy/exam/?dim=' + course.dim + '" style="display:inline-block;background:#1a3d24;color:#fff;font-size:13px;font-weight:700;padding:8px 18px;border-radius:8px;transition:background .15s" onmouseover="this.style.background=\'#2d5a3d\'" onmouseout="this.style.background=\'#1a3d24\'">📝 学完这门 · 考 ' + course.dim + '（10 题）→</a>' +
-      '<a href="/academy/practice/" style="display:inline-block;background:#fdf9ef;color:#8a7040;font-size:13px;font-weight:600;padding:8px 18px;border-radius:8px;border:1px solid #e8e4da">🎭 去练场景对话</a>' +
-      '<a href="/academy/profile/" style="display:inline-block;background:#fff;color:#666;font-size:13px;font-weight:600;padding:8px 18px;border-radius:8px;border:1px solid #e8e4da">📊 看能力画像</a>' +
+      '<a href="/academy/exam/' + learningContextQuery({ dim: course.dim }) + '" style="display:inline-block;background:#1a3d24;color:#fff;font-size:13px;font-weight:700;padding:8px 18px;border-radius:8px;transition:background .15s" onmouseover="this.style.background=\'#2d5a3d\'" onmouseout="this.style.background=\'#1a3d24\'">📝 学完这门 · 考 ' + course.dim + '（' + qPerDim + ' 题）→</a>' +
+      '<a href="/academy/practice/' + learningContextQuery() + '" style="display:inline-block;background:#fdf9ef;color:#8a7040;font-size:13px;font-weight:600;padding:8px 18px;border-radius:8px;border:1px solid #e8e4da">🎭 去练场景对话</a>' +
+      '<a href="/academy/profile/' + learningContextQuery() + '" style="display:inline-block;background:#fff;color:#666;font-size:13px;font-weight:600;padding:8px 18px;border-radius:8px;border:1px solid #e8e4da">📊 看能力画像</a>' +
     '</div>' +
   '</div>';
 
@@ -411,7 +494,7 @@ function render() {
   course.chapters.forEach(function(ch, i) {
     var chClass = done.indexOf(i) >= 0 ? 'chapter done' : 'chapter';
     var tagText = ch.type.toUpperCase();
-    var entryLink = ch.entryId ? '/entry/' + ch.entryId : null;
+    var entryLink = ch.entryId ? '/entry/?id=' + encodeURIComponent(ch.entryId) : null;
     html += '<div class="' + chClass + '" onclick="toggleChapter(this)">' +
       '<div class="chapter-top">' +
         '<span class="ch-top-num">' + String(i+1).padStart(2,'0') + '</span>' +
@@ -435,11 +518,11 @@ function render() {
           '</div>'; }).join('') +
         '</div>' : '') +
         '<div class="ch-body-actions">' +
-          '<button class="ch-body-btn primary" onclick="markDone(' + id + ',' + i + ')">' +
+          '<button class="ch-body-btn primary" onclick="markDone(' + id + ',' + i + ',this)">' +
             (done.indexOf(i) >= 0 ? '✓ 已完成' : '标记完成') +
           '</button>' +
           (entryLink ? '<a class="ch-body-btn secondary" href="' + entryLink + '" target="_blank">📖 查看知识底座 →</a>' : '') +
-          '<a class="ch-body-btn secondary" href="/academy/practice/">🎭 去练习 →</a>' +
+          '<a class="ch-body-btn secondary" href="/academy/practice/' + learningContextQuery({ dim: course.dim }) + '">🎭 去练习 →</a>' +
         '</div>' +
       '</div>' +
     '</div>';
@@ -447,16 +530,31 @@ function render() {
   html += '</div>';
 
   root.innerHTML = html;
+  if (window.AcademyContext) {
+    var context = learningContext();
+    window.AcademyContext.syncLinks(document, {
+      base: location.href,
+      domain: context.domain,
+      position: context.position
+    });
+  }
+  // 首页“继续第 N 章”使用从 0 开始的 chapter 下标；非法值只保持全部收起。
+  var chapterParam = parseInt((location.search.match(/[?&]chapter=(\d+)/) || [])[1], 10);
+  if (Number.isInteger(chapterParam) && chapterParam >= 0 && chapterParam < course.chapters.length) {
+    var targetChapter = root.querySelectorAll('.chapter')[chapterParam];
+    if (targetChapter) targetChapter.classList.add('chapter-open');
+  }
 }
 
 function toggleChapter(el) {
   el.classList.toggle('chapter-open');
   // V2.2 七事件埋点: course_start（展开章节 = 开始学习）
-  var title = el.querySelector('.ch-title');
+  var title = el.querySelector('.ch-top-title');
   fsTrackSafe('course_start', { chapter: title ? title.textContent.trim() : '', action: 'toggle_open' });
 }
-function markDone(courseId, chIndex) {
-  event.stopPropagation();
+function markDone(courseId, chIndex, btn) {
+  if (btn && typeof btn.stopPropagation === 'function') btn.stopPropagation();
+  else if (typeof event !== 'undefined' && event && typeof event.stopPropagation === 'function') event.stopPropagation();
   var course = COURSES[courseId];
   var done = getProgress(course.dim);
   var pos = done.indexOf(chIndex);
@@ -464,10 +562,34 @@ function markDone(courseId, chIndex) {
   // V2.2 七事件埋点: course_start（完成/撤销完成 = 学习动作）
   fsTrackSafe('course_start', { course: course.name, dim: course.dim, chapter_idx: chIndex, action: pos >= 0 ? 'undo_done' : 'mark_done' });
   saveProgress(course.dim, done);
+  var wasOpen = !!(btn && btn.closest && btn.closest('.chapter') && btn.closest('.chapter').classList.contains('chapter-open'));
   render();
+  if (wasOpen) {
+    var chapters = document.querySelectorAll('#course-root .chapter');
+    if (chapters[chIndex]) chapters[chIndex].classList.add('chapter-open');
+  }
 }
 
 render();
+</script>
+<script>
+/* 全链路上下文：页面内 /academy 与 /care-test 链接自动继承 domain/position */
+(function(){
+  try {
+    var p = new URLSearchParams(location.search);
+    var d = p.get('domain'), pos = p.get('position');
+    if (!d && !pos) return;
+    document.querySelectorAll('a[href^="/academy/"], a[href^="/care-test/"]').forEach(function(a){
+      var h = a.getAttribute('href');
+      if (!h || h.indexOf('#') === 0 || h.indexOf('domain=') !== -1) return;
+      if (!/^\/(academy|care-test)\//.test(h)) return;
+      var u = new URL(h, location.origin);
+      if (d) u.searchParams.set('domain', d);
+      if (pos) u.searchParams.set('position', pos);
+      a.setAttribute('href', u.pathname + u.search);
+    });
+  } catch(e) {}
+})();
 </script>
 </body>
 </html>

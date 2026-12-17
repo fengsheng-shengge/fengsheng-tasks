@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>风声聚匠星云 · 知识底座</title>
-<meta name="description" content="风声知识底座 · 居住服务行业全量知识库 · 6368 条词条 · 37 业务域 · 9 服务行业 · 服务者查标准学话术，消费者看依据避坑 · 每条带国标/法规/研究依据">
+<meta name="description" content="风声知识底座 · 居住服务行业全量知识库 · 37 业务域 · 9 服务行业 · 服务者查标准学话术，消费者看依据避坑 · 查看原文、适用地区与核验状态">
+<link rel="canonical" href="https://fengsheng.tech/knowledge/atlas/">
 <style>
 :root {
   --p: #1a3d24;
@@ -49,7 +50,7 @@ a{color:inherit;text-decoration:none}
 .nav-cta:hover{background:var(--p-light);transform:translateY(-1px);box-shadow:var(--shadow-md)}
 
 /* ===== Hero ===== */
-  .hero{position:relative;padding:80px 32px 60px;max-width:1240px;margin:0 auto;overflow:hidden;border-radius:0 0 24px 24px;background-image: linear-gradient(135deg,rgba(26,61,36,0.78),rgba(201,169,98,0.30)), url("../assets/knowledge-hero.jpg");
+  .hero{position:relative;padding:80px 32px 60px;max-width:1240px;margin:0 auto;overflow:hidden;border-radius:0 0 24px 24px;background-image: linear-gradient(135deg,rgba(26,61,36,0.78),rgba(201,169,98,0.30)), url("/assets/knowledge-hero.jpg");
       background-size: cover;
       background-position: center;
       background-repeat: no-repeat;}
@@ -133,7 +134,7 @@ a{color:inherit;text-decoration:none}
 .kb-sop-signals{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
 .kb-signal{background:var(--cream);padding:8px 12px;border-radius:8px;font-size:12.5px;color:var(--ink)}
 .kb-sop-cta{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px;padding-top:14px;border-top:1px dashed var(--line)}
-.kb-cta-btn{padding:9px 14px;border-radius:9px;font-size:12.5px;font-weight:600;text-decoration:none;transition:all .2s;cursor:pointer;border:none;display:inline-block}
+.kb-cta-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 14px;border-radius:9px;font-size:12.5px;font-weight:600;text-decoration:none;transition:all .2s;cursor:pointer;border:none}
 .kb-cta-workspace{background:#1a3d24;color:white}
 .kb-cta-workspace:hover{background:#2c6b3f;transform:translateY(-1px)}
 .kb-cta-academy{background:#8a5a2b;color:white}
@@ -154,6 +155,7 @@ a{color:inherit;text-decoration:none}
 
 .search-tip-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--ink-soft)}
 .tip-chip{padding:4px 10px;border-radius:100px;background:white;border:1px solid var(--line);font-size:12px;cursor:pointer;transition:all .15s;color:var(--ink)}
+[role="button"]:focus-visible,.modal-close:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #c9a962;outline-offset:3px}
 .tip-chip:hover{background:var(--p);color:white;border-color:var(--p)}
 .hero-dict-btn{flex-shrink:0;padding:8px 18px;border-radius:10px;background:var(--p);color:white;font-size:13px;font-weight:600;text-decoration:none;transition:all .2s;white-space:nowrap}
 .hero-dict-btn:hover{background:var(--p-light);transform:translateY(-1px);box-shadow:var(--shadow-sm)}
@@ -485,7 +487,8 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
 .kb-v2-chain-card.l5 .kb-v2-chain-label{color:#8c8c8c}
 .kb-v2-chain-title{font-size:15px;font-weight:700;color:var(--ink);margin-bottom:6px}
 
-/* V2.7: L2-L5 默认紧凑折叠 */
+/* V2.7: L2-L5 默认紧凑折叠（空项整改 2026-12-16：折叠态保留 desc 首行 + 展开暗示，
+   不再只剩「标题 + 计数」，避免访客读成页面没做完） */
 .kb-v2-chain-card.l2, .kb-v2-chain-card.l3, .kb-v2-chain-card.l4, .kb-v2-chain-card.l5{
   cursor:pointer;padding:14px 16px;
 }
@@ -493,15 +496,29 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
 .kb-v2-chain-card.l3 .kb-v2-chain-desc,
 .kb-v2-chain-card.l4 .kb-v2-chain-desc,
 .kb-v2-chain-card.l5 .kb-v2-chain-desc{
-  display:none;font-size:12px;color:var(--ink-soft);margin-top:8px;line-height:1.6;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;
+  font-size:12px;color:var(--ink-soft);margin-top:8px;line-height:1.6;
 }
 .kb-v2-chain-card.l2.open .kb-v2-chain-desc,
 .kb-v2-chain-card.l3.open .kb-v2-chain-desc,
 .kb-v2-chain-card.l4.open .kb-v2-chain-desc,
-.kb-v2-chain-card.l5.open .kb-v2-chain-desc{display:block}
+.kb-v2-chain-card.l5.open .kb-v2-chain-desc{display:block;overflow:visible}
+.kb-v2-chain-card.l2::after,
+.kb-v2-chain-card.l3::after,
+.kb-v2-chain-card.l4::after,
+.kb-v2-chain-card.l5::after{content:'展开 ▾';display:block;margin-top:8px;font-size:11px;font-weight:700;color:var(--p-light)}
+.kb-v2-chain-card.l2.open::after,
+.kb-v2-chain-card.l3.open::after,
+.kb-v2-chain-card.l4.open::after,
+.kb-v2-chain-card.l5.open::after{content:'收起 ▴'}
 .kb-v2-chain-card.open{grid-row:span 1;box-shadow:var(--shadow-md)}
 .kb-v2-chain-desc{font-size:12px;color:var(--ink-soft);line-height:1.6}
 .kb-v2-chain-count{font-size:24px;font-weight:800;margin:8px 0 4px}
+/* 计数未就绪/失败：给一句人话，不落「—」 */
+.kb-v2-chain-count.is-pending{font-size:13px;font-weight:600;color:var(--ink-soft)}
+.kb-v2-chain-count.is-error{font-size:13px;font-weight:700;color:#b47900;text-decoration:underline;cursor:pointer}
+.kb-metadata-status{padding:12px 14px;border:1px solid var(--line);border-radius:8px;color:var(--ink-soft);font-size:13px;line-height:1.7;background:var(--cream)}
+.kb-metadata-retry{margin-left:8px;padding:4px 12px;border:1px solid var(--p);border-radius:6px;background:white;color:var(--p);font:inherit;font-weight:600;cursor:pointer}
 .kb-v2-chain-card.l1 .kb-v2-chain-count{color:#d4380d}
 .kb-v2-chain-card.l2 .kb-v2-chain-count{color:#8c6d3f}
 .kb-v2-chain-card.l3 .kb-v2-chain-count{color:#b47900}
@@ -687,6 +704,26 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   /* === 8. 禁止用户缩放的 viewport 自动补充 === */
 </style>
 
+<script>
+/* json-single-flight: 同 URL 并发只发 1 次（truth.json / dimensions_multi.json） */
+window.FSJson = (function () {
+  var cache = {}, inflight = {};
+  function key(u) { return String(u || '').split('?')[0]; }
+  function get(u) {
+    var k = key(u);
+    if (Object.prototype.hasOwnProperty.call(cache, k)) return Promise.resolve(cache[k]);
+    if (inflight[k]) return inflight[k];
+    inflight[k] = fetch(u).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) { cache[k] = d; delete inflight[k]; return d; })
+      .catch(function (e) { delete inflight[k]; throw e; });
+    return inflight[k];
+  }
+  function clear(u) { delete cache[key(u)]; delete inflight[key(u)]; }
+  return { get: get, clear: clear, key: key };
+})();
+</script>
 </head>
 <body>
 
@@ -723,24 +760,22 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   <h1>居住服务知识底座<br><span class="accent">服务者查依据 · 消费者避坑</span></h1>
   <p class="hero-sub">
     <span class="hero-sub-lead">权威源头，逐条可核验。</span><br>
-    <span id="heroEntryCount">6368</span> 条词条 · <span id="heroDomainCount">37</span> 业务域 · 9 服务行业 · 每条带国标/法规/研究依据<br>
+    <span id="heroEntryCount" data-truth="summary.entries_total">—</span> 条词条 · <span id="heroDomainCount" data-truth="summary.domains_count">—</span> 业务域 · 9 服务行业 · 每条带国标/法规/研究依据<br>
     <span style="opacity:.75">覆盖买卖 / 租赁 / 家装 / 资产 / 后市场全链条——一线服务者与消费者，共用同一份可验证的依据</span>
   </p>
 
   <div class="stats">
-    <a class="stat" href="/knowledge/?q=带看"><div class="stat-num" id="dictStatNum">6368</div><div class="stat-label">词条·权威可查</div></a>
+    <a class="stat" href="/knowledge/?q=%E5%B8%A6%E7%9C%8B"><div class="stat-num" id="dictStatNum" data-truth="summary.entries_total">—</div><div class="stat-label">词条·权威可查</div></a>
     <a class="stat" href="/knowledge/#trust"><div class="stat-num">1200+</div><div class="stat-label">国标/法规引用</div></a>
     <a class="stat" href="#pillars"><div class="stat-num">9</div><div class="stat-label">服务行业</div></a>
-    <a class="stat" href="/knowledge/"><div class="stat-num" id="dictDomainStatNum">37</div><div class="stat-label">业务域</div></a>
+    <a class="stat" href="/knowledge/"><div class="stat-num" id="dictDomainStatNum" data-truth="summary.domains_count">—</div><div class="stat-label">知识域</div></a>
     <a class="stat" href="/knowledge/#trust"><div class="stat-num">100%</div><div class="stat-label">近期核验</div></a>
-    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">215</div><div class="stat-label">自测题·<span id="quizStatModules">2</span>个题库</div></a>
+    <a class="stat" href="/knowledge/quiz/"><div class="stat-num" id="quizStatNum">40,491</div><div class="stat-label">题库文件合计</div></a>
   </div>
 
-  <!-- 题库速览（动态渲染自 truth.json） -->
+  <!-- 题库速览（动态渲染自 truth.json；每个数字必须带口径限定词） -->
   <div class="quiz-overview" id="quizOverview" style="display:none;margin-top:14px;padding:14px 18px;border-radius:14px;background:linear-gradient(135deg,rgba(26,61,36,.04),rgba(201,169,98,.06));border:1px solid rgba(26,61,36,.08);display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:12.5px;">
-    <div id="qoRoles" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
-    <span style="opacity:.35">·</span>
-    <div id="qoDomains" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
+    <div id="qoCalibers" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
     <a href="/knowledge/quiz/?role=BROKER&count=20" style="margin-left:auto;background:#1a3d24;color:#fff;padding:7px 14px;border-radius:8px;font-weight:700;text-decoration:none;font-size:12px;box-shadow:0 2px 8px rgba(26,61,36,.2)">🎲 经纪人抽20题</a>
     <a href="/knowledge/quiz/" style="background:rgba(26,61,36,.08);color:#1a3d24;padding:7px 14px;border-radius:8px;font-weight:600;text-decoration:none;font-size:12px;border:1px solid rgba(26,61,36,.18)">全量题库 →</a>
   </div>
@@ -801,8 +836,8 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
       <h3>居住行业知识基础设施</h3>
       <p>无依据不发布——每条词条经至少三轮交叉验证，带来源、可追溯、能核验。</p>
       <div class="kb-trust-metrics">
-        <div class="kb-metric"><div class="kb-m-num" id="kbMetricEntries">6,368</div><div class="kb-m-lbl">词条</div></div>
-        <div class="kb-metric"><div class="kb-m-num">37</div><div class="kb-m-lbl">业务域</div></div>
+        <div class="kb-metric"><div class="kb-m-num" id="kbMetricEntries" data-truth="summary.entries_total">—</div><div class="kb-m-lbl">词条</div></div>
+        <div class="kb-metric"><div class="kb-m-num" data-truth="summary.domains_count">—</div><div class="kb-m-lbl">业务域</div></div>
         <div class="kb-metric"><div class="kb-m-num">9</div><div class="kb-m-lbl">服务行业</div></div>
         <div class="kb-metric"><div class="kb-m-num">1,200+</div><div class="kb-m-lbl">权威引用</div></div>
       </div>
@@ -814,7 +849,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
         <div class="kb-source-item">🔥 《建筑设计防火规范》GB 50016</div>
         <div class="kb-source-item">🌬️ 《室内空气质量标准》GB/T 18883-2022</div>
         <div class="kb-source-item">💡 《建筑照明设计标准》GB 50034</div>
-        <div class="kb-source-item">🎓 清华 × 贝壳 居住品质研究（2026）</div>
+        <div class="kb-source-item">🎓 风声聚匠星云 · 六维标准自研模型（v1.0）</div>
         <div class="kb-source-item">⚖️ 国家法规 · 地方政策 · 司法判例</div>
       </div>
     </div>
@@ -836,17 +871,17 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
       <div class="kb-sample-row"><span class="lbl">正文节选</span>两个国标口径用途不同：GB 50325-2020 用于工程竣工验收（完工 7 天后至交付使用前）；GB/T 18883-2022 用于已投入使用住宅（含家具、生活状态），更贴近实际居住。……家装场景常见纠纷：竣工验收（50325）合格，家具进场后（18883）超标——因为活动家具对室内甲醛贡献率约 30%。</div>
       <div class="kb-sample-evidence">
         ⚖ 引用：GB/T 18883-2022《室内空气质量标准》（甲醛 1h 均值≤0.08mg/m³）· GB 50325-2020 表 6.0.4<br>
-        🔗 <a href="https://www.shifang.gov.cn/gk/zwgk/jczwgkml/aqsc/hzgl/dtxx/3020353.htm" target="_blank" rel="noopener">政府消费提示原文（可点开核验）</a> · <a href="/knowledge/?q=甲醛标准">在库检索 →</a> · <a href="/api/entry?id=JZ-STD-AIR-002" target="_blank" rel="noopener">API /api/entry?id=JZ-STD-AIR-002</a>
+        🔗 <a href="https://www.shifang.gov.cn/gk/zwgk/jczwgkml/aqsc/hzgl/dtxx/3020353.htm" target="_blank" rel="noopener">政府消费提示原文（可点开核验）</a> · <a href="/knowledge/?q=%E7%94%B2%E9%86%9B%E6%A0%87%E5%87%86">在库检索 →</a> · <a href="/api/entry?id=JZ-STD-AIR-002" target="_blank" rel="noopener">API /api/entry?id=JZ-STD-AIR-002</a>
       </div>
     </div>
     <div class="kb-auth-card">
-      <div class="kb-trust-subtag" id="kbTrustSub">🏛 权威分级分布 · 全库 6,368 条实测</div>
+      <div class="kb-trust-subtag" id="kbTrustSub">🏛 权威分级分布 · 全库 <span data-truth="summary.entries_total">—</span> 条实测</div>
       <div class="auth-row"><span class="an">🏛 official · 官方法规/国标</span><div class="bar"><i id="authBarOfficial" style="width:65.8%;background:var(--p)"></i></div><span class="av" id="authOfficial">1,794</span></div>
-      <div class="auth-row"><span class="an">⚖ court · 判例要点</span><div class="bar"><i id="authBarCourt" style="width:32.3%;background:#8a5a2a"></i></div><span class="av" id="authCourt">881</span></div>
-      <div class="auth-row"><span class="an">📏 industry · 行业标准</span><div class="bar"><i id="authBarIndustry" style="width:33.5%;background:#c9a962"></i></div><span class="av" id="authIndustry">914</span></div>
+      <div class="auth-row"><span class="an">⚖ court · 判例要点</span><div class="bar"><i id="authBarCourt" style="width:30.9%;background:#8a5a2a"></i></div><span class="av" id="authCourt">862</span></div>
+      <div class="auth-row"><span class="an">📏 industry · 行业标准</span><div class="bar"><i id="authBarIndustry" style="width:32.8%;background:#c9a962"></i></div><span class="av" id="authIndustry">915</span></div>
       <div class="auth-row"><span class="an">📊 data · 数据引用</span><div class="bar"><i id="authBarData" style="width:1.0%;background:#4a7ba6"></i></div><span class="av" id="authData">28</span></div>
-      <div class="auth-row"><span class="an">🔎 derived · 经验沉淀</span><div class="bar"><i id="authBarDerived" style="width:100%;background:#9aa8a0"></i></div><span class="av" id="authDerived">2,727</span></div>
-      <div class="auth-foot">authority 覆盖率 <b id="authFootCoverage">99.65%</b>（<span id="authFootPending">22</span> 条字段补齐中）· official + court 合计 <b><span id="authFootOfficialCourt">2,675</span> 条 / <span id="authFootOfficialCourtPct">42%</span></b> · court 池已补真实案号 <b id="courtWithCase">8</b> 例 · 五值枚举口径见数据字典 v1.3.7 · derived 级 AI 引用自动降级</div>
+      <div class="auth-row"><span class="an">🔎 derived · 经验沉淀</span><div class="bar"><i id="authBarDerived" style="width:100%;background:#9aa8a0"></i></div><span class="av" id="authDerived">2,790</span></div>
+      <div class="auth-foot">authority 覆盖率 <b id="authFootCoverage">99.65%</b>（<span id="authFootPending">22</span> 条字段补齐中）· official + court 合计 <b><span id="authFootOfficialCourt">2,656</span> 条 / <span id="authFootOfficialCourtPct">41%</span></b> · court 池已补真实案号 <b id="courtWithCase">—</b> 例 · 五值枚举口径见数据字典 v1.3.7 · derived 级 AI 引用自动降级</div>
     </div>
   </div>
 
@@ -854,8 +889,8 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
     <div class="kb-trust-subtag">📖 怎么使用？双视角 · 查了就用</div>
     <div class="kb-how-grid">
       <div class="kb-how-card"><div class="kb-how-emoji">💼</div><div class="kb-how-title">服务者</div><div class="kb-how-desc">遇到卡点 → 搜索关键词 → 看正反话术 + 红线禁忌</div><a href="/knowledge/?q=" class="kb-how-link">开始查 →</a></div>
-      <div class="kb-how-card"><div class="kb-how-emoji">🚨</div><div class="kb-how-title">消费者</div><div class="kb-how-desc">想避坑 → 看 severity=hard 的红线词条 → 提前做功课</div><a href="/knowledge/?q=避坑" class="kb-how-link">避坑指南 →</a></div>
-      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → <span id="quizHowNum">215</span> 题自测 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
+      <div class="kb-how-card"><div class="kb-how-emoji">🚨</div><div class="kb-how-title">消费者</div><div class="kb-how-desc">想避坑 → 看 severity=hard 的红线词条 → 提前做功课</div><a href="/knowledge/?q=%E9%81%BF%E5%9D%91" class="kb-how-link">避坑指南 →</a></div>
+      <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → care-test 自测 <span id="quizHowNum">215</span> 题 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
       <div class="kb-how-card"><div class="kb-how-emoji">🔌</div><div class="kb-how-title">开发者</div><div class="kb-how-desc">API 直接调用 → /api/entries + /api/search/v2</div><a href="#api-open" class="kb-how-link">开放能力 →</a></div>
     </div>
   </div>
@@ -922,7 +957,6 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   .api-code .c1{color:#c9a962}
   .qa-transparency{margin-top:14px;background:linear-gradient(135deg,rgba(26,61,36,.03),rgba(201,169,98,.05));border:1px solid var(--line);border-left:4px solid var(--fire,#c9a962);border-radius:12px;padding:14px 18px;font-size:12.5px;color:var(--ink-soft);line-height:1.8}
   .qa-transparency b{color:var(--ink)}
-  .qa-coming{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:100px;background:rgba(201,169,98,.12);color:#8a6d1f;font-size:12px;font-weight:700;margin-top:10px}
   @media(max-width:640px){.api-table code{white-space:normal}}
 </style>
 
@@ -933,7 +967,6 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
       <div class="section-tag">🔓 开放数据 · API</div>
       <h2 class="section-title">全量评估 · 开放可调</h2>
       <p class="section-sub">治理成熟度与内容质量分开披露——A 卡元数据全库可复算，B 卡内容抽检可复核，端点与频次透明</p>
-      <span class="qa-coming">🛠 API 开放公测筹备中 · 接入规范即将发布</span>
     </div>
   </div>
 
@@ -941,7 +974,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
     <div class="qa-big">
       <div class="qa-big-h">🧱 A 卡 · 数据治理成熟度 <span class="qa-big-tag">元数据 · 全库可复算</span></div>
       <div class="api-doc">
-        <div class="row" id="kbStructuralBreadth"><b>结构广度</b>：<b>6,368</b> 条词条 · <b>37</b> 业务域</div>
+        <div class="row" id="kbStructuralBreadth"><b>结构广度</b>：<b data-truth="summary.entries_total">—</b> 条词条 · <b data-truth="summary.domains_count">—</b> 个知识域</div>
         <div class="row"><b>authority 五值覆盖</b> <b id="qaGovCoverage">99.65%</b>（<span id="qaGovPending">22</span> 条补齐中）· 核验日期覆盖 <b>100%</b>（2026 年内 98.7%）</div>
         <div class="row"><b>source 覆盖</b> <b id="qaGovSource">98.0%</b> · 法源引证位覆盖 <b id="qaGovLegalRef">94.3%</b> · 语义别名 <b>34,278</b></div>
         <div class="row"><b>自洽性</b>：域计数与 /api/knowledge-stats 实时对账一致 · 全部指标可由 /api/stats/evidence 复算</div>
@@ -952,8 +985,8 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
       <div class="api-doc">
         <div class="row"><b>一句话答案覆盖</b> <b>93.1%</b> · 条均正文 <b>208</b> 字符（汉字口径 177）</div>
         <div class="row"><b>条款号准确率</b> <b>85%</b>（第三方抽检 50 条 · 2026-11-28 复核）</div>
-        <div class="row"><b>司法判例</b>：court 级要点 <b>881</b> 条 · 已补真实案号 <b id="qaCourtCase">8</b> 例（全库 23 例 · 逐批补录中）</div>
-        <div class="row"><b>权威分布</b>：official 1,794 / court 881 / industry 914 / data 28 / derived 2,727（Trust 区分布图可核）</div>
+        <div class="row"><b>司法判例</b>：court 级要点 <b>862</b> 条 · 已补真实案号 <b id="qaCourtCase">—</b> 例（全库 <b id="qaRealCaseTotal">26</b> 例 · 逐批补录中）</div>
+        <div class="row"><b>权威分布</b>：official 1,794 / court 862 / industry <b id="qaIndustry">915</b> / data 28 / derived <b id="qaDerived">2,790</b>（Trust 区分布图可核）</div>
       </div>
       <div class="qa-big-foot">元数据完整 ≠ 内容正确——治理成熟度与内容质量分开披露，几个数就分开说几个数。</div>
     </div>
@@ -975,7 +1008,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
         <tr><td><code>GET /api/entry?id=</code></td><td class="use">单条详情</td><td class="ret">完整词条含引证</td></tr>
         <tr><td><code>GET /api/search/v2?q=</code></td><td class="use">全文检索</td><td class="ret">命中词条 + 高亮</td></tr>
         <tr><td><code>GET /api/dictionary</code></td><td class="use">业务字典</td><td class="ret">词条 + 筛选维度</td></tr>
-        <tr><td><code>GET /api/scene</code></td><td class="use">场景词条包</td><td class="ret">场景 × 生命周期</td></tr>
+        <tr><td><code>GET /api/scene/entries?clientType=&amp;stage=</code></td><td class="use">场景词条包</td><td class="ret">场景 × 生命周期</td></tr>
         <tr><td><code>GET /api/stats/evidence</code></td><td class="use">循证统计</td><td class="ret">authority 五值 + 治理指标（可复算）</td></tr>
       </table>
     </div>
@@ -989,6 +1022,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
         <div class="row"><b>频次</b>：搜索类 30s 防抖限流；统计类 5min 边缘缓存（Cache-Control 300）；公测期公平使用</div>
         <div class="row"><b>格式</b>：JSON · UTF-8 · 支持 ETag 协商缓存</div>
         <div class="row"><b>字段契约</b>：每条词条含 id / domain / authority / source / lastVerified / legalRef</div>
+        <div class="row"><b>机读规范</b>：<a href="/openapi.json" target="_blank" rel="noopener"><code>GET /openapi.json</code></a>（OpenAPI 3.1，覆盖下方 7 个端点）</div>
       </div>
       <div style="padding:0 16px 14px">
         <div class="api-code" style="margin-top:0"><span class="c1"># 示例：取全库统计</span>
@@ -1047,31 +1081,31 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
     <div class="kb-v2-chain-card l1">
       <div class="kb-v2-chain-label">L1 · 最高</div>
       <div class="kb-v2-chain-title">🔴 法律强制</div>
-      <div class="kb-v2-chain-count" id="kbV2L1Count">—</div>
+      <div class="kb-v2-chain-count is-pending" id="kbV2L1Count">统计中…</div>
       <div class="kb-v2-chain-desc">《民法典》《消费者权益保护法》《劳动合同法》等全国人大及其常委会颁布的法律。违反 = 违法。</div>
     </div>
     <div class="kb-v2-chain-card l2" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L2</div>
       <div class="kb-v2-chain-title">🟤 行政规章</div>
-      <div class="kb-v2-chain-count" id="kbV2L2Count">—</div>
+      <div class="kb-v2-chain-count is-pending" id="kbV2L2Count">统计中…</div>
       <div class="kb-v2-chain-desc">国务院行政法规、部委规章、地方性法规、地方政府规章。违反 = 违规。</div>
     </div>
     <div class="kb-v2-chain-card l3" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L3</div>
       <div class="kb-v2-chain-title">🟡 行业标准</div>
-      <div class="kb-v2-chain-count" id="kbV2L3Count">—</div>
+      <div class="kb-v2-chain-count is-pending" id="kbV2L3Count">统计中…</div>
       <div class="kb-v2-chain-desc">国标 (GB)、行标、团体标准、地方标准。强制标准 = 合规底线，推荐标准 = 行业共识。</div>
     </div>
     <div class="kb-v2-chain-card l4" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L4</div>
       <div class="kb-v2-chain-title">🟢 司法判例</div>
-      <div class="kb-v2-chain-count" id="kbV2L4Count">—</div>
+      <div class="kb-v2-chain-count is-pending" id="kbV2L4Count">统计中…</div>
       <div class="kb-v2-chain-desc">最高院指导案例、地方高院典型案例、真实判例要点。同类纠纷可参照。</div>
     </div>
     <div class="kb-v2-chain-card l5" onclick="this.classList.toggle('open')">
       <div class="kb-v2-chain-label">L5 · 基础</div>
       <div class="kb-v2-chain-title">⚪ 经验规则</div>
-      <div class="kb-v2-chain-count" id="kbV2L5Count">—</div>
+      <div class="kb-v2-chain-count is-pending" id="kbV2L5Count">统计中…</div>
       <div class="kb-v2-chain-desc">行业惯例、业务 SOP、服务者通用经验、数据洞察。有道理但无强制力。</div>
     </div>
   </div>
@@ -1138,7 +1172,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
     <!-- ========== 📋 带看 SOP ========== -->
     <div class="pillar-panel active" id="panel-culture" role="tabpanel" aria-labelledby="tab-culture" data-pillar="culture">
       <h3 style="margin:0 0 20px;font-size:22px;color:var(--pillar-culture)">📋 带看 SOP · 专业方案呈现 + 带看技巧</h3>
-      <div class="kb-pillar-data">🏷 底座支撑 · 签约前域 <b>858</b> 条 · 带看服务专域 <b>42</b> 条 · 核验至 <b>2026-10</b></div>
+      <div class="kb-pillar-data">🏷 底座支撑 · 签约前域 <b data-truth="summary.domain_counts.签约前">—</b> 条 · 带看服务专域 <b data-truth="summary.domain_counts.带看服务">—</b> 条 · 核验至 <b>2026-10</b></div>
 
       <div class="kb-sop-section">
         <div class="kb-sop-title">【带看前 · 准备清单】</div>
@@ -1150,9 +1184,9 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
           <li>⚠️ 安全提示（老旧小区电梯 / 高空坠物 / 水电燃气）</li>
         </ul>
         <div class="kb-sop-entries">高频词条：
-          <a href="/knowledge/?q=带看+确认书" target="_blank">带看没签确认书</a> ·
-          <a href="/knowledge/?q=VR+带看" target="_blank">VR 带看怎么操作</a> ·
-          <a href="/knowledge/?q=带看+安全" target="_blank">带看安全提示义务</a>
+          <a href="/knowledge/?q=%E5%B8%A6%E7%9C%8B%E7%A1%AE%E8%AE%A4%E4%B9%A6" target="_blank">带看没签确认书</a> ·
+          <a href="/knowledge/?q=VR%E5%B8%A6%E7%9C%8B" target="_blank">VR 带看怎么操作</a> ·
+          <a href="/knowledge/?q=%E5%B8%A6%E7%9C%8B%E5%AE%89%E5%85%A8" target="_blank">带看安全提示义务</a>
         </div>
       </div>
 
@@ -1180,7 +1214,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&s=b3" target="_blank">💼 带看场景卡</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-3" target="_blank">🎓 学：带看专业方案课</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=带看+SOP" target="_blank">📚 查带看词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E5%B8%A6%E7%9C%8B" target="_blank">📚 查带看词条</a>
       </div>
 
       <button class="pillar-next" type="button" onclick="switchPillar('mission')">
@@ -1195,7 +1229,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
     <!-- ========== 🤝 谈判斡旋 ========== -->
     <div class="pillar-panel" id="panel-mission" role="tabpanel" data-pillar="mission">
       <h3 style="margin:0 0 20px;font-size:22px;color:var(--pillar-mission)">🤝 谈判斡旋 · 议价 / 报价 / 砍价 / 客户嫌贵</h3>
-      <div class="kb-pillar-data">🏷 底座支撑 · 签约中域 <b>668</b> 条 · 谈判斡旋专域 <b>150</b> 条 · 核验至 <b>2026-08</b></div>
+      <div class="kb-pillar-data">🏷 底座支撑 · 签约中域 <b data-truth="summary.domain_counts.签约中">—</b> 条 · 谈判斡旋专域 <b data-truth="summary.domain_counts.谈判斡旋">—</b> 条 · 核验至 <b>2026-08</b></div>
 
       <div class="kb-sop-section">
         <div class="kb-sop-title">场景 ① 客户嫌贵（最常见）</div>
@@ -1235,7 +1269,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&s=b4" target="_blank">💼 谈判场景卡</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-4" target="_blank">🎓 学：谈判斡旋策略课</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=谈判+议价" target="_blank">📚 查谈判词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E8%B0%88%E5%88%A4" target="_blank">📚 查谈判词条</a>
       </div>
 
       <button class="pillar-next" type="button" onclick="switchPillar('vision')">
@@ -1250,7 +1284,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
     <!-- ========== ✍️ 签约协办 ========== -->
     <div class="pillar-panel" id="panel-vision" role="tabpanel" data-pillar="vision">
       <h3 style="margin:0 0 20px;font-size:22px;color:var(--pillar-vision)">✍️ 签约协办 · 网签 / 资金监管 / 过户 / 税费</h3>
-      <div class="kb-pillar-data">🏷 底座支撑 · 签约中域 <b>668</b> 条 · 签约后域 <b>713</b> 条 · 核验至 <b>2026-08</b></div>
+      <div class="kb-pillar-data">🏷 底座支撑 · 签约中域 <b data-truth="summary.domain_counts.签约中">—</b> 条 · 签约后域 <b data-truth="summary.domain_counts.签约后">—</b> 条 · 核验至 <b>2026-08</b></div>
 
       <div class="kb-sop-section">
         <div class="kb-sop-title">Step 1 签约前 · 资质核验（必做！不做 = 你担责）</div>
@@ -1261,9 +1295,9 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
         </ul>
         <div class="kb-sop-red">⚠️ 红线：客户没购房资格促成签约 = 你要担责！无证带看签合同 = 被查处罚款！</div>
         <div class="kb-sop-entries">高频词条：
-          <a href="/knowledge/?q=购房资格+中介" target="_blank">没购房资格要担责吗</a> ·
-          <a href="/knowledge/?q=经纪人证+带看" target="_blank">无证带看会怎样</a> ·
-          <a href="/knowledge/?q=签约+资质+核验" target="_blank">签约前资质核验流程</a>
+          <a href="/knowledge/?q=%E8%B4%AD%E6%88%BF%E8%B5%84%E6%A0%BC" target="_blank">没购房资格要担责吗</a> ·
+          <a href="/knowledge/?q=%E6%97%A0%E8%AF%81" target="_blank">无证带看会怎样</a> ·
+          <a href="/knowledge/?q=%E6%A0%B8%E9%AA%8C" target="_blank">签约前资质核验流程</a>
         </div>
       </div>
 
@@ -1298,7 +1332,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&s=b5" target="_blank">💼 签约场景卡</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-5" target="_blank">🎓 学：签约合规风控课</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=签约流程" target="_blank">📚 查签约词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E7%AD%BE%E7%BA%A6%E6%B5%81%E7%A8%8B" target="_blank">📚 查签约词条</a>
       </div>
 
       <button class="pillar-next" type="button" onclick="switchPillar('value')">
@@ -1313,7 +1347,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
     <!-- ========== 🧑 服务跟进 ========== -->
     <div class="pillar-panel" id="panel-value" role="tabpanel" data-pillar="value">
       <h3 style="margin:0 0 20px;font-size:22px;color:var(--pillar-value)">🧑 服务跟进 · 入住 / 维修 / 续租 / 老客复购</h3>
-      <div class="kb-pillar-data">🏷 底座支撑 · 居住中域 <b>493</b> 条 · 资产持有与运营域 <b>631</b> 条 · 核验至 <b>2026-10</b></div>
+      <div class="kb-pillar-data">🏷 底座支撑 · 居住中域 <b data-truth="summary.domain_counts.居住中">—</b> 条 · 资产持有与运营域 <b data-truth="summary.domain_counts.资产持有与运营">—</b> 条 · 核验至 <b>2026-10</b></div>
 
       <div class="kb-sop-section">
         <div class="kb-sop-title">成交后 100 天跟进计划</div>
@@ -1346,7 +1380,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&s=b6" target="_blank">💼 售后场景卡</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-6" target="_blank">🎓 学：服务跟进与复购</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=客户维护" target="_blank">📚 查服务词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E5%AE%A2%E6%88%B7%E7%BB%B4%E6%8A%A4" target="_blank">📚 查服务词条</a>
       </div>
 
       <button class="pillar-next" type="button" onclick="switchPillar('culture')">
@@ -1361,7 +1395,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
     <!-- ========== 🏠 买房避坑 (consumer perspective) ========== -->
     <div class="pillar-panel" id="panel-buy" role="tabpanel" aria-labelledby="tab-buy" data-pillar="buy">
       <h3 style="margin:0 0 20px;font-size:22px;color:#c0392b">🏠 买房避坑 · 6 大红线防踩</h3>
-      <div class="kb-pillar-data">🏷 底座支撑 · 购房域 <b>229</b> 条 · OWN 域 <b>174</b> 条 · 退租出售域 <b>250</b> 条 · 核验至 <b>2026-11</b></div>
+      <div class="kb-pillar-data">🏷 底座支撑 · 购房域 <b data-truth="summary.domain_counts.购房">—</b> 条 · OWN 域 <b data-truth="summary.domain_counts.OWN">—</b> 条 · 退租出售域 <b data-truth="summary.domain_counts.退租出售">—</b> 条 · 核验至 <b>2026-11</b></div>
 
       <div class="kb-sop-section">
         <div class="kb-sop-title">【签约前必查 · 3 件事不做 = 掉坑】</div>
@@ -1393,14 +1427,14 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&c=buyer&s=b1" target="_blank">💼 购房场景卡（经纪人视角）</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-1" target="_blank">🎓 学：购房必备课（3 章）</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=买房+红线&layer=l1" target="_blank">📚 查：L1 法律强制词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E4%B9%B0%E6%88%BF&layer=l1" target="_blank">📚 查：L1 法律强制词条</a>
       </div>
     </div>
 
     <!-- ========== 🔑 租房避坑 (consumer perspective) ========== -->
     <div class="pillar-panel" id="panel-rent" role="tabpanel" aria-labelledby="tab-rent" data-pillar="rent">
       <h3 style="margin:0 0 20px;font-size:22px;color:#d46b08">🔑 租房避坑 · 租赁全流程红线</h3>
-      <div class="kb-pillar-data">🏷 底座支撑 · 租住域 <b>200</b> 条 + 租房域 <b>20</b> 条 + 房东出租域 <b>25</b> 条 · 核验至 <b>2026-11</b></div>
+      <div class="kb-pillar-data">🏷 底座支撑 · 租住域 <b data-truth="summary.domain_counts.租住">—</b> 条 + 租房域 <b data-truth="summary.domain_counts.租房">—</b> 条 + 房东出租域 <b data-truth="summary.domain_counts.房东出租">—</b> 条 · 核验至 <b>2026-11</b></div>
 
       <div class="kb-sop-section">
         <div class="kb-sop-title">【签约前 5 必做】</div>
@@ -1433,14 +1467,14 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=LEASE&role=LEASE&c=tenant&s=l1" target="_blank">💼 租赁场景卡（经纪人视角）</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-2" target="_blank">🎓 学：租客洞察与租赁合规</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=租房+押金&layer=l1" target="_blank">📚 查：租赁法律红线</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E7%A7%9F%E8%B5%81&layer=l1" target="_blank">📚 查：租赁法律红线</a>
       </div>
     </div>
 
     <!-- ========== 🎨 装修避坑 (consumer perspective — 家装服务 348 条！) ========== -->
     <div class="pillar-panel" id="panel-decor" role="tabpanel" aria-labelledby="tab-decor" data-pillar="decor">
       <h3 style="margin:0 0 20px;font-size:22px;color:#389e0d">🎨 装修避坑 · 家装 6 大红线 + 节点验收</h3>
-      <div class="kb-pillar-data">🏷 底座支撑 · <b>家装服务域 348 条</b>（装修 86 + 验收交付 22 + 居住安全 23 + 合同 17 + 工期 15 + 空气质量 12…）· 核验至 <b>2026-11</b></div>
+      <div class="kb-pillar-data">🏷 底座支撑 · <b>家装服务域 <span data-truth="summary.domain_counts.家装服务">—</span> 条</b>（装修 86 + 验收交付 22 + 居住安全 23 + 合同 17 + 工期 15 + 空气质量 12…）· 核验至 <b>2026-11</b></div>
 
       <div class="kb-sop-section">
         <div class="kb-sop-title">【合同阶段 · 3 件事卡死 = 后面少 80% 坑】</div>
@@ -1472,14 +1506,14 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/home-design/?role=DSGN&stage=d1" target="_blank">💼 家装工作台（全案设计师）</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-3" target="_blank">🎓 学：装修合同·验收·空气质量</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=装修+甲醛&layer=l1" target="_blank">📚 查：家装红线权威词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E7%94%B2%E9%86%9B&layer=l1" target="_blank">📚 查：家装红线权威词条</a>
       </div>
     </div>
 
     <!-- ========== 🌿 适老入住 (consumer perspective) ========== -->
     <div class="pillar-panel" id="panel-elder" role="tabpanel" aria-labelledby="tab-elder" data-pillar="elder">
       <h3 style="margin:0 0 20px;font-size:22px;color:#597ef7">🌿 适老入住 · 银发族安全红线</h3>
-      <div class="kb-pillar-data">🏷 底座支撑 · <b>特殊居住域 78 条</b>（适老改造 + 居住安全 + 护理配比 + 预付费监管）· 核验至 <b>2026-11</b></div>
+      <div class="kb-pillar-data">🏷 底座支撑 · <b>特殊居住域 <span data-truth="summary.domain_counts.特殊居住">—</span> 条</b>（适老改造 + 居住安全 + 护理配比 + 预付费监管）· 核验至 <b>2026-11</b></div>
 
       <div class="kb-sop-section">
         <div class="kb-sop-title">【适老改造 · 3 个动线必改】</div>
@@ -1507,9 +1541,9 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       </div>
 
       <div class="kb-sop-cta">
-        <a class="kb-cta-btn kb-cta-workspace" href="/knowledge/?domain=特殊居住" target="_blank">💼 知识库：适老改造全词条</a>
+        <a class="kb-cta-btn kb-cta-workspace" href="/knowledge/?q=%E9%80%82%E8%80%81&amp;domain=%E7%89%B9%E6%AE%8A%E5%B1%85%E4%BD%8F" target="_blank">💼 知识库：适老改造全词条</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-3" target="_blank">🎓 学：适老改造安全要点</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=适老+跌倒&layer=l1" target="_blank">📚 查：适老安全法律红线</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E8%B7%8C%E5%80%92&layer=l1" target="_blank">📚 查：适老安全法律红线</a>
       </div>
     </div>
 
@@ -1519,12 +1553,12 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
 <section class="section" id="dictIndex">
   <div class="section-head">
     <div>
-      <div class="section-tag" id="dictSectionTag">📖 业务字典 · 37域词条</div>
+      <div class="section-tag" id="dictSectionTag">📖 业务字典 · <span data-truth="summary.domains_count">—</span>域<span data-truth="summary.entries_total">—</span>词条</div>
       <h2 class="section-title">全量词条索引</h2>
-      <p class="section-sub" id="dictSectionSub">37 大业务域 · 6,368 词条逐步补全中 · 每条词条含定义+正反话术+消费者问题+服务者回答</p>
+      <p class="section-sub" id="dictSectionSub"><span data-truth="summary.domains_count">—</span> 大业务域 · <span data-truth="summary.entries_total">—</span> 词条逐步补全中 · 每条词条含定义+正反话术+消费者问题+服务者回答</p>
     </div>
     <a href="/knowledge/" class="section-more-btn">查看全部 →</a>
-    <div id="dictVerifyBadge" style="font-size:11px;padding:4px 10px;border-radius:4px;background:var(--fire);color:white;font-weight:600"></div>
+    <div id="dictVerifyBadge" style="font-size:11px;padding:4px 10px;border-radius:4px;background:var(--fire);color:white;font-weight:600">⏳ <span data-truth="summary.entries_total">—</span> 词条 · <span data-truth="summary.domains_count">—</span> 业务域 · 9 岗位</div>
   </div>
   <!-- V2 5 层过滤 chip -->
   <div class="kb-v2-filter-row" id="dictFilterRow">
@@ -1565,7 +1599,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <a href="/knowledge/" class="guide-card" style="border-top:3px solid var(--wood)">
         <div class="guide-icon">📚</div>
         <div class="guide-name">全量词典 · FABE卡片</div>
-        <div class="guide-desc" id="guideDesc">核心资产 · 七维筛选 · 6,368 词条 · FABE知识卡片格式。所有产品从这里长出来。</div>
+        <div class="guide-desc" id="guideDesc">核心资产 · 七维筛选 · <span data-truth="summary.entries_total">—</span> 词条 · FABE知识卡片格式。所有产品从这里长出来。</div>
       </a>
     </div>
   </div>
@@ -1574,15 +1608,15 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
 <div class="fs-page-footer">🌬️<br>© 2026 fengsheng.tech <span data-truth-badge></span></div>
 
 <!-- 词条详情弹窗 -->
-<div class="modal-overlay" id="entryModal">
-  <div class="modal">
+<div class="modal-overlay" id="entryModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal" tabindex="-1">
     <div class="modal-head">
       <span class="modal-icon" id="modalIcon">📄</span>
       <div>
         <div class="modal-title" id="modalTitle">词条详情</div>
         <div class="modal-id" id="modalId">ID: ...</div>
       </div>
-      <button class="modal-close" onclick="closeEntry()">×</button>
+      <button type="button" class="modal-close" id="modalClose" aria-label="关闭词条详情" onclick="closeEntry()">×</button>
     </div>
     <div class="modal-body">
       <!-- V2 5 层权威链增强块 -->
@@ -1645,7 +1679,7 @@ const BLOCK_TRADE = { key:'trade', title:'🤝 交易服务', desc:`带看→谈
   '带看服务':{icon:'🚪'},'谈判斡旋':{icon:'🤝'},'客户解码':{icon:'🔑'},'场景剧本':{icon:'🎬'},
   '签约前':{icon:'🔍'},'签约中':{icon:'📝'},'签约后':{icon:'✅'},
   '房东出租':{icon:'🔑'},'租住':{icon:'🛏'},'租房':{icon:'🔐'},'退租出售':{icon:'🚪'},
-  '购房':{icon:'🏡'},'业主出售':{icon:'🏷'},'OWN':{icon:'🏘'},
+  '购房':{icon:'🏡'},'业主':{icon:'🏘'},'业主出售':{icon:'🏷'},'OWN':{icon:'🏘'},
   '交房售后':{icon:'🔑'},
   '房屋常识':{icon:'📜'},
   '法规政策':{icon:'⚖️'},'城市数据':{icon:'🏙'},
@@ -1692,8 +1726,8 @@ const entryDatabase = {
   'QLT-002':{icon:'💚',title:'健康',id:'QLT-002',domain:'quality-customer',def:'居住空间不对人体造成长期隐性伤害(物理/化学/生物)的保障状态。',source:'《室内空气质量标准》GB/T 18883-2022',posSpeech:'甲醛0.03mg/m³,远低于国标0.08,孕婴可放心',negSpeech:'健康隐患看不见,但住久了身体会说话',consumerQ:'新房装修完会不会对身体不好?',consumer:'我刚装修完新房,担心甲醛超标,怎么测才靠谱?',servicer:'3步:①找CMA认证的检测机构②密闭12小时后测GB/T 18883-2022五项③甲醛≤0.08mg/m³为合格,孕婴建议≤0.05。'},
   'QLT-003':{icon:'🧹',title:'整洁',id:'QLT-003',domain:'quality-customer',def:'居住空间物品有序归位、易于查找、动线合理的功能性状态,是"好住"的基础门槛。',source:'《住宅设计规范》GB 50096-2011(收纳面积建议≥12%套内面积)',posSpeech:'东西有地方放,找得着、放得下',negSpeech:'家里乱不是因为懒,是因为没地方放',consumerQ:'家里总是乱糟糟的怎么办?',consumer:'我家总是乱,我妈说我懒,是不是我的问题?',servicer:'可能不是你的问题,是房子没给你足够收纳——GB 50096-2011建议套内12%做收纳·你这户型做到8%吗?不够就加储物柜,先解决"有地方放",再谈"勤收拾"。'},
   'QLT-004':{icon:'🕯',title:'温暖',id:'QLT-004',domain:'quality-customer',def:'居住空间让人产生"想回家"情感连接的心理状态,从"能用"到"想住"的分水岭。',source:'《建筑照明设计标准》GB 50034(居住空间照度建议)',posSpeech:'推开门就想坐下,这就是温暖',negSpeech:'房子是住了,但不像家',consumerQ:'什么样的房子住着有家的感觉?',consumer:'这房子功能上都行,但我总觉得差点"家"的感觉,差在哪?',servicer:'差3件"软"的:①光(主灯2700-3000K暖光)②材质(木地板>瓷砖,织物>塑料)③私密性(有能关起门发呆的角落)·这3件补上,房子就有"想回"的感觉。'},
-  'QLT-005':{icon:'🎨',title:'美观',id:'QLT-005',domain:'quality-customer',def:'居住空间在视觉上产生愉悦感受的状态,是品质居住的"加分项"而非必需项。',source:'清华×贝壳居住品质研究(2026)',posSpeech:'好看不是奢侈品,是每天回家第一眼的礼物',negSpeech:'审美没有标准答案,但有底线',consumerQ:'房子好看重要吗?',consumer:'我预算有限,好看这件事应该排在第几位?',servicer:'3步优先级:①物质层4维做扎实②情感层2维适度投·美观最容易花小钱办大事:换窗帘3000元/刷墙5000元/软装搭配1万,效果立竿见影。'},
-  'QLT-006':{icon:'☁',title:'惬意',id:'QLT-006',domain:'quality-customer',def:'居住空间让日常生活轻松顺畅的综合性感受,是品质居住的"终极体验"。',source:'清华×贝壳居住品质研究(2026)',posSpeech:'住得舒服不是奢侈,是基本权利',negSpeech:'通勤2小时的人,没资格谈生活品质',consumerQ:'什么样的房子住着才叫舒服?',consumer:'我买了远郊新房,户型挺好但通勤累,要不要换?',servicer:'别只看户型——惬意=通勤便利(30分钟内)+生活配套(5分钟生活圈)+空间灵活(能折腾)·你通勤多久?如果90分钟以上,住3年你一定会想换。'},
+  'QLT-005':{icon:'🎨',title:'美观',id:'QLT-005',domain:'quality-customer',def:'居住空间在视觉上产生愉悦感受的状态,是品质居住的"加分项"而非必需项。',source:'风声聚匠星云六维标准(自研 v1.0)',posSpeech:'好看不是奢侈品,是每天回家第一眼的礼物',negSpeech:'审美没有标准答案,但有底线',consumerQ:'房子好看重要吗?',consumer:'我预算有限,好看这件事应该排在第几位?',servicer:'3步优先级:①物质层4维做扎实②情感层2维适度投·美观最容易花小钱办大事:换窗帘3000元/刷墙5000元/软装搭配1万,效果立竿见影。'},
+  'QLT-006':{icon:'☁',title:'惬意',id:'QLT-006',domain:'quality-customer',def:'居住空间让日常生活轻松顺畅的综合性感受,是品质居住的"终极体验"。',source:'风声聚匠星云六维标准(自研 v1.0)',posSpeech:'住得舒服不是奢侈,是基本权利',negSpeech:'通勤2小时的人,没资格谈生活品质',consumerQ:'什么样的房子住着才叫舒服?',consumer:'我买了远郊新房,户型挺好但通勤累,要不要换?',servicer:'别只看户型——惬意=通勤便利(30分钟内)+生活配套(5分钟生活圈)+空间灵活(能折腾)·你通勤多久?如果90分钟以上,住3年你一定会想换。'},
   'QLT-007':{icon:'💪',title:'身体健康(服务者)',id:'QLT-007',domain:'quality-server',def:'服务者身体状况能支撑日常工作的基准状态。',consumer:'你看起来很累,服务能有质量吗?',servicer:'实话:我最近是累——这周已经带8组客户看房。但我答应您的事一定做,因为我也想用独立价值获得尊重·我今天给您看3套,看完您觉得我撑不住,直接说。'},
   'QLT-008':{icon:'🧠',title:'心理韧性(服务者)',id:'QLT-008',domain:'quality-server',def:'服务者面对拒绝、压力和不确定性时保持情绪稳定和持续行动的能力。',consumer:'我问题多,你看过的中介都被我问烦了,你不会也这样吧?',servicer:'不会。问得多=真的想买,我欢迎·我一周被50个人问,其中49个不成交,这是常态·您是第50个,我陪着问完,看您满意了再走。'},
   'QLT-009':{icon:'🏆',title:'职业尊严(服务者)',id:'QLT-009',domain:'quality-server',def:'服务者对自身职业价值的认同感和被社会认可的程度。',consumer:'我朋友说中介就是为了赚佣金,你觉得呢?',servicer:'我赚佣金没错,但佣金只是结果·真正让我有尊严的是:①帮您避开3个坑②帮您多砍5万③帮您少走3周弯路·佣金是客户对我专业判断的投票,不是"赚信息差"。'},
@@ -1726,10 +1760,8 @@ const entryDatabase = {
 };
 
 /* ===== 全局词条总数 ===== */
-let totalEntries = 6368;  // 先渲染静态基线防首屏闪 0，再异步从 /api/knowledge-stats 校正（蓝图 3.2 加载兜底分层）
 let allEntries = [];      // entries.json全量数据(#181 fix)
 let allEntriesMap = {};   // id→entry 快速查找map
-let totalDomains = 35;    // 静态基线，校正后覆盖（35 = manifest.domains 有效域数，与全站口径一致）
 
 // 域→图标映射(entries.json无icon字段,从DOMAIN_CONFIG查)
 function getDomainIcon(domain){
@@ -1741,11 +1773,12 @@ function getDomainDesc(domain){ return ''; }
 
 /* ===== 动态词条计数：优先 truth.json，/api/knowledge-stats 作 fallback ===== */
 async function loadEntriesData(){
-  // 1️⃣ 优先 truth.json（单一事实源，静态可访问，本地/线上通吃）
+  // 1️⃣ 优先 truth.json（单一事实源，静态可访问，本地/线上通吃；同 URL 在途单飞）
   try {
-    const tResp = await fetch('/data/truth.json?_=' + Date.now());
-    if (tResp.ok) {
-      const truth = await tResp.json();
+    const truth = await ((window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get('/data/truth.json')
+      : fetch('/data/truth.json?_=' + Date.now()).then(r => r.ok ? r.json() : null));
+    if (truth) {
       if (truth && truth.summary) {
         // 转换成 loadEntriesData 需要的 data 格式
         const manifest = truth.domains && truth.domains.manifest || {};
@@ -1762,7 +1795,7 @@ async function loadEntriesData(){
           })),
         };
         console.log('📚 loadEntriesData: 使用 truth.json (优先路径)');
-        return await _loadEntriesWithData(data);
+        return await _loadEntriesWithData(data, { refreshSamples: true, samplesLoaded: false });
       }
     }
   } catch(e){ console.warn('truth.json 读取失败，fallback /api/knowledge-stats'); }
@@ -1772,20 +1805,23 @@ async function loadEntriesData(){
     const resp = await fetch('/api/knowledge-stats');
     if(!resp.ok) throw new Error('HTTP ' + resp.status);
     const data = await resp.json();
-    if (data) return await _loadEntriesWithData(data);
+    if (data) return await _loadEntriesWithData(data, { refreshSamples: false });
   } catch(e) {
     // 降级：本地 LocalFallback
     if (window.LocalFallback) {
       const data = await LocalFallback.getStats();
-      if (data) return await _loadEntriesWithData(data);
+      if (data) return await _loadEntriesWithData(data, { refreshSamples: false });
     }
     console.warn('⚠️ 所有数据源失败 (truth.json / api / LocalFallback)');
   }
 }
 
 /* 内部：用 data 结构做实际渲染（抽出来让 truth.json / API / LocalFallback 共用） */
-async function _loadEntriesWithData(data) {
+async function _loadEntriesWithData(data, options) {
   if (!data) return;
+  options = options || {};
+  const refreshSamples = options.refreshSamples !== false;
+  const samplesLoaded = options.samplesLoaded !== false;
 
   // 板块计数：把 domains 按 ALL_BLOCKS 归类
   const domainCountMap = {};
@@ -1803,81 +1839,133 @@ async function _loadEntriesWithData(data) {
       icon: cfg.icon,
       desc: cfg.desc,
       count: d.count,
-      sample_words: d.samples || [],
-      sample_ids: d.sample_ids || [],
+      sample_words: samplesLoaded ? (d.samples || []) : null,
+      sample_ids: samplesLoaded ? (d.sample_ids || []) : null,
       more_count: Math.max(0, d.count - (d.samples||[]).length),
       sub_scenes: d.sub_scenes || [],
     };
   });
 
-  totalEntries = data.total_entries;
-  totalDomains = data.total_domains;
+  // 全量词条 / 域数一律由 data-truth 绑定 truth.json 渲染（单一事实源），
+  // 这里不再用 /api/knowledge-stats 等接口返回值回写页面数字。
 
-  // 🔧 V2.1: 同步校正 hero 区所有数字（从静态基线 → truth.json 真实值）
-  const heroCount = document.getElementById('heroEntryCount');
-  if (heroCount && totalEntries) heroCount.textContent = totalEntries.toLocaleString();
-  const heroDomains = document.getElementById('heroDomainCount');
-  if (heroDomains && totalDomains) heroDomains.textContent = totalDomains;
-  const dictStatNum = document.getElementById('dictStatNum');
-  if (dictStatNum && totalEntries) dictStatNum.textContent = totalEntries.toLocaleString();
-  const dictDomainStatNum = document.getElementById('dictDomainStatNum');
-  if (dictDomainStatNum && totalDomains) dictDomainStatNum.textContent = totalDomains;
-  const dictSectionSub = document.getElementById('dictSectionSub');
-  if (dictSectionSub && totalEntries) dictSectionSub.textContent = totalDomains + ' 大业务域 · ' + totalEntries.toLocaleString() + ' 词条逐步补全中 · 每条词条含定义+正反话术+消费者问题+服务者回答';
-  const guideCount = document.getElementById('guideEntryCount');
-  if (guideCount && totalEntries) guideCount.textContent = totalEntries.toLocaleString();
-  const guideDomains = document.getElementById('guideDomainCount');
-  if (guideDomains && totalDomains) guideDomains.textContent = totalDomains;
-  const kbMNum = document.getElementById('kbMetricEntries');
-  if (kbMNum && totalEntries) kbMNum.textContent = totalEntries.toLocaleString();
-  const kbTrustSub = document.getElementById('kbTrustSub');
-  if (kbTrustSub && totalEntries) kbTrustSub.textContent = '🏛 权威分级分布 · 全库 ' + totalEntries.toLocaleString() + ' 条实测';
-  const kbStructuralBreadth = document.getElementById('kbStructuralBreadth');
-  if (kbStructuralBreadth && totalEntries) kbStructuralBreadth.innerHTML = '<b>结构广度</b>：<b>' + totalEntries.toLocaleString() + '</b> 条词条 · <b>' + totalDomains + '</b> 业务域';
-  const guideDesc = document.getElementById('guideDesc');
-  if (guideDesc && totalEntries) guideDesc.textContent = '核心资产 · 七维筛选 · ' + totalEntries.toLocaleString() + ' 词条 · FABE知识卡片格式。所有产品从这里长出来。';
-
-  // 🔧 V2: 预加载完整 entries 到 allEntriesMap（给 kbApplyFilter 和 openEntry 用）
-  try {
-    let fullEntries = [];
-    const jResp = await fetch('/data/entries.json');
-    if (jResp.ok) fullEntries = await jResp.json();
-    if (!fullEntries.length) {
-      const entryResp = await fetch('/api/entries?limit=10000&_ts=' + Date.now(), { headers: { 'Cache-Control': 'no-cache' } });
-      if (entryResp.ok) {
-        const r = await entryResp.json();
-        fullEntries = (r && r.entries) || [];
-      }
-    }
-    if (fullEntries.length) {
-      fullEntries.forEach(e => { allEntriesMap[e.id] = e; });
-      console.log('✅ allEntriesMap 已预加载:', Object.keys(allEntriesMap).length, '条');
-    }
-  } catch(err) { console.warn('⚠️ 预加载 entries 失败, 搜索时再按需加载', err?.message); }
-
-  if(Object.keys(allEntriesMap).length){
-    try { kbInitChainCounts(); } catch(e) { console.warn('kbInitChainCounts err', e); }
-    try { kbInitConsumerPanels(); } catch(e) { console.warn('kbInitConsumerPanels err', e); }
-  }
-
-  updateDomainStats();
   renderDomains();
-  console.log('✅ 词条清单加载完成:', totalEntries, '条,', totalDomains, '个域');
+  console.log('✅ 域清单已渲染:', data.total_entries, '条,', data.total_domains, '个域');
+
+  // truth 只有计数；示例词和子场景由轻量 knowledge-stats 异步补全，不阻塞域卡。
+  if (refreshSamples) {
+    refreshDomainSamples().catch(err => console.warn('⚠️ 域示例词加载失败，保留计数与分页查询', err?.message));
+  }
 }
 
-function updateDomainStats(){
-  const badge = document.getElementById('dictVerifyBadge');
-  if (badge) {
-    badge.textContent = `⏳ ${totalEntries} 词条 · ${totalDomains} 业务域 · 9 岗位`;
+// 轻量统计只补全域卡展示；失败不影响域列表、搜索、分页和详情。
+let domainSamplesRequest = null;
+async function refreshDomainSamples() {
+  if (domainSamplesRequest) return domainSamplesRequest;
+  domainSamplesRequest = (async () => {
+    const resp = await fetch('/api/knowledge-stats?_ts=' + Date.now());
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const stats = await resp.json();
+    if (!stats || !Array.isArray(stats.domains)) throw new Error('knowledge-stats 格式异常');
+    stats.domains.forEach(stat => {
+      const domain = businessDomains.find(item => item.code === stat.domain);
+      if (!domain) return;
+      if (Array.isArray(stat.samples)) domain.sample_words = stat.samples;
+      if (Array.isArray(stat.sample_ids)) domain.sample_ids = stat.sample_ids;
+      if (Array.isArray(stat.sub_scenes)) domain.sub_scenes = stat.sub_scenes;
+    });
+    renderDomains();
+    return stats;
+  })();
+  try {
+    return await domainSamplesRequest;
+  } finally {
+    domainSamplesRequest = null;
   }
-  const statNum = document.getElementById('dictStatNum');
-  if (statNum) statNum.textContent = totalEntries;
-  const domainStatNum = document.getElementById('dictDomainStatNum');
-  if (domainStatNum) domainStatNum.textContent = totalDomains;
-  const sectionTag = document.getElementById('dictSectionTag');
-  if (sectionTag) sectionTag.textContent = `📖 业务字典 · ${totalDomains}域${totalEntries}词条`;
-  const sectionSub = document.getElementById('dictSectionSub');
-  if (sectionSub) sectionSub.textContent = `${totalDomains}大业务域 · ${totalEntries} 词条逐步补全中 · 每条词条含定义+正反话术+消费者问题+服务者回答`;
+}
+
+// 全量 entries 只服务于权威链统计、卡片筛选和消费者红线面板。
+// 域分页、搜索和单条详情各有独立接口，不等待这个大请求。
+let fullEntriesPromise = null;
+let fullEntriesLoaded = false;
+function ensureFullEntries() {
+  if (fullEntriesLoaded) return Promise.resolve(allEntriesMap);
+  if (fullEntriesPromise) return fullEntriesPromise;
+  fullEntriesPromise = (async () => {
+    const resp = await fetch('/api/entries?limit=10000&_ts=' + Date.now(), {
+      headers: { 'Cache-Control': 'no-cache' }
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const result = await resp.json();
+    const entries = result && result.entries || [];
+    if (!entries.length) throw new Error('全量词条为空');
+    entries.forEach(entry => { allEntriesMap[entry.id] = entry; });
+    fullEntriesLoaded = true;
+    try { kbInitChainCounts(); } catch (err) { console.warn('kbInitChainCounts err', err); }
+    try { kbInitConsumerPanels(); } catch (err) { console.warn('kbInitConsumerPanels err', err); }
+    try { kbApplyFilter(kbCurrentFilter); } catch (err) { console.warn('kbApplyFilter err', err); }
+    // 若轻量统计失败，全量数据到达后仍可补回域卡示例词。
+    try { renderDomains(); } catch (err) { console.warn('renderDomains err', err); }
+    console.log('✅ 全量元数据已按需加载:', entries.length, '条');
+    return allEntriesMap;
+  })();
+  fullEntriesPromise.catch(() => {});
+  fullEntriesPromise.then(
+    () => { fullEntriesPromise = null; },
+    () => { fullEntriesPromise = null; }
+  );
+  return fullEntriesPromise;
+}
+
+function setHeavyMetadataStatus(retry) {
+  const targets = ['kbV2L1Count', 'kbV2L2Count', 'kbV2L3Count', 'kbV2L4Count', 'kbV2L5Count'];
+  targets.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (/^\d+$/.test((el.textContent || '').trim())) return;   // 已有真实计数，不覆盖
+    // 空项整改 2026-12-16：取不到数时给「统计未能加载 · 重试」，不再统一写回「—」
+    if (retry) {
+      el.textContent = '统计未能加载 · 重试';
+      el.classList.remove('is-pending');
+      el.classList.add('is-error');
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.onclick = (e) => { e.stopPropagation(); loadHeavyMetadata().catch(() => {}); };
+    } else {
+      el.textContent = '统计中…';
+      el.classList.remove('is-error');
+      el.classList.add('is-pending');
+      el.removeAttribute('role');
+      el.removeAttribute('tabindex');
+      el.onclick = null;
+    }
+  });
+  ['consumer-buy-list', 'consumer-rent-list', 'consumer-decor-list', 'consumer-elder-list'].forEach(id => {
+    const box = document.getElementById(id);
+    if (!box || box.dataset.metadataState === 'ready') return;
+    box.dataset.metadataState = retry ? 'error' : 'loading';
+    box.innerHTML = retry
+      ? '<div class="kb-metadata-status">完整词条暂时未能加载，权威链和红线筛选暂不可用。<button type="button" class="kb-metadata-retry">重试加载</button></div>'
+      : '<div class="kb-metadata-status">正在加载权威链与红线词条…</div>';
+    const button = box.querySelector('.kb-metadata-retry');
+    if (button) button.addEventListener('click', () => loadHeavyMetadata().catch(() => {}));
+  });
+}
+
+function loadHeavyMetadata() {
+  if (fullEntriesLoaded) {
+    kbInitChainCounts();
+    kbInitConsumerPanels();
+    return Promise.resolve(allEntriesMap);
+  }
+  setHeavyMetadataStatus(false);
+  if (fullEntriesPromise) return fullEntriesPromise;
+  const loading = ensureFullEntries();
+  loading.catch(err => {
+    setHeavyMetadataStatus(true);
+    toast('完整词条加载失败，可点击重试；域查询、搜索和详情仍可正常使用');
+  });
+  return loading;
 }
 
 /* ===== 渲染 ===== */
@@ -1914,7 +2002,8 @@ function renderDomains(){
     html += '  <div class="kb-block-head" onclick="toggleBlock(this)">';
     html += '    <div class="kb-block-title">'+block.title+'</div>';
     html += '    <div class="kb-block-sub">'+block.desc+'</div>';
-    html += '    <div class="kb-block-meta"><span class="kb-total">'+(block.total||0)+' 条</span><span class="kb-arrow">▼</span></div>';
+    const totalLabel = block.total == null ? '加载中…' : block.total + ' 条';
+    html += '    <div class="kb-block-meta"><span class="kb-total">'+totalLabel+'</span><span class="kb-arrow">▼</span></div>';
     html += '  </div>';
     // 🆕 默认展开（之前 style="display:none" 导致所有域看起来是空的！）
     html += '  <div class="kb-block-body" style="display:grid">';
@@ -1924,13 +2013,15 @@ function renderDomains(){
       const blockIcon = block.domains[d.code]?.icon || '📄';
 
       // 🔧 V2: sample chips — Worker 优先，allEntriesMap 兜底
+      let samplesReady = Array.isArray(d.sample_words) || Array.isArray(d.sample_ids);
       let sampleNames = d.sample_words || [];
       let sampleIds = d.sample_ids || [];
-      // 如果 Worker 返回空（旧版 Worker 只给 top-3 大域），从 allEntriesMap 拉
-      if(sampleNames.length === 0 && Object.keys(allEntriesMap).length){
+      // Worker 未返回示例或轻量统计失败时，可从已加载的全量元数据补回。
+      if((!samplesReady || sampleNames.length === 0) && Object.keys(allEntriesMap).length){
         const fallback = getDomainSamples(d.code);
         sampleNames = fallback.map(e => e.name || e.title || e.id);
         sampleIds = fallback.map(e => e.id);
+        if (sampleNames.length) samplesReady = true;
       }
 
       const chips = sampleNames.map((w,i)=>{
@@ -1943,13 +2034,14 @@ function renderDomains(){
         return '<span class="di-word" data-entry="'+sid+'">'+w+'</span>';
       }).join('');
 
-      const more = Math.max(0, d.count - sampleNames.length);
-      const moreChip = more > 0 ? '<span class="di-word">+ '+more+'</span>' : '';
+      // truth 首屏没有 samples；轻量统计到达前只显示域总数，不把总数误标成“更多”。
+      const more = samplesReady ? Math.max(0, d.count - sampleNames.length) : 0;
+      const moreChip = samplesReady && more > 0 ? '<span class="di-word">+ '+more+'</span>' : '';
 
       const kindTag = block.domains[d.code]?.kind === 'cap'
         ? '<span class="kb-kind-cap">新</span>'
         : '';
-      html += '<div class="di-domain" data-entry="DOMAIN-'+d.code+'" style="cursor:pointer">';
+      html += '<div class="di-domain" data-entry="DOMAIN-'+d.code+'" role="button" tabindex="0" aria-label="查看'+escapeHtml(d.title)+'域词条，共'+d.count+'条" style="cursor:pointer">';
       html += '  <div class="di-domain-head">';
       html += '    <span class="di-domain-icon">'+blockIcon+'</span>';
       html += '    <span class="di-domain-name">'+d.title+kindTag+'</span>';
@@ -1977,7 +2069,6 @@ function renderDomains(){
   });
 
   el.innerHTML = html;
-  updateDomainStats();
 }
 function toggleBlock(head){
   const body = head.nextElementSibling;
@@ -2217,8 +2308,32 @@ document.getElementById('searchInput').addEventListener('keydown',e=>{
   if(e.key==='Enter') doSearch(e.target.value);
 });
 
+/* ===== 证据来源链接拆分 ===== */
+// source_url 在多来源条目里被上游用「；」拼成一整串（如「58同城 https://a；搜狐 https://b」），
+// 整串塞进 href 会 100% 打不开。组件已加载时复用其 extractHttpUrls（单一事实源），
+// 未加载时用等价本地实现兜底；两边都只返回合法 http(s) 单一 URL。
+function splitEvidenceUrls(value){
+  if(window.EvidenceLink && typeof window.EvidenceLink.extractHttpUrls === 'function'){
+    return window.EvidenceLink.extractHttpUrls(value);
+  }
+  if(typeof value !== 'string' || !value) return [];
+  var matched = value.match(/https?:\/\/[^\s；;，,、"'<>]+/gi) || [];
+  var urls = [];
+  matched.forEach(function(raw){
+    var url = raw.replace(/[)）】」。，,、]+$/, '');
+    if(/^https?:\/\/[^\s]+$/i.test(url) && urls.indexOf(url) === -1) urls.push(url);
+  });
+  return urls;
+}
+
 /* ===== 词条详情 ===== */
+let entryOpenSequence = 0;
+let entryOpenToken = 0;
 async function openEntry(entryId){
+  const openToken = ++entryOpenSequence;
+  entryOpenToken = openToken;
+  const existingModal = document.getElementById('entryModal');
+  if (existingModal && !existingModal.classList.contains('active')) rememberEntryModalTrigger();
   // DOMAIN卡片：显示域级列表
   if(entryId.startsWith('DOMAIN-')){
     const domainCode=entryId.replace('DOMAIN-','');
@@ -2260,6 +2375,7 @@ async function openEntry(entryId){
       }
     }catch(e){ /* 静默失败，走下面模板 */ }
   }
+  if (openToken !== entryOpenToken) return;
   if(!data){
     showEntryDetail({icon:'📄',title:'词条详情',id:entryId,
       def:'词条暂未收录 · 数据源：风声业务字典',
@@ -2285,7 +2401,7 @@ async function openEntry(entryId){
 }
 
 /* ===== 域浏览器状态 ===== */
-let domainBrowseState = { domain: null, page: 0, perPage: 20, subScene: null, filtered: [], entries: [], subSceneMeta: [], total: 0 };
+let domainBrowseState = { domain: null, page: 0, perPage: 20, subScene: null, filtered: [], entries: [], subSceneMeta: [], total: 0, focusPage: null };
 
 async function showDomainModal(domain){
   domainBrowseState = { domain: domain, page: 0, perPage: 20, subScene: null, filtered: [], entries: [], subSceneMeta: [], total: 0, loading: true };
@@ -2361,7 +2477,7 @@ function renderDomainBrowser(){
     if(prosconsSection) prosconsSection.style.display = 'none';
     const ctaSection = document.querySelector('#entryModal .modal-cta');
     if(ctaSection) ctaSection.style.display = 'none';
-    document.getElementById('entryModal').classList.add('active');
+    openEntryModal();
     return;
   }
 
@@ -2375,9 +2491,9 @@ function renderDomainBrowser(){
   const subScenes = getSubScenes(d.code);
   const filterHtml = subScenes.length > 0
     ? '<div class="subscene-filters">' +
-      '<span class="subscene-chip' + (!domainBrowseState.subScene?' active':'') + '" onclick="filterSubScene(null)">全部 '+allEntries_count+'</span>' +
+      '<span class="subscene-chip' + (!domainBrowseState.subScene?' active':'') + '" role="button" tabindex="0" aria-pressed="' + (!domainBrowseState.subScene) + '" onclick="filterSubScene(null)">全部 '+allEntries_count+'</span>' +
       subScenes.map(([name,count])=>
-        '<span class="subscene-chip' + (domainBrowseState.subScene===name?' active':'') + '" onclick="filterSubScene(\''+name.replace(/'/g,"\\'")+'\')">'+name+' ('+count+')</span>'
+        '<span class="subscene-chip' + (domainBrowseState.subScene===name?' active':'') + '" role="button" tabindex="0" aria-pressed="' + (domainBrowseState.subScene===name) + '" onclick="filterSubScene(\''+name.replace(/'/g,"\\'")+'\')">'+name+' ('+count+')</span>'
       ).join('') +
       '</div>'
     : '';
@@ -2388,7 +2504,7 @@ function renderDomainBrowser(){
         const icon = e.icon || getDomainIcon(e.domain) || '📄';
         const title = e.title || e.name || e.id;
         const meta = [e.subScene, e.severity, e.source].filter(Boolean).join(' · ');
-        return '<div class="domain-entry-item" onclick="closeEntry();setTimeout(()=>openEntry(\''+e.id+'\'),150)">' +
+        return '<div class="domain-entry-item" role="button" tabindex="0" aria-label="查看词条：'+escapeHtml(title)+'" onclick="closeEntry();setTimeout(()=>openEntry(\''+e.id+'\'),150)">' +
                '<span class="de-icon">'+icon+'</span>' +
                '<div class="de-info"><div class="de-title">'+escapeHtml(title)+'</div>' +
                '<div class="de-meta">'+escapeHtml(meta||e.id)+'</div></div>' +
@@ -2401,8 +2517,8 @@ function renderDomainBrowser(){
     ? '<div class="domain-pagination">' +
       '<span class="domain-page-info">第 '+(domainBrowseState.page+1)+' / '+totalPages+' 页 · 共 '+allEntries_count+' 条' + (domainBrowseState.subScene?'（筛选后）':'') + '</span>' +
       '<div class="domain-page-btns">' +
-      '<button class="domain-page-btn" onclick="changePage(-1)" '+(domainBrowseState.page===0?'disabled':'')+'>← 上一页</button>' +
-      '<button class="domain-page-btn" onclick="changePage(1)" '+(domainBrowseState.page>=totalPages-1?'disabled':'')+'>下一页 →</button>' +
+      '<button type="button" class="domain-page-btn" data-page="prev" onclick="changePage(-1)" '+(domainBrowseState.page===0?'disabled':'')+'>← 上一页</button>' +
+      '<button type="button" class="domain-page-btn" data-page="next" onclick="changePage(1)" '+(domainBrowseState.page>=totalPages-1?'disabled':'')+'>下一页 →</button>' +
       '</div></div>'
     : '<div class="domain-pagination"><span class="domain-page-info">共 '+allEntries_count+' 条</span></div>';
 
@@ -2418,11 +2534,12 @@ function renderDomainBrowser(){
   // 隐藏 CTA
   const ctaSection = document.querySelector('#entryModal .modal-cta');
   if(ctaSection) ctaSection.style.display = 'none';
-  document.getElementById('entryModal').classList.add('active');
+  openEntryModal({ preserveFocus: true });
 }
 
 async function filterSubScene(scene){
   domainBrowseState.subScene = scene;
+  domainBrowseState.focusPage = null;
   domainBrowseState.page = 0;
   const d = domainBrowseState.domain;
   if(!d) return;
@@ -2446,9 +2563,10 @@ async function filterSubScene(scene){
 }
 
 async function changePage(delta){
+  domainBrowseState.focusPage = delta < 0 ? 'prev' : 'next';
   const newPage = domainBrowseState.page + delta;
   const totalPages = Math.max(1, Math.ceil((domainBrowseState.total||0) / domainBrowseState.perPage));
-  if(newPage < 0 || newPage >= totalPages) return;
+  if(newPage < 0 || newPage >= totalPages){ domainBrowseState.focusPage = null; return; }
   await loadDomainPage(newPage);
 }
 
@@ -2467,7 +2585,7 @@ function showRoleModal(role){
   if(prosconsSection) prosconsSection.style.display = 'none';
   const ctaSection = document.querySelector('#entryModal .modal-cta');
   if(ctaSection) ctaSection.style.display = 'none';
-  document.getElementById('entryModal').classList.add('active');
+  openEntryModal();
 }
 
 function showEntryDetail(data){
@@ -2653,7 +2771,15 @@ function showEntryDetail(data){
     // 渲染成 el-card HTML
     var html = '';
     cards.slice(0, 5).forEach(function(c){
-      var title = c.url ? '<a href="'+c.url+'" target="_blank" rel="noopener" class="el-link" style="text-decoration:underline">'+c.title+' ↗</a>' : c.title;
+      // 多来源拆成多条独立链接（禁止把「；」拼接整串塞进同一个 href）
+      var srcUrls = splitEvidenceUrls(c.url);
+      var title = c.title;
+      if(srcUrls.length){
+        title = '<a href="'+srcUrls[0]+'" target="_blank" rel="noopener" class="el-link" style="text-decoration:underline">'+c.title+' ↗</a>';
+        for(var ui = 1; ui < srcUrls.length; ui++){
+          title += '<a href="'+srcUrls[ui]+'" target="_blank" rel="noopener" class="el-link el-link-alt" style="text-decoration:underline;margin-left:8px">原文'+(ui+1)+' ↗</a>';
+        }
+      }
       html += '<div class="el-card">';
       html += '<div class="el-head"><span class="el-type">'+c.type+'</span><span class="el-auth" style="color:'+(c.level==='official'?'#16a34a':'#8c6d3f')+'">'+c.authority+'</span></div>';
       html += '<div class="el-title">'+title+'</div>';
@@ -2684,7 +2810,7 @@ function showEntryDetail(data){
     btns.forEach(function(btn){ btn.style.display = ''; });
   }
 
-  document.getElementById('entryModal').classList.add('active');
+  openEntryModal();
 }
 
 /* ============ V2.7 折叠函数 ============ */
@@ -2742,6 +2868,8 @@ function entryMatchesLayer(e, layer){
   return ('l'+lvl)===layer;
 }
 
+const SEARCH_PAGE_SIZE = 50; // search/v2 单页上限（后端 pageSize 最大 50）
+
 async function doSearch(query, opts){
   opts = opts || {};
   const domain = (opts.domain||'').trim();
@@ -2752,7 +2880,7 @@ async function doSearch(query, opts){
   if(!q) return;
 
   try{
-    const params = new URLSearchParams({q:q, pageSize:'50'});
+    const params = new URLSearchParams({q:q, pageSize:String(SEARCH_PAGE_SIZE)});
     // search/v2 原生支持 domain 过滤；layer=hard 可映射为 severity=hard
     if(domain) params.set('domain', domain);
     if(layer==='hard') params.set('severity', 'hard');
@@ -2760,19 +2888,25 @@ async function doSearch(query, opts){
     if(!resp.ok){ toast('搜索服务暂时不可用，请稍后再试'); return; }
     const data=await resp.json();
     let results=data.results||[];
-    let total = data.total || results.length;
+    // 命中总数以后端返回的 total 为准（results 只是第一页）
+    let total = Number(data.total);
+    if(!Number.isFinite(total)) total = results.length;
+    let serverPaged = results.length < total;
+    let filteredInWindow = false;
 
     // 🆕 D-01 域字典迁移：旧域无结果时自动回落同义新域名（旧↔新双向，双认不换名）
     if(results.length===0 && domain && DOMAIN_ALIASES[domain]){
       try{
-        const aliasParams = new URLSearchParams({q:q, pageSize:'50', domain:DOMAIN_ALIASES[domain]});
+        const aliasParams = new URLSearchParams({q:q, pageSize:String(SEARCH_PAGE_SIZE), domain:DOMAIN_ALIASES[domain]});
         if(layer==='hard') aliasParams.set('severity', 'hard');
         const aliasResp = await fetch('/api/search/v2?'+aliasParams.toString());
         if(aliasResp.ok){
           const aliasData = await aliasResp.json();
           if(aliasData && (aliasData.results||[]).length){
             results = aliasData.results||[];
-            total = aliasData.total || results.length;
+            total = Number(aliasData.total);
+            if(!Number.isFinite(total)) total = results.length;
+            serverPaged = results.length < total;
           }
         }
       }catch(_){}
@@ -2782,7 +2916,10 @@ async function doSearch(query, opts){
     // 因此在前端按 kbGetLayer 过滤；hard 已由接口按 severity 过滤。
     if(layer && layer!=='hard'){
       results = results.filter(e=>entryMatchesLayer(e, layer));
+      // 后端 total 是层级过滤前的总量，不能当作层级命中数；
+      // 若后端已分页（serverPaged），这里只能统计前 SEARCH_PAGE_SIZE 条内的命中。
       total = results.length;
+      filteredInWindow = serverPaged;
     }
 
     // Accumulate into global map for openEntry lookup
@@ -2818,7 +2955,7 @@ async function doSearch(query, opts){
       });
       return;
     }
-    showSearchResults(query, results, total);
+    showSearchResults(query, results, total, filteredInWindow);
   }catch(e){
     console.warn('搜索失败', e);
     toast('网络异常，搜索未能完成，请检查网络后重试');
@@ -2839,12 +2976,16 @@ function toast(msg){
   setTimeout(()=>{ el.style.opacity='0'; setTimeout(()=> el.remove(), 200); }, 2500);
 }
 
-function showSearchResults(query, results, total){
+function showSearchResults(query, results, total, filteredInWindow){
   total = total ?? results.length;
   const RECOMMEND = ['合同','定金','中介','定金','押金','过户','违约金','二手房','买房流程','租房合同','装修合同'];
-  const totalShown = total > results.length
-    ? total + ' 条匹配 · 展示前 ' + results.length + ' 条'
-    : (results.length + ' 条匹配');
+  // filteredInWindow=true 表示层级过滤在前端做且后端已分页：
+  // 列表只拿到第一页，命中数只能声称为「前 N 条内命中」。
+  const totalShown = filteredInWindow
+    ? '前 ' + SEARCH_PAGE_SIZE + ' 条内命中 ' + results.length + ' 条'
+    : (total > results.length
+      ? total + ' 条匹配 · 展示前 ' + results.length + ' 条'
+      : (results.length + ' 条匹配'));
 
   if(results.length === 0){
     // 0 结果空态：推荐词
@@ -2864,7 +3005,7 @@ function showSearchResults(query, results, total){
     document.querySelector('#entryModal .proscons').closest('.modal-section').style.display = 'none';
     document.getElementById('modalEvidence').closest('.modal-section').style.display = 'none';
     document.querySelector('#entryModal .modal-cta').style.display = 'none';
-    document.getElementById('entryModal').classList.add('active');
+    openEntryModal();
     return;
   }
 
@@ -2888,10 +3029,8 @@ function showSearchResults(query, results, total){
   document.querySelector('#entryModal .proscons').closest('.modal-section').style.display = 'none';
   document.getElementById('modalEvidence').closest('.modal-section').style.display = 'none';
   document.querySelector('#entryModal .modal-cta').style.display = 'none';
-  document.getElementById('entryModal').classList.add('active');
+  openEntryModal();
 }
-
-function closeEntry(){document.getElementById('entryModal').classList.remove('active')}
 
 let currentEntryData = null; // 当前弹窗词条（showEntryDetail 写入）
 
@@ -2925,10 +3064,143 @@ function shareEntry(btn){
 
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-entry]');
-  if(el){e.stopPropagation();openEntry(el.getAttribute('data-entry'));}
+  if(el){
+    e.stopPropagation();
+    if (!el.hasAttribute('role') && !isNativeInteractive(el)) {
+      el.setAttribute('role', 'button');
+      el.tabIndex = 0;
+    }
+    openEntry(el.getAttribute('data-entry'));
+  }
 });
+
+// 非原生控件的统一键盘支持；原生 button/a/input 不重复转发。
+function isNativeInteractive(el){
+  return el && /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target.closest && e.target.closest('[role="button"][onclick], [role="button"][data-entry], .tip-chip[onclick], .kb-v2-layer-chip[onclick]');
+  if (!el || isNativeInteractive(e.target) || e.target.isContentEditable) return;
+  e.preventDefault();
+  if (e.key === ' ') {
+    el.classList.add('is-key-pressed');
+    const release = () => {
+      el.classList.remove('is-key-pressed');
+      el.removeEventListener('keyup', onKeyUp);
+      el.removeEventListener('blur', release);
+    };
+    const onKeyUp = event => {
+      if (event.key !== ' ') return;
+      release();
+      el.click();
+    };
+    el.addEventListener('keyup', onKeyUp);
+    el.addEventListener('blur', release);
+  } else {
+    el.click();
+  }
+});
+
+function decorateKeyboardControls(root){
+  (root || document).querySelectorAll('.tip-chip[onclick], .kb-v2-layer-chip[onclick]').forEach(el => {
+    if (isNativeInteractive(el) || el.hasAttribute('role')) return;
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+  });
+}
+decorateKeyboardControls(document);
+
+// 弹窗焦点管理：记录来源、打开聚焦、Tab 循环、Escape 关闭并归还焦点。
+let entryModalReturnFocus = null;
+function getEntryModalFocusable(){
+  const modal = document.getElementById('entryModal');
+  if (!modal) return [];
+  return Array.from(modal.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'))
+    .filter(el => el.getAttribute('aria-hidden') !== 'true' && !el.closest('[style*="display: none"], [style*="display:none"]'));
+}
+function restoreBrowserFocus(){
+  const state = typeof domainBrowseState !== 'undefined' ? domainBrowseState : null;
+  if (!state || !state.domain) return false;
+  let selector = '.subscene-chip.active';
+  if (state.focusPage != null) {
+    selector = '.domain-page-btn[data-page="' + state.focusPage + '"]:not(:disabled)';
+  }
+  const target = document.querySelector('#entryModal ' + selector);
+  if (!target) return false;
+  target.focus();
+  state.focusPage = null;
+  return true;
+}
+function openEntryModal(options){
+  const modal = document.getElementById('entryModal');
+  const wasActive = modal.classList.contains('active');
+  if (!wasActive) rememberEntryModalTrigger();
+  modal.classList.add('active');
+  if (!wasActive || !(options && options.preserveFocus)) focusEntryModal();
+  else if (!restoreBrowserFocus()) focusEntryModal();
+}
+function rememberEntryModalTrigger(){
+  const active = document.activeElement;
+  if (active && active !== document.body && !document.getElementById('entryModal').contains(active)) {
+    entryModalReturnFocus = active;
+  }
+}
+function focusEntryModal(){
+  const closeButton = document.getElementById('modalClose');
+  if (closeButton) closeButton.focus();
+}
+function closeEntry(){
+  const modal = document.getElementById('entryModal');
+  entryOpenToken = ++entryOpenSequence;
+  const wasActive = modal && modal.classList.contains('active');
+  if (wasActive) modal.classList.remove('active');
+  const target = entryModalReturnFocus;
+  entryModalReturnFocus = null;
+  if (!wasActive && (!target || document.activeElement !== document.body)) return;
+  if (target && !target.isConnected && target.getAttribute && target.getAttribute('data-entry')) {
+    const entryId = target.getAttribute('data-entry');
+    const replacement = Array.from(document.querySelectorAll('[data-entry]'))
+      .find(el => el.getAttribute('data-entry') === entryId);
+    if (replacement) {
+      entryModalReturnFocus = replacement;
+      replacement.focus();
+      entryModalReturnFocus = null;
+      return;
+    }
+  }
+  if (target && target.isConnected && typeof target.focus === 'function') target.focus();
+}
 document.getElementById('entryModal').addEventListener('click',e=>{if(e.target.id==='entryModal')closeEntry()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeEntry()});
+document.addEventListener('keydown', e => {
+  const modal = document.getElementById('entryModal');
+  if (!modal || !modal.classList.contains('active')) {
+    if (e.key === 'Escape') closeEntry();
+    return;
+  }
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeEntry();
+    return;
+  }
+  if (e.key !== 'Tab') return;
+  const focusable = getEntryModalFocusable();
+  if (!focusable.length) {
+    e.preventDefault();
+    const panel = modal.querySelector('.modal');
+    if (panel) panel.focus();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (e.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+    e.preventDefault();
+    first.focus();
+  }
+});
 
 /* ===== 北京样板 · 城市知识架构 ===== */
 /* ===== V2 双视角 × 5 层权威链 核心逻辑 ===== */
@@ -2937,7 +3209,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeEntry()});
 // 两套体系兼容：旧体 official/court/industry/data/derived + 新体 T0/T1/T2/TBD
 function kbGetLayer(authority, raw){
   const a = (authority||'').toLowerCase();
-  const r = (raw||'').toLowerCase();
+  // legalRef 等字段在部分词条里是数组，统一拼成字符串再匹配，避免过滤时报错
+  const r = (Array.isArray(raw) ? raw.join(' ') : (raw||'')).toLowerCase();
 
   // === 新体 T 系列 ===
   if(a==='t0') return 1;   // T0 法律强制 → L1
@@ -2963,6 +3236,7 @@ function kbGetLayer(authority, raw){
 function applyPerspective(persp){
   const root = document.documentElement;
   if(persp==='consumer'){
+    loadHeavyMetadata().catch(() => {});
     root.classList.add('perspective-consumer');
     root.classList.remove('perspective-service');
     const btnS = document.getElementById('perspectiveServiceBtn');
@@ -2992,12 +3266,14 @@ function kbJumpLayer(layer){
   const chainEl = document.getElementById('layerChain');
   if(chainEl) chainEl.scrollIntoView({behavior:'smooth',block:'start'});
   kbApplyFilter(layer);
+  loadHeavyMetadata().catch(() => {});
 }
 
 // dictIndex 5 层过滤（仅控制 dom 显示/隐藏）
 let kbCurrentFilter = 'all';
 function kbApplyFilter(layer){
   kbCurrentFilter = layer;
+  if (layer !== 'all' && !fullEntriesLoaded) loadHeavyMetadata().catch(() => {});
   // 更新 filter chip 状态
   document.querySelectorAll('.kb-v2-filter-chip').forEach(c=>{
     c.classList.toggle('active', c.dataset.layer===layer);
@@ -3023,10 +3299,7 @@ function kbApplyFilter(layer){
 // 初始化 5 层权威链卡片计数
 function kbInitChainCounts(){
   const entries = Object.values(allEntriesMap);
-  if(!entries.length){
-    setTimeout(kbInitChainCounts, 500);
-    return;
-  }
+  if(!entries.length) return;
   const counts = {1:0,2:0,3:0,4:0,5:0};
   entries.forEach(e=>{
     const lvl = kbGetLayer(e.authority, e.source_raw||'');
@@ -3034,7 +3307,13 @@ function kbInitChainCounts(){
   });
   for(let i=1;i<=5;i++){
     const el = document.getElementById('kbV2L'+i+'Count');
-    if(el) el.textContent = counts[i] || 0;
+    if(el){
+      el.textContent = counts[i] || 0;
+      el.classList.remove('is-pending', 'is-error');
+      el.removeAttribute('role');
+      el.removeAttribute('tabindex');
+      el.onclick = null;
+    }
   }
   console.log('✅ layerChain 计数更新:', counts);
 }
@@ -3079,10 +3358,7 @@ window.kbInitChainCounts = kbInitChainCounts;
 
 // V2: consumer 视角 panel 词条自动填充（从 allEntriesMap 取 severity=hard 的 entries）
 function kbInitConsumerPanels(){
-  if(!Object.keys(allEntriesMap).length){
-    setTimeout(kbInitConsumerPanels, 500);
-    return;
-  }
+  if(!Object.keys(allEntriesMap).length) return;
   // 筛选红线词条（severity=hard 或 priority=P0）
   const hardEntries = Object.values(allEntriesMap).filter(e => {
     const sev = (e.severity || '').toLowerCase();
@@ -3116,7 +3392,7 @@ function kbInitConsumerPanels(){
       const lvl = kbGetLayer(e.authority, e.source_raw||'');
       const title = e.name || e.title || e.id;
       const desc = (e.detail || e.ola || '').slice(0, 60);
-      return `<div class="consumer-entry-row" onclick="openEntry('${e.id}')" style="cursor:pointer;padding:10px 14px;border-radius:8px;background:white;border:1px solid var(--line);margin-bottom:8px;transition:all .15s;border-left:3px solid ${['#d4380d','#8c6d3f','#d4a017','#389e0d','#8c8c8c'][lvl-1]}">
+      return `<div class="consumer-entry-row" role="button" tabindex="0" aria-label="查看词条：${escapeHtml(title)}" onclick="openEntry('${e.id}')" style="cursor:pointer;padding:10px 14px;border-radius:8px;background:white;border:1px solid var(--line);margin-bottom:8px;transition:all .15s;border-left:3px solid ${['#d4380d','#8c6d3f','#d4a017','#389e0d','#8c8c8c'][lvl-1]}">
         <div style="font-weight:600;font-size:14px">${title} <span style="font-size:11px;color:var(--ink-soft);margin-left:6px">${e.id}</span></div>
         <div style="font-size:12px;color:var(--ink-soft);margin-top:4px">${desc}…</div>
       </div>`;
@@ -3169,15 +3445,27 @@ async function loadCityArch(){
 }
 
 /* ===== 证据统计：优先 /data/truth.json（单一事实源），/api/stats/evidence 作 fallback ===== */
+/* 判例引证数（court_with_case / real_case_total）只在 /api/stats/evidence 里，
+   审计 P1-2：truth.json 成功路径曾整段 return，导致本页永久显示 8/23。 */
+async function loadCaseStats(set){
+  try{
+    const resp = await fetch('/api/stats/evidence');
+    if(!resp.ok) return;
+    const d = await resp.json();
+    if(d.court_with_case!=null){ set('courtWithCase',d.court_with_case); set('qaCourtCase',d.court_with_case); }
+    if(d.real_case_total!=null){ set('qaRealCaseTotal',d.real_case_total); }
+  }catch(e){ console.warn('⚠️ 判例引证数读取失败，保留占位 —', e&&e.message); }
+}
 async function loadEvidenceStats(){
   const set=(id,txt)=>{const el=document.getElementById(id); if(el&&txt!=null&&txt!=='') el.textContent=txt;};
   const bar=(id,k,mx,a)=>{const el=document.getElementById(id); if(el&&a[k]!=null) el.style.width=Math.max(1.1,+((a[k]||0)/mx*100).toFixed(1))+'%';};
 
-  // 1️⃣ 优先 truth.json（静态可访问，本地/线上通吃）
+  // 1️⃣ 优先 truth.json（静态可访问，本地/线上通吃；同 URL 在途单飞）
   try {
-    const tResp = await fetch('/data/truth.json?_=' + Date.now());
-    if (tResp.ok) {
-      const truth = await tResp.json();
+    const truth = await ((window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get('/data/truth.json')
+      : fetch('/data/truth.json?_=' + Date.now()).then(r => r.ok ? r.json() : null));
+    if (truth) {
       const a = truth.summary && truth.summary.authority_counts || {};
       const total = truth.summary && truth.summary.entries_total || 0;
       if (a && total) {
@@ -3186,6 +3474,9 @@ async function loadEvidenceStats(){
         set('authIndustry',(a.industry||0).toLocaleString());
         set('authData',(a.data||0).toLocaleString());
         set('authDerived',(a.derived||0).toLocaleString());
+        // 同屏文字与条形图同源（审计 2026-12-14 P1-2：曾出现 914/2,727 与 915/2,771 并存）
+        set('qaIndustry',(a.industry||0).toLocaleString());
+        set('qaDerived',(a.derived||0).toLocaleString());
         // 覆盖率 = (total - unknown) / total
         const unknown = a.unknown || 0;
         const cov = total > 0 ? (((total - unknown) / total) * 100).toFixed(2) : '0.00';
@@ -3207,15 +3498,16 @@ async function loadEvidenceStats(){
         bar('authBarData','data',mx,a);
         bar('authBarDerived','derived',mx,a);
         console.log('✅ authority 统计已从 truth.json 校正:', total,'条 · authority',JSON.stringify(a));
-        // quiz 总题数（统一口径：truth.summary.quiz_total_questions）
-        set('quizStatNum',(truth.summary.quiz_total_questions||0).toLocaleString());
-        set('quizStatModules',truth.summary.quiz_files_count||'?');
-        set('quizHowNum',(truth.summary.quiz_total_questions||0).toLocaleString());
+        // B 口径：题库速览只展示 40,491（题库文件合计）；215 只用于 care-test 自测
+        set('quizStatNum',(truth.summary.quiz_files_total||0).toLocaleString());
+        set('quizHowNum',(truth.summary.self_test_total||0).toLocaleString());
         // 工程规模数字（从 truth.summary 统一口径覆盖）
         set('kbWordCount',Math.round((truth.summary.word_count_estimate||0)/10000));
         set('kbAvgChars',truth.summary.per_entry_avg_chars||'?');
         set('kbDomainFiles',truth.summary.domains_count||'?');
-        return; // truth.json 成功就不用再调 API
+        // truth.json 不含判例引证数，补一次 /api/stats/evidence（同源免鉴权）
+        await loadCaseStats(set);
+        return; // truth.json 成功就不用再走下面的 authority fallback
       }
     }
   } catch(e){ console.warn('truth.json authority 读取失败，fallback /api/stats/evidence'); }
@@ -3237,6 +3529,7 @@ async function loadEvidenceStats(){
     if(d.source_coverage!=null) set('qaGovSource',d.source_coverage+'%');
     if(d.legal_ref_coverage!=null) set('qaGovLegalRef',d.legal_ref_coverage+'%');
     if(d.court_with_case!=null){ set('courtWithCase',d.court_with_case); set('qaCourtCase',d.court_with_case); }
+    if(d.real_case_total!=null){ set('qaRealCaseTotal',d.real_case_total); }
     // official + court 合计（API 可能未返回，需自算）
     const oc = (a.official||0) + (a.court||0);
     set('authFootOfficialCourt',oc.toLocaleString());
@@ -3256,46 +3549,41 @@ renderRoles();
 renderQualityCards();
 loadCityArch();     // 北京样板城市知识架构
 
-  // V2 初始化
+  // V2 初始化：默认“全部”不触发全量加载，重功能按需请求。
   document.documentElement.classList.add("perspective-service");
-  kbInitChainCounts();
-  kbInitConsumerPanels();
-  kbApplyFilter('all'); // 确保 filter chip 默认态："全部" active
+  kbApplyFilter('all');
+  if ('IntersectionObserver' in window) {
+    const metadataObserver = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      metadataObserver.disconnect();
+      loadHeavyMetadata().catch(() => {});
+    }, { rootMargin: '300px 0px' });
+    const chainEl = document.getElementById('kbV2ChainGrid');
+    if (chainEl) metadataObserver.observe(chainEl);
+  }
 loadEvidenceStats(); // 证据统计接口驱动（authority 分布/治理指标）
 
-// 🆕 题库速览：fetch truth.json 渲染岗位/域 TOP 分布
+// 🆕 题库速览：fetch truth.json 渲染「带口径限定词」的题量（不展示裸数/未定义派生数）
 (function(){
-  var labelMap = { buyer:'买家', seller:'卖家', renter:'租客', landlord:'房东', enterprise:'企业', elder:'老人', family:'家庭', traveler:'旅居' };
-  fetch('/data/truth.json?_=' + Date.now())
-    .then(function(r){ return r.ok ? r.json() : null; })
+  function chip(text, color, bg){
+    return '<span style="padding:2px 10px;border-radius:10px;background:' + bg + ';color:' + color + ';font-size:11px">' + text + '</span>';
+  }
+  ((window.FSJson && typeof window.FSJson.get === 'function')
+    ? window.FSJson.get('/data/truth.json')
+    : fetch('/data/truth.json?_=' + Date.now()).then(function(r){ return r.ok ? r.json() : null; }))
     .then(function(t){
-      if(!t || !t.quiz) return;
-      var roles = t.quiz.roles_distribution || {};
-      var domains = t.quiz.domains_distribution || {};
-      var total = t.summary && t.summary.quiz_total_questions || 0;
-
-      // 岗位 TOP 4
-      var roleEl = document.getElementById('qoRoles');
-      if(roleEl){
-        var topR = Object.keys(roles).sort(function(a,b){ return roles[b]-roles[a]; }).slice(0,4);
-        var html = '<span style="font-weight:700;color:#1a3d24">🏆 岗位</span>';
-        topR.forEach(function(r){
-          var pct = total ? Math.round(roles[r]/total*100) : 0;
-          html += '<span style="padding:2px 10px;border-radius:10px;background:rgba(26,61,36,.08);color:#1a3d24;font-size:11px">' + (labelMap[r]||r) + ' ' + roles[r].toLocaleString() + ' (' + pct + '%)</span>';
-        });
-        roleEl.innerHTML = html;
+      if(!t || !t.summary) return;
+      var s = t.summary;
+      // 四个有定义的口径：题库文件合计 / 唯一题干 / care-test 自测 / 考核上限
+      var calEl = document.getElementById('qoCalibers');
+      if(calEl){
+        var html = '<span style="font-weight:700;color:#1a3d24">📚 题库</span>';
+        html += chip('题库文件合计 ' + (s.knowledge_quiz_total||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+        html += chip('唯一题干 ' + (s.knowledge_quiz_unique||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+        html += chip('care-test 自测 ' + (s.self_test_total||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+        html += chip('考核上限 ' + (s.exam_cap||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+        calEl.innerHTML = html;
       }
-      // 域 TOP 3
-      var domEl = document.getElementById('qoDomains');
-      if(domEl){
-        var topD = Object.keys(domains).sort(function(a,b){ return domains[b]-domains[a]; }).slice(0,3);
-        var html = '<span style="font-weight:700;color:#8a7040">📦 域</span>';
-        topD.forEach(function(d){
-          html += '<span style="padding:2px 10px;border-radius:10px;background:rgba(201,169,98,.12);color:#8a7040;font-size:11px">' + d + ' ' + domains[d].toLocaleString() + '</span>';
-        });
-        domEl.innerHTML = html;
-      }
-      // 显示模块
       var overview = document.getElementById('quizOverview');
       if(overview) overview.style.display = 'flex';
     })
@@ -3404,7 +3692,7 @@ function locateDomain(domainCode){
   </div>
   <div class="fs-guide-body">
     <h4>这是什么</h4>
-    <p>风声知识底座，收录 <span id="guideEntryCount">6,368</span> 条居住服务专业词条，覆盖 <span id="guideDomainCount">37</span> 个业务域，按「道·法·术·器」分层组织，是全站内容的地基。</p>
+    <p>风声知识底座，收录 <span id="guideEntryCount" data-truth="summary.entries_total">—</span> 条居住服务专业词条，覆盖 <span id="guideDomainCount" data-truth="summary.domains_count">—</span> 个业务域，按「道·法·术·器」分层组织，是全站内容的地基。</p>
     <h4>能帮你解决什么</h4>
     <p>遇到拿不准的概念、术语或场景表达时，快速查到标准说法，把“凭感觉说”变成“有据可依”。</p>
     <h4>怎么用（4 步）</h4>
@@ -3459,21 +3747,21 @@ function locateDomain(domainCode){
  *
  * 使用方式（两步）：
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
- *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+ *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_total_questions" data-format="int">215</span> 道自测题
+ *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
  *        <script src="/assets/truth-loader.js"><\/script>
  *
  * data-format 说明：
- *   - "int"（或不写，默认）：千分位整数，如 6368 → "6,368"
+ *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
  *
  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
- *   <div id="dictStatNum">6368</div>
+ *   <div id="dictStatNum">6413</div>
  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
  *
  * 数据源优先级：
@@ -3514,16 +3802,18 @@ function locateDomain(domainCode){
     return num.toLocaleString('en-US');
   }
 
-  /** fetch truth.json（单飞） */
+  /** fetch truth.json（单飞；若页面已注入 FSJson，则与页面脚本共用同一次在途请求） */
   function fetchTruth() {
     if (_truthCache) return Promise.resolve(_truthCache);
     if (_pendingPromise) return _pendingPromise;
 
-    _pendingPromise = fetch(TRUTH_URL + Date.now())
-      .then(function (resp) {
+    var url = TRUTH_URL + Date.now();
+    _pendingPromise = ((typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get(url)
+      : fetch(url).then(function (resp) {
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return resp.json();
-      })
+      }))
       .then(function (truth) {
         _truthCache = truth;
         return truth;
@@ -3591,6 +3881,18 @@ function locateDomain(domainCode){
       'kbEntryCountLabel':    'summary.entries_total',
     };
 
+    var academyDomain = window.CURRENT_DOMAIN
+      || new URLSearchParams(window.location.search).get('domain')
+      || 'TRANSACTION';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+      ? 'summary.exam_special_questions'
+      : academyDomain === 'DECOR'
+        ? 'summary.exam_decor_questions'
+        : 'summary.exam_transaction_max_questions';
+    ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+      LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+    });
+
     var legacyCount = 0;
     Object.keys(LEGACY_MAP).forEach(function (id) {
       var el = document.getElementById(id);
@@ -3600,6 +3902,8 @@ function locateDomain(domainCode){
 
       var path = LEGACY_MAP[id];
       var val = getTruthAtPath(truth, path);
+      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
       if (val !== undefined) {
         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
         var INTEGER_IDS = [
@@ -3679,6 +3983,9 @@ function locateDomain(domainCode){
     refresh: function () {
       _truthCache = null;
       _pendingPromise = null;
+      if (typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.clear === 'function') {
+        window.FSJson.clear(TRUTH_URL);
+      }
       return fetchTruth().then(function (t) {
         applyTruthToDOM(t);
         applyLegacyIds(t);
