@@ -1,0 +1,95 @@
+{
+  "question": "12 门核心课宣称「含章节练习」，58 章实际练习数是多少？",
+  "answer": "0",
+  "computed": {
+    "chapters": 58,
+    "exerciseObjects": 0,
+    "entryLinked": 22,
+    "extLinks": 27,
+    "points": 195,
+    "chars": 5499
+  },
+  "proof": [
+    {
+      "file": "academy/core-courses/learn/index.html",
+      "lines": "210-343",
+      "finding": "COURSES 数据结构只有 dim/name/totalMin/desc/chapters；每个 chapter 只有 title/type/entryId/summary/points/ext，无 quiz/exercise/questions 字段"
+    },
+    {
+      "file": "academy/core-courses/learn/index.html",
+      "lines": "494-529",
+      "finding": "章节渲染只输出 摘要 / 学习要点 / 站外延伸 / 操作按钮（标记完成、词条、去练习）；无题目、无作答、无判分"
+    },
+    {
+      "file": "academy/core-courses/learn/index.html",
+      "lines": "525",
+      "finding": "唯一的「练习」是跳转到 /academy/practice/ 的通用场景练习链接，不属于本章节练习"
+    },
+    {
+      "file": "academy/core-courses/index.html",
+      "lines": "312,320,328,336,344,352,360,369,377,385,393,401",
+      "finding": "12 张卡片逐卡硬编码「含章节练习」"
+    },
+    {
+      "file": "academy/core-courses/index.html",
+      "lines": "283",
+      "finding": "列表页总述「每门课有章节、案例、练习题」，同样无数据支撑"
+    },
+    {
+      "file": "data/academy-counts.json",
+      "lines": "core_chapters",
+      "finding": "core_chapters=58，与 COURSES 章节合计一致"
+    }
+  ],
+  "chapter_count_breakdown": {
+    "DIM-1": 5,
+    "DIM-2": 5,
+    "DIM-3": 5,
+    "DIM-4": 5,
+    "DIM-5": 5,
+    "DIM-6": 4,
+    "DIM-7": 4,
+    "SOFT-1": 5,
+    "SOFT-2": 5,
+    "SOFT-3": 5,
+    "SOFT-4": 5,
+    "SOFT-5": 5,
+    "total": 58
+  },
+  "content_stats": {
+    "entry_linked_chapters": 22,
+    "ext_links": 27,
+    "learning_points": 195,
+    "body_chars": 5499
+  },
+  "derived_duration": {
+    "formula": "ceil(正文字数/400) + 章节数×1 + 外链数×3（400 字/分钟阅读 + 每章 1 分钟互动 + 每条站外延伸 3 分钟）",
+    "sample": [
+      {
+        "course": "获客触达",
+        "chars": 497,
+        "chapters": 5,
+        "ext": 4,
+        "derived_min": 19,
+        "hardcoded_min": 22
+      },
+      {
+        "course": "交易履约",
+        "chars": 426,
+        "chapters": 5,
+        "ext": 3,
+        "derived_min": 16,
+        "hardcoded_min": 35
+      },
+      {
+        "course": "售后复购",
+        "chars": 274,
+        "chapters": 4,
+        "ext": 1,
+        "derived_min": 8,
+        "hardcoded_min": 20
+      }
+    ],
+    "conclusion": "现有 18–35 分钟无内容支撑；按内容推导单门为 8–19 分钟，其中纯站内阅读+互动为 5–7 分钟。"
+  }
+}
