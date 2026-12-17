@@ -5,6 +5,7 @@
  *    noindex 内部页（reports）反向断言不带 canonical。
  * A3. description 不写死条目数 + 正文词条数由 truth 注入：
  *    首页 / 场景导航的 meta description 非空，且不含 6,413、6,427 或「数字 + 条」组合；
+ *    首页 description 另有 ≤78 字符上限（中文 SERP 截断线）；
  *    首页正文的可见词条数由 data-truth="summary.entries_total" + truth-loader 渲染，
  *    断言跑的是「读 truth 注入」链路，部署后 truth 回灌即自动变为 6,427，测试不用改。
  * B. 词条页 canonical：静态 HTML 不预置（id 只在运行时可知），由 applyCanonical() 生成：
@@ -136,6 +137,13 @@ for (const [file, label] of [['index.html', '首页'], ['scene/index.html', '场
 }
 
 const TRUTH = JSON.parse(read('data/truth.json'));
+
+test('首页 description ≤78 字符（中文 SERP 截断线，超出会被截尾）', () => {
+  const desc = metaDescriptions(read('index.html'))[0] || '';
+  const len = [...desc].length;
+  assert.ok(len > 0, '首页 description 为空');
+  assert.ok(len <= 78, `首页 description ${len} 字符，超过 78 会被搜索结果截尾：${desc}`);
+});
 
 test('首页正文词条数由 truth 注入（部署后随 truth 变为 6,427）', () => {
   const html = read('index.html');
