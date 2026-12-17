@@ -411,7 +411,7 @@ function saveProgress(dim, doneChapters) {
 function render() {
   var root = document.getElementById('course-root');
   var decorParams = new URLSearchParams(location.search);
-  if (decorParams.get('domain') === 'DECOR') {
+  if (String(decorParams.get('domain') || '').toUpperCase() === 'DECOR') {
     if (window.__renderDecorLearn) window.__renderDecorLearn();
     return;
   }
@@ -434,7 +434,9 @@ function render() {
   }
   var _ctxDomain = safeContextDomain(new URLSearchParams(location.search).get('domain'));
   var course = COURSES[id];
-  if (_ctxDomain === 'DECOR' && id >= 1 && id <= 7) {
+  // LS11-103：DIM-1~7 为旧维度课，所有入口（无 domain、?dim、直链、小写 decor）都带标记；
+  // 家装上下文才替换为家装维度名与简介，正文仍是交易旧维度内容。
+  if (id >= 1 && id <= 7) {
     var _decorNames = ['户型诊断','方案呈现','透明报价','合同解读','施工管理','验收标准','数字化工具'];
     var _decorDescs = [
       '量房与户型分析——承重墙、采光通风、动静分区与动线缺陷，先看清房子再谈方案。',
@@ -445,7 +447,10 @@ function render() {
       '国标与行业验收规范——隐蔽工程、竣工验收、问题整改的判定尺子。',
       '设计软件、项目管理与客户 CRM 的协同用法，减少重复录入与信息断档。'
     ];
-    course = Object.assign({}, course, { name: _decorNames[id - 1], desc: _decorDescs[id - 1], legacy: true });
+    var _decorOverride = _ctxDomain === 'DECOR'
+      ? { name: _decorNames[id - 1], desc: _decorDescs[id - 1] }
+      : {};
+    course = Object.assign({}, course, _decorOverride, { legacy: true });
   }
   var done = getProgress(course.dim);
   var pct = Math.round(done.length / course.chapters.length * 100);
