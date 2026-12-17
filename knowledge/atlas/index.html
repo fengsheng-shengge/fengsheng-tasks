@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>风声聚匠星云 · 知识底座</title>
 <meta name="description" content="风声知识底座 · 居住服务行业全量知识库 · 37 业务域 · 9 服务行业 · 服务者查标准学话术，消费者看依据避坑 · 查看原文、适用地区与核验状态">
+<link rel="canonical" href="https://fengsheng.tech/knowledge/atlas/">
 <style>
 :root {
   --p: #1a3d24;
@@ -703,6 +704,26 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   /* === 8. 禁止用户缩放的 viewport 自动补充 === */
 </style>
 
+<script>
+/* json-single-flight: 同 URL 并发只发 1 次（truth.json / dimensions_multi.json） */
+window.FSJson = (function () {
+  var cache = {}, inflight = {};
+  function key(u) { return String(u || '').split('?')[0]; }
+  function get(u) {
+    var k = key(u);
+    if (Object.prototype.hasOwnProperty.call(cache, k)) return Promise.resolve(cache[k]);
+    if (inflight[k]) return inflight[k];
+    inflight[k] = fetch(u).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) { cache[k] = d; delete inflight[k]; return d; })
+      .catch(function (e) { delete inflight[k]; throw e; });
+    return inflight[k];
+  }
+  function clear(u) { delete cache[key(u)]; delete inflight[key(u)]; }
+  return { get: get, clear: clear, key: key };
+})();
+</script>
 </head>
 <body>
 
@@ -744,7 +765,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
   </p>
 
   <div class="stats">
-    <a class="stat" href="/knowledge/?q=带看"><div class="stat-num" id="dictStatNum" data-truth="summary.entries_total">—</div><div class="stat-label">词条·权威可查</div></a>
+    <a class="stat" href="/knowledge/?q=%E5%B8%A6%E7%9C%8B"><div class="stat-num" id="dictStatNum" data-truth="summary.entries_total">—</div><div class="stat-label">词条·权威可查</div></a>
     <a class="stat" href="/knowledge/#trust"><div class="stat-num">1200+</div><div class="stat-label">国标/法规引用</div></a>
     <a class="stat" href="#pillars"><div class="stat-num">9</div><div class="stat-label">服务行业</div></a>
     <a class="stat" href="/knowledge/"><div class="stat-num" id="dictDomainStatNum" data-truth="summary.domains_count">—</div><div class="stat-label">知识域</div></a>
@@ -850,7 +871,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
       <div class="kb-sample-row"><span class="lbl">正文节选</span>两个国标口径用途不同：GB 50325-2020 用于工程竣工验收（完工 7 天后至交付使用前）；GB/T 18883-2022 用于已投入使用住宅（含家具、生活状态），更贴近实际居住。……家装场景常见纠纷：竣工验收（50325）合格，家具进场后（18883）超标——因为活动家具对室内甲醛贡献率约 30%。</div>
       <div class="kb-sample-evidence">
         ⚖ 引用：GB/T 18883-2022《室内空气质量标准》（甲醛 1h 均值≤0.08mg/m³）· GB 50325-2020 表 6.0.4<br>
-        🔗 <a href="https://www.shifang.gov.cn/gk/zwgk/jczwgkml/aqsc/hzgl/dtxx/3020353.htm" target="_blank" rel="noopener">政府消费提示原文（可点开核验）</a> · <a href="/knowledge/?q=甲醛标准">在库检索 →</a> · <a href="/api/entry?id=JZ-STD-AIR-002" target="_blank" rel="noopener">API /api/entry?id=JZ-STD-AIR-002</a>
+        🔗 <a href="https://www.shifang.gov.cn/gk/zwgk/jczwgkml/aqsc/hzgl/dtxx/3020353.htm" target="_blank" rel="noopener">政府消费提示原文（可点开核验）</a> · <a href="/knowledge/?q=%E7%94%B2%E9%86%9B%E6%A0%87%E5%87%86">在库检索 →</a> · <a href="/api/entry?id=JZ-STD-AIR-002" target="_blank" rel="noopener">API /api/entry?id=JZ-STD-AIR-002</a>
       </div>
     </div>
     <div class="kb-auth-card">
@@ -868,7 +889,7 @@ footer{background:var(--cream-deep);padding:40px 32px 24px;color:var(--ink-soft)
     <div class="kb-trust-subtag">📖 怎么使用？双视角 · 查了就用</div>
     <div class="kb-how-grid">
       <div class="kb-how-card"><div class="kb-how-emoji">💼</div><div class="kb-how-title">服务者</div><div class="kb-how-desc">遇到卡点 → 搜索关键词 → 看正反话术 + 红线禁忌</div><a href="/knowledge/?q=" class="kb-how-link">开始查 →</a></div>
-      <div class="kb-how-card"><div class="kb-how-emoji">🚨</div><div class="kb-how-title">消费者</div><div class="kb-how-desc">想避坑 → 看 severity=hard 的红线词条 → 提前做功课</div><a href="/knowledge/?q=避坑" class="kb-how-link">避坑指南 →</a></div>
+      <div class="kb-how-card"><div class="kb-how-emoji">🚨</div><div class="kb-how-title">消费者</div><div class="kb-how-desc">想避坑 → 看 severity=hard 的红线词条 → 提前做功课</div><a href="/knowledge/?q=%E9%81%BF%E5%9D%91" class="kb-how-link">避坑指南 →</a></div>
       <div class="kb-how-card"><div class="kb-how-emoji">📝</div><div class="kb-how-title">学习者</div><div class="kb-how-desc">测掌握度 → care-test 自测 <span id="quizHowNum">215</span> 题 → 错题反查词条巩固</div><a href="/knowledge/quiz/" class="kb-how-link">开始测评 →</a></div>
       <div class="kb-how-card"><div class="kb-how-emoji">🔌</div><div class="kb-how-title">开发者</div><div class="kb-how-desc">API 直接调用 → /api/entries + /api/search/v2</div><a href="#api-open" class="kb-how-link">开放能力 →</a></div>
     </div>
@@ -1163,9 +1184,9 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
           <li>⚠️ 安全提示（老旧小区电梯 / 高空坠物 / 水电燃气）</li>
         </ul>
         <div class="kb-sop-entries">高频词条：
-          <a href="/knowledge/?q=带看确认书" target="_blank">带看没签确认书</a> ·
-          <a href="/knowledge/?q=VR带看" target="_blank">VR 带看怎么操作</a> ·
-          <a href="/knowledge/?q=带看安全" target="_blank">带看安全提示义务</a>
+          <a href="/knowledge/?q=%E5%B8%A6%E7%9C%8B%E7%A1%AE%E8%AE%A4%E4%B9%A6" target="_blank">带看没签确认书</a> ·
+          <a href="/knowledge/?q=VR%E5%B8%A6%E7%9C%8B" target="_blank">VR 带看怎么操作</a> ·
+          <a href="/knowledge/?q=%E5%B8%A6%E7%9C%8B%E5%AE%89%E5%85%A8" target="_blank">带看安全提示义务</a>
         </div>
       </div>
 
@@ -1193,7 +1214,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&s=b3" target="_blank">💼 带看场景卡</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-3" target="_blank">🎓 学：带看专业方案课</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=带看" target="_blank">📚 查带看词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E5%B8%A6%E7%9C%8B" target="_blank">📚 查带看词条</a>
       </div>
 
       <button class="pillar-next" type="button" onclick="switchPillar('mission')">
@@ -1248,7 +1269,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&s=b4" target="_blank">💼 谈判场景卡</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-4" target="_blank">🎓 学：谈判斡旋策略课</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=谈判" target="_blank">📚 查谈判词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E8%B0%88%E5%88%A4" target="_blank">📚 查谈判词条</a>
       </div>
 
       <button class="pillar-next" type="button" onclick="switchPillar('vision')">
@@ -1274,9 +1295,9 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
         </ul>
         <div class="kb-sop-red">⚠️ 红线：客户没购房资格促成签约 = 你要担责！无证带看签合同 = 被查处罚款！</div>
         <div class="kb-sop-entries">高频词条：
-          <a href="/knowledge/?q=购房资格" target="_blank">没购房资格要担责吗</a> ·
-          <a href="/knowledge/?q=无证" target="_blank">无证带看会怎样</a> ·
-          <a href="/knowledge/?q=核验" target="_blank">签约前资质核验流程</a>
+          <a href="/knowledge/?q=%E8%B4%AD%E6%88%BF%E8%B5%84%E6%A0%BC" target="_blank">没购房资格要担责吗</a> ·
+          <a href="/knowledge/?q=%E6%97%A0%E8%AF%81" target="_blank">无证带看会怎样</a> ·
+          <a href="/knowledge/?q=%E6%A0%B8%E9%AA%8C" target="_blank">签约前资质核验流程</a>
         </div>
       </div>
 
@@ -1311,7 +1332,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&s=b5" target="_blank">💼 签约场景卡</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-5" target="_blank">🎓 学：签约合规风控课</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=签约流程" target="_blank">📚 查签约词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E7%AD%BE%E7%BA%A6%E6%B5%81%E7%A8%8B" target="_blank">📚 查签约词条</a>
       </div>
 
       <button class="pillar-next" type="button" onclick="switchPillar('value')">
@@ -1359,7 +1380,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&s=b6" target="_blank">💼 售后场景卡</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-6" target="_blank">🎓 学：服务跟进与复购</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=客户维护" target="_blank">📚 查服务词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E5%AE%A2%E6%88%B7%E7%BB%B4%E6%8A%A4" target="_blank">📚 查服务词条</a>
       </div>
 
       <button class="pillar-next" type="button" onclick="switchPillar('culture')">
@@ -1406,7 +1427,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=TRANSACTION&role=BROKER&c=buyer&s=b1" target="_blank">💼 购房场景卡（经纪人视角）</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-1" target="_blank">🎓 学：购房必备课（3 章）</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=买房&layer=l1" target="_blank">📚 查：L1 法律强制词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E4%B9%B0%E6%88%BF&layer=l1" target="_blank">📚 查：L1 法律强制词条</a>
       </div>
     </div>
 
@@ -1446,7 +1467,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/workspace/?m=LEASE&role=LEASE&c=tenant&s=l1" target="_blank">💼 租赁场景卡（经纪人视角）</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-2" target="_blank">🎓 学：租客洞察与租赁合规</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=租赁&layer=l1" target="_blank">📚 查：租赁法律红线</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E7%A7%9F%E8%B5%81&layer=l1" target="_blank">📚 查：租赁法律红线</a>
       </div>
     </div>
 
@@ -1485,7 +1506,7 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       <div class="kb-sop-cta">
         <a class="kb-cta-btn kb-cta-workspace" href="/home-design/?role=DSGN&stage=d1" target="_blank">💼 家装工作台（全案设计师）</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-3" target="_blank">🎓 学：装修合同·验收·空气质量</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=甲醛&layer=l1" target="_blank">📚 查：家装红线权威词条</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E7%94%B2%E9%86%9B&layer=l1" target="_blank">📚 查：家装红线权威词条</a>
       </div>
     </div>
 
@@ -1520,9 +1541,9 @@ curl -H "Authorization: Bearer &lt;TOKEN&gt;" \
       </div>
 
       <div class="kb-sop-cta">
-        <a class="kb-cta-btn kb-cta-workspace" href="/knowledge/?domain=特殊居住" target="_blank">💼 知识库：适老改造全词条</a>
+        <a class="kb-cta-btn kb-cta-workspace" href="/knowledge/?domain=%E7%89%B9%E6%AE%8A%E5%B1%85%E4%BD%8F" target="_blank">💼 知识库：适老改造全词条</a>
         <a class="kb-cta-btn kb-cta-academy" href="/academy/core-courses/learn/?dim=DIM-3" target="_blank">🎓 学：适老改造安全要点</a>
-        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=跌倒&layer=l1" target="_blank">📚 查：适老安全法律红线</a>
+        <a class="kb-cta-btn kb-cta-kb" href="/knowledge/?q=%E8%B7%8C%E5%80%92&layer=l1" target="_blank">📚 查：适老安全法律红线</a>
       </div>
     </div>
 
@@ -1752,11 +1773,12 @@ function getDomainDesc(domain){ return ''; }
 
 /* ===== 动态词条计数：优先 truth.json，/api/knowledge-stats 作 fallback ===== */
 async function loadEntriesData(){
-  // 1️⃣ 优先 truth.json（单一事实源，静态可访问，本地/线上通吃）
+  // 1️⃣ 优先 truth.json（单一事实源，静态可访问，本地/线上通吃；同 URL 在途单飞）
   try {
-    const tResp = await fetch('/data/truth.json?_=' + Date.now());
-    if (tResp.ok) {
-      const truth = await tResp.json();
+    const truth = await ((window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get('/data/truth.json')
+      : fetch('/data/truth.json?_=' + Date.now()).then(r => r.ok ? r.json() : null));
+    if (truth) {
       if (truth && truth.summary) {
         // 转换成 loadEntriesData 需要的 data 格式
         const manifest = truth.domains && truth.domains.manifest || {};
@@ -3438,11 +3460,12 @@ async function loadEvidenceStats(){
   const set=(id,txt)=>{const el=document.getElementById(id); if(el&&txt!=null&&txt!=='') el.textContent=txt;};
   const bar=(id,k,mx,a)=>{const el=document.getElementById(id); if(el&&a[k]!=null) el.style.width=Math.max(1.1,+((a[k]||0)/mx*100).toFixed(1))+'%';};
 
-  // 1️⃣ 优先 truth.json（静态可访问，本地/线上通吃）
+  // 1️⃣ 优先 truth.json（静态可访问，本地/线上通吃；同 URL 在途单飞）
   try {
-    const tResp = await fetch('/data/truth.json?_=' + Date.now());
-    if (tResp.ok) {
-      const truth = await tResp.json();
+    const truth = await ((window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get('/data/truth.json')
+      : fetch('/data/truth.json?_=' + Date.now()).then(r => r.ok ? r.json() : null));
+    if (truth) {
       const a = truth.summary && truth.summary.authority_counts || {};
       const total = truth.summary && truth.summary.entries_total || 0;
       if (a && total) {
@@ -3545,8 +3568,9 @@ loadEvidenceStats(); // 证据统计接口驱动（authority 分布/治理指标
   function chip(text, color, bg){
     return '<span style="padding:2px 10px;border-radius:10px;background:' + bg + ';color:' + color + ';font-size:11px">' + text + '</span>';
   }
-  fetch('/data/truth.json?_=' + Date.now())
-    .then(function(r){ return r.ok ? r.json() : null; })
+  ((window.FSJson && typeof window.FSJson.get === 'function')
+    ? window.FSJson.get('/data/truth.json')
+    : fetch('/data/truth.json?_=' + Date.now()).then(function(r){ return r.ok ? r.json() : null; }))
     .then(function(t){
       if(!t || !t.summary) return;
       var s = t.summary;
@@ -3723,7 +3747,7 @@ function locateDomain(domainCode){
  *
  * 使用方式（两步）：
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
- *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+ *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
  *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
@@ -3732,12 +3756,12 @@ function locateDomain(domainCode){
  *        <script src="/assets/truth-loader.js"><\/script>
  *
  * data-format 说明：
- *   - "int"（或不写，默认）：千分位整数，如 6368 → "6,368"
+ *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
  *
  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
- *   <div id="dictStatNum">6368</div>
+ *   <div id="dictStatNum">6413</div>
  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
  *
  * 数据源优先级：
@@ -3778,16 +3802,18 @@ function locateDomain(domainCode){
     return num.toLocaleString('en-US');
   }
 
-  /** fetch truth.json（单飞） */
+  /** fetch truth.json（单飞；若页面已注入 FSJson，则与页面脚本共用同一次在途请求） */
   function fetchTruth() {
     if (_truthCache) return Promise.resolve(_truthCache);
     if (_pendingPromise) return _pendingPromise;
 
-    _pendingPromise = fetch(TRUTH_URL + Date.now())
-      .then(function (resp) {
+    var url = TRUTH_URL + Date.now();
+    _pendingPromise = ((typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get(url)
+      : fetch(url).then(function (resp) {
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return resp.json();
-      })
+      }))
       .then(function (truth) {
         _truthCache = truth;
         return truth;
@@ -3837,8 +3863,9 @@ function locateDomain(domainCode){
     var LEGACY_MAP = {
       'dictStatNum':          'summary.entries_total',
       'dictDomainStatNum':    'summary.domains_count',
-      'quizStatNum':          'summary.quiz_files_total',
-      'quizHowNum':           'summary.self_test_total',
+      'quizStatNum':          'summary.quiz_total_questions',
+      'quizStatModules':      'quiz.files_count',
+      'quizHowNum':           'summary.quiz_total_questions',
       'heroEntryCount':       'summary.entries_total',
       'heroDomainCount':      'summary.domains_count',
       'kbMetricEntries':      'summary.entries_total',
@@ -3850,9 +3877,21 @@ function locateDomain(domainCode){
       'academyQuizCount2':    'summary.exam_transaction_max_questions',
       'academyQuizBig':       'summary.exam_transaction_max_questions',
       'academyQuizTotal':     'summary.exam_transaction_max_questions',
-      'qeTotal':              'summary.self_test_total',
+      'qeTotal':              'summary.quiz_total_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
+
+    var academyDomain = window.CURRENT_DOMAIN
+      || new URLSearchParams(window.location.search).get('domain')
+      || 'TRANSACTION';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+      ? 'summary.exam_special_questions'
+      : academyDomain === 'DECOR'
+        ? 'summary.exam_decor_questions'
+        : 'summary.exam_transaction_max_questions';
+    ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+      LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+    });
 
     var legacyCount = 0;
     Object.keys(LEGACY_MAP).forEach(function (id) {
@@ -3863,6 +3902,8 @@ function locateDomain(domainCode){
 
       var path = LEGACY_MAP[id];
       var val = getTruthAtPath(truth, path);
+      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
       if (val !== undefined) {
         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
         var INTEGER_IDS = [
@@ -3942,6 +3983,9 @@ function locateDomain(domainCode){
     refresh: function () {
       _truthCache = null;
       _pendingPromise = null;
+      if (typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.clear === 'function') {
+        window.FSJson.clear(TRUTH_URL);
+      }
       return fetchTruth().then(function (t) {
         applyTruthToDOM(t);
         applyLegacyIds(t);

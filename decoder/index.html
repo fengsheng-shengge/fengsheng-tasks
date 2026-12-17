@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>客户解码器 · 风声聚匠星云</title>
 <meta name="description" content="输入客户原话,30秒看到真实顾虑——四域26场景·道法术器四层解码·风声的客户解码器">
+<link rel="canonical" href="https://fengsheng.tech/decoder/">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌬️</text></svg>">
 <style>
 :root{
@@ -253,6 +254,26 @@ textarea#clientText::placeholder{color:var(--ink-3)}
   /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
 </style>
 
+<script>
+/* json-single-flight: 同 URL 并发只发 1 次（truth.json / dimensions_multi.json） */
+window.FSJson = (function () {
+  var cache = {}, inflight = {};
+  function key(u) { return String(u || '').split('?')[0]; }
+  function get(u) {
+    var k = key(u);
+    if (Object.prototype.hasOwnProperty.call(cache, k)) return Promise.resolve(cache[k]);
+    if (inflight[k]) return inflight[k];
+    inflight[k] = fetch(u).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) { cache[k] = d; delete inflight[k]; return d; })
+      .catch(function (e) { delete inflight[k]; throw e; });
+    return inflight[k];
+  }
+  function clear(u) { delete cache[key(u)]; delete inflight[key(u)]; }
+  return { get: get, clear: clear, key: key };
+})();
+</script>
 </head>
 <body>
 
@@ -725,8 +746,9 @@ try{ if(navigator.sendBeacon) navigator.sendBeacon('/api/event', JSON.stringify(
     el.setAttribute('data-truth-resolved', '1');
     return true;
   }
-  fetch('/data/truth.json?_=' + Date.now(), { cache: 'no-store' })
-    .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  ((window.FSJson && typeof window.FSJson.get === 'function')
+    ? window.FSJson.get('/data/truth.json')
+    : fetch('/data/truth.json?_=' + Date.now(), { cache: 'no-store' }).then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }))
     .then(function(t){
       if (!apply(t && t.summary && t.summary.entries_total)) throw new Error('summary.entries_total 缺失');
     })

@@ -288,6 +288,13 @@ body.has-bottom-bar{padding-bottom:70px}
   .qi-section{padding:0 16px 48px}
   .nav-inner{padding:10px 16px}
 }
+/* P1 移动端：底部操作栏四键改为两行，避免左右各裁 13px */
+@media(max-width:480px){
+  .bottom-bar{flex-wrap:wrap;justify-content:stretch;padding:8px 12px;gap:8px}
+  .bottom-bar .bb-btn{flex:1 1 0;min-width:0;justify-content:center;padding:8px 10px;font-size:12px}
+  .bottom-bar .bb-btn.primary{flex:1 1 100%}
+  body.has-bottom-bar{padding-bottom:124px}
+}
 </style>
 <link rel="stylesheet" href="/assets/knowledge-feedback.css">
 
@@ -461,17 +468,44 @@ body.has-bottom-bar{padding-bottom:70px}
   const entryId = resolveEntryId();
 
   // ============================
+  // Canonical：按当前词条 id 生成，缺 id 时不输出该标签
+  // 深链 /entry/<id> 与 /entry/?id=<id> 指向同一条词条，统一收敛到 /entry/?id=<id>；
+  // 词条 id 只在运行时可知，故静态 HTML 不预置 canonical，由本函数按需创建/更新/移除。
+  // ============================
+  function applyCanonical(id) {
+    const existing = document.querySelector('link[rel="canonical"]');
+    if (!id) {
+      if (existing) existing.remove();
+      return '';
+    }
+    const href = 'https://fengsheng.tech/entry/?id=' + encodeURIComponent(id);
+    let link = existing;
+    if (!link) {
+      link = document.createElement('link');
+      link.setAttribute('rel', 'canonical');
+      document.head.appendChild(link);
+    }
+    link.setAttribute('href', href);
+    return href;
+  }
+  // 自测钩子：tests/seo-canonical-sitemap.test.js 直接跑本函数，核对有 id / 无 id 两种行为
+  window.__entryApplyCanonical = applyCanonical;
+
+  applyCanonical(entryId);
+
+  // ============================
   // Render skeleton -> real content
   // ============================
 
-  function showError(msg) {
+  // 空态：词条不存在时只给明确的「未找到」，不渲染占位词条、不伪造内容
+  function showError(title, detail) {
     const main = $('#mainContent');
     if (!main) return;
     main.innerHTML = `
-      <div class="error-state">
+      <div class="error-state" id="entryEmptyState" role="status" aria-live="polite">
         <div class="error-icon">📭</div>
-        <h2>${msg || '未找到词条'}</h2>
-        <p>请检查URL参数中的词条ID是否正确</p>
+        <h2>${title || '未找到该词条'}</h2>
+        <p>${detail || '请检查 URL 中的词条 ID 是否正确，或回到知识底座重新检索。'}</p>
         <a href="/knowledge/" class="btn">返回知识底座</a>
       </div>
     `;
@@ -479,6 +513,8 @@ body.has-bottom-bar{padding-bottom:70px}
     if (sidebar) sidebar.innerHTML = '';
     const qi = $('#qiSection');
     if (qi) qi.style.display = 'none';
+    const bar = $('#bottomBar');
+    if (bar) bar.style.display = 'none';   // 空态下没有可收藏/可复制链接的对象
   }
 
   function escapeHtml(str) {
@@ -970,7 +1006,7 @@ body.has-bottom-bar{padding-bottom:70px}
 
   async function loadEntry() {
     if (!entryId) {
-      showError('缺少词条ID参数');
+      showError('缺少词条 ID 参数', '地址中没有 ?id=…，请从知识底座或全量词典进入词条详情。');
       return;
     }
 
@@ -982,15 +1018,24 @@ body.has-bottom-bar{padding-bottom:70px}
       ]);
 
       if (!entryResp.ok) {
-        if (entryResp.status === 404) {
-          showError('未找到词条 "' + escapeHtml(entryId) + '"');
+        if (entryResp.status === 404 || entryResp.status === 400) {
+          showError('未找到该词条', 'ID「' + escapeHtml(entryId) + '」在知识底座中不存在。');
         } else {
-          showError('加载失败（' + entryResp.status + '）');
+          showError('词条加载失败（' + entryResp.status + '）', '请稍后重试；若持续失败，请回到知识底座重新检索。');
         }
         return;
       }
 
       const entry = await entryResp.json();
+
+      // 接口 200 但没有有效词条（软 404）时也只给空态，避免渲染「未命名词条」空壳
+      if (!entry || typeof entry !== 'object' || !entry.id) {
+        showError('未找到该词条', 'ID「' + escapeHtml(entryId) + '」在知识底座中不存在。');
+        return;
+      }
+
+      // 服务端返回的 id 为准：深链大小写/别名不一致时把 canonical 收敛到权威 id
+      if (entry.id && entry.id !== entryId) applyCanonical(entry.id);
 
       // Render entry detail
       renderEntryDetail(entry);
@@ -1024,7 +1069,10 @@ body.has-bottom-bar{padding-bottom:70px}
       if (window.LocalFallback) {
         try {
           var localEntry = await LocalFallback.getEntry(entryId);
-          if (!localEntry) { showError('未找到词条 "' + escapeHtml(entryId) + '"'); return; }
+          if (!localEntry) {
+            showError('未找到该词条', 'ID「' + escapeHtml(entryId) + '」在知识底座中不存在。');
+            return;
+          }
           renderEntryDetail(localEntry);
           renderRelatedEntries(localEntry.relatedEntriesResolved || []);
           var localRelated = await LocalFallback.getRelated(entryId, 15);
@@ -1033,7 +1081,7 @@ body.has-bottom-bar{padding-bottom:70px}
         } catch(e2) { console.warn('[entry] LocalFallback 也失败了', e2); }
       }
       console.error('Failed to load entry:', err);
-      showError('网络错误，请稍后重试');
+      showError('词条加载失败', '请检查网络后重试；若持续失败，请回到知识底座重新检索。');
     }
   }
 

@@ -184,6 +184,9 @@ jobs:
       - name: 数据契约校验
         run: python3 scripts/check_data_contract.py
 
+      - name: 题库分片漂移闸（源题库改了但未重生成分片即失败）
+        run: python3 scripts/build_quiz_shards.py --check
+
       - name: 漂移反例自测（有漂移必失败 / 干净必通过）
         run: python3 scripts/test_data_contract_drift.py
 
@@ -243,6 +246,14 @@ jobs:
         run: |
           set -o pipefail
           node --test tests/arch-validation.test.js 2>&1 | tee arch-validation.log
+
+      - name: 埋点去重回归（B 组）
+        run: |
+          # tracker.js 指纹去重 / 失败补发 / 知识页接入；零第三方依赖（node:vm + node:test）。
+          set -o pipefail
+          node --check tests/tracker-dedup.test.js
+          node --test tests/tracker-dedup.test.js 2>&1 | tee tracker-dedup.log
+          echo "TRACKER_DEDUP_DONE"
 
       - name: 练习页真 Chrome E2E（真 DOM / 真 localStorage）
         run: |

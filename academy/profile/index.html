@@ -189,7 +189,9 @@ a{text-decoration:none;color:inherit}
 }
 
 /* 学习画像 · 风声 VI 收敛：仅调整展示，不改变评价逻辑 */
-:root{--fs-ink:#1a1a1a;--fs-red:#c46a3a;--fs-green:#3d5a3e;--fs-orange:#f5a623;--fs-paper:#f7f4ef;--fs-line:#e8e4d9;--fs-muted:#555}
+:root{--fs-ink:#1a1a1a;--fs-red:#c46a3a;--fs-green:#3d5a3e;--fs-orange:#f5a623;--fs-gold:#f5a623;--fs-paper:#f7f4ef;--fs-line:#e8e4d9;--fs-muted:#555}
+/* P2 焦点环统一（C 组复核）：a/button 用品牌金 focus-visible，不落回 UA 默认 outline */
+a:focus-visible,button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--fs-gold);outline-offset:2px}
 body{background:var(--fs-paper);color:var(--fs-ink)}
 .fs-top-nav{background:var(--fs-paper);border-color:var(--fs-line)}
 .fs-top-mark,.ds-tab.active{background:var(--fs-green)}
@@ -375,11 +377,11 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
   <div class="fs-top-actions">
     <div class="domain-switcher" id="domain-switcher">
       <span class="ds-label">领域</span>
-      <a class="ds-tab ds-tr active" onclick="switchDomain('TRANSACTION')" id="ds-tr">交易</a>
-      <a class="ds-tab ds-asset" onclick="switchDomain('ASSET')" id="ds-asset">资产</a>
-      <a class="ds-tab ds-decor" onclick="switchDomain('DECOR')" id="ds-decor">家装</a>
-      <a class="ds-tab ds-after" onclick="switchDomain('AFTER')" id="ds-after">后市场</a>
-      <a class="ds-tab ds-special" onclick="switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
+      <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr" aria-current="page">交易</a>
+      <a class="ds-tab ds-asset" href="?domain=ASSET" data-domain="ASSET" onclick="return switchDomain('ASSET')" id="ds-asset">资产</a>
+      <a class="ds-tab ds-decor" href="?domain=DECOR" data-domain="DECOR" onclick="return switchDomain('DECOR')" id="ds-decor">家装</a>
+      <a class="ds-tab ds-after" href="?domain=AFTER" data-domain="AFTER" onclick="return switchDomain('AFTER')" id="ds-after">后市场</a>
+      <a class="ds-tab ds-special" href="?domain=SPECIAL" data-domain="SPECIAL" onclick="return switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
     </div>
     <span class="fs-top-city"> 全国</span>
     <span class="fs-top-avatar">席</span>
@@ -885,6 +887,8 @@ function selectProfilePosition(positionId){
     else url.searchParams.delete('position');
     history.replaceState({},'',url.toString());
   }catch(e){}
+  // 页内选岗改了 URL，同步刷新领域页签的 href，避免链接带上旧上下文
+  if(typeof window.syncDomainTabHrefs === 'function') window.syncDomainTabHrefs();
   updatePositionSelectorState();
   applyPositionDimNames();
   if(LAST_PROFILE_VIEW){
@@ -2155,18 +2159,38 @@ loadPositionCareer();
   var CURRENT_DOMAIN = ['TRANSACTION','ASSET','DECOR','AFTER','SPECIAL'].indexOf(params.get('domain')) >= 0
     ? params.get('domain') : 'TRANSACTION';
   window.switchDomain = function(d){
-    if(['TRANSACTION','ASSET','DECOR','AFTER','SPECIAL'].indexOf(d) < 0) return;
-    params.set('domain', d);
-    params.delete('position');
-    params.delete('role');
-    location.search = params.toString();
+    if(['TRANSACTION','ASSET','DECOR','AFTER','SPECIAL'].indexOf(d) < 0) return false;
+    // 以当前地址栏为准，避免页内选岗后沿用加载时的旧 params 丢 position
+    var q = new URLSearchParams(location.search);
+    q.set('domain', d);
+    location.search = q.toString();
+    return false;
   };
+  // 领域页签是真实链接：href 只替换 domain，position/role 等上下文原样保留
+  function syncDomainTabHrefs(){
+    var ids={TRANSACTION:'tr',ASSET:'asset',DECOR:'decor',AFTER:'after',SPECIAL:'special'};
+    var base=new URL(location.href);
+    Object.keys(ids).forEach(function(key){
+      var el=document.getElementById('ds-'+ids[key]);
+      if(!el) return;
+      var u=new URL(base.toString());
+      u.searchParams.set('domain', key);
+      el.setAttribute('href', u.pathname + u.search + u.hash);
+    });
+  }
+  window.syncDomainTabHrefs = syncDomainTabHrefs;
   window.applyDomain = function(){
     var ids={TRANSACTION:'tr',ASSET:'asset',DECOR:'decor',AFTER:'after',SPECIAL:'special'};
     Object.keys(ids).forEach(function(domain){
       var el=document.getElementById('ds-'+ids[domain]);
-      if(el) el.classList.toggle('active', CURRENT_DOMAIN===domain);
+      if(el){
+        el.classList.toggle('active', CURRENT_DOMAIN===domain);
+        // P2：激活页签与 core-courses 同口径标记 aria-current
+        if(CURRENT_DOMAIN===domain) el.setAttribute('aria-current','page');
+        else el.removeAttribute('aria-current');
+      }
     });
+    syncDomainTabHrefs();
     var DEFAULT='TRANSACTION';
     var links=document.querySelectorAll('a[href^="/"]');
     links.forEach(function(a){

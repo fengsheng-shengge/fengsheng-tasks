@@ -140,6 +140,26 @@
 
   .hidden { display: none !important; }
 </style>
+<script>
+/* json-single-flight: 同 URL 并发只发 1 次（truth.json / dimensions_multi.json） */
+window.FSJson = (function () {
+  var cache = {}, inflight = {};
+  function key(u) { return String(u || '').split('?')[0]; }
+  function get(u) {
+    var k = key(u);
+    if (Object.prototype.hasOwnProperty.call(cache, k)) return Promise.resolve(cache[k]);
+    if (inflight[k]) return inflight[k];
+    inflight[k] = fetch(u).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) { cache[k] = d; delete inflight[k]; return d; })
+      .catch(function (e) { delete inflight[k]; throw e; });
+    return inflight[k];
+  }
+  function clear(u) { delete cache[key(u)]; delete inflight[key(u)]; }
+  return { get: get, clear: clear, key: key };
+})();
+</script>
 <script src="/js/domain-config.js"></script>
 <script src="/academy/decor-stages.generated.js"></script>
 <script src="/js/person.js"></script>
@@ -519,7 +539,7 @@ var DOMAIN_CONFIGS = {
         {title:'知识底座·客户解码', desc:'<span data-truth="summary.domain_counts.客户解码" data-format="none">73</span>条客户解码词条——听懂话外音，识别真实顾虑', link:'/knowledge/'}
       ],
       '专业方案': [
-        {title:'知识底座', desc:'购房方案模板/税费测算/政策口径秒查，<span data-truth="summary.entries_total" data-format="int">6,368</span>条业务知识', link:'/knowledge/'},
+        {title:'知识底座', desc:'购房方案模板/税费测算/政策口径秒查，<span data-truth="summary.entries_total" data-format="int">6,413</span>条业务知识', link:'/knowledge/'},
         {title:'策展引擎', desc:'一键生成含月供、税费、资金计划的完整置业方案', link:'/curation/'}
       ],
       '带看谈判': [
@@ -770,8 +790,9 @@ function currentPositionRecord(){
 
 // 加载权威岗位权重，并解析 URL ?position= / 本地记忆
 function loadPositionWeights(){
-  fetch('/data/v3/dimensions_multi.json')
-    .then(function(r){ return r.ok ? r.json() : null; })
+  (window.FSJson && typeof window.FSJson.get === 'function'
+    ? window.FSJson.get('/data/v3/dimensions_multi.json')
+    : fetch('/data/v3/dimensions_multi.json').then(function(r){ return r.ok ? r.json() : null; }))
     .then(function(dm){
       if(!dm || !dm.domains) return;
       POSITION_DATA = {};
@@ -2406,6 +2427,8 @@ window.addEventListener('beforeunload', function() {
 .fs-guide-head .s{font-size:11px;opacity:.8;margin-top:2px}
 .fs-guide-close{margin-left:auto;background:rgba(255,255,255,.14);border:none;color:#fff;width:30px;height:30px;border-radius:50%;font-size:16px;cursor:pointer;line-height:1;flex:0 0 auto}
 .fs-guide-close:hover{background:rgba(255,255,255,.26)}
+/* 2026-12-17 终验：引导浮层关闭按钮移动端补到 44×44（1440 保持 30px） */
+@media(max-width:768px){.fs-guide-close{width:44px;height:44px;min-width:44px}}
 .fs-guide-body{padding:20px;overflow-y:auto;font-size:14px;color:#4a4a48;line-height:1.85}
 .fs-guide-body h4{margin:0 0 6px;font-size:13px;color:#12291a;letter-spacing:.5px}
 .fs-guide-body h4::before{content:"\25AE";color:#8a6d2f;margin-right:5px}
@@ -2466,7 +2489,7 @@ window.addEventListener('beforeunload', function() {
  *
  * 使用方式（两步）：
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
- *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+ *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
  *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
@@ -2475,12 +2498,12 @@ window.addEventListener('beforeunload', function() {
  *        <script src="/assets/truth-loader.js"><\/script>
  *
  * data-format 说明：
- *   - "int"（或不写，默认）：千分位整数，如 6368 → "6,368"
+ *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
  *
  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
- *   <div id="dictStatNum">6368</div>
+ *   <div id="dictStatNum">6413</div>
  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
  *
  * 数据源优先级：
@@ -2521,16 +2544,18 @@ window.addEventListener('beforeunload', function() {
     return num.toLocaleString('en-US');
   }
 
-  /** fetch truth.json（单飞） */
+  /** fetch truth.json（单飞；若页面已注入 FSJson，则与页面脚本共用同一次在途请求） */
   function fetchTruth() {
     if (_truthCache) return Promise.resolve(_truthCache);
     if (_pendingPromise) return _pendingPromise;
 
-    _pendingPromise = fetch(TRUTH_URL + Date.now())
-      .then(function (resp) {
+    var url = TRUTH_URL + Date.now();
+    _pendingPromise = ((typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get(url)
+      : fetch(url).then(function (resp) {
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return resp.json();
-      })
+      }))
       .then(function (truth) {
         _truthCache = truth;
         return truth;
@@ -2700,6 +2725,9 @@ window.addEventListener('beforeunload', function() {
     refresh: function () {
       _truthCache = null;
       _pendingPromise = null;
+      if (typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.clear === 'function') {
+        window.FSJson.clear(TRUTH_URL);
+      }
       return fetchTruth().then(function (t) {
         applyTruthToDOM(t);
         applyLegacyIds(t);
