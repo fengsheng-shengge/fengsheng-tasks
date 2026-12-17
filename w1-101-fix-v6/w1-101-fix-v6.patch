@@ -1,0 +1,1212 @@
+diff --git a/.github/workflows/ops-503-alert.yml b/.github/workflows/ops-503-alert.yml
+new file mode 100644
+index 0000000..4733c43
+--- /dev/null
++++ b/.github/workflows/ops-503-alert.yml
+@@ -0,0 +1,76 @@
++name: 📟 埋点 503 告警（无状态）
++
++# ============================================================================
++# 用途：每 30 分钟探测 15 个公开页的 /api/event，单次运行内跑 3 轮并当场判定。
++#   · 判定：同一页面相邻两轮 busy（503/5xx/D1_ERROR），或 busy 占比 ≥50% 且覆盖 ≥2 页
++#   · 429 单独计数，不触发 503 告警；网络错误单独计数，不触发
++#   · 不依赖任何持久化状态（旧版状态文件在 .gitignore 里，跨运行计数器永远到不了第 2 轮）
++#
++# 所需 secret：FEISHU_ALERT_WEBHOOK（飞书群自定义机器人 webhook 完整 URL）
++#   格式：https://open.feishu.cn/open-apis/bot/v2/hook/<token>
++#   配置：repo Settings → Secrets and variables → Actions → Repository secrets
++#   缺失时脚本输出一行 `SKIP: no webhook` 并以退出码 0 结束 —— workflow 保持绿色，
++#   不推送、不每轮刷配置错误，也不误报「服务正常」。
++#
++# 演练（workflow_dispatch 填 mock）：
++#   mock=alert      → 前两轮 busy，应输出 DECISION: ALERT
++#   mock=flaky      → 仅第一轮 busy，应输出 NO_ALERT
++#   mock=mixed429   → 全部 429，应输出 NO_ALERT（429 单独计数）
++#   mock=ok         → 全部正常，NO_ALERT
++#
++# 注意：推送该 workflow 文件需要带 workflow scope 的 PAT；当前 PAT 无 workflow scope，
++#       本文件随业务补丁一起由有权限的人合并。
++# ============================================================================
++on:
++  schedule:
++    - cron: "*/30 * * * *"
++  workflow_dispatch:
++    inputs:
++      mock:
++        description: '假探测桩演练（ok / alert / flaky / mixed429，留空=真实探测）'
++        required: false
++        default: ''
++        type: string
++
++permissions:
++  contents: read
++
++jobs:
++  probe:
++    name: 探测 /api/event 并判定
++    runs-on: ubuntu-latest
++    steps:
++      - name: Checkout
++        uses: actions/checkout@v4
++
++      - name: Setup Node 20
++        uses: actions/setup-node@v4
++        with:
++          node-version: '20'
++
++      - name: 探测（真实，3 轮 / 60 秒窗口）
++        if: github.event.inputs.mock == '' || github.event.inputs.mock == null
++        env:
++          FEISHU_ALERT_WEBHOOK: ${{ secrets.FEISHU_ALERT_WEBHOOK }}
++        run: |
++          set +e
++          node scripts/alert_event_503.mjs --rounds 3 --interval 30000
++          code=$?
++          echo "alert_exit_code=$code"
++          # 0=NO_ALERT 或未配置 webhook（SKIP）；2=命中 ALERT（已推送）；
++          # 1=脚本异常或推送失败 —— 只有这一类让 workflow 失败。
++          if [ "$code" -eq 0 ] || [ "$code" -eq 2 ]; then exit 0; fi
++          exit "$code"
++
++      - name: 演练（假探测桩）
++        if: github.event.inputs.mock != '' && github.event.inputs.mock != null
++        env:
++          FEISHU_ALERT_WEBHOOK: ${{ secrets.FEISHU_ALERT_WEBHOOK }}
++        run: |
++          set +e
++          node scripts/alert_event_503.mjs --mock "${{ github.event.inputs.mock }}" --rounds 3 --interval 0
++          code=$?
++          echo "drill_exit_code=$code"
++          # 演练同样是 0/2 正常（ALERT 时 2），1 才失败。
++          if [ "$code" -eq 0 ] || [ "$code" -eq 2 ]; then exit 0; fi
++          exit "$code"
+diff --git a/_worker.js b/_worker.js
+index d2e2dd5..55a64c2 100644
+--- a/_worker.js
++++ b/_worker.js
+@@ -693,6 +693,11 @@ async function parseBodyJson(request) {
+ let _d1CircuitOpen = false;
+ let _d1CircuitOpenUntil = 0;
+ let _d1ConsecutiveFailures = 0;
++// 2026-12-17：最近一次被 safeD1* 吞掉的真实异常。
++// 熔断要连续 5 次失败才打开，在此之前 safeD1First 会静默返回兜底值，
++// 导致 /api/health 拿兜底值报 status:ok / db:connected（「health 撒谎」）。
++// 这里把异常留在 isolate 内，供 health 判定降级态。
++let _d1CaughtError = null;
+ const D1_CIRCUIT_THRESHOLD = 5;       // consecutive failures to trip
+ const D1_CIRCUIT_COOLDOWN_MS = 60_000; // 60s cooldown after trip
+ 
+@@ -726,6 +731,7 @@ async function safeD1Query(db, query, bindings = [], fallback = null) {
+     return result;
+   } catch (e) {
+     console.error('D1 query failed:', e.message, query.slice(0, 80));
++    _d1CaughtError = String(e && e.message || e);
+     recordD1Failure();
+     return fallback;
+   }
+@@ -744,6 +750,7 @@ async function safeD1First(db, query, bindings = [], fallback = null) {
+     return result || fallback;
+   } catch (e) {
+     console.error('D1 first failed:', e.message, query.slice(0, 80));
++    _d1CaughtError = String(e && e.message || e);
+     recordD1Failure();
+     return fallback;
+   }
+@@ -1740,10 +1747,42 @@ async function handleFeedbackExternal(request, env, ctx) {
+ }
+ 
+ async function handleEvent(request, env) {
++  // 2026-12-17：请求体本身的问题（非法 JSON / 空体 / 缺 type）回 400，不再落到 503。
++  // 旧实现把 JSON.parse 放在最外层 try 里，坏请求被 catch 判成「服务端过载」，
++  // 客户端按 503 退避 30s，把一个本该丢弃的坏请求排进重试队列。
++  // 注意：D1 额度/过载仍然回 503 + Retry-After（保留故障可见性，不做 204 静默）。
++  let text = '';
++  try {
++    text = await request.text();
++  } catch (e) {
++    return jsonResponse({ ok: false, error: 'cannot read request body' }, 400);
++  }
++  if (!text || !text.trim()) {
++    return jsonResponse({ ok: false, error: 'empty request body' }, 400);
++  }
++  let body;
++  try {
++    body = JSON.parse(text);
++  } catch (e) {
++    return jsonResponse({ ok: false, error: 'request body is not valid JSON' }, 400);
++  }
++  if (!body || typeof body !== 'object') {
++    return jsonResponse({ ok: false, error: 'body must be an object or an array of events' }, 400);
++  }
++  const events = Array.isArray(body) ? body : [body];
++  if (!events.length) {
++    return jsonResponse({ ok: false, error: 'no events in payload' }, 400);
++  }
++  for (const e of events) {
++    if (!e || typeof e !== 'object' || Array.isArray(e)) {
++      return jsonResponse({ ok: false, error: 'each event must be an object' }, 400);
++    }
++    // partner_intent 用 t + type 标识，走独立写入分支，不受 type/uid 约束
++    if (e.t !== 'partner_intent' && !(e.type || e.event_type)) {
++      return jsonResponse({ ok: false, error: 'event is missing type' }, 400);
++    }
++  }
+   try {
+-    const text = await request.text();
+-    const body = text ? JSON.parse(text) : null;
+-    const events = Array.isArray(body) ? body : body ? [body] : [];
+     const partnerEvents = [];
+     const trackingEvents = [];
+     for (const e of events) {
+@@ -1811,9 +1850,11 @@ async function handleEvent(request, env) {
+       } catch (e) {
+         // 2026-11-05：写入失败原来被 catch 吞掉只回 {ok:true}，
+         // 调用方以为写成功了 —— 埋点在 D1 出问题时就是这样悄悄丢掉的。
+-        console.error('events: DB write failed', e.message);
+-        // 2026-12-17：D1 额度/过载类失败让客户端退避，而不是紧跟重试放大。
+-        return jsonResponse({ ok: false, stored: 0, skipped, page_cleared: clearedPage, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
++        // 2026-12-17 v4：内部错误串只进日志/告警，响应体只给通用文案 + 错误码。
++        // 旧实现把 "D1_ERROR: ... daily row read limit / SELECT ..." 原样回显给公网，
++        // 等于把额度状态、SQL 片段、表名一起泄露。
++        console.error('events: DB write failed', (e && e.message) || e);
++        return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY' }, 503, { 'Retry-After': '30' });
+       }
+       // 2026-12-17 去重口径：只有 meta.changes > 0 的事件才真正落库。
+       // 没有唯一索引时 INSERT OR IGNORE 永不忽略（001 只建了普通索引），
+@@ -1851,8 +1892,9 @@ async function handleEvent(request, env) {
+       console.log(`events: received ${trackingEvents.length} event(s) (no DB, not persisted)`);
+     }
+   } catch (e) {
+-    console.error('events: write failed', e.message);
+-    return jsonResponse({ ok: false, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
++    // 2026-12-17 v4：同 DB 写入分支 —— 内部原因只进日志，对外只给通用码。
++    console.error('events: write failed', (e && e.message) || e);
++    return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY' }, 503, { 'Retry-After': '30' });
+   }
+   return jsonResponse({ ok: true });
+ }
+@@ -1881,9 +1923,20 @@ const STATS_CORS_HEADERS = {
+   'Vary': 'Origin',
+ };
+ 
+-async function handleStatsCached(request, env, ctx, handler) {
++async function handleStatsCached(request, env, ctx, handler, options) {
+   const url = new URL(request.url);
+   const key = statsCacheKey(url);
++  const opts = options || {};
++  const ttl = Number.isFinite(opts.ttl) && opts.ttl > 0 ? opts.ttl : STATS_CACHE_TTL;
++  const noStore = !!opts.noStore;
++  // 2026-12-17 v4：某些接口的「降级态」没有 error 键（如 status=degraded / db=circuit_open），
++  // 只靠 /"error":/ 判定会把降级态一起缓存住。这里允许调用方传谓词，命中即不入缓存。
++  const bypassWhen = typeof opts.bypassWhen === 'function' ? opts.bypassWhen : null;
++  const cachedHeaders = () => ({
++    'Content-Type': 'application/json;charset=UTF-8',
++    ...STATS_CORS_HEADERS,
++    ...(noStore ? { 'Cache-Control': 'no-cache, no-store, must-revalidate' } : {}),
++  });
+ 
+   // ① 预算闸门（2026-11-05）—— 必须放在所有缓存检查之前。
+   //   原因：命中缓存虽然不读 D1，但「命中缓存」说明调用方仍在高频请求；
+@@ -1913,8 +1966,7 @@ async function handleStatsCached(request, env, ctx, handler) {
+       note: '今日 D1 行读取预算已用尽，本接口暂停查询以保住写入链路（数据明天自动恢复）',
+     });
+     return applySecurityHeaders(new Response(body, { status: 200, headers: {
+-      'Content-Type': 'application/json;charset=UTF-8',
+-      ...STATS_CORS_HEADERS,
++      ...cachedHeaders(),
+       'X-Stats-Cache': stale ? 'STALE' : 'BUDGET-SKIP',
+       'X-D1-Budget-Used': String(budget.used),
+     } }));
+@@ -1922,8 +1974,8 @@ async function handleStatsCached(request, env, ctx, handler) {
+ 
+   // ② isolate 内 memo
+   const memo = _statsMemo.get(key);
+-  if (memo && Date.now() - memo.at < STATS_CACHE_TTL * 1000) {
+-    const r = new Response(memo.body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'MEMO', 'X-D1-Budget-Used': String(budget.used) } });
++  if (memo && Date.now() - memo.at < ttl * 1000) {
++    const r = new Response(memo.body, { status: 200, headers: { ...cachedHeaders(), 'X-Stats-Cache': 'MEMO', 'X-D1-Budget-Used': String(budget.used) } });
+     return applySecurityHeaders(r);
+   }
+ 
+@@ -1936,19 +1988,19 @@ async function handleStatsCached(request, env, ctx, handler) {
+       if (hit) {
+         const body = await hit.text();
+         _statsMemo.set(key, { at: Date.now(), body });
+-        return applySecurityHeaders(new Response(body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'HIT', 'X-D1-Budget-Used': String(budget.used) } }));
++        return applySecurityHeaders(new Response(body, { status: 200, headers: { ...cachedHeaders(), 'X-Stats-Cache': 'HIT', 'X-D1-Budget-Used': String(budget.used) } }));
+       }
+     } catch (e) { /* 缓存不可用则直连 D1 */ }
+   }
+ 
+   const res = await handler(request, env);
+   const text = await res.clone().text();
+-  const isError = /"error"\s*:/.test(text) || /no database configured/.test(text);
++  const isError = /"error"\s*:/.test(text) || /no database configured/.test(text) || !!(bypassWhen && bypassWhen(text));
+   if (!isError) {
+     _statsMemo.set(key, { at: Date.now(), body: text });
+     if (cache) {
+       try {
+-        const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${STATS_CACHE_TTL}` } });
++        const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${ttl}` } });
+         ctx.waitUntil(cache.put(new Request(url.toString(), { method: 'GET' }), put));
+       } catch (e) { /* ignore */ }
+     }
+@@ -1982,6 +2034,10 @@ function estimateRowsForEndpoint(pathname, params) {
+       return perDay * days + 200;     // 日期范围过滤：近 N 天行数
+     case '/api/stats/health':
+       return 500;                     // created_at 范围扫描（24h）
++    case '/api/health':
++    case '/mentor-api/health':
++      // 与 /api/stats/health 同口径：lastEvent 1 行 + 24h 计数 + 物化层 1~2 行
++      return 600;
+     default:
+       return 2000;                    // 保守值
+   }
+@@ -2612,6 +2668,8 @@ async function handleStatsHealth(request, env) {
+   if (_d1CircuitOpen) {
+     return jsonResponse({ ...base, status: 'degraded', db: 'circuit_open', db_connected: false });
+   }
++  // 本次请求内的探针结果以本次为准：先清掉上一次请求残留的异常标记。
++  _d1CaughtError = null;
+   try {
+     const lastEvent = await safeD1First(env.DB, "SELECT ts, event_type, product FROM events ORDER BY ts DESC LIMIT 1");
+     const count24h = await safeD1First(env.DB, "SELECT COUNT(*) as cnt FROM events WHERE created_at >= unixepoch('now', '-1 days')", [], { cnt: 0 });
+@@ -2627,6 +2685,19 @@ async function handleStatsHealth(request, env) {
+       totalEvents = { cnt: agg?.total || 0 };
+       feedbackCount = { cnt: agg?.fb || 0 };
+     }
++    // 2026-12-17：safeD1First 会把异常吞成兜底值，兜底值看起来和「空数据」一样，
++    // 熔断要连续 5 次失败才打开，所以这里必须显式检查本次是否捕获过异常，
++    // 否则 DB 已在报错、health 仍报 status:ok / db:connected（且会进 120s 缓存）。
++    if (_d1CaughtError) {
++      return jsonResponse({
++        ...base,
++        status: 'degraded',
++        db: 'error',
++        db_connected: false,
++        // 对外只给稳定枚举，不回显 D1 内部错误串（原始信息已进 console.error）
++        error: 'd1_query_failed',
++      });
++    }
+     return jsonResponse({
+       ...base,
+       status: _degradedMode ? 'degraded' : 'ok',
+@@ -4863,7 +4934,10 @@ export default {
+ 
+     // Layer 2: Global Rate Limiting
+     if (!checkGlobalRateLimit(request)) {
+-      return jsonResponse({ error: '请求过于频繁，请稍后再试' }, 429);
++      // 2026-12-17：429 补 Retry-After=窗口长度（60s）。
++      // 之前只有状态码没有头，客户端只能自己猜；tracker 会当普通失败重试 3 次，
++      // 白白把同一条事件多打 3 次。带上头后客户端可按真实窗口等待。
++      return jsonResponse({ error: '请求过于频繁，请稍后再试' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) });
+     }
+ 
+     // Layer 3: Malicious UA Blocking (skip for API paths)
+@@ -5098,7 +5172,20 @@ export default {
+ 
+     // Health check
+     if (path === '/api/health' || path === '/mentor-api/health') {
+-      return handleStatsHealth(request, env);
++      // 2026-12-17 降读：健康检查此前是唯一「每次调用都真扫 events」的读接口
++      // （lastEvent 索引扫 + 24h COUNT + isRollupReady + stats_totals，完全不走缓存层与预算闸门）。
++      // 监控按分钟轮询时，单这一条就能占掉大量 rows read。
++      // 改为与统计接口同一套 120s 共享缓存 + 预算预扣；失败响应（error 字段）不缓存，
++      // 降级态（error_count/circuit_open/not_configured）也不缓存 —— 否则真故障最晚 2 分钟才暴露。
++      return handleStatsCached(request, env, ctx, handleStatsHealth, {
++        ttl: 120,
++        noStore: true,
++        bypassWhen: (body) => /"status"\s*:\s*"degraded"/.test(body)
++          || /"degraded"\s*:\s*true/.test(body)
++          || /"db"\s*:\s*"(circuit_open|not_configured|error)"/.test(body)
++          // 本次探针捕获到 D1 异常（熔断未打开时也会走到这里）→ 不缓存
++          || /"db_connected"\s*:\s*false/.test(body),
++      });
+     }
+ 
+     // WeChat login
+diff --git a/scripts/alert_event_503.mjs b/scripts/alert_event_503.mjs
+new file mode 100644
+index 0000000..f10c1e7
+--- /dev/null
++++ b/scripts/alert_event_503.mjs
+@@ -0,0 +1,318 @@
++#!/usr/bin/env node
++/**
++ * /api/event 503 告警（无状态版 · 单次运行内完成判定）
++ * ------------------------------------------------------------
++ * 为什么是无状态：旧版靠「跨运行的连续轮次」计数，状态文件落在 ops/alert-state/ 且被
++ * .gitignore 忽略，单轮永远从 0 起、到不了第 2 轮 —— 实际永远不会告警。
++ * 现在一次运行内跑 R 轮（默认 3），当轮即出结论，不依赖任何持久化。
++ *
++ * 判据（「连续两轮」定义：**同一个页面在相邻两轮都被判为 busy**）：
++ *   · busy = HTTP 503 / 其它 5xx / 响应体含 D1_ERROR、daily row read limit、exceeded D1
++ *   · 任一页面 maxConsecutiveBusy >= 2            → 触发 503 告警
++ *   · 或 busy 占比 >= 50% 且 busy 页面数 >= 2     → 触发 503 告警（全站性故障兜底）
++ *   · 429 单独计数，**不触发 503 告警**；网络错误单独计数，也不触发 503 告警
++ *   · Retry-After 只作为信息展示，**不再作为失败判据**
++ *
++ * 事实基线（据执行会话回报，未独立复核；不作为判据，只写在正文里供定位）：
++ *   migration/010（events 去重唯一索引）于 2026-12-17 01:42Z 在生产 D1 执行
++ *   （d1-migrate.yml run 49952753663 success、migration_file=010_add_events_dedupe_unique_index.sql、
++ *   bookmark 00001e0b-…、rows_read 90699 / rows_written 139；执行后 4 次同 payload 实测
++ *   stored:1/duplicates:0 → 后三次 stored:0/duplicates:1，索引清单已出现 idx_events_dedupe）。
++ *   即「客户端重试 × 无唯一约束」的重复写入根因已消除，当前重复只可能来自 CUTOFF 窗口内的旧数据。
++ *   因此本脚本的判据只看响应，不依赖 migration 执行状态。
++ *
++ * 推送身份：飞书自定义机器人（bot）webhook，不用任何个人身份。
++ *   地址取 FEISHU_ALERT_WEBHOOK（或兼容的 FS_ALERT_WEBHOOK），格式为飞书群自定义机器人
++ *   完整 URL：https://open.feishu.cn/open-apis/bot/v2/hook/<token>
++ *   配置位置：repo Settings → Secrets and variables → Actions → Repository secrets。
++ *   缺失时优雅降级：stdout 只输出一行 `SKIP: no webhook`，退出码 0——
++ *   workflow 不红、不每轮刷配置错误，也不把「没配置 secret」误报成「服务正常」。
++ *   --mock 演练在无 secret 时同样可跑（同样输出该行、退出码 0）。
++ *
++ * 写放大控制：探测事件 uid 固定、ts 取「当前小时起点」、type=health_probe，
++ *   migration/010 的唯一索引已生效，同页同小时的重复探测会被忽略（duplicates），
++ *   health_probe 不计入 pageview；每页每小时最多 1 行真实写入。
++ *
++ * 用法：
++ *   node scripts/alert_event_503.mjs [--base URL] [--rounds 3] [--interval 15000]
++ *        [--timeout 10000] [--pages a,b] [--dry-run]
++ *        [--mock ok|alert|flaky|mixed429] [--expect alert|no-alert]
++ * 退出码（2026-12-17 最终口径）：
++ *   0 = 判定为 NO_ALERT，或未配置 webhook（stdout 仅一行 `SKIP: no webhook`）；
++ *   1 = 内部异常、推送失败或 --expect 不符；
++ *   2 = 判定为 ALERT（已推送，或 --dry-run 未推送）。
++ */
++
++const DEFAULT_PAGES = [
++  '/',
++  '/workspace/',
++  '/knowledge/',
++  '/knowledge/atlas/',
++  '/knowledge/quiz/',
++  '/academy/',
++  '/academy/practice/',
++  '/academy/exam/',
++  '/academy/profile/',
++  '/home-design/',
++  '/dictionary/',
++  '/standard/',
++  '/mentor/',
++  '/wotu/',
++  '/care-test/',
++];
++
++const D1_ERROR_RE = /D1_ERROR|daily row read limit|exceeded D1|no such table/i;
++const MOCK_MODES = new Set(['ok', 'alert', 'flaky', 'mixed429']);
++
++function parseArgs(argv) {
++  const out = {
++    base: 'https://fengsheng.tech',
++    rounds: 3,
++    interval: 15000,
++    timeout: 10000,
++    dryRun: false,
++    mock: '',
++    expect: '',
++    pages: DEFAULT_PAGES.slice(),
++  };
++  for (let i = 0; i < argv.length; i += 1) {
++    const a = argv[i];
++    if (a === '--base') out.base = argv[++i];
++    else if (a === '--rounds') out.rounds = Number(argv[++i]) || out.rounds;
++    else if (a === '--interval') out.interval = Number(argv[++i]) || 0;
++    else if (a === '--timeout') out.timeout = Number(argv[++i]) || out.timeout;
++    else if (a === '--pages') out.pages = String(argv[++i] || '').split(',').map(s => s.trim()).filter(Boolean);
++    else if (a === '--dry-run') out.dryRun = true;
++    else if (a === '--mock') out.mock = String(argv[++i] || '');
++    else if (a === '--expect') out.expect = String(argv[++i] || '');
++  }
++  out.base = out.base.replace(/\/+$/, '');
++  out.rounds = Math.max(2, Math.min(out.rounds, 6));
++  if (out.mock && !MOCK_MODES.has(out.mock)) {
++    throw new Error(`--mock 只支持 ${[...MOCK_MODES].join(' / ')}`);
++  }
++  if (out.expect && out.expect !== 'alert' && out.expect !== 'no-alert') {
++    throw new Error('--expect 只支持 alert / no-alert');
++  }
++  return out;
++}
++
++function productSlug(page) {
++  const slug = page.replace(/^\//, '').replace(/\/+$/, '').replace(/\//g, '-');
++  return (slug || 'home').replace(/[^A-Za-z0-9_.%-]/g, '-').slice(0, 64);
++}
++
++function isoCst(d) {
++  const t = new Date(d.getTime() + 8 * 3600_000);
++  return t.toISOString().replace('T', ' ').slice(0, 19) + ' +08';
++}
++
++function sleep(ms) {
++  return new Promise(resolve => setTimeout(resolve, ms));
++}
++
++async function probe(base, page, timeoutMs) {
++  const hourBucket = Math.floor(Date.now() / 3600_000) * 3600_000;
++  const payload = [{
++    type: 'health_probe',
++    uid: 'probe-w1101',
++    page,
++    url: base + page,
++    product: productSlug(page),
++    ts: hourBucket,
++    data: { probe: 'w1-101', bucket: new Date(hourBucket).toISOString() },
++  }];
++  const startedAt = Date.now();
++  try {
++    const res = await fetch(`${base}/api/event`, {
++      method: 'POST',
++      headers: {
++        'Content-Type': 'application/json',
++        'Origin': base,
++        'User-Agent': 'fengsheng-alert/2.0 (+ops; bot)',
++      },
++      body: JSON.stringify(payload),
++      signal: AbortSignal.timeout(timeoutMs),
++    });
++    const text = await res.text().catch(() => '');
++    return {
++      page,
++      status: res.status,
++      retryAfter: res.headers.get('retry-after') || '',
++      body: text.slice(0, 300),
++      d1Error: D1_ERROR_RE.test(text),
++      ms: Date.now() - startedAt,
++    };
++  } catch (e) {
++    return {
++      page,
++      status: 0,
++      retryAfter: '',
++      body: String((e && e.message) || e).slice(0, 300),
++      d1Error: false,
++      networkError: true,
++      ms: Date.now() - startedAt,
++    };
++  }
++}
++
++// 分类：ok / busy（503 类，触发 503 告警）/ rate_limited（429，单独计数）/ network（单独计数）
++function classify(r) {
++  if (r.networkError) return 'network';
++  if (r.status === 429) return 'rate_limited';
++  if (r.d1Error) return 'busy';
++  if (r.status >= 500) return 'busy';
++  return 'ok';
++}
++
++function mockProbe(mode, round, page) {
++  const mk = (status, extra) => Object.assign({ page, status, retryAfter: '', body: '', d1Error: false, ms: 5 }, extra || {});
++  if (mode === 'ok') return mk(200, { body: '{"ok":true,"stored":0,"duplicates":1}' });
++  if (mode === 'alert') {
++    // 前两轮 busy（同一页面连续两轮），第三轮恢复 → 仍应告警
++    return round <= 2
++      ? mk(503, { retryAfter: '30', body: '{"ok":false,"code":"UPSTREAM_BUSY"}', d1Error: false })
++      : mk(200, { body: '{"ok":true}' });
++  }
++  if (mode === 'flaky') {
++    // 只有第一轮 busy，第二轮起恢复 → 不构成「连续两轮」，不应告警
++    return round === 1
++      ? mk(503, { retryAfter: '30', body: '{"ok":false,"code":"UPSTREAM_BUSY"}' })
++      : mk(200, { body: '{"ok":true}' });
++  }
++  // mixed429：全部 429 → 只计数，不触发 503 告警
++  return mk(429, { retryAfter: '60', body: '{"error":"请求过于频繁，请稍后再试"}' });
++}
++
++function summarize(roundsResults, pages) {
++  const cat = { ok: 0, busy: 0, rate_limited: 0, network: 0 };
++  const codes = {};
++  const perPage = new Map();
++  pages.forEach(p => perPage.set(p, []));
++  roundsResults.forEach(roundResults => {
++    roundResults.forEach(r => {
++      const c = classify(r);
++      cat[c] += 1;
++      codes[r.status] = (codes[r.status] || 0) + 1;
++      if (!perPage.has(r.page)) perPage.set(r.page, []);
++      perPage.get(r.page).push(c);
++    });
++  });
++  let maxConsecutiveBusy = 0;
++  let busyPages = 0;
++  for (const seq of perPage.values()) {
++    let run = 0;
++    let localMax = 0;
++    for (const c of seq) {
++      if (c === 'busy') { run += 1; localMax = Math.max(localMax, run); } else { run = 0; }
++    }
++    if (localMax > 0) busyPages += 1;
++    maxConsecutiveBusy = Math.max(maxConsecutiveBusy, localMax);
++  }
++  const totalProbes = cat.ok + cat.busy + cat.rate_limited + cat.network;
++  const busyRatio = totalProbes ? cat.busy / totalProbes : 0;
++  const alert = maxConsecutiveBusy >= 2 || (busyRatio >= 0.5 && busyPages >= 2);
++  return { cat, codes, maxConsecutiveBusy, busyPages, busyRatio, totalProbes, alert };
++}
++
++function buildMessage(ctx) {
++  const { summary, roundsResults, rounds, pagesCount, windowFrom, windowTo, base, intervalSec } = ctx;
++  const failedPages = [];
++  roundsResults.forEach(rr => rr.forEach(r => {
++    if (classify(r) === 'busy' && !failedPages.includes(r.page)) failedPages.push(r.page);
++  }));
++  const codes = Object.keys(summary.codes).sort().map(c => `${c}×${summary.codes[c]}`).join(' / ');
++  const lines = [];
++  lines.push(`🔴 /api/event 503 告警（连续 ${summary.maxConsecutiveBusy} 轮）`);
++  lines.push(`站点：${base}`);
++  lines.push(`时间窗：${isoCst(windowFrom)} ~ ${isoCst(windowTo)}（${rounds} 轮 × ${pagesCount} 页，轮间隔 ${intervalSec}s）`);
++  lines.push(`分类计数：busy(503/5xx/D1_ERROR) ${summary.cat.busy} / 429 ${summary.cat.rate_limited} / 网络错误 ${summary.cat.network} / 正常 ${summary.cat.ok}`);
++  lines.push(`状态码分布：${codes}`);
++  lines.push(`连续两轮以上失败的页面：${summary.maxConsecutiveBusy >= 2 ? failedPages.length : 0} 个；busy 占比 ${(summary.busyRatio * 100).toFixed(1)}%`);
++  lines.push('');
++  failedPages.slice(0, 15).forEach(p => { lines.push(`· ${p}`); });
++  lines.push('');
++  lines.push('基线（据执行会话回报，未独立复核）：010 去重索引于 2026-12-17 01:42Z 执行（run 49952753663），重复只可能来自窗口内旧数据。');
++  lines.push('判据：同一页面相邻两轮 busy，或 busy 占比 ≥50% 且覆盖 ≥2 页；429/网络错误单独计数，不触发 503 告警。');
++  lines.push('处置：先看响应体是否含 D1_ERROR（额度耗尽 → 查 /api/stats* 读放大），再决定是否降级统计接口。');
++  lines.push('来源：scripts/alert_event_503.mjs（bot webhook，无状态单次判定）');
++  return lines.join('\n');
++}
++
++async function push(webhook, text) {
++  const res = await fetch(webhook, {
++    method: 'POST',
++    headers: { 'Content-Type': 'application/json' },
++    body: JSON.stringify({ msg_type: 'text', content: { text } }),
++    signal: AbortSignal.timeout(10000),
++  });
++  const body = await res.text().catch(() => '');
++  return { ok: res.ok, status: res.status, body: body.slice(0, 200) };
++}
++
++async function main() {
++  const args = parseArgs(process.argv.slice(2));
++  const webhook = process.env.FEISHU_ALERT_WEBHOOK || process.env.FS_ALERT_WEBHOOK || '';
++  // 2026-12-17 最终口径：未配置 webhook 时 stdout 只许一行 `SKIP: no webhook`，退出码 0。
++  //   因此这里在探测之前直接短路——不打印轮次/分布/DECISION，也不打任何额外说明。
++  //   dry-run 例外：它不依赖 webhook，仍走完整判定以便看正文。
++  if (!webhook && !args.dryRun) {
++    console.log('SKIP: no webhook');
++    return 0;
++  }
++  const windowFrom = new Date();
++  const roundsResults = [];
++
++  if (args.mock) {
++    for (let round = 1; round <= args.rounds; round += 1) {
++      roundsResults.push(args.pages.map(p => mockProbe(args.mock, round, p)));
++    }
++  } else {
++    for (let round = 1; round <= args.rounds; round += 1) {
++      if (round > 1 && args.interval > 0) await sleep(args.interval);
++      const results = [];
++      for (const page of args.pages) results.push(await probe(args.base, page, args.timeout));
++      roundsResults.push(results);
++      console.log(`[alert] 第 ${round}/${args.rounds} 轮：` + results.map(r => `${r.page}=${classify(r)}`).join(' '));
++    }
++  }
++  const windowTo = new Date();
++  const summary = summarize(roundsResults, args.pages);
++  const mode = args.mock ? `mock=${args.mock}` : 'live';
++
++  console.log(`[alert] ${mode} ${args.rounds} 轮 × ${args.pages.length} 页 = ${summary.totalProbes} 次探测`);
++  console.log(`[alert] busy=${summary.cat.busy} 429=${summary.cat.rate_limited} network=${summary.cat.network} ok=${summary.cat.ok}；最大连续 busy=${summary.maxConsecutiveBusy}；busy 占比=${(summary.busyRatio * 100).toFixed(1)}%`);
++  console.log(`[alert] DECISION: ${summary.alert ? 'ALERT' : 'NO_ALERT'}`);
++
++  const expected = args.expect === 'alert' ? true : (args.expect === 'no-alert' ? false : null);
++  if (expected !== null && expected !== summary.alert) {
++    console.error(`[alert] --expect=${args.expect} 与实际判定不一致`);
++    return 1;
++  }
++  if (!summary.alert) return 0;
++
++  const message = buildMessage({ summary, roundsResults, rounds: args.rounds, pagesCount: args.pages.length, windowFrom, windowTo, base: args.base, intervalSec: Math.round(args.interval / 1000) });
++  if (args.dryRun) {
++    console.log('[alert] --dry-run，告警正文如下（未推送）:\n');
++    console.log(message);
++    return 2;
++  }
++  if (!webhook) {
++    // 兜底分支（正常已在 main 入口短路）：同样只留一行 SKIP、退出码 0。
++    console.log('SKIP: no webhook');
++    return 0;
++  }
++  const sent = await push(webhook, message);
++  if (!sent.ok) {
++    console.error(`[alert] 推送失败 HTTP ${sent.status}: ${sent.body}`);
++    return 1;
++  }
++  console.log('[alert] 已以 bot 身份推送告警');
++  // 2026-12-17 最终口径：命中判据且推送成功 → 退出码 2（与 dry-run 同码：代表「有告警」）。
++  return 2;
++}
++
++main().then(code => process.exit(code)).catch(err => {
++  console.error('[alert] 脚本异常:', (err && err.stack) || err);
++  process.exit(1);
++});
+diff --git a/scripts/verify_migration_010.mjs b/scripts/verify_migration_010.mjs
+new file mode 100644
+index 0000000..4d430a9
+--- /dev/null
++++ b/scripts/verify_migration_010.mjs
+@@ -0,0 +1,128 @@
++#!/usr/bin/env node
++/**
++ * migration/010（events 去重唯一索引）生产执行状态核验 —— 只读
++ * ------------------------------------------------------------
++ * 事实基线（据执行会话回报，未独立复核）：010 于 2026-12-17 01:42Z 在生产 D1 执行（run 49952753663）
++ *   · d1-migrate.yml run 49952753663 success
++ *   · migration_file = 010_add_events_dedupe_unique_index.sql
++ *   · bookmark 00001e0b-…，rows_read 90699 / rows_written 139
++ *   · 执行后 4 次同 payload 连投：stored:1/duplicates:0 → 后三次 stored:0/duplicates:1
++ *   · 索引清单已出现 idx_events_dedupe
++ * 本脚本的角色是「可复核」：按 idx_events_dedupe 是否存在输出 PASS/FAIL，
++ * 并用 wrangler d1 migrations list 做旁证（本仓历史迁移多为人工 execute，
++ * wrangler 迁移台账可能为空，此时以索引为准，不据此判 FAIL）。
++ *
++ * 只读：仅执行 SELECT 与 migrations list，不写库、不执行迁移、不改 workflow。
++ * 取不到凭据/工具时输出 UNVERIFIED 并写明原因（不等于已生效，也不等于未执行）。
++ *
++ * 用法：
++ *   node scripts/verify_migration_010.mjs [--db fengsheng-events] [--json]
++ * 退出码：0 = PASS（索引存在）；1 = FAIL（查询成功但索引不存在）；2 = 脚本异常；3 = UNVERIFIED（无法复核）
++ */
++
++import { spawnSync } from 'node:child_process';
++
++const CANDIDATES = ['fengsheng-db', 'fengsheng-events', 'fengsheng-db-prod'];
++const INDEX_QUERY = "SELECT name, sql FROM sqlite_master WHERE type='index' AND name='idx_events_dedupe';";
++
++function parseArgs(argv) {
++  const out = { db: '', json: false };
++  for (let i = 0; i < argv.length; i += 1) {
++    if (argv[i] === '--db') out.db = argv[++i];
++    else if (argv[i] === '--json') out.json = true;
++  }
++  return out;
++}
++
++function hasWrangler() {
++  const probe = spawnSync('wrangler', ['--version'], { encoding: 'utf8' });
++  return probe.status === 0;
++}
++
++function runWrangler(args) {
++  const res = spawnSync('wrangler', args, { encoding: 'utf8', timeout: 120000 });
++  return {
++    status: res.status,
++    stdout: (res.stdout || '').trim(),
++    stderr: (res.stderr || '').trim(),
++    error: res.error ? String(res.error.message || res.error) : '',
++  };
++}
++
++function main() {
++  const args = parseArgs(process.argv.slice(2));
++  const missingEnv = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'].filter(k => !process.env[k]);
++  if (missingEnv.length) {
++    const reason = `缺少 ${missingEnv.join(', ')}（未取到 Cloudflare 凭据），无法访问生产 D1`;
++    console.log(`UNVERIFIED: ${reason}`);
++    console.log('基线（据执行会话回报，未独立复核）：2026-12-17 01:42Z 执行（run 49952753663）。本结论不代表索引不存在。');
++    return 3;
++  }
++  if (!hasWrangler()) {
++    const reason = '未找到 wrangler（可 npx wrangler@latest），无法访问生产 D1';
++    console.log(`UNVERIFIED: ${reason}`);
++    console.log('基线（据执行会话回报，未独立复核）：2026-12-17 01:42Z 执行（run 49952753663）。本结论不代表索引不存在。');
++    return 3;
++  }
++
++  const dbs = args.db ? [args.db] : CANDIDATES;
++  const report = [];
++  for (const db of dbs) {
++    const q = runWrangler(['d1', 'execute', db, '--remote', '--command', INDEX_QUERY, '--json']);
++    const indexFound = q.status === 0 && /idx_events_dedupe/.test(q.stdout);
++    const migrations = runWrangler(['d1', 'migrations', 'list', db, '--remote']);
++    const ledgerMentions010 = /010/i.test(migrations.stdout);
++    const entry = {
++      db,
++      index_found: indexFound,
++      query_status: q.status,
++      query_error: q.error || q.stderr.slice(0, 500) || null,
++      query_stdout: q.stdout.slice(0, 2000) || null,
++      migrations_status: migrations.status,
++      ledger_mentions_010: ledgerMentions010,
++      migrations_stdout: migrations.stdout.slice(0, 2000) || null,
++      migrations_error: migrations.error || migrations.stderr.slice(0, 500) || null,
++    };
++    report.push(entry);
++    if (indexFound) break;
++  }
++
++  const hit = report.find(r => r.index_found);
++  const queriedOk = report.some(r => r.query_status === 0);
++  const verdict = hit ? 'PASS' : (queriedOk ? 'FAIL' : 'UNVERIFIED');
++
++  if (args.json) {
++    console.log(JSON.stringify({
++      verdict,
++      db: hit ? hit.db : null,
++      baseline: { executed_at: '2026-12-17T01:42:00Z', run_id: '49952753663', index: 'idx_events_dedupe' },
++      report,
++    }, null, 2));
++  } else {
++    for (const r of report) {
++      console.log(`\n== ${r.db} ==`);
++      console.log(`idx_events_dedupe 存在: ${r.index_found ? 'YES' : (r.query_status === 0 ? 'NO' : '查询失败')}`);
++      console.log(`查询退出码: ${r.query_status}${r.query_error ? ' | ' + r.query_error : ''}`);
++      if (r.query_stdout) console.log(`查询输出: ${r.query_stdout}`);
++      console.log(`migrations list 退出码: ${r.migrations_status}，台账含 010: ${r.ledger_mentions_010 ? 'YES' : '未检出'}`);
++      if (r.migrations_stdout) console.log(`migrations list 输出:\n${r.migrations_stdout}`);
++      if (!r.ledger_mentions_010) {
++        console.log('注：本仓历史迁移以人工 execute 为主，wrangler 迁移台账可能为空；以索引存在与否为准。');
++      }
++    }
++    if (verdict === 'PASS') {
++      console.log(`\n结论 PASS：${hit.db} 上 idx_events_dedupe 存在（与 2026-12-17 01:42Z / run 49952753663 记录一致）`);
++    } else if (verdict === 'FAIL') {
++      console.log('\n结论 FAIL：查询成功但未发现 idx_events_dedupe —— 与 01:42Z 的历史记录不一致，需排查是否被重建/回滚');
++    } else {
++      console.log('\nUNVERIFIED: 所有候选库的查询都未成功（凭据或网络问题），原因见上方查询退出码/错误。');
++      console.log('基线（据执行会话回报，未独立复核）：2026-12-17 01:42Z 执行（run 49952753663）。本结论不代表索引不存在。');
++    }
++  }
++
++  if (verdict === 'PASS') return 0;
++  if (verdict === 'FAIL') return 1;
++  return 3;
++}
++
++process.exit(main());
+diff --git a/tests/event-status.test.mjs b/tests/event-status.test.mjs
+new file mode 100644
+index 0000000..f44e311
+--- /dev/null
++++ b/tests/event-status.test.mjs
+@@ -0,0 +1,138 @@
++/**
++ * /api/event 状态码契约回归
++ * 运行: node --test tests/event-status.test.mjs
++ *
++ * 覆盖（2026-12-17 整改）：
++ *   1. 非法 JSON / 空体 / 缺 type → 400，且不带 Retry-After（不能把坏请求排进退避队列）
++ *   2. D1 额度/过载错误 → 503 + Retry-After: 30（保留故障可见性，不做 204 静默）
++ *   3. 正常事件 20 次连发 → 全部 200
++ *
++ * 说明：直接跑生产 _worker.js 原文（导出为 .mjs 临时文件后 import），
++ *      D1 用内存桩，只替换批处理行为，不改任何业务逻辑。
++ */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { fileURLToPath, pathToFileURL } from 'node:url';
++
++const __dirname = path.dirname(fileURLToPath(import.meta.url));
++const ROOT = path.resolve(__dirname, '..');
++
++const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-event-status-'));
++const workerPath = path.join(tmpDir, 'worker.mjs');
++fs.copyFileSync(path.join(ROOT, '_worker.js'), workerPath);
++const worker = (await import(pathToFileURL(workerPath).href)).default;
++
++function makeDb(options) {
++  const opts = options || {};
++  const state = { batchCalls: 0, statements: 0 };
++  const stmt = (sql) => ({
++    sql,
++    bind() { return stmt(sql); },
++    async run() { return { success: true, meta: { changes: 1 } }; },
++    async first() { return null; },
++    async all() { return { results: [] }; },
++  });
++  return {
++    state,
++    db: {
++      prepare(sql) { return stmt(sql); },
++      async batch(stmts) {
++        state.batchCalls += 1;
++        state.statements += stmts.length;
++        if (opts.throwOnBatch) throw new Error(opts.throwOnBatch);
++        return stmts.map(() => ({ success: true, meta: { changes: 1 } }));
++      },
++    },
++  };
++}
++
++function makeEnv(options) {
++  const { db } = makeDb(options);
++  return {
++    DB: db,
++    ASSETS: { async fetch() { return new Response('{}', { status: 404 }); } },
++  };
++}
++
++let ipSeq = 0;
++function eventRequest(body) {
++  ipSeq += 1;
++  return new Request('https://fengsheng.tech/api/event', {
++    method: 'POST',
++    headers: {
++      'Content-Type': 'application/json',
++      'Origin': 'https://fengsheng.tech',
++      'Host': 'fengsheng.tech',
++      'CF-Connecting-IP': `203.0.113.${ipSeq % 250}`,
++      'User-Agent': 'node-test/1.0',
++    },
++    body,
++  });
++}
++
++const ctx = { waitUntil() {} };
++
++async function post(body, options) {
++  return worker.fetch(eventRequest(body), makeEnv(options), ctx);
++}
++
++test('非法 JSON → 400，且不带 Retry-After', async () => {
++  const res = await post('{"type": "pageview",');
++  assert.equal(res.status, 400);
++  assert.equal(res.headers.get('Retry-After'), null, '400 不能带 Retry-After');
++  const body = await res.json();
++  assert.equal(body.ok, false);
++});
++
++test('空请求体 → 400', async () => {
++  const res = await post('');
++  assert.equal(res.status, 400);
++  assert.equal(res.headers.get('Retry-After'), null);
++});
++
++test('缺 type 字段 → 400，且不写库', async () => {
++  const opts = {};
++  const res = await post(JSON.stringify([{ uid: 'u1', page: '/knowledge/' }]), opts);
++  assert.equal(res.status, 400);
++  assert.equal(res.headers.get('Retry-After'), null);
++});
++
++test('D1 额度耗尽 → 503 + Retry-After: 30，响应体只给通用码（不泄露内部错误）', async () => {
++  const res = await post(
++    JSON.stringify([{ type: 'pageview', uid: 'u1', page: '/knowledge/', ts: Date.now() }]),
++    { throwOnBatch: "D1_ERROR: Exceeded D1's free tier daily row read limit while running SELECT * FROM events" }
++  );
++  assert.equal(res.status, 503);
++  assert.equal(res.headers.get('Retry-After'), '30');
++  const text = await res.text();
++  const body = JSON.parse(text);
++  assert.equal(body.ok, false);
++  assert.equal(body.code, 'UPSTREAM_BUSY', '应返回稳定错误码');
++  // 对外文案不得泄露：内部错误串 / SQL 关键字 / 表名
++  assert.doesNotMatch(text, /D1_ERROR/i, '不得回显 D1 内部错误串');
++  assert.doesNotMatch(text, /\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|JOIN|CREATE|DROP|ALTER|TABLE|INDEX|UNIQUE)\b/i, '不得回显 SQL 关键字');
++  assert.doesNotMatch(text, /\b(events|stats_totals|stats_uid|stats_product|stats_meta|stats_uid_prod|partner_intents|leads|experience|sqlite_master|d1)\b/i, '不得回显表名/库名');
++});
++
++test('正常事件 20 次连发 → 全部 200 且 stored=1', async () => {
++  const env = makeEnv({});
++  for (let i = 0; i < 20; i += 1) {
++    const res = await worker.fetch(
++      eventRequest(JSON.stringify([{ type: 'pageview', uid: `u${i}`, page: '/knowledge/', ts: 1800000000000 + i }])),
++      env,
++      ctx
++    );
++    assert.equal(res.status, 200, `第 ${i + 1} 次应 200`);
++    assert.equal(res.headers.get('Retry-After'), null);
++    const body = await res.json();
++    assert.equal(body.ok, true);
++    assert.equal(body.stored, 1);
++  }
++});
++
++test('cleanup', () => {
++  fs.rmSync(tmpDir, { recursive: true, force: true });
++});
+diff --git a/tests/health-degraded-cache.test.mjs b/tests/health-degraded-cache.test.mjs
+new file mode 100644
+index 0000000..8669337
+--- /dev/null
++++ b/tests/health-degraded-cache.test.mjs
+@@ -0,0 +1,95 @@
++/**
++ * /api/health 降级态缓存回归（2026-12-17）
++ * 运行: node --test tests/health-degraded-cache.test.mjs
++ *
++ * 缺陷：safeD1First 吞异常返回兜底值，兜底值看起来和「空数据」一样；
++ *      熔断要连续 5 次失败才打开。于是「D1 已经在报错、熔断还没打开」这个窗口里，
++ *      /api/health 会返回 status:ok / db:connected，并被共享缓存按 120s 缓存 —— 健康检查撒谎。
++ *
++ * 本用例只让 lastEvent 那条查询抛错（每次请求只失败 1 次，熔断始终不打开），
++ * 断言 call1 / call2 都是 degraded + BYPASS（不进缓存），且第 3 次 DB 恢复后能立刻回到 ok，读到的不是旧缓存。
++ */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { fileURLToPath, pathToFileURL } from 'node:url';
++
++const __dirname = path.dirname(fileURLToPath(import.meta.url));
++const ROOT = path.resolve(__dirname, '..');
++
++const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-health-cache-'));
++const workerPath = path.join(tmpDir, 'worker.mjs');
++fs.copyFileSync(path.join(ROOT, '_worker.js'), workerPath);
++const worker = (await import(pathToFileURL(workerPath).href)).default;
++
++// 只让「最近一条事件」的查询失败：每次 health 请求累计 1 次失败，远达不到熔断阈值（5）
++function makeEnv({ failLastEvent }) {
++  const stmt = (sql) => ({
++    sql,
++    bind() { return stmt(sql); },
++    async run() { return { success: true, meta: { changes: 0 } }; },
++    async first() {
++      if (failLastEvent && /ORDER BY ts DESC LIMIT 1/i.test(sql)) {
++        throw new Error('D1_ERROR: Exceeded D1 free tier daily row read limit (SELECT * FROM events)');
++      }
++      return null;
++    },
++    async all() { return { results: [] }; },
++  });
++  return {
++    DB: { prepare(sql) { return stmt(sql); }, async batch(list) { return list.map(() => ({ success: true, meta: { changes: 0 } })); } },
++    ASSETS: { async fetch() { return new Response('{}', { status: 404 }); } },
++  };
++}
++
++let ipSeq = 0;
++function healthRequest() {
++  ipSeq += 1;
++  return new Request('https://fengsheng.tech/api/health', {
++    method: 'GET',
++    headers: {
++      'Origin': 'https://fengsheng.tech',
++      'Host': 'fengsheng.tech',
++      'CF-Connecting-IP': `198.51.100.${ipSeq % 250}`,
++      'User-Agent': 'node-test/1.0',
++    },
++  });
++}
++
++const ctx = { waitUntil() {} };
++
++test('D1 报错但熔断未打开 → /api/health 判降级且不进缓存（call1 / call2）', async () => {
++  const broken = makeEnv({ failLastEvent: true });
++
++  const res1 = await worker.fetch(healthRequest(), broken, ctx);
++  const text1 = await res1.text();
++  const body1 = JSON.parse(text1);
++  assert.equal(res1.status, 200);
++  assert.equal(body1.status, 'degraded', 'captured D1 异常必须判降级');
++  assert.equal(body1.db, 'error');
++  assert.equal(body1.db_connected, false);
++  assert.equal(body1.error, 'd1_query_failed', '对外只给稳定枚举，不回显内部错误串');
++  assert.equal(res1.headers.get('X-Stats-Cache'), 'BYPASS', 'call1 不得写入缓存');
++  assert.doesNotMatch(text1, /D1_ERROR|daily row read limit|SELECT/i, '不得回显内部错误串');
++
++  const res2 = await worker.fetch(healthRequest(), broken, ctx);
++  const body2 = await res2.json();
++  assert.equal(body2.status, 'degraded', 'call2 不得命中 call1 的缓存');
++  assert.equal(body2.db, 'error');
++  assert.equal(res2.headers.get('X-Stats-Cache'), 'BYPASS', 'call2 仍不得命中缓存');
++});
++
++test('DB 恢复后同一个 isolate 立即返回 ok（证明没有被缓存的旧降级态/旧 ok 态干扰）', async () => {
++  const healthy = makeEnv({ failLastEvent: false });
++  const res = await worker.fetch(healthRequest(), healthy, ctx);
++  const body = await res.json();
++  assert.equal(body.status, 'ok');
++  assert.equal(body.db, 'connected');
++  assert.equal(body.db_connected, true);
++});
++
++test('cleanup', () => {
++  fs.rmSync(tmpDir, { recursive: true, force: true });
++});
+diff --git a/tests/tracker-dedup.test.js b/tests/tracker-dedup.test.js
+index 54fc299..88c38b0 100644
+--- a/tests/tracker-dedup.test.js
++++ b/tests/tracker-dedup.test.js
+@@ -61,9 +61,17 @@ function bootTracker(options) {
+   function XMLHttpRequestStub() {
+     this.status = 0;
+     this.timeout = 0;
++    this._headers = {};
+   }
+   XMLHttpRequestStub.prototype.open = function () {};
+   XMLHttpRequestStub.prototype.setRequestHeader = function () {};
++  XMLHttpRequestStub.prototype.getResponseHeader = function (name) {
++    var key = String(name || '').toLowerCase();
++    for (var k in this._headers) {
++      if (String(k).toLowerCase() === key) return this._headers[k];
++    }
++    return null;
++  };
+   XMLHttpRequestStub.prototype.send = function (body) {
+     const payload = JSON.parse(body);
+     const result = (opts.respond || function () { return { status: 204 }; })(requests.length + 1, payload) || {};
+@@ -74,6 +82,7 @@ function bootTracker(options) {
+       return;
+     }
+     this.status = result.status || 204;
++    this._headers = result.headers || {};
+     if (this.onload) this.onload();
+   };
+ 
+@@ -123,11 +132,22 @@ function bootTracker(options) {
+   return {
+     window: windowStub,
+     requests: requests,
++    timers: timers,
+     pending: function () {
+       const raw = localStorage.getItem('fs_pending_events');
+       return raw ? JSON.parse(raw) : [];
+     },
+     runTimers: runTimers,
++    runNextTimer: function () {
++      if (!timers.length) return null;
++      timers.sort(function (a, b) { return a.at - b.at; });
++      const timer = timers.shift();
++      clock = timer.at;
++      timer.fn();
++      return timer.at;
++    },
++    clock: function () { return clock; },
++    storageGet: function (key) { return localStorage.getItem(key); },
+     fire: function (event) {
+       const key = 'window:' + event;
+       (listeners[key] || []).forEach(function (fn) { fn(); });
+@@ -222,6 +242,33 @@ test('同毫秒内多档 scroll_depth 全部保留（data 参与指纹，不被
+   assert.equal(tracker.pending().length, 0);
+ });
+ 
++test('429 尊重 Retry-After：只发 1 次、按头等待后再补发，不丢 pending', function () {
++  const tracker = bootTracker({
++    respond: function (index) {
++      if (index === 1) return { status: 429, headers: { 'Retry-After': '60' } };
++      return { status: 204 };
++    }
++  });
++  // init 的 flushPending 会同步打出首投：429 后不得紧跟 3 次线性重试
++  assert.equal(tracker.requests.length, 1, '429 后不得紧跟重试，实际 ' + tracker.requests.length + ' 次');
++  assert.equal(tracker.pending().length, 1, '429 不丢事件，pending 应保留 1 条');
++
++  const backoffUntil = parseInt(tracker.storageGet('fs_event_backoff_until') || '0', 10);
++  assert.equal(backoffUntil, tracker.clock() + 60000, '应按 Retry-After: 60 等待 60s');
++  assert.equal(tracker.storageGet('fs_event_backoff_kind'), 'rate', '429 退避应标记为 rate');
++  const futureTimers = tracker.timers.filter(function (t) { return t.at > tracker.clock(); });
++  assert.ok(futureTimers.length >= 1, '应挂退避补发定时器');
++  futureTimers.forEach(function (t) {
++    assert.equal(t.at, tracker.clock() + 60000, '退避定时器应落在 Retry-After 之后');
++  });
++
++  // 退避结束后补发 1 次并成功
++  tracker.runTimers();
++  assert.equal(tracker.requests.length, 2, '429 只应总共 2 次请求（首投 + 退避后补发），不是通用 4 次');
++  assert.equal(delivered(tracker.requests, 'pageview').length, 1);
++  assert.equal(tracker.pending().length, 0);
++});
++
+ test('/knowledge/ 已接入 tracker.js 且不改变既有脚本顺序约束', function () {
+   const html = fs.readFileSync(path.join(ROOT, 'knowledge', 'index.html'), 'utf8');
+   const trackerTags = html.match(/<script src="\/tracker\.js" defer><\/script>/g) || [];
+diff --git a/tracker.js b/tracker.js
+index b229904..8174ff8 100644
+--- a/tracker.js
++++ b/tracker.js
+@@ -126,7 +126,12 @@
+   // 改成：短退避（优先听 Retry-After）+ pending 收敛到 1 条，退避结束再补发 1 次。
+   var BUSY_BACKOFF = 15000;
+   var BUSY_MAX_BACKOFF = 300000;
++  // 2026-12-17：429 是「限流」（全局 120 次/分钟/IP），不是服务端过载。
++  // 旧实现把 429 落进通用分支：忽略 Retry-After，按 1s/2s/3s 线性重试 3 次，
++  // 在限流窗口里连续打 4 次。现在按 Retry-After 等待（缺省 60s = 服务端窗口），只等不重试。
++  var RATE_LIMIT_BACKOFF = 60000;
+   var STORAGE_BACKOFF = 'fs_event_backoff_until';
++  var STORAGE_BACKOFF_KIND = 'fs_event_backoff_kind';
+ 
+   // 事件指纹 = uid + ts + type + data。入队判重与 flush 补发都用它，
+   // 保证同一条事件只发一次（历史缺陷：init 里 queue 与 flush 各发一次，同 ts/uid 的 pageview 双发）。
+@@ -134,6 +139,8 @@
+   // 若只按 uid|ts|type 判重，同毫秒的四档深度会被吞成一条。
+   var inflight = Object.create(null);
+   var backoffUntil = 0;
++  // 退避类型：'busy' = 503（积压收敛到 1 条）；'rate' = 429（只等待，不丢积压）
++  var backoffKind = 'busy';
+ 
+   function readBackoffUntil() {
+     try {
+@@ -144,15 +151,24 @@
+   }
+ 
+   // 退避截止时间落 localStorage：跨页面加载也生效，避免「失败事件跨页补发」时立刻重打。
+-  function setBackoffUntil(ts) {
++  function setBackoffUntil(ts, kind) {
+     backoffUntil = ts;
++    backoffKind = kind || 'busy';
+     try {
+-      if (ts > 0) localStorage.setItem(STORAGE_BACKOFF, String(ts));
+-      else localStorage.removeItem(STORAGE_BACKOFF);
++      if (ts > 0) {
++        localStorage.setItem(STORAGE_BACKOFF, String(ts));
++        localStorage.setItem(STORAGE_BACKOFF_KIND, backoffKind);
++      } else {
++        localStorage.removeItem(STORAGE_BACKOFF);
++        localStorage.removeItem(STORAGE_BACKOFF_KIND);
++      }
+     } catch (e) {}
+   }
+ 
+   backoffUntil = readBackoffUntil();
++  try {
++    if (localStorage.getItem(STORAGE_BACKOFF_KIND) === 'rate') backoffKind = 'rate';
++  } catch (e) {}
+ 
+   function eventKey(evt) {
+     if (!evt) return '';
+@@ -239,13 +255,27 @@
+             var ra = xhr.getResponseHeader ? parseInt(xhr.getResponseHeader('Retry-After'), 10) : NaN;
+             if (ra > 0) wait = Math.min(ra * 1000, BUSY_MAX_BACKOFF);
+           } catch (e) {}
+-          setBackoffUntil(Date.now() + wait);
++          setBackoffUntil(Date.now() + wait, 'busy');
+           keepSinglePending(snapshot);
+           console.warn('[tracker] /api/event 503：进入 ' + Math.round(wait / 1000) + 's 退避，退避结束后补发 pending');
+           setTimeout(function () {
+             setBackoffUntil(0);
+             flushPending();
+           }, wait);
++        } else if (xhr.status === 429) {
++          // 限流：尊重 Retry-After（秒），只等待、不做 3 次线性重试，也不丢积压。
++          markInflight(snapshot, false);
++          var waitRate = RATE_LIMIT_BACKOFF;
++          try {
++            var raRate = xhr.getResponseHeader ? parseInt(xhr.getResponseHeader('Retry-After'), 10) : NaN;
++            if (raRate > 0) waitRate = Math.min(raRate * 1000, BUSY_MAX_BACKOFF);
++          } catch (e) {}
++          setBackoffUntil(Date.now() + waitRate, 'rate');
++          console.warn('[tracker] /api/event 429：按 Retry-After 等待 ' + Math.round(waitRate / 1000) + 's，pending 原样保留');
++          setTimeout(function () {
++            setBackoffUntil(0);
++            flushPending();
++          }, waitRate);
+         } else if (retryCount < RETRY_MAX) {
+           setTimeout(function () {
+             trySend(snapshot, retryCount + 1);
+@@ -285,8 +315,9 @@
+     // 入队即判重：pending 里已有同 uid/ts/type，或同一条正在发送中 → 丢弃，不重复入队
+     if (hasEvent(list, key) || inflight[key]) return;
+     list.push(event);
+-    // 503 退避期间只保留最新 1 条，避免退避结束后把积压一次性打出去
+-    if (Date.now() < backoffUntil && list.length > 1) {
++    // 503 退避期间只保留最新 1 条，避免退避结束后把积压一次性打出去。
++    // 429 退避（'rate'）不收敛：限流窗口过去后积压仍然有效，不该丢。
++    if (Date.now() < backoffUntil && backoffKind === 'busy' && list.length > 1) {
+       list = list.slice(list.length - 1);
+     }
+     setPending(list);
