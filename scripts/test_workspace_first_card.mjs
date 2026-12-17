@@ -134,12 +134,30 @@ try {
     });
     return { count: hs.length, min: hs.length ? Math.min.apply(null, hs) : 0, heights: hs };
   `);
+  // 首卡 6 条关联必须是可点真实链接：href=/evidence/?id=<entry_id>，不得出现 undefined
+  const links = await evaluate(client, `
+    const card = document.querySelector('.scenario-card.open');
+    const kb = card && card.querySelector('.kb-relations');
+    const items = kb ? Array.prototype.slice.call(kb.querySelectorAll('.kb-item')) : [];
+    return {
+      count: items.length,
+      anchors: items.filter(function(el){ return el.tagName === 'A'; }).length,
+      hrefs: items.map(function(el){ return el.getAttribute('href') || ''; }),
+    };
+  `);
   client.close();
 
   const okCard = !!(state && state.openCards === 1 && state.items >= 1 && !/点击展开/.test(state.hint));
   const okTabs = !!(stageTabs && stageTabs.count >= 1 && stageTabs.min >= 44);
+  const linkIds = links.hrefs.map(function(h){
+    const m = /^\/evidence\/\?id=([^&]+)$/.exec(h);
+    return m ? decodeURIComponent(m[1]) : '';
+  });
+  const okLinks = links.count === 6 && links.anchors === links.count
+    && linkIds.every(function(id){ return !!id && id !== 'undefined' && /^[A-Za-z0-9._-]+$/.test(id); });
   console.log('场景A 首张场景卡冷缓存状态:', JSON.stringify(state));
   console.log('场景A 390 阶段页签高度:', JSON.stringify(stageTabs));
+  console.log('场景A 关联依据链接:', JSON.stringify(links));
 
   // 场景 B：分片失败 → 恢复 → 收起再展开可重试（失败不得写入空数组缓存）
   const targetB = await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' }).then((r) => r.json());
@@ -198,12 +216,13 @@ try {
   const okB = failState && failState.empty && failState.items === 0 && retryState && retryState.items >= 1;
   console.log('场景B 断网失败态:', JSON.stringify(failState), '恢复重试态:', JSON.stringify(retryState));
 
-  if (okCard && okTabs && okB) {
+  if (okCard && okTabs && okLinks && okB) {
     failed = 0;
-    console.log(`✅ PASS：A 冷缓存 ${state.items} 条；390 页签 ${stageTabs.count} 个 ≥44px；B 失败后收起再展开恢复 ${retryState.items} 条`);
+    console.log(`✅ PASS：A 冷缓存 ${state.items} 条；390 页签 ${stageTabs.count} 个 ≥44px；6 条关联均为真实 entry_id 链接；B 失败后收起再展开恢复 ${retryState.items} 条`);
   } else {
     if (!okCard) console.log('❌ FAIL：首张默认展开卡未自动加载关联依据');
     if (!okTabs) console.log('❌ FAIL：390 阶段页签未达到 44px');
+    if (!okLinks) console.log('❌ FAIL：关联依据链接缺少真实 entry_id（出现 undefined/非链接）');
     if (!okB) console.log('❌ FAIL：分片失败后恢复网络，收起再展开未重试成功');
   }
 } catch (e) {
