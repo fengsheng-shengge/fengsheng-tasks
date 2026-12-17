@@ -31,7 +31,7 @@ const CORE = [
 ];
 // 包体积铁律：主包(≤2MB)只放 index(id/name/domain/alias摘要)+manifest，
 // 所有词条正文按域分片放分包，由知识页按域按需加载。
-// 不在主包内置任何正文域——6368 条正文精简后仍 10MB，远超主包限额。
+// 不在主包内置任何正文域——6413 条正文精简后仍 10MB，远超主包限额。
 const MAIN_DOMAINS = new Set();
 
 const md5 = s => crypto.createHash('md5').update(s).digest('hex');

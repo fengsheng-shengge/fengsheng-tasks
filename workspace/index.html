@@ -733,6 +733,9 @@
   }
   .kb-item:last-child { border-bottom: none; }
   .kb-item:hover { transform: translateX(3px); }
+  a.kb-item { display: block; text-decoration: none; color: inherit; }
+  .kb-item-disabled { cursor: default; opacity: .65; }
+  .kb-item-disabled:hover { transform: none; }
   .kb-item-name { font-size: 12px; font-weight: 600; color: #1a3d24; margin-bottom: 3px; }
   .kb-item-alias { font-size: 11px; color: #8a7040; }
   .kb-item-cp { font-size: 11px; color: #555; margin-top: 4px; line-height: 1.5; }
@@ -1626,7 +1629,7 @@
       scrollbar-width: none;
     }
     .stage-tabs::-webkit-scrollbar { display: none; }
-    .stage-tabs .st-tab { flex: 0 0 auto; padding: 8px 12px; font-size: 12px; }
+    .stage-tabs .st-tab { flex: 0 0 auto; padding: 8px 12px; font-size: 12px; min-height: 44px; }
 
     /* 场景卡片 */
     .scenario-head { padding: 12px 14px; }
@@ -1672,6 +1675,26 @@
     .tools-grid { gap: 6px; }
   }
 </style>
+<script>
+/* json-single-flight: 同 URL 并发只发 1 次（truth.json / dimensions_multi.json） */
+window.FSJson = (function () {
+  var cache = {}, inflight = {};
+  function key(u) { return String(u || '').split('?')[0]; }
+  function get(u) {
+    var k = key(u);
+    if (Object.prototype.hasOwnProperty.call(cache, k)) return Promise.resolve(cache[k]);
+    if (inflight[k]) return inflight[k];
+    inflight[k] = fetch(u).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) { cache[k] = d; delete inflight[k]; return d; })
+      .catch(function (e) { delete inflight[k]; throw e; });
+    return inflight[k];
+  }
+  function clear(u) { delete cache[key(u)]; delete inflight[key(u)]; }
+  return { get: get, clear: clear, key: key };
+})();
+</script>
 <script src="/js/domain-config.js"></script>
 <script src="/js/academy-ledger.js"></script>
 <script src="/js/person.js"></script>
@@ -1685,9 +1708,23 @@
   
   /* === 2. 图片视频防宽溢出 === */
   img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+
+  /* === 2.5 即时小练懒加载骨架：占位高度对齐首屏 b1 实测中位（1440:305px / 390:397px） === */
+  .bp-quiz-pending {
+    min-height: 305px; display: flex; align-items: center; justify-content: center;
+    border: 1px dashed #c5d8e3; border-radius: 8px; padding: 10px; text-align: center;
+  }
+  /* 题行容器同口径最小高度：随机题面短于骨架时补齐，避免骨架→内容回缩产生位移 */
+  .bp-quiz-loaded { min-height: 305px; }
+  .evidence-loading {
+    min-height: 120px; display: flex; align-items: center; justify-content: center;
+    color: #8a8a8a; font-size: 12px; padding: 10px; text-align: center;
+  }
   
   /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
   @media (max-width: 768px) {
+    .bp-quiz-pending { min-height: 397px; }
+    .bp-quiz-loaded { min-height: 397px; }
     a, button, [role="button"], input, select, textarea {
       min-height: 44px;
       font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
@@ -1696,6 +1733,12 @@
       font-size: 16px !important; /* iOS 聚焦不放大 */
     }
     .js-ad, .topbar, .top-nav { min-height: 48px; }
+    /* 内联元素的 min-height 不生效：页脚等独立链接用 inline-flex 撑到 44px 可点区 */
+    footer a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
+    /* 可点 span/div（不是 a/button，上面的规则盖不到）与内联文本 CTA 同口径 44px */
+    .tstep-pill, .rb-switch-pill, .cf-chip, .jt-toggle-advanced, .evidence-header, .bp-toggle-extra { min-height: 44px; }
+    .tstep-pill, .rb-switch-pill, .cf-chip { display: inline-flex; align-items: center; }
+    .hint-line a[href], #gb-next-item a[href] { display: inline-flex; align-items: center; min-height: 44px; }
   }
   
   /* === 4. 480px 断点：核心折叠 === */
@@ -2264,7 +2307,7 @@
     </div>
 
     <!-- 进阶能力引导条（替代原付费卡片：培养营/进阶营/认证考核/陪跑/数字员工） -->
-    <div style="text-align:center;padding:12px;color:#8a7040;font-size:13px;border-top:1px dashed var(--line);margin-top:16px;">
+    <div class="hint-line" style="text-align:center;padding:12px;color:#8a7040;font-size:13px;border-top:1px dashed var(--line);margin-top:16px;">
       💡 想系统学习、练手考试或进阶认证？去 <a href="/academy/" style="color:#8a7040;font-weight:600;text-decoration:underline;">学习成长中心</a> →
     </div>
 
@@ -3008,16 +3051,28 @@
     var currentConsumer = "all";
     var currentStage = "b1";  // 默认 BROKER 第一阶段，switchPositionTimeline 会覆盖
 
-    // 1. 加载维度模型
-    fetch("/data/v3/dimensions_multi.json")
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(data){
-        if(!data){ console.warn("[链 1] dimensions_multi.json 返回 null，跳过 init()"); return; }
-        modelData = data;
-        console.log("[链 1] dimensions_multi.json 加载成功，modelData.domains:", Object.keys(modelData.domains||{}).join(','));
-        init();
-      })
-      .catch(function(err){ console.error("[链 1] dimensions_multi.json fetch FAIL:", err); });
+    // 1. 加载维度模型（同 URL 在途单飞：链 1 与后续补全共用一次请求）
+    var dimensionsMultiPromise = null;
+    function loadDimensionsMulti(){
+      if(modelData) return Promise.resolve(modelData);
+      if(dimensionsMultiPromise) return dimensionsMultiPromise;
+      var req = (window.FSJson && typeof window.FSJson.get === "function")
+        ? window.FSJson.get("/data/v3/dimensions_multi.json")
+        : fetch("/data/v3/dimensions_multi.json").then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+      dimensionsMultiPromise = req
+        .then(function(data){
+          if(data){ modelData = data; }
+          return data;
+        })
+        .catch(function(err){ console.error("[链 1] dimensions_multi.json fetch FAIL:", err); return null; })
+        .then(function(data){ dimensionsMultiPromise = null; return data; });
+      return dimensionsMultiPromise;
+    }
+    loadDimensionsMulti().then(function(data){
+      if(!data){ console.warn("[链 1] dimensions_multi.json 返回 null，跳过 init()"); return; }
+      console.log("[链 1] dimensions_multi.json 加载成功，modelData.domains:", Object.keys(modelData.domains||{}).join(','));
+      init();
+    });
 
     // 2. 加载问题拆解引擎
     fetch("/data/v3/question_map.json")
@@ -3072,31 +3127,62 @@
         .catch(function(){ return null; });
     }
     function quizCount(d) { return d && Array.isArray(d.questions) ? d.questions.length : 0; }
+    // 岗位题量摘要：来自 data/quiz_loadable.json（约 8KB，构建期生成的真实题量）。
+    // 首屏只读这份摘要，"当前岗位可练 X 题"不必为此拉 12.5MB 全量题库。
+    var quizCounts = {};          // role -> 题量（基础 + 高阶）
+    var quizCountsPromise = null;
+    function loadQuizCounts() {
+      if(quizCountsPromise) return quizCountsPromise;
+      quizCountsPromise = fetch("/data/quiz_loadable.json", { cache: "no-cache" })
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(d){
+          var files = (d && d.files) || {};
+          Object.keys(ROLE_QUIZ_MAP).forEach(function(role){
+            var map = ROLE_QUIZ_MAP[role];
+            var base = files[map.base], high = files[map.high];
+            if(base && high && typeof base.questions === "number" && typeof high.questions === "number"){
+              quizCounts[role] = base.questions + high.questions;
+            }
+          });
+          return quizCounts;
+        })
+        .catch(function(){ return quizCounts; });
+      return quizCountsPromise;
+    }
     // 刷新「当前岗位可练 X 题」：题库就绪/岗位切换后都走这里，避免只写一次
     function refreshPositionQuizCount(role){
       var q = quizCache[role];
-      if(!q) return;
-      var n = quizCount(q.base) + quizCount(q.high);
+      var n = q ? (quizCount(q.base) + quizCount(q.high)) : quizCounts[role];
       var el = document.getElementById("ws-quiz-count");
-      if(n && el) el.textContent = n.toLocaleString();
+      if(n && el) el.textContent = Number(n).toLocaleString();
       if(typeof initGrowthBar === "function") initGrowthBar();
     }
+    var quizPending = {};   // 同一岗位的并发入口共用同一请求（否则首屏会并发多次全量题库）
+    // 题库拆包说明：quiz_generated.json 是单文件 JSON（无分段索引，HTTP Range 无法解析），
+    // 按域拆分需改写数据文件并改变题库去重/排序口径，本批不动数据；因此只保留
+    // 「即时小练进入视口才加载」的懒加载（首屏 0 字节），/knowledge/quiz/ 已走 qbank 分片。
     function loadQuizForRole(role) {
       if(quizCache[role]) return Promise.resolve(quizCache[role]);
+      if(quizPending[role]) return quizPending[role];
       var map = ROLE_QUIZ_MAP[role] || { base: "quiz_generated.json", high: "quiz_highorder.json" };
-      return Promise.all([
+      quizPending[role] = Promise.all([
         loadQuizJson(map.base),
         loadQuizJson(map.high),
       ]).then(function(results){
         var data = { base: results[0], high: results[1] };
         quizCache[role] = data;
+        delete quizPending[role];
         var total = quizCount(data.base) + quizCount(data.high);
         console.log("[quiz] " + role + " 加载：基础 " + quizCount(data.base) + " 题 + 高阶 " + quizCount(data.high) + " 题 = " + total + " 题");
         return data;
+      }).catch(function(err){
+        delete quizPending[role];
+        throw err;
       });
+      return quizPending[role];
     }
-    // 预加载 BROKER（最常用）
-    loadQuizForRole("BROKER");
+    // 首屏不再预拉全量题库：只取题量摘要，全量题库等「即时小练」区块进入视口再加载
+    loadQuizCounts().then(function(){ refreshPositionQuizCount("BROKER"); });
 
     // 🎲 动态抽题：按 role + stage + dim + 难度 随机抽 N 题
     // quizData 结构兼容两种：{ questions: [...] } 或 { base: {questions}, high: {questions} }
@@ -3198,20 +3284,54 @@
     // 4. Evidence：按 entryType 分片按需拉取（替代全量 14MB fetch）
     // 架构：manifest.json → 按岗位 preferTypes 并行拉分片 → 合并 → filterAndAdaptAll
     // 原始 entries.json 只读保留，分片失败自动回退全量（兼容兜底）
-    var evidenceShardCache = {};   // type → 原始 entries 数组缓存
+    var evidenceShardCache = {};   // type → 原始 entries 数组缓存（仅成功时写入）
+    var evidenceShardPending = {};  // type → 在途请求（并发入口共用，避免同一分片被拉多次）
+    var _evidenceShardFailed = {};  // type → 失败标记（失败不写缓存，收起再展开可重试）
     var _evidenceManifest = null;
 
     function ensureEvidenceShards(types) {
       types = types || [];
-      var toFetch = types.filter(function(t){ return !evidenceShardCache[t]; });
-      if (toFetch.length === 0) { _rebuildRawCache(); return Promise.resolve(); }
-      return Promise.all(toFetch.map(function(t){
-        return fetch("/data/v3/split/shards/" + t + ".json")
-          .then(function(r){ return r.ok ? r.json() : []; })
-          .catch(function(){ return []; });
-      })).then(function(results){
-        toFetch.forEach(function(t, i){ evidenceShardCache[t] = results[i] || []; });
+      var toFetch = [];
+      var waits = [];
+      types.forEach(function(t){
+        // 显式 undefined 判定：空数组是合法缓存，失败则永不写入
+        if (evidenceShardCache[t] !== undefined) return;
+        if (evidenceShardPending[t]) { waits.push(evidenceShardPending[t]); return; }
+        toFetch.push(t);
+      });
+      // 多个区块初始化时都会进来；此前缓存只在响应后写入，导致同一分片并发下载多次
+      toFetch.forEach(function(t){
+        evidenceShardPending[t] = fetch("/data/v3/split/shards/" + t + ".json")
+          .then(function(r){
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return r.json();
+          })
+          .then(function(data){
+            if (!Array.isArray(data)) throw new Error("分片格式异常");
+            evidenceShardCache[t] = data;
+            delete _evidenceShardFailed[t];
+            return data;
+          })
+          .catch(function(err){
+            // 失败不写缓存：打失败标记后清在途，下次展开会重新拉取
+            _evidenceShardFailed[t] = true;
+            console.warn("[Evidence] 分片加载失败，可重试:", t, err);
+            return null;
+          })
+          .then(function(data){
+            delete evidenceShardPending[t];
+            return data;
+          });
+        waits.push(evidenceShardPending[t]);
+      });
+      if (waits.length === 0) {
         _rebuildRawCache();
+        return Promise.resolve({ failed: types.filter(function(t){ return !!_evidenceShardFailed[t]; }).length });
+      }
+      return Promise.all(waits).then(function(){
+        _rebuildRawCache();
+        var failed = types.filter(function(t){ return !!_evidenceShardFailed[t]; }).length;
+        return { failed: failed };
       });
     }
 
@@ -3255,24 +3375,80 @@
       }
     }
 
-    // 初始化：加载 manifest → 拉 BROKER 默认 3 分片
-    fetch("/data/v3/split/manifest.json")
-      .then(function(r){ return r.ok ? r.json() : Promise.reject("no manifest"); })
-      .then(function(manifest){
-        _evidenceManifest = manifest;
-        // 初始预拉所有四层需要的类型（L1+L2+L4），避免切换 Tab 时再等 fetch
-        var allTypes = ["PROC","SCRIPT","JOB","ABIL","KNOWLEDGE","LAW","RISK","CASE","STD","POL","DATA"];
-        return ensureEvidenceShards(allTypes);
-      })
+    // 初始化：只拉 5KB manifest；分片改为「展开循证区 / 即时小练接近视口」时按需加载
+    // （此前首屏预拉 11 个分片约 16MB 原始体积，压缩后仍约 5MB，且挤占首屏带宽与主线程）
+    var _EVIDENCE_TYPES = ["PROC","SCRIPT","JOB","ABIL","KNOWLEDGE","LAW","RISK","CASE","STD","POL","DATA"];
+    var _evidenceShardsLoaded = false;
+    var _evidenceShardsPending = null;
+    var _evidenceRequested = false;
+    var _evidenceManifestPending = null;
+
+    function loadEvidenceManifest(){
+      if(_evidenceManifest) return Promise.resolve(_evidenceManifest);
+      if(_evidenceManifestPending) return _evidenceManifestPending;
+      _evidenceManifestPending = fetch("/data/v3/split/manifest.json")
+        .then(function(r){ return r.ok ? r.json() : Promise.reject("no manifest"); })
+        .then(function(manifest){ _evidenceManifest = manifest; return manifest; })
+        .then(function(m){ _evidenceManifestPending = null; return m; })
+        .catch(function(err){ _evidenceManifestPending = null; throw err; });
+      return _evidenceManifestPending;
+    }
+
+    function loadEvidenceShards(){
+      if(_evidenceShardsLoaded) return Promise.resolve();
+      if(_evidenceShardsPending) return _evidenceShardsPending;
+      _evidenceShardsPending = loadEvidenceManifest()
+        .then(function(){ return ensureEvidenceShards(_EVIDENCE_TYPES); })
+        .then(function(res){
+          // 有分片失败则不置已加载，保证收起再展开会重新拉取
+          _evidenceShardsLoaded = !(res && res.failed > 0);
+        })
+        .then(function(){ _evidenceShardsPending = null; })
+        .catch(function(err){ _evidenceShardsPending = null; throw err; });
+      return _evidenceShardsPending;
+    }
+
+    function ensureEvidenceLoadedAndRender(pid){
+      _evidenceRequested = true;
+      var el = document.getElementById("evidence-cards");
+      if(el && !_evidenceShardsLoaded){
+        el.innerHTML = '<div class="evidence-loading" role="status" aria-live="polite">⏳ 正在加载循证依据…</div>';
+      }
+      return loadEvidenceShards()
+        .then(function(){ renderWorkspaceEvidence(pid); })
+        .catch(function(err){
+          console.warn("[Evidence] 分片加载失败:", err);
+          if(el) el.innerHTML = '<div style="font-size:12px;color:#e67e22;padding:10px;">⚠️ 循证数据暂时未就绪，请稍后刷新重试</div>';
+          var badge = document.getElementById("evidence-count-badge");
+          if(badge) badge.textContent = "暂不可用";
+        });
+    }
+
+    // 岗位/消费者切换只在循证区已展开时重渲染；未展开继续保留占位，避免首屏拉分片
+    function refreshEvidenceIfRequested(pid){
+      if(_evidenceRequested) return ensureEvidenceLoadedAndRender(pid);
+      return Promise.resolve();
+    }
+
+    loadEvidenceManifest()
       .then(function(){
-        var _up2 = (typeof getWorkspaceURLParams === 'function') ? getWorkspaceURLParams() : {};
-        var _pid = _up2.role || (typeof currentPosition !== 'undefined' && currentPosition) || 'BROKER';
-        renderWorkspaceEvidence(_pid);
+        var badge = document.getElementById("evidence-count-badge");
+        if(badge) badge.textContent = "点击展开";
+        var el = document.getElementById("evidence-cards");
+        if(el && !_evidenceRequested){
+          el.innerHTML = '<div class="evidence-loading">⏳ 展开后按需加载循证依据</div>';
+        }
+        var header = document.getElementById("evidence-header");
+        if(header && !header.__fsEvidenceLazyBound){
+          header.__fsEvidenceLazyBound = true;
+          header.addEventListener("click", function(){
+            var pid = (typeof currentPosition !== 'undefined' && currentPosition) || 'BROKER';
+            ensureEvidenceLoadedAndRender(pid);
+          });
+        }
       })
       .catch(function(err){
-        console.warn("[Evidence] 分片加载失败:", err);
-        var el = document.getElementById("evidence-cards");
-        if(el) el.innerHTML = '<div style="font-size:12px;color:#e67e22;padding:10px;">⚠️ 循证数据暂时未就绪，请稍后刷新重试</div>';
+        console.warn("[Evidence] manifest 加载失败:", err);
         var badge = document.getElementById("evidence-count-badge");
         if(badge) badge.textContent = "暂不可用";
       });
@@ -3526,6 +3702,7 @@
 
       // 绑定复制
       cardsWrap.querySelectorAll(".speech-variant-copy").forEach(bindCopyBtn);
+      initOpenSceneCards(cardsWrap);
     }
 
     function getDimIcon(dimId){
@@ -3671,8 +3848,8 @@
         loadKBStagePicks();
         highlightAbilityForStage();
         renderLayeredView(currentStage);
-        // V1.6: consumer-filter → Evidence 区也重新按 consumer_tags 筛选
-        renderWorkspaceEvidence(typeof currentPosition !== "undefined" ? currentPosition : "BROKER");
+        // V1.6: consumer-filter → Evidence 区也重新按 consumer_tags 筛选（未展开时不拉分片）
+        refreshEvidenceIfRequested(typeof currentPosition !== "undefined" ? currentPosition : "BROKER");
         document.getElementById("result-panel").classList.remove("show");
       }
     }
@@ -3843,19 +4020,24 @@
       }
 
       // 3.1. 优先 truth.json（静态可访问），/api/knowledge-stats 作 fallback
-      fetch("/data/truth.json?_=" + Date.now(), { headers: { "Cache-Control": "no-cache" } })
-        .then(r => r.ok ? r.json() : null)
+      // 同 URL 在途单飞：与页尾 truth-loader 共用一次请求（此前每页各拉 2 次）
+      var truthJob = (window.FSJson && typeof window.FSJson.get === "function")
+        ? window.FSJson.get("/data/truth.json")
+        : fetch("/data/truth.json?_=" + Date.now(), { headers: { "Cache-Control": "no-cache" } })
+            .then(r => r.ok ? r.json() : null);
+      truthJob
         .then(t => {
           if(t && t.summary && t.summary.entries_total){
             var lbl = document.getElementById("kbEntryCountLabel");
             if(lbl) lbl.textContent = t.summary.entries_total.toLocaleString() + "条专业词条";
             // B 口径：只显示「当前岗位可练 X 题」（运行时按岗位题库算），不出现全局题库总量。
-            var quizJob = (typeof loadQuizForRole === "function")
-              ? loadQuizForRole(role).catch(function(){ return null; })
+            // 题量读 quiz_loadable.json 摘要即可；首屏不为此拉全量题库（12.5MB）
+            var quizJob = (typeof loadQuizCounts === "function")
+              ? loadQuizCounts()
               : Promise.resolve(null);
-            return quizJob.then(function(quiz){
-              // 题库到位后：刷新「当前岗位可练 X 题」与成长条文案
-              if(quiz) refreshPositionQuizCount(role);
+            return quizJob.then(function(){
+              // 题量摘要到位后：刷新「当前岗位可练 X 题」与成长条文案
+              refreshPositionQuizCount(role);
             });
           } else {
             return fetch("/api/knowledge-stats").then(r => r.ok ? r.json() : null);
@@ -3886,11 +4068,9 @@
         renderDomain(_effectiveMod, _effectiveRole);
       };
       if(!modelData){
-        fetch("/data/v3/dimensions_multi.json")
-          .then(r => r.ok ? r.json() : null)
+        loadDimensionsMulti()
           .then(data => {
             if(data && data.domains){
-              modelData = data;
               _doRenderDomain();
             }
           })
@@ -4039,9 +4219,9 @@
       currentPosition = pid;  // ← 同步全局，Evidence 区能取到正确岗位
       // 页内切岗位后「练」入口必须跟着换（此前只在 renderDomain 里回填，切岗位会停在旧值）
       if(typeof syncPracticeEntry === "function") syncPracticeEntry(pid);
-      // 岗位切换后按新岗位题库刷新「当前岗位可练 X 题」
-      if(typeof loadQuizForRole === "function"){
-        loadQuizForRole(pid).then(function(){ refreshPositionQuizCount(pid); }).catch(function(){});
+      // 岗位切换后按新岗位题量摘要刷新「当前岗位可练 X 题」（不触发全量题库下载）
+      if(typeof loadQuizCounts === "function"){
+        loadQuizCounts().then(function(){ refreshPositionQuizCount(pid); }).catch(function(){});
       }
 
       // 先更新 consumer-filter chips（三模块统一入口）
@@ -4084,7 +4264,7 @@
       if(typeof loadKBStagePicks === "function") loadKBStagePicks();
       highlightAbilityForStage();
       renderLayeredView(currentStage);
-      renderWorkspaceEvidence(pid); // 🆕 Evidence 区跟岗位同步刷新
+      refreshEvidenceIfRequested(pid); // 🆕 Evidence 区跟岗位同步刷新（仅展开后）
 
       // V2.4: 每次切 role 都重生成 Banner 右侧 pills（切换按钮）
       // 之前只改了 rb-name 等主文本，没重生成 pills，导致切一次后 pills 变空
@@ -4136,8 +4316,8 @@
       tabs.forEach(function(t){
         t.classList.toggle("active", t.getAttribute("data-layer") === layer);
       });
-      // 重新渲染
-      renderWorkspaceEvidence(typeof currentPosition !== "undefined" ? currentPosition : "BROKER");
+      // 重新渲染（首次切层视为用户按需请求，触发分片加载）
+      ensureEvidenceLoadedAndRender(typeof currentPosition !== "undefined" ? currentPosition : "BROKER");
     }
 
     function renderWorkspaceEvidence(positionId){
@@ -4692,52 +4872,119 @@
       document.getElementById("lc-practice-scene").innerHTML = '<b>🎬 训练场景：</b>' + sceneText;
 
       // 🎯 动态抽题（每次切换岗位/阶段都不一样，覆盖知识点/技能/素养）
-      loadQuizForRole(currentPosition).then(function(quizData){
-        if(!quizData){
-          document.getElementById("lc-practice-quiz").innerHTML =
-            '<div style="color:#888;font-size:11px;margin-top:6px;">题库加载中... · 固定路径：<a href="/academy/exam/?dim=' + _dim + '" target="_blank" style="color:#264653">进入完整小测</a></div>';
-          return;
-        }
-        // 按当前阶段 + 子角色抽 3 题（stage 走 entry_id → stage_tags 索引，dim_code 仅兼容旧题库）
-        // 岗位阶段 → 底层 stage_tags 映射（n3/n4 走 b3、c3 走 c3/b3/l3…），再并上旧别名
-        var _stageKeys = (STAGE_SEARCH_KEYS[currentPosition] && STAGE_SEARCH_KEYS[currentPosition][stageKey]) || [];
-        var _quizStages = [stageKey].concat(_stageKeys, stageAliases).filter(function(v, i, a){ return v && a.indexOf(v) === i; });
-        // 注意：配置项是 {key,icon,label} 对象，必须取 key 再比对题库 roles（取对象会恒不命中→整池清空）
-        var allowRoles = ROLE_CONSUMER_CONFIG[currentPosition]
-          ? ROLE_CONSUMER_CONFIG[currentPosition].map(function(c){ return c && c.key ? c.key : c; }).filter(function(r){ return r !== "all"; })
-          : null;
-        var questions = drawQuestions(quizData, {
-          role: currentPosition,
-          domain: s.domainName || _dimInfo.domain,
-          dimCode: _dim,
-          stages: _quizStages,
-          count: 3,
-          allowRoles: allowRoles,
-        });
-        // 兜底：题目不够时只放宽领域条件，阶段不变
-        if(questions.length < 3){
-          questions = drawQuestions(quizData, { role: currentPosition, stages: _quizStages, count: 3, allowRoles: allowRoles });
-        }
-        // 渲染 mini quiz
-        if(questions.length > 0){
-          var qHtml = '<div style="margin-top:8px">';
-          qHtml += '<div style="font-size:11px;color:#c5a034;font-weight:700;margin-bottom:4px">🎯 即时小练 · 3 道随机题（点击看答案）</div>';
-          questions.forEach(function(q, qi){
-            qHtml += '<div style="border:1px solid #c5d8e3;border-radius:6px;padding:8px 10px;margin-bottom:6px;background:#fafcfd">';
-            qHtml += '<div style="font-size:11.5px;font-weight:600;color:#264653;margin-bottom:4px">' + (qi+1) + '. ' + q.question + '</div>';
-            qHtml += '<button onclick="__fs_showAns(' + qi + ',this)" data-q="' + qi + '" data-open="0" style="font-size:10.5px;padding:3px 8px;border:1px solid #264653;background:#fff;color:#264653;border-radius:4px;cursor:pointer">查看答案</button>';
-            qHtml += '<div class="__fs_q_ans" id="__fs_ans_' + qi + '" style="display:none;margin-top:6px;padding:6px 8px;background:#fff8e6;border-left:3px solid #c5a034;font-size:11px;line-height:1.5"></div>';
-            qHtml += '</div>';
+      // 首屏不拉全量题库：先把抽题闭包挂住，等「即时小练」区块接近视口再真正加载（12.5MB → 0）
+      var _drawMiniQuiz = function(){
+        var _box0 = document.getElementById("lc-practice-quiz");
+        var _stageKeyNow = stageKey + "|" + currentPosition;
+        // 阶段/岗位未变且已绘制过：不重抽（反复进出视口不该换题）
+        if(_box0 && _box0.__fsQuizLoaded && _box0.__fsQuizStage === _stageKeyNow) return;
+        loadQuizForRole(currentPosition).then(function(quizData){
+          if(!quizData){
+            document.getElementById("lc-practice-quiz").innerHTML =
+              '<div style="color:#888;font-size:11px;margin-top:6px;">题库加载中... · 固定路径：<a href="/academy/exam/?dim=' + _dim + '" target="_blank" style="color:#264653">进入完整小测</a></div>';
+            document.getElementById("lc-practice-quiz").classList.add("bp-quiz-loaded");
+            return;
+          }
+          // 按当前阶段 + 子角色抽 3 题（stage 走 entry_id → stage_tags 索引，dim_code 仅兼容旧题库）
+          // 岗位阶段 → 底层 stage_tags 映射（n3/n4 走 b3、c3 走 c3/b3/l3…），再并上旧别名
+          var _stageKeys = (STAGE_SEARCH_KEYS[currentPosition] && STAGE_SEARCH_KEYS[currentPosition][stageKey]) || [];
+          var _quizStages = [stageKey].concat(_stageKeys, stageAliases).filter(function(v, i, a){ return v && a.indexOf(v) === i; });
+          // 注意：配置项是 {key,icon,label} 对象，必须取 key 再比对题库 roles（取对象会恒不命中→整池清空）
+          var allowRoles = ROLE_CONSUMER_CONFIG[currentPosition]
+            ? ROLE_CONSUMER_CONFIG[currentPosition].map(function(c){ return c && c.key ? c.key : c; }).filter(function(r){ return r !== "all"; })
+            : null;
+          var questions = drawQuestions(quizData, {
+            role: currentPosition,
+            domain: s.domainName || _dimInfo.domain,
+            dimCode: _dim,
+            stages: _quizStages,
+            count: 3,
+            allowRoles: allowRoles,
           });
-          qHtml += '</div>';
-          document.getElementById("lc-practice-quiz").innerHTML = qHtml;
-          // 把题目存 window 里（给 showAns 用）
-          window.__fs_current_qs = questions;
+          // 兜底：题目不够时只放宽领域条件，阶段不变
+          if(questions.length < 3){
+            questions = drawQuestions(quizData, { role: currentPosition, stages: _quizStages, count: 3, allowRoles: allowRoles });
+          }
+          // 渲染 mini quiz
+          if(questions.length > 0){
+            var qHtml = '<div style="margin-top:8px">';
+            qHtml += '<div style="font-size:11px;color:#c5a034;font-weight:700;margin-bottom:4px">🎯 即时小练 · 3 道随机题（点击看答案）</div>';
+            questions.forEach(function(q, qi){
+              qHtml += '<div style="border:1px solid #c5d8e3;border-radius:6px;padding:8px 10px;margin-bottom:6px;background:#fafcfd">';
+              qHtml += '<div style="font-size:11.5px;font-weight:600;color:#264653;margin-bottom:4px">' + (qi+1) + '. ' + q.question + '</div>';
+              qHtml += '<button onclick="__fs_showAns(' + qi + ',this)" data-q="' + qi + '" data-open="0" style="font-size:10.5px;padding:3px 8px;border:1px solid #264653;background:#fff;color:#264653;border-radius:4px;cursor:pointer">查看答案</button>';
+              qHtml += '<div class="__fs_q_ans" id="__fs_ans_' + qi + '" style="display:none;margin-top:6px;padding:6px 8px;background:#fff8e6;border-left:3px solid #c5a034;font-size:11px;line-height:1.5"></div>';
+              qHtml += '</div>';
+            });
+            qHtml += '</div>';
+            var _quizEl = document.getElementById("lc-practice-quiz");
+            _quizEl.innerHTML = qHtml;
+            _quizEl.classList.add("bp-quiz-loaded");
+            _quizEl.__fsQuizLoaded = true;
+            _quizEl.__fsQuizStage = _stageKeyNow;
+            // 把题目存 window 里（给 showAns 用）
+            window.__fs_current_qs = questions;
+          } else {
+            var _quizEl2 = document.getElementById("lc-practice-quiz");
+            _quizEl2.innerHTML =
+              '<div style="color:#888;font-size:11px;margin-top:6px;">当前阶段暂无题库 → <a href="/academy/exam/?dim=' + _dim + '" target="_blank" style="color:#264653">进入完整小测</a></div>';
+            _quizEl2.classList.add("bp-quiz-loaded");
+            _quizEl2.__fsQuizLoaded = true;
+            _quizEl2.__fsQuizStage = _stageKeyNow;
+          }
+        });
+      };
+      // 抽题前先保证 evidence 分片就绪：stage_tags 索引来自分片，否则阶段过滤会被跳过
+      var _drawMiniQuizWhenReady = function(){
+        loadEvidenceShards().then(_drawMiniQuiz, _drawMiniQuiz);
+      };
+      var _quizBox = document.getElementById("lc-practice-quiz");
+      if(!_quizBox){
+        _drawMiniQuizWhenReady();
+      } else {
+        // 观察器始终调用最新一次渲染的抽题闭包：离屏切阶段后滚回来必须抽新阶段的题
+        _quizBox.__fsDrawQuiz = _drawMiniQuizWhenReady;
+        if(_quizBox.__fsQuizSeen){
+          _drawMiniQuizWhenReady();
         } else {
-          document.getElementById("lc-practice-quiz").innerHTML =
-            '<div style="color:#888;font-size:11px;margin-top:6px;">当前阶段暂无题库 → <a href="/academy/exam/?dim=' + _dim + '" target="_blank" style="color:#264653">进入完整小测</a></div>';
+          // 懒加载占位：避免空白区被误认为“本阶段没有题”；首次进入视野后不再回退到占位
+          if(!_quizBox.__fsQuizLoaded){
+            _quizBox.innerHTML = '<div class="bp-quiz-pending" style="color:#8a8a8a;font-size:11px;margin-top:6px;">⏳ 即时小练加载中…（滚动到本区自动出题）</div>';
+          }
+          var _armQuizLazy = function(){
+            if(_quizBox.__fsQuizArmed) return;
+            _quizBox.__fsQuizArmed = true;
+            if(_quizBox.__fsQuizSeen || _quizBox.__fsQuizLoaded) return;
+            if(typeof IntersectionObserver !== "function"){
+              _quizBox.__fsQuizSeen = true;
+              _drawMiniQuizWhenReady();
+              return;
+            }
+            // 观察器可重复触发（不 disconnect）：每次可见都重绘最新阶段的题
+            if(!_quizBox.__fsQuizIO){
+              _quizBox.__fsQuizIO = new IntersectionObserver(function(entries){
+                for(var _i = 0; _i < entries.length; _i += 1){
+                  if(entries[_i].isIntersecting){
+                    _quizBox.__fsQuizSeen = true;
+                    if(typeof _quizBox.__fsDrawQuiz === "function") _quizBox.__fsDrawQuiz();
+                    break;
+                  }
+                }
+              }, { rootMargin: "0px" });
+              _quizBox.__fsQuizIO.observe(_quizBox);
+            }
+          };
+          // 首帧布局未定稿：quiz 的 top 会从 1025 长到 1229/1288，此时按 rect 判定会误命中
+          // “innerHeight+300”并提前拉 11 个证据分片。改为 load + 双 rAF 后只挂 IO（rootMargin 0）。
+          var _armQuizAfterLayout = function(){
+            requestAnimationFrame(function(){ requestAnimationFrame(_armQuizLazy); });
+          };
+          if(document.readyState === "complete") _armQuizAfterLayout();
+          else window.addEventListener("load", _armQuizAfterLayout, { once: true });
+          // 用户提前滚动到小练：不等 load，立即挂观察器
+          window.addEventListener("scroll", _armQuizLazy, { once: true, passive: true });
         }
-      });
+      }
       // 挂到 window 让 onclick 能用
       window.__fs_showAns = function(qi, btn){
         var ansEl = document.getElementById("__fs_ans_" + qi);
@@ -4876,6 +5123,7 @@
 
       // 绑定复制
       cardsWrap.querySelectorAll(".speech-variant-copy").forEach(bindCopyBtn);
+      initOpenSceneCards(cardsWrap);
     }
 
     // ===== 共用：构建场景卡 HTML =====
@@ -5506,7 +5754,9 @@
     const pathEl = document.getElementById('gb-path');
     // B 口径：微测步骤只显示「当前岗位可练 X 题」，运行时按当前岗位题库计算
     const positionQuiz = quizCache[currentPosition] || quizCache['BROKER'];
-    const positionQuizTotal = positionQuiz ? (quizCount(positionQuiz.base) + quizCount(positionQuiz.high)) : 0;
+    const positionQuizTotal = positionQuiz
+      ? (quizCount(positionQuiz.base) + quizCount(positionQuiz.high))
+      : (quizCounts[currentPosition] || quizCounts['BROKER'] || 0);
     const steps = [
       { done: hasTest,              label: '✅ 测评',           next: !hasTest,            link: '/care-test/', sub: '完成能力测评知道短板' },
       { done: sceneCount > 0,       label: '🤖 练场景',         next: hasTest && sceneCount === 0, link: '/ai-advisor/', sub: '模拟客户练 SOP' },
@@ -5534,39 +5784,95 @@
   /* ===== 场景卡 toggle + 知识底座异步加载 ===== */
   const _loadedKbCards = new Set();
   
+  function _renderKbRelations(card, kbEl) {
+    // 🆕 深挖：优先用 entries.json 本地匹配（stage + consumer + entryType 三维精确）
+    const stage = card.getAttribute('data-stage') || '';
+    const consumer = card.getAttribute('data-consumer') || '';
+    const cardId = card.getAttribute('data-card-id') || '';
+    const keyword = kbEl.dataset.kbKeyword || '';
+    // question_map 的 data-stage 是 prepare/market 旧别名，entries 的 stage_tags 是 b1-b6 等岗位码；
+    // 先按当前岗位映射到 STAGE_SEARCH_KEYS，避免 stage 永不命中导致「暂无本阶段相关依据」
+    var stageTags = [];
+    var posMap = (typeof STAGE_SEARCH_KEYS !== 'undefined' && STAGE_SEARCH_KEYS[currentPosition]) || null;
+    if(posMap && stage){
+      var stageKey = stage;
+      if(!posMap[stageKey]){
+        for(var _sk in posMap){
+          if(resolveStageAliases(_sk).indexOf(stage) >= 0){ stageKey = _sk; break; }
+        }
+      }
+      if(posMap[stageKey]) stageTags = posMap[stageKey].slice();
+    }
+    // 🔧 P2-fix: 一律走 loadKBRelationsV2 —— 支持 SPECIAL/TRANSACTION/DECOR 共用
+    var currentModule = (typeof localStorage !== 'undefined' && localStorage.getItem('fs_workspace_domain')) || 'TRANSACTION';
+    var kbCtx = { stage: stage, stageTags: stageTags, consumer: consumer, cardId: cardId, keyword: keyword, module: currentModule };
+    loadKBRelationsV2(kbEl, kbCtx);
+    _loadedKbCards.add(kbEl);
+  }
+
   function onScToggle(headEl) {
     const card = headEl.parentElement;
     card.classList.toggle('open');
-    if (card.classList.contains('open')) {
-      const kbEl = card.querySelector('.kb-relations');
-      if (kbEl && !_loadedKbCards.has(kbEl)) {
-        // 🆕 深挖：优先用 entries.json 本地匹配（stage + consumer + entryType 三维精确）
-        const stage = card.getAttribute('data-stage') || '';
-        const consumer = card.getAttribute('data-consumer') || '';
-        const cardId = card.getAttribute('data-card-id') || '';
-        const keyword = kbEl.dataset.kbKeyword || '';
-        // 🔧 P2-fix: 一律走 loadKBRelationsV2 —— 支持 SPECIAL/TRANSACTION/DECOR 共用
-        // 它内部会判断 cache 是否就绪：空 → matches=[] → "暂无本阶段相关依据"
-        // 有 cache → 本地精确匹配 stage_tags + consumer_tags + module_tags
-        var currentModule = (typeof localStorage !== 'undefined' && localStorage.getItem('fs_workspace_domain')) || 'TRANSACTION';
-        var kbCtx = { stage: stage, consumer: consumer, cardId: cardId, keyword: keyword, module: currentModule };
-        if (rawEntriesCache && rawEntriesCache.length) {
-          loadKBRelationsV2(kbEl, kbCtx);
-        } else if (keyword) {
-          loadKBRelations(kbEl, keyword);
-        } else {
-          // 兜底：直接调 V2，让它自己处理 cache 为空的情况
-          loadKBRelationsV2(kbEl, kbCtx);
-        }
-        _loadedKbCards.add(kbEl);
-      }
+    if (!card.classList.contains('open')) return;
+    const kbEl = card.querySelector('.kb-relations');
+    if (!kbEl || _loadedKbCards.has(kbEl) || kbEl.__fsKbPending) return;
+    ensureKbRelations(card, kbEl);
+  }
+
+  // 首张场景卡默认 open（渲染时即带 .open），但此前只有点击才加载关联依据，
+  // 于是首卡一直停在「点击展开加载关联词条」。渲染后统一给已展开的卡补一次加载，
+  // 与其余三张点击展开的行为对齐；冷缓存时同样走分片懒加载再渲染。
+  function initOpenSceneCards(wrap) {
+    if (!wrap) return;
+    wrap.querySelectorAll('.scenario-card.open').forEach(function(card){
+      var kbEl = card.querySelector('.kb-relations');
+      if (!kbEl || _loadedKbCards.has(kbEl) || kbEl.__fsKbPending) return;
+      ensureKbRelations(card, kbEl);
+    });
+  }
+
+  function ensureKbRelations(card, kbEl) {
+    // 分片懒加载后 rawEntriesCache 可能为空：先补分片再渲染。
+    // 否则 V2 会以 matches=[] 写成“暂无本阶段相关依据”，并被 _loadedKbCards 记住，后续展开不再重试。
+    if (rawEntriesCache && rawEntriesCache.length) {
+      _renderKbRelations(card, kbEl);
+      return;
     }
+    kbEl.__fsKbPending = true;
+    kbEl.innerHTML =
+      '<div class="kb-relations-header">' +
+        '<span>📚 知识底座</span>' +
+        '<span class="kb-relations-hint kb-loading">关联词条 · 加载中…</span>' +
+      '</div>';
+    loadEvidenceShards().then(function(){
+      kbEl.__fsKbPending = false;
+      if (!rawEntriesCache || !rawEntriesCache.length) {
+        // 分片未就绪：不写空结果、不记入 _loadedKbCards，收起再展开可重试
+        kbEl.innerHTML =
+          '<div class="kb-relations-header">' +
+            '<span>📚 知识底座</span>' +
+            '<span class="kb-relations-hint">加载失败</span>' +
+          '</div>' +
+          '<div class="kb-empty">循证分片暂未就绪，收起后重试</div>';
+        return;
+      }
+      _renderKbRelations(card, kbEl);
+    }).catch(function(err){
+      kbEl.__fsKbPending = false;
+      console.warn('[KB] 证据分片加载失败:', err);
+      kbEl.innerHTML =
+        '<div class="kb-relations-header">' +
+          '<span>📚 知识底座</span>' +
+          '<span class="kb-relations-hint">加载失败</span>' +
+        '</div>' +
+        '<div class="kb-empty">循证分片暂未就绪，收起后重试</div>';
+    });
   }
 
   // 🆕 深挖 2: 本地 entries.json 精确匹配（stage_tags + consumer_tags + entryType）
   function loadKBRelationsV2(kbEl, ctx) {
     var matches = [];
-    var stage = ctx.stage || '';
+    var stageTags = ctx.stageTags || (ctx.stage ? [ctx.stage] : []);
     var consumer = ctx.consumer || '';
     var keyword = ctx.keyword || '';
     var cardId = ctx.cardId || '';
@@ -5575,8 +5881,10 @@
     var module = ctx.module || 'TRANSACTION';
     if (rawEntriesCache && rawEntriesCache.length) {
       matches = rawEntriesCache.filter(function(e){
-        // stage 匹配（支持旧别名）
-        var stageOk = !stage || (e.stage_tags || []).indexOf(stage) >= 0;
+        // stage 匹配（ctx.stageTags 已按岗位映射到 entries 的 stage_tags 码）
+        var stageOk = !stageTags.length || stageTags.some(function(t){
+          return (e.stage_tags || []).indexOf(t) >= 0;
+        });
         // consumer 匹配
         var consumerOk = !consumer || consumer === 'all' || (e.consumer_tags || []).indexOf(consumer) >= 0;
         // module 匹配：从 ctx.module 传入（SPECIAL/TRANSACTION/DECOR）
@@ -5595,13 +5903,17 @@
     }
 
     var itemsHTML = matches.map(function(e){
+      // rawEntriesCache 来自 EvidenceAdapter 归一化输出，主键是 entry_id（对象上没有 id）
+      var entryId = e.entry_id || e.id || '';
       var typeBadge = '<span class="kb-item-type kb-type-' + e.entryType + '">' + (e.entryType || '') + '</span>';
       var dimHint = '';
       if (e.dim) dimHint = '<div class="kb-item-cp">🎯 能力维度：' + e.dim + '</div>';
-      return '<div class="kb-item" onclick="window.open(\'/evidence/?id=' + e.id + '\',\'_blank\')">' +
-        '<div class="kb-item-name">' + typeBadge + ' ' + (e.name || e.title || e.id) + '</div>' +
-        dimHint +
-      '</div>';
+      var inner = '<div class="kb-item-name">' + typeBadge + ' ' + (e.name || e.title || entryId || '未命名依据') + '</div>' + dimHint;
+      if (!entryId) {
+        // 拿不到主键就不出链接，避免 /evidence/?id=undefined 死链
+        return '<div class="kb-item kb-item-disabled">' + inner + '</div>';
+      }
+      return '<a class="kb-item" href="/evidence/?id=' + encodeURIComponent(entryId) + '" target="_blank" rel="noopener">' + inner + '</a>';
     }).join('');
 
     kbEl.innerHTML =
@@ -5888,7 +6200,7 @@
  *
  * 使用方式（两步）：
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
- *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+ *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
  *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
@@ -5897,12 +6209,12 @@
  *        <script src="/assets/truth-loader.js"><\/script>
  *
  * data-format 说明：
- *   - "int"（或不写，默认）：千分位整数，如 6368 → "6,368"
+ *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
  *
  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
- *   <div id="dictStatNum">6368</div>
+ *   <div id="dictStatNum">6413</div>
  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
  *
  * 数据源优先级：
@@ -5943,16 +6255,18 @@
     return num.toLocaleString('en-US');
   }
 
-  /** fetch truth.json（单飞） */
+  /** fetch truth.json（单飞；若页面已注入 FSJson，则与页面脚本共用同一次在途请求） */
   function fetchTruth() {
     if (_truthCache) return Promise.resolve(_truthCache);
     if (_pendingPromise) return _pendingPromise;
 
-    _pendingPromise = fetch(TRUTH_URL + Date.now())
-      .then(function (resp) {
+    var url = TRUTH_URL + Date.now();
+    _pendingPromise = ((typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get(url)
+      : fetch(url).then(function (resp) {
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return resp.json();
-      })
+      }))
       .then(function (truth) {
         _truthCache = truth;
         return truth;
@@ -6122,6 +6436,9 @@
     refresh: function () {
       _truthCache = null;
       _pendingPromise = null;
+      if (typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.clear === 'function') {
+        window.FSJson.clear(TRUTH_URL);
+      }
       return fetchTruth().then(function (t) {
         applyTruthToDOM(t);
         applyLegacyIds(t);

@@ -5494,8 +5494,11 @@ export default {
       if (!gateOk) {
         // 2026-12-17 P2：next 统一给目录式规范地址（带尾斜杠），登录后一跳到位；
         // 文件型受保护路径（如 /design-prototype/xxx.html）保持原样，不追加尾斜杠。
-        const gateNext = PROTECTED_PAGES.has(`${decodedPath}/`) ? `${decodedPath}/` : decodedPath;
-        return Response.redirect(`https://fengsheng.tech/gate?next=${encodeURIComponent(gateNext)}`, 302);
+        const isDirectoryRoute = PROTECTED_PAGES.has(`${decodedPath}/`)
+          || PROTECTED_PREFIXES.some((p) => decodedPath === p.slice(0, -1));
+        const gateNext = isDirectoryRoute ? `${decodedPath}/` : decodedPath;
+        // 2026-12-17 终验：直指目录式 /gate/，避免 /gate → 308 /gate/ 造成两跳
+        return Response.redirect(`https://fengsheng.tech/gate/?next=${encodeURIComponent(gateNext)}`, 302);
       }
     }
 
@@ -5574,6 +5577,8 @@ export default {
         '/academy/match', '/academy/match/',
         '/academy/ext-courses', '/academy/ext-courses/',
         '/design-prototype', '/design-prototype/',
+        // 设计原型 v2.1（受门禁目录，已登录需能直达，避免 404 空页）
+        '/design-prototype-v2.1', '/design-prototype-v2.1/',
         // 家装服务工作台（DECOR 领域 · 2026-11-23 重建为 SPA 范式）
         '/home-design', '/home-design/',
         // 预备经纪人招生（沃土计划）

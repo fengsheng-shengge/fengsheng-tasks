@@ -135,9 +135,9 @@ const BASE = 'http://127.0.0.1:7777';
      () => dom.window.__test_logs.some(m => m.includes('fetch OK'))],
     ['✅ applyTruthToDOM 校正 data-truth',
      () => resolvedCount >= dataTruths.length],
-    ['✅ data-truth entries_total 更新为 "6,368"',
+    ['✅ data-truth entries_total 更新为 "6,413"',
      () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
-             return el && el.textContent.trim() === '6,368'; }],
+             return el && el.textContent.trim() === '6,413'; }],
     ['✅ data-truth 元素被标记 data-truth-resolved="1"',
      () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
              return el && el.getAttribute('data-truth-resolved') === '1'; }],
