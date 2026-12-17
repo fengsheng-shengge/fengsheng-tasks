@@ -3,6 +3,10 @@
  * ============================================================================
  * A. 枢纽页 canonical：16 个可收录关键页各恰好 1 条、在 <head> 内、值为正式 URL、不带查询串；
  *    noindex 内部页（reports）反向断言不带 canonical。
+ * A3. description 不写死条目数 + 正文词条数由 truth 注入：
+ *    首页 / 场景导航的 meta description 非空，且不含 6,413、6,427 或「数字 + 条」组合；
+ *    首页正文的可见词条数由 data-truth="summary.entries_total" + truth-loader 渲染，
+ *    断言跑的是「读 truth 注入」链路，部署后 truth 回灌即自动变为 6,427，测试不用改。
  * B. 词条页 canonical：静态 HTML 不预置（id 只在运行时可知），由 applyCanonical() 生成：
  *      有 id → https://fengsheng.tech/entry/?id=<id>，重复调用不叠加；
  *      无 id → 不输出该标签，并清掉先前生成的（失败态不给搜索引擎错地址）。
@@ -111,6 +115,55 @@ test('reports 为 noindex 内部页：不带 canonical，workspace/decoder 可�
       assert.ok(!headerNoindex(p), `_headers 未对 ${p} 设 X-Robots-Tag: noindex，canonical 应保留`);
       assert.strictEqual(canonicalTags(html).length, 1, `${file} 可收录，应有且仅有 1 条 canonical`);
     });
+});
+
+// ---------- A3. description 不写死条目数 + 正文词条数由 truth 注入 ----------
+const metaDescriptions = (html) => [...headOf(html).matchAll(/<meta\b[^>]*name=["']description["'][^>]*>/gi)]
+  .map((m) => (m[0].match(/content=["']([^"']*)["']/i) || [])[1] || '');
+// 条目数写死的三种形态：旧口径 6,413 / 新口径 6,427 / 任何「数字 + 条」
+const COUNT_LEAK_RES = [/6[.,]?413/, /6[.,]?427/, /\d[\d,，.．]*\s*条/];
+
+for (const [file, label] of [['index.html', '首页'], ['scene/index.html', '场景导航']]) {
+  test(`${label} description 非空且不写死条目数（无 6,413 / 6,427 / 数字+条）`, () => {
+    const list = metaDescriptions(read(file));
+    assert.strictEqual(list.length, 1, `${file} 应恰好 1 条 meta description，实际 ${list.length} 条`);
+    const desc = list[0];
+    assert.ok(desc.trim().length > 0, `${file} description 为空`);
+    COUNT_LEAK_RES.forEach((re) => {
+      assert.ok(!re.test(desc), `${file} description 不应出现具体条目数（命中 ${re}）：${desc}`);
+    });
+  });
+}
+
+const TRUTH = JSON.parse(read('data/truth.json'));
+
+test('首页正文词条数由 truth 注入（部署后随 truth 变为 6,427）', () => {
+  const html = read('index.html');
+  // 注释里的示例标签不参与判定（truth-loader 文档块也写着 data-truth 示例）
+  const markup = html.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
+  const bound = [...markup.matchAll(/<[^>]*data-truth=["']summary\.entries_total["'][^>]*>/gi)]
+    .map((m) => m[0]);
+  assert.ok(bound.length >= 1, '首页正文没有 data-truth="summary.entries_total" 绑定，词条数会退回写死值');
+  bound.forEach((tag) => {
+    assert.ok(/data-format=["']int["']/i.test(tag), `正文词条数应声明 data-format="int"（千分位）：${tag}`);
+  });
+  assert.ok(/<script\b[^>]*data-truth-loader-inline="1"/i.test(html), '首页未内联 truth-loader，data-truth 绑定不会生效');
+
+  // 抽出 truth-loader 的取值与格式化函数，用真实 truth.json 跑一遍注入链路
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(
+    extractFunction(html, 'getTruthAtPath') + '\n' + extractFunction(html, 'formatValue')
+      + '\nthis.pick = getTruthAtPath; this.fmt = formatValue;',
+    sandbox
+  );
+  const raw = sandbox.pick(TRUTH, 'summary.entries_total');
+  assert.strictEqual(raw, TRUTH.summary.entries_total, 'truth.json 缺 summary.entries_total 路径');
+  assert.ok(Number.isFinite(Number(raw)), `truth 词条数不是数字：${raw}`);
+  assert.strictEqual(sandbox.fmt(raw, 'int'), Number(raw).toLocaleString('en-US'),
+    `truth 注入值与千分位口径不一致：${sandbox.fmt(raw, 'int')}`);
+  // 部署口径：truth.json 回灌后同一链路输出 6,427，本断言不随页面文案改动
+  assert.strictEqual(sandbox.fmt(6427, 'int'), '6,427', '千分位格式化异常，部署后正文数字对不上 6,427');
 });
 
 // ---------- B. 词条页 canonical（运行时按 id 生成） ----------
