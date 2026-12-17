@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>风声 fengsheng.tech 全站覆盖测试报告 · 2026-12-17</title>
+<style>
+:root{--ink:#1a1a1a;--muted:#6b7280;--line:#e5e7eb;--paper:#f7f4ef;--green:#1a3d24;--ok:#166534;--warn:#b45309;--bad:#b91c1c;--block:#4b5563}
+*{box-sizing:border-box}body{margin:0;font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#fff}
+.wrap{max-width:1280px;margin:0 auto;padding:32px 24px 80px}
+header.hero{background:linear-gradient(135deg,#15301d,#2b5236);color:#fff;padding:44px 32px;border-radius:16px}
+.hero h1{margin:0 0 8px;font-size:30px;letter-spacing:.5px}.hero p{margin:6px 0;color:#d8e3d9}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin:22px 0}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--paper)}
+.card b{display:block;font-size:26px;color:var(--green)}.card span{color:var(--muted);font-size:12px}
+h2{margin:44px 0 14px;font-size:22px;border-left:5px solid var(--green);padding-left:12px}
+h3{margin:18px 0 8px;font-size:16px}
+p.note{color:var(--muted);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{border:1px solid var(--line);padding:7px 8px;vertical-align:top;text-align:left}
+th{background:var(--paper);position:sticky;top:0;z-index:2}
+tr.note td{border-top:none;color:var(--muted);font-size:12px;background:#fcfcfa}
+td.pid{white-space:nowrap;font-family:ui-monospace,monospace;font-size:11px;color:var(--muted)}
+td.st{text-align:center;white-space:nowrap;font-weight:600}td.st.ok{color:var(--ok)}td.st.warn{color:var(--warn)}td.st.bad{color:var(--bad)}td.st.na{color:var(--muted);font-weight:400}
+td.st small{font-weight:400;color:var(--muted);font-size:10px}
+td.ev{white-space:nowrap}a{color:#1d4ed8;text-decoration:none}a:hover{text-decoration:underline}
+.legend span{display:inline-block;margin-right:16px;font-size:12px;color:var(--muted)}
+.defect{border:1px solid var(--line);border-left:6px solid var(--warn);border-radius:10px;margin:14px 0;overflow:hidden}
+.defect.p1{border-left-color:#c2410c}.defect.p2{border-left-color:#a16207}
+.dhead{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--paper);flex-wrap:wrap}
+.dhead h3{margin:0;font-size:15px}
+.sev{font-size:11px;font-weight:800;color:#fff;padding:2px 8px;border-radius:20px;background:#a16207}.sev.p1{background:#c2410c}
+.did{font-family:ui-monospace,monospace;font-size:12px;color:var(--muted)}
+.dbody{padding:12px 16px}.dbody p{margin:7px 0}.dbody pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;overflow:auto;font-size:12px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+figure{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+figure img{width:100%;height:170px;object-fit:cover;object-position:top;display:block;background:#eee}
+figcaption{font-size:11.5px;color:var(--muted);padding:7px 9px;border-top:1px solid var(--line)}
+.toc{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.toc a{background:rgba(255,255,255,.12);color:#fff;padding:6px 12px;border-radius:20px;font-size:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:800px){.two{grid-template-columns:1fr}}
+ul{margin:8px 0 8px 20px;padding:0}li{margin:4px 0}
+code{background:var(--paper);padding:1px 5px;border-radius:4px;font-size:12px}
+.tag{display:inline-block;background:#eef2ff;color:#3730a3;font-size:11px;padding:1px 7px;border-radius:10px;margin-left:6px}
+</style></head><body><div class="wrap">
+
+<header class="hero">
+<h1>风声 fengsheng.tech 全站覆盖测试报告</h1>
+<p>测试日期：2026-12-17 · 模式：只读（不改代码、不改数据、不部署）· 执行：测试工程师</p>
+<p>范围：仓库 fengsheng-tasks 的 HTML/sitemap 全量页面 + 深链 + 门禁/错误页 + 核心交互闭环 + 岗位内容对应</p>
+<div class="toc"><a href="#summary">结论</a><a href="#matrix">页面×功能矩阵</a><a href="#defects">缺陷清单</a><a href="#roles">岗位内容矩阵</a><a href="#data">数据口径</a><a href="#blocked">未覆盖/BLOCKED</a><a href="#gallery">逐页截图</a><a href="#method">方法</a></div>
+</header>
+
+<div class="cards">
+<div class="card"><b>66</b><span>线上 URL 逐页检测（桌面+390px）</span></div>
+<div class="card"><b>38</b><span>sitemap URL 全量校验，0 异常</span></div>
+<div class="card"><b>2</b><span>P1 缺陷</span></div>
+<div class="card"><b>9</b><span>P2 缺陷</span></div>
+<div class="card"><b>0</b><span>P0 阻断</span></div>
+<div class="card"><b>0</b><span>页面级横向溢出 / 破图</span></div>
+</div>
+
+<h2 id="summary">一、结论摘要</h2>
+<p><b>总体可用</b>：64 个应返回 200 的 URL 全部 200（另有 2 个预期 404），无白屏、无破图、无页面级 390px 横向溢出；5 个门禁页均正确 302 到 /gate/；404 页返回真 404；/dict、/decode、/showing-report 别名 200 重写；55 个静态站内页面/资源链接全部 200，0 死链（/api/entry 无参 400 属预期）。</p>
+<p><b>核心闭环</b>：知识搜索（291 条）、词典筛选/分页/CSV 导出、词条收藏与历史、掌握度测评（20 题）、岗位考核（单维 10 题 + 岗位综合卷 20 题）、场景练习（家装）、能力测评（180 题）、家装工作台、带看报告生成器 Step1→Step2，均实测走通。</p>
+<p><b>两个 P1</b>：① 全站埋点 /api/event 因 D1 日读配额超限持续 503；② 资产运营/后市场/特殊居住三域 7 个岗位的学练考评复用交易内容，岗位入口与内容不对应（页面有“暂用通用”披露，但闭环不成立）。</p>
+<p><b>数据口径</b>：/api/entries 实测 <b>6413 条 / 37 域</b>，与 data/entries.json、domains 分片、truth.json 全一致；<code>scripts/check_data_contract.py</code> 通过（manifest total=shards=entries=6413）。页面可见的“6,413 条”均对齐，未发现 6368/6259 等旧口径。</p>
+<p class="note">判定口径：✅ 通过；⚠️ 部分通过/有非阻断问题；⛔ BLOCKED（无权限/写入型/第三方，未执行）；N/A 不适用。所有结论以 2026-12-17 实测为准。</p>
+
+<h2 id="matrix">二、页面×功能矩阵</h2>
+<p class="note">共 66 个 URL。每行下方灰字为该页实测说明；“证据”列直达桌面/移动截图。HTTP 列的 302→/gate/ 表示被门禁拦截（符合预期）。</p>
+<div class="legend"><span>✅ 通过</span><span>⚠️ 部分/有问题</span><span>⛔ BLOCKED</span><span>N/A 不适用</span></div>
+<div style="overflow:auto;max-height:78vh;border:1px solid var(--line);border-radius:10px;margin-top:10px">
+<table>
+<thead><tr><th>ID</th><th>页面</th><th>分组</th><th>HTTP/跳转</th><th>首屏渲染</th><th>主要交互</th><th>深链</th><th>空/错态</th><th>控制台/网络</th><th>移动 390</th><th>SEO</th><th>证据</th></tr></thead>
+<tbody><tr id="row-01-home">
+<td class="pid">01-home</td>
+<td><a href="/" target="_blank" rel="noopener">首页</a><br><small>/</small></td>
+<td>核心入口</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 meta description/og</small></td>
+<td class="ev"><a href="shots/01-home-desktop.jpg" target="_blank">桌面</a> · <a href="shots/01-home-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">导航 7 项与 4 个首屏 CTA 点击后落点正确；移动端汉堡菜单展开正常。</td></tr><tr id="row-02-workspace">
+<td class="pid">02-workspace</td>
+<td><a href="/workspace/" target="_blank" rel="noopener">经纪人工作台</a><br><small>/workspace/</small></td>
+<td>核心入口</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️</td>
+<td class="ev"><a href="shots/02-workspace-desktop.jpg" target="_blank">桌面</a> · <a href="shots/02-workspace-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">点击旅程阶段可切换 active（b3）；6 个阶段。内部横向滚动见 P2-05。</td></tr><tr id="row-03-knowledge">
+<td class="pid">03-knowledge</td>
+<td><a href="/knowledge/" target="_blank" rel="noopener">知识底座首页</a><br><small>/knowledge/</small></td>
+<td>知识底座</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/03-knowledge-desktop.jpg" target="_blank">桌面</a> · <a href="shots/03-knowledge-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">?q=漏水 回填并返回 291 条；结果“查看详情”跳 /entry/?id=。</td></tr><tr id="row-04-knowledge-atlas">
+<td class="pid">04-knowledge-atlas</td>
+<td><a href="/knowledge/atlas/" target="_blank" rel="noopener">知识底座图谱</a><br><small>/knowledge/atlas/</small></td>
+<td>知识底座</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/04-knowledge-atlas-desktop.jpg" target="_blank">桌面</a> · <a href="shots/04-knowledge-atlas-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">渲染正常；开放数据/筛选区未逐项操作（只做链接与状态校验）。</td></tr><tr id="row-05-knowledge-quiz">
+<td class="pid">05-knowledge-quiz</td>
+<td><a href="/knowledge/quiz/" target="_blank" rel="noopener">掌握度测评</a><br><small>/knowledge/quiz/</small></td>
+<td>知识底座</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/05-knowledge-quiz-desktop.jpg" target="_blank">桌面</a> · <a href="shots/05-knowledge-quiz-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">抽 20 题、作答、反馈、下一题均正常；模块 33 个、40,461 题＋30 未标域。</td></tr><tr id="row-06-dictionary">
+<td class="pid">06-dictionary</td>
+<td><a href="/dictionary/" target="_blank" rel="noopener">全量词典</a><br><small>/dictionary/</small></td>
+<td>知识底座</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>埋点 503</small></td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/06-dictionary-desktop.jpg" target="_blank">桌面</a> · <a href="shots/06-dictionary-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">搜索“漏水”296 条、分页、客户类型筛选（经纪人 913 条）、CSV 导出成功。</td></tr><tr id="row-07-entry">
+<td class="pid">07-entry</td>
+<td><a href="/entry/OWN-DSP-014" target="_blank" rel="noopener">词条详情（有效ID）</a><br><small>/entry/OWN-DSP-014</small></td>
+<td>知识底座</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/07-entry-desktop.jpg" target="_blank">桌面</a> · <a href="shots/07-entry-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">/entry/&lt;id&gt; 与 ?id= 均可；收藏写入 localStorage，收藏页同步。</td></tr><tr id="row-08-entry-invalid">
+<td class="pid">08-entry-invalid</td>
+<td><a href="/entry/qa-not-exist-999" target="_blank" rel="noopener">词条详情（无效ID）</a><br><small>/entry/qa-not-exist-999</small></td>
+<td>错误与深链</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/08-entry-invalid-desktop.jpg" target="_blank">桌面</a> · <a href="shots/08-entry-invalid-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">无效 ID 显示“未找到该词条”空态；HTTP 200 软 404 见 P2-04。</td></tr><tr id="row-09-scene">
+<td class="pid">09-scene</td>
+<td><a href="/scene/" target="_blank" rel="noopener">场景导航</a><br><small>/scene/</small></td>
+<td>知识底座</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>缺 canonical</small></td>
+<td class="ev"><a href="shots/09-scene-desktop.jpg" target="_blank">桌面</a> · <a href="shots/09-scene-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">场景选择器渲染正常；未逐项点击全部分支。</td></tr><tr id="row-10-search-q">
+<td class="pid">10-search-q</td>
+<td><a href="/search/?q=%E5%B8%A6%E7%9C%8B" target="_blank" rel="noopener">搜索（带看）</a><br><small>/search/?q=%E5%B8%A6%E7%9C%8B</small></td>
+<td>知识底座</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>缺 canonical</small></td>
+<td class="ev"><a href="shots/10-search-q-desktop.jpg" target="_blank">桌面</a> · <a href="shots/10-search-q-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">?q=带看 20 条；结果卡可点样式但整卡无行为（P2-02）。</td></tr><tr id="row-11-search-empty">
+<td class="pid">11-search-empty</td>
+<td><a href="/search/" target="_blank" rel="noopener">搜索（空态）</a><br><small>/search/</small></td>
+<td>知识底座</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>埋点 503</small></td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>缺 canonical</small></td>
+<td class="ev"><a href="shots/11-search-empty-desktop.jpg" target="_blank">桌面</a> · <a href="shots/11-search-empty-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">空关键词进入为空态，无报错（仅埋点 503）。</td></tr><tr id="row-12-academy">
+<td class="pid">12-academy</td>
+<td><a href="/academy/" target="_blank" rel="noopener">学习成长中心</a><br><small>/academy/</small></td>
+<td>学习成长</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/12-academy-desktop.jpg" target="_blank">桌面</a> · <a href="shots/12-academy-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">5 域岗位 chip 正常，链接携带 domain/position；课程数字 12 门/58 章与 truth 一致。</td></tr><tr id="row-13-academy-decor">
+<td class="pid">13-academy-decor</td>
+<td><a href="/academy/?domain=DECOR" target="_blank" rel="noopener">学习成长（家装域）</a><br><small>/academy/?domain=DECOR</small></td>
+<td>学习成长</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/13-academy-decor-desktop.jpg" target="_blank">桌面</a> · <a href="shots/13-academy-decor-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">家装域岗位 chip 9 个（含工种），链接携带 learnRole/course。</td></tr><tr id="row-14-core-courses">
+<td class="pid">14-core-courses</td>
+<td><a href="/academy/core-courses/" target="_blank" rel="noopener">核心课列表</a><br><small>/academy/core-courses/</small></td>
+<td>学习成长</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>无 H1</small></td>
+<td class="ev"><a href="shots/14-core-courses-desktop.jpg" target="_blank">桌面</a> · <a href="shots/14-core-courses-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">五域切换渲染；ASSET/AFTER/SPECIAL 显示“通用课/暂用交易”。</td></tr><tr id="row-15-core-learn">
+<td class="pid">15-core-learn</td>
+<td><a href="/academy/core-courses/learn/" target="_blank" rel="noopener">核心课详情</a><br><small>/academy/core-courses/learn/</small></td>
+<td>学习成长</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st warn">⚠️<br><small>埋点 503</small></td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical</small></td>
+<td class="ev"><a href="shots/15-core-learn-desktop.jpg" target="_blank">桌面</a> · <a href="shots/15-core-learn-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">?id=3&amp;domain=…&amp;dim= 可打开；课程内容随 id 变化未逐门验证。</td></tr><tr id="row-16-practice">
+<td class="pid">16-practice</td>
+<td><a href="/academy/practice/" target="_blank" rel="noopener">场景练习</a><br><small>/academy/practice/</small></td>
+<td>学习成长</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>无 H1</small></td>
+<td class="ev"><a href="shots/16-practice-desktop.jpg" target="_blank">桌面</a> · <a href="shots/16-practice-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">推荐场景按钮点击后加载客户开场白（decor-quote-expensive）。</td></tr><tr id="row-17-exam">
+<td class="pid">17-exam</td>
+<td><a href="/academy/exam/" target="_blank" rel="noopener">岗位考核</a><br><small>/academy/exam/</small></td>
+<td>学习成长</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/17-exam-desktop.jpg" target="_blank">桌面</a> · <a href="shots/17-exam-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">单维卷 10 题、选项打乱、作答高亮、交卷评分、错题回顾正常。</td></tr><tr id="row-18-exam-decor">
+<td class="pid">18-exam-decor</td>
+<td><a href="/academy/exam/?domain=DECOR" target="_blank" rel="noopener">岗位考核（家装域）</a><br><small>/academy/exam/?domain=DECOR</small></td>
+<td>学习成长</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/18-exam-decor-desktop.jpg" target="_blank">桌面</a> · <a href="shots/18-exam-decor-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">家装域 5 岗位；岗位综合卷 20 题，首题为家装情境题。</td></tr><tr id="row-19-profile">
+<td class="pid">19-profile</td>
+<td><a href="/academy/profile/" target="_blank" rel="noopener">能力画像</a><br><small>/academy/profile/</small></td>
+<td>学习成长</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st warn">⚠️<br><small>埋点 503</small></td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/19-profile-desktop.jpg" target="_blank">桌面</a> · <a href="shots/19-profile-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">空数据画像渲染；未构造完整学习记录验证晋升路径。</td></tr><tr id="row-20-match">
+<td class="pid">20-match</td>
+<td><a href="/academy/match/" target="_blank" rel="noopener">人岗匹配</a><br><small>/academy/match/</small></td>
+<td>学习成长</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>缺 canonical</small></td>
+<td class="ev"><a href="shots/20-match-desktop.jpg" target="_blank">桌面</a> · <a href="shots/20-match-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">按钮与入口渲染；未提交 JD/简历（写入型）。</td></tr><tr id="row-21-ext-courses">
+<td class="pid">21-ext-courses</td>
+<td><a href="/academy/ext-courses/" target="_blank" rel="noopener">外部推荐课</a><br><small>/academy/ext-courses/</small></td>
+<td>学习成长</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical + 无 H1</small></td>
+<td class="ev"><a href="shots/21-ext-courses-desktop.jpg" target="_blank">桌面</a> · <a href="shots/21-ext-courses-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">0 门空态文案明确“绝不虚标数量”。</td></tr><tr id="row-22-care-test">
+<td class="pid">22-care-test</td>
+<td><a href="/care-test/" target="_blank" rel="noopener">能力画像测评</a><br><small>/care-test/</small></td>
+<td>测评与考试</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/22-care-test-desktop.jpg" target="_blank">桌面</a> · <a href="shots/22-care-test-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">开始→180 题→作答→下一题正常；SPECIAL 提示使用通用题库（P1-02）。</td></tr><tr id="row-23-quality-test">
+<td class="pid">23-quality-test</td>
+<td><a href="/quality-test/" target="_blank" rel="noopener">六维品质测评（内部）</a><br><small>/quality-test/</small></td>
+<td>测评与考试</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/23-quality-test-desktop.jpg" target="_blank">桌面</a> · <a href="shots/23-quality-test-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">页面渲染；评分表单未提交（写入型）。</td></tr><tr id="row-24-survey">
+<td class="pid">24-survey</td>
+<td><a href="/survey/" target="_blank" rel="noopener">一线调研</a><br><small>/survey/</small></td>
+<td>测评与考试</td>
+<td class="st ok">200</td>
+<td class="st na">❌</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>robots noindex（需确认是否预期）</small></td>
+<td class="ev"><a href="shots/24-survey-desktop.jpg" target="_blank">桌面</a> · <a href="shots/24-survey-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">页面渲染；问卷未提交（写入型）；robots noindex。</td></tr><tr id="row-25-standard">
+<td class="pid">25-standard</td>
+<td><a href="/standard/" target="_blank" rel="noopener">能力标准</a><br><small>/standard/</small></td>
+<td>内容与信任</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 meta description</small></td>
+<td class="ev"><a href="shots/25-standard-desktop.jpg" target="_blank">桌面</a> · <a href="shots/25-standard-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">内容页渲染；锚点/下载未逐项。</td></tr><tr id="row-26-home-design">
+<td class="pid">26-home-design</td>
+<td><a href="/home-design/" target="_blank" rel="noopener">家装工作台</a><br><small>/home-design/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>缺 meta description</small></td>
+<td class="ev"><a href="shots/26-home-design-desktop.jpg" target="_blank">桌面</a> · <a href="shots/26-home-design-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">5 个角色切换可点，6 阶段切换正常。</td></tr><tr id="row-27-s1-report">
+<td class="pid">27-s1-report</td>
+<td><a href="/s1-report/" target="_blank" rel="noopener">六维带看报告生成器</a><br><small>/s1-report/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>无 H1（工具页）</small></td>
+<td class="ev"><a href="shots/27-s1-report-desktop.jpg" target="_blank">桌面</a> · <a href="shots/27-s1-report-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">开始→选类型→填客户→下一步 Step2 正常；连击弹窗遮挡见 P2-01。</td></tr><tr id="row-28-curation">
+<td class="pid">28-curation</td>
+<td><a href="/curation/" target="_blank" rel="noopener">策展引擎</a><br><small>/curation/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>缺 meta description</small></td>
+<td class="ev"><a href="shots/28-curation-desktop.jpg" target="_blank">桌面</a> · <a href="shots/28-curation-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">首屏与报告模板渲染；生成流程未走完。</td></tr><tr id="row-29-decoder">
+<td class="pid">29-decoder</td>
+<td><a href="/decoder/" target="_blank" rel="noopener">客户解码器</a><br><small>/decoder/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st warn">⚠️<br><small>埋点 503</small></td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/29-decoder-desktop.jpg" target="_blank">桌面</a> · <a href="shots/29-decoder-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">首屏渲染；对话/解读未提交。</td></tr><tr id="row-30-toolkit">
+<td class="pid">30-toolkit</td>
+<td><a href="/toolkit/" target="_blank" rel="noopener">工具箱</a><br><small>/toolkit/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/30-toolkit-desktop.jpg" target="_blank">桌面</a> · <a href="shots/30-toolkit-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">工具卡与链接正常。</td></tr><tr id="row-31-methodology">
+<td class="pid">31-methodology</td>
+<td><a href="/toolkit/methodology/" target="_blank" rel="noopener">方法论技能包</a><br><small>/toolkit/methodology/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical</small></td>
+<td class="ev"><a href="shots/31-methodology-desktop.jpg" target="_blank">桌面</a> · <a href="shots/31-methodology-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">长文渲染；目录/下载未逐项。</td></tr><tr id="row-32-ai-advisor">
+<td class="pid">32-ai-advisor</td>
+<td><a href="/ai-advisor/" target="_blank" rel="noopener">话术陪练（演示）</a><br><small>/ai-advisor/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical/description</small></td>
+<td class="ev"><a href="shots/32-ai-advisor-desktop.jpg" target="_blank">桌面</a> · <a href="shots/32-ai-advisor-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">演示页渲染；AI 对话未发起（第三方）。</td></tr><tr id="row-33-sales-champion">
+<td class="pid">33-sales-champion</td>
+<td><a href="/sales-champion/" target="_blank" rel="noopener">销冠示范库（演示）</a><br><small>/sales-champion/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical/description</small></td>
+<td class="ev"><a href="shots/33-sales-champion-desktop.jpg" target="_blank">桌面</a> · <a href="shots/33-sales-champion-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">演示页渲染；播放/示例未逐项。</td></tr><tr id="row-34-trust-package">
+<td class="pid">34-trust-package</td>
+<td><a href="/trust-package/" target="_blank" rel="noopener">信任包</a><br><small>/trust-package/</small></td>
+<td>内容与信任</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical/description</small></td>
+<td class="ev"><a href="shots/34-trust-package-desktop.jpg" target="_blank">桌面</a> · <a href="shots/34-trust-package-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">内容页渲染；下载物未逐项。</td></tr><tr id="row-35-shuowenjiedao">
+<td class="pid">35-shuowenjiedao</td>
+<td><a href="/shuowenjiedao/" target="_blank" rel="noopener">说文解道</a><br><small>/shuowenjiedao/</small></td>
+<td>内容与信任</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical/description</small></td>
+<td class="ev"><a href="shots/35-shuowenjiedao-desktop.jpg" target="_blank">桌面</a> · <a href="shots/35-shuowenjiedao-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">内容页渲染；交互极少。</td></tr><tr id="row-36-mentor">
+<td class="pid">36-mentor</td>
+<td><a href="/mentor/" target="_blank" rel="noopener">开单导师</a><br><small>/mentor/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st block">⛔</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>无 H1（对话页）</small></td>
+<td class="ev"><a href="shots/36-mentor-desktop.jpg" target="_blank">桌面</a> · <a href="shots/36-mentor-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">AI 对话需 Coze SSE，未发起（第三方调用）。</td></tr><tr id="row-37-evidence">
+<td class="pid">37-evidence</td>
+<td><a href="/evidence/" target="_blank" rel="noopener">循证依据</a><br><small>/evidence/</small></td>
+<td>知识底座</td>
+<td class="st ok">200</td>
+<td class="st na">❌</td>
+<td class="st warn">⚠️</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical/description + 无 H1</small></td>
+<td class="ev"><a href="shots/37-evidence-desktop.jpg" target="_blank">桌面</a> · <a href="shots/37-evidence-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">缺 id 空态正常；带 id 依据页未逐条。</td></tr><tr id="row-38-ip-design">
+<td class="pid">38-ip-design</td>
+<td><a href="/ip-design/" target="_blank" rel="noopener">IP 角色设计</a><br><small>/ip-design/</small></td>
+<td>内容与信任</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st warn">⚠️<br><small>埋点 503</small></td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical</small></td>
+<td class="ev"><a href="shots/38-ip-design-desktop.jpg" target="_blank">桌面</a> · <a href="shots/38-ip-design-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">IP 设计器渲染；生成动作未提交。</td></tr><tr id="row-39-about">
+<td class="pid">39-about</td>
+<td><a href="/about/" target="_blank" rel="noopener">关于我们</a><br><small>/about/</small></td>
+<td>内容与信任</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/39-about-desktop.jpg" target="_blank">桌面</a> · <a href="shots/39-about-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">内容页渲染。</td></tr><tr id="row-40-agent-academy">
+<td class="pid">40-agent-academy</td>
+<td><a href="/agent-academy/" target="_blank" rel="noopener">智能体学院</a><br><small>/agent-academy/</small></td>
+<td>内容与信任</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>缺 canonical</small></td>
+<td class="ev"><a href="shots/40-agent-academy-desktop.jpg" target="_blank">桌面</a> · <a href="shots/40-agent-academy-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">内容页渲染；试玩/咨询未提交。</td></tr><tr id="row-41-partner">
+<td class="pid">41-partner</td>
+<td><a href="/partner/" target="_blank" rel="noopener">合作入口</a><br><small>/partner/</small></td>
+<td>内容与信任</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st block">⛔</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 meta description</small></td>
+<td class="ev"><a href="shots/41-partner-desktop.jpg" target="_blank">桌面</a> · <a href="shots/41-partner-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">合作意向表单为写入型，未提交。</td></tr><tr id="row-42-purchase">
+<td class="pid">42-purchase</td>
+<td><a href="/purchase/" target="_blank" rel="noopener">咨询辅导</a><br><small>/purchase/</small></td>
+<td>内容与信任</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st block">⛔</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical</small></td>
+<td class="ev"><a href="shots/42-purchase-desktop.jpg" target="_blank">桌面</a> · <a href="shots/42-purchase-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">咨询表单为写入型，未提交。</td></tr><tr id="row-43-wotu">
+<td class="pid">43-wotu</td>
+<td><a href="/wotu/" target="_blank" rel="noopener">沃土实训营</a><br><small>/wotu/</small></td>
+<td>内容与信任</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st block">⛔</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st warn">⚠️<br><small>埋点 503</small></td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/43-wotu-desktop.jpg" target="_blank">桌面</a> · <a href="shots/43-wotu-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">报名表单为写入型，未提交。</td></tr><tr id="row-44-privacy">
+<td class="pid">44-privacy</td>
+<td><a href="/privacy/" target="_blank" rel="noopener">隐私政策</a><br><small>/privacy/</small></td>
+<td>内容与信任</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/44-privacy-desktop.jpg" target="_blank">桌面</a> · <a href="shots/44-privacy-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">正文完整，链接可达。</td></tr><tr id="row-45-terms">
+<td class="pid">45-terms</td>
+<td><a href="/terms/" target="_blank" rel="noopener">用户协议</a><br><small>/terms/</small></td>
+<td>内容与信任</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/45-terms-desktop.jpg" target="_blank">桌面</a> · <a href="shots/45-terms-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">正文完整，链接可达。</td></tr><tr id="row-46-favorites">
+<td class="pid">46-favorites</td>
+<td><a href="/favorites/" target="_blank" rel="noopener">我的收藏（空态）</a><br><small>/favorites/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>缺 canonical</small></td>
+<td class="ev"><a href="shots/46-favorites-desktop.jpg" target="_blank">桌面</a> · <a href="shots/46-favorites-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">收藏 1 条后显示；清空/移除按钮存在。</td></tr><tr id="row-47-history">
+<td class="pid">47-history</td>
+<td><a href="/history/" target="_blank" rel="noopener">浏览历史（空态）</a><br><small>/history/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical</small></td>
+<td class="ev"><a href="shots/47-history-desktop.jpg" target="_blank">桌面</a> · <a href="shots/47-history-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">浏览词条后显示 1 条记录。</td></tr><tr id="row-48-reports">
+<td class="pid">48-reports</td>
+<td><a href="/reports/" target="_blank" rel="noopener">交付报告索引</a><br><small>/reports/</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>noindex（预期）</small></td>
+<td class="ev"><a href="shots/48-reports-desktop.jpg" target="_blank">桌面</a> · <a href="shots/48-reports-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">报告索引与 3 个样例入口正常（noindex 预期）。</td></tr><tr id="row-49-sample-b3">
+<td class="pid">49-sample-b3</td>
+<td><a href="/reports/sample-b3" target="_blank" rel="noopener">报告样例 b3</a><br><small>/reports/sample-b3</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>noindex（预期）</small></td>
+<td class="ev"><a href="shots/49-sample-b3-desktop.jpg" target="_blank">桌面</a> · <a href="shots/49-sample-b3-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">带看报告样例渲染完整。</td></tr><tr id="row-50-sample-decor">
+<td class="pid">50-sample-decor</td>
+<td><a href="/reports/sample-decor" target="_blank" rel="noopener">报告样例 d5</a><br><small>/reports/sample-decor</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>noindex（预期）</small></td>
+<td class="ev"><a href="shots/50-sample-decor-desktop.jpg" target="_blank">桌面</a> · <a href="shots/50-sample-decor-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">家装隐蔽验收样例渲染完整。</td></tr><tr id="row-51-sample-l2">
+<td class="pid">51-sample-l2</td>
+<td><a href="/reports/sample-l2" target="_blank" rel="noopener">报告样例 l2</a><br><small>/reports/sample-l2</small></td>
+<td>工具与产品</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>noindex（预期）</small></td>
+<td class="ev"><a href="shots/51-sample-l2-desktop.jpg" target="_blank">桌面</a> · <a href="shots/51-sample-l2-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">租赁首次看房样例渲染完整。</td></tr><tr id="row-52-gate">
+<td class="pid">52-gate</td>
+<td><a href="/gate/" target="_blank" rel="noopener">内部门禁</a><br><small>/gate/</small></td>
+<td>内部与门禁</td>
+<td class="st ok">200</td>
+<td class="st na">❌</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>埋点 503</small></td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>noindex（预期）</small></td>
+<td class="ev"><a href="shots/52-gate-desktop.jpg" target="_blank">桌面</a> · <a href="shots/52-gate-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">错误口令提示“口令不正确”；空提交无提示（P2-08）。</td></tr><tr id="row-53-management">
+<td class="pid">53-management</td>
+<td><a href="/management/" target="_blank" rel="noopener">内部管理（门禁后）</a><br><small>/management/</small></td>
+<td>内部与门禁</td>
+<td class="st warn">200<br><small>302→/gate/</small></td>
+<td class="st na">❌</td>
+<td class="st block">⛔</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>noindex（预期）</small></td>
+<td class="ev"><a href="shots/53-management-desktop.jpg" target="_blank">桌面</a> · <a href="shots/53-management-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">302→/gate/ 门禁，无口令无法进入。</td></tr><tr id="row-54-dashboard">
+<td class="pid">54-dashboard</td>
+<td><a href="/dashboard/" target="_blank" rel="noopener">数据看板（门禁后）</a><br><small>/dashboard/</small></td>
+<td>内部与门禁</td>
+<td class="st warn">200<br><small>302→/gate/</small></td>
+<td class="st na">❌</td>
+<td class="st block">⛔</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>noindex（预期）</small></td>
+<td class="ev"><a href="shots/54-dashboard-desktop.jpg" target="_blank">桌面</a> · <a href="shots/54-dashboard-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">302→/gate/ 门禁，无口令无法进入。</td></tr><tr id="row-55-dashboard-manager">
+<td class="pid">55-dashboard-manager</td>
+<td><a href="/dashboard-manager/" target="_blank" rel="noopener">管理者看板（门禁后）</a><br><small>/dashboard-manager/</small></td>
+<td>内部与门禁</td>
+<td class="st warn">200<br><small>302→/gate/</small></td>
+<td class="st na">❌</td>
+<td class="st block">⛔</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>noindex（预期）</small></td>
+<td class="ev"><a href="shots/55-dashboard-manager-desktop.jpg" target="_blank">桌面</a> · <a href="shots/55-dashboard-manager-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">302→/gate/ 门禁，无口令无法进入。</td></tr><tr id="row-56-agent-assessment">
+<td class="pid">56-agent-assessment</td>
+<td><a href="/agent-assessment/" target="_blank" rel="noopener">五把尺子考核（门禁后）</a><br><small>/agent-assessment/</small></td>
+<td>内部与门禁</td>
+<td class="st warn">200<br><small>302→/gate/</small></td>
+<td class="st na">❌</td>
+<td class="st block">⛔</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>noindex（预期）</small></td>
+<td class="ev"><a href="shots/56-agent-assessment-desktop.jpg" target="_blank">桌面</a> · <a href="shots/56-agent-assessment-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">302→/gate/ 门禁，无口令无法进入。</td></tr><tr id="row-57-design-prototype">
+<td class="pid">57-design-prototype</td>
+<td><a href="/design-prototype/" target="_blank" rel="noopener">设计原型（门禁后）</a><br><small>/design-prototype/</small></td>
+<td>内部与门禁</td>
+<td class="st warn">200<br><small>302→/gate/</small></td>
+<td class="st na">❌</td>
+<td class="st block">⛔</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st warn">⚠️<br><small>埋点 503</small></td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>noindex（预期）</small></td>
+<td class="ev"><a href="shots/57-design-prototype-desktop.jpg" target="_blank">桌面</a> · <a href="shots/57-design-prototype-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">302→/gate/ 门禁，无口令无法进入。</td></tr><tr id="row-58-design-prototype-sub">
+<td class="pid">58-design-prototype-sub</td>
+<td><a href="/design-prototype/ai-advisor.html" target="_blank" rel="noopener">设计原型子页（门禁后）</a><br><small>/design-prototype/ai-advisor.html</small></td>
+<td>内部与门禁</td>
+<td class="st warn">200<br><small>302→/gate/</small></td>
+<td class="st na">❌</td>
+<td class="st block">⛔</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>noindex（预期）</small></td>
+<td class="ev"><a href="shots/58-design-prototype-sub-desktop.jpg" target="_blank">桌面</a> · <a href="shots/58-design-prototype-sub-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">子页同样被门禁拦截，未绕过。</td></tr><tr id="row-59-404">
+<td class="pid">59-404</td>
+<td><a href="/qa-404-probe-20261217" target="_blank" rel="noopener">404 错误页</a><br><small>/qa-404-probe-20261217</small></td>
+<td>错误与深链</td>
+<td class="st warn">404<br><small>预期</small></td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A<br><small>错误页无需 SEO</small></td>
+<td class="ev"><a href="shots/59-404-desktop.jpg" target="_blank">桌面</a> · <a href="shots/59-404-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">HTTP 404 + “页面不存在” + 返回首页可用。</td></tr><tr id="row-60-dict-alias">
+<td class="pid">60-dict-alias</td>
+<td><a href="/dict/%E5%B8%A6%E7%9C%8B" target="_blank" rel="noopener">词典别名深链 /dict/*</a><br><small>/dict/%E5%B8%A6%E7%9C%8B</small></td>
+<td>错误与深链</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/60-dict-alias-desktop.jpg" target="_blank">桌面</a> · <a href="shots/60-dict-alias-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">/dict/任意子路径 200 重写词典并保留 query。</td></tr><tr id="row-61-decode-alias">
+<td class="pid">61-decode-alias</td>
+<td><a href="/decode/x" target="_blank" rel="noopener">解码器别名 /decode/*</a><br><small>/decode/x</small></td>
+<td>错误与深链</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/61-decode-alias-desktop.jpg" target="_blank">桌面</a> · <a href="shots/61-decode-alias-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">/decode/x 200 重写解码器。</td></tr><tr id="row-62-showing-alias">
+<td class="pid">62-showing-alias</td>
+<td><a href="/showing-report/" target="_blank" rel="noopener">带看报告别名</a><br><small>/showing-report/</small></td>
+<td>错误与深链</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st warn">⚠️<br><small>埋点 503</small></td>
+<td class="st ok">✅<br><small>内部横滑</small></td>
+<td class="st warn">⚠️<br><small>无 H1（工具页）</small></td>
+<td class="ev"><a href="shots/62-showing-alias-desktop.jpg" target="_blank">桌面</a> · <a href="shots/62-showing-alias-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">/showing-report/ 200 重写带看报告生成器。</td></tr><tr id="row-63-fs-mini">
+<td class="pid">63-fs-mini</td>
+<td><a href="/fs-mini-program/" target="_blank" rel="noopener">小程序开发壳（仓库文件）</a><br><small>/fs-mini-program/</small></td>
+<td>错误与深链</td>
+<td class="st warn">404<br><small>预期</small></td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A<br><small>文档 404 预期</small></td>
+<td class="st na">N/A</td>
+<td class="st na">N/A<br><small>非发布页</small></td>
+<td class="ev"><a href="shots/63-fs-mini-desktop.jpg" target="_blank">桌面</a> · <a href="shots/63-fs-mini-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">仓库 fs-mini-program/index.html 是 Vite 开发壳（/src/main.js），非发布页，线上 404 属预期。</td></tr><tr id="row-64-knowledge-legacy">
+<td class="pid">64-knowledge-legacy</td>
+<td><a href="/knowledge.html" target="_blank" rel="noopener">遗留 .html 收敛</a><br><small>/knowledge.html</small></td>
+<td>错误与深链</td>
+<td class="st ok">200<br><small>301→200</small></td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/64-knowledge-legacy-desktop.jpg" target="_blank">桌面</a> · <a href="shots/64-knowledge-legacy-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">301→/knowledge/ 单跳。</td></tr><tr id="row-65-entry-bare">
+<td class="pid">65-entry-bare</td>
+<td><a href="/entry/" target="_blank" rel="noopener">词条详情（无ID）</a><br><small>/entry/</small></td>
+<td>错误与深链</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st warn">⚠️<br><small>缺 canonical + 无 H1</small></td>
+<td class="ev"><a href="shots/65-entry-bare-desktop.jpg" target="_blank">桌面</a> · <a href="shots/65-entry-bare-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">缺 id 空态提示明确；HTTP 200 软 404 见 P2-04。</td></tr><tr id="row-66-academy-position">
+<td class="pid">66-academy-position</td>
+<td><a href="/academy/?domain=ASSET&amp;position=PM" target="_blank" rel="noopener">学习成长（资产运营岗位）</a><br><small>/academy/?domain=ASSET&amp;position=PM</small></td>
+<td>学习成长</td>
+<td class="st ok">200</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st na">N/A</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="st ok">✅</td>
+<td class="ev"><a href="shots/66-academy-position-desktop.jpg" target="_blank">桌面</a> · <a href="shots/66-academy-position-mobile.jpg" target="_blank">移动</a></td>
+</tr>
+<tr class="note"><td></td><td colspan="11">?domain=ASSET&amp;position=PM 保持岗位上下文。</td></tr></tbody></table></div>
+
+<h2 id="defects">三、缺陷清单（0 P0 / 2 P1 / 9 P2）</h2>
+<div class="defect p1" id="P1-01">
+<div class="dhead"><span class="sev p1">P1</span><span class="did">P1-01</span><h3>全站埋点 /api/event 返回 503（D1 日读配额超限）</h3></div>
+<div class="dbody">
+<p><b>现象</b>：POST /api/event、/api/events 返回 503，响应体为 <code>D1_ERROR: Your account has exceeded D1's free tier daily row read limit</code>；页面控制台出现 “Failed to load resource: 503”，tracker 进入 30s 退避并补发 pending。</p>
+<p><b>复现步骤</b>：1) 打开 /、/dictionary/、/academy/ 等任意页；2) DevTools → Network 过滤 <code>api/event</code>；3) 或 <code>curl -X POST -H "Origin: https://fengsheng.tech" -H "Content-Type: application/json" -d '{"event":"page_view"}' https://fengsheng.tech/api/event</code>。</p>
+<p><b>影响范围</b>：全站行为埋点丢失，运营看板、转化漏斗、页面停留数据失真；不阻断页面主流程。66 个测试页中 13 页在检测窗口内出现该错误。</p>
+<p><b>定位线索</b>：_worker.js 路由 5156 → handleEvent；D1 绑定 DB 配额已满；/api/health 显示 db_connected=true 且 degraded_mode=false，说明探针未覆盖配额维度。</p>
+<p><b>证据</b>：实测响应（2026-12-17）：<pre>{"ok":false,"stored":0,"error":"D1_ERROR: Your account has exceeded D1's free tier daily row read limit..."}</pre></p>
+</div></div><div class="defect p1" id="P1-02">
+<div class="dhead"><span class="sev p1">P1</span><span class="did">P1-02</span><h3>资产运营 / 后市场 / 特殊居住三域学练考评内容与岗位不对应</h3></div>
+<div class="dbody">
+<p><b>现象</b>：ASSET、AFTER、SPECIAL 三域的核心课、场景练习、岗位考核、能力测评均复用交易服务内容：<br>· /academy/core-courses/?domain=ASSET 首卡为“DIM-1 获客触达 · 通用课”，正文是学区房/带看路线/砍价；<br>· /academy/exam/?domain=ASSET 选“资管经理”开岗位综合卷，首题“经纪人之间协作带看，信息共享的最佳方式是？”；<br>· /academy/exam/?domain=SPECIAL 选“适老顾问”，首题“交易全流程中，最容易出问题的环节是？”；<br>· /care-test/?domain=SPECIAL 开始测评提示“当前领域暂无专属测评题库，本次使用交易服务通用题库”。</p>
+<p><b>复现步骤</b>：1) /academy/ 选资产运营→资管经理→核心课；2) /academy/exam/?domain=ASSET 选资管经理→岗位综合卷；3) /academy/exam/?domain=SPECIAL 选适老顾问→岗位综合卷；4) /care-test/?domain=SPECIAL→开始测评。</p>
+<p><b>影响范围</b>：13 个岗位中 7 个受影响：资管经理、租赁管家（ASSET）、维修师傅、家政保洁（AFTER）、适老顾问、旅居顾问、商业地产顾问（SPECIAL）。页面虽有“暂用通用交易/非岗位专属”披露，但“岗位入口→内容对应”的闭环承诺不成立，用户会拿经纪人题练适老/维修。</p>
+<p><b>定位线索</b>：academy/index.html DOMAIN_LABELS（ASSET/AFTER/SPECIAL 的 courses_desc/scene_desc/exam_desc 明写“暂用通用交易”）；care-test/index.html DOMAIN_CONFIGS.SPECIAL.quiz_path=/data/v3/quiz.json；academy/exam/index.html buildRolePaper 仅按权重从 EXAM_DB 抽题，题库本身是交易题；data/v3/dimensions_multi.json 的岗位权重是真实的，但题目/课程没有对应域版本。</p>
+<p><b>证据</b>：<a href="shots/i06b-courses-ASSET.jpg" target="_blank">家装/资产核心课截图</a>、<a href="shots/i06c-practice-ASSET.jpg" target="_blank">资产练习</a>、<a href="shots/i09c-care-test.jpg" target="_blank">测评</a>；岗位综合卷实测输出见下：<pre>ASSET 资管经理：经纪人之间协作带看，信息共享的最佳方式是？
+SPECIAL 适老顾问：交易全流程中，最容易出问题的环节是？</pre></p>
+</div></div><div class="defect p2" id="P2-01">
+<div class="dhead"><span class="sev p2">P2</span><span class="did">P2-01</span><h3>带看报告生成器“连击王者”弹窗遮挡主流程，点击下一步无效</h3></div>
+<div class="dbody">
+<p><b>现象</b>：快速完成“选客户类型 + 填姓名/电话”会触发 #achievementModal（连击王者），全屏遮罩覆盖页面；此时点击“下一步：录入房源 →”无响应，Step2 不出现。关闭弹窗或直接调用 validateStep1() 可正常进入 Step2。</p>
+<p><b>复现步骤</b>：1) /s1-report/ → 开始生成报告；2) 快速选择客户类型并填写姓名、电话；3) 弹窗出现后点击“下一步”。</p>
+<p><b>影响范围</b>：报告生成主流程被中断，用户会判断为按钮失效；高频操作/演示场景更易触发。</p>
+<p><b>定位线索</b>：s1-report/index.html checkCombo()/showCombo()；每 15 秒内连续 3 次操作触发；弹窗容器覆盖且无 pointer-events 穿透。</p>
+<p><b>证据</b>：<a href="shots/i14d-s1-after-next.jpg" target="_blank">弹窗遮挡截图</a></p>
+</div></div><div class="defect p2" id="P2-02">
+<div class="dhead"><span class="sev p2">P2</span><span class="did">P2-02</span><h3>独立搜索页结果卡可点击样式但整卡无跳转</h3></div>
+<div class="dbody">
+<p><b>现象</b>：#resultsList .result-card 设置 cursor:pointer，但整卡没有 click 处理器；点击标题无反应，不能打开词条详情。仅卡内“🔎 去知识底座查证依据 →”链接可用，且链接目标是 /knowledge/?q=词条名（不是 /entry/?id=）。</p>
+<p><b>复现步骤</b>：1) /search/?q=带看；2) 点击第一张结果卡标题“带看是管理客户决策体验”。</p>
+<p><b>影响范围</b>：用户误以为卡片可点，点击无反馈；查具体词条需多一次搜索。</p>
+<p><b>定位线索</b>：search/index.html 第 867-889 行模板无 href/onclick，858 行赋值 innerHTML 后未绑定卡片 click；只有 result-goto 的 a 标签。</p>
+<p><b>证据</b>：<a href="shots/13-search-deeplink-desktop.jpg" target="_blank">搜索页截图</a>；实测 click 后 URL 保持 /search/?q=带看，click 目标为 DIV.result-name。</p>
+</div></div><div class="defect p2" id="P2-03">
+<div class="dhead"><span class="sev p2">P2</span><span class="did">P2-03</span><h3>17 个公开页缺 canonical，首页/工作台缺 meta description</h3></div>
+<div class="dbody">
+<p><b>现象</b>：缺 canonical：/scene/、/search/、/academy/core-courses/learn/、/academy/match/、/academy/ext-courses/、/toolkit/methodology/、/ai-advisor/、/sales-champion/、/trust-package/、/shuowenjiedao/、/evidence/、/ip-design/、/agent-academy/、/purchase/、/favorites/、/history/、/entry/。首页与 /workspace/ 无 description；/ai-advisor/ 等演示页无 og。</p>
+<p><b>复现步骤</b>：打开上述 URL，查看 <head> 的 canonical/meta description/og。</p>
+<p><b>影响范围</b>：搜索引擎规范链接与分享卡片质量下降；重复内容风险。</p>
+<p><b>定位线索</b>：各页 head 缺失；_worker.js 仅对部分页注入 fs-vi，不补 canonical。</p>
+<p><b>证据</b>：见矩阵“SEO”列；sitemap 38 条自身全部 200 且 canonical 自洽。</p>
+</div></div><div class="defect p2" id="P2-04">
+<div class="dhead"><span class="sev p2">P2</span><span class="did">P2-04</span><h3>词条详情无效/缺失 ID 返回 HTTP 200（软 404）</h3></div>
+<div class="dbody">
+<p><b>现象</b>：/entry/qa-not-exist-999 与 /entry/ 均返回 200，页面显示“未找到该词条/缺少词条 ID”空态，且无 noindex。</p>
+<p><b>复现步骤</b>：直接访问 /entry/qa-not-exist-999 或 /entry/，看 HTTP 状态与页面。</p>
+<p><b>影响范围</b>：搜索引擎可能收录空页；监控/日志无法区分死链。</p>
+<p><b>定位线索</b>：_worker.js 只对未知 HTML 路径返回 404，/entry/* 一律放行到 entry/index.html，由前端处理后返回空态。</p>
+<p><b>证据</b>：<a href="shots/08-entry-invalid-desktop.jpg" target="_blank">无效 ID 空态截图</a>、<a href="shots/65-entry-bare-desktop.jpg" target="_blank">缺 ID 空态截图</a>。</p>
+</div></div><div class="defect p2" id="P2-05">
+<div class="dhead"><span class="sev p2">P2</span><span class="did">P2-05</span><h3>移动端内部横向滚动区无可见提示，右侧内容被裁切</h3></div>
+<div class="dbody">
+<p><b>现象</b>：390px 无页面级横向溢出（scrollWidth=390），但工作台/家装工作台/场景导航/词典/知识图谱内部存在横向滚动容器，首屏右侧标签被裁切（如工作台“风险”徽标、场景“议价谈判/合同签署”）。</p>
+<p><b>复现步骤</b>：iPhone 390×844 打开 /workspace/、/scene/、/dictionary/、/knowledge/atlas/，观察首屏右侧。</p>
+<p><b>影响范围</b>：用户可能不知道可横滑，误以为内容缺失。</p>
+<p><b>定位线索</b>：.jt-stages / .selector-opt 容器 overflow-x:auto，无渐隐遮罩/箭头/滚动条样式。</p>
+<p><b>证据</b>：<a href="shots/02-workspace-mobile.jpg" target="_blank">工作台移动端</a>、<a href="shots/09-scene-mobile.jpg" target="_blank">场景导航移动端</a>。</p>
+</div></div><div class="defect p2" id="P2-06">
+<div class="dhead"><span class="sev p2">P2</span><span class="did">P2-06</span><h3>岗位考核“岗位加载中…”持续 2s 以上，弱网易误判无岗位</h3></div>
+<div class="dbody">
+<p><b>现象</b>：页面加载 2.2s 时 #position-exam-buttons 仍显示“岗位加载中…”，6s 后才渲染出 3-5 个岗位 chip。</p>
+<p><b>复现步骤</b>：弱网/普通网络打开 /academy/exam/?domain=DECOR，盯岗位区。</p>
+<p><b>影响范围</b>：用户可能直接放弃岗位综合卷；与“按岗位权重组卷”的核心卖点冲突。</p>
+<p><b>定位线索</b>：loadExamPositions() 运行时 fetch /data/v3/dimensions_multi.json（43KB，实测 1.38s），无预加载/骨架屏。</p>
+<p><b>证据</b>：复测记录：2.2s 时 innerText=“岗位加载中…”，6s 后=“室内设计师/项目经理/安装师傅/工长/质检监理”。</p>
+</div></div><div class="defect p2" id="P2-07">
+<div class="dhead"><span class="sev p2">P2</span><span class="did">P2-07</span><h3>能力测评首屏“开始测评 →”只滚动不开始</h3></div>
+<div class="dbody">
+<p><b>现象</b>：#start-test-top 的 onclick=scrollToTest()，仅把页内“开始测评”按钮滚到视野并高亮，不进入答题；用户需再点一次。</p>
+<p><b>复现步骤</b>：/care-test/ 点首屏“开始测评 →”，观察是否进入第 1 题。</p>
+<p><b>影响范围</b>：主 CTA 与预期不符，首次使用者会以为没反应。</p>
+<p><b>定位线索</b>：care-test/index.html 第 300 行；真正开始是 .start-btn 的 startQuiz()。</p>
+<p><b>证据</b>：实测点击后仍在介绍页，q-title 仍为占位；再点页内 .start-btn 才出现第 1 题/180 题。</p>
+</div></div><div class="defect p2" id="P2-08">
+<div class="dhead"><span class="sev p2">P2</span><span class="did">P2-08</span><h3>内部门禁空提交无任何提示</h3></div>
+<div class="dbody">
+<p><b>现象</b>：不填口令直接点“进入”，#msg 保持为空，页面无变化（浏览器 required 拦截）。</p>
+<p><b>复现步骤</b>：/gate/ 直接点“进入”。</p>
+<p><b>影响范围</b>：用户不知道是必填还是失效。</p>
+<p><b>定位线索</b>：gate/index.html #pass 使用 required，未绑定 invalid 事件提示。</p>
+<p><b>证据</b>：实测 #msg 为空、URL 不变。</p>
+</div></div><div class="defect p2" id="P2-09">
+<div class="dhead"><span class="sev p2">P2</span><span class="did">P2-09</span><h3>岗位考核中途刷新无提示，本次作答全部丢失</h3></div>
+<div class="dbody">
+<p><b>现象</b>：答到 1/10 后刷新页面，考试浮层关闭、卡片无“上次成绩”，本次作答未保存。</p>
+<p><b>复现步骤</b>：/academy/exam/ 开一卷→答 1 题→F5。</p>
+<p><b>影响范围</b>：误刷新/误返回会丢失整卷作答，无 beforeunload 提醒。</p>
+<p><b>定位线索</b>：currentExam 仅存内存，未写 sessionStorage；刷新无确认。</p>
+<p><b>证据</b>：刷新前 progress=1/10，刷新后 overlay=false、has-result=0。</p>
+</div></div>
+
+<h2 id="roles">四、岗位与内容对应矩阵</h2>
+<p class="note">从 5 个领域、13 个岗位入口进入，核对落点链接是否携带 domain/position，以及课程/练习/考核/测评内容是否与该岗位业务一致。链接上下文全部正确；内容一致性仅交易与家装两域成立。</p>
+<table><thead><tr><th>领域</th><th>岗位</th><th>课程</th><th>练习</th><th>考核</th><th>测评</th><th>实测说明</th></tr></thead><tbody><tr><td>交易服务 TRANSACTION</td><td>买卖经纪人 BROKER</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td>交易场景/题库；岗位综合卷首题“客户说随便看看”情境匹配。</td></tr><tr><td>交易服务 TRANSACTION</td><td>新房顾问 NEW_HOME</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td>新房链路；链接携带 domain/position。</td></tr><tr><td>交易服务 TRANSACTION</td><td>租赁管家 LEASE</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td>租赁链路。</td></tr><tr><td>资产运营 ASSET</td><td>资管经理 PM</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td>课程/练习/考卷均为交易通用内容；岗位综合卷首题“经纪人之间协作带看”。</td></tr><tr><td>资产运营 ASSET</td><td>租赁管家 LANDLORD</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td>同上，仅权重不同。</td></tr><tr><td>家装服务 DECOR</td><td>室内设计师 DESIGNER</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td>课程 course=decor-designer-survey；练习首推“报价比隔壁贵 2 万”；考卷首题“120 平预算 15 万画像”。</td></tr><tr><td>家装服务 DECOR</td><td>项目经理 PM_DECOR</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td>家装专属课程/场景 6 个。</td></tr><tr><td>家装服务 DECOR</td><td>安装师傅 CRAFTSMAN</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td>家装域岗位 chip 可见。</td></tr><tr><td>家装服务 DECOR</td><td>工长 FOREMAN</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td>家装域岗位 chip 可见。</td></tr><tr><td>家装服务 DECOR</td><td>质检监理 QA_INSPECTOR</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td class='st ok'>✅</td><td>家装域岗位 chip 可见。</td></tr><tr><td>后市场服务 AFTER</td><td>维修师傅 REPAIR</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td>通用交易课程/题库，页面标注“暂用通用交易”。</td></tr><tr><td>后市场服务 AFTER</td><td>家政保洁 CLEANER</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td>同上。</td></tr><tr><td>特殊居住 SPECIAL</td><td>适老顾问 ELDER</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td>测评提示使用交易通用题库；综合卷首题“交易全流程”。</td></tr><tr><td>特殊居住 SPECIAL</td><td>旅居顾问 TRAVEL</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td>同上。</td></tr><tr><td>特殊居住 SPECIAL</td><td>商业地产 COMMERCIAL</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td class='st warn'>⚠️</td><td>同上。</td></tr></tbody></table>
+<p class="note">结论：<b>6/13 岗位内容对得上（交易 3 + 家装 5 中的 5，合计 8 条路径中家装 5 条均对）</b>；资产运营 2、后市场 2、特殊居住 3 共 7 个岗位为通用交易内容替代，详见 P1-02。之所以仍判 P1 而非 P0：页面在课程卡、练习推荐、考核提示、测评提示中均明确写出“通用/非岗位专属”，未伪装成岗位专属；但产品承诺的“岗位入口→岗位内容”未闭环。</p>
+
+<h2 id="data">五、数据口径与部署闸门</h2>
+<div class="two">
+<div class="card"><b>6413</b><span>/api/entries 实测 total，37 域</span></div>
+<div class="card"><b>✅</b><span>check_data_contract.py 通过</span></div>
+</div>
+<ul>
+<li>接口实测：<code>/api/entries?limit=1</code>（带同源头）→ <code>{"total":6413,"returned":1}</code>；<code>/api/knowledge-stats</code> → <code>total_entries=6413, total_domains=37</code>。</li>
+<li>契约脚本输出：<code>manifest: total=6413 domains=37 shards=6413 entries=6413 ... ✅ 数据契约校验通过</code>。</li>
+<li>页面数字抽查：首页“底座 6,413 条”、词典“全量 6,413 条”、关于页“6,413 条 / 37 个知识域”、工作台“6,413 条专业词条”、智能体学院“6,413 条”——全部一致。</li>
+<li>掌握度测评页显示“33 个模块 40,461 题 + 另有 30 题未标注覆盖域”，合计 40,491，与 truth.json 的 quiz.total_questions=40491 对齐。</li>
+<li>未发现页面写死旧口径（6368/6318 等）；footer 的 6044 为 ICP 备案号，非词条数。</li>
+</ul>
+
+<h2 id="blocked">六、未覆盖 / BLOCKED 清单</h2>
+<table><thead><tr><th>对象</th><th>状态</th><th>原因</th><th>已完成的替代验证</th></tr></thead><tbody>
+<tr><td>/management/、/dashboard/、/dashboard-manager/、/agent-assessment/、/design-prototype/ 及子页</td><td>⛔ BLOCKED</td><td>无内部门禁口令（不尝试爆破）</td><td>确认 302→/gate/?next=…，门禁页错误口令提示正常，noindex 头正确</td></tr>
+<tr><td>/partner/、/purchase/、/wotu/、/survey/、/quality-test/ 提交</td><td>⛔ BLOCKED</td><td>写入型（会生成线索/答卷），与“只读”约束冲突</td><td>页面渲染、表单元素、必填校验与提交前状态已检查</td></tr>
+<tr><td>/mentor/、/ai-advisor/ 对话</td><td>⛔ BLOCKED</td><td>依赖 Coze SSE/第三方计费，不发起真实调用</td><td>SSE 端点、页面 UI、入口与降级文案已检查</td></tr>
+<tr><td>微信登录、支付、订阅消息</td><td>⛔ BLOCKED</td><td>无测试账号/不产生支付</td><td>接口路由与 401/未登录分支已确认</td></tr>
+<tr><td>小程序运行时</td><td>N/A</td><td>Web 端 /fs-mini-program/ 为 Vite 开发壳（/src/main.js），线上 404 属预期，不属于 Web 发布页</td><td>确认无站内链接指向该路径</td></tr>
+<tr><td>仓库内 docs/、prototype/、风声管理/ 原型 HTML</td><td>N/A</td><td>非线上发布物（线上 404）</td><td>已从“线上页面清单”剔除并在此说明</td></tr>
+</tbody></table>
+
+<h2 id="gallery">七、逐页截图证据（66 页 × 桌面/移动）</h2>
+<p class="note">桌面为 1440px 全页截图（超长页截断至 4200px），移动为 390×844 首屏。点击图片查看原图。</p>
+<div class="gallery"><figure><a href="shots/01-home-desktop.jpg" target="_blank"><img loading="lazy" src="shots/01-home-desktop.jpg" alt="首页 桌面"></a><figcaption>01-home 首页 · 桌面</figcaption></figure>
+<figure><a href="shots/01-home-mobile.jpg" target="_blank"><img loading="lazy" src="shots/01-home-mobile.jpg" alt="首页 移动"></a><figcaption>01-home · 390px</figcaption></figure><figure><a href="shots/02-workspace-desktop.jpg" target="_blank"><img loading="lazy" src="shots/02-workspace-desktop.jpg" alt="经纪人工作台 桌面"></a><figcaption>02-workspace 经纪人工作台 · 桌面</figcaption></figure>
+<figure><a href="shots/02-workspace-mobile.jpg" target="_blank"><img loading="lazy" src="shots/02-workspace-mobile.jpg" alt="经纪人工作台 移动"></a><figcaption>02-workspace · 390px</figcaption></figure><figure><a href="shots/03-knowledge-desktop.jpg" target="_blank"><img loading="lazy" src="shots/03-knowledge-desktop.jpg" alt="知识底座首页 桌面"></a><figcaption>03-knowledge 知识底座首页 · 桌面</figcaption></figure>
+<figure><a href="shots/03-knowledge-mobile.jpg" target="_blank"><img loading="lazy" src="shots/03-knowledge-mobile.jpg" alt="知识底座首页 移动"></a><figcaption>03-knowledge · 390px</figcaption></figure><figure><a href="shots/04-knowledge-atlas-desktop.jpg" target="_blank"><img loading="lazy" src="shots/04-knowledge-atlas-desktop.jpg" alt="知识底座图谱 桌面"></a><figcaption>04-knowledge-atlas 知识底座图谱 · 桌面</figcaption></figure>
+<figure><a href="shots/04-knowledge-atlas-mobile.jpg" target="_blank"><img loading="lazy" src="shots/04-knowledge-atlas-mobile.jpg" alt="知识底座图谱 移动"></a><figcaption>04-knowledge-atlas · 390px</figcaption></figure><figure><a href="shots/05-knowledge-quiz-desktop.jpg" target="_blank"><img loading="lazy" src="shots/05-knowledge-quiz-desktop.jpg" alt="掌握度测评 桌面"></a><figcaption>05-knowledge-quiz 掌握度测评 · 桌面</figcaption></figure>
+<figure><a href="shots/05-knowledge-quiz-mobile.jpg" target="_blank"><img loading="lazy" src="shots/05-knowledge-quiz-mobile.jpg" alt="掌握度测评 移动"></a><figcaption>05-knowledge-quiz · 390px</figcaption></figure><figure><a href="shots/06-dictionary-desktop.jpg" target="_blank"><img loading="lazy" src="shots/06-dictionary-desktop.jpg" alt="全量词典 桌面"></a><figcaption>06-dictionary 全量词典 · 桌面</figcaption></figure>
+<figure><a href="shots/06-dictionary-mobile.jpg" target="_blank"><img loading="lazy" src="shots/06-dictionary-mobile.jpg" alt="全量词典 移动"></a><figcaption>06-dictionary · 390px</figcaption></figure><figure><a href="shots/07-entry-desktop.jpg" target="_blank"><img loading="lazy" src="shots/07-entry-desktop.jpg" alt="词条详情（有效ID） 桌面"></a><figcaption>07-entry 词条详情（有效ID） · 桌面</figcaption></figure>
+<figure><a href="shots/07-entry-mobile.jpg" target="_blank"><img loading="lazy" src="shots/07-entry-mobile.jpg" alt="词条详情（有效ID） 移动"></a><figcaption>07-entry · 390px</figcaption></figure><figure><a href="shots/08-entry-invalid-desktop.jpg" target="_blank"><img loading="lazy" src="shots/08-entry-invalid-desktop.jpg" alt="词条详情（无效ID） 桌面"></a><figcaption>08-entry-invalid 词条详情（无效ID） · 桌面</figcaption></figure>
+<figure><a href="shots/08-entry-invalid-mobile.jpg" target="_blank"><img loading="lazy" src="shots/08-entry-invalid-mobile.jpg" alt="词条详情（无效ID） 移动"></a><figcaption>08-entry-invalid · 390px</figcaption></figure><figure><a href="shots/09-scene-desktop.jpg" target="_blank"><img loading="lazy" src="shots/09-scene-desktop.jpg" alt="场景导航 桌面"></a><figcaption>09-scene 场景导航 · 桌面</figcaption></figure>
+<figure><a href="shots/09-scene-mobile.jpg" target="_blank"><img loading="lazy" src="shots/09-scene-mobile.jpg" alt="场景导航 移动"></a><figcaption>09-scene · 390px</figcaption></figure><figure><a href="shots/10-search-q-desktop.jpg" target="_blank"><img loading="lazy" src="shots/10-search-q-desktop.jpg" alt="搜索（带看） 桌面"></a><figcaption>10-search-q 搜索（带看） · 桌面</figcaption></figure>
+<figure><a href="shots/10-search-q-mobile.jpg" target="_blank"><img loading="lazy" src="shots/10-search-q-mobile.jpg" alt="搜索（带看） 移动"></a><figcaption>10-search-q · 390px</figcaption></figure><figure><a href="shots/11-search-empty-desktop.jpg" target="_blank"><img loading="lazy" src="shots/11-search-empty-desktop.jpg" alt="搜索（空态） 桌面"></a><figcaption>11-search-empty 搜索（空态） · 桌面</figcaption></figure>
+<figure><a href="shots/11-search-empty-mobile.jpg" target="_blank"><img loading="lazy" src="shots/11-search-empty-mobile.jpg" alt="搜索（空态） 移动"></a><figcaption>11-search-empty · 390px</figcaption></figure><figure><a href="shots/12-academy-desktop.jpg" target="_blank"><img loading="lazy" src="shots/12-academy-desktop.jpg" alt="学习成长中心 桌面"></a><figcaption>12-academy 学习成长中心 · 桌面</figcaption></figure>
+<figure><a href="shots/12-academy-mobile.jpg" target="_blank"><img loading="lazy" src="shots/12-academy-mobile.jpg" alt="学习成长中心 移动"></a><figcaption>12-academy · 390px</figcaption></figure><figure><a href="shots/13-academy-decor-desktop.jpg" target="_blank"><img loading="lazy" src="shots/13-academy-decor-desktop.jpg" alt="学习成长（家装域） 桌面"></a><figcaption>13-academy-decor 学习成长（家装域） · 桌面</figcaption></figure>
+<figure><a href="shots/13-academy-decor-mobile.jpg" target="_blank"><img loading="lazy" src="shots/13-academy-decor-mobile.jpg" alt="学习成长（家装域） 移动"></a><figcaption>13-academy-decor · 390px</figcaption></figure><figure><a href="shots/14-core-courses-desktop.jpg" target="_blank"><img loading="lazy" src="shots/14-core-courses-desktop.jpg" alt="核心课列表 桌面"></a><figcaption>14-core-courses 核心课列表 · 桌面</figcaption></figure>
+<figure><a href="shots/14-core-courses-mobile.jpg" target="_blank"><img loading="lazy" src="shots/14-core-courses-mobile.jpg" alt="核心课列表 移动"></a><figcaption>14-core-courses · 390px</figcaption></figure><figure><a href="shots/15-core-learn-desktop.jpg" target="_blank"><img loading="lazy" src="shots/15-core-learn-desktop.jpg" alt="核心课详情 桌面"></a><figcaption>15-core-learn 核心课详情 · 桌面</figcaption></figure>
+<figure><a href="shots/15-core-learn-mobile.jpg" target="_blank"><img loading="lazy" src="shots/15-core-learn-mobile.jpg" alt="核心课详情 移动"></a><figcaption>15-core-learn · 390px</figcaption></figure><figure><a href="shots/16-practice-desktop.jpg" target="_blank"><img loading="lazy" src="shots/16-practice-desktop.jpg" alt="场景练习 桌面"></a><figcaption>16-practice 场景练习 · 桌面</figcaption></figure>
+<figure><a href="shots/16-practice-mobile.jpg" target="_blank"><img loading="lazy" src="shots/16-practice-mobile.jpg" alt="场景练习 移动"></a><figcaption>16-practice · 390px</figcaption></figure><figure><a href="shots/17-exam-desktop.jpg" target="_blank"><img loading="lazy" src="shots/17-exam-desktop.jpg" alt="岗位考核 桌面"></a><figcaption>17-exam 岗位考核 · 桌面</figcaption></figure>
+<figure><a href="shots/17-exam-mobile.jpg" target="_blank"><img loading="lazy" src="shots/17-exam-mobile.jpg" alt="岗位考核 移动"></a><figcaption>17-exam · 390px</figcaption></figure><figure><a href="shots/18-exam-decor-desktop.jpg" target="_blank"><img loading="lazy" src="shots/18-exam-decor-desktop.jpg" alt="岗位考核（家装域） 桌面"></a><figcaption>18-exam-decor 岗位考核（家装域） · 桌面</figcaption></figure>
+<figure><a href="shots/18-exam-decor-mobile.jpg" target="_blank"><img loading="lazy" src="shots/18-exam-decor-mobile.jpg" alt="岗位考核（家装域） 移动"></a><figcaption>18-exam-decor · 390px</figcaption></figure><figure><a href="shots/19-profile-desktop.jpg" target="_blank"><img loading="lazy" src="shots/19-profile-desktop.jpg" alt="能力画像 桌面"></a><figcaption>19-profile 能力画像 · 桌面</figcaption></figure>
+<figure><a href="shots/19-profile-mobile.jpg" target="_blank"><img loading="lazy" src="shots/19-profile-mobile.jpg" alt="能力画像 移动"></a><figcaption>19-profile · 390px</figcaption></figure><figure><a href="shots/20-match-desktop.jpg" target="_blank"><img loading="lazy" src="shots/20-match-desktop.jpg" alt="人岗匹配 桌面"></a><figcaption>20-match 人岗匹配 · 桌面</figcaption></figure>
+<figure><a href="shots/20-match-mobile.jpg" target="_blank"><img loading="lazy" src="shots/20-match-mobile.jpg" alt="人岗匹配 移动"></a><figcaption>20-match · 390px</figcaption></figure><figure><a href="shots/21-ext-courses-desktop.jpg" target="_blank"><img loading="lazy" src="shots/21-ext-courses-desktop.jpg" alt="外部推荐课 桌面"></a><figcaption>21-ext-courses 外部推荐课 · 桌面</figcaption></figure>
+<figure><a href="shots/21-ext-courses-mobile.jpg" target="_blank"><img loading="lazy" src="shots/21-ext-courses-mobile.jpg" alt="外部推荐课 移动"></a><figcaption>21-ext-courses · 390px</figcaption></figure><figure><a href="shots/22-care-test-desktop.jpg" target="_blank"><img loading="lazy" src="shots/22-care-test-desktop.jpg" alt="能力画像测评 桌面"></a><figcaption>22-care-test 能力画像测评 · 桌面</figcaption></figure>
+<figure><a href="shots/22-care-test-mobile.jpg" target="_blank"><img loading="lazy" src="shots/22-care-test-mobile.jpg" alt="能力画像测评 移动"></a><figcaption>22-care-test · 390px</figcaption></figure><figure><a href="shots/23-quality-test-desktop.jpg" target="_blank"><img loading="lazy" src="shots/23-quality-test-desktop.jpg" alt="六维品质测评（内部） 桌面"></a><figcaption>23-quality-test 六维品质测评（内部） · 桌面</figcaption></figure>
+<figure><a href="shots/23-quality-test-mobile.jpg" target="_blank"><img loading="lazy" src="shots/23-quality-test-mobile.jpg" alt="六维品质测评（内部） 移动"></a><figcaption>23-quality-test · 390px</figcaption></figure><figure><a href="shots/24-survey-desktop.jpg" target="_blank"><img loading="lazy" src="shots/24-survey-desktop.jpg" alt="一线调研 桌面"></a><figcaption>24-survey 一线调研 · 桌面</figcaption></figure>
+<figure><a href="shots/24-survey-mobile.jpg" target="_blank"><img loading="lazy" src="shots/24-survey-mobile.jpg" alt="一线调研 移动"></a><figcaption>24-survey · 390px</figcaption></figure><figure><a href="shots/25-standard-desktop.jpg" target="_blank"><img loading="lazy" src="shots/25-standard-desktop.jpg" alt="能力标准 桌面"></a><figcaption>25-standard 能力标准 · 桌面</figcaption></figure>
+<figure><a href="shots/25-standard-mobile.jpg" target="_blank"><img loading="lazy" src="shots/25-standard-mobile.jpg" alt="能力标准 移动"></a><figcaption>25-standard · 390px</figcaption></figure><figure><a href="shots/26-home-design-desktop.jpg" target="_blank"><img loading="lazy" src="shots/26-home-design-desktop.jpg" alt="家装工作台 桌面"></a><figcaption>26-home-design 家装工作台 · 桌面</figcaption></figure>
+<figure><a href="shots/26-home-design-mobile.jpg" target="_blank"><img loading="lazy" src="shots/26-home-design-mobile.jpg" alt="家装工作台 移动"></a><figcaption>26-home-design · 390px</figcaption></figure><figure><a href="shots/27-s1-report-desktop.jpg" target="_blank"><img loading="lazy" src="shots/27-s1-report-desktop.jpg" alt="六维带看报告生成器 桌面"></a><figcaption>27-s1-report 六维带看报告生成器 · 桌面</figcaption></figure>
+<figure><a href="shots/27-s1-report-mobile.jpg" target="_blank"><img loading="lazy" src="shots/27-s1-report-mobile.jpg" alt="六维带看报告生成器 移动"></a><figcaption>27-s1-report · 390px</figcaption></figure><figure><a href="shots/28-curation-desktop.jpg" target="_blank"><img loading="lazy" src="shots/28-curation-desktop.jpg" alt="策展引擎 桌面"></a><figcaption>28-curation 策展引擎 · 桌面</figcaption></figure>
+<figure><a href="shots/28-curation-mobile.jpg" target="_blank"><img loading="lazy" src="shots/28-curation-mobile.jpg" alt="策展引擎 移动"></a><figcaption>28-curation · 390px</figcaption></figure><figure><a href="shots/29-decoder-desktop.jpg" target="_blank"><img loading="lazy" src="shots/29-decoder-desktop.jpg" alt="客户解码器 桌面"></a><figcaption>29-decoder 客户解码器 · 桌面</figcaption></figure>
+<figure><a href="shots/29-decoder-mobile.jpg" target="_blank"><img loading="lazy" src="shots/29-decoder-mobile.jpg" alt="客户解码器 移动"></a><figcaption>29-decoder · 390px</figcaption></figure><figure><a href="shots/30-toolkit-desktop.jpg" target="_blank"><img loading="lazy" src="shots/30-toolkit-desktop.jpg" alt="工具箱 桌面"></a><figcaption>30-toolkit 工具箱 · 桌面</figcaption></figure>
+<figure><a href="shots/30-toolkit-mobile.jpg" target="_blank"><img loading="lazy" src="shots/30-toolkit-mobile.jpg" alt="工具箱 移动"></a><figcaption>30-toolkit · 390px</figcaption></figure><figure><a href="shots/31-methodology-desktop.jpg" target="_blank"><img loading="lazy" src="shots/31-methodology-desktop.jpg" alt="方法论技能包 桌面"></a><figcaption>31-methodology 方法论技能包 · 桌面</figcaption></figure>
+<figure><a href="shots/31-methodology-mobile.jpg" target="_blank"><img loading="lazy" src="shots/31-methodology-mobile.jpg" alt="方法论技能包 移动"></a><figcaption>31-methodology · 390px</figcaption></figure><figure><a href="shots/32-ai-advisor-desktop.jpg" target="_blank"><img loading="lazy" src="shots/32-ai-advisor-desktop.jpg" alt="话术陪练（演示） 桌面"></a><figcaption>32-ai-advisor 话术陪练（演示） · 桌面</figcaption></figure>
+<figure><a href="shots/32-ai-advisor-mobile.jpg" target="_blank"><img loading="lazy" src="shots/32-ai-advisor-mobile.jpg" alt="话术陪练（演示） 移动"></a><figcaption>32-ai-advisor · 390px</figcaption></figure><figure><a href="shots/33-sales-champion-desktop.jpg" target="_blank"><img loading="lazy" src="shots/33-sales-champion-desktop.jpg" alt="销冠示范库（演示） 桌面"></a><figcaption>33-sales-champion 销冠示范库（演示） · 桌面</figcaption></figure>
+<figure><a href="shots/33-sales-champion-mobile.jpg" target="_blank"><img loading="lazy" src="shots/33-sales-champion-mobile.jpg" alt="销冠示范库（演示） 移动"></a><figcaption>33-sales-champion · 390px</figcaption></figure><figure><a href="shots/34-trust-package-desktop.jpg" target="_blank"><img loading="lazy" src="shots/34-trust-package-desktop.jpg" alt="信任包 桌面"></a><figcaption>34-trust-package 信任包 · 桌面</figcaption></figure>
+<figure><a href="shots/34-trust-package-mobile.jpg" target="_blank"><img loading="lazy" src="shots/34-trust-package-mobile.jpg" alt="信任包 移动"></a><figcaption>34-trust-package · 390px</figcaption></figure><figure><a href="shots/35-shuowenjiedao-desktop.jpg" target="_blank"><img loading="lazy" src="shots/35-shuowenjiedao-desktop.jpg" alt="说文解道 桌面"></a><figcaption>35-shuowenjiedao 说文解道 · 桌面</figcaption></figure>
+<figure><a href="shots/35-shuowenjiedao-mobile.jpg" target="_blank"><img loading="lazy" src="shots/35-shuowenjiedao-mobile.jpg" alt="说文解道 移动"></a><figcaption>35-shuowenjiedao · 390px</figcaption></figure><figure><a href="shots/36-mentor-desktop.jpg" target="_blank"><img loading="lazy" src="shots/36-mentor-desktop.jpg" alt="开单导师 桌面"></a><figcaption>36-mentor 开单导师 · 桌面</figcaption></figure>
+<figure><a href="shots/36-mentor-mobile.jpg" target="_blank"><img loading="lazy" src="shots/36-mentor-mobile.jpg" alt="开单导师 移动"></a><figcaption>36-mentor · 390px</figcaption></figure><figure><a href="shots/37-evidence-desktop.jpg" target="_blank"><img loading="lazy" src="shots/37-evidence-desktop.jpg" alt="循证依据 桌面"></a><figcaption>37-evidence 循证依据 · 桌面</figcaption></figure>
+<figure><a href="shots/37-evidence-mobile.jpg" target="_blank"><img loading="lazy" src="shots/37-evidence-mobile.jpg" alt="循证依据 移动"></a><figcaption>37-evidence · 390px</figcaption></figure><figure><a href="shots/38-ip-design-desktop.jpg" target="_blank"><img loading="lazy" src="shots/38-ip-design-desktop.jpg" alt="IP 角色设计 桌面"></a><figcaption>38-ip-design IP 角色设计 · 桌面</figcaption></figure>
+<figure><a href="shots/38-ip-design-mobile.jpg" target="_blank"><img loading="lazy" src="shots/38-ip-design-mobile.jpg" alt="IP 角色设计 移动"></a><figcaption>38-ip-design · 390px</figcaption></figure><figure><a href="shots/39-about-desktop.jpg" target="_blank"><img loading="lazy" src="shots/39-about-desktop.jpg" alt="关于我们 桌面"></a><figcaption>39-about 关于我们 · 桌面</figcaption></figure>
+<figure><a href="shots/39-about-mobile.jpg" target="_blank"><img loading="lazy" src="shots/39-about-mobile.jpg" alt="关于我们 移动"></a><figcaption>39-about · 390px</figcaption></figure><figure><a href="shots/40-agent-academy-desktop.jpg" target="_blank"><img loading="lazy" src="shots/40-agent-academy-desktop.jpg" alt="智能体学院 桌面"></a><figcaption>40-agent-academy 智能体学院 · 桌面</figcaption></figure>
+<figure><a href="shots/40-agent-academy-mobile.jpg" target="_blank"><img loading="lazy" src="shots/40-agent-academy-mobile.jpg" alt="智能体学院 移动"></a><figcaption>40-agent-academy · 390px</figcaption></figure><figure><a href="shots/41-partner-desktop.jpg" target="_blank"><img loading="lazy" src="shots/41-partner-desktop.jpg" alt="合作入口 桌面"></a><figcaption>41-partner 合作入口 · 桌面</figcaption></figure>
+<figure><a href="shots/41-partner-mobile.jpg" target="_blank"><img loading="lazy" src="shots/41-partner-mobile.jpg" alt="合作入口 移动"></a><figcaption>41-partner · 390px</figcaption></figure><figure><a href="shots/42-purchase-desktop.jpg" target="_blank"><img loading="lazy" src="shots/42-purchase-desktop.jpg" alt="咨询辅导 桌面"></a><figcaption>42-purchase 咨询辅导 · 桌面</figcaption></figure>
+<figure><a href="shots/42-purchase-mobile.jpg" target="_blank"><img loading="lazy" src="shots/42-purchase-mobile.jpg" alt="咨询辅导 移动"></a><figcaption>42-purchase · 390px</figcaption></figure><figure><a href="shots/43-wotu-desktop.jpg" target="_blank"><img loading="lazy" src="shots/43-wotu-desktop.jpg" alt="沃土实训营 桌面"></a><figcaption>43-wotu 沃土实训营 · 桌面</figcaption></figure>
+<figure><a href="shots/43-wotu-mobile.jpg" target="_blank"><img loading="lazy" src="shots/43-wotu-mobile.jpg" alt="沃土实训营 移动"></a><figcaption>43-wotu · 390px</figcaption></figure><figure><a href="shots/44-privacy-desktop.jpg" target="_blank"><img loading="lazy" src="shots/44-privacy-desktop.jpg" alt="隐私政策 桌面"></a><figcaption>44-privacy 隐私政策 · 桌面</figcaption></figure>
+<figure><a href="shots/44-privacy-mobile.jpg" target="_blank"><img loading="lazy" src="shots/44-privacy-mobile.jpg" alt="隐私政策 移动"></a><figcaption>44-privacy · 390px</figcaption></figure><figure><a href="shots/45-terms-desktop.jpg" target="_blank"><img loading="lazy" src="shots/45-terms-desktop.jpg" alt="用户协议 桌面"></a><figcaption>45-terms 用户协议 · 桌面</figcaption></figure>
+<figure><a href="shots/45-terms-mobile.jpg" target="_blank"><img loading="lazy" src="shots/45-terms-mobile.jpg" alt="用户协议 移动"></a><figcaption>45-terms · 390px</figcaption></figure><figure><a href="shots/46-favorites-desktop.jpg" target="_blank"><img loading="lazy" src="shots/46-favorites-desktop.jpg" alt="我的收藏（空态） 桌面"></a><figcaption>46-favorites 我的收藏（空态） · 桌面</figcaption></figure>
+<figure><a href="shots/46-favorites-mobile.jpg" target="_blank"><img loading="lazy" src="shots/46-favorites-mobile.jpg" alt="我的收藏（空态） 移动"></a><figcaption>46-favorites · 390px</figcaption></figure><figure><a href="shots/47-history-desktop.jpg" target="_blank"><img loading="lazy" src="shots/47-history-desktop.jpg" alt="浏览历史（空态） 桌面"></a><figcaption>47-history 浏览历史（空态） · 桌面</figcaption></figure>
+<figure><a href="shots/47-history-mobile.jpg" target="_blank"><img loading="lazy" src="shots/47-history-mobile.jpg" alt="浏览历史（空态） 移动"></a><figcaption>47-history · 390px</figcaption></figure><figure><a href="shots/48-reports-desktop.jpg" target="_blank"><img loading="lazy" src="shots/48-reports-desktop.jpg" alt="交付报告索引 桌面"></a><figcaption>48-reports 交付报告索引 · 桌面</figcaption></figure>
+<figure><a href="shots/48-reports-mobile.jpg" target="_blank"><img loading="lazy" src="shots/48-reports-mobile.jpg" alt="交付报告索引 移动"></a><figcaption>48-reports · 390px</figcaption></figure><figure><a href="shots/49-sample-b3-desktop.jpg" target="_blank"><img loading="lazy" src="shots/49-sample-b3-desktop.jpg" alt="报告样例 b3 桌面"></a><figcaption>49-sample-b3 报告样例 b3 · 桌面</figcaption></figure>
+<figure><a href="shots/49-sample-b3-mobile.jpg" target="_blank"><img loading="lazy" src="shots/49-sample-b3-mobile.jpg" alt="报告样例 b3 移动"></a><figcaption>49-sample-b3 · 390px</figcaption></figure><figure><a href="shots/50-sample-decor-desktop.jpg" target="_blank"><img loading="lazy" src="shots/50-sample-decor-desktop.jpg" alt="报告样例 d5 桌面"></a><figcaption>50-sample-decor 报告样例 d5 · 桌面</figcaption></figure>
+<figure><a href="shots/50-sample-decor-mobile.jpg" target="_blank"><img loading="lazy" src="shots/50-sample-decor-mobile.jpg" alt="报告样例 d5 移动"></a><figcaption>50-sample-decor · 390px</figcaption></figure><figure><a href="shots/51-sample-l2-desktop.jpg" target="_blank"><img loading="lazy" src="shots/51-sample-l2-desktop.jpg" alt="报告样例 l2 桌面"></a><figcaption>51-sample-l2 报告样例 l2 · 桌面</figcaption></figure>
+<figure><a href="shots/51-sample-l2-mobile.jpg" target="_blank"><img loading="lazy" src="shots/51-sample-l2-mobile.jpg" alt="报告样例 l2 移动"></a><figcaption>51-sample-l2 · 390px</figcaption></figure><figure><a href="shots/52-gate-desktop.jpg" target="_blank"><img loading="lazy" src="shots/52-gate-desktop.jpg" alt="内部门禁 桌面"></a><figcaption>52-gate 内部门禁 · 桌面</figcaption></figure>
+<figure><a href="shots/52-gate-mobile.jpg" target="_blank"><img loading="lazy" src="shots/52-gate-mobile.jpg" alt="内部门禁 移动"></a><figcaption>52-gate · 390px</figcaption></figure><figure><a href="shots/53-management-desktop.jpg" target="_blank"><img loading="lazy" src="shots/53-management-desktop.jpg" alt="内部管理（门禁后） 桌面"></a><figcaption>53-management 内部管理（门禁后） · 桌面</figcaption></figure>
+<figure><a href="shots/53-management-mobile.jpg" target="_blank"><img loading="lazy" src="shots/53-management-mobile.jpg" alt="内部管理（门禁后） 移动"></a><figcaption>53-management · 390px</figcaption></figure><figure><a href="shots/54-dashboard-desktop.jpg" target="_blank"><img loading="lazy" src="shots/54-dashboard-desktop.jpg" alt="数据看板（门禁后） 桌面"></a><figcaption>54-dashboard 数据看板（门禁后） · 桌面</figcaption></figure>
+<figure><a href="shots/54-dashboard-mobile.jpg" target="_blank"><img loading="lazy" src="shots/54-dashboard-mobile.jpg" alt="数据看板（门禁后） 移动"></a><figcaption>54-dashboard · 390px</figcaption></figure><figure><a href="shots/55-dashboard-manager-desktop.jpg" target="_blank"><img loading="lazy" src="shots/55-dashboard-manager-desktop.jpg" alt="管理者看板（门禁后） 桌面"></a><figcaption>55-dashboard-manager 管理者看板（门禁后） · 桌面</figcaption></figure>
+<figure><a href="shots/55-dashboard-manager-mobile.jpg" target="_blank"><img loading="lazy" src="shots/55-dashboard-manager-mobile.jpg" alt="管理者看板（门禁后） 移动"></a><figcaption>55-dashboard-manager · 390px</figcaption></figure><figure><a href="shots/56-agent-assessment-desktop.jpg" target="_blank"><img loading="lazy" src="shots/56-agent-assessment-desktop.jpg" alt="五把尺子考核（门禁后） 桌面"></a><figcaption>56-agent-assessment 五把尺子考核（门禁后） · 桌面</figcaption></figure>
+<figure><a href="shots/56-agent-assessment-mobile.jpg" target="_blank"><img loading="lazy" src="shots/56-agent-assessment-mobile.jpg" alt="五把尺子考核（门禁后） 移动"></a><figcaption>56-agent-assessment · 390px</figcaption></figure><figure><a href="shots/57-design-prototype-desktop.jpg" target="_blank"><img loading="lazy" src="shots/57-design-prototype-desktop.jpg" alt="设计原型（门禁后） 桌面"></a><figcaption>57-design-prototype 设计原型（门禁后） · 桌面</figcaption></figure>
+<figure><a href="shots/57-design-prototype-mobile.jpg" target="_blank"><img loading="lazy" src="shots/57-design-prototype-mobile.jpg" alt="设计原型（门禁后） 移动"></a><figcaption>57-design-prototype · 390px</figcaption></figure><figure><a href="shots/58-design-prototype-sub-desktop.jpg" target="_blank"><img loading="lazy" src="shots/58-design-prototype-sub-desktop.jpg" alt="设计原型子页（门禁后） 桌面"></a><figcaption>58-design-prototype-sub 设计原型子页（门禁后） · 桌面</figcaption></figure>
+<figure><a href="shots/58-design-prototype-sub-mobile.jpg" target="_blank"><img loading="lazy" src="shots/58-design-prototype-sub-mobile.jpg" alt="设计原型子页（门禁后） 移动"></a><figcaption>58-design-prototype-sub · 390px</figcaption></figure><figure><a href="shots/59-404-desktop.jpg" target="_blank"><img loading="lazy" src="shots/59-404-desktop.jpg" alt="404 错误页 桌面"></a><figcaption>59-404 404 错误页 · 桌面</figcaption></figure>
+<figure><a href="shots/59-404-mobile.jpg" target="_blank"><img loading="lazy" src="shots/59-404-mobile.jpg" alt="404 错误页 移动"></a><figcaption>59-404 · 390px</figcaption></figure><figure><a href="shots/60-dict-alias-desktop.jpg" target="_blank"><img loading="lazy" src="shots/60-dict-alias-desktop.jpg" alt="词典别名深链 /dict/* 桌面"></a><figcaption>60-dict-alias 词典别名深链 /dict/* · 桌面</figcaption></figure>
+<figure><a href="shots/60-dict-alias-mobile.jpg" target="_blank"><img loading="lazy" src="shots/60-dict-alias-mobile.jpg" alt="词典别名深链 /dict/* 移动"></a><figcaption>60-dict-alias · 390px</figcaption></figure><figure><a href="shots/61-decode-alias-desktop.jpg" target="_blank"><img loading="lazy" src="shots/61-decode-alias-desktop.jpg" alt="解码器别名 /decode/* 桌面"></a><figcaption>61-decode-alias 解码器别名 /decode/* · 桌面</figcaption></figure>
+<figure><a href="shots/61-decode-alias-mobile.jpg" target="_blank"><img loading="lazy" src="shots/61-decode-alias-mobile.jpg" alt="解码器别名 /decode/* 移动"></a><figcaption>61-decode-alias · 390px</figcaption></figure><figure><a href="shots/62-showing-alias-desktop.jpg" target="_blank"><img loading="lazy" src="shots/62-showing-alias-desktop.jpg" alt="带看报告别名 桌面"></a><figcaption>62-showing-alias 带看报告别名 · 桌面</figcaption></figure>
+<figure><a href="shots/62-showing-alias-mobile.jpg" target="_blank"><img loading="lazy" src="shots/62-showing-alias-mobile.jpg" alt="带看报告别名 移动"></a><figcaption>62-showing-alias · 390px</figcaption></figure><figure><a href="shots/63-fs-mini-desktop.jpg" target="_blank"><img loading="lazy" src="shots/63-fs-mini-desktop.jpg" alt="小程序说明页（仓库有文件） 桌面"></a><figcaption>63-fs-mini 小程序说明页（仓库有文件） · 桌面</figcaption></figure>
+<figure><a href="shots/63-fs-mini-mobile.jpg" target="_blank"><img loading="lazy" src="shots/63-fs-mini-mobile.jpg" alt="小程序说明页（仓库有文件） 移动"></a><figcaption>63-fs-mini · 390px</figcaption></figure><figure><a href="shots/64-knowledge-legacy-desktop.jpg" target="_blank"><img loading="lazy" src="shots/64-knowledge-legacy-desktop.jpg" alt="遗留 .html 收敛 桌面"></a><figcaption>64-knowledge-legacy 遗留 .html 收敛 · 桌面</figcaption></figure>
+<figure><a href="shots/64-knowledge-legacy-mobile.jpg" target="_blank"><img loading="lazy" src="shots/64-knowledge-legacy-mobile.jpg" alt="遗留 .html 收敛 移动"></a><figcaption>64-knowledge-legacy · 390px</figcaption></figure><figure><a href="shots/65-entry-bare-desktop.jpg" target="_blank"><img loading="lazy" src="shots/65-entry-bare-desktop.jpg" alt="词条详情（无ID） 桌面"></a><figcaption>65-entry-bare 词条详情（无ID） · 桌面</figcaption></figure>
+<figure><a href="shots/65-entry-bare-mobile.jpg" target="_blank"><img loading="lazy" src="shots/65-entry-bare-mobile.jpg" alt="词条详情（无ID） 移动"></a><figcaption>65-entry-bare · 390px</figcaption></figure><figure><a href="shots/66-academy-position-desktop.jpg" target="_blank"><img loading="lazy" src="shots/66-academy-position-desktop.jpg" alt="学习成长（资产运营岗位） 桌面"></a><figcaption>66-academy-position 学习成长（资产运营岗位） · 桌面</figcaption></figure>
+<figure><a href="shots/66-academy-position-mobile.jpg" target="_blank"><img loading="lazy" src="shots/66-academy-position-mobile.jpg" alt="学习成长（资产运营岗位） 移动"></a><figcaption>66-academy-position · 390px</figcaption></figure></div>
+
+<h2 id="method">八、测试方法与限制</h2>
+<ul>
+<li><b>页面清点</b>：以仓库全部 HTML（82 个）＋ sitemap.xml（38 条）＋ _worker.js 路由表为底，去重后形成 66 个线上 URL；仓库内 docs/prototype/管理原型标注为非发布物。</li>
+<li><b>逐页检测</b>：Chrome 157 headless，桌面 1440×900 与移动 390×844 双视口；记录 HTTP、跳转链、title/H1/canonical/robots/description、可见文本量、破图、控制台 error/warning、请求 ≥400、页面 scrollWidth、超视口元素。</li>
+<li><b>HTTP/SEO</b>：Python 无重定向跟随扫描 90+ URL，校验 301/302/308 链、canonical、X-Robots-Tag；sitemap 38 条逐条校验状态与 canonical。</li>
+<li><b>交互</b>：Puppeteer 脚本化 20 组核心流程 + 12 组深度复测（搜索/筛选/分页/导出/收藏/测评/考核/练习/报告/工作台/门禁/404/深链/刷新/后退/重复点击）。</li>
+<li><b>内容对应</b>：遍历 5 域 13 岗位的岗位 chip，读取四类落点 href 校验 domain/position 上下文；逐域抽取课程卡、练习首推、考卷首题、测评提示比对业务语义。</li>
+<li><b>限制</b>：未做真机（iOS/Android）与弱网模拟；未做支付/登录/第三方 AI；题目语义正确性为抽样（6 题答案键与解析一致），未做全量 40k 题人工审核；内部页因无口令未验证登录后功能。</li>
+<li><b>只读声明</b>：全程未修改仓库文件、未调用写接口、未部署；唯一落盘为本站点报告与截图目录。</li>
+</ul>
+
+<p class="note" style="margin-top:36px">报告生成：2026-12-17 · 截图证据：<code>shots/</code>（132 张） · 原始检测数据：<code>data/pages.json</code>、<code>data/interact.json</code> 等 · 缺陷清单：<a href="defects.csv">defects.csv</a></p>
+</div></body></html>
