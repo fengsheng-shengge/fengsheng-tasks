@@ -302,6 +302,14 @@
     display: flex; align-items: stretch; gap: 0;
     padding-bottom: 12px; overflow-x: auto;
   }
+  /* 横滑提示：仅在阶段表真的可横向滚动时由 JS 显示，不改动 C 组已交付的单栏+滚动条布局 */
+  .jt-swipe-hint {
+    display: none;
+    padding: 2px 4px 6px;
+    font-size: 11px; color: var(--muted); line-height: 1.5;
+  }
+  .jt-swipe-hint.is-on { display: block; }
+  .jt-stages:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   .jt-stage { display: flex; align-items: center; gap: 0; flex-shrink: 0; }
   .jt-step {
     flex-shrink: 0; padding: 10px 18px; border-radius: 10px;
@@ -942,7 +950,8 @@
   <div class="layout-wrapper">
   <div class="journey-timeline" id="journey-timeline">
     <div class="jt-label">💫 客户家装全流程 — 走到哪一步了？</div>
-    <div class="jt-stages" id="jt-stages"></div>
+    <div class="jt-swipe-hint" id="jt-swipe-hint">↔ 左右滑动查看完整阶段</div>
+    <div class="jt-stages" id="jt-stages" role="group" aria-label="客户家装全流程阶段" aria-describedby="jt-swipe-hint" tabindex="0"></div>
   </div>
 
   <!-- ═══════════════ 6. 主内容 ═══════════════ -->
@@ -1947,7 +1956,24 @@ function renderJourneyTimeline(){
       arrow +
     '</div>';
   }).join("");
+  updateJtSwipeHint();
 }
+
+// 横滑提示：阶段表实际可横向滚动时才出现（含读屏可感知），不可横滑时彻底隐藏
+function updateJtSwipeHint(){
+  var wrap = document.getElementById("jt-stages");
+  var hint = document.getElementById("jt-swipe-hint");
+  if(!wrap || !hint) return;
+  var overflowX = window.getComputedStyle(wrap).overflowX;
+  var scrollable = /(auto|scroll)/.test(overflowX) && (wrap.scrollWidth - wrap.clientWidth > 2);
+  hint.classList.toggle("is-on", scrollable);
+  if(scrollable) wrap.setAttribute("tabindex", "0");
+  else wrap.removeAttribute("tabindex");
+}
+
+window.addEventListener("resize", updateJtSwipeHint);
+window.addEventListener("orientationchange", updateJtSwipeHint);
+window.addEventListener("load", updateJtSwipeHint);
 
 // 切换阶段
 function selectStage(stageKey){
