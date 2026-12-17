@@ -377,3 +377,64 @@ test('handleDictionary exposes businessLine and uses a v11 cache key containing 
     else globalThis.caches = originalCaches;
   }
 });
+
+// 页面 chip 渲染回归：从 dictionary/index.html 抽取真实 renderFilterChips 执行，
+// 不引入 jsdom，只提供容器与 escapeHtml 最小桩。
+const DICTIONARY_PAGE = path.join(ROOT, 'dictionary/index.html');
+
+function renderFilterChipsFromPage(html, state, filterKey, options, labelMap, hideValues) {
+  const match = html.match(/function renderFilterChips\([\s\S]*?\n  \}/);
+  assert.ok(match, 'dictionary/index.html 缺少 renderFilterChips');
+  const container = { innerHTML: '' };
+  const render = new Function(
+    'state', '$', 'escapeHtml',
+    `${match[0]}\nreturn renderFilterChips;`,
+  )(
+    state,
+    () => container,
+    value => String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;'),
+  );
+  render('filterChips', filterKey, options, labelMap, hideValues);
+  return container.innerHTML;
+}
+
+function parseFilterChips(html) {
+  return [...html.matchAll(/<span class="filter-chip( active)?" data-filter="[^"]*" data-value="([^"]*)">([^<]*)<\/span>/g)]
+    .map(match => ({ active: Boolean(match[1]), value: match[2], text: match[3] }));
+}
+
+test('clientType=renter 聚合 chip 的 data-value 仍是 renter', async () => {
+  const html = await readFile(DICTIONARY_PAGE, 'utf8');
+  const out = renderFilterChipsFromPage(
+    html,
+    { filters: { clientType: 'renter' } },
+    'clientType',
+    ['tenant', 'renter'],
+    { tenant: '租户', renter: '租户' },
+    ['all'],
+  );
+  const chips = parseFilterChips(out).filter(chip => chip.text === '租户');
+  assert.equal(chips.length, 1, 'tenant/renter 应聚合为同一个「租户」chip');
+  assert.equal(chips[0].value, 'renter', '选中态必须沿用当前原始码，点击前后不漂移');
+  assert.equal(chips[0].active, true);
+});
+
+test('未映射码 layer=shi 仍生成 chip 且 value 为原码', async () => {
+  const html = await readFile(DICTIONARY_PAGE, 'utf8');
+  const out = renderFilterChipsFromPage(
+    html,
+    { filters: {} },
+    'layer',
+    ['qi', 'shi'],
+    { qi: '器' },
+    null,
+  );
+  const chip = parseFilterChips(out).find(item => item.value === 'shi');
+  assert.ok(chip, '未映射码 shi 不能丢失筛选入口');
+  assert.equal(chip.text, 'shi');
+  assert.equal(chip.active, false);
+});

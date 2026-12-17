@@ -266,6 +266,30 @@
     background: #ddd;
     color: #555;
   }
+  /* 兜底「同类型参考」：与真相关区分 */
+  .related-list li .related-ref {
+    display: inline-block;
+    padding: 1px 8px;
+    font-size: 11px;
+    border-radius: 3px;
+    margin-left: 6px;
+    background: transparent;
+    border: 1px dashed #bbb;
+    color: #888;
+  }
+  .related-list li.is-ref { background: transparent; border: 1px dashed #ddd; }
+  .related-more { margin-top: 8px; text-align: center; }
+  .related-more button {
+    font-size: 13px;
+    padding: 6px 14px;
+    border-radius: 100px;
+    border: 1px dashed #ccc;
+    background: transparent;
+    color: #666;
+    cursor: pointer;
+  }
+  .related-more button:hover { border-color: var(--primary); color: var(--primary); }
+  .related-more button[disabled] { opacity: .6; cursor: default; }
 
   /* Actions */
   .actions-bar {
@@ -487,9 +511,9 @@
       loading.remove();
       if(!data || !data.id){
         main.innerHTML = `
-          <div class="error-box">
-            <h3>❌ 依据不存在</h3>
-            <p>ID <code>${id}</code> 在知识底座中未找到。</p>
+          <div class="error-box" id="evidenceEmptyState">
+            <h3>❌ 未找到该依据</h3>
+            <p>ID <code>${id}</code> 在知识底座中不存在。</p>
             <p style="margin-top:12px;"><a href="/workspace/">← 回到工作台</a></p>
           </div>`;
         return;
@@ -588,18 +612,47 @@
       .then(data => {
         const container = document.getElementById('related');
         if(!container || !data || !data.related || !data.related.length) return;
-        const items = data.related.map(r => `
-          <li>
+        renderRelatedList(container, data, id);
+      })
+      .catch(()=>{}); // related 加载失败不影响主内容
+  }
+
+  // 兜底默认只给 2 条且标注「同类型参考」，其余按需展开
+  function renderRelatedList(container, data, id, expanded){
+    const list = data.related || [];
+    const items = list.map(r => `
+          <li${r.reference ? ' class="is-ref"' : ''}>
             <a href="/evidence/${r.id}">${r.name || r.title || r.id}</a>
             <span class="related-type">${r.entryType || ''}</span>
+            ${r.reference ? `<span class="related-ref">${r.referenceLabel || '同类型参考'}</span>` : ''}
           </li>`).join('');
-        container.innerHTML = `
+    const available = Number(data.referenceAvailable) || 0;
+    const shown = Number(data.referenceCount) || 0;
+    const more = !expanded && available > shown
+      ? `<div class="related-more"><button type="button" data-related-more>查看更多同类型参考</button></div>`
+      : '';
+    container.innerHTML = `
           <div class="detail-card">
             <h2>🔗 相关依据</h2>
             <ul class="related-list">${items}</ul>
+            ${more}
           </div>`;
+    const btn = container.querySelector('[data-related-more]');
+    if(btn) btn.addEventListener('click', function(){ expandRelated(container, btn, id); });
+  }
+
+  function expandRelated(container, btn, id){
+    btn.disabled = true;
+    btn.textContent = '加载中…';
+    fetch('/api/entry/related?id=' + encodeURIComponent(id) + '&limit=8&references=all')
+      .then(r => r.json())
+      .then(data => {
+        if(data && data.related && data.related.length) renderRelatedList(container, data, id, true);
       })
-      .catch(()=>{}); // related 加载失败不影响主内容
+      .catch(function(){
+        btn.disabled = false;
+        btn.textContent = '查看更多同类型参考';
+      });
   }
 
   function typeBadge(t){

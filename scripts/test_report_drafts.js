@@ -462,6 +462,74 @@ test('正式发布与正式导出始终禁用，草稿 HTML 的 formal/publish �
   assert.equal(draft.status, 'local_draft');
 });
 
+// 外链闸门：canonical 只是给搜索引擎的声明，浏览器不会发起请求 → 唯一放行项。
+// 其余 script/img/link/iframe/audio/video/source 的外链一律继续拦；
+// rel 必须精确为 canonical 才放行，rel="stylesheet canonical" 这类多值写法照样拦。
+const EXTERNAL_ASSET_RE = /<(?:script|img|link|iframe|audio|video|source)\b[^>]*(?:src|href)=["'](?:https?:)?\/\//i;
+function assertNoExternalAssets(html, label) {
+  const scanned = html.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>/gi, '');
+  assert.doesNotMatch(scanned, EXTERNAL_ASSET_RE, label || '不得加载外部资源');
+}
+
+// Cloudflare Insights 需要放行 beacon 脚本与其上报端点。
+// 四张报表页共用同一套规则，但期望集合按页给（index 的 script-src 是 'self'，样张是 'unsafe-inline'）。
+const CSP_HOST_SCRIPT = 'https://static.cloudflareinsights.com';
+const CSP_HOST_CONNECT = 'https://cloudflareinsights.com';
+const REPORT_CSP_EXPECTED = {
+  'reports/index.html': {
+    'script-src': ["'self'", CSP_HOST_SCRIPT],
+    'connect-src': ["'self'", CSP_HOST_CONNECT]
+  },
+  'reports/sample-b3.html': {
+    'script-src': ["'unsafe-inline'", CSP_HOST_SCRIPT],
+    'connect-src': ["'self'", CSP_HOST_CONNECT]
+  },
+  'reports/sample-decor.html': {
+    'script-src': ["'unsafe-inline'", CSP_HOST_SCRIPT],
+    'connect-src': ["'self'", CSP_HOST_CONNECT]
+  },
+  'reports/sample-l2.html': {
+    'script-src': ["'unsafe-inline'", CSP_HOST_SCRIPT],
+    'connect-src': ["'self'", CSP_HOST_CONNECT]
+  }
+};
+
+function cspContent(html, label) {
+  const match = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
+  assert.ok(match, label + ' 缺少 meta CSP');
+  return match[1];
+}
+
+function cspTokens(content, directive, label) {
+  const match = content.match(new RegExp('(?:^|;)\\s*' + directive + '\\s+([^;]+)'));
+  assert.ok(match, label + ' 缺少 ' + directive);
+  return match[1].trim().split(/\s+/);
+}
+
+// 精确主机 + 反向断言：通配符、裸协议、后缀/前缀伪装一律不许
+function assertCspPolicy(content, expected, label) {
+  assert.match(content, /(?:^|;)\s*default-src\s+'none'/, label + " default-src 必须为 'none'");
+  Object.keys(expected).forEach(function (directive) {
+    const tokens = cspTokens(content, directive, label);
+    assert.deepEqual(tokens.slice().sort(), expected[directive].slice().sort(),
+      label + ' ' + directive + ' 放行集合不符：' + tokens.join(' '));
+    tokens.forEach(function (token) {
+      assert.ok(token !== '*', label + ' ' + directive + ' 不得含通配符');
+      assert.doesNotMatch(token, /^(?:https?|wss?|data|blob):$/i, label + ' ' + directive + ' 不得放行裸协议 ' + token);
+      ['cloudflareinsights.com', 'static.cloudflareinsights.com'].forEach(function (host) {
+        const disguise = new RegExp('^https://(?:[^/]+\\.)?' + host.replace(/\./g, '\\.') + '[.:-]', 'i');
+        assert.ok(!disguise.test(token), label + ' ' + directive + ' 不得使用 ' + host + ' 的后缀伪装 ' + token);
+      });
+    });
+  });
+}
+
+function assertReportCsp(html, pagePath) {
+  const expected = REPORT_CSP_EXPECTED[pagePath];
+  assert.ok(expected, '未登记 CSP 期望：' + pagePath);
+  assertCspPolicy(cspContent(html, pagePath), expected, pagePath);
+}
+
 test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印和关键控件约束', function () {
   const root = path.resolve(__dirname, '..');
   const htmlPath = path.join(root, 'reports', 'index.html');
@@ -469,15 +537,31 @@ test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印
   const html = fs.readFileSync(htmlPath, 'utf8');
   const js = fs.readFileSync(jsPath, 'utf8');
 
-  assert.match(html, /<meta http-equiv="Content-Security-Policy"[^>]+default-src 'none'/);
-  assert.match(html, /connect-src 'none'/);
-  assert.match(html, /script-src 'self'/);
+  // 四页（index + 三张样张）各跑一遍，期望集合按页给
+  Object.keys(REPORT_CSP_EXPECTED).forEach(function (pagePath) {
+    const pageHtml = pagePath === 'reports/index.html' ? html : fs.readFileSync(path.join(root, pagePath), 'utf8');
+    assertReportCsp(pageHtml, pagePath);
+  });
+
+  // 反向自测：通配、裸协议、后缀伪装必须被同一套断言拦下，防止闸门被写松
+  const baseCsp = cspContent(html, 'reports/index.html');
+  const expectedIndex = REPORT_CSP_EXPECTED['reports/index.html'];
+  [
+    ["script-src 通配符", baseCsp.replace("script-src 'self' " + CSP_HOST_SCRIPT, "script-src 'self' *")],
+    ["connect-src 裸协议", baseCsp.replace("connect-src 'self' " + CSP_HOST_CONNECT, 'connect-src https:')],
+    ["script-src 后缀伪装", baseCsp.replace(CSP_HOST_SCRIPT, CSP_HOST_SCRIPT + '.evil.test')],
+    ["connect-src 前缀伪装", baseCsp.replace(CSP_HOST_CONNECT, 'https://evil-cloudflareinsights.com')]
+  ].forEach(function (fixture) {
+    assert.throws(function () {
+      assertCspPolicy(fixture[1], expectedIndex, fixture[0]);
+    }, assert.AssertionError, fixture[0] + ' 必须被 CSP 断言拦下');
+  });
   const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   assert.ok(scriptTags.length > 0);
   scriptTags.forEach(function (match) {
     assert.equal(match[2].trim(), '', '不应存在内联脚本：' + match[1]);
   });
-  assert.doesNotMatch(html, /<(?:script|img|link|iframe|audio|video|source)\b[^>]*(?:src|href)=["'](?:https?:)?\/\//i);
+  assertNoExternalAssets(html, '报告页不得加载外部资源（canonical 声明除外）');
   assert.doesNotMatch(html, /@import|url\(\s*["']?https?:/i);
   assert.match(html, /name="viewport"[^>]+width=device-width/);
   assert.match(html, /@media \(max-width: 680px\)/);
@@ -512,6 +596,34 @@ test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印
   assert.ok(js.includes('input.value = current.data[item.name]'));
   assert.ok(!/fetch\s*\(|XMLHttpRequest|navigator\.sendBeacon|WebSocket|window\.open/.test(js));
   assert.ok(!/localStorage\.clear\s*\(/.test(js), '不得提供清空全部存储的操作');
+});
+
+test('外链闸门只放行 canonical：绝对 canonical 通过，外域样式/脚本仍必须失败', function () {
+  // ① 绝对 canonical 能通过（双引号 / 单引号 / 协议相对三种常见写法）
+  assertNoExternalAssets('<link rel="canonical" href="https://fengsheng.tech/reports/">', '绝对 canonical 不应被当成外部资源');
+  assertNoExternalAssets("<link rel='canonical' href='https://fengsheng.tech/reports/'>", '单引号 canonical 应放行');
+  assertNoExternalAssets('<link rel="canonical" href="//fengsheng.tech/reports/">', '协议相对 canonical 应放行');
+  assertNoExternalAssets('<link rel="stylesheet" href="/assets/report-drafts.css">', '站内相对资源应放行');
+
+  // ② 闸门没松：外域 stylesheet / script / img / iframe 仍必须失败
+  [
+    ['外域 stylesheet', '<link rel="stylesheet" href="https://cdn.example.com/a.css">'],
+    ['外域 stylesheet（协议相对）', '<link rel="stylesheet" href="//cdn.example.com/a.css">'],
+    ['外域 script', '<script src="https://cdn.example.com/a.js"></script>'],
+    ['外域 script（协议相对）', '<script src="//cdn.example.com/a.js"></script>'],
+    ['外域 img', '<img src="https://cdn.example.com/a.png">'],
+    ['外域 iframe', '<iframe src="https://cdn.example.com/a.html"></iframe>'],
+    ['多值 rel 不得借 canonical 放行', '<link rel="stylesheet canonical" href="https://cdn.example.com/a.css">']
+  ].forEach(function (item) {
+    assert.throws(function () {
+      assertNoExternalAssets(item[1], item[0]);
+    }, assert.AssertionError, item[0] + ' 必须被拦下');
+  });
+
+  // canonical 与外部脚本同时出现时，仍要拦住脚本（放行只针对 canonical 本身）
+  assert.throws(function () {
+    assertNoExternalAssets('<link rel="canonical" href="https://fengsheng.tech/reports/"><script src="https://cdn.example.com/a.js"></script>');
+  }, assert.AssertionError, '不能因为存在 canonical 就整体放行');
 });
 
 test('显式场景类型不会静默恢复其他类型的草稿', function () {

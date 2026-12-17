@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
+import { assertReportSampleRouteContract } from './report_route_harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -488,15 +489,7 @@ test('真实点击：BROKER 点 b3 走常显槽位出 b3 入口（不回归）',
   }
 });
 
-test('路由：KNOWN_ROUTES 含三条 /reports/sample-l2，页面文件存在', () => {
-  assert.ok(existsSync(PAGE_PATH));
+test('路由：/reports/sample-* 两写法 200、尾斜杠 404（真请求）', async () => {
   assert.ok(existsSync(JSON_PATH));
-  ['/reports/sample-l2', '/reports/sample-l2/', '/reports/sample-l2.html'].forEach((p) => {
-    assert.ok(workerJs.includes(`'${p}'`), `KNOWN_ROUTES 缺 ${p}`);
-  });
-  [
-    '/reports/sample-b3', '/reports/sample-b3/', '/reports/sample-b3.html',
-    '/reports/sample-decor', '/reports/sample-decor/', '/reports/sample-decor.html',
-    '/reports', '/reports/',
-  ].forEach((p) => assert.ok(workerJs.includes(`'${p}'`), `原有路由 ${p} 不得丢失`));
+  await assertReportSampleRouteContract({ workerSource: workerJs });
 });

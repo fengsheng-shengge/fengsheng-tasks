@@ -255,7 +255,7 @@
       if (!response.ok) throw new Error('scene index ' + response.status);
       state.index = await response.json();
       if (!state.index.lines.some((item) => item.code === state.line)) state.line = 'purchase';
-      const total = state.index.total_entries || 6368;
+      const total = state.index.total_entries || 6413;
       $('#totalEntries').textContent = total.toLocaleString('zh-CN');
       $('#totalDomains').textContent = state.index.lines.reduce((set, line) => new Set([...set, ...line.domains]), new Set()).size;
       renderLineTabs();

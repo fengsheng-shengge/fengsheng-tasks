@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
+import { assertReportSampleRouteContract } from './report_route_harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -345,13 +346,6 @@ test('DECOR redirect → home-design 落点真实渲染 d5 家装入口', async 
   }
 });
 
-test('路由：KNOWN_ROUTES 含三条 /reports/sample-decor，页面文件存在', () => {
-  assert.ok(existsSync(PAGE_PATH));
-  ['/reports/sample-decor', '/reports/sample-decor/', '/reports/sample-decor.html'].forEach((p) => {
-    assert.ok(workerJs.includes(`'${p}'`), `KNOWN_ROUTES 缺 ${p}`);
-  });
-  [
-    '/reports/sample-b3', '/reports/sample-b3/', '/reports/sample-b3.html',
-    '/reports', '/reports/',
-  ].forEach((p) => assert.ok(workerJs.includes(`'${p}'`), `原有路由 ${p} 不得丢失`));
+test('路由：/reports/sample-* 两写法 200、尾斜杠 404（真请求）', async () => {
+  await assertReportSampleRouteContract({ workerSource: workerJs });
 });

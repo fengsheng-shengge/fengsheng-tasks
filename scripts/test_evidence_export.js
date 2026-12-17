@@ -446,7 +446,7 @@ test('词条页 E 区：无 E 区（词条 404）不抛错、不产生挂载点'
   const doc = dom.window.document;
   try {
     assert.equal(evidenceMount(doc), null);
-    assert.match(doc.getElementById('mainContent').textContent, /未找到词条/);
+    assert.match(doc.getElementById('mainContent').textContent, /未找到该词条/);
   } finally {
     dom.window.close();
   }
