@@ -66,15 +66,15 @@ class TestBaselineOnCurrentEntries(unittest.TestCase):
         cls.report = vi.build_baseline(cls.entries, cls.dicts)
 
     def test_entry_total_matches_online_shard_baseline(self):
-        self.assertEqual(self.report['total_entries'], 6420)
+        self.assertEqual(self.report["total_entries"], 6427)
 
     def test_capability_denominator_excludes_non_knowledge_types(self):
         cap = self.report['cap_skills']
         self.assertEqual(set(cap['excluded_entry_types']), {'ABIL', 'QUIZ', 'JOB', 'NAV'})
-        self.assertEqual(cap['knowledge_entries'], 6173)
+        self.assertEqual(cap['knowledge_entries'], 6180)
         self.assertEqual(cap['nonempty_covered'], 2474)
-        self.assertEqual(cap['missing'], 3699)
-        self.assertEqual(cap['nonempty_coverage_pct'], 40.1)
+        self.assertEqual(cap['missing'], 3706)
+        self.assertEqual(cap['nonempty_coverage_pct'], 40.0)
         self.assertIsNone(cap['valid_id_coverage_pct'],
                           '未提供权威能力目录时不能声称有效 ID 覆盖率')
 
@@ -83,7 +83,7 @@ class TestBaselineOnCurrentEntries(unittest.TestCase):
         self.assertEqual(domain['empty'], 0)
         self.assertEqual(domain['legacy_alias_entries'], 174)
         self.assertEqual(domain['unknown_value_count'], 0)
-        self.assertEqual(domain['canonical_compliant_entries'], 6246)
+        self.assertEqual(domain['canonical_compliant_entries'], 6253)
 
     def test_consumer_baseline_counts_empty_and_all_separately(self):
         consumer = self.report['dictionaries']['consumer_type']
@@ -100,7 +100,7 @@ class TestBaselineOnCurrentEntries(unittest.TestCase):
 
     def test_layer_baseline_moves_ability_values_to_legacy_bucket(self):
         layer = self.report['dictionaries']['layer']
-        self.assertEqual(layer['empty'], 6200)
+        self.assertEqual(layer["empty"], 6207)
         self.assertEqual(layer['legacy_ability_entries'], 220)
         self.assertEqual(layer['canonical_compliant_entries'], 0)
 
