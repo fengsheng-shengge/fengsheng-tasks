@@ -162,6 +162,7 @@ window.FSJson = (function () {
 </script>
 <script src="/js/domain-config.js"></script>
 <script src="/academy/decor-stages.generated.js"></script>
+<script src="/js/borrowed-content.js"></script>
 <script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -966,6 +967,17 @@ function convertQuiz(rawQuestions){
       return;
     }
   }
+  // LS11-102：借用域（ASSET / AFTER / SPECIAL）测评题库均为通用交易题库，
+  // 与考试页同批统一口径——可体验，但不计分、不写 fs_care_profile、不写 Person、不参与晋升。
+  var _borrowedAssessment = window.BorrowedContent
+    ? window.BorrowedContent.isBorrowedDomain(domainParam)
+    : (domainParam === 'ASSET' || domainParam === 'AFTER' || domainParam === 'SPECIAL');
+  if (_borrowedAssessment) {
+    DOMAIN_EXPERIENCE_ONLY = true;
+    window.DOMAIN_EXPERIENCE_ONLY = DOMAIN_EXPERIENCE_ONLY;
+    DOMAIN_TEST_SUPPORTED = true;
+    if (!DOMAIN_CONFIGS[domainParam]) DOMAIN_CONFIGS[domainParam] = DOMAIN_CONFIGS.SPECIAL || DOMAIN_CONFIGS.TRANSACTION;
+  }
   CURRENT_DOMAIN = domainParam;
   SELECTED_DOMAINS = uniqDomains;
 
@@ -1386,7 +1398,7 @@ function updateIntroStats() {
   var domainNote = CURRENT_DOMAIN === 'DECOR'
     ? '家装 7 维硬技能 · 当前无软技能题'
     : (CURRENT_DOMAIN === 'TRANSACTION' ? '硬技能 7 维 + 软技能 5 维'
-      : (DOMAIN_EXPERIENCE_ONLY ? '通用交易题库（非岗位专属）· 体验不计分' : '通用交易题库（非岗位专属）'));
+      : (DOMAIN_EXPERIENCE_ONLY ? '当前为借用内容（通用交易题库，非岗位专属）· 不计分、不写画像' : '通用交易题库（非岗位专属）'));
   var stats = {
     qCount: qText,
     time: tText,
@@ -1673,7 +1685,7 @@ function showReport() {
     if(posBadge) posBadge.style.display = 'none';
   }
   var gradeEl = document.getElementById('report-grade');
-  if (DOMAIN_EXPERIENCE_ONLY)   { gradeEl.textContent = '体验模式 · 不计分、不参与等级晋升'; gradeEl.style.color = '#8a7040'; }
+  if (DOMAIN_EXPERIENCE_ONLY)   { gradeEl.textContent = '当前为借用内容 · 不计分、不写画像、不参与等级晋升'; gradeEl.style.color = '#8a7040'; }
   else if (displayTotal >= 80)  { gradeEl.textContent = 'A 能力结构优秀，持续精进'; gradeEl.style.color = '#2ecc71'; }
   else if (displayTotal >= 65)  { gradeEl.textContent = 'B 整体扎实，部分维度可补强'; gradeEl.style.color = '#3498db'; }
   else if (displayTotal >= 45)  { gradeEl.textContent = 'C 能力缺口明显，请重点突破'; gradeEl.style.color = '#f39c12'; }
@@ -2321,7 +2333,7 @@ function renderNextSteps(avg, lowest, secondLowest){
   cards.push({
     emoji: '📊',
     title: '查看能力画像',
-    desc: DOMAIN_EXPERIENCE_ONLY ? '本次体验结果不计分、不进画像，可查看此前已计入的领域画像' : '7 维雷达图 · 综合分 · 等级与弱项补强',
+    desc: DOMAIN_EXPERIENCE_ONLY ? '当前为借用内容·本次不计分、不写画像，可查看此前已计入的领域画像' : '7 维雷达图 · 综合分 · 等级与弱项补强',
     href: academyHref(act.profile_href, {}),
     color: '#c9a962'
   });
