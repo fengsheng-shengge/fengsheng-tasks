@@ -218,6 +218,9 @@ export async function probePage(chrome, url, opts = {}) {
       const desc = document.querySelector('meta[name="description"]');
       const truthEls = Array.from(document.querySelectorAll('[data-truth="summary.entries_total"]'));
       const fsEls = Array.from(document.querySelectorAll('[data-fs-count]'));
+      const ids = ['tcSceneCount','academyQuizCount2','academyQuizBig','academyQuizTotal','academyQuizCount','pcSceneCount'];
+      const idText = {};
+      ids.forEach((id) => { const el = document.getElementById(id); if (el) idText[id] = el.textContent.trim(); });
       const navEntry = performance.getEntriesByType('navigation')[0] || {};
       return JSON.stringify({
         finalUrl: location.href,
@@ -226,6 +229,7 @@ export async function probePage(chrome, url, opts = {}) {
         description: desc ? (desc.content || desc.getAttribute('content') || '') : null,
         truthValues: truthEls.map((e) => e.textContent.trim()),
         fsCounts: fsEls.map((e) => [e.getAttribute('data-fs-count'), e.textContent.trim()]),
+        idText,
         nav: {
           ttfb: Math.round(navEntry.responseStart || 0),
           dcl: Math.round(navEntry.domContentLoadedEventEnd || 0),
@@ -258,6 +262,7 @@ export async function probePage(chrome, url, opts = {}) {
     description: dom.description || null,
     truthValues: dom.truthValues || [],
     fsCounts: dom.fsCounts || [],
+    idText: dom.idText || {},
     nav: dom.nav || {},
     eventStatuses: eventRequests.map((e) => e.status),
     eventRequests,

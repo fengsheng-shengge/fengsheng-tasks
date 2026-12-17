@@ -41,6 +41,15 @@ const PAGES = [
   { path: '/reports/', name: '场景报告' },
 ];
 
+// LS11-104 合并后目标：卡片的 scenes 与 exam_qs（不是 data-fs-count 的维度/课程计数）。
+const ACADEMY_DOMAINS = [
+  { domain: 'DECOR', scenes: 19, exam: 240 },
+  { domain: 'SPECIAL', scenes: 18, exam: 240 },
+  { domain: 'TRANSACTION', scenes: 18, exam: 240 },
+  { domain: 'ASSET', scenes: 18, exam: 240 },
+  { domain: 'AFTER', scenes: 18, exam: 240 },
+];
+
 // /reports/ 为内部页，#449 明确移除 canonical，不判失败；其它 12 页必须有。
 const CANONICAL_EXEMPT = new Set(['/reports/']);
 const MISSING_ID = 'LS11-109-NO-SUCH-ID';
@@ -51,9 +60,11 @@ const DEFAULT_SETTLE = 2600;
 const RULES = [
   'BLOCKED / NOT_RUN 均不算通过。',
   '13 页任一次 /api/event 返回 503 → LS11-101 FAIL。',
-  '/data/truth.json 与 /api/knowledge-stats、/api/entries 不一致 → LS11-102 与 LS11-109 的「口径一致」项 BLOCKED；证据里同时保留各数字与差值，不静默取一个。',
+  '/data/truth.json 与 /api/knowledge-stats、/api/entries 不一致 → LS11-109 的「口径一致」项 BLOCKED；证据里同时保留各数字与差值，不静默取一个。',
+  'LS11-102 本批只有三条验收：借用内容打标且 counts_to_profile=false、87→0、首题避开禁用示例且带借用提示；相关词条类型分布仅作观测，不参与 102 判定。',
+  'LS11-104 只看 5 域卡片 scenes / exam_qs 是否达到合并后目标（DECOR 19/240，SPECIAL 18/240，TRANSACTION/ASSET/AFTER 18/240）；基线未合并，当前判 FAIL。',
   '/entry/<不存在id> 必须返回 404；返回 200 → LS11-106 FAIL。',
-  'LS11-109 收口结论：有 FAIL → FAIL；否则有 BLOCKED/NOT_RUN → BLOCKED；全 PASS 才 PASS。',
+  'LS11-109 收口结论：前置 105/107/108 未出包 → BLOCKED；前置满足后，有 FAIL → FAIL；否则有 BLOCKED/NOT_RUN → BLOCKED；全 PASS 才 PASS。',
 ];
 
 function parseArgs(argv) {
@@ -213,6 +224,7 @@ async function collectTarget({ label, base, settle, outDir, online }) {
   console.log(`[${label}] Chrome 启动（pages=13, settle=${settle}ms）`);
   const chrome = await launchChrome({ proxy: process.env.HTTPS_PROXY || process.env.https_proxy });
   const probes = [];
+  const academyDomains = [];
   try {
     for (const page of PAGES) {
       process.stdout.write(`  - ${page.path} ... `);
@@ -220,6 +232,25 @@ async function collectTarget({ label, base, settle, outDir, online }) {
       probe.page = page;
       probes.push(probe);
       console.log(`HTTP ${probe.status || 'ERR'} · event=${probe.eventStatuses.join('/') || 'none'} · consoleErr=${probe.errors.length}`);
+    }
+
+    // LS11-104：逐域读卡片 scenes / exam_qs（与 data-fs-count 的维度/课程计数无关）。
+    console.log(`[${label}] LS11-104 五域卡片 scenes/exam_qs`);
+    for (const d of ACADEMY_DOMAINS) {
+      const probe = await probePage(chrome, withBase(base, `/academy/?domain=${d.domain}`), { settleMs: settle });
+      const scenesText = probe.idText?.tcSceneCount ?? probe.idText?.pcSceneCount ?? null;
+      const examText = probe.idText?.academyQuizCount2 ?? probe.idText?.academyQuizTotal ?? probe.idText?.academyQuizBig ?? null;
+      academyDomains.push({
+        domain: d.domain,
+        status: probe.status,
+        scenesText,
+        examText,
+        scenes: toNumber(scenesText),
+        exam: toNumber(examText),
+        expectedScenes: d.scenes,
+        expectedExam: d.exam,
+      });
+      console.log(`  - ${d.domain}: scenes=${scenesText ?? 'n/a'} exam_qs=${examText ?? 'n/a'} (期望 ${d.scenes}/${d.exam})`);
     }
   } finally {
     await chrome.close();
@@ -321,6 +352,7 @@ async function collectTarget({ label, base, settle, outDir, online }) {
     contract,
     smoke,
     probes,
+    academyDomains,
     truth: { status: truthRes.status, total: truthTotal, bodyBytes: truthRes.body.length },
     stats: { status: statsRes.status, total: statsTotal, domains: statsJson?.total_domains ?? null },
     entries: { status: entriesRes.status, total: entriesTotal },
@@ -344,6 +376,8 @@ async function collectTarget({ label, base, settle, outDir, online }) {
           return acc;
         }, {})
       ).map(([k, v]) => `${k}:${v}`).join(','),
+      fields: related[0] ? Object.keys(related[0]).join(',') : '',
+      countsField: related.some((x) => Object.prototype.hasOwnProperty.call(x || {}, 'counts_to_profile')),
     },
     consumerSamples,
     entryPage404: { status: entryPage404.status, finalUrl: entryPage404.finalUrl, error: entryPage404.error },
@@ -354,6 +388,7 @@ async function collectTarget({ label, base, settle, outDir, online }) {
 
 function buildRows(result) {
   const rows = [];
+  const observations = [];
   const add = (ticket, item, verdict, evidence) => rows.push({ ticket, item, verdict, evidence });
   const isLocal = !result.online;
 
@@ -422,26 +457,41 @@ function buildRows(result) {
   else if (truthMismatch || entriesMismatch) caliberVerdict = 'BLOCKED';
   else if (pageMismatch) caliberVerdict = 'FAIL';
   else caliberVerdict = 'PASS';
-  add('LS11-102', '词条口径 truth/stats/entries/页面 四处一致', caliberVerdict, caliberEvidence);
+  // LS11-102 本批验收只有三条；口径一致归 LS11-109，不混入 102。
 
-  const relatedOk = result.related.count > 0
-    && result.related.annotated === result.related.count
-    && result.related.maxSameType <= 2;
   add(
     'LS11-102',
-    '借用内容标注：related 每条有 reference 布尔且同类型≤2',
-    relatedOk ? 'PASS' : 'FAIL',
-    `HTTP ${result.related.status}; count=${result.related.count}; annotated=${result.related.annotated}; max_same_type=${result.related.maxSameType}; types=${result.related.types || 'n/a'}`
+    '借用内容打标且 counts_to_profile=false',
+    'BLOCKED',
+    `待 102 合并后复验；线上 related 字段=${result.related.fields || 'n/a'}; counts_to_profile_present=${result.related.countsField ? 'yes' : 'no'}`
   );
+  add(
+    'LS11-102',
+    '借用内容计数 87→0',
+    'BLOCKED',
+    '待 102 合并后复验；线上无 87 计数口径，需开发给出合并前后计数证据'
+  );
+  add(
+    'LS11-102',
+    '首题避开禁用示例且带借用提示',
+    'BLOCKED',
+    '待 102 合并后复验；需首题样本与借用提示的页面/接口证据'
+  );
+
+  observations.push({
+    item: '相关词条类型分布（LAW 7/10，同类型≤2 未生效）',
+    result: '观测',
+    evidence: `HTTP ${result.related.status}; count=${result.related.count}; annotated=${result.related.annotated}; max_same_type=${result.related.maxSameType}; types=${result.related.types || 'n/a'}; 说明=该口径不属于 W1-102 本批验收，仅作现状观测`,
+  });
 
   const consumerBad = result.consumerSamples.reduce((n, x) => n + x.bad, 0);
   const consumerStatusOk = result.consumerSamples.every((x) => x.status === 200);
-  add(
-    'LS11-102',
-    '画像隔离：clientType 过滤抽样无串画像',
-    consumerStatusOk && consumerBad === 0 ? 'PASS' : 'FAIL',
-    result.consumerSamples.map((x) => `${x.tag}:HTTP${x.status}/total=${x.total}/sampled=${x.sampled}/bad=${x.bad}`).join('; ')
-  );
+  observations.push({
+    item: '画像隔离：clientType 过滤抽样无串画像（非 102 本批三条验收）',
+    result: '观测',
+    evidence: result.consumerSamples.map((x) => `${x.tag}:HTTP${x.status}/total=${x.total}/sampled=${x.sampled}/bad=${x.bad}`).join('; ')
+      + `; overall=${consumerStatusOk && consumerBad === 0 ? 'no_cross_profile_in_sample' : 'cross_profile_or_error'}`,
+  });
 
   add(
     'LS11-103',
@@ -450,25 +500,23 @@ function buildRows(result) {
     '任务说明只给出 101/102/104/105/106/107/108，103 无验收口径，未擅自假设'
   );
 
-  const academy = pageProbes.find((p) => p.page.path === '/academy/');
-  const academiaExpected = { core_courses: 12, core_chapters: 58, ext_courses: 0, hard_dims: 7, soft_dims: 5 };
-  const fsRaw = academy?.fsCounts || [];
-  const fsMap = {};
-  for (const [k, v] of fsRaw) if (!(k in fsMap)) fsMap[k] = v;
-  const fsMismatch = Object.entries(fsMap).filter(([k, v]) => academiaExpected[k] != null && String(academiaExpected[k]) !== String(v));
-  const fsMissing = Object.keys(academiaExpected).filter((k) => !(k in fsMap));
-  const fsPlaceholder = Object.values(fsMap).filter((v) => v === '—' || v === '').length;
+  const academyList = result.academyDomains || [];
+  const scenesMismatch = academyList.filter((x) => x.status !== 200 || x.scenes !== x.expectedScenes);
+  const examMismatch = academyList.filter((x) => x.status !== 200 || x.exam !== x.expectedExam);
+  const scenesActual = academyList.map((x) => `${x.domain}:${x.scenes ?? 'n/a'}`).join(',');
+  const scenesExpected = academyList.map((x) => `${x.domain}:${x.expectedScenes}`).join(',');
+  const examActual = academyList.map((x) => `${x.domain}:${x.exam ?? 'n/a'}`).join(',');
   add(
     'LS11-104',
-    '/academy/ 卡片数字读 data/academy-counts.json',
-    academy?.status === 200 && fsMismatch.length === 0 && fsMissing.length === 0 ? 'PASS' : 'FAIL',
-    `HTTP ${academy?.status ?? 'ERR'}; slots=${fsRaw.length}; rendered=${Object.entries(fsMap).map(([k, v]) => `${k}=${v}`).join(',') || 'none'}; config=core_courses:12,core_chapters:58,hard_dims:7,soft_dims:5,ext_courses:0; mismatched=${fsMismatch.map(([k, v]) => `${k}:${v}≠${academiaExpected[k]}`).join(',') || 'none'}; missing=${fsMissing.join(',') || 'none'}`
+    '5 域卡片 scenes 达到合并后目标（DECOR 19；其余 18）',
+    scenesMismatch.length ? 'FAIL' : 'PASS',
+    `actual_scenes=${scenesActual || 'n/a'}; expected_scenes=${scenesExpected || 'DECOR:19,SPECIAL:18,TRANSACTION:18,ASSET:18,AFTER:18'}; mismatched=${scenesMismatch.map((x) => `${x.domain}:${x.scenes ?? 'n/a'}≠${x.expectedScenes}`).join(',') || 'none'}; note=基线为未合并状态，当前为合并前值`
   );
   add(
     'LS11-104',
-    '/academy/ 无计数占位符残留',
-    academy?.status === 200 && fsPlaceholder === 0 ? 'PASS' : 'FAIL',
-    `placeholder_left=${fsPlaceholder}; slots=${fsRaw.length}`
+    '5 域卡片 exam_qs 达到合并后目标（均 240）',
+    examMismatch.length ? 'FAIL' : 'PASS',
+    `actual_exam=${examActual || 'n/a'}; expected_exam=均240; mismatched=${examMismatch.map((x) => `${x.domain}:${x.exam ?? 'n/a'}≠${x.expectedExam}`).join(',') || 'none'}; note=基线为未合并状态，当前为合并前值`
   );
 
   add('LS11-105', '交互四项（触控/页签/跳转等）', 'NOT_RUN', '需人工或交互脚本；本包只做只读加载回归，105 尚未出包');
@@ -562,18 +610,22 @@ function buildRows(result) {
 
   const fails = rows.filter((r) => r.verdict === 'FAIL');
   const blocks = rows.filter((r) => r.verdict === 'BLOCKED' || r.verdict === 'NOT_RUN');
+  // 按 W1 任务书：105/107/108 尚未出包，109 收口前置不满足 → 收口结论 BLOCKED。
+  const prereqReleased = false;
   let finalVerdict = 'PASS';
-  if (fails.length) finalVerdict = 'FAIL';
+  if (!prereqReleased) finalVerdict = 'BLOCKED';
+  else if (fails.length) finalVerdict = 'FAIL';
   else if (blocks.length) finalVerdict = 'BLOCKED';
   add(
     'LS11-109',
     'W1 收口结论',
     finalVerdict,
-    `除本行外 FAIL=${fails.length}; BLOCKED/NOT_RUN=${blocks.length}; 明细见本表；日期=${result.generatedAt}`
+    `前置=105/107/108未出包→BLOCKED; 除本行外 FAIL=${fails.length}; BLOCKED/NOT_RUN=${blocks.length}; 明细见本表；日期=${result.generatedAt}`
   );
 
   for (const r of rows) r.timestamp = result.generatedAt;
-  return rows;
+  for (const o of observations) o.timestamp = result.generatedAt;
+  return { rows, observations };
 }
 
 function csvEscape(v) {
@@ -581,12 +633,17 @@ function csvEscape(v) {
   return `"${s.replace(/"/g, '""')}"`;
 }
 
-async function writeOutputs(result, rows, outDir) {
+async function writeOutputs(result, rows, observations, outDir) {
   const header = ['工单号', '验收项', '判定', '证据字段', '时间戳'];
   const csv = '\uFEFF' + [header, ...rows.map((r) => [r.ticket, r.item, r.verdict, r.evidence, r.timestamp])]
     .map((line) => line.map(csvEscape).join(','))
     .join('\r\n') + '\r\n';
   await writeFile(path.join(outDir, 'acceptance.csv'), csv, 'utf8');
+
+  const obsCsv = '\uFEFF' + [['观测项', '结果', '证据字段', '时间戳'], ...observations.map((o) => [o.item, o.result, o.evidence, o.timestamp])]
+    .map((line) => line.map(csvEscape).join(','))
+    .join('\r\n') + '\r\n';
+  await writeFile(path.join(outDir, 'observations.csv'), obsCsv, 'utf8');
 
   const pageCsvHeader = ['页面', '路径', '状态码', 'api_event', 'event_requested', 'canonical', 'description', 'console_errors', 'bad_responses', 'truth_rendered', 'ttfb_ms', 'dcl_ms', 'load_ms', 'title'];
   const pageCsv = '\uFEFF' + [pageCsvHeader, ...result.probes.map((p) => [
@@ -614,6 +671,7 @@ async function writeOutputs(result, rows, outDir) {
   md.push('');
   md.push(`- 目标：**${result.label}** · \`${result.base}\``);
   md.push(`- 仓库：\`${result.repo.commit || 'n/a'}\` · 分支 \`${result.repo.branch || 'n/a'}\` · Node ${result.repo.node}`);
+  md.push(`- 基线状态：**未合并状态**（101/102/104/106 的修复包尚未合并到当前基线；104 按合并后目标判定，因此当前为 FAIL）。`);
   md.push(`- 生成时间：${result.generatedAt}`);
   md.push(`- 判定汇总：PASS ${verdictCount.PASS || 0} · FAIL ${verdictCount.FAIL || 0} · BLOCKED ${verdictCount.BLOCKED || 0} · NOT_RUN ${verdictCount.NOT_RUN || 0}`);
   md.push(`- 运行命令：\`qa/w1-regression/run.sh --target ${result.online ? 'online' : 'local'}\``);
@@ -633,7 +691,7 @@ async function writeOutputs(result, rows, outDir) {
   md.push(`| 首页渲染值（data-truth） | ${sameNotation(pageTruth.total)}（raw=${pageTruth.raw ?? 'n/a'}） | ${result.probes.find((p) => p.page.path === '/')?.status ?? 'ERR'} |`);
   if (truth.total != null && stats.total != null && truth.total !== stats.total) {
     md.push('');
-    md.push(`> ⚠️ 历史差异：truth=${truth.total}，接口=${stats.total}，差 ${stats.total - truth.total} 条。按判定口径，LS11-102 / LS11-109 口径项记 **BLOCKED**，不取任一值当结论。`);
+    md.push(`> ⚠️ 历史差异：truth=${truth.total}，接口=${stats.total}，差 ${stats.total - truth.total} 条。按判定口径，LS11-109 口径项记 **BLOCKED**，不取任一值当结论。`);
   }
   md.push('');
   md.push(`## 验收表`);
@@ -643,6 +701,16 @@ async function writeOutputs(result, rows, outDir) {
   for (const r of rows) {
     md.push(`| ${r.ticket} | ${r.item.replace(/\|/g, '\\|')} | **${r.verdict}** | ${r.evidence.replace(/\|/g, '\\|').replace(/\n/g, ' ')} | ${r.timestamp} |`);
   }
+  md.push('');
+  md.push(`## 观测项（非本批验收）`);
+  md.push('');
+  md.push(`| 观测项 | 结果 | 证据字段 | 时间戳 |`);
+  md.push(`| :--- | :---: | :--- | :--- |`);
+  for (const o of observations) {
+    md.push(`| ${o.item.replace(/\|/g, '\\|')} | ${o.result} | ${o.evidence.replace(/\|/g, '\\|')} | ${o.timestamp} |`);
+  }
+  md.push('');
+  md.push(`> 观测项不参与 LS11-102 判定，也不计入 PASS/FAIL/BLOCKED/NOT_RUN 汇总。`);
   md.push('');
   md.push(`## 13 页探测明细`);
   md.push('');
@@ -669,7 +737,7 @@ async function writeOutputs(result, rows, outDir) {
   md.push(result.smoke.output.trim().split('\n').slice(-10).join('\n'));
   md.push('```');
   md.push('');
-  md.push(`> 原始数据：\`raw.json\`；逐页：\`page-probes.csv\`；sitemap 逐条：\`sitemap-status.csv\`；脚本日志：\`logs/\`。`);
+  md.push(`> 原始数据：\`raw.json\`；逐页：\`page-probes.csv\`；sitemap 逐条：\`sitemap-status.csv\`；观测项：\`observations.csv\`；脚本日志：\`logs/\`。`);
   md.push('');
   await writeFile(path.join(outDir, 'acceptance.md'), md.join('\n'), 'utf8');
 }
@@ -730,8 +798,8 @@ async function main() {
       if (server) {
         result.localServerLog = path.relative(process.cwd(), server.logPath);
       }
-      const rows = buildRows(result);
-      await writeOutputs(result, rows, outDir);
+      const { rows, observations } = buildRows(result);
+      await writeOutputs(result, rows, observations, outDir);
       allResults.push({ label: t.label, base, outDir, rows });
       const counts = rows.reduce((acc, r) => {
         acc[r.verdict] = (acc[r.verdict] || 0) + 1;
