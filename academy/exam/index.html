@@ -373,6 +373,7 @@ a{text-decoration:none;color:inherit}
 
 <div class="footer-note"><br>© 2026 fengsheng.tech · <span data-truth-badge></span></div>
 
+<script src="/js/borrowed-content.js"></script>
 <script src="/academy/exam-results.js"></script>
 <script src="/academy/context-links.js"></script>
 <script src="/academy/decor-stages.generated.js"></script>
@@ -396,7 +397,28 @@ var EXAM_DOMAINS = [
   { id:'SPECIAL', name:'特殊居住' }
 ];
 // 这些领域暂未建设专属题库，统一走 getMergedExamDB 的通用交易题库。
+// LS11-102：借用域题目在写入前逐题标 source / counts_to_profile=false，交卷侧只累计原生题。
 var EXAM_FALLBACK_DOMAINS = ['ASSET', 'AFTER', 'SPECIAL'];
+function isBorrowedExamDomain(domain) {
+  return window.BorrowedContent
+    ? window.BorrowedContent.isBorrowedDomain(domain)
+    : EXAM_FALLBACK_DOMAINS.indexOf(domain) !== -1;
+}
+// LS11-102 v3：借用域组卷的语义过滤。
+// 「交易全流程…最容易出问题的环节」这类通用交易问句即使换逗号/加修饰词，
+// 也不应出现在 ASSET/AFTER/SPECIAL 的岗位卷；原生 TRANSACTION/DECOR 不受影响。
+function normalizeBorrowedQuestionText(text) {
+  return String(text || '').replace(/[\s\u3000，,。.？?！!、；;：:"'\u201c\u201d\u2018\u2019（）()【】《》<>·\-—_]/g, '');
+}
+function isGenericTradeQuestion(text) {
+  var t = normalizeBorrowedQuestionText(text);
+  if (!t) return false;
+  return /最容易(出问题|踩坑|出错|翻车|掉链子)/.test(t)
+    && /(交易|全流程)/.test(t);
+}
+function filterBorrowedGenericQuestions(list) {
+  return (list || []).filter(function(q){ return !isGenericTradeQuestion(q && q.q); });
+}
 var __dp = new URLSearchParams(location.search);
 function normalizeExamDomain(value) {
   var domain = String(value || 'TRANSACTION').toUpperCase();
@@ -523,7 +545,7 @@ var EXAM_DB = {
   'DIM-7': {
     name: '数字化协同',
     desc: '系统高效用法、数据安全、内部协作',
-    total: 10,
+    total: 9,
     questions: [
       { q:'经纪人用 AI 工具生成话术时，最重要的底线是？', opts:['直接用，省时间', 'AI 生成 → 真人复核 → 再发客户', '让客户自己判断', '不用 AI'], a:1, src:'ABIL-AI 工具使用准则', roles:'buyer,seller,renter,landlord,investor' },
       { q:'客户隐私数据（手机号/身份证）最安全的存储方式是？', opts:['公司 CRM 系统（加密）', '微信收藏', '写在笔记本', '手机备忘录'], a:0, src:'STD-数据安全规范', roles:'buyer,seller,renter,landlord,investor' },
@@ -533,7 +555,6 @@ var EXAM_DB = {
       { q:'"数字化工具"的核心价值是？', opts:['提升效率 + 沉淀可复用的方法和数据', '代替经纪人', '增加工作量', '让老板监控'], a:0, src:'PROC-数字化价值', roles:'buyer,seller,renter,landlord,investor' },
       { q:'以下哪种行为违反数据安全规范？', opts:['用公司 CRM', '把客户信息导出到个人 Excel', '客户数据脱敏后发给同事', '内部群讨论成交案例'], a:1, src:'STD-数据安全红线', roles:'buyer,seller,renter,landlord,investor' },
       { q:'AI 生成的房源文案，最可能出的问题是？', opts:['写得太好', '字数太少', '编造虚假信息（如不存在的配套）', '没有配图'], a:2, src:'ABIL-AI 使用风险', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'经纪人之间协作带看，信息共享的最佳方式是？', opts:['个人微信私聊', '发朋友圈', '口头传达', '公司系统内共享客户卡片 + 带看记录'], a:3, src:'PROC-协作流程', roles:'buyer,seller,renter,landlord,investor' },
       { q:'数字化时代，经纪人"不可被替代"的核心竞争力是？', opts:['会用所有 AI 工具', 'AI 生成 + 真人判断 + 长期关系维护', '发朋友圈勤', '话术背得熟'], a:1, src:'ABIL-数字化生存', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
@@ -623,6 +644,19 @@ var EXAM_DB = {
     ],
   },
 };
+
+// LS11-102：借用域在首屏同步打标，避免 qbank 异步合并完成前点开考试绕过标注。
+if (isBorrowedExamDomain(CURRENT_DOMAIN)) {
+  Object.keys(EXAM_DB).forEach(function(dim){
+    var questions = EXAM_DB[dim] && EXAM_DB[dim].questions;
+    if (!Array.isArray(questions)) return;
+    EXAM_DB[dim].questions = questions.map(function(q){
+      return window.BorrowedContent
+        ? window.BorrowedContent.annotateQuestion(q, CURRENT_DOMAIN)
+        : Object.assign({}, q, { source: 'TRANSACTION', counts_to_profile: false });
+    });
+  });
+}
 
 // ============================================================
 //  家装领域题库（CURRENT_DOMAIN === 'DECOR' 时替换 EXAM_DB）
@@ -1042,9 +1076,12 @@ function updateExamPositionHint() {
 }
 
 function examBankNoticeHtml(domain) {
-  if (EXAM_FALLBACK_DOMAINS.indexOf(domain) === -1) return '';
-  return '<br><span id="exam-bank-notice" style="color:#c46a3a;font-weight:700">说明：' +
-    examEsc(examDomainName(domain)) + '暂用通用交易题库，非岗位专属；仅按当前领域岗位权重组卷。</span>';
+  if (!isBorrowedExamDomain(domain)) return '';
+  var text = window.BorrowedContent
+    ? window.BorrowedContent.noticeText(domain)
+    : (examDomainName(domain) + '暂用通用交易题库，非岗位专属；仅供练习，不计分、不回写能力画像。');
+  return '<br><span id="exam-bank-notice" data-borrowed-domain="' + examEsc(domain) + '"' +
+    ' style="color:#a34f22;font-weight:700">说明：' + examEsc(text) + '</span>';
 }
 
 function updateExamBankNotice() {
@@ -1066,17 +1103,6 @@ function selectExamPosition(positionId) {
   fsTrackSafe('exam_position_select', { domain:CURRENT_DOMAIN, position:EXAM_POSITION });
 }
 
-function saveRolePaperResult(result) {
-  var key = 'fs_role_paper_results';
-  var all = {};
-  try { all = JSON.parse(localStorage.getItem(key) || '{}'); } catch(e){}
-  var resultPosition = result.position_id || EXAM_POSITION;
-  var resultDomain = result.domain || CURRENT_DOMAIN;
-  // 唯一键避免 TRANSACTION:LEASE 与 ASSET:LEASE 等跨领域同名岗位互相覆盖；旧裸键保留不删。
-  all[resultDomain + ':' + resultPosition] = result;
-  try { localStorage.setItem(key, JSON.stringify(all)); } catch(e){}
-}
-
 async function startRolePaper() {
   var rec = typeof examPositionRecord === 'function' ? examPositionRecord() : null;
   if (!rec) { alert('请先选择你的服务岗位，再开始岗位综合卷。'); return; }
@@ -1084,18 +1110,32 @@ async function startRolePaper() {
   if (btn) { btn.disabled = true; btn.textContent = '正在按岗位权重组卷…'; }
   try {
     var mod = await loadRoleExamModule();
+    var paperDomain = rec.domain || CURRENT_DOMAIN;
+    var borrowedPaper = isBorrowedExamDomain(paperDomain);
     var pools = {};
     DIM_ORDER.forEach(function(dim){
-      pools[dim] = (EXAM_DB[dim] && EXAM_DB[dim].questions) || [];
+      var pool = (EXAM_DB[dim] && EXAM_DB[dim].questions) || [];
+      // 借用域在组卷入口再做一次语义过滤，覆盖 qbank 合并完成前的点击窗口。
+      pools[dim] = borrowedPaper ? filterBorrowedGenericQuestions(pool) : pool;
     });
     var paper = mod.buildRolePaper(rec.weights, 20, pools, Math.random);
     if (!paper.questions.length) throw new Error('题库暂无可用题目');
 
     // 打乱各维度题目出现顺序，避免按维度整块作答；保留 _dim 供分维统计
     var shuffled = paper.questions.slice();
-    for (var i=shuffled.length-1;i>0;i--) {
-      var j = Math.floor(Math.random()*(i+1));
-      var tmp = shuffled[i]; shuffled[i]=shuffled[j]; shuffled[j]=tmp;
+    if (borrowedPaper) {
+      // LS11-102：借用域首题落岗位权重最高的维度，避免首题命中其他岗位的交易题
+      var weightOrder = Object.keys(rec.weights || {}).sort(function(a, b){
+        return (Number(rec.weights[b]) || 0) - (Number(rec.weights[a]) || 0) || a.localeCompare(b);
+      });
+      shuffled.sort(function(a, b){
+        return weightOrder.indexOf(a._dim) - weightOrder.indexOf(b._dim);
+      });
+    } else {
+      for (var i=shuffled.length-1;i>0;i--) {
+        var j = Math.floor(Math.random()*(i+1));
+        var tmp = shuffled[i]; shuffled[i]=shuffled[j]; shuffled[j]=tmp;
+      }
     }
     shuffled = shuffled.map(function(q){
       var opts = q.opts.slice();
@@ -1104,7 +1144,8 @@ async function startRolePaper() {
         var jj = Math.floor(Math.random()*(k+1));
         var tt=opts[k]; opts[k]=opts[jj]; opts[jj]=tt;
       }
-      return { q:q.q, opts:opts, a:opts.indexOf(correctText), src:q.src, roles:q.roles, _dim:q._dim };
+      return { q:q.q, opts:opts, a:opts.indexOf(correctText), src:q.src, roles:q.roles, _dim:q._dim,
+        source:q.source, counts_to_profile:q.counts_to_profile !== false };
     });
 
     currentExam = {
@@ -1167,8 +1208,12 @@ function convertQbankFormat(q) {
 
 // 合并题库：硬编码（10 题）+ qbank 扩充（按维度拉满到 cap 题）
 // 返回按维度聚合的完整题库
-async function getMergedExamDB(capPerDim) {
+// LS11-102：domain 为借用域时逐题打 source=借用来源域、counts_to_profile=false，
+// 打标发生在写入 localStorage / 画像之前，不在画像读取侧做过滤。
+async function getMergedExamDB(capPerDim, domain) {
   capPerDim = capPerDim || 20; // 默认每维 20 题（10 硬编码 + 10 qbank）
+  domain = domain || CURRENT_DOMAIN;
+  var borrowed = isBorrowedExamDomain(domain);
   var qbank = await loadQbank();
   var merged = {};
   var allDims = DIM_ORDER.concat(SOFT_DIM_ORDER);
@@ -1189,11 +1234,22 @@ async function getMergedExamDB(capPerDim) {
       });
     }
 
+    var questions = hardcoded.concat(supplement);
+    if (borrowed) {
+      // 借用域：通用交易问句（如「交易全流程…最容易出问题的环节」）不进池。
+      questions = filterBorrowedGenericQuestions(questions);
+      questions = questions.map(function(q){
+        return window.BorrowedContent
+          ? window.BorrowedContent.annotateQuestion(q, domain)
+          : Object.assign({}, q, { source: 'TRANSACTION', counts_to_profile: false });
+      });
+    }
+
     merged[dimCode] = {
       name: EXAM_DB[dimCode] ? EXAM_DB[dimCode].name : dimCode,
       desc: EXAM_DB[dimCode] ? EXAM_DB[dimCode].desc : '',
-      total: hardcoded.length + supplement.length,
-      questions: hardcoded.concat(supplement),
+      total: questions.length,
+      questions: questions,
     };
   });
 
@@ -1236,12 +1292,12 @@ async function getMergedExamDB(capPerDim) {
       if (roleLabel) roleLabel.textContent = '特殊居住客户类型';
     }
     updateExamBankNotice();
-    getMergedExamDB(20).then(function(merged) {
+    getMergedExamDB(20, CURR_DOMAIN).then(function(merged) {
       Object.keys(merged).forEach(function(k){ EXAM_DB[k] = merged[k]; });
       var totalQs = Object.values(EXAM_DB).reduce(function(s,d){ return s + d.total; }, 0);
       var sub = document.querySelector('.pg-sub');
       if (sub) {
-        sub.textContent = '（共 ' + totalQs + ' 题 · 每次开考从每维 10 题备选池随机抽 5 题 · 选项自动打乱 · 分数回写到能力画像）';
+        sub.textContent = '（共 ' + totalQs + ' 题 · 每次开考从每维 10 题备选池随机抽 5 题 · 选项自动打乱 · 当前为借用内容，不计分、不回写画像）';
       }
       updateExamBankNotice();
       renderGrid();
@@ -1251,7 +1307,7 @@ async function getMergedExamDB(capPerDim) {
   }
   // TRANSACTION 域：qbank 合并引擎（原经纪人题库）
   updateExamBankNotice();
-  getMergedExamDB(20).then(function(merged) {
+  getMergedExamDB(20, CURR_DOMAIN).then(function(merged) {
     Object.keys(merged).forEach(function(k){ EXAM_DB[k] = merged[k]; });
     var totalQs = Object.values(EXAM_DB).reduce(function(s,d){ return s + d.total; }, 0);
     var sub = document.querySelector('.pg-sub');
@@ -1660,7 +1716,8 @@ function startExam(dim) {
       var tt = opts[k]; opts[k] = opts[jj]; opts[jj] = tt;
     }
     var newA = opts.indexOf(correctText);  // 正确答案新索引
-    return { q: q.q, opts: opts, a: newA, src: q.src, roles: q.roles };
+    return { q: q.q, opts: opts, a: newA, src: q.src, roles: q.roles,
+      source: q.source, counts_to_profile: q.counts_to_profile !== false };
   });
   // 存入当前考试 session（原 db.questions 不变，重开考重新 shuffle）
   var _posRec = typeof examPositionRecord === 'function' ? examPositionRecord() : null;
@@ -1732,7 +1789,13 @@ function renderQuestion() {
     '</div>';
   }).join('');
 
+  var borrowLine = (q && q.counts_to_profile === false)
+    ? '<div class="em-borrowed" style="margin:0 0 8px;padding:6px 10px;border-radius:6px;background:#fdf1e7;color:#a34f22;font-size:11.5px;font-weight:600">当前为借用内容 · 来自' +
+      examEsc(window.BorrowedContent ? window.BorrowedContent.domainLabel(q.source) : '交易服务') +
+      '题库 · 本题不计分、不回写画像</div>'
+    : '';
   document.getElementById('em-body').innerHTML =
+    borrowLine +
     '<div class="em-q-num">第 ' + (idx+1) + ' 题 · 来源: ' + q.src + '</div>' +
     '<div class="em-q">' + q.q + '</div>' +
     '<div class="em-options">' + optsHtml + '</div>';
@@ -1807,25 +1870,44 @@ function submitExam() {
   var examPositionId = currentExam._positionId || EXAM_POSITION || '';
   var db = EXAM_DB[currentExam.dim] || { name: isRolePaper ? currentExam._positionName + ' · 岗位综合卷' : currentExam.dim, total: total };
   // 算分；岗位卷同时按题目 _dim 分维统计
+  // LS11-102：借用题（counts_to_profile=false）只进练习分，不计入任何 dim 成绩与画像；
+  // 全卷均为借用题时不写 fs_exam_results / 台账 / Person，只留一条标注为借用的历史。
   var score = 0;
+  var countedTotal = 0;
+  var countedScore = 0;
+  var borrowedTotal = 0;
   var wrongs = [];
   var rights = [];
   var dimStats = {};
   var dimAnswers = {};
   if (isRolePaper) {
-    DIM_ORDER.forEach(function(dim){ dimStats[dim] = { total:0, correct:0, pct:null }; dimAnswers[dim] = []; });
+    DIM_ORDER.forEach(function(dim){ dimStats[dim] = { total:0, correct:0, pct:null, borrowed:0 }; dimAnswers[dim] = []; });
   }
   for (var i = 0; i < total; i++) {
-    var correct = currentExam.answers[i] === qs[i].a;
+    var question = qs[i];
+    var counts = window.BorrowedContent
+      ? window.BorrowedContent.countsToProfile(question)
+      : question.counts_to_profile !== false;
+    var correct = currentExam.answers[i] === question.a;
     if (correct) { score++; rights.push(i); }
     else wrongs.push(i);
+    if (counts) {
+      countedTotal += 1;
+      if (correct) countedScore += 1;
+    } else {
+      borrowedTotal += 1;
+    }
     if (isRolePaper) {
-      var qdim = qs[i]._dim;
-      if (!dimStats[qdim]) dimStats[qdim] = { total:0, correct:0, pct:null };
+      var qdim = question._dim;
+      if (!dimStats[qdim]) dimStats[qdim] = { total:0, correct:0, pct:null, borrowed:0 };
       if (!dimAnswers[qdim]) dimAnswers[qdim] = [];
-      dimStats[qdim].total += 1;
-      if (correct) dimStats[qdim].correct += 1;
-      dimAnswers[qdim].push(currentExam.answers[i]);
+      if (!counts) {
+        dimStats[qdim].borrowed += 1;
+      } else {
+        dimStats[qdim].total += 1;
+        if (correct) dimStats[qdim].correct += 1;
+        dimAnswers[qdim].push(currentExam.answers[i]);
+      }
     }
   }
   if (isRolePaper) {
@@ -1835,36 +1917,48 @@ function submitExam() {
     });
   }
   var pct = Math.round(score / total * 100);
+  var countedPct = countedTotal > 0 ? Math.round(countedScore / countedTotal * 100) : null;
+  var attemptCountsToProfile = countedTotal > 0;
+  var borrowedSource = window.BorrowedContent ? window.BorrowedContent.sourceDomain(examDomain) : 'TRANSACTION';
   var passed = pct >= 80;
   var examCtx = typeof examContextQuery === 'function' ? examContextQuery(examDomain, examPositionId) : '';
   var grade = gradeOf(pct);
   var sceneContext = new URLSearchParams(location.search).get('scene') || '';
-  var paperMeta = isRolePaper ? {
+  var borrowMeta = {
+    source: attemptCountsToProfile ? null : borrowedSource,
+    counts_to_profile: attemptCountsToProfile,
+    borrowed_questions: borrowedTotal,
+    counted_total: countedTotal,
+    counted_pct: countedPct
+  };
+  var paperMeta = isRolePaper ? Object.assign({
     mode:'role_paper', domain:examDomain, sceneKey:sceneContext,
     position_id:currentExam._positionId, position_name:currentExam._positionName,
     quota:currentExam._quota, by_dim:dimStats
-  } : { mode:'dim_exam', domain:examDomain, sceneKey:sceneContext };
+  }, borrowMeta) : Object.assign({ mode:'dim_exam', domain:examDomain, sceneKey:sceneContext }, borrowMeta);
 
-  // 岗位卷：整卷只写独立记录与一条历史；各 DIM 按实际题目分别回写画像
+  // 岗位卷：整卷只写独立记录与一条历史；各 DIM 按实际原生题目分别回写画像
   // 批次 2：一次提交只用一个 ledgerId + 一个时间戳（台账/旧键/Person 三处同源，避免跨毫秒重复计次）
   var attemptId = 'exam_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
   var attemptTs = new Date().toISOString();
   // 错题快照随历史落盘，供结果页与历史详情离线回看。
   var historyWrongs = buildWrongSnapshot(qs, currentExam.answers, currentExam.dim);
-  saveResults(currentExam.dim, score, total, currentExam.answers, paperMeta, { ledgerId: attemptId, timestamp: attemptTs, wrongs: historyWrongs });
+  saveResults(currentExam.dim, score, total, currentExam.answers, paperMeta, {
+    ledgerId: attemptId, timestamp: attemptTs, wrongs: historyWrongs,
+    skipProfile: !attemptCountsToProfile,
+    // 借用内容不写历史：fs_exam_history 全仓无画像读取方，但为彻底避免“借用成绩留痕”，
+    // 借用卷只在本页结果区展示，不落任何 localStorage 成绩键。
+    skipHistory: !attemptCountsToProfile
+  });
   if (isRolePaper) {
-    saveRolePaperResult(Object.assign({
-      timestamp:attemptTs, score:score, total:total, pct:pct,
-      answers:currentExam.answers
-    }, paperMeta));
     Object.keys(dimStats).forEach(function(dim){
       var s = dimStats[dim];
       if (s.total <= 0) return;
-      saveResults(dim, s.correct, s.total, dimAnswers[dim], {
+      saveResults(dim, s.correct, s.total, dimAnswers[dim], Object.assign({
         mode:'role_paper_dim', domain:examDomain,
         position_id:currentExam._positionId, position_name:currentExam._positionName,
         paper_timestamp:attemptTs
-      }, { skipHistory:true, keepBest:true, ledgerId: attemptId + ':' + dim, timestamp: attemptTs });
+      }, borrowMeta), { skipHistory:true, keepBest:true, ledgerId: attemptId + ':' + dim, timestamp: attemptTs });
     });
   }
 
@@ -1873,10 +1967,13 @@ function submitExam() {
 
   // 新架构：Person 聚合层只接受合法维度；岗位卷逐维提交，不伪造 ROLE_PAPER
   // 批次 2：≥80 与 <80 都提交（画像取最好成绩，低分只增弱项标记，不压低既有分）
+  // LS11-102：借用题不提交给 Person，避免通过 Person 侧再次进入画像。
   if (window.Person && typeof window.Person === 'function') {
     try {
       var _p = new window.Person();
-      if (isRolePaper) {
+      if (!attemptCountsToProfile) {
+        /* 借用内容练习：不回写画像 */
+      } else if (isRolePaper) {
         Object.keys(dimStats).forEach(function(dim){
           if (dimStats[dim].total > 0 && dimStats[dim].pct != null) {
             _p.submitExam(dim, dimStats[dim].pct, {
@@ -1886,7 +1983,7 @@ function submitExam() {
           }
         });
       } else {
-        _p.submitExam(currentExam.dim, Math.round(pct), {
+        _p.submitExam(currentExam.dim, countedPct, {
           domain: examDomain, mode: 'dim_exam', positionId: examPositionId,
           ts: attemptTs, ledgerId: attemptId
         });
@@ -1921,24 +2018,36 @@ function submitExam() {
 
   document.getElementById('em-progress-label').textContent = '完成！';
   document.getElementById('em-fill').style.width = '100%';
+  var borrowedBanner = attemptCountsToProfile ? '' :
+    '<div class="er-borrowed" style="background:#fdf1e7;border:1px solid #e6c3a8;color:#a34f22;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;margin:8px 0;text-align:left">' +
+      '当前为借用内容 · ' + examEsc(examDomainName(examDomain)) + '暂用' + examEsc(examDomainName(borrowedSource || 'TRANSACTION')) +
+      '题库；本次仅练习，不计分、不回写能力画像。</div>';
+  var borrowedSaved = attemptCountsToProfile ? '' :
+    '<div class="er-saved" style="color:#a34f22">📌 本次为借用内容练习（' + borrowedTotal + ' 题）· 未写入成绩、台账、历史与能力画像</div>';
+  var resultHeader = attemptCountsToProfile
+    ? '<div class="er-score">' + pct + '</div>' +
+      '<div class="er-label">得分 ' + score + ' / ' + currentExam._total + '</div>' +
+      '<span class="er-grade" style="color:' + grade.color + ';background:' + grade.bg + '">' + grade.label + '</span>'
+    : '<div class="er-score er-experience" style="font-size:22px;letter-spacing:1px">体验卷 · 不计分</div>' +
+      '<div class="er-label">答对 ' + score + ' / ' + currentExam._total + '（仅练习参考，不评级）</div>';
   document.getElementById('em-body').innerHTML =
     '<div class="em-result">' +
       (isRolePaper ? '<div style="font-size:12px;color:#c46a3a;font-weight:700;margin-bottom:6px">💼 ' + currentExam._positionName + ' · 岗位综合卷</div>' : '') +
-      '<div class="er-score">' + pct + '</div>' +
-      '<div class="er-label">得分 ' + score + ' / ' + currentExam._total + '</div>' +
-      '<span class="er-grade" style="color:' + grade.color + ';background:' + grade.bg + '">' + grade.label + '</span>' +
-      (isRolePaper ? rolePaperDimHtml(dimStats) : '') +
+      resultHeader +
+      borrowedBanner +
+      (isRolePaper && attemptCountsToProfile ? rolePaperDimHtml(dimStats) : '') +
       '<div class="er-desc">' +
-        (pct >= 80 ? '💪 ' + db.name + '维度掌握扎实 · 已回写能力画像！' :
+        (!attemptCountsToProfile ? '🧪 借用内容练习完成 · 这套题不计分，也不回写能力画像；想测真实水平请到对应领域学习。' :
+         pct >= 80 ? '💪 ' + db.name + '维度掌握扎实 · 已回写能力画像！' :
          pct >= 65 ? '📈 ' + db.name + '接近 80 分线 · 错题回顾后去 <a href="/academy/practice/' + examCtx + '" style="color:#3d5a3e;font-weight:600">场景练习</a> 补短板，再考一次' :
          pct >= 50 ? '📚 ' + db.name + '需要补强 · 建议先做 <a href="/care-test/' + examCtx + '" style="color:#3d5a3e;font-weight:600">能力测评</a> 定位弱项 · 再去 <a href="/academy/core-courses/' + examCtx + '" style="color:#3d5a3e;font-weight:600">核心课</a> 补门' :
          '🔴 ' + db.name + '基础薄弱 · 建议先做 <a href="/care-test/' + examCtx + '" style="color:#3d5a3e;font-weight:600">能力测评</a> 全面定位 · 再去 <a href="/academy/core-courses/' + examCtx + '" style="color:#3d5a3e;font-weight:600">核心课</a> 系统学习') +
       '</div>' +
-      (isRolePaper
+      (borrowedSaved || (isRolePaper
         ? '<div class="er-saved">' + (passed ? '✅ 整卷成绩已单独保存 · 各维度按实际题量回写最佳成绩，不覆盖更高的专项成绩' : '📌 本次 ' + pct + ' 分已记入历史与能力画像（各维度按实际题量回写，取最好成绩）') + ' · <a href="/academy/profile/' + examCtx + '" style="color:#3d5a3e;font-weight:700">查看岗位画像</a></div>'
         : (passed
           ? '<div class="er-saved">✅ 分数已保存 · 已同步到 <a href="/academy/profile/' + examCtx + '" style="color:#3d5a3e;font-weight:700">能力画像</a></div>'
-          : '<div class="er-saved">📌 本次 ' + pct + ' 分已记入能力画像（取历史最好成绩）· 错题回顾后重考可提分</div>')) +
+          : '<div class="er-saved">📌 本次 ' + pct + ' 分已记入能力画像（取历史最好成绩）· 错题回顾后重考可提分</div>'))) +
     '</div>' + reviewHtml;
 
   document.getElementById('em-foot').innerHTML =
