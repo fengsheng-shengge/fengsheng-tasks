@@ -3,12 +3,11 @@
  * 运行: node tests/ls11-103-legacy-decor.test.js
  *
  * 覆盖：
- *  1. 7 张硬技能卡（DIM-1~7）静态标记，所有域视图（无 JS/爬虫、TRANSACTION、ASSET、小写 decor）都带标记
- *  2. 详情页 id=1~7 不分域同步标记；家装上下文才替换维度名
- *  3. 小写 decor 归一为 DECOR（列表整页替换、详情走岗位任务课），不再落未标记旧课
- *  4. EXAM_DB_DECOR 仅 7 个硬技能维标 legacy，TRANSACTION 题库不受影响
- *  5. saveResults 对旧维度题零写入（成绩/台账/历史），非旧题照常写入
- *  6. Person.submitExam 对旧维度题零写入（画像/掌握分/台账），非旧题照常写入
+ *  1. 7 张硬技能卡（DIM-1~7）在 DECOR 下加「旧维度课·待重写」，其他域不出现
+ *  2. 详情页 id=1~7 同步标记，且只在 DECOR 生效
+ *  3. EXAM_DB_DECOR 仅 7 个硬技能维标 legacy，TRANSACTION 题库不受影响
+ *  4. saveResults 对旧维度题零写入（成绩/台账/历史），非旧题照常写入
+ *  5. Person.submitExam 对旧维度题零写入（画像/掌握分/台账），非旧题照常写入
  */
 const fs = require('fs');
 const path = require('path');
@@ -159,13 +158,7 @@ function buildCourseFixture() {
     const descEl = dom.createElement('div');
     descEl.className = 'c-desc';
     descEl.textContent = '交易旧简介';
-    const flagEl = dom.createElement('span');
-    flagEl.className = 'c-legacy-flag';
-    flagEl.textContent = LEGACY_LABEL;
-    flagEl.setAttribute('role', 'note');
-    card.classList.add('card-legacy');
     card.appendChild(dimEl);
-    card.appendChild(flagEl);
     card.appendChild(nameEl);
     card.appendChild(descEl);
     originalCourseContent.set(card, {
@@ -201,63 +194,55 @@ test('标记文案无数字，页面不新增无依据数字', () => {
   assert(!/\d/.test(LEGACY_EXAM_LABEL), '考核标记不应含数字');
 });
 
-test('列表静态：7 张硬卡全部带标记，5 张软卡不带', () => {
-  const hardBlocks = COURSES_HTML.match(/<a class="card card-legacy"[\s\S]*?<\/a>/g) || [];
-  assert.strictEqual(hardBlocks.length, 7, `应 7 张硬技能卡，实际 ${hardBlocks.length}`);
-  hardBlocks.forEach((block) => {
-    assert(block.includes('class="c-legacy-flag"'), '硬卡缺 c-legacy-flag');
-    assert(block.includes('role="note"'), '标记缺 role=note（读屏）');
-    assert(block.includes(LEGACY_LABEL), '标记文案不符');
-  });
-  assert.strictEqual((COURSES_HTML.match(/class="c-legacy-flag"/g) || []).length, 7, '全页标记数应为 7');
-  const softBlocks = COURSES_HTML.match(/<a class="card" href="\/academy\/core-courses\/learn\/\?id=(?:8|9|10|11|12)">[\s\S]*?<\/a>/g) || [];
-  assert.strictEqual(softBlocks.length, 5, `应 5 张软技能卡，实际 ${softBlocks.length}`);
-  softBlocks.forEach((block) => assert(!block.includes('c-legacy-flag'), '软技能卡不应带旧维度标记'));
-});
-
-test('切域只还原/替换标题，7 个静态标记在所有域保留', () => {
+test('DECOR 分支给 7 张硬技能卡加 card-legacy + c-legacy-flag', () => {
   const { hardCards, sandbox } = buildCourseFixture();
   sandbox.domain = 'DECOR';
   sandbox.applyDomainCourseContent();
-  hardCards.forEach(({ card }, i) => {
-    assert.strictEqual(card.querySelector('.c-name').textContent, DECOR_NAMES[i], 'DECOR 卡名未替换');
-    assert(card.classList.contains('card-legacy'), 'DECOR 缺 card-legacy');
-    assert(card.querySelector('.c-legacy-flag'), 'DECOR 缺标记节点');
+  let flags = 0;
+  hardCards.forEach(({ card }) => {
+    assert(card.classList.contains('card-legacy'), `${card.querySelector('.c-dim').textContent} 缺 card-legacy`);
+    const flag = card.querySelector('.c-legacy-flag');
+    assert(flag, '缺 c-legacy-flag');
+    assert.strictEqual(flag.textContent, LEGACY_LABEL, '标记文案不符');
+    assert.strictEqual(flag.attrs.role, 'note', '标记缺 role=note（读屏）');
+    assert(flag.attrs['aria-label'] && flag.attrs['aria-label'].indexOf('旧维度课') === 0, '标记缺 aria-label');
+    flags++;
   });
-  ['TRANSACTION', 'ASSET', 'AFTER', 'SPECIAL'].forEach((domain) => {
-    sandbox.domain = domain;
-    sandbox.applyDomainCourseContent();
-    hardCards.forEach(({ card }, i) => {
-      assert.strictEqual(card.querySelector('.c-name').textContent, '交易旧名' + (i + 1), `${domain} 卡名未还原`);
-      assert(card.classList.contains('card-legacy'), `${domain} 丢失 card-legacy`);
-      assert(card.querySelector('.c-legacy-flag'), `${domain} 丢失标记节点`);
-    });
+  assert.strictEqual(flags, 7, `标记数量应为 7，实际 ${flags}`);
+});
+
+test('切换到 TRANSACTION / ASSET 后标记全部清除（不误伤其他域）', () => {
+  const { hardCards, sandbox } = buildCourseFixture();
+  sandbox.domain = 'DECOR';
+  sandbox.applyDomainCourseContent();
+  sandbox.domain = 'TRANSACTION';
+  sandbox.applyDomainCourseContent();
+  hardCards.forEach(({ card }) => {
+    assert(!card.classList.contains('card-legacy'), 'TRANSACTION 仍有 card-legacy');
+    assert(!card.querySelector('.c-legacy-flag'), 'TRANSACTION 仍有标记节点');
+  });
+  sandbox.domain = 'ASSET';
+  sandbox.applyDomainCourseContent();
+  hardCards.forEach(({ card }) => {
+    assert(!card.classList.contains('card-legacy'), 'ASSET 仍有 card-legacy');
+    assert(!card.querySelector('.c-legacy-flag'), 'ASSET 仍有标记节点');
   });
 });
 
-test('applyDomainCourseContent 不再增删标记（标记为静态 HTML）', () => {
+test('列表页标记只写在 DECOR 分支（非 DECOR 提前 return）', () => {
   const fn = extractFunction(COURSES_HTML, 'function applyDomainCourseContent()');
-  assert(!fn.includes("classList.add('card-legacy')"), '不应动态添加 card-legacy');
-  assert(!fn.includes("classList.remove('card-legacy')"), '不应动态移除 card-legacy');
-  assert(!fn.includes('insertAdjacentElement'), '不应动态插入标记');
-  assert(!fn.includes('removeChild'), '不应动态移除标记');
+  const nonDecorReturn = fn.indexOf("if (domain !== 'DECOR')");
+  const marker = fn.indexOf("card.classList.add('card-legacy')");
+  assert(nonDecorReturn >= 0 && marker > nonDecorReturn, '标记必须位于 DECOR 分支之后');
 });
 
-test('详情页 id=1~7 不分域带 legacy + 可见标记；家装才换名', () => {
-  const at = LEARN_HTML.indexOf('if (id >= 1 && id <= 7)');
-  assert(at >= 0, '未找到详情页 id=1~7 覆盖块');
-  const block = LEARN_HTML.slice(at, at + 1600);
+test('详情页 id=1~7 在 DECOR 下带 legacy + 可见标记', () => {
+  const at = LEARN_HTML.indexOf("_ctxDomain === 'DECOR' && id >= 1 && id <= 7");
+  assert(at >= 0, '未找到详情页 DECOR id=1~7 覆盖块');
+  const block = LEARN_HTML.slice(at, at + 1200);
   assert(block.includes('legacy: true'), '详情页覆盖块缺 legacy: true');
-  assert(block.includes("_ctxDomain === 'DECOR'"), '家装换名必须以 DECOR 上下文为条件');
-  assert(block.includes('Object.assign({}, course, _decorOverride, { legacy: true })'), '详情页未使用统一覆盖对象');
   assert(LEARN_HTML.includes('旧维度课 · 待重写'), '详情页缺可见标记文案');
   assert(/class="legacy-flag"[^>]*role="note"/.test(LEARN_HTML), '详情页标记缺 role=note（读屏）');
-});
-
-test('小写 decor/Decor 归一为 DECOR（列表整页替换、详情拦截）', () => {
-  const decorPage = read('academy/decor-course-page.js');
-  assert(decorPage.includes("(params.get('domain') || '').toUpperCase() === 'DECOR'"), '列表页小写 domain 未归一');
-  assert(LEARN_HTML.includes("String(decorParams.get('domain') || '').toUpperCase() === 'DECOR'"), '详情页小写 domain 未归一');
 });
 
 // ===== 题库与写入闸门 =====

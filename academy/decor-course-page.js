@@ -6,7 +6,7 @@
   if (!catalog || !learning) return;
 
   var params = new URLSearchParams(location.search);
-  var enabled = (params.get('domain') || '').toUpperCase() === 'DECOR';
+  var enabled = (params.get('domain') || '') === 'DECOR';
   var readyResolve;
   window.__decorCourseReady = new Promise(function (resolve) { readyResolve = resolve; });
 
