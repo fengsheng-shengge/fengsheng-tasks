@@ -136,8 +136,8 @@ try {
   `);
   client.close();
 
-  const okA = state && state.openCards === 1 && state.items >= 1 && !/点击展开/.test(state.hint)
-    && stageTabs.count >= 1 && stageTabs.min >= 44;
+  const okCard = !!(state && state.openCards === 1 && state.items >= 1 && !/点击展开/.test(state.hint));
+  const okTabs = !!(stageTabs && stageTabs.count >= 1 && stageTabs.min >= 44);
   console.log('场景A 首张场景卡冷缓存状态:', JSON.stringify(state));
   console.log('场景A 390 阶段页签高度:', JSON.stringify(stageTabs));
 
@@ -198,11 +198,12 @@ try {
   const okB = failState && failState.empty && failState.items === 0 && retryState && retryState.items >= 1;
   console.log('场景B 断网失败态:', JSON.stringify(failState), '恢复重试态:', JSON.stringify(retryState));
 
-  if (okA && okB) {
+  if (okCard && okTabs && okB) {
     failed = 0;
-    console.log(`✅ PASS：A 冷缓存 ${state.items} 条；B 失败后收起再展开恢复 ${retryState.items} 条`);
+    console.log(`✅ PASS：A 冷缓存 ${state.items} 条；390 页签 ${stageTabs.count} 个 ≥44px；B 失败后收起再展开恢复 ${retryState.items} 条`);
   } else {
-    if (!okA) console.log('❌ FAIL：首张默认展开卡未自动加载关联依据');
+    if (!okCard) console.log('❌ FAIL：首张默认展开卡未自动加载关联依据');
+    if (!okTabs) console.log('❌ FAIL：390 阶段页签未达到 44px');
     if (!okB) console.log('❌ FAIL：分片失败后恢复网络，收起再展开未重试成功');
   }
 } catch (e) {
