@@ -733,6 +733,9 @@
   }
   .kb-item:last-child { border-bottom: none; }
   .kb-item:hover { transform: translateX(3px); }
+  a.kb-item { display: block; text-decoration: none; color: inherit; }
+  .kb-item-disabled { cursor: default; opacity: .65; }
+  .kb-item-disabled:hover { transform: none; }
   .kb-item-name { font-size: 12px; font-weight: 600; color: #1a3d24; margin-bottom: 3px; }
   .kb-item-alias { font-size: 11px; color: #8a7040; }
   .kb-item-cp { font-size: 11px; color: #555; margin-top: 4px; line-height: 1.5; }
@@ -5900,13 +5903,17 @@ window.FSJson = (function () {
     }
 
     var itemsHTML = matches.map(function(e){
+      // rawEntriesCache 来自 EvidenceAdapter 归一化输出，主键是 entry_id（对象上没有 id）
+      var entryId = e.entry_id || e.id || '';
       var typeBadge = '<span class="kb-item-type kb-type-' + e.entryType + '">' + (e.entryType || '') + '</span>';
       var dimHint = '';
       if (e.dim) dimHint = '<div class="kb-item-cp">🎯 能力维度：' + e.dim + '</div>';
-      return '<div class="kb-item" onclick="window.open(\'/evidence/?id=' + e.id + '\',\'_blank\')">' +
-        '<div class="kb-item-name">' + typeBadge + ' ' + (e.name || e.title || e.id) + '</div>' +
-        dimHint +
-      '</div>';
+      var inner = '<div class="kb-item-name">' + typeBadge + ' ' + (e.name || e.title || entryId || '未命名依据') + '</div>' + dimHint;
+      if (!entryId) {
+        // 拿不到主键就不出链接，避免 /evidence/?id=undefined 死链
+        return '<div class="kb-item kb-item-disabled">' + inner + '</div>';
+      }
+      return '<a class="kb-item" href="/evidence/?id=' + encodeURIComponent(entryId) + '" target="_blank" rel="noopener">' + inner + '</a>';
     }).join('');
 
     kbEl.innerHTML =
