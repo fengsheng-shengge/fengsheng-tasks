@@ -221,6 +221,13 @@ a{color:inherit;text-decoration:none}
 .qi-card .qc-name{font-size:15px;font-weight:700;line-height:1.4;margin-bottom:4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .qi-card .qc-meta{font-size:11px;color:var(--ink-soft);display:flex;gap:8px;flex-wrap:wrap}
 .qi-card .qc-answer{font-size:12px;color:var(--ink-soft);margin-top:6px;line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+/* 兜底「同类型参考」：与真相关视觉区分（虚线 + 弱化底 + 灰标签） */
+.qi-card.is-ref{border-style:dashed;background:rgba(26,61,36,0.02)}
+.qi-card.is-ref .qc-relation{background:rgba(120,120,120,0.12);color:#7a7a7a}
+.qi-more{margin-top:14px;text-align:center}
+.qi-more-btn{font-size:13px;padding:8px 16px;border-radius:100px;border:1px dashed var(--line);background:white;color:var(--ink-soft);cursor:pointer}
+.qi-more-btn:hover{border-color:var(--wood);color:var(--wood)}
+.qi-more-btn[disabled]{opacity:.6;cursor:default}
 
 /* ===== Layer Path indicator ===== */
 .layer-path{display:flex;align-items:center;gap:0;margin-bottom:20px;font-size:13px}
@@ -421,6 +428,7 @@ body.has-bottom-bar{padding-bottom:70px}
   <h2 class="qi-section-title">器层关联词条</h2>
   <p class="qi-section-sub">道法术器相邻层级的关联词条，从"知道"到"做到"</p>
   <div class="qi-grid" id="qiGrid"></div>
+  <div class="qi-more" id="qiMore"></div>
 </section>
 
 <!-- ===== Footer ===== -->
@@ -522,9 +530,19 @@ body.has-bottom-bar{padding-bottom:70px}
       layerPath: '相邻层级',
       sameLegalRef: '同法条',
       sameCtStLy: '同客户/阶段/层级',
-      sameTypeSev: '同类型/严重度'
+      sameTypeSev: '同类型参考'
     };
     return map[rel] || rel;
+  }
+
+  // 接口原样透传 tags.layer：绝大多数是数组，少数是字符串或缺省
+  function layerList(r) {
+    if (Array.isArray(r && r.layer)) return r.layer;
+    return r && r.layer ? [r.layer] : [];
+  }
+
+  function layerText(r) {
+    return layerList(r).join(' / ');
   }
 
   // E 区证据链挂载：按稳定挂载点 #fabe-evidence 定位，不依赖 .fabe-section 的序号/数量
@@ -930,19 +948,56 @@ body.has-bottom-bar{padding-bottom:70px}
     let html = '';
     related.forEach(r => {
       html += `
-        <a class="qi-card" href="?id=${encodeURIComponent(r.id)}">
-          <span class="qc-relation">${escapeHtml(relationLabel(r.relation))}</span>
+        <a class="qi-card${r.reference ? ' is-ref' : ''}" href="?id=${encodeURIComponent(r.id)}">
+          <span class="qc-relation">${escapeHtml(r.reference ? (r.referenceLabel || '同类型参考') : relationLabel(r.relation))}</span>
           <div class="qc-name">${escapeHtml(r.name)}</div>
           <div class="qc-meta">
             ${r.entryType ? `<span>${escapeHtml(r.entryType)}</span>` : ''}
             ${r.severity ? `<span>${escapeHtml(r.severity)}</span>` : ''}
             ${r.priority ? `<span>${escapeHtml(r.priority)}</span>` : ''}
-            ${r.layer ? `<span>${escapeHtml(r.layer)}</span>` : ''}
+            ${layerText(r) ? `<span>${escapeHtml(layerText(r))}</span>` : ''}
           </div>
           ${r.oneLineAnswer ? `<div class="qc-answer">${escapeHtml(r.oneLineAnswer)}</div>` : ''}
         </a>`;
     });
     qiGrid.innerHTML = html;
+  }
+
+  // 兜底参考默认只给 2 条（不凑满），其余按需展开
+  function renderQiMore(data) {
+    const box = $('#qiMore');
+    if (!box) return;
+    const available = Number(data && data.referenceAvailable) || 0;
+    const shown = Number(data && data.referenceCount) || 0;
+    if (available <= shown) {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = `<button class="qi-more-btn" id="qiMoreBtn" type="button">查看更多同类型参考</button>`;
+    const btn = $('#qiMoreBtn');
+    if (btn) btn.addEventListener('click', expandQiRelated);
+  }
+
+  async function expandQiRelated() {
+    const btn = $('#qiMoreBtn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '加载中…';
+    }
+    try {
+      const resp = await fetch('/api/entry/related?id=' + encodeURIComponent(entryId) + '&limit=15&references=all');
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const data = await resp.json();
+      const all = Array.isArray(data) ? data : (data.related || []);
+      renderQiRelated(all.filter(r => layerList(r).includes('qi')));
+      renderQiMore(null);   // 已按 limit 全量展开，收起「查看更多」避免重复点击
+    } catch (err) {
+      console.warn('[entry] 展开同类型参考失败', err);
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '查看更多同类型参考';
+      }
+    }
   }
 
   // ============================
@@ -993,8 +1048,9 @@ body.has-bottom-bar{padding-bottom:70px}
         const relatedData = await relatedResp.json();
         // relatedData is { id, name, currentLayer, total, related: [...] }
         const allRelated = Array.isArray(relatedData) ? relatedData : (relatedData.related || []);
-        const qiRelated = allRelated.filter(r => r.layer === 'qi');
+        const qiRelated = allRelated.filter(r => layerList(r).includes('qi'));
         renderQiRelated(qiRelated);
+        renderQiMore(qiRelated.length ? relatedData : null);
       }
 
     // Update scene link
