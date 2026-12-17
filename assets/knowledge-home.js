@@ -108,10 +108,22 @@
     return labels.length ? labels.slice(0, 2).join(' · ') : '查看正文与适用边界';
   }
 
+  function emptyActions(primaryHref, primaryLabel, secondaryHref, secondaryLabel) {
+    return `<div class="empty-actions"><a class="empty-action primary" href="${esc(primaryHref)}">${esc(primaryLabel)}</a><a class="empty-action" href="${esc(secondaryHref)}">${esc(secondaryLabel)}</a></div>`;
+  }
+
   function renderEntries(stage) {
     if (!stage || !stage.featured.length) {
       const domainMode = currentLine().mode === 'domains';
-      $('#entryList').innerHTML = `<div class="empty-state"><strong>${domainMode ? '请选择一个知识域' : '本阶段尚未配置精选内容'}</strong>${domainMode ? '上方保留该业务线的全部知识域入口；也可以直接浏览全部分类。' : '不使用无关条目凑数。你可以浏览全部相关结果，或提交内容补充。'}<div style="margin-top:12px"><a class="text-link" href="${dictionaryUrl()}">浏览全部相关内容 →</a></div></div>`;
+      const title = domainMode ? currentLine().name + ' · 精选词条尚未配置' : '本阶段尚未配置精选内容';
+      const reason = domainMode
+        ? '精选清单按业务线单独配置，这条线还没有配；此处不借用购房、租赁线的词条充数，也不做默认推荐。'
+        : '该阶段精选清单为空，不使用无关条目凑数，也不按热度自动补位。';
+      const where = domainMode
+        ? `上方 ${currentLine().domains.length} 个知识域入口可直达这条线的全部词条，也可在全量词典里按业务线与知识域筛选。`
+        : '可先看本阶段全部相关内容，或到全量词典按业务线、阶段和知识域筛选。';
+      const primaryLabel = domainMode ? '浏览该业务线全部内容 →' : '浏览本阶段全部相关内容 →';
+      $('#entryList').innerHTML = `<div class="empty-state"><strong>${esc(title)}</strong><p class="empty-reason">${esc(reason)}</p><p class="empty-reason">${esc(where)}</p>${emptyActions(dictionaryUrl(), primaryLabel, '/dictionary/?feedback=1', '提交内容缺口 →')}</div>`;
     } else {
       $('#entryList').innerHTML = stage.featured.map((entry) => `<a class="entry" href="/entry/?id=${encode(entry.id)}">
         <div class="entry-top"><span class="type${entry.severity === 'hard' ? ' risk' : ''}">${esc(entry.severity === 'hard' ? '风险/红线' : entry.entryTypeLabel)}</span><span class="type">${esc(entry.entryTypeLabel)}</span><span class="entry-id">${esc(entry.id)}</span></div>
@@ -119,9 +131,14 @@
         <div class="entry-foot"><span>${esc(evidenceLabel(entry))}</span><span>查看详情 →</span></div></a>`).join('');
     }
     $('#entryPanelTitle').textContent = stage ? stage.name + ' · 内容参考' : '按知识域浏览';
-    $('#entryPanelDesc').textContent = stage ? `精选 ${stage.featured.length} 条；非搜索排名，非专业复核背书。` : '选择具体知识域查看全部词条。';
-    $('#entryCount').textContent = stage ? stage.count.toLocaleString('zh-CN') + ' 条相关' : '';
+    $('#entryPanelDesc').textContent = stage
+      ? (stage.featured.length
+        ? `精选 ${stage.featured.length} 条；非搜索排名，非专业复核背书。`
+        : '本阶段精选尚未配置；下方是进入全部内容的入口，非搜索排名，非专业复核背书。')
+      : '这条业务线暂未配置精选词条，仅提供知识域与全部内容入口。';
+    $('#entryCount').textContent = stage ? stage.count.toLocaleString('zh-CN') + ' 条相关' : currentLine().domains.length + ' 个知识域';
     $('#allStageLink').href = dictionaryUrl();
+    $('#allStageLink').textContent = stage ? '查看本阶段全部知识内容 →' : '在全量词典中查看这条线的全部内容 →';
   }
 
   function reportSceneQuery() {
@@ -238,7 +255,7 @@
       if (!response.ok) throw new Error('scene index ' + response.status);
       state.index = await response.json();
       if (!state.index.lines.some((item) => item.code === state.line)) state.line = 'purchase';
-      const total = state.index.total_entries || 6368;
+      const total = state.index.total_entries || 6413;
       $('#totalEntries').textContent = total.toLocaleString('zh-CN');
       $('#totalDomains').textContent = state.index.lines.reduce((set, line) => new Set([...set, ...line.domains]), new Set()).size;
       renderLineTabs();

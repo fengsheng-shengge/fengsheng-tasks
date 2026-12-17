@@ -167,9 +167,9 @@ const checks = [
    () => logs.some(([lvl, msg]) => msg.includes('校正') && msg.includes('truth.json'))],
 
   // data-truth 断言
-  ['data-truth entries_total = "6,368"',
+  ['data-truth entries_total = "6,413"',
    () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
-           return el && el.textContent.trim() === '6,368'; }],
+           return el && el.textContent.trim() === '6,413'; }],
   ['data-truth 元素被标记 data-truth-resolved="1"',
    () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
            return el && el.getAttribute('data-truth-resolved') === '1'; }],

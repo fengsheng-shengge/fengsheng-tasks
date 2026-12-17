@@ -120,7 +120,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: 主库/分片/发布库变更必须带 review-approved
+      - name: 主库/分片/题库/发布库变更必须带 review-approved
         env:
           LABELS: ${{ needs.meta.outputs.labels }}
           BASE: ${{ needs.meta.outputs.base }}
@@ -133,14 +133,16 @@ jobs:
           CHANGED=$(git -c core.quotepath=false diff --name-only "origin/$BASE...HEAD")
           echo "变更文件："
           printf '%s\n' "$CHANGED"
-          if printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/|知识底座生产/)'; then
+          # 数据变更路径：主库/分片、v3 题库与衍生物（含 qbank 分片）、truth 数字源、生产库。
+          # 命中任一即要求 review-approved，缺标签直接 fail。
+          if printf '%s\n' "$CHANGED" | grep -qE '^(data/entries\.json|data/domains/|data/v3/|data/truth\.json|知识底座生产/)'; then
             if ! printf '%s' "$LABELS" | grep -q '"review-approved"'; then
-              echo "::error::修改主库/分片/发布库的 PR 必须带 review-approved 标签（审核通过后由审核人添加）。"
+              echo "::error::修改主库/分片/题库/发布库的 PR 必须带 review-approved 标签（审核通过后由审核人添加）。"
               exit 1
             fi
             echo "✅ 已带 review-approved 标签"
           else
-            echo "未改主库/分片/发布库，跳过审核标签检查"
+            echo "未改主库/分片/题库/发布库，跳过审核标签检查"
           fi
 
       - name: 待审批次不得与主库同 PR 合并

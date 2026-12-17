@@ -92,6 +92,9 @@
     border-bottom-color: var(--gold);
     font-weight: 600;
   }
+  /* P2：未开放领域（资产运营/后市场服务）明示不可用，点击/回车给 toast */
+  .domain-tab[aria-disabled="true"] { cursor: not-allowed; }
+  .domain-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   .domain-tag {
     font-size: 10px;
     background: rgba(255,255,255,0.15);
@@ -675,7 +678,25 @@
     .role-banner { flex-wrap: wrap; }
     .role-banner .rb-icon { width: 48px; height: 48px; font-size: 28px; border-radius: 12px; }
     .role-banner .rb-switch { flex: 0 0 100%; }
+    /* 2026-12-17 终验：岗位 pill 与「去测→」触控高度补到 44px（仅移动端，1440 不变） */
+    .role-banner .rb-switch-pill { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; }
+    .bp-check-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+    .vi-btn { display: inline-flex; align-items: center; min-height: 44px; }
     .main { padding: 24px 14px; }
+    /* P1 移动端断点：左栏 Timeline 从并排改为上方横滑条，主区单栏占满 */
+    .layout-wrapper { display: block; }
+    .layout-wrapper .journey-timeline {
+      position: static;
+      width: auto;
+      max-height: none;
+      margin: 12px 12px 0;
+      padding: 10px 12px;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+    .layout-wrapper .jt-stages { flex-direction: row; overflow-x: auto; padding-bottom: 2px; }
+    .layout-wrapper .jt-step { width: auto; flex-shrink: 0; min-width: 132px; }
+    .layout-wrapper .main { padding: 16px 14px 28px; }
     .growth-bar { flex-direction: column; }
     .gb-right { min-width: 0; }
     .search-section { padding: 20px 16px; }
@@ -868,8 +889,8 @@
     <a href="/workspace/" class="domain-tab">🏠 交易服务</a>
     <a href="/workspace/?m=SPECIAL&role=TRAVEL" class="domain-tab">🌿 特殊居住</a>
     <div class="domain-tab active">🛠 家装服务</div>
-    <div class="domain-tab">🔑 资产运营 <span class="domain-tag">即将</span></div>
-    <div class="domain-tab">🔧 后市场服务 <span class="domain-tag">即将</span></div>
+    <div class="domain-tab" role="button" tabindex="0" aria-disabled="true" title="资产运营领域筹备中，暂不可用">🔑 资产运营 <span class="domain-tag">即将</span></div>
+    <div class="domain-tab" role="button" tabindex="0" aria-disabled="true" title="后市场服务领域筹备中，暂不可用">🔧 后市场服务 <span class="domain-tag">即将</span></div>
   </div>
 
   <!-- ═══════════════ V1.6: 三段选择带 — 模块›角色›旅程段（与 workspace 统一）═══
@@ -2483,6 +2504,38 @@ renderCurrent();
       cb.checked = false;
       document.body.classList.remove('__fs_menu_open');
     }
+  });
+})();
+</script>
+<!-- P2：未开放领域点击反馈（此前点击完全静默） -->
+<script>
+(function() {
+  var timer = null;
+  function toast(msg) {
+    var el = document.getElementById('__fs_hd_toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = '__fs_hd_toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      el.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#1a3d24;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.15);opacity:0;transition:opacity .2s;';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.style.opacity = '1';
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function() { el.style.opacity = '0'; }, 2500);
+  }
+  document.querySelectorAll('.domain-tab[aria-disabled="true"]').forEach(function(tab) {
+    function notify() {
+      toast(tab.textContent.replace('即将', '').trim() + '领域筹备中，暂不可用');
+    }
+    tab.addEventListener('click', notify);
+    tab.addEventListener('keydown', function(e) {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      e.preventDefault();
+      notify();
+    });
   });
 })();
 </script>
