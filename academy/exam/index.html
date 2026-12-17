@@ -404,6 +404,21 @@ function isBorrowedExamDomain(domain) {
     ? window.BorrowedContent.isBorrowedDomain(domain)
     : EXAM_FALLBACK_DOMAINS.indexOf(domain) !== -1;
 }
+// LS11-102 v3：借用域组卷的语义过滤。
+// 「交易全流程…最容易出问题的环节」这类通用交易问句即使换逗号/加修饰词，
+// 也不应出现在 ASSET/AFTER/SPECIAL 的岗位卷；原生 TRANSACTION/DECOR 不受影响。
+function normalizeBorrowedQuestionText(text) {
+  return String(text || '').replace(/[\s\u3000，,。.？?！!、；;：:"'\u201c\u201d\u2018\u2019（）()【】《》<>·\-—_]/g, '');
+}
+function isGenericTradeQuestion(text) {
+  var t = normalizeBorrowedQuestionText(text);
+  if (!t) return false;
+  return /最容易(出问题|踩坑|出错|翻车|掉链子)/.test(t)
+    && /(交易|全流程)/.test(t);
+}
+function filterBorrowedGenericQuestions(list) {
+  return (list || []).filter(function(q){ return !isGenericTradeQuestion(q && q.q); });
+}
 var __dp = new URLSearchParams(location.search);
 function normalizeExamDomain(value) {
   var domain = String(value || 'TRANSACTION').toUpperCase();
@@ -1095,17 +1110,20 @@ async function startRolePaper() {
   if (btn) { btn.disabled = true; btn.textContent = '正在按岗位权重组卷…'; }
   try {
     var mod = await loadRoleExamModule();
+    var paperDomain = rec.domain || CURRENT_DOMAIN;
+    var borrowedPaper = isBorrowedExamDomain(paperDomain);
     var pools = {};
     DIM_ORDER.forEach(function(dim){
-      pools[dim] = (EXAM_DB[dim] && EXAM_DB[dim].questions) || [];
+      var pool = (EXAM_DB[dim] && EXAM_DB[dim].questions) || [];
+      // 借用域在组卷入口再做一次语义过滤，覆盖 qbank 合并完成前的点击窗口。
+      pools[dim] = borrowedPaper ? filterBorrowedGenericQuestions(pool) : pool;
     });
     var paper = mod.buildRolePaper(rec.weights, 20, pools, Math.random);
     if (!paper.questions.length) throw new Error('题库暂无可用题目');
 
     // 打乱各维度题目出现顺序，避免按维度整块作答；保留 _dim 供分维统计
     var shuffled = paper.questions.slice();
-    var paperDomain = rec.domain || CURRENT_DOMAIN;
-    if (isBorrowedExamDomain(paperDomain)) {
+    if (borrowedPaper) {
       // LS11-102：借用域首题落岗位权重最高的维度，避免首题命中其他岗位的交易题
       var weightOrder = Object.keys(rec.weights || {}).sort(function(a, b){
         return (Number(rec.weights[b]) || 0) - (Number(rec.weights[a]) || 0) || a.localeCompare(b);
@@ -1218,6 +1236,8 @@ async function getMergedExamDB(capPerDim, domain) {
 
     var questions = hardcoded.concat(supplement);
     if (borrowed) {
+      // 借用域：通用交易问句（如「交易全流程…最容易出问题的环节」）不进池。
+      questions = filterBorrowedGenericQuestions(questions);
       questions = questions.map(function(q){
         return window.BorrowedContent
           ? window.BorrowedContent.annotateQuestion(q, domain)
