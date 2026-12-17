@@ -255,6 +255,33 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
 </style>
 
+<!-- 0 结果首屏收敛：仅移动端、仅在 0 结果时压缩英雄区/筛选条高度，让空态卡进首屏。
+     必须放在 V2.2 patch 之后，才能盖掉上面 [class*="-tabs"]{flex-wrap:wrap!important} 等 480 断点规则。 -->
+<style id="__fs_empty_first_screen">
+  @media (max-width: 768px) {
+    body.dict-empty .hero { margin-bottom: 6px; }
+    body.dict-empty .hero h1 { font-size: 19px !important; line-height: 1.25 !important; margin-bottom: 0; }
+    /* 全量条数在空态卡文案里重复出现，移动端 0 结果时不再占首屏 */
+    body.dict-empty .hero-sub { display: none; }
+    body.dict-empty .scene-tabs {
+      flex-wrap: nowrap !important;
+      overflow-x: auto;
+      padding: 4px 16px;
+      margin-bottom: 8px;
+    }
+    body.dict-empty .scene-tab { flex: none; }
+    body.dict-empty .search-row { margin-bottom: 6px; }
+    body.dict-empty .result-summary { margin-bottom: 6px; }
+    body.dict-empty .mobile-filter-bar { margin-bottom: 8px; }
+    body.dict-empty .entry-cards.is-empty .empty { padding: 18px 10px; }
+    body.dict-empty .entry-cards .empty-icon { font-size: 26px; margin-bottom: 4px; }
+    body.dict-empty .entry-cards .empty-title { font-size: 16px; margin-bottom: 4px; }
+    body.dict-empty .entry-cards .empty-desc { font-size: 13px; }
+    body.dict-empty .entry-cards .empty-suggest { margin-top: 10px; }
+    body.dict-empty .entry-cards .empty-actions { margin-top: 10px; }
+  }
+</style>
+
 </head>
 <body>
 
@@ -980,6 +1007,8 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   function setEmptyLayout(isEmpty) {
     var panel = $('#filtersWrap');
     var toggle = $('#filtersToggle');
+    // 移动端 0 结果时给 body 打标记，压缩英雄区/筛选条，让空态卡进首屏
+    document.body.classList.toggle('dict-empty', !!isEmpty);
     if (!panel || !toggle) return;
     if (isEmpty && !state.filtersExpanded) {
       panel.classList.add('collapsed');
