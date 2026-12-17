@@ -2,6 +2,10 @@
 
 > 格式：日期 | 变更内容 | 版本/md5 | 拍板人 | 群通知凭证
 
+## 2026-12-17（2）
+- **首批 stats 上架（周更承诺恢复）**：stats_first_20261217.json——6427 条(5673c959/c90c324a)基线指标：ola 覆盖 100%（补齐工程收官）、source_url 1.6%(103/6427)、trust_level none 97%、lastVerified 77% 停在 2026-07 批量（失真待治理）、entryType 24 类分布 | preview md5 144b684fa8cc87a56ad88ea366489a71 | 小眼镜 | stats 字段口径待确认后转正 data/stats/（字典三步）
+- **五关自动检测 v3 适配欠账显性化**：five_gates_check.py v1.0 为 v2 字段口径（sayIt/gapPoint/evidenceIds/moment/redLinePass），对 v3 entries 全 0 误判；v3 映射（ola↔sayIt 已认账，gapPoint/evidenceIds/moment/redLinePass 无定义）未经 DICTIONARY 登记，不硬算第一指标；工单另开，映射口径需小酒窝儿/生哥确认 | — | 小眼镜 | issue 待建
+
 ## 2026-12-17
 - **素材类供给 v1 preview 上架**（生哥 12-17 拍板"内容多平台素材供给线"立项+指示产物让小扣子上线）：materials_batch1_20261217.json——3 条社媒素材（买房七问/卖房根因诊断/交易披露三清单），每条含小红书图文+抖音口播成品格式，sourceEntries=FS-PRO-V01/V02/V03/V04/V06 全部为已上线词条（主库基线 5673c959/6427），知识断言零新增 | preview md5 2d8574358d114511bcf5e2a02a34b347 | 小眼镜（内容线）| 工单见 GitHub issue
 - **主库基线刷新提示**：本仓 README/DICTIONARY 所载基线 6143(00c2e150) 已过时，主库现为 6427(5673c959)——FS-PRO 母条目 7(PR#473)+对照案例 7(PR#479) 特批上线；stats/ 周更承诺欠账，首批 stats 基线改按 6427 出（随下一批补齐） | — | 小眼镜 | —
