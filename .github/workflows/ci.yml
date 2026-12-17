@@ -245,6 +245,7 @@ jobs:
       - name: 学习成长域卡片计数回归（LS11-104）
         run: |
           # 卡片数字必须等于配置聚合值（场景目录 + truth.json 题库口径），页面不得写死。
+          set -o pipefail
           node --check academy/domain-card-metrics.mjs
           node --check tests/academy-domain-card-metrics.test.mjs
           node --test tests/academy-domain-card-metrics.test.mjs 2>&1 | tee academy-card-metrics.log
