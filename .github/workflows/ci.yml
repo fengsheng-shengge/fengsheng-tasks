@@ -255,6 +255,14 @@ jobs:
           node --test tests/tracker-dedup.test.js 2>&1 | tee tracker-dedup.log
           echo "TRACKER_DEDUP_DONE"
 
+      - name: 场景卡循证匹配回归（B 组）
+        run: |
+          # scene-evidence-match：local evidenceRef 优先 / 关键词打分 / 阈值不足回退；零第三方依赖（node:test）。
+          set -o pipefail
+          node --check tests/kb-evidence-match.test.js
+          node --test tests/kb-evidence-match.test.js 2>&1 | tee kb-evidence-match.log
+          echo "KB_EVIDENCE_MATCH_DONE"
+
       - name: 练习页真 Chrome E2E（真 DOM / 真 localStorage）
         run: |
           # 与 deploy.yml 同口径：本地静态服务 + 无头 Chrome，跑真实页面与真实 localStorage。
