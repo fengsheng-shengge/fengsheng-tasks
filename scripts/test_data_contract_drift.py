@@ -2,13 +2,16 @@
 # -*- coding: utf-8 -*-
 """数据契约漂移反例测试：有漂移必须失败，干净必须通过。
 
-两层证据：
+三层证据：
 1. 用真实数据的子集搭临时仓库根，逐类注入漂移，断言 check_data_contract.main() 返回非 0
    且报错信息点名到 id/字段。
 2. 回放仓库历史里真实存在过的漂移（commit a5451a8：main 上 48 条字段漂移，
    当时旧版脚本只比 id 集合与条数，48 条漂移照样“通过”）。这条用例锁住同类事故。
+3. v3 分片层（PR #472 漏网点）：只改 entries.json + data/domains、不重建
+   data/v3/split/shards 时必须报错——旧闸门不覆盖这层，会全绿放过。
 """
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -44,6 +47,48 @@ def dump_json(path, payload):
     )
 
 
+def write_shard(path, data):
+    """分片按 rebuild_all 的落盘格式写（无末尾换行），md5/大小按真实字节算。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def refresh_split_manifest(dst):
+    """按磁盘真实分片重算两个 v3 manifest（模拟 rebuild_all 的派生键刷新）。"""
+    split = dst / "data/v3/split"
+    records = {}
+    for path in sorted((split / "shards").glob("*.json")):
+        raw = path.read_bytes()
+        records[path.stem] = {
+            "file": f"shards/{path.name}",
+            "count": len(json.loads(raw.decode("utf-8"))),
+            "size_bytes": len(raw),
+            "md5": hashlib.md5(raw).hexdigest(),
+        }
+    entries = load_json(dst / "data/entries.json")
+    dump_json(
+        split / "manifest.json",
+        {
+            "version": "v1.2",
+            "source": "entries.json",
+            "source_md5": hashlib.md5(
+                json.dumps(entries, sort_keys=True, ensure_ascii=False).encode("utf-8")
+            ).hexdigest(),
+            "total_entries": len(entries),
+            "split_strategy": "by_entryType",
+            "shards": records,
+        },
+    )
+    dump_json(
+        split / "_manifest.json",
+        {
+            "total": len(entries),
+            "shard_count": len(records),
+            "shards": {k: {"count": v["count"], "md5": v["md5"]} for k, v in records.items()},
+        },
+    )
+
+
 def build_fixture(dst, per_domain=2):
     """按真实 manifest 每个域取前 N 条，搭一个结构完整、内容一致的临时仓库根。"""
     manifest = load_json(ROOT / "data/domains/_manifest.json")
@@ -64,6 +109,13 @@ def build_fixture(dst, per_domain=2):
         dict(manifest, total=len(entries), domains=len(counts), counts=counts, files=files),
     )
     dump_json(dst / "data/entries.json", entries)
+    # v3 分片层：按 entryType 分桶，与 rebuild_all.py 的落盘口径保持一致
+    buckets = {}
+    for e in entries:
+        buckets.setdefault(e.get("entryType") or "OTHER", []).append(e)
+    for et, items in buckets.items():
+        write_shard(dst / "data/v3/split/shards" / f"{et}.json", items)
+    refresh_split_manifest(dst)
     shutil.copyfile(ROOT / "_worker.js", dst / "_worker.js")
 
 
@@ -199,6 +251,132 @@ def wrong_domain(dst):
 
 run_case("分片内 domain 与所属域不一致必失败", wrong_domain, expect_in=("归属不一致",))
 
+# ---------- v3 分片层：PR #472 的漏网点（只改主库 + domains，没重建分片）----------
+
+NEW_SOURCE_URL = "https://fengsheng.tech/knowledge?src=contract-drift-test"
+
+
+def fixture_entries(per_domain=2):
+    """与 build_fixture 同一取数顺序，用来提前算出会被改到的 id / 分片名。"""
+    manifest = load_json(ROOT / "data/domains/_manifest.json")
+    out = []
+    for filename in manifest["files"].values():
+        out.extend(load_json(ROOT / "data/domains" / filename)[:per_domain])
+    return out
+
+
+FIRST_FIXTURE_ENTRY = fixture_entries()[0]
+
+
+def first_split_shard(dst):
+    return sorted(p.stem for p in (dst / "data/v3/split/shards").glob("*.json"))[0]
+
+
+def main_and_domains_only(dst):
+    """复刻 PR #472：entries.json 与 data/domains 都改了，v3 分片没重建。"""
+    entries = load_json(dst / "data/entries.json")
+    eid = FIRST_FIXTURE_ENTRY["id"]
+    for e in entries:
+        if e.get("id") == eid:
+            e["source_url"] = NEW_SOURCE_URL
+    dump_json(dst / "data/entries.json", entries)
+    for path in (dst / "data/domains").glob("*.json"):
+        if path.name == "_manifest.json":
+            continue
+        data = load_json(path)
+        touched = False
+        for e in data:
+            if isinstance(e, dict) and e.get("id") == eid:
+                e["source_url"] = NEW_SOURCE_URL
+                touched = True
+        if touched:
+            dump_json(path, data)
+
+
+run_case(
+    "只改主库和 domains、不重建 v3 分片必失败",
+    main_and_domains_only,
+    expect_in=(
+        "v3 分片与主库字段内容不一致: 1 条",
+        f"id={FIRST_FIXTURE_ENTRY['id']}",
+        f"分片={FIRST_FIXTURE_ENTRY.get('entryType')}.json",
+        "source_url",
+        NEW_SOURCE_URL,
+    ),
+)
+
+
+def split_drop_entry(dst):
+    """分片少一条（manifest 同步刷新，只留并集条数/id 集差异）。"""
+    et = first_split_shard(dst)
+    path = dst / "data/v3/split/shards" / f"{et}.json"
+    data = load_json(path)
+    data.pop()
+    write_shard(path, data)
+    refresh_split_manifest(dst)
+
+
+run_case(
+    "v3 分片漏条必失败",
+    split_drop_entry,
+    expect_in=("v3 分片并集条数", "仅主库 1 条"),
+)
+
+
+def split_md5_stale(dst):
+    """分片内容被改但 manifest 没重建 → md5/size 对不上。"""
+    et = first_split_shard(dst)
+    path = dst / "data/v3/split/shards" / f"{et}.json"
+    data = load_json(path)
+    data[0]["name"] = str(data[0].get("name", "")) + "（分片侧旧文案）"
+    write_shard(path, data)
+
+
+run_case(
+    "v3 分片改了但 manifest md5/size 没刷新必失败",
+    split_md5_stale,
+    expect_in=("size_bytes 过期", "md5 过期"),
+)
+
+
+def split_tag_lost(dst):
+    """主库标签值在分片里丢失（rebuild_all 合并策略要求分片是超集）。"""
+    for path in sorted((dst / "data/v3/split/shards").glob("*.json")):
+        data = load_json(path)
+        for e in data:
+            vals = e.get("consumer_tags")
+            if isinstance(vals, list) and vals:
+                e["consumer_tags"] = vals[1:]
+                write_shard(path, data)
+                refresh_split_manifest(dst)
+                return
+    raise AssertionError("fixture 里没有带 consumer_tags 的条目")
+
+
+run_case(
+    "v3 分片丢失主库标签取值必失败",
+    split_tag_lost,
+    expect_in=("consumer_tags", "分片缺少主库取值"),
+)
+
+
+def split_overlay_allowed(dst):
+    """分片独有标签/字段是 rebuild_all 有意保留的，不能误判为漂移。"""
+    et = first_split_shard(dst)
+    path = dst / "data/v3/split/shards" / f"{et}.json"
+    data = load_json(path)
+    data[0]["consumer_tags"] = list(data[0].get("consumer_tags") or []) + ["enterprise"]
+    data[0]["shard_note"] = "分片人工补的字段"
+    write_shard(path, data)
+    refresh_split_manifest(dst)
+
+
+run_case(
+    "分片独有标签/字段按合并策略放行",
+    split_overlay_allowed,
+    expect_fail=False,
+)
+
 # ---------- 真实事故回放：a5451a8 的 48 条字段漂移 ----------
 HISTORY_REV = "a5451a8"
 
@@ -230,6 +408,14 @@ def build_history_tree(dst):
     (dst / "data/domains").mkdir(parents=True, exist_ok=True)
     dump_json(dst / "data/domains/_manifest.json", manifest)
     dump_json(dst / "data/entries.json", entries)
+    # 回放只针对域分片漂移，v3 分片按同一份 entries 生成，避免无关报错干扰断言
+    buckets = {}
+    for e in entries:
+        if isinstance(e, dict):
+            buckets.setdefault(e.get("entryType") or "OTHER", []).append(e)
+    for et, items in buckets.items():
+        write_shard(dst / "data/v3/split/shards" / f"{et}.json", items)
+    refresh_split_manifest(dst)
     for path in shard_paths:
         payload = git_show(HISTORY_REV, path)
         if payload is None:
