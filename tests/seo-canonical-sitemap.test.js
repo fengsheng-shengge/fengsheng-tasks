@@ -55,6 +55,20 @@ const CANONICAL_PAGES = {
   'curation/index.html': 'https://fengsheng.tech/curation/',
   'knowledge/atlas/index.html': 'https://fengsheng.tech/knowledge/atlas/',
   'knowledge/quiz/index.html': 'https://fengsheng.tech/knowledge/quiz/',
+  // LS11-106 余项：sitemap 内 13 个原先缺 canonical 的公开页
+  'academy/core-courses/learn/index.html': 'https://fengsheng.tech/academy/core-courses/learn/',
+  'academy/match/index.html': 'https://fengsheng.tech/academy/match/',
+  'academy/ext-courses/index.html': 'https://fengsheng.tech/academy/ext-courses/',
+  'agent-academy/index.html': 'https://fengsheng.tech/agent-academy/',
+  'toolkit/methodology/index.html': 'https://fengsheng.tech/toolkit/methodology/',
+  'scene/index.html': 'https://fengsheng.tech/scene/',
+  'ai-advisor/index.html': 'https://fengsheng.tech/ai-advisor/',
+  'sales-champion/index.html': 'https://fengsheng.tech/sales-champion/',
+  'trust-package/index.html': 'https://fengsheng.tech/trust-package/',
+  'shuowenjiedao/index.html': 'https://fengsheng.tech/shuowenjiedao/',
+  'purchase/index.html': 'https://fengsheng.tech/purchase/',
+  'evidence/index.html': 'https://fengsheng.tech/evidence/',
+  'ip-design/index.html': 'https://fengsheng.tech/ip-design/',
 };
 
 for (const [file, expected] of Object.entries(CANONICAL_PAGES)) {
