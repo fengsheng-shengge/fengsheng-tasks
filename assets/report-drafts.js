@@ -1095,11 +1095,15 @@
     if (!form) return;
 
     const elements = {
+      form: form,
+      composerActions: doc.getElementById('composer-actions'),
       typeSelect: doc.getElementById('report-type'),
       formGroups: doc.getElementById('form-groups'),
+      sectionNavLinks: doc.getElementById('section-nav-links'),
       draftList: doc.getElementById('draft-list'),
       draftCount: doc.getElementById('draft-count'),
       newButton: doc.getElementById('new-draft'),
+      draftManagerToggle: doc.getElementById('draft-manager-toggle'),
       deleteButton: doc.getElementById('delete-draft'),
       saveButton: doc.getElementById('save-draft'),
       printButton: doc.getElementById('print-draft'),
@@ -1249,11 +1253,17 @@
           : '';
       }
       elements.formGroups.replaceChildren();
+      elements.sectionNavLinks.replaceChildren();
       fieldRefs = Object.create(null);
 
-      getFormGroups(current.type).forEach(function (group) {
+      getFormGroups(current.type).forEach(function (group, groupIndex) {
         const section = createElement('section', 'form-section');
         section.id = 'form-' + group.id;
+        const navLink = createElement('a', 'section-nav-link');
+        navLink.href = '#form-' + group.id;
+        navLink.appendChild(createElement('span', 'section-nav-index', String(groupIndex + 1).padStart(2, '0')));
+        navLink.appendChild(createElement('span', 'section-nav-label', group.title));
+        elements.sectionNavLinks.appendChild(navLink);
         const heading = createElement('div', 'section-heading');
         heading.appendChild(createElement('h2', '', group.title));
         if (group.description) heading.appendChild(createElement('p', '', group.description));
@@ -1428,6 +1438,21 @@
       scheduleSave();
     }
 
+    function syncSectionScrollOffset() {
+      if (!elements.composerActions) return;
+      const height = Math.ceil(elements.composerActions.getBoundingClientRect().height);
+      // 无布局的 DOM 测试环境读不到高度；保留小屏操作条的安全回退。
+      const offset = height ? height + 16 : 96;
+      doc.documentElement.style.scrollPaddingTop = offset + 'px';
+    }
+
+    function setDraftManagerOpen(open) {
+      if (!elements.draftManager || !elements.draftManagerToggle) return;
+      elements.draftManager.classList.toggle('is-open', !!open);
+      elements.draftManager.classList.toggle('is-collapsed', !open);
+      elements.draftManagerToggle.setAttribute('aria-expanded', String(!!open));
+    }
+
     function openDraft(id) {
       if (!confirmDiscard()) return;
       if (!store) return;
@@ -1453,6 +1478,7 @@
       elements.preview.replaceChildren();
       renderForm();
       updateDraftList();
+      setDraftManagerOpen(false);
       setStatus('已打开本机草稿 · ' + formatTimestamp(draft.updatedAt), 'neutral');
       elements.formGroups.scrollIntoView({ block: 'start', behavior: 'auto' });
     }
@@ -1469,6 +1495,7 @@
       elements.preview.replaceChildren();
       renderForm();
       updateDraftList();
+      setDraftManagerOpen(false);
       setStatus('新草稿仅保存在当前浏览器；填写后会自动保存。', 'neutral');
     }
 
@@ -1570,7 +1597,12 @@
     elements.newButton.addEventListener('click', function () {
       if (!confirmDiscard()) return;
       startNew(current.type);
-      elements.typeSelect.focus();
+      elements.typeSelect.focus({ preventScroll: true });
+      elements.typeSelect.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
+
+    elements.draftManagerToggle.addEventListener('click', function () {
+      setDraftManagerOpen(elements.draftManagerToggle.getAttribute('aria-expanded') !== 'true');
     });
 
     form.addEventListener('submit', function (event) {
@@ -1626,6 +1658,13 @@
     }
 
     renderForm();
+    syncSectionScrollOffset();
+    if (typeof window.ResizeObserver === 'function') {
+      const actionResizeObserver = new window.ResizeObserver(syncSectionScrollOffset);
+      actionResizeObserver.observe(elements.composerActions);
+    } else {
+      window.addEventListener('resize', syncSectionScrollOffset, { passive: true });
+    }
     // 阶段训练记录只预填未保存的新草稿；不覆盖当前报告，也不自动写入索引。
     if (decorStagePrefill) {
       current = decorStagePrefill;
@@ -1715,10 +1754,16 @@
   }
 
   if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initBrowserApp, { once: true });
-    } else {
-      initBrowserApp();
+    // 报告页以经典脚本加载，阶段入口还会 import 同一 UMD 资源；
+    // 同一文档只能绑定一套事件，否则开关、保存和离开提示会重复执行。
+    const initKey = '__reportDraftAppInitialized';
+    if (!document[initKey]) {
+      document[initKey] = true;
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initBrowserApp, { once: true });
+      } else {
+        initBrowserApp();
+      }
     }
   }
 
