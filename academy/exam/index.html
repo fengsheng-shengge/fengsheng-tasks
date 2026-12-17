@@ -530,7 +530,7 @@ var EXAM_DB = {
   'DIM-7': {
     name: '数字化协同',
     desc: '系统高效用法、数据安全、内部协作',
-    total: 10,
+    total: 9,
     questions: [
       { q:'经纪人用 AI 工具生成话术时，最重要的底线是？', opts:['直接用，省时间', 'AI 生成 → 真人复核 → 再发客户', '让客户自己判断', '不用 AI'], a:1, src:'ABIL-AI 工具使用准则', roles:'buyer,seller,renter,landlord,investor' },
       { q:'客户隐私数据（手机号/身份证）最安全的存储方式是？', opts:['公司 CRM 系统（加密）', '微信收藏', '写在笔记本', '手机备忘录'], a:0, src:'STD-数据安全规范', roles:'buyer,seller,renter,landlord,investor' },
@@ -540,7 +540,6 @@ var EXAM_DB = {
       { q:'"数字化工具"的核心价值是？', opts:['提升效率 + 沉淀可复用的方法和数据', '代替经纪人', '增加工作量', '让老板监控'], a:0, src:'PROC-数字化价值', roles:'buyer,seller,renter,landlord,investor' },
       { q:'以下哪种行为违反数据安全规范？', opts:['用公司 CRM', '把客户信息导出到个人 Excel', '客户数据脱敏后发给同事', '内部群讨论成交案例'], a:1, src:'STD-数据安全红线', roles:'buyer,seller,renter,landlord,investor' },
       { q:'AI 生成的房源文案，最可能出的问题是？', opts:['写得太好', '字数太少', '编造虚假信息（如不存在的配套）', '没有配图'], a:2, src:'ABIL-AI 使用风险', roles:'buyer,seller,renter,landlord,investor' },
-      { q:'经纪人之间协作带看，信息共享的最佳方式是？', opts:['个人微信私聊', '发朋友圈', '口头传达', '公司系统内共享客户卡片 + 带看记录'], a:3, src:'PROC-协作流程', roles:'buyer,seller,renter,landlord,investor' },
       { q:'数字化时代，经纪人"不可被替代"的核心竞争力是？', opts:['会用所有 AI 工具', 'AI 生成 + 真人判断 + 长期关系维护', '发朋友圈勤', '话术背得熟'], a:1, src:'ABIL-数字化生存', roles:'buyer,seller,renter,landlord,investor' },
     ],
   },
@@ -1087,17 +1086,6 @@ function selectExamPosition(positionId) {
   });
   updateExamPositionHint();
   fsTrackSafe('exam_position_select', { domain:CURRENT_DOMAIN, position:EXAM_POSITION });
-}
-
-function saveRolePaperResult(result) {
-  var key = 'fs_role_paper_results';
-  var all = {};
-  try { all = JSON.parse(localStorage.getItem(key) || '{}'); } catch(e){}
-  var resultPosition = result.position_id || EXAM_POSITION;
-  var resultDomain = result.domain || CURRENT_DOMAIN;
-  // 唯一键避免 TRANSACTION:LEASE 与 ASSET:LEASE 等跨领域同名岗位互相覆盖；旧裸键保留不删。
-  all[resultDomain + ':' + resultPosition] = result;
-  try { localStorage.setItem(key, JSON.stringify(all)); } catch(e){}
 }
 
 async function startRolePaper() {
@@ -1937,13 +1925,12 @@ function submitExam() {
   var historyWrongs = buildWrongSnapshot(qs, currentExam.answers, currentExam.dim);
   saveResults(currentExam.dim, score, total, currentExam.answers, paperMeta, {
     ledgerId: attemptId, timestamp: attemptTs, wrongs: historyWrongs,
-    skipProfile: !attemptCountsToProfile
+    skipProfile: !attemptCountsToProfile,
+    // 借用内容不写历史：fs_exam_history 全仓无画像读取方，但为彻底避免“借用成绩留痕”，
+    // 借用卷只在本页结果区展示，不落任何 localStorage 成绩键。
+    skipHistory: !attemptCountsToProfile
   });
   if (isRolePaper) {
-    saveRolePaperResult(Object.assign({
-      timestamp:attemptTs, score:score, total:total, pct:pct,
-      answers:currentExam.answers
-    }, paperMeta));
     Object.keys(dimStats).forEach(function(dim){
       var s = dimStats[dim];
       if (s.total <= 0) return;
@@ -2016,15 +2003,19 @@ function submitExam() {
       '当前为借用内容 · ' + examEsc(examDomainName(examDomain)) + '暂用' + examEsc(examDomainName(borrowedSource || 'TRANSACTION')) +
       '题库；本次仅练习，不计分、不回写能力画像。</div>';
   var borrowedSaved = attemptCountsToProfile ? '' :
-    '<div class="er-saved" style="color:#a34f22">📌 本次为借用内容练习（' + borrowedTotal + ' 题）· 未写入 fs_exam_results / 台账 / 能力画像</div>';
+    '<div class="er-saved" style="color:#a34f22">📌 本次为借用内容练习（' + borrowedTotal + ' 题）· 未写入成绩、台账、历史与能力画像</div>';
+  var resultHeader = attemptCountsToProfile
+    ? '<div class="er-score">' + pct + '</div>' +
+      '<div class="er-label">得分 ' + score + ' / ' + currentExam._total + '</div>' +
+      '<span class="er-grade" style="color:' + grade.color + ';background:' + grade.bg + '">' + grade.label + '</span>'
+    : '<div class="er-score er-experience" style="font-size:22px;letter-spacing:1px">体验卷 · 不计分</div>' +
+      '<div class="er-label">答对 ' + score + ' / ' + currentExam._total + '（仅练习参考，不评级）</div>';
   document.getElementById('em-body').innerHTML =
     '<div class="em-result">' +
       (isRolePaper ? '<div style="font-size:12px;color:#c46a3a;font-weight:700;margin-bottom:6px">💼 ' + currentExam._positionName + ' · 岗位综合卷</div>' : '') +
-      '<div class="er-score">' + pct + '</div>' +
-      '<div class="er-label">得分 ' + score + ' / ' + currentExam._total + '</div>' +
-      '<span class="er-grade" style="color:' + grade.color + ';background:' + grade.bg + '">' + grade.label + '</span>' +
+      resultHeader +
       borrowedBanner +
-      (isRolePaper ? rolePaperDimHtml(dimStats) : '') +
+      (isRolePaper && attemptCountsToProfile ? rolePaperDimHtml(dimStats) : '') +
       '<div class="er-desc">' +
         (!attemptCountsToProfile ? '🧪 借用内容练习完成 · 这套题不计分，也不回写能力画像；想测真实水平请到对应领域学习。' :
          pct >= 80 ? '💪 ' + db.name + '维度掌握扎实 · 已回写能力画像！' :
