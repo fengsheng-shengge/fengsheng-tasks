@@ -112,6 +112,13 @@ a{text-decoration:none;color:inherit}
 .em-btn-primary:disabled{background:var(--fs-line);color:var(--fs-muted);cursor:not-allowed}
 .em-btn-secondary{background:var(--fs-line);color:var(--fs-ink)}
 
+/* LS11-108 刷新草稿恢复提示 */
+#exam-draft-prompt{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1200;align-items:center;justify-content:center;padding:20px}
+#exam-draft-prompt.show{display:flex}
+#exam-draft-box{background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:22px 24px;width:min(460px,100%);box-shadow:0 20px 60px rgba(0,0,0,.2)}
+#exam-draft-box h2{font-size:17px;font-weight:800;color:var(--fs-ink);margin-bottom:10px}
+#exam-draft-desc{font-size:13px;color:var(--fs-muted);line-height:1.8;margin-bottom:18px}
+#exam-draft-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 
 /* 结果页 */
 .em-result{text-align:center;padding:10px 0}
@@ -391,6 +398,18 @@ window.__fsExamPositionsJson = fetch('/data/v3/dimensions_multi.json', { priorit
     </div>
     <div class="em-body" id="em-body"></div>
     <div class="em-foot" id="em-foot"></div>
+  </div>
+</div>
+
+<!-- LS11-108：刷新后恢复作答提示 -->
+<div id="exam-draft-prompt" role="dialog" aria-modal="true" aria-labelledby="exam-draft-title" aria-describedby="exam-draft-desc">
+  <div id="exam-draft-box">
+    <h2 id="exam-draft-title">恢复上次作答？</h2>
+    <p id="exam-draft-desc"></p>
+    <div id="exam-draft-actions">
+      <button type="button" class="em-btn em-btn-secondary" onclick="discardExamDraft()">放弃草稿</button>
+      <button type="button" class="em-btn em-btn-primary" id="exam-draft-restore-btn" onclick="restoreExamDraft()">恢复作答</button>
+    </div>
   </div>
 </div>
 
@@ -1192,6 +1211,7 @@ async function startRolePaper() {
     document.getElementById('em-title').textContent = '💼 ' + rec.position_name + ' · 岗位综合卷（' + shuffled.length + ' 题）';
     reviewMode = false;
     renderQuestion();
+    saveExamDraft();
     fsTrackSafe('role_paper_start', { domain:currentExam._domain, position:rec.position_id, total:shuffled.length, quota:paper.quota });
   } catch(e) {
     alert('岗位综合卷暂时无法开始：' + e.message + '。可先参加下方单维度专项考试。');
@@ -1368,6 +1388,120 @@ var currentExam = null;  // { dim, idx, answers: [selected], answers: [selected]
 var examRoleLearning = null;
 var examPracticeCatalog = null;
 
+// ============================================================
+//  LS11-108 · 刷新草稿（答案 / 当前位置 / 时间戳）
+//  - 每次作答与翻页写 localStorage；刷新后提示「恢复上次作答？」
+//  - 提交成功清除草稿；放弃草稿显式清除
+//  - TODO(LS11-304): 草稿目前仅存本机 localStorage；待 LS11-304 接入服务端同步与跨设备恢复。
+// ============================================================
+var EXAM_DRAFT_KEY = 'fs_exam_draft_v1';
+var EXAM_DRAFT_TTL = 24 * 60 * 60 * 1000;
+
+function saveExamDraft() {
+  if (!currentExam || !Array.isArray(currentExam._qs) || !currentExam._qs.length) return;
+  try {
+    var titleEl = document.getElementById('em-title');
+    localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify({
+      v: 1,
+      savedAt: Date.now(),
+      domain: currentExam._domain || CURRENT_DOMAIN,
+      exam: {
+        dim: currentExam.dim,
+        idx: currentExam.idx,
+        answers: currentExam.answers,
+        _qs: currentExam._qs,
+        _total: currentExam._total,
+        _isRolePaper: !!currentExam._isRolePaper,
+        _domain: currentExam._domain,
+        _positionId: currentExam._positionId,
+        _positionName: currentExam._positionName,
+        _quota: currentExam._quota,
+        _startedAt: currentExam._startedAt,
+        _title: titleEl ? titleEl.textContent : ''
+      }
+    }));
+  } catch (e) { /* 隐私模式/存储满：草稿不可用不影响考试 */ }
+}
+
+function clearExamDraft() {
+  try { localStorage.removeItem(EXAM_DRAFT_KEY); } catch (e) {}
+  hideExamDraftPrompt();
+}
+
+function readExamDraft() {
+  try {
+    var draft = JSON.parse(localStorage.getItem(EXAM_DRAFT_KEY) || 'null');
+    if (!draft || draft.v !== 1 || !draft.exam) return null;
+    if (Date.now() - Number(draft.savedAt || 0) > EXAM_DRAFT_TTL) return null;
+    if (draft.domain !== CURRENT_DOMAIN) return null;
+    var exam = draft.exam;
+    if (!Array.isArray(exam._qs) || !exam._qs.length) return null;
+    if (!Array.isArray(exam.answers) || exam.answers.length !== exam._qs.length) return null;
+    var total = Number(exam._total) || exam._qs.length;
+    exam._total = total;
+    exam.idx = Math.max(0, Math.min(Number(exam.idx) || 0, total - 1));
+    return draft;
+  } catch (e) { return null; }
+}
+
+function formatExamDraftTime(ts) {
+  try {
+    return new Date(Number(ts)).toLocaleString('zh-CN', {
+      month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+    });
+  } catch (e) { return ''; }
+}
+
+function hideExamDraftPrompt() {
+  var prompt = document.getElementById('exam-draft-prompt');
+  if (prompt) prompt.classList.remove('show');
+}
+
+function maybePromptExamDraft() {
+  var draft = readExamDraft();
+  if (!draft) { hideExamDraftPrompt(); return false; }
+  var desc = document.getElementById('exam-draft-desc');
+  if (desc) {
+    var title = (draft.exam._title || (draft.exam.dim + ' · 岗位考核')).replace(/\s+/g, ' ').trim();
+    desc.textContent = '检测到「' + title + '」的作答草稿：上次作答于 ' +
+      formatExamDraftTime(draft.savedAt) + '，停在第 ' + (draft.exam.idx + 1) + '/' +
+      draft.exam._total + ' 题。恢复后可继续作答；放弃则清除该草稿。';
+  }
+  var prompt = document.getElementById('exam-draft-prompt');
+  if (prompt) prompt.classList.add('show');
+  var btn = document.getElementById('exam-draft-restore-btn');
+  if (btn && typeof btn.focus === 'function') { try { btn.focus(); } catch (e) {} }
+  return true;
+}
+
+function restoreExamDraft() {
+  var draft = readExamDraft();
+  if (!draft) { hideExamDraftPrompt(); return; }
+  currentExam = draft.exam;
+  reviewMode = false;
+  var overlay = document.getElementById('exam-overlay');
+  if (overlay) overlay.classList.add('show');
+  var titleEl = document.getElementById('em-title');
+  if (titleEl) titleEl.textContent = currentExam._title || (currentExam.dim + ' · 岗位考核');
+  hideExamDraftPrompt();
+  renderQuestion();
+  fsTrackSafe('exam_draft_restore', {
+    domain: currentExam._domain || CURRENT_DOMAIN,
+    dim: currentExam.dim,
+    idx: currentExam.idx,
+    total: currentExam._total,
+    role_paper: !!currentExam._isRolePaper
+  });
+}
+
+function discardExamDraft() {
+  var draft = readExamDraft();
+  clearExamDraft();
+  fsTrackSafe('exam_draft_discard', {
+    domain: draft ? draft.domain : CURRENT_DOMAIN,
+    dim: draft ? draft.exam.dim : ''
+  });
+}
 
 try {
   Promise.all([
@@ -1772,6 +1906,7 @@ function startExam(dim) {
   document.getElementById('em-title').textContent = dim + ' · ' + db.name + roleLabel + ' · 岗位考核';
   reviewMode = false;
   renderQuestion();
+  saveExamDraft();
 }
 
 function closeExam() {
@@ -1859,11 +1994,13 @@ function selectOption(i) {
   foot.innerHTML = idx === currentExam._total - 1
     ? '<button class="em-btn em-btn-primary" onclick="submitExam()">提交 →</button>'
     : '<button class="em-btn em-btn-primary" onclick="nextQuestion()">下一题 →</button>';
+  saveExamDraft();
 }
 
 function nextQuestion() {
   currentExam.idx++;
   renderQuestion();
+  saveExamDraft();
 }
 
 // ========== 结果页 ==========
@@ -1965,6 +2102,8 @@ function submitExam() {
     });
   }
 
+  // LS11-108：成绩已成功落盘，提交成功即清除刷新草稿
+  clearExamDraft();
 
   // V2.2 七事件埋点: test_submit
   fsTrackSafe('test_submit', Object.assign({ dim: currentExam.dim, dim_name: (db && db.name) || '', score: score, total: total, pct: pct, grade: grade, correct_count: score, wrong_count: total - score }, paperMeta));
@@ -2140,12 +2279,14 @@ function exportWrong(format) {
 // ========== 初始渲染 ==========
 renderGrid();
 loadExamPositions();
+// LS11-108：本域存在未过期草稿时，先提示恢复，不自动开新卷
+maybePromptExamDraft();
 
 // 支持 ?dim=DIM-x 直接进入对应维度考核；编码与题库非空均校验，避免前缀误匹配和空白考试。
 var requestedExamDim = __dp.get('dim') || '';
 import('/academy/exam/role-exam.mjs').then(function(mod) {
   var deepLinkedDim = mod.resolveExamDimension(requestedExamDim, EXAM_DB);
-  if (deepLinkedDim) {
+  if (deepLinkedDim && !readExamDraft()) {
     setTimeout(function() { startExam(deepLinkedDim); }, 300);
   }
 }).catch(function() { /* 深链增强失败时仍可手动选择维度 */ });
