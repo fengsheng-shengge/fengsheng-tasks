@@ -284,6 +284,28 @@ jobs:
           node --test tests/fabe-dedup.test.js 2>&1 | tee fabe-dedup.log
           echo "FABE_DEDUP_DONE"
 
+      - name: Setup Node 22（CDP 视口测试依赖内置 WebSocket）
+        uses: actions/setup-node@v4
+        with:
+          # 视口/交互测试用 CDP 直连，Node 22 才有稳定内置 WebSocket（Node 20 需 --experimental-websocket）。
+          node-version: '22'
+
+      - name: /wotu/ 路由与移动端回归（query 保留 / 302 no-store / 顶栏四档 / job 归一 / 三入口）
+        run: |
+          # 零第三方依赖（node:test + 本机 Chrome/CDP）。GitHub-hosted ubuntu 自带
+          # /usr/bin/google-chrome，测试内按 CHROME_PATH → /usr/bin/google-chrome 自动探测。
+          # 不新增 job / check 名，挂在现有 arch-validation job 下。
+          set -o pipefail
+          node --check tests/worker-redirect-query.test.mjs
+          node --check tests/wotu-topbar-viewport.test.mjs
+          node --check tests/wotu-job-state.test.mjs
+          node --check tests/wotu-entry-links.test.mjs
+          node --test tests/worker-redirect-query.test.mjs 2>&1 | tee wotu-redirect.log
+          node --test tests/wotu-entry-links.test.mjs 2>&1 | tee wotu-entry.log
+          node --test tests/wotu-topbar-viewport.test.mjs 2>&1 | tee wotu-topbar.log
+          node --test tests/wotu-job-state.test.mjs 2>&1 | tee wotu-job-state.log
+          echo "WOTU_REGRESSION_DONE"
+
       - name: 结果写入 Job Summary
         if: always()
         run: |
@@ -310,6 +332,14 @@ jobs:
               tail -20 fabe-dedup.log
               echo '```'
             fi
+            for f in wotu-redirect wotu-entry wotu-topbar wotu-job-state; do
+              if [ -f "$f.log" ]; then
+                echo "## /wotu/ 回归 · $f"
+                echo '```'
+                tail -12 "$f.log"
+                echo '```'
+              fi
+            done
           } >> "$GITHUB_STEP_SUMMARY"
 
   ci-result:

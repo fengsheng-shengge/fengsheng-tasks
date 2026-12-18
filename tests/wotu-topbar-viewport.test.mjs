@@ -40,6 +40,8 @@ const CHROME_CANDIDATES = [
   '/usr/bin/chromium',
 ].filter(Boolean);
 const CHROME = CHROME_CANDIDATES.find((p) => existsSync(p));
+// CDP 直连依赖内置 WebSocket：Node >= 22 内建；Node 20 需带 --experimental-websocket 运行
+const CAN_RUN = Boolean(CHROME) && typeof WebSocket === 'function';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -135,7 +137,7 @@ let server, chrome, client;
 const profile = CHROME ? mkdtempSync(path.join(tmpdir(), 'fs-wotu-topbar-')) : null;
 
 before(async () => {
-  if (!CHROME) return;
+  if (!CAN_RUN) return;
   server = spawn('node', [path.join(ROOT, 'scripts/serve_static.js'), String(WEB_PORT)], { cwd: ROOT, stdio: 'ignore' });
   chrome = spawn(CHROME, [
     '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
@@ -161,8 +163,8 @@ after(() => {
 
 for (const width of [360, 390, 480, 500]) {
   test(`${width}px：品牌可见 / 返回按钮尺寸正常 / Hero 位置正常 / 无横向溢出`, async (t) => {
-    if (!CHROME) {
-      t.skip('未找到 Chrome/Chromium，跳过真实布局实测（CI 请用 CHROME_PATH 指定）');
+    if (!CAN_RUN) {
+      t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket，跳过真实布局实测（CI 用 actions/setup-node@v4 node=22）');
       return;
     }
     await client.send('Emulation.setDeviceMetricsOverride', {
@@ -206,8 +208,8 @@ for (const width of [360, 390, 480, 500]) {
 }
 
 test('480px 与 500px 的品牌可见性口径一致（断点两侧不跳变）', async (t) => {
-  if (!CHROME) {
-    t.skip('未找到 Chrome/Chromium');
+  if (!CAN_RUN) {
+    t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
     return;
   }
   const measureAt = async (width) => {

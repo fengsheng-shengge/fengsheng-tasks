@@ -1,5 +1,5 @@
 /**
- * 路径归一化 301/308 的 query 保留断言（P1-1）
+ * 路径归一化重定向的 query 保留断言（P1-1 / 复验修订）
  * ============================================================================
  * 背景（2026-12-18，线上实测）：
  *   /wotu/?job=lease → 200 正常渲染租赁管家；
@@ -8,11 +8,13 @@
  *   根因：_worker.js 的 trailing-slash 归一化分支只拼 pathname，漏了 url.search。
  *
  * 本用例断言：
- *   A. 尾斜杠归一化 301 保留完整 query（/wotu、/knowledge、/mentor、/workspace、/partner）；
+ *   A. 尾斜杠归一化 302 保留完整 query，且带 Cache-Control: no-store（/wotu、/knowledge、/mentor、/workspace、/partner）；
  *   B. 已是规范地址时不跳转（不制造两跳）；
  *   C. 非归一化路径（/scene）不改写、不跳转，query 原样透传给 ASSETS；
  *   D. Location 恒为同源绝对地址，不反射请求里的外部 Host（无开放重定向）；
- *   E. /api/* 与静态资源路径不被新逻辑误伤（不产生 301/308，query 完整）。
+ *   E. /api/* 与静态资源路径不被新逻辑误伤（不产生 3xx，query 完整）。
+ *   F. 一律不返回 301：参数化 URL 的跳转被永久缓存后无法回滚。
+ *   注：Cloudflare Pages 资产层的 308 由托管层产生，Worker 内没有 308，本机也验不到该层。
  *
  * 运行：node --test tests/worker-redirect-query.test.mjs
  * 依赖：零第三方依赖（只用 node:fs / node:test / node:os / node:path）
@@ -86,12 +88,12 @@ async function hit(pathAndQuery, origin = CANONICAL_ORIGIN) {
   const resp = await worker.fetch(request(origin + pathAndQuery), env, ctx);
   const location = resp.headers.get('Location');
   const text = await resp.text();
-  return { status: resp.status, location, text, assetCalls: [...assetCalls] };
+  return { status: resp.status, location, cacheControl: resp.headers.get('Cache-Control'), text, assetCalls: [...assetCalls] };
 }
 
 const isRedirect = (s) => s === 301 || s === 302 || s === 307 || s === 308;
 
-// ===== A. 尾斜杠归一化 301 必须保留 query =====
+// ===== A. 尾斜杠归一化 302 必须保留 query，且不可缓存 =====
 const trailingCases = [
   ['/wotu?job=lease', '/wotu/?job=lease'],
   ['/knowledge?q=x', '/knowledge/?q=x'],
@@ -101,18 +103,19 @@ const trailingCases = [
 ];
 
 for (const [from, expectedPathAndQuery] of trailingCases) {
-  test(`尾斜杠 301 保留 query：${from} → ${expectedPathAndQuery}`, async () => {
+  test(`尾斜杠 302 保留 query：${from} → ${expectedPathAndQuery}`, async () => {
     const r = await hit(from);
-    assert.equal(r.status, 301, `${from} 应为 301，实际 ${r.status}`);
+    assert.equal(r.status, 302, `${from} 应为 302（no-store，可回滚），实际 ${r.status}`);
     assert.equal(r.location, CANONICAL_ORIGIN + expectedPathAndQuery, `Location 应带完整 query，实际 ${r.location}`);
-    // 状态码语义不变：仍是 301 永久重定向，不改成 302/307
-    assert.equal(r.status, 301);
+    // 复验修订：这批归一化不再用 301 永久缓存，改为 302 + no-store
+    assert.equal(r.status, 302);
+    assert.match(String(r.cacheControl), /no-store/, `缺 Cache-Control: no-store，实际 ${r.cacheControl}`);
   });
 }
 
 test('多参数与参数顺序原样保留：/wotu?job=lease&utm_source=wx&utm_campaign=1218', async () => {
   const r = await hit('/wotu?job=lease&utm_source=wx&utm_campaign=1218');
-  assert.equal(r.status, 301);
+  assert.equal(r.status, 302);
   assert.equal(
     r.location,
     CANONICAL_ORIGIN + '/wotu/?job=lease&utm_source=wx&utm_campaign=1218',
@@ -146,13 +149,13 @@ test('/scene?dim=4 不跳转，query 原样透传给 ASSETS', async () => {
 // ===== D. 同源绝对 Location，不反射外部 host =====
 test('Location 不反射外部 Host（/wotu?job=lease 打到 evil.example 仍回 fengsheng.tech）', async () => {
   const r = await hit('/wotu?job=lease', 'https://evil.example');
-  assert.equal(r.status, 301);
+  assert.equal(r.status, 302);
   assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/?job=lease', `Location 实际 ${r.location}`);
   assert.equal(new URL(r.location).hostname, 'fengsheng.tech');
   assert.ok(!r.location.includes('evil.example'), 'Location 不得出现外部 host');
 });
 
-test('所有尾斜杠 301 的 Location 都是 https 同源绝对地址', async () => {
+test('所有尾斜杠 302 的 Location 都是 https 同源绝对地址', async () => {
   for (const [from] of trailingCases) {
     const r = await hit(from);
     const u = new URL(r.location);
@@ -186,34 +189,58 @@ test('/assets/truth-loader.js?v=9 静态资源不跳转且保留 query', async (
 });
 
 // ===== 既有友好 URL 行为不回退 =====
-test('/wotu/lease 友好 URL 仍 301 到 /wotu/?job=lease 且保留额外参数', async () => {
+test('/wotu/lease 友好 URL 仍 302 到 /wotu/?job=lease 且保留额外参数', async () => {
   const r = await hit('/wotu/lease?utm_source=wx');
-  assert.equal(r.status, 301);
+  assert.equal(r.status, 302);
   assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/?job=lease&utm_source=wx', `Location 实际 ${r.location}`);
 });
 
-test('/wotu/broker/ 友好 URL 带尾斜杠同样 301 到 /wotu/?job=broker', async () => {
+test('/wotu/broker/ 友好 URL 带尾斜杠同样 302 到 /wotu/?job=broker', async () => {
   const r = await hit('/wotu/broker/');
-  assert.equal(r.status, 301);
+  assert.equal(r.status, 302);
   assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/?job=broker', `Location 实际 ${r.location}`);
 });
 
 // ===== new_home 单跳（不再 301 → 页面回落的双重死链）=====
 test('/wotu/new_home 单跳到 /wotu/，不再带 job=new_home', async () => {
   const r = await hit('/wotu/new_home');
-  assert.equal(r.status, 301, `应为单次 301，实际 ${r.status}`);
+  assert.equal(r.status, 302, `应为单次 302，实际 ${r.status}`);
   assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/', `应单跳到 /wotu/，实际 ${r.location}`);
   assert.ok(!r.location.includes('job='), '不得把 job=new_home 带到目标页（否则又回落一次）');
 });
 
 test('/wotu/new_home?utm_source=wx 单跳并保留其它参数、剔除 job', async () => {
   const r = await hit('/wotu/new_home?utm_source=wx');
-  assert.equal(r.status, 301);
+  assert.equal(r.status, 302);
   assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/?utm_source=wx', `Location 实际 ${r.location}`);
 });
 
-test('/knowledge.html 遗留页 301 到 /knowledge/ 且保留 query', async () => {
+test('/knowledge.html 遗留页 302 到 /knowledge/ 且保留 query', async () => {
   const r = await hit('/knowledge.html?q=x');
-  assert.equal(r.status, 301);
+  assert.equal(r.status, 302);
   assert.equal(r.location, CANONICAL_ORIGIN + '/knowledge/?q=x', `Location 实际 ${r.location}`);
+});
+
+// ===== F. 一律 302 + no-store，绝不返回 301 =====
+test('所有归一化跳转都是 302 + Cache-Control: no-store，零 301', async () => {
+  const paths = [
+    '/wotu?job=lease', '/knowledge?q=x', '/mentor?x=1', '/workspace?x=1', '/partner?x=1',
+    '/care-test?x=1', '/ip-design?x=1', '/s1-report?x=1',
+    '/wotu/lease?utm_source=wx', '/wotu/new_home', '/knowledge.html?q=x',
+    '/assessment?x=1', '/skills?x=1', '/practice?x=1', '/quiz?x=1', '/knowledge/api?x=1',
+  ];
+  for (const p of paths) {
+    const r = await hit(p);
+    assert.equal(r.status, 302, `${p} 应为 302，实际 ${r.status}（${r.location}）`);
+    assert.match(String(r.cacheControl), /no-store/, `${p} 缺 no-store，实际 ${r.cacheControl}`);
+    assert.ok(String(r.location).startsWith('https://fengsheng.tech/'), `${p} Location 非站内绝对地址：${r.location}`);
+  }
+});
+
+// ===== G. #491 已下线路由保持 410，不被归一化改写 =====
+test('已下线路由仍是 410（#491 gonePageRoutes），归一化不得把它改成 302', async () => {
+  for (const p of ['/quality-test?x=1', '/survey', '/shuowenjiedao/', '/quality-test.html']) {
+    const r = await hit(p);
+    assert.equal(r.status, 410, `${p} 应为 410，实际 ${r.status}${r.location ? ' → ' + r.location : ''}`);
+  }
 });

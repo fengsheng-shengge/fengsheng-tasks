@@ -38,6 +38,8 @@ const CHROME_CANDIDATES = [
   '/usr/bin/chromium',
 ].filter(Boolean);
 const CHROME = CHROME_CANDIDATES.find((p) => existsSync(p));
+// CDP 直连依赖内置 WebSocket：Node >= 22 内建；Node 20 需带 --experimental-websocket 运行
+const CAN_RUN = Boolean(CHROME) && typeof WebSocket === 'function';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -134,7 +136,7 @@ let server, chrome, client;
 const profile = CHROME ? mkdtempSync(path.join(tmpdir(), 'fs-wotu-job-')) : null;
 
 before(async () => {
-  if (!CHROME) return;
+  if (!CAN_RUN) return;
   server = spawn('node', [path.join(ROOT, 'scripts/serve_static.js'), String(WEB_PORT)], { cwd: ROOT, stdio: 'ignore' });
   chrome = spawn(CHROME, [
     '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
@@ -171,7 +173,7 @@ after(() => {
 });
 
 test('A. 首屏按 URL 渲染租赁管家', async (t) => {
-  if (!CHROME) return t.skip('未找到 Chrome/Chromium');
+  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
   const s = await evaluate(client, STATE);
   console.log('  首屏:', JSON.stringify(s));
   assert.equal(s.job, 'lease');
@@ -180,7 +182,7 @@ test('A. 首屏按 URL 渲染租赁管家', async (t) => {
 });
 
 test('B/C. 切换岗位后 history.back() 内容跟随 URL 回退（popstate）', async (t) => {
-  if (!CHROME) return t.skip('未找到 Chrome/Chromium');
+  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
 
   // 点 broker 页签
   const clicked = await evaluate(client, `
@@ -207,7 +209,7 @@ test('B/C. 切换岗位后 history.back() 内容跟随 URL 回退（popstate）'
 });
 
 test('D. 报名表单岗位下拉默认值 = URL 岗位（lease）', async (t) => {
-  if (!CHROME) return t.skip('未找到 Chrome/Chromium');
+  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
   const s = await evaluate(client, `
     document.querySelectorAll('.job-tab')[0];
     const btn = document.getElementById('signup-toggle');
@@ -228,7 +230,7 @@ test('D. 报名表单岗位下拉默认值 = URL 岗位（lease）', async (t) =
 });
 
 test('E. 手选 broker 后提交：落库 job=broker（不被 currentJobId 覆盖）', async (t) => {
-  if (!CHROME) return t.skip('未找到 Chrome/Chromium');
+  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
   // 重新进页面，保证 currentJobId 回到 URL 岗位（lease），与手选的 broker 不同 → 覆盖缺陷才暴露
   await goto();
   const s = await evaluate(client, `
@@ -266,7 +268,7 @@ test('E. 手选 broker 后提交：落库 job=broker（不被 currentJobId 覆�
 });
 
 test('F. 大小写归一：?job=LEASE / ?job=Lease 都归一到小写 canonical lease', async (t) => {
-  if (!CHROME) return t.skip('未找到 Chrome/Chromium');
+  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
   for (const raw of ['LEASE', 'Lease', ' lease ']) {
     const s = await goto(`/wotu/?job=${encodeURIComponent(raw)}`);
     console.log(`  输入 job=${JSON.stringify(raw)} →`, JSON.stringify(s));
@@ -279,7 +281,7 @@ test('F. 大小写归一：?job=LEASE / ?job=Lease 都归一到小写 canonical 
 });
 
 test('G. 非法值：保留原 job 参数不改写 URL，默认经纪人视图 + 一行提示', async (t) => {
-  if (!CHROME) return t.skip('未找到 Chrome/Chromium');
+  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
   const s = await goto('/wotu/?job=decor');
   console.log('  输入 job=decor →', JSON.stringify(s));
   assert.equal(s.job, 'decor', `URL 必须保留原 job 参数，实际 ${s.job}`);
@@ -291,7 +293,7 @@ test('G. 非法值：保留原 job 参数不改写 URL，默认经纪人视图 +
 });
 
 test('H. 非法值提示在切到合法岗位后消失，URL 走 canonical', async (t) => {
-  if (!CHROME) return t.skip('未找到 Chrome/Chromium');
+  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
   await goto('/wotu/?job=decor');
   await evaluate(client, `
     const btn = Array.prototype.find.call(document.querySelectorAll('.job-tab'), function(b){ return b.dataset.job === 'lease'; });
