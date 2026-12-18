@@ -351,7 +351,9 @@
     * { max-width: 100%; box-sizing: border-box; }
     
     /* 固定/粘性顶部栏 桌面宽度强制收敛（只收敛顶栏容器本身；
-       .topbar-brand / .topbar-back 等子元素若一并 width:100% 会被压成 0 宽，品牌名整段消失） */
+       .topbar-brand / .topbar-back 等子元素若一并 width:100% 会被压成 0 宽，品牌名整段消失）
+       P1-2 复核：#489/#494 已在 main 去掉 [class*="topbar"] 子串选择器；这里保留其为容器规则，
+       并补 .topbar > * 兜底，防止后续再被属性子串规则误伤。 */
     .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
     [class*="top-nav"], [class*="fixed-top"],
     .role-banner, .three-step-bar, .value-intro, .growth-bar,
@@ -361,6 +363,13 @@
       width: 100% !important;
       max-width: 100vw !important;
       overflow-x: hidden !important;
+    }
+
+    /* 顶栏子元素恢复自身尺寸：不继承上面的容器宽度，避免被拉满/压扁 */
+    .top-nav > *, .topbar > *, .fs-top-nav > *, .mentor-top-bar > * {
+      width: auto !important;
+      max-width: 100% !important;
+      overflow-x: visible !important;
     }
     
     /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
@@ -594,9 +603,28 @@
     const target = jobId === 'PRE-BROKER' ? '/wotu/PRE-BROKER/' : '/wotu/?job=' + jobId;
     history.pushState(null, '', target);
     renderAll();
+    syncSignupJobSelect();
     // 滚动回顶部
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  // ===== 浏览器前进/后退：按 URL 的 job 重渲染（P2，2026-12-18）=====
+  // 此前没有 popstate 监听：后退后地址已变、页面内容仍停在旧岗位。
+  window.addEventListener('popstate', function() {
+    if (!packsData) return; // packs 还没就绪时由首屏渲染兜底
+    const validJobs = Object.keys(packsData.jobs || {});
+    if (!validJobs.length) return;
+    const requested = new URLSearchParams(location.search).get('job');
+    const nextJob = validJobs.includes(requested) ? requested : validJobs[0];
+    if (requested && requested !== nextJob) {
+      // 历史条目里是非法 job：与首屏回落规则一致，地址收敛到默认岗位
+      history.replaceState(null, '', '/wotu/?job=' + nextJob);
+    }
+    if (nextJob === currentJobId) return;
+    currentJobId = nextJob;
+    renderAll();
+    syncSignupJobSelect();
+  });
 
   // ===== 统一渲染入口 =====
   function renderAll() {
@@ -872,6 +900,12 @@
     }
   });
 
+  // 报名表单已展开时，岗位下拉跟随当前岗位，保证「默认值 = URL 参数」始终成立
+  function syncSignupJobSelect() {
+    const sel = document.querySelector('#signup-form select[name="job"]');
+    if (sel) sel.value = currentJobId;
+  }
+
   function buildSignupForm() {
     const jobs = packsData ? Object.values(packsData.jobs) : [];
     const jobOptions = jobs.map(j => {
@@ -908,7 +942,8 @@
       btn.textContent = '提交中…';
 
       const data = Object.fromEntries(new FormData(form));
-      data.job = currentJobId; // 覆盖 URL 参数（用户可能没改 select）
+      // P2（2026-12-18）：以表单实际选中值为准，不再用 currentJobId 覆盖用户选择
+      data.job = data.job || currentJobId;
 
       // 简单前端校验
       if (!/^1[3-9]\d{9}$/.test(data.phone)) {
@@ -927,7 +962,7 @@
         const result = await resp.json();
         if (result.ok) {
           // V2.2 七事件埋点: wotu_apply（后端校验通过）
-          fsTrackSafe('wotu_apply', { job: data.job || currentJobId, job_name: (packsData.jobs[currentJobId] || {}).name || '', name_len: (data.name || '').length, has_phone: !!(data.phone), city: data.city || '', grad_year: data.grad_year || '', signup_id: result.signupId || '', source: 'api' });
+          fsTrackSafe('wotu_apply', { job: data.job || currentJobId, job_name: (packsData.jobs[data.job] || {}).name || '', name_len: (data.name || '').length, has_phone: !!(data.phone), city: data.city || '', grad_year: data.grad_year || '', signup_id: result.signupId || '', source: 'api' });
           showSignupResult(true, result.signupId);
         } else {
           showSignupResult(false, result.error || '提交失败，请稍后重试');
@@ -942,7 +977,7 @@
           saved.push({ ...data, signupId: mockId, ts: Date.now() });
           localStorage.setItem('wotu_signups', JSON.stringify(saved));
           // V2.2 七事件埋点: wotu_apply（后端不可用时本地 mock 也算一次 apply 动作）
-          fsTrackSafe('wotu_apply', { job: data.job || currentJobId, job_name: (packsData.jobs[currentJobId] || {}).name || '', source: 'local_mock', signup_id: mockId });
+          fsTrackSafe('wotu_apply', { job: data.job || currentJobId, job_name: (packsData.jobs[data.job] || {}).name || '', source: 'local_mock', signup_id: mockId });
           showSignupResult(true, mockId, true); // mock 标记
         } catch (e) {
           showSignupResult(false, '网络错误，请稍后重试');

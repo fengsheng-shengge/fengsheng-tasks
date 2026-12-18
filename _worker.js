@@ -526,6 +526,26 @@ function jsonResponse(data, status = 200, headers = {}) {
 }
 
 // ============================================================
+//  同源路径归一化重定向（2026-12-18 P1-1）
+//  历史缺陷：尾斜杠归一化分支只拼 pathname，/wotu?job=lease 的 ?job=lease 被整条丢掉，
+//  用户从「租赁管家」分享链接直接落到默认买卖经纪人；/knowledge?q=x 的搜索词同样被吞。
+//  规则：所有 301/308 归一化跳转一律带出入站 query（hash 只在浏览器侧生效，不进 Location，
+//  Location 用固定正式域名的同源绝对地址）——target 只来自站内常量与 url.pathname，
+//  这里仍强制改写 host，避免协议相对路径（//host）把请求 Host 反射成开放重定向。
+// ============================================================
+const FS_SITE_ORIGIN = 'https://fengsheng.tech';
+
+function fsNormalizeRedirect(target, search, status = 301) {
+  const u = new URL(target, FS_SITE_ORIGIN);
+  u.protocol = 'https:';
+  u.username = '';
+  u.password = '';
+  u.host = 'fengsheng.tech';
+  u.search = search || '';   // 归一化跳转一律保留入站 query；target 自带 query 的调用方不走这里
+  return Response.redirect(u.toString(), status);
+}
+
+// ============================================================
 //  OpenAPI 3.1 机读规范（审计 2026-12-14 P1-1）
 //  此前 /openapi.json 未注册路由，落入 SPA 兜底返回首页 HTML（200 + text/html）。
 //  这里返回真实 JSON，覆盖知识底座对外声明的 7 个端点，且与页面端点表同源。
@@ -5166,22 +5186,22 @@ export default {
     // 知识底座 API 入口（审计 P1-1：/knowledge/api/ 此前 404）
     // 收敛到 atlas 页的「开放数据 · API」区块，避免出现第二个规范页。
     if (path === '/knowledge/api' || path === '/knowledge/api/') {
-      return Response.redirect('https://fengsheng.tech/knowledge/atlas/#api-open', 301);
+      return fsNormalizeRedirect('/knowledge/atlas/#api-open', url.search, 301);
     }
 
     // Orphaned pages redirect
     const orphanedPaths = ['/guide/', '/mini-program/', '/knowledge-v3-fourpillars/', '/clients/', '/clients'];
     for (const orphanPath of orphanedPaths) {
       if (path === orphanPath || path.startsWith(orphanPath)) {
-        return Response.redirect('https://fengsheng.tech/', 301);
+        return fsNormalizeRedirect('/', url.search, 301);
       }
     }
     // Dead links → specific targets
     if (path === '/practice/' || path === '/practice') {
-      return Response.redirect('https://fengsheng.tech/knowledge/quiz/', 301);
+      return fsNormalizeRedirect('/knowledge/quiz/', url.search, 301);
     }
     if (path === '/quiz/' || path === '/quiz') {
-      return Response.redirect('https://fengsheng.tech/knowledge/quiz/', 301);
+      return fsNormalizeRedirect('/knowledge/quiz/', url.search, 301);
     }
 
     // V1.6 路由收敛（按方案 v1.1 第四节 18 条处置）
@@ -5199,7 +5219,7 @@ export default {
       '/methods':       '/toolkit/methodology/',  '/methods/':  '/toolkit/methodology/',
     };
     if (v16RouteMap[path]) {
-      return Response.redirect(`https://fengsheng.tech${v16RouteMap[path]}`, 301);
+      return fsNormalizeRedirect(v16RouteMap[path], url.search, 301);
     }
 
     // V2.2 K-05: /evidence/ENTRY_ID → /evidence/?id=ENTRY_ID
@@ -5292,7 +5312,8 @@ export default {
     // /agent-assessment 交给下方门禁处理（同一条路径不再先补尾斜杠再跳 /gate）。
     const trailingSlashRedirects = ['/knowledge', '/mentor', '/ip-design', '/s1-report', '/partner', '/care-test', '/quality-test', '/workspace', '/wotu'];
     if (trailingSlashRedirects.includes(path)) {
-      return Response.redirect(`https://fengsheng.tech${path}/`, 301);
+      // 2026-12-18 P1-1：必须带出 url.search，否则 /wotu?job=lease、/knowledge?q=x 落回默认态
+      return fsNormalizeRedirect(`${path}/`, url.search, 301);
     }
 
     // 别名前缀路由（2026-12-16）：/dict/*、/decode/*、/showing-report/* 等
@@ -5344,7 +5365,7 @@ export default {
       '/knowledge.html': '/knowledge/',
     };
     if (legacyPageRedirects[path]) {
-      return Response.redirect(`https://fengsheng.tech${legacyPageRedirects[path]}`, 301);
+      return fsNormalizeRedirect(legacyPageRedirects[path], url.search, 301);
     }
 
     // ===== API Routes =====
