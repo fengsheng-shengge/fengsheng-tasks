@@ -1249,7 +1249,7 @@ async function handleWxLogin(request, env) {
 // ============================================================
 //  V2.2 K-13: 沃土实训营报名 API
 // ============================================================
-const VALID_WOTU_JOBS = new Set(['broker', 'lease', 'new_home']);
+const VALID_WOTU_JOBS = new Set(['broker', 'lease', 'new_home', 'PRE-BROKER']);
 const VALID_PHONE_RE = /^1[3-9]\d{9}$/;
 
 async function handleWotuSignup(request, env) {
@@ -4998,6 +4998,44 @@ export default {
       const evTarget = '/evidence/?id=' + encodeURIComponent(evId) + (evQuery ? '&' + evQuery : '');
       return Response.redirect('https://fengsheng.tech' + evTarget, 301);
     }
+    // Issue #474 K-14：已约定下线的页面直接 410；必须早于斜杠补全和旧 .html 跳转，
+    // 否则 /quality-test 会先 301 到另一个已下线地址。
+    const gonePageRoutes = new Set([
+      '/quality-test', '/quality-test/', '/quality-test.html', '/quality-test/index.html',
+      '/survey', '/survey/', '/survey.html', '/survey/index.html',
+      '/shuowenjiedao', '/shuowenjiedao/', '/shuowenjiedao.html', '/shuowenjiedao/index.html',
+    ]);
+    if (gonePageRoutes.has(path)) {
+      return new Response('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>页面已下线</title></head><body><main style="max-width:640px;margin:80px auto;padding:0 24px;font-family:sans-serif;line-height:1.8"><h1>页面已下线</h1><p>该页面已停止服务。你可以返回 <a href="/">风声主站</a> 或访问 <a href="/academy/">学习成长中心</a>。</p></main></body></html>', {
+        status: 410,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex',
+        },
+      });
+    }
+
+    // Issue #474 K-12：PRE-BROKER 是独立的 7 天岗位包 URL，直接渲染沃土页，不跳成 query URL。
+    if (path === '/wotu/PRE-BROKER' || path === '/wotu/PRE-BROKER/') {
+      const pageUrl = new URL('/wotu/', request.url);
+      pageUrl.searchParams.set('job', 'PRE-BROKER');
+      const assetResponse = await env.ASSETS.fetch(new Request(pageUrl, request));
+      if (!assetResponse.ok) return assetResponse;
+      const html = (await assetResponse.text())
+        .replace('<title>风声聚匠星云 · 沃土实训营</title>', '<title>风声聚匠星云 · 预备经纪人 7 天训练</title>')
+        .replace('<link rel="canonical" href="https://fengsheng.tech/wotu/">', '<link rel="canonical" href="https://fengsheng.tech/wotu/PRE-BROKER/">');
+      const headers = new Headers(assetResponse.headers);
+      headers.delete('content-length');
+      headers.delete('content-encoding');
+      headers.delete('etag');
+      return new Response(html, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
+    }
+
     // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
     // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
     const wotuJobs = ['broker', 'lease', 'new_home'];
