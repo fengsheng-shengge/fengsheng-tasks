@@ -12,10 +12,16 @@ const workerPath = path.join(tmpDir, 'worker.mjs');
 await copyFile(path.join(ROOT, '_worker.js'), workerPath);
 const worker = (await import(pathToFileURL(workerPath).href)).default;
 
-// Worker 运行时依赖的全局缓存
+// Worker 运行时依赖的全局缓存。预置修复前 v10 详情响应，确保发布时升级缓存键，
+// 不让数组层级的旧 active=[] 继续从边缘缓存返回。
+const staleEntryCacheKey = 'https://cache.local/v10/api/entry?id=PRE-FINA-082';
+const staleEntryResponse = new Response(JSON.stringify({
+  id: 'PRE-FINA-082',
+  layerPath: [{ layer: 'dao', label: '道', active: false }],
+}), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 globalThis.caches = {
   default: {
-    match: async () => null,
+    match: async request => request.url === staleEntryCacheKey ? staleEntryResponse.clone() : null,
     put: async () => undefined,
     delete: async () => false,
   },
@@ -112,6 +118,21 @@ if (firstEntry) {
   );
 } else {
   check('GET /api/entry?id=', false, '首个域分片没有可用条目');
+}
+
+for (const [entryId, expectedLayers] of [
+  ['PRE-FINA-082', ['dao']],
+  ['CAR-SKILL-015', ['dao', 'shu']],
+]) {
+  const detail = await call(`/api/entry?id=${encodeURIComponent(entryId)}`);
+  const activeLayers = detail.json && Array.isArray(detail.json.layerPath)
+    ? detail.json.layerPath.filter(item => item.active).map(item => item.layer)
+    : null;
+  check(
+    `GET /api/entry layerPath ${entryId}`,
+    detail.status === 200 && JSON.stringify(activeLayers) === JSON.stringify(expectedLayers),
+    `HTTP ${detail.status}, active=${JSON.stringify(activeLayers)}, expected=${JSON.stringify(expectedLayers)}`
+  );
 }
 
 const q =

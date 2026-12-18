@@ -642,17 +642,17 @@ body.has-bottom-bar{padding-bottom:70px}
     if (!main) return;
 
     const layer = (entry.tags && entry.tags.layer) || '';
+    const layers = Array.isArray(layer) ? layer : (layer ? [layer] : []);
     const layerSeq = ['dao', 'fa', 'shu', 'qi'];
-    const currentIdx = layerSeq.indexOf(layer);
     const layerNames = { dao: '道', fa: '法', shu: '术', qi: '器' };
 
-    // Build layer path
+    // Build layer path；兼容数组型多归属与旧版字符串。
     let layerPathHtml = '';
     if (layer) {
       layerPathHtml = '<div class="layer-path">';
       layerSeq.forEach((l, i) => {
         if (i > 0) layerPathHtml += '<span class="layer-step-arrow">→</span>';
-        const isActive = l === layer;
+        const isActive = layers.includes(l);
         layerPathHtml += `<span class="layer-step${isActive ? ' active' : ''}">${layerNames[l]}</span>`;
       });
       layerPathHtml += '</div>';
