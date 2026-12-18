@@ -105,13 +105,30 @@ const STATE = `
   const hero = document.getElementById('hero');
   const h1 = hero ? hero.querySelector('h1') : null;
   const active = document.querySelector('.job-tab.active');
+  const notice = document.getElementById('job-notice');
   return {
+    path: location.pathname,
     url: location.search,
     job: new URLSearchParams(location.search).get('job'),
     heroTitle: h1 ? h1.textContent.trim() : '',
     activeTab: active ? active.dataset.job : '',
+    noticeVisible: notice ? (!notice.hidden && notice.getBoundingClientRect().height > 0) : false,
+    noticeText: notice ? notice.textContent.trim() : '',
   };
 `;
+
+async function goto(pagePath = WOTU_PAGE) {
+  const loaded = client.waitEvent('Page.loadEventFired');
+  await client.send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}${pagePath}` });
+  await loaded;
+  let s = null;
+  for (let i = 0; i < 40; i++) {
+    await sleep(250);
+    s = await evaluate(client, STATE);
+    if (s.heroTitle) break;
+  }
+  return s;
+}
 
 let server, chrome, client;
 const profile = CHROME ? mkdtempSync(path.join(tmpdir(), 'fs-wotu-job-')) : null;
@@ -213,14 +230,7 @@ test('D. 报名表单岗位下拉默认值 = URL 岗位（lease）', async (t) =
 test('E. 手选 broker 后提交：落库 job=broker（不被 currentJobId 覆盖）', async (t) => {
   if (!CHROME) return t.skip('未找到 Chrome/Chromium');
   // 重新进页面，保证 currentJobId 回到 URL 岗位（lease），与手选的 broker 不同 → 覆盖缺陷才暴露
-  const loaded = client.waitEvent('Page.loadEventFired');
-  await client.send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}${WOTU_PAGE}` });
-  await loaded;
-  for (let i = 0; i < 40; i++) {
-    await sleep(250);
-    const st = await evaluate(client, STATE);
-    if (st.heroTitle) break;
-  }
+  await goto();
   const s = await evaluate(client, `
     const btn = document.getElementById('signup-toggle');
     const wrap = document.getElementById('signup-form-wrap');
@@ -253,4 +263,57 @@ test('E. 手选 broker 后提交：落库 job=broker（不被 currentJobId 覆�
   console.log('  本地落库:', JSON.stringify(saved));
   assert.ok(saved.count > 0, '提交后应写入本地记录');
   assert.equal(saved.last.job, 'broker', `落库岗位应为用户手选的 broker，实际 ${saved.last.job}`);
+});
+
+test('F. 大小写归一：?job=LEASE / ?job=Lease 都归一到小写 canonical lease', async (t) => {
+  if (!CHROME) return t.skip('未找到 Chrome/Chromium');
+  for (const raw of ['LEASE', 'Lease', ' lease ']) {
+    const s = await goto(`/wotu/?job=${encodeURIComponent(raw)}`);
+    console.log(`  输入 job=${JSON.stringify(raw)} →`, JSON.stringify(s));
+    assert.equal(s.job, 'lease', `URL 应收敛为小写 lease，实际 ${s.job}`);
+    assert.equal(s.url, '?job=lease', `replaceState 后 search 应为 ?job=lease，实际 ${s.url}`);
+    assert.match(s.heroTitle, /租赁管家/, `应渲染租赁管家，实际「${s.heroTitle}」`);
+    assert.equal(s.activeTab, 'lease');
+    assert.equal(s.noticeVisible, false, '合法岗位不应出现未找到提示');
+  }
+});
+
+test('G. 非法值：保留原 job 参数不改写 URL，默认经纪人视图 + 一行提示', async (t) => {
+  if (!CHROME) return t.skip('未找到 Chrome/Chromium');
+  const s = await goto('/wotu/?job=decor');
+  console.log('  输入 job=decor →', JSON.stringify(s));
+  assert.equal(s.job, 'decor', `URL 必须保留原 job 参数，实际 ${s.job}`);
+  assert.equal(s.url, '?job=decor', `URL 不得被改写，实际 ${s.url}`);
+  assert.match(s.heroTitle, /买卖经纪人/, `应展示默认经纪人视图，实际「${s.heroTitle}」`);
+  assert.equal(s.activeTab, 'broker');
+  assert.equal(s.noticeVisible, true, '非法值必须给可见提示，不得静默回落');
+  assert.equal(s.noticeText, '未找到该岗位，已显示经纪人视图');
+});
+
+test('H. 非法值提示在切到合法岗位后消失，URL 走 canonical', async (t) => {
+  if (!CHROME) return t.skip('未找到 Chrome/Chromium');
+  await goto('/wotu/?job=decor');
+  await evaluate(client, `
+    const btn = Array.prototype.find.call(document.querySelectorAll('.job-tab'), function(b){ return b.dataset.job === 'lease'; });
+    if (btn) btn.click();
+    return 'ok';
+  `);
+  await sleep(600);
+  const s = await evaluate(client, STATE);
+  console.log('  decor → 点 lease:', JSON.stringify(s));
+  assert.equal(s.job, 'lease', `切岗位后 URL 应为 ?job=lease，实际 ${s.job}`);
+  assert.equal(s.noticeVisible, false, '切到合法岗位后提示应消失');
+  assert.match(s.heroTitle, /租赁管家/);
+});
+
+test('I. #491 PRE-BROKER：?job=pre-broker / ?job=PRE-BROKER 归一到独立路径且不被判非法', async (t) => {
+  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
+  for (const raw of ['pre-broker', 'PRE-BROKER']) {
+    const s = await goto(`/wotu/?job=${raw}`);
+    console.log(`  输入 job=${raw} →`, JSON.stringify(s));
+    assert.equal(s.path, '/wotu/PRE-BROKER/', `应收敛到独立路径，实际 ${s.path}${s.url}`);
+    assert.equal(s.activeTab, 'PRE-BROKER');
+    assert.match(s.heroTitle, /预备经纪人|PRE-BROKER/, `应渲染预备经纪人，实际「${s.heroTitle}」`);
+    assert.equal(s.noticeVisible, false, 'PRE-BROKER 是合法岗位，不得出现未找到提示');
+  }
 });

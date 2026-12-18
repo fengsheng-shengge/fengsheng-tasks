@@ -192,6 +192,26 @@ test('/wotu/lease 友好 URL 仍 301 到 /wotu/?job=lease 且保留额外参数'
   assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/?job=lease&utm_source=wx', `Location 实际 ${r.location}`);
 });
 
+test('/wotu/broker/ 友好 URL 带尾斜杠同样 301 到 /wotu/?job=broker', async () => {
+  const r = await hit('/wotu/broker/');
+  assert.equal(r.status, 301);
+  assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/?job=broker', `Location 实际 ${r.location}`);
+});
+
+// ===== new_home 单跳（不再 301 → 页面回落的双重死链）=====
+test('/wotu/new_home 单跳到 /wotu/，不再带 job=new_home', async () => {
+  const r = await hit('/wotu/new_home');
+  assert.equal(r.status, 301, `应为单次 301，实际 ${r.status}`);
+  assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/', `应单跳到 /wotu/，实际 ${r.location}`);
+  assert.ok(!r.location.includes('job='), '不得把 job=new_home 带到目标页（否则又回落一次）');
+});
+
+test('/wotu/new_home?utm_source=wx 单跳并保留其它参数、剔除 job', async () => {
+  const r = await hit('/wotu/new_home?utm_source=wx');
+  assert.equal(r.status, 301);
+  assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/?utm_source=wx', `Location 实际 ${r.location}`);
+});
+
 test('/knowledge.html 遗留页 301 到 /knowledge/ 且保留 query', async () => {
   const r = await hit('/knowledge.html?q=x');
   assert.equal(r.status, 301);

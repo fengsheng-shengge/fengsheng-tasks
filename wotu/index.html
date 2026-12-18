@@ -75,6 +75,12 @@
   .assessment-item:first-of-type { border-top: 0; }
   .assessment-name { display: block; font-size: 14px; font-weight: 700; color: var(--green-dark); }
 
+  /* ===== 非法 job 参数提示（一行，不打断阅读） ===== */
+  .job-notice {
+    margin: 0; padding: 9px 16px; background: #fffdf7; border-bottom: 1px solid #e8e4da;
+    color: #8a7040; font-size: 13px; line-height: 1.6; text-align: center;
+  }
+
   /* ===== Hero ===== */
   .hero {
     background: linear-gradient(135deg, #064e3b 0%, #166534 50%, #15803d 100%);
@@ -427,6 +433,9 @@
 <!-- 岗位选择 tab（JS 填充） -->
 <div id="job-tabs" class="job-tabs" style="display:none"></div>
 
+<!-- 非法 job 参数提示（P2 收紧版：保留原 URL 不清洗，只明确告知） -->
+<div id="job-notice" class="job-notice" hidden>未找到该岗位，已显示经纪人视图</div>
+
 <!-- Hero（JS 填充） -->
 <section class="hero" id="hero">
   <div class="loading"><div class="spinner"></div><div>正在加载岗位信息…</div></div>
@@ -555,10 +564,26 @@
 (function(){
   function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
 
-  // ===== 解析 URL 参数；/wotu/PRE-BROKER/ 是独立 canonical 页面 =====
+  // ===== 解析 URL 参数 =====
+  // 2026-12-18 P2 收紧版：已知岗位大小写不敏感匹配（?job=LEASE 等价 ?job=lease），
+  // canonical 用岗位真实 key——旧岗位全小写；PRE-BROKER 是 #491 的独立页 /wotu/PRE-BROKER/。
+  // 非法值保留默认视图、保留原 job 参数不改写 URL，并给一行轻提示（不静默回落）。
   const params = new URLSearchParams(location.search);
   const isDirectPreBrokerPath = /^\/wotu\/PRE-BROKER\/?$/.test(location.pathname);
-  const requestedJob = isDirectPreBrokerPath ? 'PRE-BROKER' : params.get('job');
+  const rawJob = isDirectPreBrokerPath ? 'PRE-BROKER' : params.get('job');
+  const requestedJob = rawJob ? rawJob.trim() : '';
+  const PRE_BROKER_PATH = '/wotu/PRE-BROKER/';
+
+  // 岗位 key 归一：大小写不敏感命中真实 key（PRE-BROKER 保持大写，避免被小写化后丢失）
+  function resolveJobId(raw, validJobs) {
+    if (!raw) return '';
+    const needle = String(raw).trim().toLowerCase();
+    return validJobs.find(function (id) { return id.toLowerCase() === needle; }) || '';
+  }
+  // 岗位 canonical 地址：PRE-BROKER 走独立路径，其余走 ?job=
+  function jobUrl(jobId) {
+    return jobId === 'PRE-BROKER' ? PRE_BROKER_PATH : '/wotu/?job=' + jobId;
+  }
 
   // ===== 加载 packs.json =====
   let packsData = null;
@@ -575,14 +600,23 @@
       const jobs = data.jobs;
       const validJobs = Object.keys(jobs);
 
-      // 校验 job 参数
-      if (!validJobs.includes(currentJobId)) {
-        currentJobId = validJobs[0]; // 默认第一个
-        // 只有当 URL 有 job 参数但无效时才需要修正
-        if (requestedJob && requestedJob !== currentJobId) {
-          // 无效 job 参数，修正到默认
-          const newUrl = '/wotu/?job=' + currentJobId;
-          history.replaceState(null, '', newUrl);
+      // 校验并归一 job 参数
+      if (!requestedJob) {
+        currentJobId = validJobs[0]; // 无参数：默认第一个岗位，不改写 URL
+      } else {
+        const resolved = resolveJobId(requestedJob, validJobs);
+        if (resolved) {
+          currentJobId = resolved;
+          // 大小写/首尾空白/路径风格差异才收敛到 canonical（?job=LEASE → ?job=lease，
+          // ?job=pre-broker 与 ?job=PRE-BROKER → /wotu/PRE-BROKER/）；独立路径本身已 canonical
+          const canonical = jobUrl(resolved);
+          if (!isDirectPreBrokerPath && canonical !== location.pathname + location.search) {
+            history.replaceState(null, '', canonical);
+          }
+        } else {
+          // 非法值：保留默认视图，保留原 job 参数不清洗，明确提示而非静默回落
+          currentJobId = validJobs[0];
+          showJobNotice();
         }
       }
 
@@ -600,25 +634,52 @@
     // V2.2 七事件埋点: scene_open（岗位切换也代表场景变化）
     fsTrackSafe('scene_open', { scene: 'job_switch', job: jobId });
     currentJobId = jobId;
-    const target = jobId === 'PRE-BROKER' ? '/wotu/PRE-BROKER/' : '/wotu/?job=' + jobId;
-    history.pushState(null, '', target);
+    history.pushState(null, '', jobUrl(jobId));
+    hideJobNotice(); // 用户主动选了合法岗位，提示失效
     renderAll();
     syncSignupJobSelect();
     // 滚动回顶部
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  // ===== 非法 job 参数提示（保留原参数只给提示，不静默回落）=====
+  function showJobNotice() {
+    const el = document.getElementById('job-notice');
+    if (el) el.hidden = false;
+  }
+  function hideJobNotice() {
+    const el = document.getElementById('job-notice');
+    if (el) el.hidden = true;
+  }
+
   // ===== 浏览器前进/后退：按 URL 的 job 重渲染（P2，2026-12-18）=====
   // 此前没有 popstate 监听：后退后地址已变、页面内容仍停在旧岗位。
+  // 归一/回落规则与首屏一致：已知岗位大小写不敏感归一并收敛 canonical 地址（PRE-BROKER 走
+  // 独立路径 /wotu/PRE-BROKER/）；非法值保留画面与 URL，只给提示。
   window.addEventListener('popstate', function() {
     if (!packsData) return; // packs 还没就绪时由首屏渲染兜底
     const validJobs = Object.keys(packsData.jobs || {});
     if (!validJobs.length) return;
-    const requested = new URLSearchParams(location.search).get('job');
-    const nextJob = validJobs.includes(requested) ? requested : validJobs[0];
-    if (requested && requested !== nextJob) {
-      // 历史条目里是非法 job：与首屏回落规则一致，地址收敛到默认岗位
-      history.replaceState(null, '', '/wotu/?job=' + nextJob);
+    const onPreBrokerPath = /^\/wotu\/PRE-BROKER\/?$/.test(location.pathname);
+    const raw = onPreBrokerPath ? 'PRE-BROKER' : new URLSearchParams(location.search).get('job');
+    const requested = raw ? raw.trim() : '';
+    let nextJob;
+    if (!requested) {
+      nextJob = validJobs[0];
+      hideJobNotice();
+    } else {
+      const resolved = resolveJobId(requested, validJobs);
+      if (resolved) {
+        nextJob = resolved;
+        const canonical = jobUrl(resolved);
+        if (!onPreBrokerPath && canonical !== location.pathname + location.search) {
+          history.replaceState(null, '', canonical);
+        }
+        hideJobNotice();
+      } else {
+        nextJob = validJobs[0];
+        showJobNotice();
+      }
     }
     if (nextJob === currentJobId) return;
     currentJobId = nextJob;

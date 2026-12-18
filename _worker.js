@@ -5271,13 +5271,22 @@ export default {
 
     // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
     // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
-    const wotuJobs = ['broker', 'lease', 'new_home'];
-    const wotuMatch = path.match(/^\/wotu\/(broker|lease|new_home)\/?$/);
+    // 2026-12-18 P2 收紧：new_home 在 packs.json 无配置，原先「301 到 ?job=new_home → 页面回落
+    // 默认岗位」是双重死链。改为单跳回 /wotu（一跳到位），并把 job 参数剔除，避免再次回落。
+    if (path === '/wotu/new_home' || path === '/wotu/new_home/') {
+      const nhQuery = new URLSearchParams(url.search);
+      nhQuery.delete('job');
+      const nhSearch = nhQuery.toString();
+      return fsNormalizeRedirect('/wotu/', nhSearch ? '?' + nhSearch : '', 301);
+    }
+    const wotuMatch = path.match(/^\/wotu\/(broker|lease)\/?$/);
     if (wotuMatch) {
       const wotuJob = wotuMatch[1];
-      const wotuQuery = url.searchParams.toString();
-      const wotuTarget = '/wotu/?job=' + wotuJob + (wotuQuery ? '&' + wotuQuery : '');
-      return Response.redirect('https://fengsheng.tech' + wotuTarget, 301);
+      // job 放最前，其余参数顺序原样跟在后面（便于分享与排障时一眼看到岗位）
+      const restParams = new URLSearchParams(url.search);
+      restParams.delete('job');
+      const restQuery = restParams.toString();
+      return fsNormalizeRedirect('/wotu/', '?job=' + wotuJob + (restQuery ? '&' + restQuery : ''), 301);
     }
 
 
