@@ -4996,15 +4996,17 @@ export default {
       const evTarget = '/evidence/?id=' + encodeURIComponent(evId) + (evQuery ? '&' + evQuery : '');
       return Response.redirect('https://fengsheng.tech' + evTarget, 301);
     }
-    // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
-    // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
-    const wotuJobs = ['broker', 'lease', 'new_home'];
+    // 沃土计划独立岗位页（2026-12-18）：
+    // /wotu/broker、/wotu/lease 不再 301 到 /wotu/?job=，改为返回各自的静态页；
+    // /wotu/new_home 在 packs.json 中无岗位数据，301 回 /wotu/。
+    let wotuJobPage = null;
     const wotuMatch = path.match(/^\/wotu\/(broker|lease|new_home)\/?$/);
     if (wotuMatch) {
       const wotuJob = wotuMatch[1];
-      const wotuQuery = url.searchParams.toString();
-      const wotuTarget = '/wotu/?job=' + wotuJob + (wotuQuery ? '&' + wotuQuery : '');
-      return Response.redirect('https://fengsheng.tech' + wotuTarget, 301);
+      if (wotuJob === 'new_home') {
+        return Response.redirect('https://fengsheng.tech/wotu/', 301);
+      }
+      wotuJobPage = wotuJob;
     }
 
 
@@ -5558,6 +5560,12 @@ export default {
 
     // 词条深链 /entry/<id>：内部改写到 /entry/?id=<id>，保证静态托管也能命中词条页
     let assetRequest = request;
+    // 沃土岗位页：无论带不带尾斜杠，统一交给目录首页静态文件（/wotu/<job>/index.html）
+    if (wotuJobPage) {
+      const wotuUrl = new URL(request.url);
+      wotuUrl.pathname = `/wotu/${wotuJobPage}/`;
+      assetRequest = new Request(wotuUrl.toString(), request);
+    }
     const entryDeepMatch = decodedPath.match(/^\/entry\/([A-Za-z0-9._-]+)\/?$/);
     if (entryDeepMatch) {
       const entryUrl = new URL(request.url);
@@ -5637,6 +5645,8 @@ export default {
         '/home-design', '/home-design/',
         // 预备经纪人招生（沃土计划）
         '/wotu', '/wotu/',
+        // 沃土计划独立岗位页（2026-12-18）
+        '/wotu/broker', '/wotu/broker/', '/wotu/lease', '/wotu/lease/',
         // P1: 门店智能接待新页面
         '/ai-advisor', '/ai-advisor/', '/trust-package', '/trust-package/',
         '/sales-champion', '/sales-champion/',

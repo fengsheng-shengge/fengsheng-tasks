@@ -1,0 +1,378 @@
+/* 沃土计划 · 独立岗位页共享样式（自 /wotu/index.html 样式块提取，保持视觉与移动端适配一致） */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --green: #4ade80;
+    --green-deep: #16a34a;
+    --green-dark: #064e3b;
+    --cream: #fafaf7;
+    --ink: #1a1a18;
+    --ink-soft: #5c5c58;
+    --line: #e7e5df;
+    --gold: #fbbf24;
+    --blue: #3b82f6;
+    --blue-deep: #1e40af;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    background: var(--cream);
+    color: var(--ink);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+
+  /* ===== 顶栏 ===== */
+  .topbar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--line);
+    background: #fff;
+    position: sticky; top: 0; z-index: 10;
+  }
+  .topbar-brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--ink-soft); }
+  .topbar-brand span { color: var(--green-deep); }
+  .topbar-back { font-size: 13px; color: var(--ink-soft); padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; }
+  .topbar-back:hover { color: var(--green-deep); border-color: var(--green); }
+
+  /* ===== 岗位选择 tab ===== */
+  .job-tabs {
+    display: flex; gap: 8px; padding: 16px 24px; background: #fff; border-bottom: 1px solid var(--line);
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+  }
+  .job-tab {
+    flex-shrink: 0; padding: 10px 20px; border-radius: 24px; border: 1px solid var(--line);
+    background: var(--cream); font-size: 14px; font-weight: 600; cursor: pointer;
+    transition: all .15s; color: var(--ink-soft); font-family: inherit;
+  }
+  .job-tab.active { background: var(--green-dark); color: #fff; border-color: var(--green-dark); }
+  .job-tab:hover:not(.active) { border-color: var(--green); color: var(--green-deep); }
+
+  /* ===== Hero ===== */
+  .hero {
+    background: linear-gradient(135deg, #064e3b 0%, #166534 50%, #15803d 100%);
+    color: #fff; padding: 56px 24px 48px; text-align: center;
+  }
+  .hero-badge {
+    display: inline-block; background: rgba(74,222,128,.2); color: #4ade80;
+    font-size: 12px; font-weight: 600; padding: 4px 14px; border-radius: 20px;
+    margin-bottom: 20px; border: 1px solid rgba(74,222,128,.3);
+  }
+  .hero h1 { font-size: 28px; font-weight: 800; line-height: 1.3; letter-spacing: -0.5px; margin-bottom: 14px; }
+  .hero-sub { font-size: 15px; opacity: .85; margin-bottom: 32px; }
+  .hero-meta {
+    display: flex; justify-content: center; gap: 16px; flex-wrap: wrap;
+    margin-bottom: 28px; font-size: 13px;
+  }
+  .hero-meta span {
+    background: rgba(255,255,255,.12); padding: 4px 12px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,.18);
+  }
+  .hero-meta strong { color: var(--gold); font-weight: 700; }
+  .hero-cta {
+    display: inline-block; background: var(--gold); color: var(--green-dark);
+    font-size: 16px; font-weight: 700; padding: 14px 36px; border-radius: 30px;
+    box-shadow: 0 4px 20px rgba(251,191,36,.4); transition: transform .15s;
+  }
+  .hero-cta:hover { transform: scale(1.03); }
+  .hero-cta-small { display: block; margin-top: 14px; font-size: 13px; opacity: .7; text-decoration: underline; }
+
+  /* ===== 通用容器 ===== */
+  .section { padding: 48px 24px; max-width: 560px; margin: 0 auto; }
+  .section-title { font-size: 22px; font-weight: 700; margin-bottom: 12px; text-align: center; }
+  .section-sub { font-size: 14px; color: var(--ink-soft); text-align: center; margin-bottom: 28px; }
+
+  /* ===== 毕业前最关心的 7 件事 ===== */
+  .care-section { padding: 48px 24px; max-width: 720px; margin: 0 auto; }
+  .care-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .care-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px 18px;
+    position: relative;
+    transition: box-shadow .2s, border-color .2s;
+  }
+  .care-card:hover { border-color: var(--green); box-shadow: 0 4px 16px rgba(22,163,74,.08); }
+  .care-num {
+    font-size: 28px; font-weight: 800;
+    color: var(--green-deep); line-height: 1; margin-bottom: 8px;
+    font-feature-settings: "tnum";
+  }
+  .care-num::before { content: ""; }
+  .care-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; color: var(--ink); }
+  .care-desc { font-size: 13px; color: var(--ink-soft); line-height: 1.55; }
+  .care-card.highlight {
+    background: linear-gradient(135deg, #dcfce7 0%, #fff 100%);
+    border-color: #86efac;
+  }
+  .care-card.highlight .care-num { color: var(--green-deep); }
+
+  /* ===== 3 包实训结构 ===== */
+  .pkg-section { background: #fff; max-width: 100%; padding: 48px 24px; }
+  .pkg-inner { max-width: 600px; margin: 0 auto; }
+  .pkg-card {
+    background: var(--cream); border: 1px solid var(--line); border-radius: 14px;
+    padding: 22px; margin-bottom: 20px; position: relative;
+  }
+  .pkg-card::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+    border-radius: 14px 0 0 14px;
+  }
+  .pkg-card.pkg-cognitive::before { background: #60a5fa; }
+  .pkg-card.pkg-skill::before { background: #f59e0b; }
+  .pkg-card.pkg-practice::before { background: var(--green-deep); }
+  .pkg-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+  .pkg-name { font-size: 16px; font-weight: 700; color: var(--ink); }
+  .pkg-days { font-size: 12px; color: var(--green-deep); font-weight: 600; background: #dcfce7; padding: 2px 10px; border-radius: 10px; flex-shrink: 0; }
+  .pkg-deliverable { font-size: 13px; color: var(--ink-soft); background: #fff; border: 1px dashed var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; line-height: 1.55; }
+  .pkg-task-list { list-style: none; }
+  .pkg-task-list li {
+    position: relative; padding: 10px 0 10px 22px; font-size: 13px; color: var(--ink);
+    border-bottom: 1px solid var(--line); line-height: 1.55;
+  }
+  .pkg-task-list li:last-child { border-bottom: none; }
+  .pkg-task-list li::before {
+    content: ''; position: absolute; left: 6px; top: 17px; width: 8px; height: 8px;
+    border-radius: 50%; background: var(--green);
+  }
+  .pkg-evidence { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--green-deep); }
+  .pkg-evidence a { color: var(--green-deep); text-decoration: underline; }
+
+  /* ===== 实训不是培训 ===== */
+  .diff-grid { display: flex; flex-direction: column; gap: 14px; }
+  .diff-item { background: linear-gradient(135deg, #f0fdf4 0%, #fff 100%); border: 1px solid #bbf7d0; border-radius: 12px; padding: 18px; }
+  .diff-num { font-size: 24px; font-weight: 800; color: var(--green-deep); line-height: 1; margin-bottom: 6px; }
+  .diff-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+  .diff-desc { font-size: 13px; color: var(--ink-soft); }
+
+  /* ===== 认证后得到 ===== */
+  .ben-section { background: #fff; max-width: 100%; padding: 48px 24px; }
+  .ben-inner { max-width: 560px; margin: 0 auto; }
+  .benefits { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .benefit { background: var(--cream); border: 1px solid var(--line); border-radius: 12px; padding: 16px; text-align: center; }
+  .benefit-emoji { font-size: 24px; margin-bottom: 6px; }
+  .benefit-title { font-size: 13px; font-weight: 600; }
+  .ben-guarantee {
+    margin-top: 22px; padding: 14px 18px; background: linear-gradient(135deg, #fef3c7 0%, #fff 100%);
+    border: 1px solid #fbbf24; border-radius: 12px; font-size: 13px; color: #78350f; text-align: center;
+  }
+  .ben-guarantee strong { color: #b45309; }
+
+  /* ===== 谁在带教 ===== */
+  .mentor-box {
+    background: linear-gradient(135deg, #f0fdf4 0%, #fff 100%);
+    border: 1px solid #bbf7d0; border-radius: 14px; padding: 22px;
+    text-align: center; max-width: 560px; margin: 0 auto;
+  }
+  .mentor-icon { font-size: 36px; margin-bottom: 10px; }
+  .mentor-text { font-size: 14px; color: var(--ink); line-height: 1.7; }
+
+  /* ===== FAQ ===== */
+  .faq { border-top: 1px solid var(--line); }
+  .faq-item { border-bottom: 1px solid var(--line); }
+  .faq-q { width: 100%; background: none; border: none; text-align: left; padding: 18px 0; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-family: inherit; }
+  .faq-q::after { content: '+'; font-size: 20px; color: var(--green-deep); transition: transform .2s; flex-shrink: 0; margin-left: 12px; }
+  .faq-q.open::after { content: '−'; }
+  .faq-a { font-size: 13px; color: var(--ink-soft); padding-bottom: 18px; display: none; line-height: 1.6; }
+  .faq-a.show { display: block; }
+
+  /* ===== 加载/错误 ===== */
+  .loading { text-align: center; padding: 60px 20px; color: var(--ink-soft); }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--line); border-top-color: var(--green); border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .err-box { background: #fff5f5; border: 1px solid #fca5a5; border-radius: 12px; padding: 20px; text-align: center; color: #c53030; font-size: 14px; margin: 20px 0; }
+
+  /* ===== 降低决策门槛 banner ===== */
+  .no-risk {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #fff; text-align: center; padding: 32px 24px;
+  }
+  .no-risk-big { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+  .no-risk-sub { font-size: 13px; opacity: .75; }
+
+  /* ===== 底部 CTA ===== */
+  .final-cta { background: linear-gradient(135deg, #064e3b 0%, #15803d 100%); color: #fff; text-align: center; padding: 56px 24px 48px; }
+  .final-cta h2 { font-size: 22px; font-weight: 800; margin-bottom: 10px; }
+  .final-cta p { font-size: 14px; opacity: .8; margin-bottom: 28px; }
+  .final-cta-btn { display: inline-block; background: var(--gold); color: var(--green-dark); font-size: 16px; font-weight: 700; padding: 14px 36px; border-radius: 30px; box-shadow: 0 4px 20px rgba(251,191,36,.4); cursor: pointer; border: none; font-family: inherit; }
+
+  /* ===== 报名表单 ===== */
+  .signup-form {
+    background: #fff; border: 1px solid rgba(255,255,255,.2); border-radius: 14px;
+    padding: 24px; max-width: 440px; margin: 24px auto 0; text-align: left;
+  }
+  .signup-form label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: rgba(255,255,255,.9); }
+  .signup-form input, .signup-form select {
+    width: 100%; padding: 12px 14px; border: 1px solid rgba(255,255,255,.3);
+    border-radius: 8px; background: rgba(255,255,255,.1); color: #fff; font-size: 14px;
+    margin-bottom: 14px; font-family: inherit;
+  }
+  .signup-form input::placeholder { color: rgba(255,255,255,.5); }
+  .signup-form select option { color: var(--ink); }
+  .signup-form input:focus, .signup-form select:focus {
+    outline: none; border-color: var(--gold); background: rgba(255,255,255,.15);
+  }
+  .signup-submit {
+    width: 100%; background: var(--gold); color: var(--green-dark); font-size: 16px; font-weight: 700;
+    padding: 14px; border-radius: 30px; border: none; cursor: pointer; font-family: inherit;
+  }
+  .signup-submit:disabled { opacity: .6; cursor: not-allowed; }
+  .signup-result { text-align: center; padding: 30px 20px; }
+  .signup-result .success-icon { font-size: 48px; margin-bottom: 12px; }
+  .signup-result h3 { font-size: 20px; margin-bottom: 8px; }
+  .signup-result p { font-size: 14px; opacity: .85; margin-bottom: 16px; }
+  .signup-result .signup-id {
+    font-family: monospace; font-size: 16px; background: rgba(255,255,255,.15);
+    padding: 10px 20px; border-radius: 8px; display: inline-block; margin-top: 8px;
+  }
+
+  /* ===== 页脚 ===== */
+  footer { text-align: center; padding: 24px 16px 32px; font-size: 12px; color: var(--ink-soft); line-height: 1.8; background: var(--cream); }
+  footer a { color: var(--ink-soft); }
+
+  /* ===== 响应式：手机 ===== */
+  @media (max-width: 768px) {
+    .topbar { padding: 12px 14px; gap: 10px; align-items: stretch; }
+    .topbar-brand { font-size: 13px; align-items: center; }
+    .topbar-back { font-size: 13px; padding: 8px 14px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .hero { padding: 40px 18px 32px; }
+    .hero-badge { margin-bottom: 14px; }
+    .hero h1 { font-size: 24px; letter-spacing: -0.3px; }
+    .hero-sub { font-size: 14px; margin-bottom: 22px; line-height: 1.5; }
+    .hero-cta { display: block; padding: 15px 24px; font-size: 17px; min-height: 48px; line-height: 1; box-shadow: 0 4px 16px rgba(251,191,36,.5); }
+    .hero-cta-small { display: inline-block; padding: 10px 16px; font-size: 14px; min-height: 44px; line-height: 22px; text-decoration: none; opacity: .85; }
+    .hero-meta { gap: 10px; font-size: 12px; }
+    .hero-meta span { padding: 3px 10px; }
+    .section, .care-section, .pkg-section { padding: 32px 16px; }
+    .section-title { font-size: 20px; letter-spacing: -0.3px; margin-bottom: 10px; }
+    .section-sub { font-size: 13px; margin-bottom: 22px; line-height: 1.5; }
+    .care-grid { gap: 10px; }
+    .care-card { padding: 16px 15px; border-radius: 12px; }
+    .care-num { font-size: 26px; margin-bottom: 4px; }
+    .care-title { font-size: 15px; line-height: 1.35; margin-bottom: 4px; }
+    .care-desc { font-size: 13px; line-height: 1.55; }
+    .pkg-card { padding: 18px; }
+    .pkg-name { font-size: 15px; }
+    .pkg-days { font-size: 11px; }
+    .pkg-task-list li { font-size: 13px; padding: 9px 0 9px 20px; }
+    .benefits { gap: 10px; }
+    .benefit { padding: 15px 12px; border-radius: 11px; }
+    .benefit-emoji { font-size: 26px; margin-bottom: 8px; }
+    .benefit-title { font-size: 14px; line-height: 1.35; }
+    .ben-guarantee { margin-top: 16px; padding: 15px 18px; font-size: 13px; line-height: 1.6; border-radius: 10px; }
+    .faq-q { font-size: 14px; padding: 16px 0; min-height: 44px; display: flex; align-items: center; line-height: 1.4; }
+    .faq-q::after { font-size: 24px; flex-shrink: 0; margin-left: 12px; }
+    .faq-a { font-size: 13px; padding-bottom: 20px; line-height: 1.6; }
+    .no-risk { padding: 26px 18px; }
+    .no-risk-big { font-size: 16px; line-height: 1.5; }
+    .no-risk-sub { font-size: 13px; margin-top: 4px; }
+    .final-cta { padding: 40px 18px 36px; }
+    .final-cta h2 { font-size: 20px; }
+    .final-cta p { font-size: 14px; margin-bottom: 24px; line-height: 1.5; }
+    footer { padding: 28px 16px 36px; }
+    footer > div:first-child { font-size: 13px; line-height: 1.6; margin-bottom: 6px; }
+    footer a { display: inline-block; min-height: 32px; line-height: 32px; padding: 0 6px; }
+    img, video, canvas { max-width: 100%; height: auto; }
+    .job-tabs { padding: 12px 16px; gap: 6px; }
+    .job-tab { padding: 9px 16px; font-size: 13px; }
+  }
+  @media (max-width: 480px) {
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr; gap: 10px; }
+    .hero h1 { font-size: 22px; }
+    .topbar-brand { font-size: 12px; }
+    .topbar-back { font-size: 12px; padding: 8px 12px; }
+    .hero-cta { font-size: 16px; padding: 14px 22px; }
+    .hero-cta-small { font-size: 13px; padding: 10px 14px; min-height: 40px; }
+    .care-card { padding: 16px; }
+    .final-cta-btn { font-size: 16px; padding: 14px 22px; }
+    .section-title { font-size: 19px; }
+  }
+
+/* ===== V2.2 移动端全局补丁 ===== */
+  /* === 1. 基础保护：禁止横向溢出 === */
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+
+  /* === 2. 图片视频防宽溢出 === */
+  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
+
+  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
+  @media (max-width: 768px) {
+    a, button, [role="button"], input, select, textarea {
+      min-height: 44px;
+      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
+    }
+    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
+      font-size: 16px !important; /* iOS 聚焦不放大 */
+    }
+    .js-ad, .topbar, .top-nav { min-height: 48px; }
+  }
+
+  /* === 4. 480px 断点：核心折叠 === */
+  @media (max-width: 480px) {
+    /* 禁止横向滚动兜底 */
+    * { max-width: 100%; box-sizing: border-box; }
+
+    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar,
+    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    .role-banner, .three-step-bar, .value-intro, .growth-bar,
+    .search-section, .filter-zone, .proof-strip, .proof-cards,
+    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
+    .fs-guide-panel {
+      width: 100% !important;
+      max-width: 100vw !important;
+      overflow-x: hidden !important;
+    }
+
+    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
+      flex-wrap: wrap !important;
+      max-width: 100vw !important;
+    }
+
+    /* 两列网格降为单列 */
+    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
+
+    /* 三列及以上降为单列或双列 */
+    [class*="grid-3"], [class*="-grid-3"],
+    [class*="grid-4"], [class*="-grid-4"],
+    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
+
+    /* hero 标题缩字号 */
+    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
+    h2 { font-size: 1.3rem !important; }
+    h3 { font-size: 1.15rem !important; }
+
+    /* 搜索框全宽 */
+    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
+  }
+
+  /* === 5. 375px 断点：终极收敛 === */
+  @media (max-width: 375px) {
+    .hero h1 { font-size: 1.4rem !important; }
+    .section-title { font-size: 1.15rem !important; }
+    h1, .hero h1 { font-size: 1.4rem !important; }
+    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
+    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
+  }
+
+  /* === 6. safe-area-inset (iPhone) === */
+  @supports (padding: max(0px)) {
+    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
+  }
+
+  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
+
+/* ===== 独立岗位页补充：岗位导航用链接形态 ===== */
+.job-tabs a.job-tab { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.job-tabs .job-tab-all { margin-left: auto; color: var(--ink-soft); }
+.signup-job {
+  padding: 12px 14px; border: 1px solid rgba(255,255,255,.3); border-radius: 8px;
+  background: rgba(255,255,255,.08); color: #fff; font-size: 14px; margin-bottom: 14px;
+}
