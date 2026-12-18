@@ -1896,6 +1896,17 @@
       setStatus('新草稿仅保存在当前浏览器；填写后会自动保存。', 'neutral');
     }
 
+    function clearDraftUrlAfterDelete() {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('draft');
+        url.hash = '';
+        window.history.replaceState(null, '', url.pathname + url.search);
+      } catch (error) {
+        // file:// 或受限 WebView 不允许改地址时，不影响本机删除结果。
+      }
+    }
+
     function deleteDraft(id) {
       if (!store || !id) return;
       let draft = null;
@@ -1918,6 +1929,7 @@
           elements.editView.hidden = false;
           elements.previewButton.setAttribute('aria-pressed', 'false');
           elements.preview.replaceChildren();
+          clearDraftUrlAfterDelete();
           renderForm();
         }
         updateDraftList();
