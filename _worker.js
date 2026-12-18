@@ -3486,7 +3486,8 @@ async function handleEntryDetail(request, env, ctx) {
     return jsonResponse({ error: 'Missing ?id=ENTRY_ID parameter' }, 400);
   }
 
-  const cacheKey = new Request('https://cache.local/v10/api/entry?id=' + encodeURIComponent(id));
+  // v11：tags.layer 数组归一化后重新计算 layerPath，绕开 v10 的未高亮缓存。
+  const cacheKey = new Request('https://cache.local/v11/api/entry?id=' + encodeURIComponent(id));
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3518,10 +3519,11 @@ async function handleEntryDetail(request, env, ctx) {
   const layerSeq = ['dao', 'fa', 'shu', 'qi'];
   const layerLabels = { dao: '道', fa: '法', shu: '术', qi: '器' };
   const entryLayer = (entry.tags || {}).layer || '';
+  const entryLayers = Array.isArray(entryLayer) ? entryLayer : [entryLayer];
   const layerPath = layerSeq.map(l => ({
     layer: l,
     label: layerLabels[l],
-    active: l === entryLayer,
+    active: entryLayers.includes(l),
   }));
 
   const respData = {
