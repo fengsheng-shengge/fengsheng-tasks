@@ -49,6 +49,7 @@
         (job.tuition_yuan === 0 ? '<span>🎓 学费全免</span>' : '<span>🎓 学费 ¥' + job.tuition_yuan + '</span>') +
       '</div>' +
       '<button class="hero-cta" id="hero-cta">🎯 我要报名</button>' +
+      '<a href="/academy/" class="hero-cta-small">🎓 进入学习成长中心：课程 · 练习 · 考试 · 能力画像 →</a>' +
       '<a href="/wotu/" class="hero-cta-small">查看全部岗位 →</a>';
     document.getElementById('hero-cta').addEventListener('click', toggleSignup);
   }
