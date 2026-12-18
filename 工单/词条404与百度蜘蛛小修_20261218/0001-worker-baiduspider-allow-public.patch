@@ -1,0 +1,65 @@
+diff --git a/_worker.js b/_worker.js
+--- a/_worker.js
++++ b/_worker.js
+@@ -52,7 +52,10 @@ const AI_SCRAPER_UA_PATTERNS = [
+   /GPTBot/i, /ClaudeBot/i, /CCBot/i, /Bytespider/i, /Amazonbot/i,
+   /Applebot/i, /Bingbot/i, /facebookexternalhit/i, /Twitterbot/i,
+   /SemrushBot/i, /AhrefsBot/i, /DotBot/i, /MegaIndex/i,
+-  /rogerbot/i, /exabot/i, /MJ12bot/i, /YandexBot/i, /Baiduspider/i,
++  /rogerbot/i, /exabot/i, /MJ12bot/i, /YandexBot/i,
++  // Baiduspider 不在此列：robots.txt 与 sitemap 都允许它抓公开内容页，
++  // 一律 403 会让新页提交后长期抓不到。改由 isBaiduSpider + isBaiduBlockedPath 单独判定，
++  // 公开内容页放行，受保护/管理/内部路径仍拦截。
+   /Sogou/i, /360Spider/i, /HaosouSpider/i, /YoudaoBot/i,
+   /PetalBot/i, /BLEXBot/i, /DataForSeoBot/i, /SeekportBot/i,
+   /screaming frog/i, /Sitebulb/i, /DeepCrawl/i, /OnCrawl/i,
+@@ -294,6 +297,31 @@ function isAIScraper(ua) {
+   return false;
+ }
+ 
++// 百度蜘蛛（Baiduspider）与 robots.txt 对齐的放行判定
++const BAIDU_SPIDER_RE = /Baiduspider/i;
++
++function isBaiduSpider(ua) {
++  return !!ua && BAIDU_SPIDER_RE.test(ua);
++}
++
++// Baiduspider 仍需拦截的路径：受保护页/管理后台/口令页、内部资料、私有 API
++const BAIDU_BLOCKED_PREFIXES = [
++  '/dashboard', '/management', '/agent-assessment', '/gate',
++  '/design-prototype', '/dashboard-manager',
++  '/api/', '/mentor-api/',
++  '/docs/', '/风声管理/', '/工单/', '/知识底座生产/', '/小马丫交接区/',
++  '/ralph_memory/', '/org-rules/', '/prototype/', '/migrations/', '/ops/',
++  '/fs-mini-program/',
++];
++
++function isBaiduBlockedPath(pathname) {
++  let decoded = pathname;
++  try { decoded = decodeURIComponent(pathname); } catch (e) { /* 保留原始路径 */ }
++  return BAIDU_BLOCKED_PREFIXES.some(
++    prefix => decoded === prefix.replace(/\/$/, '') || decoded.startsWith(prefix)
++  );
++}
++
+ function isExploitPath(path) {
+   for (const pattern of EXPLOIT_PATH_PATTERNS) {
+     if (pattern.test(path)) return true;
+@@ -4873,6 +4949,17 @@ export default {
+     }
+ 
+     // Layer 4: AI Scraper Blocking (skip for API paths)
++    // 2026-12-18 P1：Baiduspider 已从 AI_SCRAPER_UA_PATTERNS 移出，这里单独判定。
++    // 与 robots.txt 对齐：GET/HEAD 的公开内容页放行（/、/wotu/、/knowledge/、/entry/* 等），
++    // 受保护/管理/内部路径与写方法仍 403；其余 UA 规则完全不变。
++    if (!isAPIPath && !isIpDesignApi && isBaiduSpider(ua)) {
++      if (request.method !== 'GET' && request.method !== 'HEAD') {
++        return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'baidu-method' } });
++      }
++      if (isBaiduBlockedPath(path)) {
++        return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'baidu-protected' } });
++      }
++    }
+     if (!isAPIPath && !isIpDesignApi && isAIScraper(ua)) {
+       return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ai-scraper' } });
+     }
