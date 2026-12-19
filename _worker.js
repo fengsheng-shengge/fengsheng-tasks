@@ -1249,7 +1249,7 @@ async function handleWxLogin(request, env) {
 // ============================================================
 //  V2.2 K-13: 沃土实训营报名 API
 // ============================================================
-const VALID_WOTU_JOBS = new Set(['broker', 'lease', 'new_home']);
+const VALID_WOTU_JOBS = new Set(['broker', 'lease', 'new_home', 'PRE-BROKER']);
 const VALID_PHONE_RE = /^1[3-9]\d{9}$/;
 
 async function handleWotuSignup(request, env) {
@@ -1783,6 +1783,7 @@ async function handleEvent(request, env) {
       }
       const batch = accepted.map(({ e, uid, eventType, product, page }) => {
         const ts = e.ts || Date.now();
+        const nestedSource = parseStatsJson(e.source);
         return stmt.bind(
           uid,
           eventType,
@@ -1791,10 +1792,10 @@ async function handleEvent(request, env) {
           product,
           (e.title || '').slice(0, 256),
           (e.referrer || '').slice(0, 512),
-          (e.utm_source || '').slice(0, 128),
-          (e.utm_medium || '').slice(0, 128),
-          (e.utm_campaign || '').slice(0, 128),
-          (e.ref || '').slice(0, 256),
+          firstStatsString(e.utm_source, nestedSource.utm_source).slice(0, 128),
+          firstStatsString(e.utm_medium, nestedSource.utm_medium).slice(0, 128),
+          firstStatsString(e.utm_campaign, nestedSource.utm_campaign).slice(0, 128),
+          firstStatsString(e.ref, nestedSource.ref, nestedSource.source).slice(0, 256),
           JSON.stringify(e.source || {}).slice(0, 1024),
           (e.ua || '').slice(0, 512),
           (e.screen || '').slice(0, 32),
@@ -1904,7 +1905,15 @@ async function handleStatsCached(request, env, ctx, handler) {
         if (hit) stale = await hit.text();
       } catch (e) { /* ignore */ }
     }
-    const body = stale || JSON.stringify({
+    const sourcesUnavailable = url.pathname === '/api/stats/sources' && !stale;
+    const body = stale || JSON.stringify(sourcesUnavailable ? {
+      available: false,
+      error: 'd1_daily_row_budget_exhausted',
+      reason: 'd1_daily_row_budget_exhausted',
+      budget_used: budget.used,
+      budget_limit: D1_DAILY_ROW_BUDGET,
+      note: '今日 D1 行读取预算已用尽，来源数据暂不可用；未将失败显示为 0。',
+    } : {
       degraded: true,
       reason: 'd1_daily_row_budget_exhausted',
       budget_used: budget.used,
@@ -1912,7 +1921,7 @@ async function handleStatsCached(request, env, ctx, handler) {
       budget_reset_at: 'next UTC midnight',
       note: '今日 D1 行读取预算已用尽，本接口暂停查询以保住写入链路（数据明天自动恢复）',
     });
-    return applySecurityHeaders(new Response(body, { status: 200, headers: {
+    return applySecurityHeaders(new Response(body, { status: sourcesUnavailable ? 503 : 200, headers: {
       'Content-Type': 'application/json;charset=UTF-8',
       ...STATS_CORS_HEADERS,
       'X-Stats-Cache': stale ? 'STALE' : 'BUDGET-SKIP',
@@ -1978,6 +1987,7 @@ function estimateRowsForEndpoint(pathname, params) {
       return 50;                      // stats_product 单行
     case '/api/stats/pages':
     case '/api/stats/events':
+    case '/api/stats/sources':
     case '/api/stats/daily':
       return perDay * days + 200;     // 日期范围过滤：近 N 天行数
     case '/api/stats/health':
@@ -2468,6 +2478,209 @@ async function handleStatsSummary(request, env) {
     total_users: 0, total_pageviews: 0, total_feedback: 0, feedback_rate_pct: 0,
     per_product: [], updated: now, note: 'no database configured',
   });
+}
+
+function parseStatsJson(value) {
+  if (!value) return {};
+  if (typeof value === 'object') return value;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function firstStatsString(...values) {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 512);
+  }
+  return '';
+}
+
+function referrerHostname(value) {
+  try {
+    return new URL(value).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+function hostMatches(host, domain) {
+  const withoutMobile = host.replace(/^(m|mobile)\./, '');
+  return host === domain || host.endsWith('.' + domain)
+    || withoutMobile === domain || withoutMobile.endsWith('.' + domain);
+}
+
+const SEARCH_SOURCE_HOSTS = new Set([
+  'baidu.com', 'google.com', 'bing.com', 'sogou.com', 'so.com', '360.cn',
+  'sm.cn', 'shenma.com', 'yahoo.com', 'duckduckgo.com',
+]);
+const SOCIAL_SOURCE_HOSTS = new Set([
+  'weibo.com', 'm.weibo.cn', 'zhihu.com', 'xiaohongshu.com', 'xhslink.com',
+  'douyin.com', 'iesdouyin.com', 'weixin.qq.com', 'qq.com', 'facebook.com',
+  'twitter.com', 'x.com', 'linkedin.com',
+]);
+
+function normalizeAcquisition(row, requestUrl) {
+  const nested = parseStatsJson(row.source);
+  const medium = firstStatsString(row.utm_medium, nested.utm_medium).toLowerCase();
+  const campaign = firstStatsString(row.utm_campaign, nested.utm_campaign);
+  const explicitSource = firstStatsString(row.utm_source, nested.utm_source, row.ref, nested.ref, nested.source);
+  const referrer = firstStatsString(row.referrer);
+  const host = referrerHostname(referrer);
+  const requestHost = requestUrl.hostname.toLowerCase().replace(/^www\./, '');
+  const isInternal = host && (host === requestHost || host === 'fengsheng.tech');
+
+  let category = 'other';
+  if (medium === 'email' || medium === 'e-mail' || medium === 'edm') category = 'email';
+  else if (['social', 'social-media', 'social_media', 'media'].includes(medium)) category = 'social';
+  else if (['cpc', 'ppc', 'paid', 'paidsearch', 'paid-search', 'sem'].includes(medium)) category = 'paid';
+  else if (['organic', 'search', 'organic-search', 'organic_search', 'seo'].includes(medium)) category = 'organic_search';
+  else if (isInternal) category = 'internal';
+  else if (host && [...SEARCH_SOURCE_HOSTS].some(domain => hostMatches(host, domain))) category = 'organic_search';
+  else if (host && [...SOCIAL_SOURCE_HOSTS].some(domain => hostMatches(host, domain))) category = 'social';
+  else if (explicitSource) category = 'referral';
+  else if (host) category = 'referral';
+  else category = 'direct';
+
+  let key = 'direct';
+  let label = '直接访问 / 无来源';
+  if (category === 'internal') {
+    key = 'internal';
+    label = '站内跳转';
+  } else if (explicitSource) {
+    label = explicitSource;
+    key = explicitSource.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
+      || `utm:${explicitSource.toLowerCase()}`;
+  } else if (host) {
+    if (category === 'organic_search') {
+      const searchDomain = [...SEARCH_SOURCE_HOSTS].find(domain => hostMatches(host, domain));
+      const searchKeys = { 'baidu.com': 'baidu', 'google.com': 'google', 'so.com': '360' };
+      key = searchKeys[searchDomain] || (searchDomain ? searchDomain.split('.')[0] : host.replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, ''));
+      label = host;
+    } else if (category === 'social') {
+      if (host.includes('weibo')) key = 'weibo';
+      else if (host.includes('zhihu')) key = 'zhihu';
+      else if (host.includes('xiaohongshu') || host.includes('xhslink')) key = 'xiaohongshu';
+      else if (host.includes('douyin')) key = 'douyin';
+      else if (host.includes('weixin') || host.includes('qq.com')) key = 'wechat';
+      else key = host.split('.')[0];
+      label = host;
+    } else {
+      key = host;
+      label = host;
+    }
+  }
+
+  return { key, label, category, medium, campaign };
+}
+
+function isMiniProgramProduct(product) {
+  return String(product || '').toLowerCase() === 'mini-program';
+}
+
+async function handleStatsSources(request, env) {
+  const url = new URL(request.url);
+  const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '30', 10) || 30, 1), 90);
+  const sinceSec = Math.floor(Date.now() / 1000) - days * 86400;
+  if (!env.DB) {
+    return jsonResponse({ available: false, error: 'no_database_configured' }, 503);
+  }
+
+  try {
+    const result = await env.DB.prepare(
+      `SELECT uid, event_type, product, referrer, utm_source, utm_medium, utm_campaign, ref, source, data
+       FROM events
+       WHERE created_at >= ? AND event_type IN ('pageview', 'click', 'scroll_depth')`
+    ).bind(sinceSec).all();
+    const rows = result?.results || [];
+    const webUids = new Set();
+    const miniUids = new Set();
+    const totalUids = new Set();
+    const sourceMap = new Map();
+    const categoryPv = new Map();
+    const scrollUids = new Set();
+    const maxDepthByUid = new Map();
+    const web = { uv: 0, pv: 0, clicks: 0, scroll_events: 0 };
+    const miniProgram = { uv: 0, pv: 0, clicks: 0, scroll_events: 0 };
+    let totalPv = 0;
+    let totalClicks = 0;
+
+    for (const row of rows) {
+      const uid = String(row.uid || 'anon');
+      const mini = isMiniProgramProduct(row.product);
+      const bucket = mini ? miniProgram : web;
+
+      if (row.event_type === 'pageview') {
+        totalUids.add(uid);
+        (mini ? miniUids : webUids).add(uid);
+        totalPv += 1;
+        bucket.pv += 1;
+        if (!mini) {
+          const acquisition = normalizeAcquisition(row, url);
+          if (!sourceMap.has(acquisition.key)) {
+            sourceMap.set(acquisition.key, {
+              key: acquisition.key,
+              label: acquisition.label,
+              category: acquisition.category,
+              pv: 0,
+              campaign: acquisition.campaign,
+            });
+          }
+          sourceMap.get(acquisition.key).pv += 1;
+          categoryPv.set(acquisition.category, (categoryPv.get(acquisition.category) || 0) + 1);
+        }
+      } else if (row.event_type === 'click') {
+        totalClicks += 1;
+        bucket.clicks += 1;
+      } else if (row.event_type === 'scroll_depth') {
+        const data = parseStatsJson(row.data);
+        const rawDepth = Number(data.depth);
+        const validDepth = Number.isFinite(rawDepth) && rawDepth > 0 && rawDepth <= 100;
+        if (validDepth) bucket.scroll_events += 1;
+        if (!mini && validDepth) {
+          scrollUids.add(uid);
+          maxDepthByUid.set(uid, Math.max(maxDepthByUid.get(uid) || 0, rawDepth));
+        }
+      }
+    }
+
+    web.uv = webUids.size;
+    miniProgram.uv = miniUids.size;
+    const sourcesByPv = [...sourceMap.values()].sort((a, b) => b.pv - a.pv || a.key.localeCompare(b.key));
+    const categories = [...categoryPv.entries()]
+      .map(([category, pv]) => ({
+        category,
+        pv,
+        share_pct: web.pv ? Math.round(pv / web.pv * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.pv - a.pv || a.category.localeCompare(b.category));
+    const depthValues = [...maxDepthByUid.values()];
+    const avgMaxDepth = depthValues.length
+      ? Math.round(depthValues.reduce((sum, depth) => sum + depth, 0) / depthValues.length)
+      : null;
+
+    return jsonResponse({
+      available: true,
+      window: { days, since: new Date(sinceSec * 1000).toISOString(), timezone: 'UTC' },
+      updated: new Date().toISOString(),
+      totals: { uv: totalUids.size, pv: totalPv, clicks: totalClicks },
+      web,
+      mini_program: miniProgram,
+      scroll: { users: scrollUids.size, events: web.scroll_events, avg_max_depth: avgMaxDepth },
+      sources: { scope: 'web_pageviews', by_pv: sourcesByPv.slice(0, 20), categories },
+      notes: {
+        uv: 'UV 为窗口内有 pageview 的去重 uid；只有 click/scroll 的 uid 不计入。web 与小程序可能有同一 uid，不能直接相加为全端去重 UV。',
+        pv: '来源占比仅以 web pageview 为分母；小程序不计入 referrer 来源榜。',
+        clicks: 'clicks 受连点、重复事件和交互位置影响，只作交互量参考，不等同于独立点击人数或转化。',
+        scroll: '平均最大深度按有 scroll_depth 事件的 web uid 聚合；无有效深度样本时为 null。',
+      },
+    });
+  } catch (error) {
+    console.error('stats/sources: DB query failed', error.message);
+    return jsonResponse({ available: false, error: 'stats_sources_query_failed', detail: error.message }, 503);
+  }
 }
 
 async function handleStatsDaily(request, env) {
@@ -3486,7 +3699,8 @@ async function handleEntryDetail(request, env, ctx) {
     return jsonResponse({ error: 'Missing ?id=ENTRY_ID parameter' }, 400);
   }
 
-  const cacheKey = new Request('https://cache.local/v10/api/entry?id=' + encodeURIComponent(id));
+  // v11：tags.layer 数组归一化后重新计算 layerPath，绕开 v10 的未高亮缓存。
+  const cacheKey = new Request('https://cache.local/v11/api/entry?id=' + encodeURIComponent(id));
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -3518,10 +3732,11 @@ async function handleEntryDetail(request, env, ctx) {
   const layerSeq = ['dao', 'fa', 'shu', 'qi'];
   const layerLabels = { dao: '道', fa: '法', shu: '术', qi: '器' };
   const entryLayer = (entry.tags || {}).layer || '';
+  const entryLayers = Array.isArray(entryLayer) ? entryLayer : [entryLayer];
   const layerPath = layerSeq.map(l => ({
     layer: l,
     label: layerLabels[l],
-    active: l === entryLayer,
+    active: entryLayers.includes(l),
   }));
 
   const respData = {
@@ -3921,9 +4136,26 @@ async function handleSearchV2(request, env, ctx) {
 
 // ============================================================
 //  P0 Batch2: Entry Related (落地规格 API#4)
-//  GET /api/entry/related?id=XXX&limit=10
-//  5 association algorithms: sameSubScene(10) / layerPath(8) / sameLegalRef(7) / sameCtStLy(5) / sameTypeSev(3)
+//  GET /api/entry/related?id=XXX&limit=10[&references=all]
+//  真相关（有结构依据）: sameSubScene(10) / layerPath(8) / sameLegalRef(7)
+//  兜底参考（只说明"同类"，不等于相关）: sameCtStLy(5) / sameTypeSev(3)
+//    兜底默认最多 2 条，逐条带 reference:true + referenceLabel:"同类型参考"；
+//    相关性不足时宁可只返回真相关，不拿同类型同严重度凑满 limit。
+//    references=all 时按 limit 放开兜底条数（前端「查看更多参考」用）。
 // ============================================================
+// 兜底候选的确定性排序：同一目标条目稳定复现，不同目标打散重排（避免两条目的兜底列表完全一样）
+function relatedStableHash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+const RELATED_STRONG = new Set(['sameSubScene', 'layerPath', 'sameLegalRef']);
+const RELATED_REFERENCE_MAX = 2;
+
 async function handleEntryRelated(request, env, ctx) {
   const url = new URL(request.url);
   const id = sanitizeQueryParam(url.searchParams.get('id') || '', 128);
@@ -3932,8 +4164,10 @@ async function handleEntryRelated(request, env, ctx) {
   }
   const limitParam = parseInt(url.searchParams.get('limit') || '10', 10);
   const limit = Math.min(Math.max(limitParam, 1), 30);
+  const referenceMode = (url.searchParams.get('references') || '').toLowerCase() === 'all' ? 'all' : 'max';
+  const referenceLimit = referenceMode === 'all' ? limit : RELATED_REFERENCE_MAX;
 
-  const cacheKey = new Request(`https://cache.local/v10/api/entry/related?id=${encodeURIComponent(id)}&limit=${limit}`);
+  const cacheKey = new Request(`https://cache.local/v11/api/entry/related?id=${encodeURIComponent(id)}&limit=${limit}&references=${referenceMode}`);
   const cache = caches.default;
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
@@ -4022,22 +4256,54 @@ async function handleEntryRelated(request, env, ctx) {
     }
   }
 
-  // Sort by weight desc → priority asc → take limit
-  const related = [...candidates.values()]
-    .sort((a, b) => b.weight - a.weight || (priorityOrder[a.entry.priority] ?? 9) - (priorityOrder[b.entry.priority] ?? 9))
-    .slice(0, limit)
-    .map(c => ({
-      id: c.entry.id,
-      name: c.entry.name,
-      oneLineAnswer: c.entry.oneLineAnswer || '',
-      relation: c.relation,
-      weight: c.weight,
-      entryType: c.entry.entryType || '',
-      severity: c.entry.severity || '',
-      priority: c.entry.priority || '',
-      layer: (c.entry.tags || {}).layer || '',
-      subScene: c.entry.subScene || '',
-    }));
+  // 分层：真相关（同子场景/相邻层级/同法条）与兜底参考（同客户阶段层级/同类型同严重度）
+  const strong = [];
+  const weak = [];
+  for (const c of candidates.values()) {
+    if (RELATED_STRONG.has(c.relation)) strong.push(c);
+    else weak.push(c);
+  }
+
+  const byPriority = (a, b) =>
+    (priorityOrder[a.entry.priority] ?? 9) - (priorityOrder[b.entry.priority] ?? 9) ||
+    String(a.entry.id).localeCompare(String(b.entry.id));
+
+  // 真相关：权重降序 → 优先级升序
+  strong.sort((a, b) => b.weight - a.weight || byPriority(a, b));
+  const strongOut = strong.slice(0, limit);
+
+  // 兜底参考：同域优先 → 权重降序 → 目标条目参与散列（同目标稳定复现、不同目标不重样）→ 优先级
+  const entryDomain = entry.domain || entry.sceneDomain || '';
+  const domainRank = c => ((c.entry.domain || c.entry.sceneDomain || '') === entryDomain ? 0 : 1);
+  weak.sort((a, b) =>
+    domainRank(a) - domainRank(b) ||
+    b.weight - a.weight ||
+    relatedStableHash(`${entry.id}|${a.entry.id}`) - relatedStableHash(`${entry.id}|${b.entry.id}`) ||
+    byPriority(a, b)
+  );
+  // 兜底不凑满：默认最多 RELATED_REFERENCE_MAX 条，且不与真相关抢 limit 名额
+  const referenceRoom = Math.max(0, limit - strongOut.length);
+  const referenceOut = weak.slice(0, Math.min(referenceLimit, referenceRoom));
+
+  const toRelatedItem = (c, isReference) => ({
+    id: c.entry.id,
+    name: c.entry.name,
+    oneLineAnswer: c.entry.oneLineAnswer || '',
+    relation: c.relation,
+    weight: c.weight,
+    entryType: c.entry.entryType || '',
+    severity: c.entry.severity || '',
+    priority: c.entry.priority || '',
+    layer: (c.entry.tags || {}).layer || '',
+    subScene: c.entry.subScene || '',
+    reference: isReference,
+    ...(isReference ? { referenceLabel: '同类型参考' } : {}),
+  });
+
+  const related = [
+    ...strongOut.map(c => toRelatedItem(c, false)),
+    ...referenceOut.map(c => toRelatedItem(c, true)),
+  ];
 
   // Layer path info
   const layerPath = null;
@@ -4055,6 +4321,9 @@ async function handleEntryRelated(request, env, ctx) {
     currentLayer: currentLayer || null,
     total: related.length,
     related,
+    relatedCount: strongOut.length,
+    referenceCount: referenceOut.length,
+    referenceAvailable: weak.length,
   };
 
   const resp = jsonResponse(respData);
@@ -4942,6 +5211,44 @@ export default {
       const evTarget = '/evidence/?id=' + encodeURIComponent(evId) + (evQuery ? '&' + evQuery : '');
       return Response.redirect('https://fengsheng.tech' + evTarget, 301);
     }
+    // Issue #474 K-14：已约定下线的页面直接 410；必须早于斜杠补全和旧 .html 跳转，
+    // 否则 /quality-test 会先 301 到另一个已下线地址。
+    const gonePageRoutes = new Set([
+      '/quality-test', '/quality-test/', '/quality-test.html', '/quality-test/index.html',
+      '/survey', '/survey/', '/survey.html', '/survey/index.html',
+      '/shuowenjiedao', '/shuowenjiedao/', '/shuowenjiedao.html', '/shuowenjiedao/index.html',
+    ]);
+    if (gonePageRoutes.has(path)) {
+      return new Response('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>页面已下线</title></head><body><main style="max-width:640px;margin:80px auto;padding:0 24px;font-family:sans-serif;line-height:1.8"><h1>页面已下线</h1><p>该页面已停止服务。你可以返回 <a href="/">风声主站</a> 或访问 <a href="/academy/">学习成长中心</a>。</p></main></body></html>', {
+        status: 410,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex',
+        },
+      });
+    }
+
+    // Issue #474 K-12：PRE-BROKER 是独立的 7 天岗位包 URL，直接渲染沃土页，不跳成 query URL。
+    if (path === '/wotu/PRE-BROKER' || path === '/wotu/PRE-BROKER/') {
+      const pageUrl = new URL('/wotu/', request.url);
+      pageUrl.searchParams.set('job', 'PRE-BROKER');
+      const assetResponse = await env.ASSETS.fetch(new Request(pageUrl, request));
+      if (!assetResponse.ok) return assetResponse;
+      const html = (await assetResponse.text())
+        .replace('<title>风声聚匠星云 · 沃土实训营</title>', '<title>风声聚匠星云 · 预备经纪人 7 天训练</title>')
+        .replace('<link rel="canonical" href="https://fengsheng.tech/wotu/">', '<link rel="canonical" href="https://fengsheng.tech/wotu/PRE-BROKER/">');
+      const headers = new Headers(assetResponse.headers);
+      headers.delete('content-length');
+      headers.delete('content-encoding');
+      headers.delete('etag');
+      return new Response(html, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
+    }
+
     // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
     // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
     const wotuJobs = ['broker', 'lease', 'new_home'];
@@ -5110,6 +5417,7 @@ export default {
     if (path === '/api/stats/daily') return handleStatsCached(request, env, ctx, handleStatsDaily);
     if (path === '/api/stats/health') return handleStatsCached(request, env, ctx, handleStatsHealth);
     if (path === '/api/stats/pages') return handleStatsCached(request, env, ctx, handleStatsPages);
+    if (path === '/api/stats/sources') return handleStatsCached(request, env, ctx, handleStatsSources);
     if (path === '/api/stats/events') return handleStatsCached(request, env, ctx, handleStatsEvents);
     if (path === '/api/mp-stats') return handleStatsCached(request, env, ctx, handleMpStats);
 

@@ -689,6 +689,14 @@
   .speech-variant-body { font-size: 13px; line-height: 1.75; color: var(--body); background: var(--card); border-left: 3px solid var(--gold); padding: 10px 12px; border-radius: 0 6px 6px 0; margin-top: 8px; transition: max-height 0.25s ease, opacity 0.2s; overflow: hidden; max-height: 600px; opacity: 1; }
   .speech-variant.collapsed .speech-variant-body { max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; margin-top: 0; border-left-color: transparent; }
   .speech-variant-copy { position: absolute; bottom: 10px; right: 12px; font-size: 11px; font-weight: 500; color: var(--primary); background: var(--primary-bg); border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; transition: all 0.15s, opacity 0.2s; }
+  .speech-disclaimer { margin: 8px 0 4px; padding: 7px 10px; border-left: 3px solid #c9a962; background: #fbf8f0; color: #7a653a; font-size: 11px; line-height: 1.65; border-radius: 0 5px 5px 0; }
+  .kb-entry-results { display: grid; gap: 10px; }
+  .kb-entry-result { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .kb-entry-result-meta { color: #8a968e; font: 10px/1.5 ui-monospace, monospace; }
+  .kb-entry-result h3 { margin: 5px 0 7px; font-size: 15px; line-height: 1.5; }
+  .kb-entry-result h3 a { color: var(--primary); text-decoration: none; }
+  .kb-entry-result p { margin: 0 0 8px; color: #526058; font-size: 12.5px; line-height: 1.75; }
+  .kb-entry-result-link { color: var(--primary); font-size: 12px; font-weight: 650; text-decoration: none; }
   .speech-variant.collapsed .speech-variant-copy { opacity: 0; pointer-events: none; }
   .speech-variant-copy:hover { background: var(--primary); color: #fff; }
   .secondary-row { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
@@ -2347,6 +2355,7 @@ window.FSJson = (function () {
     var currentEvidenceLayer = "L4";  // 当前 Evidence 层 — V2.2 默认循证依据优先
     var currentStage = null;          // 当前阶段
     var currentConsumer = null;       // 当前消费者类型
+    var activeSearchQuery = '';       // 最近一次主动搜索词，供依据区按问题排序
 
     // 🆕 K-02 URL 参数统一管理
     // 参数别名：s = stage（正式名），兼容旧的 stage 参数
@@ -3515,53 +3524,67 @@ window.FSJson = (function () {
       function doSearch(){
         var q = (input.value || "").trim();
         if(!q || !questionMap) return;
+        activeSearchQuery = q;
         var results = matchQuestions(q);
 
         if(results.length === 0){
-          // V2 P1-a: 0 命中 → 降级调知识底座 API（词条总数由接口返回）
+          // 弱相关话术不展示。优先使用已加载的知识词条；分片未就绪时先加载，
+          // 本地仍无结果再走搜索 API，避免把“首付”误当成“首付贷合法吗”。
           var panel = document.getElementById("result-panel");
           panel.classList.remove("show");
-          // 先展示降级中的 toast，不硬编码可能过期的词条总数
-          flashToast("本地剧本无结果，正在向知识底座查询词条…");
-          // 🆕 V2.2: 带 domain/stage 参数 — ELDER/TRAVEL 搜特殊居住域，BROKER 搜交易服务域
-          var searchDomain = null;
-          var pid = currentPosition || "BROKER";
-          // ROLE_DOMAIN_MAP: BROKER/TRANSACTION→"交易服务", ELDER/TRAVEL/SPECIAL→"特殊居住"
-          var ROLE_DOMAIN_MAP_LOCAL = {
-            BROKER:"交易服务", LEASE:"交易服务", NEW_HOME:"交易服务",
-            ELDER:"特殊居住", TRAVEL:"特殊居住"
-          };
-          searchDomain = ROLE_DOMAIN_MAP_LOCAL[pid] || "交易服务";
-          var searchStage = currentStage || "";
-          var url = '/api/search/v2?q=' + encodeURIComponent(q)
-                  + '&limit=8&domain=' + encodeURIComponent(searchDomain);
-          if(searchStage && searchStage.length >= 2) {
-            // stage 过滤用 stage_tags 的 key (b4/e3/t3)，Worker search/v2 暂不直接支持 stage 参数，
-            // 但 domain 过滤已经能大幅缩小范围。stage 在前端 post-filter 兜底
-            url += '&entryType=PROC,STD,LAW,RISK,POL';
-          }
-          fetch(url)
-            .then(function(r){
-              if(!r.ok) throw new Error('api fail');
-              return r.json();
-            })
-            .then(function(d){
-              var apiItems = (d && (d.entries || d.results || d.data || [])) || [];
-              if(apiItems.length === 0){
-                flashToast("没搜到「" + q + "」？试试切阶段浏览 → 或直接去知识底座查");
-                return;
-              }
-              // 命中 API 结果 → 临时构造 results 并渲染
-              var pseudo = apiItems.map(function(e){
-                var entry = e.entry_id ? e : { entry_id: (e.id||''), name: e.name || e.title || '', stage: currentStage, consumer: currentConsumer };
-                return { entry: entry, score: 0.5 + Math.random()*0.3 };
+          var finishWithoutScenario = function(){
+            var localEntries = searchLocalEntries(q, 8);
+            if(localEntries.length){
+              renderEntryResults(localEntries, q);
+              flashToast("知识底座找到 " + localEntries.length + " 条相关词条");
+              return;
+            }
+            var searchDomain = null;
+            var pid = currentPosition || "BROKER";
+            var ROLE_DOMAIN_MAP_LOCAL = {
+              BROKER:"交易服务", LEASE:"交易服务", NEW_HOME:"交易服务",
+              ELDER:"特殊居住", TRAVEL:"特殊居住"
+            };
+            searchDomain = ROLE_DOMAIN_MAP_LOCAL[pid] || "交易服务";
+            var searchStage = currentStage || "";
+            var url = '/api/search/v2?q=' + encodeURIComponent(q)
+                    + '&limit=8&domain=' + encodeURIComponent(searchDomain);
+            if(searchStage && searchStage.length >= 2) {
+              url += '&entryType=PROC,STD,LAW,RISK,POL';
+            }
+            fetch(url)
+              .then(function(r){
+                if(!r.ok) throw new Error('api fail');
+                return r.json();
+              })
+              .then(function(d){
+                var apiItems = (d && (d.entries || d.results || d.data || [])) || [];
+                if(apiItems.length === 0){
+                  flashToast("没搜到「" + q + "」？试试换个说法，或直接去知识底座查");
+                  return;
+                }
+                var normalized = apiItems.map(function(e){
+                  return {
+                    entry_id: e.entry_id || e.id || '',
+                    name: e.name || e.title || '',
+                    ola: e.ola || e.answer || e.consumerBenefit || '',
+                    entryType: e.entryType || e.type || '',
+                    alias: e.alias || [],
+                    cap_skills: e.cap_skills || [],
+                    stage_tags: e.stage_tags || [],
+                    consumer_tags: e.consumer_tags || [],
+                    module_tags: e.module_tags || []
+                  };
+                });
+                renderEntryResults(normalized, q);
+                flashToast("知识底座找到 " + apiItems.length + " 条相关词条");
+              })
+              .catch(function(){
+                flashToast("没搜到「" + q + "」？试试换个说法，或直接去知识底座查");
               });
-              flashToast("知识底座找到 " + apiItems.length + " 条相关词条");
-              renderResults(pseudo);
-            })
-            .catch(function(){
-              flashToast("没搜到「" + q + "」？试试切阶段浏览 → 或直接去知识底座查");
-            });
+          };
+          if(rawEntriesCache && rawEntriesCache.length) finishWithoutScenario();
+          else loadEvidenceShards().then(finishWithoutScenario).catch(finishWithoutScenario);
           return;
         }
 
@@ -3600,6 +3623,7 @@ window.FSJson = (function () {
       // 清空搜索时回到正常浏览模式
       input.addEventListener("input", function(){
         if(!input.value.trim()){
+          activeSearchQuery = '';
           document.getElementById("result-panel").classList.remove("show");
           renderStageBrowse();
         }
@@ -3632,43 +3656,70 @@ window.FSJson = (function () {
 
     function matchQuestions(query){
       if(!questionMap) return [];
-      var q = (query || "").toLowerCase();
+      var q = (query || "").toLowerCase().replace(/[\s，。！？、；：""''（）()?？!！]/g, "");
       if(!q) return [];
       var tokens = extractNgrams(q);
       var scored = [];
+      var genericTokens = {"怎么":1,"什么":1,"怎么办":1,"如何":1,"为什么":1,"可以":1,"是否":1,"合法":1,"吗":1,"呢":1};
 
       questionMap.mapping.forEach(function(m){
         var score = 0;
         var matched = [];
         var matchedTokens = [];
+        var exactKeywordHits = 0;
+        var meaningfulQueryChars = 0;
+        var coveredQueryChars = 0;
 
         m.keywords.forEach(function(kw){
           var kwl = kw.toLowerCase();
           // 1) 原有：整段 substring 匹配（最准，分最高）
           if(kwl.indexOf(q) !== -1 || q.indexOf(kwl) !== -1){
             score += kw.length >= 3 ? 5 : 4;
+            if(kwl.length >= 2) exactKeywordHits++;
             matched.push(kw);
           } else {
             // 2) n-gram 重叠：query 的 token 是 keyword 的子串，或 keyword 是 token 的子串
             tokens.forEach(function(tok){
+              if(tok.length < 2 || genericTokens[tok]) return;
               if(tok.indexOf(kwl) !== -1 || kwl.indexOf(tok) !== -1){
                 score += tok.length >= 3 ? 3 : 2;
+                if(tok.length === 2) score -= 1;
                 matchedTokens.push(tok + "↔" + kw);
               }
             });
           }
         });
 
-        // 3) 标题和 solution 里也搜 token 重叠（弱信号）
+        // 3) 标题和 solution 里也搜 token 重叠（弱信号）；只让 3-gram 贡献分数，
+        // 避免“首付/客户/怎么”等泛化 2-gram 让不相关场景进入结果。
         var haystack = (m.solution + " " + (m.title || "")).toLowerCase();
         tokens.forEach(function(tok){
+          if(tok.length < 3 || genericTokens[tok]) return;
           if(haystack.indexOf(tok) !== -1){
             score += 1;
             matchedTokens.push(tok + "↔正文");
           }
         });
 
-        if(score > 0){
+        // 查询覆盖门槛：2 字泛词（如“首付”）不能单独代表“首付贷合法吗”。
+        // 强关键词整段命中可直接通过；否则要求至少两个有效词命中，或一个 ≥3 字
+        // 的具体词覆盖查询主体。最终是否回答合规问题由知识底座词条负责。
+        var meaningfulTokens = tokens.filter(function(t){
+          return t.length >= 2 && !genericTokens[t] && !/^(怎么|什么|如何|为什么|可以|是否|合法)$/.test(t);
+        });
+        var distinctMatched = {};
+        matched.concat(matchedTokens).forEach(function(item){
+          var key = String(item).split("↔")[0];
+          if(key && key.length >= 2) distinctMatched[key] = true;
+        });
+        var concreteHits = Object.keys(distinctMatched).filter(function(t){
+          return t.length >= 3 || /贷|税|契|押金|违约|产权|贷款|首付贷/.test(t);
+        });
+        var passesCoverage = exactKeywordHits > 0
+          || concreteHits.length >= 1
+          || Object.keys(distinctMatched).length >= 2;
+
+        if(score > 0 && passesCoverage){
           scored.push({
             entry: m,
             score: score,
@@ -3680,6 +3731,79 @@ window.FSJson = (function () {
 
       scored.sort(function(a, b){ return b.score - a.score; });
       return scored.slice(0, 4);
+    }
+
+    function evidenceText(entry){
+      return [entry.name, entry.title, entry.ownerQ, entry.consumerQ,
+        (entry.alias || []).join(' '), (entry.tags && entry.tags.sceneDomain) || entry.sceneDomain,
+        (entry.cap_skills || []).join(' ')].join(' ').toLowerCase();
+    }
+
+    function entryEvidenceScore(entry, context){
+      context = context || {};
+      var query = String(context.keyword || '').toLowerCase().replace(/[\s，。！？、；：""''（）()?？!！]/g, '');
+      var text = evidenceText(entry);
+      var score = 0;
+      if(query){
+        if(text.indexOf(query) >= 0) score += 100;
+        var aliases = (entry.alias || []).map(function(a){ return String(a).toLowerCase(); });
+        aliases.forEach(function(alias){
+          var clean = alias.replace(/[\s，。！？、；：""''（）()?？!！]/g, '');
+          if(clean.length >= 3 && (query.indexOf(clean) >= 0 || clean.indexOf(query) >= 0)) score += 80;
+        });
+        // 具体 2-gram 命中；过滤“怎么/什么/合法”等疑问泛词。
+        var grams = [];
+        for(var i = 0; i <= query.length - 2; i++){
+          var gram = query.slice(i, i + 2);
+          if(!/^(怎么|什么|如何|为什么|可以|是否|合法|吗|呢|怎么办)$/.test(gram) && grams.indexOf(gram) < 0) grams.push(gram);
+        }
+        grams.forEach(function(gram){ if(text.indexOf(gram) >= 0) score += 8; });
+      }
+      var skills = entry.cap_skills || [];
+      if(context.skillStandard && skills.indexOf(context.skillStandard) >= 0) score += 30;
+      if(context.cardId && String(entry.id || entry.entry_id) === String(context.cardId)) score += 20;
+      if(entry.authority === 'official') score += 2;
+      return score;
+    }
+
+    function rankEvidenceEntries(entries, context){
+      context = context || {};
+      return (entries || []).map(function(entry, index){
+        return { entry: entry, index: index, score: entryEvidenceScore(entry, context) };
+      }).sort(function(a, b){
+        // 有关键词时，零相关条目不能靠原始顺序挤掉能力匹配项；
+        // 但仍保留同阶段补充依据，因此排序后由调用方截取。
+        if(b.score !== a.score) return b.score - a.score;
+        return a.index - b.index;
+      }).slice(0, context.limit || 6).map(function(item){ return item.entry; });
+    }
+
+    function searchLocalEntries(query, limit){
+      if(!rawEntriesCache || !rawEntriesCache.length) return [];
+      return rankEvidenceEntries(rawEntriesCache, { keyword: query, limit: limit || 8 })
+        .filter(function(entry){ return entryEvidenceScore(entry, { keyword: query }) >= 8; });
+    }
+
+    function renderEntryResults(entries, query){
+      var panel = document.getElementById('result-panel');
+      var cardsWrap = document.getElementById('scenario-cards');
+      var countEl = document.getElementById('result-count');
+      if(!panel || !cardsWrap) return;
+      if(countEl) countEl.textContent = entries.length;
+      panel.classList.add('show');
+      cardsWrap.innerHTML = '<div class="kb-entry-results">' +
+        '<p class="speech-disclaimer">本地场景剧本没有高匹配话术；以下为知识底座词条，请打开原文核对适用地区、时间和核验状态。</p>' +
+        entries.map(function(entry){
+          var id = entry.entry_id || entry.id || '';
+          var name = entry.name || entry.title || id;
+          var answer = entry.ola || (entry.cp || [])[0] || entry.consumerBenefit || '';
+          return '<article class="kb-entry-result">' +
+            '<div class="kb-entry-result-meta">' + escapeHtml(entry.entryType || '知识词条') + ' · ' + escapeHtml(id) + '</div>' +
+            '<h3>' + (id ? '<a href="/entry/?id=' + encodeURIComponent(id) + '" target="_blank" rel="noopener">' + escapeHtml(name) + '</a>' : escapeHtml(name)) + '</h3>' +
+            (answer ? '<p>' + escapeHtml(String(answer).slice(0, 220)) + '</p>' : '') +
+            (id ? '<a class="kb-entry-result-link" href="/entry/?id=' + encodeURIComponent(id) + '" target="_blank" rel="noopener">查看完整依据与使用边界 →</a>' : '') +
+          '</article>';
+        }).join('') + '</div>';
     }
 
     function renderResults(results){
@@ -5176,6 +5300,7 @@ window.FSJson = (function () {
         '</div>' +
         '<div class="scenario-body">' +
           '<div class="solution-line">' + m.solution + '</div>' +
+          (variants.length ? speechDisclaimer() : '') +
           // 🆕 K-03: sceneCards 独有的"别这么做"警示
           (m.antiPattern ? '<div class="anti-pattern-box">⚠️ ' + m.antiPattern + '</div>' : "") +
           '<div class="speech-list">' + speechBlocks + '</div>' +
@@ -5201,11 +5326,20 @@ window.FSJson = (function () {
       '</div>';
     }
 
-    // ===== 共用：绑定一键复制按钮 =====
+    // ===== 共用：话术示例边界与一键复制 =====
+    function speechDisclaimer(){
+      return '<p class="speech-disclaimer">话术均为虚构示例；金额、利率、政策与事实需按实际复核，不构成投资建议、收益承诺或购房决策建议。</p>';
+    }
+
+    function copySpeechText(text){
+      var boundary = '\n\n（以上为虚构沟通示例，具体以实际政策、银行审批、合同及核验结果为准；不构成投资、收益或购房建议。）';
+      return /不构成(?:投资|收益|购房|贷款)/.test(text) ? text : text + boundary;
+    }
+
     function bindCopyBtn(btn){
       btn.addEventListener("click", function(e){
         e.stopPropagation();
-        var text = decodeURIComponent(btn.getAttribute("data-text"));
+        var text = copySpeechText(decodeURIComponent(btn.getAttribute("data-text")));
         navigator.clipboard.writeText(text).then(function(){
           btn.textContent = "已复制 ✓";
           setTimeout(function(){ btn.textContent = "一键复制"; }, 1500);
@@ -5790,6 +5924,9 @@ window.FSJson = (function () {
     const consumer = card.getAttribute('data-consumer') || '';
     const cardId = card.getAttribute('data-card-id') || '';
     const keyword = kbEl.dataset.kbKeyword || '';
+    const skillStandard = card.querySelector('.scenario-meta .sc-dim + span')?.textContent?.trim()
+      || (card.getAttribute('data-card-id') === '25' ? 'CAP-SKILL-203' : '');
+    const evidenceSearchQuery = activeSearchQuery || keyword;
     // question_map 的 data-stage 是 prepare/market 旧别名，entries 的 stage_tags 是 b1-b6 等岗位码；
     // 先按当前岗位映射到 STAGE_SEARCH_KEYS，避免 stage 永不命中导致「暂无本阶段相关依据」
     var stageTags = [];
@@ -5805,7 +5942,7 @@ window.FSJson = (function () {
     }
     // 🔧 P2-fix: 一律走 loadKBRelationsV2 —— 支持 SPECIAL/TRANSACTION/DECOR 共用
     var currentModule = (typeof localStorage !== 'undefined' && localStorage.getItem('fs_workspace_domain')) || 'TRANSACTION';
-    var kbCtx = { stage: stage, stageTags: stageTags, consumer: consumer, cardId: cardId, keyword: keyword, module: currentModule };
+    var kbCtx = { stage: stage, stageTags: stageTags, consumer: consumer, cardId: cardId, keyword: evidenceSearchQuery, skillStandard: skillStandard, module: currentModule };
     loadKBRelationsV2(kbEl, kbCtx);
     _loadedKbCards.add(kbEl);
   }
@@ -5890,7 +6027,13 @@ window.FSJson = (function () {
         // module 匹配：从 ctx.module 传入（SPECIAL/TRANSACTION/DECOR）
         var moduleOk = (e.module_tags || []).indexOf(module) >= 0;
         return stageOk && consumerOk && moduleOk;
-      }).slice(0, 6);
+      });
+      matches = rankEvidenceEntries(matches, {
+        keyword: keyword,
+        cardId: cardId,
+        skillStandard: ctx.skillStandard || '',
+        limit: 6
+      });
     }
 
     if (matches.length === 0) {
