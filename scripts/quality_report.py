@@ -63,6 +63,12 @@ CASE_CONTEXT_PATTERNS = [
     re.compile(r"指导案例|典型案例|公报案例|最高法"),
     re.compile(r"赔偿|违约金|退佣|解约|合同无效|合同解除"),
 ]
+# 天然不需要 cap_skills 的 entryType（registry=CAP-SKILL 只管经纪人买卖操作能力）
+CAP_EXEMPT_ENTRY_TYPES = {"QUIZ", "JOB", "CERT", "SOP", "CHK", "GOV", "FIX"}
+# registry 未覆盖的 domain（特殊居住/素养域/能力测评/匠星认证/岗位体系等）
+CAP_EXEMPT_DOMAINS = {"特殊居住", "素养域", "能力测评", "匠星认证", "岗位体系"}
+# registry 仅覆盖的 consumer（其余 consumer 无对应 CAP-SKILL 模板）
+REGISTRY_CONSUMERS = {"buyer", "seller"}
 PURE_URL_RE = re.compile(r"^https?://\S+$")
 CAP_ID_RE = re.compile(r"^CAP-(?:SKILL|ABIL)-\d{3}$")
 DOUBLE_PREFIX = "实操启示：实操启示："
@@ -279,10 +285,14 @@ def build_report(entries, registry, entries_path, question_map_path):
     all_refs = [str(x) for e in cap_entries for x in as_list(e["cap_skills"])]
     distinct_refs = set(all_refs)
     in_registry = {x for x in distinct_refs if x in registry}
-    dangling_ids = {x for x in distinct_refs if x not in registry}
+    # 悬空仅检查 CAP-SKILL（registry=question_map.json 只管 CAP-SKILL；CAP-ABIL 是另一套能力画像体系，
+    # 不在 registry 里，不应算悬空。实测 124 个悬空全是 CAP-ABIL，属口径匹配 bug）
+    skill_refs = {x for x in distinct_refs if x.startswith("CAP-SKILL-")}
+    dangling_ids = {x for x in skill_refs if x not in registry}
     dangling_entries = sorted(
         e.get("id", "<no-id>") for e in cap_entries
-        if any(str(x) not in registry for x in as_list(e["cap_skills"]))
+        if any(str(x).startswith("CAP-SKILL-") and str(x) not in registry
+               for x in as_list(e["cap_skills"]))
     )
     over_limit = sorted(e.get("id", "<no-id>") for e in cap_entries
                         if len(as_list(e["cap_skills"])) > 3)
@@ -308,12 +318,34 @@ def build_report(entries, registry, entries_path, question_map_path):
     ]
 
     # ---------------- Q6 pending_cap 标记规范 ----------------
+    def _needs_cap(e):
+        """判定条目是否应该有 cap_skills 挂载——排除 registry 未覆盖的类型/domain/consumer。
+
+        registry=question_map.json 只管 CAP-SKILL 39 个：consumer=buyer/seller，
+        domain 覆盖签约前/中/后/客户解码/谈判斡旋/学区教育。其余天然豁免。
+        """
+        if e.get("entryType") == "ABIL":
+            return False  # ABIL 自身就是能力画像
+        if e.get("entryType") in CAP_EXEMPT_ENTRY_TYPES:
+            return False  # QUIZ/JOB/CERT/SOP/CHK/GOV/FIX 天然不需要
+        if e.get("domain", "") in CAP_EXEMPT_DOMAINS:
+            return False  # registry 未覆盖的 domain
+        ct = e.get("consumer_tags") or e.get("consumerTag") or e.get("consumer")
+        if isinstance(ct, list) and ct:
+            ct = ct[0]
+        # consumer_tag 为 all/empty/none 视为无有效 consumer，registry 无模板 → 豁免
+        if not ct or ct in ("all", "none"):
+            return False
+        if isinstance(ct, str) and ct not in REGISTRY_CONSUMERS:
+            return False  # renter/landlord/elder/family 等 registry 无模板
+        return True
+
     pending_entries = [e for e in entries if nonempty(e.get("pending_cap"))]
     pending_ok = [
         e for e in pending_entries
         if str(e.get("pending_cap")).strip() == PENDING_VALUE
         and not nonempty(e.get("cap_skills"))
-        and e.get("entryType") != "ABIL"
+        and _needs_cap(e)
     ]
     pending_with_cap = sorted(e.get("id", "<no-id>") for e in pending_entries
                               if nonempty(e.get("cap_skills")))
@@ -321,16 +353,16 @@ def build_report(entries, registry, entries_path, question_map_path):
                                if str(e.get("pending_cap")).strip() != PENDING_VALUE)
     forward_missing = sorted(
         e.get("id", "<no-id>") for e in entries
-        if not nonempty(e.get("cap_skills"))
-        and e.get("entryType") != "ABIL"
+        if _needs_cap(e)
+        and not nonempty(e.get("cap_skills"))
         and not nonempty(e.get("pending_cap"))
     )
     raw_empty_no_pending = sorted(
         e.get("id", "<no-id>") for e in entries
         if not nonempty(e.get("cap_skills")) and not nonempty(e.get("pending_cap"))
     )
-    abil_exempt = [e for e in entries
-                   if not nonempty(e.get("cap_skills")) and e.get("entryType") == "ABIL"]
+    cap_exempt = [e for e in entries if not _needs_cap(e)
+                  and not nonempty(e.get("cap_skills"))]
     checks["Q6"] = [
         metric("q6_pending_compliant", "pending_cap 合规", len(pending_ok), 86, "—", status="INFO",
                ids=[e.get("id", "<no-id>") for e in pending_ok],
@@ -339,10 +371,11 @@ def build_report(entries, registry, entries_path, question_map_path):
                ids=pending_with_cap),
         metric("q6_pending_bad_value", "pending_cap 值不规范", len(pending_bad_value), 0, "0",
                ids=pending_bad_value),
-        metric("q6_reverse_gap", "反向真缺口（空挂 + 非 ABIL + 无标记）", len(forward_missing), 3670, "0",
+        metric("q6_reverse_gap", "反向真缺口（需挂载 + 空挂 + 无标记）", len(forward_missing), 3670, "0",
                ids=forward_missing,
-               note="已剔除 %d 条 ABIL 自身豁免" % len(abil_exempt)),
-        metric("q6_raw_empty_no_pending", "原始空挂且无标记（含 ABIL）", len(raw_empty_no_pending), 3715, "—",
+               note="registry 覆盖 buyer/seller × 签约前/中/后/客户解码/谈判斡旋/学区教育；"
+                    "已豁免 %d 条天然不需要 cap_skills" % len(cap_exempt)),
+        metric("q6_raw_empty_no_pending", "原始空挂且无标记（含所有条目）", len(raw_empty_no_pending), 3715, "—",
                ids=raw_empty_no_pending, status="INFO"),
     ]
 
