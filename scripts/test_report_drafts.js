@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const crypto = require('node:crypto');
 const { JSDOM } = require('jsdom');
 const ReportDrafts = require('../assets/report-drafts.js');
 require('../assets/report-demo-cases.js').forEach(function (item) {
@@ -603,14 +602,14 @@ function assertNoExternalAssets(html, label) {
 }
 
 // Cloudflare Insights 需要放行 beacon 脚本与其上报端点。
-// 四张报表页共用同一套规则，但期望集合按页给（index 额外放行 JSON-LD 哈希，样张是 'unsafe-inline'）。
+// 四张报表页共用同一套规则，期望集合按页给。
 const CSP_HOST_SCRIPT = 'https://static.cloudflareinsights.com';
 const CSP_HOST_CONNECT = 'https://cloudflareinsights.com';
-// reports/index.html 的 application/ld+json 内容哈希（结构化数据变更时必须同步）。
-const REPORT_LD_JSON_HASH = "'sha256-FNfxGiMpoHebSyeDuwrTHA4uUoZtPZGjIFmokDRSZRQ='";
+// reports/index.html 与三张样张收敛为同一套 script-src：放行 Cloudflare 边缘注入的内联脚本，
+// 否则每次加载都会触发一条 CSP 拦截（页面级哈希策略与注入脚本必然对不上）。
 const REPORT_CSP_EXPECTED = {
   'reports/index.html': {
-    'script-src': ["'self'", CSP_HOST_SCRIPT, REPORT_LD_JSON_HASH],
+    'script-src': ["'self'", "'unsafe-inline'", CSP_HOST_SCRIPT],
     'style-src': ["'unsafe-inline'", "'self'"],
     'connect-src': ["'self'", CSP_HOST_CONNECT]
   },
@@ -681,7 +680,7 @@ test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印
   const baseCsp = cspContent(html, 'reports/index.html');
   const expectedIndex = REPORT_CSP_EXPECTED['reports/index.html'];
   [
-    ["script-src 通配符", baseCsp.replace("script-src 'self' " + CSP_HOST_SCRIPT, "script-src 'self' *")],
+    ["script-src 通配符", baseCsp.replace("script-src 'self' 'unsafe-inline' " + CSP_HOST_SCRIPT, "script-src 'self' *")],
     ["connect-src 裸协议", baseCsp.replace("connect-src 'self' " + CSP_HOST_CONNECT, 'connect-src https:')],
     ["script-src 后缀伪装", baseCsp.replace(CSP_HOST_SCRIPT, CSP_HOST_SCRIPT + '.evil.test')],
     ["connect-src 前缀伪装", baseCsp.replace(CSP_HOST_CONNECT, 'https://evil-cloudflareinsights.com')]
@@ -1257,15 +1256,16 @@ test('报告公开落地页具备可收录元数据、合法结构化数据与 s
   const org = nodes.find(function (node) { return node['@type'] === 'Organization'; });
   assert.ok(org && org.name === '风声聚匠星云', '缺少 Organization 品牌节点');
 
-  // 严格 CSP 下，JSON-LD 不会执行，但 script-src 仍会对内联数据块做哈希校验；
-  // 这里把哈希固化进 CSP，防止后续改了结构化数据却忘记同步。
+  // 本页 script-src 走 'unsafe-inline'（与三张样张一致，放行 Cloudflare 边缘注入脚本）。
+  // 注意：CSP 里一旦同时存在哈希，浏览器会忽略 'unsafe-inline'，注入脚本又会被拦，
+  // 所以这里断言的是「内联放行由 'unsafe-inline' 提供，且没有残留哈希」。
   const csp = cspContent(html, 'reports/index.html');
   const scriptTokens = cspTokens(csp, 'script-src', 'reports/index.html');
+  assert.ok(scriptTokens.includes("'unsafe-inline'"), 'script-src 需保留 \'unsafe-inline\' 以放行边缘注入脚本');
+  assert.ok(!scriptTokens.some(function (token) { return /^'sha256-/.test(token); }),
+    'script-src 不得残留 sha256 哈希：哈希会让浏览器忽略 \'unsafe-inline\'，重新拦截注入脚本');
   blocks.forEach(function (block) {
     assert.ok(!/\bsrc=/.test(block[1]), 'JSON-LD 不得引用外部脚本');
-    const digest = crypto.createHash('sha256').update(block[2], 'utf8').digest('base64');
-    assert.ok(scriptTokens.includes("'sha256-" + digest + "'"),
-      'JSON-LD 内容哈希未加入 script-src；修改结构化数据后需同步 CSP 哈希');
   });
 
   const sitemap = fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8');
