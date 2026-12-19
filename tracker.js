@@ -126,7 +126,12 @@
   // 改成：短退避（优先听 Retry-After）+ pending 收敛到 1 条，退避结束再补发 1 次。
   var BUSY_BACKOFF = 15000;
   var BUSY_MAX_BACKOFF = 300000;
+  // 2026-12-17：429 是「限流」（全局 120 次/分钟/IP），不是服务端过载。
+  // 旧实现把 429 落进通用分支：忽略 Retry-After，按 1s/2s/3s 线性重试 3 次，
+  // 在限流窗口里连续打 4 次。现在按 Retry-After 等待（缺省 60s = 服务端窗口），只等不重试。
+  var RATE_LIMIT_BACKOFF = 60000;
   var STORAGE_BACKOFF = 'fs_event_backoff_until';
+  var STORAGE_BACKOFF_KIND = 'fs_event_backoff_kind';
 
   // 事件指纹 = uid + ts + type + data。入队判重与 flush 补发都用它，
   // 保证同一条事件只发一次（历史缺陷：init 里 queue 与 flush 各发一次，同 ts/uid 的 pageview 双发）。
@@ -134,6 +139,8 @@
   // 若只按 uid|ts|type 判重，同毫秒的四档深度会被吞成一条。
   var inflight = Object.create(null);
   var backoffUntil = 0;
+  // 退避类型：'busy' = 503（积压收敛到 1 条）；'rate' = 429（只等待，不丢积压）
+  var backoffKind = 'busy';
 
   function readBackoffUntil() {
     try {
@@ -144,15 +151,24 @@
   }
 
   // 退避截止时间落 localStorage：跨页面加载也生效，避免「失败事件跨页补发」时立刻重打。
-  function setBackoffUntil(ts) {
+  function setBackoffUntil(ts, kind) {
     backoffUntil = ts;
+    backoffKind = kind || 'busy';
     try {
-      if (ts > 0) localStorage.setItem(STORAGE_BACKOFF, String(ts));
-      else localStorage.removeItem(STORAGE_BACKOFF);
+      if (ts > 0) {
+        localStorage.setItem(STORAGE_BACKOFF, String(ts));
+        localStorage.setItem(STORAGE_BACKOFF_KIND, backoffKind);
+      } else {
+        localStorage.removeItem(STORAGE_BACKOFF);
+        localStorage.removeItem(STORAGE_BACKOFF_KIND);
+      }
     } catch (e) {}
   }
 
   backoffUntil = readBackoffUntil();
+  try {
+    if (localStorage.getItem(STORAGE_BACKOFF_KIND) === 'rate') backoffKind = 'rate';
+  } catch (e) {}
 
   function eventKey(evt) {
     if (!evt) return '';
@@ -239,13 +255,27 @@
             var ra = xhr.getResponseHeader ? parseInt(xhr.getResponseHeader('Retry-After'), 10) : NaN;
             if (ra > 0) wait = Math.min(ra * 1000, BUSY_MAX_BACKOFF);
           } catch (e) {}
-          setBackoffUntil(Date.now() + wait);
+          setBackoffUntil(Date.now() + wait, 'busy');
           keepSinglePending(snapshot);
           console.warn('[tracker] /api/event 503：进入 ' + Math.round(wait / 1000) + 's 退避，退避结束后补发 pending');
           setTimeout(function () {
             setBackoffUntil(0);
             flushPending();
           }, wait);
+        } else if (xhr.status === 429) {
+          // 限流：尊重 Retry-After（秒），只等待、不做 3 次线性重试，也不丢积压。
+          markInflight(snapshot, false);
+          var waitRate = RATE_LIMIT_BACKOFF;
+          try {
+            var raRate = xhr.getResponseHeader ? parseInt(xhr.getResponseHeader('Retry-After'), 10) : NaN;
+            if (raRate > 0) waitRate = Math.min(raRate * 1000, BUSY_MAX_BACKOFF);
+          } catch (e) {}
+          setBackoffUntil(Date.now() + waitRate, 'rate');
+          console.warn('[tracker] /api/event 429：按 Retry-After 等待 ' + Math.round(waitRate / 1000) + 's，pending 原样保留');
+          setTimeout(function () {
+            setBackoffUntil(0);
+            flushPending();
+          }, waitRate);
         } else if (retryCount < RETRY_MAX) {
           setTimeout(function () {
             trySend(snapshot, retryCount + 1);
@@ -285,8 +315,9 @@
     // 入队即判重：pending 里已有同 uid/ts/type，或同一条正在发送中 → 丢弃，不重复入队
     if (hasEvent(list, key) || inflight[key]) return;
     list.push(event);
-    // 503 退避期间只保留最新 1 条，避免退避结束后把积压一次性打出去
-    if (Date.now() < backoffUntil && list.length > 1) {
+    // 503 退避期间只保留最新 1 条，避免退避结束后把积压一次性打出去。
+    // 429 退避（'rate'）不收敛：限流窗口过去后积压仍然有效，不该丢。
+    if (Date.now() < backoffUntil && backoffKind === 'busy' && list.length > 1) {
       list = list.slice(list.length - 1);
     }
     setPending(list);
