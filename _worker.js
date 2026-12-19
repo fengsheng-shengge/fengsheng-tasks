@@ -171,7 +171,7 @@ async function applyFsVi(resp, pathname) {
   if (html.includes('data-fs-vi="v1"')) return original;
   if (/<meta[^>]+name=["']fs-vi["'][^>]*>/i.test(html)) return original;
 
-  const snippet = '<meta name="fs-vi" content="v1"><link rel="stylesheet" href="/assets/fs-vi.css?v=20261212-5">';
+  const snippet = '<meta name="fs-vi" content="v1"><link rel="stylesheet" href="/assets/fs-vi.css?v=20261218-1">';
   let transformed = allowFsViStyleInCsp(html);
   if (/<\/head>/i.test(transformed)) {
     transformed = transformed.replace(/<\/head>/i, snippet + '</head>');
@@ -5849,6 +5849,12 @@ export default {
     }), true);
 
     if (assetResp.status === 404) {
+      return notFoundResponse();
+    }
+    // 缺失的 /data/* 资产必须 404（2026-12-11）
+    // Pages 对不存在的静态文件返回 200 + index.html，对 JSON 客户端等于"200 但内容不是 JSON"，
+    // 比 404 更难排查。这里把 /data/ 前缀的资产缺失统一收敛为 404。
+    if (isHtml && path.startsWith('/data/')) {
       return notFoundResponse();
     }
     // SPA fallback detection: HTML response for a path that isn't a known route → real 404
