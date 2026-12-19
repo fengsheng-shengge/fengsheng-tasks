@@ -144,6 +144,8 @@ tbody tr{cursor:pointer;transition:background .15s}
 .empty-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
 /* 0 结果时：桌面收起筛选面板、隐藏空表头，直接露出空态卡 */
 .filters-toggle{display:none;align-items:center;gap:8px;margin:0 0 20px;padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--p);font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:44px}
+.result-jump{margin:-6px 0 14px}.result-jump a{display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;border-radius:8px;background:rgba(26,61,36,.07);color:var(--p);font-size:13px;font-weight:700;text-decoration:none}.result-jump a:hover{background:rgba(26,61,36,.12)}
+#resultsArea{scroll-margin-top:84px}
 .table-wrap.is-hidden{display:none}
 .entry-cards.is-empty{display:block}
 @media(min-width:769px){
@@ -335,6 +337,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   </div>
 
   <div class="result-summary" id="resultSummary" hidden></div>
+  <div class="result-jump" id="resultJump" hidden><a href="#resultsArea">↓ 跳到搜索结果</a></div>
   <div class="mobile-filter-bar"><button type="button" id="openFilters" aria-controls="filtersWrap" aria-expanded="false">筛选条件</button><button type="button" id="mobileFeedback">内容纠错 / 求补充</button></div>
   <div class="filter-backdrop" id="filterBackdrop"></div>
   <button type="button" class="filters-toggle" id="filtersToggle" aria-controls="filtersWrap" aria-expanded="false">筛选条件（展开）</button>
@@ -387,6 +390,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   <p class="evidence-note">“有法规/案例引用”不等于已完成核验。案例待核或案号存疑时，请通过“内容纠错”提交审核。</p>
 
   <!-- Table -->
+  <div id="resultsArea">
   <div class="table-wrap" id="tableWrap">
     <table>
       <thead>
@@ -405,6 +409,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     </table>
   </div>
   <div class="entry-cards" id="entryCards" aria-live="polite"></div>
+  </div><!-- /resultsArea -->
 
   <!-- Pagination -->
   <div class="pagination" id="pagination"></div>
@@ -664,6 +669,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
       state.filtersExpanded = true;
       $('#filtersWrap').classList.remove('collapsed');
       filtersToggle.classList.remove('show');
+      filtersToggle.setAttribute('aria-expanded', 'true');
     });
 
     // 业务场景 Tab
@@ -1003,20 +1009,26 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
       '</div>';
   }
 
-  // 0 结果时把筛选面板收起，首屏直接露出空态卡；用户手动展开后不再自动收起
+  // 搜索或 0 结果时默认收起筛选，优先露出结果；用户手动展开后不再自动收起。
   function setEmptyLayout(isEmpty) {
     var panel = $('#filtersWrap');
     var toggle = $('#filtersToggle');
     // 移动端 0 结果时给 body 打标记，压缩英雄区/筛选条，让空态卡进首屏
     document.body.classList.toggle('dict-empty', !!isEmpty);
     if (!panel || !toggle) return;
-    if (isEmpty && !state.filtersExpanded) {
+    var shouldCollapse = !state.filtersExpanded && (isEmpty || !!state.keyword);
+    if (shouldCollapse) {
+      state.filtersExpanded = false;
       panel.classList.add('collapsed');
       toggle.classList.add('show');
+      toggle.setAttribute('aria-expanded', 'false');
     } else {
       panel.classList.remove('collapsed');
       toggle.classList.remove('show');
+      toggle.setAttribute('aria-expanded', 'true');
     }
+    var jump = $('#resultJump');
+    if (jump) jump.hidden = !state.keyword;
   }
 
   function renderSummary() {
