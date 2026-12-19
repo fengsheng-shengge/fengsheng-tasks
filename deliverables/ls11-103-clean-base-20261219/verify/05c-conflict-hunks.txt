@@ -1,0 +1,100 @@
+## LS11-103 与 107+108 重叠的两处 hunk
+
+### 冲突点 1：startExam() 区域
+```diff
+@@ -1673,18 +1731,28 @@ function startExam(dim) {
+   document.getElementById('exam-overlay').classList.add('show');
+   var roleLabel = currentRole !== 'all' ? (' · ' + ({buyer:'买家',seller:'卖家',renter:'租客',landlord:'业主',investor:'投资客'})[currentRole]) : '';
+   document.getElementById('em-title').textContent = dim + ' · ' + db.name + roleLabel + ' · 岗位考核';
++  // LS11-103：旧维度题卷在作答与结果页持续标注“不计入画像”
++  var legacyNote = document.getElementById('em-legacy-note');
++  if (legacyNote) legacyNote.hidden = db.legacy !== true;
+   reviewMode = false;
+   renderQuestion();
+ }
+ 
+ function closeExam() {
+   document.getElementById('exam-overlay').classList.remove('show');
++  var legacyNote = document.getElementById('em-legacy-note');
++  if (legacyNote) legacyNote.hidden = true;
+   renderGrid();
+ }
+ 
+ function startFullExam() {
+   // 全维度考核复用岗位综合卷：按岗位权重覆盖全部维度出题，而不是占位按钮
+-  if (typeof examPositionRecord === 'function' && examPositionRecord()) { startRolePaper(); return; }
++  if (typeof examPositionRecord === 'function' && examPositionRecord()) {
++    var legacyNote = document.getElementById('em-legacy-note');
++    if (legacyNote) legacyNote.hidden = legacyExamDims(CURRENT_DOMAIN).length === 0;
++    startRolePaper();
++    return;
++  }
+   var bar = document.getElementById('position-exam-bar');
+   if (bar) {
+     bar.scrollIntoView({ behavior:'smooth', block:'center' });
+```
+
+```diff
+@@ -1675,6 +1906,7 @@ function startExam(dim) {
+   document.getElementById('em-title').textContent = dim + ' · ' + db.name + roleLabel + ' · 岗位考核';
+   reviewMode = false;
+   renderQuestion();
++  saveExamDraft();
+ }
+ 
+ function closeExam() {
+```
+
+### 冲突点 2：文件底部初始渲染区域
+```diff
+@@ -2043,6 +2111,26 @@ function exportWrong(format) {
+ renderGrid();
+ loadExamPositions();
+ 
++// LS11-103：旧维度题结果页文案纠偏——成绩照常展示，但明示“不计入画像”。
++// 用包装而非改 submitExam 主体，保证同一补丁同时适配 208c064 与 102 head（ba03bc7）。
++(function () {
++  if (typeof window.submitExam !== 'function' || window.submitExam.__fsLegacyCopyFixed) return;
++  var originalSubmitExam = window.submitExam;
++  window.submitExam = function () {
++    var result = originalSubmitExam.apply(this, arguments);
++    try {
++      if (isLegacyExamAttempt(currentExam)) {
++        var saved = document.querySelector('#em-body .er-saved');
++        if (saved) saved.textContent = '📌 旧维度题 · 本次不计分，未写入成绩、台账与能力画像';
++        var desc = document.querySelector('#em-body .er-desc');
++        if (desc) desc.innerHTML = desc.innerHTML.replace('已回写能力画像！', '仅用于自测，不计入能力画像。');
++      }
++    } catch (e) { /* 文案纠偏失败不影响成绩展示 */ }
++    return result;
++  };
++  window.submitExam.__fsLegacyCopyFixed = true;
++})();
++
+ // 支持 ?dim=DIM-x 直接进入对应维度考核；编码与题库非空均校验，避免前缀误匹配和空白考试。
+ var requestedExamDim = __dp.get('dim') || '';
+ import('/academy/exam/role-exam.mjs').then(function(mod) {
+diff --git a/js/person.js b/js/person.js
+index 960e95f..02014ba 100644
+--- a/js/person.js
++++ b/js/person.js
+```
+
+```diff
+@@ -2042,12 +2279,14 @@ function exportWrong(format) {
+ // ========== 初始渲染 ==========
+ renderGrid();
+ loadExamPositions();
++// LS11-108：本域存在未过期草稿时，先提示恢复，不自动开新卷
++maybePromptExamDraft();
+ 
+ // 支持 ?dim=DIM-x 直接进入对应维度考核；编码与题库非空均校验，避免前缀误匹配和空白考试。
+ var requestedExamDim = __dp.get('dim') || '';
+ import('/academy/exam/role-exam.mjs').then(function(mod) {
+   var deepLinkedDim = mod.resolveExamDimension(requestedExamDim, EXAM_DB);
+-  if (deepLinkedDim) {
++  if (deepLinkedDim && !readExamDraft()) {
+     setTimeout(function() { startExam(deepLinkedDim); }, 300);
+   }
+ }).catch(function() { /* 深链增强失败时仍可手动选择维度 */ });
+```
