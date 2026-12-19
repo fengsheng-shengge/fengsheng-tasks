@@ -1132,25 +1132,39 @@ function loadAllData() {
     ? LearningRecords.practiceSummary(practiceDoneRaw, CURRENT_DOMAIN)
     : { count: 0, sceneIds: [] };
   var practiceDoneCount = practiceSummary.count;
-  var practiceAttemptCount = 0;
-  Object.keys(practiceAttemptsRaw || {}).forEach(function(sceneId) {
-    var rows = practiceAttemptsRaw[sceneId];
-    if (!Array.isArray(rows)) return;
-    rows.forEach(function(row) {
-      if (!row || row.completed === false) return;
-      var belongs = row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION';
-      if (belongs) practiceAttemptCount++;
+  // D6：练习次数统一走 journal + 旧键合并口径。journal-only 的新练习不写 fs_practice_records，
+  // 只按旧键计数会让画像等级面板出现「覆盖 1 个场景 / 完成 0 次」的断层。
+  var practiceAttemptCount = null;
+  if (window.PracticeProgress && typeof window.PracticeProgress.practiceAttemptTotal === 'function') {
+    practiceAttemptCount = window.PracticeProgress.practiceAttemptTotal(
+      localStorage.getItem(window.PracticeProgress.PRACTICE_JOURNAL_KEY),
+      practiceDoneRaw,
+      practiceAttemptsRaw,
+      CURRENT_DOMAIN
+    );
+  }
+  if (practiceAttemptCount == null) {
+    // 模块未就绪时的旧口径兜底：逐次明细 + 无明细场景只补 1 次。
+    practiceAttemptCount = 0;
+    Object.keys(practiceAttemptsRaw || {}).forEach(function(sceneId) {
+      var rows = practiceAttemptsRaw[sceneId];
+      if (!Array.isArray(rows)) return;
+      rows.forEach(function(row) {
+        if (!row || row.completed === false) return;
+        var belongs = row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION';
+        if (belongs) practiceAttemptCount++;
+      });
     });
-  });
-  // 旧版本没有逐次记录时，只给“没有当前领域明细”的已完成场景补一次；
-  // 已有 N 次明细的场景不能再额外补 1 次，也不凭空补造重玩次数。
-  (practiceSummary.sceneIds || []).forEach(function(sceneId) {
-    var rows = practiceAttemptsRaw[sceneId];
-    var hasAttempt = Array.isArray(rows) && rows.some(function(row) {
-      return row && (row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION');
+    // 旧版本没有逐次记录时，只给“没有当前领域明细”的已完成场景补一次；
+    // 已有 N 次明细的场景不能再额外补 1 次，也不凭空补造重玩次数。
+    (practiceSummary.sceneIds || []).forEach(function(sceneId) {
+      var rows = practiceAttemptsRaw[sceneId];
+      var hasAttempt = Array.isArray(rows) && rows.some(function(row) {
+        return row && (row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION');
+      });
+      if (!hasAttempt) practiceAttemptCount++;
     });
-    if (!hasAttempt) practiceAttemptCount++;
-  });
+  }
   // 练习质量：优先读 D6 journal（每轮都落 lastScore/bestScore，重玩即更新）；
   // journal 未就绪时才退回旧完成标记里的 score。
   var practiceAvg = practiceProgress && practiceProgress.averageBestScore != null

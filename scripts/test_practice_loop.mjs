@@ -398,3 +398,42 @@ test('考试未过回练链接保留 domain、position 和 dim', () => {
     '/academy/practice/?domain=DECOR&position=PM_DECOR&dim=DIM-5'
   );
 });
+
+test('练习次数统一口径：journal attempts + 旧逐次明细 + 旧完成标记兜底 1 次', async () => {
+  const progress = await import('../academy/practice/practice-progress.mjs');
+  const journalOnly = JSON.stringify({
+    version: 1,
+    domains: {
+      TRANSACTION: {
+        'price-haggle': { dim: 'DIM-4', attempts: 2, lastScore: 100, bestScore: 100, lastPracticedAt: '2026-12-19T06:39:51.751Z' },
+      },
+    },
+  });
+  // journal-only：只有 journal 也要算 2 次（旧口径会显示 0 次）
+  assert.equal(progress.practiceAttemptTotal(journalOnly, {}, {}, 'TRANSACTION'), 2);
+  // 旧明细与 journal 属于不同时间段，相加不重复
+  assert.equal(progress.practiceAttemptTotal(journalOnly, {}, {
+    'decor-waterproof': [{ at: '2026-12-10T00:00:00.000Z', domain: 'TRANSACTION' }],
+  }, 'TRANSACTION'), 3);
+  // 同场景既有 journal 次数又有旧明细：旧明细仍计
+  assert.equal(progress.practiceAttemptTotal(journalOnly, {}, {
+    'price-haggle': [{ at: '2026-12-09T00:00:00.000Z', domain: 'TRANSACTION' }],
+  }, 'TRANSACTION'), 3);
+  // 只有旧完成标记、没有逐次明细：补 1 次，不凭空补造重玩次数
+  assert.equal(progress.practiceAttemptTotal(null, { 'price-haggle': { domain: 'TRANSACTION' } }, {}, 'TRANSACTION'), 1);
+  // journal 已记录次数的场景不再补 1 次
+  assert.equal(progress.practiceAttemptTotal(journalOnly, { 'price-haggle': { domain: 'TRANSACTION' } }, {}, 'TRANSACTION'), 2);
+  // 分域隔离：DECOR 的旧键不串到 TRANSACTION
+  assert.equal(progress.practiceAttemptTotal(null, {}, {
+    'decor-waterproof': [{ at: '2026-12-10T00:00:00.000Z', domain: 'DECOR' }],
+  }, 'TRANSACTION'), 0);
+  // 坏数据安全回退
+  assert.equal(progress.practiceAttemptTotal('{bad json', '[]', '{bad json', 'TRANSACTION'), 0);
+
+  // 页面接线：画像等级面板与首屏学习记录栏都必须走合并口径
+  assert.match(profileHtml, /practiceAttemptTotal/);
+  assert.match(profileHtml, /window\.PracticeProgress\.PRACTICE_JOURNAL_KEY/);
+  assert.match(academyHtml, /my-record-bar/);
+  assert.match(academyHtml, /practiceDomainRecords\(journalRaw, legacyDone, domain\)/);
+  assert.match(academyHtml, /journalPracticeCount/);
+});
