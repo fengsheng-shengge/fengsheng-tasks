@@ -48,12 +48,14 @@ const MALICIOUS_UA_PATTERNS = [
 ];
 
 // AI scrapers — block at network level (curl/wget removed for testing)
+// 2026-12-20 P0-2：合法搜索爬虫整体移出本表，改由 SEARCH_ENGINE_UA_PATTERNS 先放行。
+// 否则 robots.txt 明写 Allow、Worker 却回 403 X-Blocked: ai-scraper，口径自相矛盾。
 const AI_SCRAPER_UA_PATTERNS = [
   /GPTBot/i, /ClaudeBot/i, /CCBot/i, /Bytespider/i, /Amazonbot/i,
-  /Applebot/i, /Bingbot/i, /facebookexternalhit/i, /Twitterbot/i,
+  /Applebot/i, /facebookexternalhit/i, /Twitterbot/i,
   /SemrushBot/i, /AhrefsBot/i, /DotBot/i, /MegaIndex/i,
-  /rogerbot/i, /exabot/i, /MJ12bot/i, /YandexBot/i, /Baiduspider/i,
-  /Sogou/i, /360Spider/i, /HaosouSpider/i, /YoudaoBot/i,
+  /rogerbot/i, /exabot/i, /MJ12bot/i, /YandexBot/i,
+  /YoudaoBot/i,
   /PetalBot/i, /BLEXBot/i, /DataForSeoBot/i, /SeekportBot/i,
   /screaming frog/i, /Sitebulb/i, /DeepCrawl/i, /OnCrawl/i,
   /ZoomBot/i, /ZoominfoBot/i, /WPEngine/i, /Go-http-client/i,
@@ -66,6 +68,22 @@ const AI_SCRAPER_UA_PATTERNS = [
 ];
 
 const MISSING_UA_PATTERNS = [/^$/, /^-$/, /^unknown$/, /^null$/i, /^undefined$/i];
+
+// ============================================================
+//  合法搜索引擎 UA —— 与 robots.txt 的 Allow 名单逐一对应（2026-12-20 P0-2）
+//  判定顺序：先搜索放行（本表），再 AI 训练爬虫拦截（AI_SCRAPER_UA_PATTERNS）。
+//  两张表互斥：搜索 UA 不再出现在 AI 表里，避免同一 UA 两处登记后又被另一处拦截。
+//  msnbot / msnbot-media 是 Bing 的旧抓取标识，与 bingbot 同源，robots.txt 同批显式登记。
+// ============================================================
+const SEARCH_ENGINE_UA_PATTERNS = [
+  /Googlebot/i,    // Google 搜索
+  /Bingbot/i,      // Bing 搜索（/i 同时覆盖小写 bingbot）
+  /msnbot/i,       // Bing 旧标识：msnbot / msnbot-media
+  /Baiduspider/i,  // 百度搜索
+  /Sogou/i,        // 搜狗搜索
+  /360Spider/i,    // 360 搜索
+  /HaosouSpider/i, // 360 搜索旧标识（haosou.com）
+];
 
 const EXPLOIT_PATH_PATTERNS = [
   /\.env/i, /\.git/i, /\.svn/i, /\.hg/i, /\.DS_Store/i,
@@ -289,6 +307,14 @@ function isMaliciousUA(ua) {
 function isAIScraper(ua) {
   if (!ua) return false;
   for (const pattern of AI_SCRAPER_UA_PATTERNS) {
+    if (pattern.test(ua)) return true;
+  }
+  return false;
+}
+
+function isSearchEngineUA(ua) {
+  if (!ua) return false;
+  for (const pattern of SEARCH_ENGINE_UA_PATTERNS) {
     if (pattern.test(ua)) return true;
   }
   return false;
@@ -5033,8 +5059,8 @@ export default {
     }
 
     // Layer 0.1: 百度站点校验文件（审计 #370 B1）
-    // 必须早于 Layer 3/4 的恶意 UA 与 AI Scraper 拦截：Baiduspider 命中 /Baiduspider/i 会被 403，
-    // 而 robots.txt 对 Baiduspider 是 Allow，两者矛盾。该文件是纯静态 token，无需经过 UA 规则。
+    // 早于 Layer 3/4 的 UA 判定直接返回：该文件是纯静态 token，不该受 UA 名单变动影响。
+    // （2026-12-20 P0-2 已把 Baiduspider 移出 AI 表放行，此处保留前置返回作为常量兜底。）
     if (path === '/baidu_verify_codeva-8VhZ6pqDmC.html') {
       return new Response('ce3ca0b009d08bad33686494aec23474', {
         status: 200,
@@ -5087,8 +5113,12 @@ export default {
       return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ua' } });
     }
 
+    // Layer 3.5: 合法搜索引擎放行（判定顺序：先搜索放行，再 AI 拦截）
+    // 只豁免下方的 AI 训练爬虫拦截；恶意 UA / 漏洞路径 / 蜜罐 / 可疑 query 等 WAF 层照旧生效。
+    const uaIsSearchEngine = isSearchEngineUA(ua);
+
     // Layer 4: AI Scraper Blocking (skip for API paths)
-    if (!isAPIPath && !isIpDesignApi && isAIScraper(ua)) {
+    if (!isAPIPath && !isIpDesignApi && !uaIsSearchEngine && isAIScraper(ua)) {
       return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ai-scraper' } });
     }
 
