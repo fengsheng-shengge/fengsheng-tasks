@@ -127,7 +127,27 @@ a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .footer{text-align:center;padding:24px 0 0;font-size:11px;color:var(--dim);border-top:1px solid var(--border);margin-top:30px}
 @media(max-width:1100px){.agents{grid-template-columns:repeat(2,1fr)}.kpi-row{grid-template-columns:repeat(2,1fr)}.chart-row{grid-template-columns:1fr}.risk-list{grid-template-columns:1fr}}
 @media(max-width:640px){.agents{grid-template-columns:1fr}.kpi-row{grid-template-columns:1fr 1fr}.health-row{grid-template-columns:repeat(2,1fr)}.container{padding:14px 14px 40px}.rulers{grid-template-columns:repeat(5,1fr)}}
-@media print{body{background:#fff;color:#000}.header,.kpi-card,.agent-card,.chart-card,.health-card{background:#fff;border-color:#ccc;color:#000}.kpi-label,.kpi-sub,.agent-role,.agent-kr,.chart-head .stat,.bar-x{color:#666}.agent-card.grade-a{border-left-color:#16a34a}.agent-card.grade-b{border-left-color:#d97706}.agent-card.grade-c{border-left-color:#dc2626}}
+/* 近 30 天流量结构：独立实时数据，不覆盖历史累计口径 */
+.traffic-card{margin:0 0 26px;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px}
+.traffic-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.traffic-head h2{font-size:17px;margin:0 0 4px}.traffic-head p{font-size:11px;color:var(--muted);margin:0}
+.traffic-status{font-size:11px;color:var(--dim);margin:10px 0 0}.traffic-status.error{color:#fca5a5}
+.traffic-metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.traffic-metric{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;min-width:0}
+.traffic-metric .label{display:block;font-size:10px;color:var(--muted);margin-bottom:4px}
+.traffic-metric strong{display:block;font-size:22px;line-height:1.25;overflow-wrap:anywhere}.traffic-metric small{font-size:10px;color:var(--dim)}
+.traffic-grid{display:grid;grid-template-columns:minmax(220px,.8fr) minmax(320px,1.4fr);gap:22px}
+.traffic-grid h3{font-size:13px;margin:0 0 10px}.traffic-note{font-size:10px;color:var(--dim);line-height:1.7;margin:12px 0 0}
+.traffic-category{margin:0 0 11px}.traffic-category-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;color:var(--muted);margin-bottom:5px}
+.traffic-track,.traffic-source-track{height:6px;background:#0f172a;border-radius:6px;overflow:hidden}
+.traffic-track span,.traffic-source-track span{display:block;height:100%;background:var(--teal);border-radius:6px}
+.traffic-source-row{display:grid;grid-template-columns:minmax(110px,1.1fr) minmax(80px,2fr) 52px;align-items:center;gap:10px;margin-bottom:9px;font-size:11px}
+.traffic-source-name{color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.traffic-source-track span{background:var(--blue)}
+.traffic-source-pv{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}.traffic-empty{font-size:12px;color:var(--dim);margin:12px 0}
+@media(max-width:1100px){.traffic-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.traffic-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.traffic-card{padding:14px}.traffic-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.traffic-source-row{grid-template-columns:minmax(90px,1fr) minmax(50px,1.2fr) 42px;gap:7px}.traffic-category-head{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.traffic-track span,.traffic-source-track span{transition:none}}
+@media print{body{background:#fff;color:#000}.header,.kpi-card,.agent-card,.chart-card,.health-card,.traffic-card,.traffic-metric{background:#fff;border-color:#ccc;color:#000}.kpi-label,.kpi-sub,.agent-role,.agent-kr,.chart-head .stat,.bar-x,.traffic-head p,.traffic-status,.traffic-note,.traffic-category-head,.traffic-source-pv{color:#666}}
 
 </style>
 
@@ -289,6 +309,35 @@ function checkAuth(){
       <div class="kpi-sub">mp_pv 2680(stats口径·D115实测持平) · 9.7周报口径：浏览2223·点击379·反馈1 · 12.02 stats主站口径1197/8553/91(D115 22:30实测·UV+10/PV+414·连增第15天·增速再创新高) · 🌙口径收口定论存续·基线1087/6868</div>
     </div>
   </div>
+
+<!-- 近 30 天流量结构与质量（#470：实时窗口口径，不覆盖上方历史累计值） -->
+<section class="traffic-card" id="traffic-sources" aria-labelledby="traffic-sources-title" aria-busy="true">
+  <div class="traffic-head">
+    <div>
+      <h2 id="traffic-sources-title">近 30 天流量结构与质量</h2>
+      <p>窗口内有 pageview 的去重 UID · web / 小程序分列 · 来源按 web pageview 归一化 · 与上方历史累计卡片不是同一口径</p>
+    </div>
+    <span class="chart-head stat">数据源：events · 15 分钟缓存</span>
+  </div>
+  <div class="traffic-metrics">
+    <div class="traffic-metric"><span class="label">主站窗口 UV</span><strong id="traffic-web-uv">—</strong><small><span id="traffic-web-pv">—</span> web PV</small></div>
+    <div class="traffic-metric"><span class="label">小程序窗口 UV</span><strong id="traffic-mp-uv">—</strong><small>按 mini-program 产品事件</small></div>
+    <div class="traffic-metric"><span class="label">平均最大滚动深度</span><strong id="traffic-scroll-depth">—</strong><small><span id="traffic-scroll-users">—</span> 名 web 用户有深度事件</small></div>
+    <div class="traffic-metric"><span class="label">窗口 clicks（参考）</span><strong id="traffic-clicks">—</strong><small>非独立点击人数，不等于转化</small></div>
+  </div>
+  <div class="traffic-grid">
+    <div>
+      <h3>来源分类占比</h3>
+      <div id="traffic-category-list"><p class="traffic-empty">正在加载…</p></div>
+    </div>
+    <div>
+      <h3>来源 Top 10 <span style="font-weight:400;color:var(--dim)">（按 PV）</span></h3>
+      <div id="traffic-source-list"><p class="traffic-empty">正在加载…</p></div>
+    </div>
+  </div>
+  <p class="traffic-note">UV 按窗口内 uid 去重；web 与小程序可能使用同一 uid，不能直接相加。搜索引擎、社媒、邮件与 UTM 会归一化，站内跳转单独列出；点击量受连点与重复事件影响，仅作交互量参考。</p>
+  <div class="traffic-status" id="traffic-sources-status" role="status" aria-live="polite">正在读取来源数据…</div>
+</section>
 
 <!-- 员工考核 -->
   <div class="section">
@@ -577,6 +626,7 @@ renderBars('site-chart', siteDaily, 420, false);
   <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
 </footer>
 
+<script src="/dashboard/traffic-sources.js" defer></script>
 <script src="/tracker.js" defer></script>
 <script>
 (function(){

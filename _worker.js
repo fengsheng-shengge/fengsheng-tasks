@@ -1783,6 +1783,7 @@ async function handleEvent(request, env) {
       }
       const batch = accepted.map(({ e, uid, eventType, product, page }) => {
         const ts = e.ts || Date.now();
+        const nestedSource = parseStatsJson(e.source);
         return stmt.bind(
           uid,
           eventType,
@@ -1791,10 +1792,10 @@ async function handleEvent(request, env) {
           product,
           (e.title || '').slice(0, 256),
           (e.referrer || '').slice(0, 512),
-          (e.utm_source || '').slice(0, 128),
-          (e.utm_medium || '').slice(0, 128),
-          (e.utm_campaign || '').slice(0, 128),
-          (e.ref || '').slice(0, 256),
+          firstStatsString(e.utm_source, nestedSource.utm_source).slice(0, 128),
+          firstStatsString(e.utm_medium, nestedSource.utm_medium).slice(0, 128),
+          firstStatsString(e.utm_campaign, nestedSource.utm_campaign).slice(0, 128),
+          firstStatsString(e.ref, nestedSource.ref, nestedSource.source).slice(0, 256),
           JSON.stringify(e.source || {}).slice(0, 1024),
           (e.ua || '').slice(0, 512),
           (e.screen || '').slice(0, 32),
@@ -1904,7 +1905,15 @@ async function handleStatsCached(request, env, ctx, handler) {
         if (hit) stale = await hit.text();
       } catch (e) { /* ignore */ }
     }
-    const body = stale || JSON.stringify({
+    const sourcesUnavailable = url.pathname === '/api/stats/sources' && !stale;
+    const body = stale || JSON.stringify(sourcesUnavailable ? {
+      available: false,
+      error: 'd1_daily_row_budget_exhausted',
+      reason: 'd1_daily_row_budget_exhausted',
+      budget_used: budget.used,
+      budget_limit: D1_DAILY_ROW_BUDGET,
+      note: '今日 D1 行读取预算已用尽，来源数据暂不可用；未将失败显示为 0。',
+    } : {
       degraded: true,
       reason: 'd1_daily_row_budget_exhausted',
       budget_used: budget.used,
@@ -1912,7 +1921,7 @@ async function handleStatsCached(request, env, ctx, handler) {
       budget_reset_at: 'next UTC midnight',
       note: '今日 D1 行读取预算已用尽，本接口暂停查询以保住写入链路（数据明天自动恢复）',
     });
-    return applySecurityHeaders(new Response(body, { status: 200, headers: {
+    return applySecurityHeaders(new Response(body, { status: sourcesUnavailable ? 503 : 200, headers: {
       'Content-Type': 'application/json;charset=UTF-8',
       ...STATS_CORS_HEADERS,
       'X-Stats-Cache': stale ? 'STALE' : 'BUDGET-SKIP',
@@ -1978,6 +1987,7 @@ function estimateRowsForEndpoint(pathname, params) {
       return 50;                      // stats_product 单行
     case '/api/stats/pages':
     case '/api/stats/events':
+    case '/api/stats/sources':
     case '/api/stats/daily':
       return perDay * days + 200;     // 日期范围过滤：近 N 天行数
     case '/api/stats/health':
@@ -2468,6 +2478,209 @@ async function handleStatsSummary(request, env) {
     total_users: 0, total_pageviews: 0, total_feedback: 0, feedback_rate_pct: 0,
     per_product: [], updated: now, note: 'no database configured',
   });
+}
+
+function parseStatsJson(value) {
+  if (!value) return {};
+  if (typeof value === 'object') return value;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function firstStatsString(...values) {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 512);
+  }
+  return '';
+}
+
+function referrerHostname(value) {
+  try {
+    return new URL(value).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+function hostMatches(host, domain) {
+  const withoutMobile = host.replace(/^(m|mobile)\./, '');
+  return host === domain || host.endsWith('.' + domain)
+    || withoutMobile === domain || withoutMobile.endsWith('.' + domain);
+}
+
+const SEARCH_SOURCE_HOSTS = new Set([
+  'baidu.com', 'google.com', 'bing.com', 'sogou.com', 'so.com', '360.cn',
+  'sm.cn', 'shenma.com', 'yahoo.com', 'duckduckgo.com',
+]);
+const SOCIAL_SOURCE_HOSTS = new Set([
+  'weibo.com', 'm.weibo.cn', 'zhihu.com', 'xiaohongshu.com', 'xhslink.com',
+  'douyin.com', 'iesdouyin.com', 'weixin.qq.com', 'qq.com', 'facebook.com',
+  'twitter.com', 'x.com', 'linkedin.com',
+]);
+
+function normalizeAcquisition(row, requestUrl) {
+  const nested = parseStatsJson(row.source);
+  const medium = firstStatsString(row.utm_medium, nested.utm_medium).toLowerCase();
+  const campaign = firstStatsString(row.utm_campaign, nested.utm_campaign);
+  const explicitSource = firstStatsString(row.utm_source, nested.utm_source, row.ref, nested.ref, nested.source);
+  const referrer = firstStatsString(row.referrer);
+  const host = referrerHostname(referrer);
+  const requestHost = requestUrl.hostname.toLowerCase().replace(/^www\./, '');
+  const isInternal = host && (host === requestHost || host === 'fengsheng.tech');
+
+  let category = 'other';
+  if (medium === 'email' || medium === 'e-mail' || medium === 'edm') category = 'email';
+  else if (['social', 'social-media', 'social_media', 'media'].includes(medium)) category = 'social';
+  else if (['cpc', 'ppc', 'paid', 'paidsearch', 'paid-search', 'sem'].includes(medium)) category = 'paid';
+  else if (['organic', 'search', 'organic-search', 'organic_search', 'seo'].includes(medium)) category = 'organic_search';
+  else if (isInternal) category = 'internal';
+  else if (host && [...SEARCH_SOURCE_HOSTS].some(domain => hostMatches(host, domain))) category = 'organic_search';
+  else if (host && [...SOCIAL_SOURCE_HOSTS].some(domain => hostMatches(host, domain))) category = 'social';
+  else if (explicitSource) category = 'referral';
+  else if (host) category = 'referral';
+  else category = 'direct';
+
+  let key = 'direct';
+  let label = '直接访问 / 无来源';
+  if (category === 'internal') {
+    key = 'internal';
+    label = '站内跳转';
+  } else if (explicitSource) {
+    label = explicitSource;
+    key = explicitSource.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
+      || `utm:${explicitSource.toLowerCase()}`;
+  } else if (host) {
+    if (category === 'organic_search') {
+      const searchDomain = [...SEARCH_SOURCE_HOSTS].find(domain => hostMatches(host, domain));
+      const searchKeys = { 'baidu.com': 'baidu', 'google.com': 'google', 'so.com': '360' };
+      key = searchKeys[searchDomain] || (searchDomain ? searchDomain.split('.')[0] : host.replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, ''));
+      label = host;
+    } else if (category === 'social') {
+      if (host.includes('weibo')) key = 'weibo';
+      else if (host.includes('zhihu')) key = 'zhihu';
+      else if (host.includes('xiaohongshu') || host.includes('xhslink')) key = 'xiaohongshu';
+      else if (host.includes('douyin')) key = 'douyin';
+      else if (host.includes('weixin') || host.includes('qq.com')) key = 'wechat';
+      else key = host.split('.')[0];
+      label = host;
+    } else {
+      key = host;
+      label = host;
+    }
+  }
+
+  return { key, label, category, medium, campaign };
+}
+
+function isMiniProgramProduct(product) {
+  return String(product || '').toLowerCase() === 'mini-program';
+}
+
+async function handleStatsSources(request, env) {
+  const url = new URL(request.url);
+  const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '30', 10) || 30, 1), 90);
+  const sinceSec = Math.floor(Date.now() / 1000) - days * 86400;
+  if (!env.DB) {
+    return jsonResponse({ available: false, error: 'no_database_configured' }, 503);
+  }
+
+  try {
+    const result = await env.DB.prepare(
+      `SELECT uid, event_type, product, referrer, utm_source, utm_medium, utm_campaign, ref, source, data
+       FROM events
+       WHERE created_at >= ? AND event_type IN ('pageview', 'click', 'scroll_depth')`
+    ).bind(sinceSec).all();
+    const rows = result?.results || [];
+    const webUids = new Set();
+    const miniUids = new Set();
+    const totalUids = new Set();
+    const sourceMap = new Map();
+    const categoryPv = new Map();
+    const scrollUids = new Set();
+    const maxDepthByUid = new Map();
+    const web = { uv: 0, pv: 0, clicks: 0, scroll_events: 0 };
+    const miniProgram = { uv: 0, pv: 0, clicks: 0, scroll_events: 0 };
+    let totalPv = 0;
+    let totalClicks = 0;
+
+    for (const row of rows) {
+      const uid = String(row.uid || 'anon');
+      const mini = isMiniProgramProduct(row.product);
+      const bucket = mini ? miniProgram : web;
+
+      if (row.event_type === 'pageview') {
+        totalUids.add(uid);
+        (mini ? miniUids : webUids).add(uid);
+        totalPv += 1;
+        bucket.pv += 1;
+        if (!mini) {
+          const acquisition = normalizeAcquisition(row, url);
+          if (!sourceMap.has(acquisition.key)) {
+            sourceMap.set(acquisition.key, {
+              key: acquisition.key,
+              label: acquisition.label,
+              category: acquisition.category,
+              pv: 0,
+              campaign: acquisition.campaign,
+            });
+          }
+          sourceMap.get(acquisition.key).pv += 1;
+          categoryPv.set(acquisition.category, (categoryPv.get(acquisition.category) || 0) + 1);
+        }
+      } else if (row.event_type === 'click') {
+        totalClicks += 1;
+        bucket.clicks += 1;
+      } else if (row.event_type === 'scroll_depth') {
+        const data = parseStatsJson(row.data);
+        const rawDepth = Number(data.depth);
+        const validDepth = Number.isFinite(rawDepth) && rawDepth > 0 && rawDepth <= 100;
+        if (validDepth) bucket.scroll_events += 1;
+        if (!mini && validDepth) {
+          scrollUids.add(uid);
+          maxDepthByUid.set(uid, Math.max(maxDepthByUid.get(uid) || 0, rawDepth));
+        }
+      }
+    }
+
+    web.uv = webUids.size;
+    miniProgram.uv = miniUids.size;
+    const sourcesByPv = [...sourceMap.values()].sort((a, b) => b.pv - a.pv || a.key.localeCompare(b.key));
+    const categories = [...categoryPv.entries()]
+      .map(([category, pv]) => ({
+        category,
+        pv,
+        share_pct: web.pv ? Math.round(pv / web.pv * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.pv - a.pv || a.category.localeCompare(b.category));
+    const depthValues = [...maxDepthByUid.values()];
+    const avgMaxDepth = depthValues.length
+      ? Math.round(depthValues.reduce((sum, depth) => sum + depth, 0) / depthValues.length)
+      : null;
+
+    return jsonResponse({
+      available: true,
+      window: { days, since: new Date(sinceSec * 1000).toISOString(), timezone: 'UTC' },
+      updated: new Date().toISOString(),
+      totals: { uv: totalUids.size, pv: totalPv, clicks: totalClicks },
+      web,
+      mini_program: miniProgram,
+      scroll: { users: scrollUids.size, events: web.scroll_events, avg_max_depth: avgMaxDepth },
+      sources: { scope: 'web_pageviews', by_pv: sourcesByPv.slice(0, 20), categories },
+      notes: {
+        uv: 'UV 为窗口内有 pageview 的去重 uid；只有 click/scroll 的 uid 不计入。web 与小程序可能有同一 uid，不能直接相加为全端去重 UV。',
+        pv: '来源占比仅以 web pageview 为分母；小程序不计入 referrer 来源榜。',
+        clicks: 'clicks 受连点、重复事件和交互位置影响，只作交互量参考，不等同于独立点击人数或转化。',
+        scroll: '平均最大深度按有 scroll_depth 事件的 web uid 聚合；无有效深度样本时为 null。',
+      },
+    });
+  } catch (error) {
+    console.error('stats/sources: DB query failed', error.message);
+    return jsonResponse({ available: false, error: 'stats_sources_query_failed', detail: error.message }, 503);
+  }
 }
 
 async function handleStatsDaily(request, env) {
@@ -5204,6 +5417,7 @@ export default {
     if (path === '/api/stats/daily') return handleStatsCached(request, env, ctx, handleStatsDaily);
     if (path === '/api/stats/health') return handleStatsCached(request, env, ctx, handleStatsHealth);
     if (path === '/api/stats/pages') return handleStatsCached(request, env, ctx, handleStatsPages);
+    if (path === '/api/stats/sources') return handleStatsCached(request, env, ctx, handleStatsSources);
     if (path === '/api/stats/events') return handleStatsCached(request, env, ctx, handleStatsEvents);
     if (path === '/api/mp-stats') return handleStatsCached(request, env, ctx, handleMpStats);
 
