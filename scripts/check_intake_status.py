@@ -422,14 +422,18 @@ def main():
         f not in REBUILT_PATHS and not f.startswith("data/")
         for f in data_files
     )
-    # 简化：如果所有 data/ 变更都落在 rebuild 四链范围内（entries.json / domains/ / v3/split/ / truth.json），
-    # 且没有 data/v3/ 下的真题库（quiz_* / question_map / 其他非 split），则视为 rebuild 产物变更，豁免批次
+    # 简化：rebuild 派生物豁免。条件（全部满足）：
+    #   1) data/entries.json 必须在变更里（rebuild 驱动源是 entries.json，
+    #      不可能只改 domains/v3/split/truth 而不动主库）——防止只删 domain shard 等单文件误豁免
+    #   2) 所有 data/ 变更都落在 rebuild 四链范围内（entries.json / domains/ / v3/split/ / truth.json）
+    #   3) 没有 data/v3/ 下的真题库（quiz_* / question_map / 其他非 split）
+    has_entries_json = any(f == "data/entries.json" for f in data_files)
     all_in_rebuild = all(
         f.startswith("data/entries.json") or f.startswith("data/domains/")
         or f.startswith("data/v3/split/") or f == "data/truth.json"
         for f in data_files
     )
-    if all_in_rebuild:
+    if has_entries_json and all_in_rebuild:
         print("✅ rebuild 四链派生物变更（entries.json / domains/ / v3/split/ / truth.json），")
         print("   不要求交接区批次（仍受 review-approved 标签约束）")
         return 0
