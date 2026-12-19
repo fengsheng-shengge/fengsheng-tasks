@@ -5851,6 +5851,12 @@ export default {
     if (assetResp.status === 404) {
       return notFoundResponse();
     }
+    // 缺失的 /data/* 资产必须 404（2026-12-11）
+    // Pages 对不存在的静态文件返回 200 + index.html，对 JSON 客户端等于"200 但内容不是 JSON"，
+    // 比 404 更难排查。这里把 /data/ 前缀的资产缺失统一收敛为 404。
+    if (isHtml && path.startsWith('/data/')) {
+      return notFoundResponse();
+    }
     // SPA fallback detection: HTML response for a path that isn't a known route → real 404
     // 2026-12-16 扩展：原判定只覆盖「无扩展名路径」（!path.includes('.')），未知 *.html
     // 于是被 Pages 的 SPA 兜底成 200 + 首页（软 404）。现把 *.html 一并纳入，白名单四类：
