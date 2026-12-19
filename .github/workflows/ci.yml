@@ -284,6 +284,42 @@ jobs:
           node --test tests/fabe-dedup.test.js 2>&1 | tee fabe-dedup.log
           echo "FABE_DEDUP_DONE"
 
+      - name: Setup Node 22（CDP 视口测试依赖内置 WebSocket）
+        uses: actions/setup-node@v4
+        with:
+          # 视口/交互测试用 CDP 直连，Node 22 才有稳定内置 WebSocket（Node 20 需 --experimental-websocket）。
+          node-version: '22'
+
+      - name: /wotu/ 路由与移动端回归（query 保留 / 302 no-store / 顶栏四档 / job 归一 / 三入口）
+        run: |
+          # 零第三方依赖（node:test + 本机 Chrome/CDP）。GitHub-hosted ubuntu 自带
+          # /usr/bin/google-chrome，测试内按 CHROME_PATH → /usr/bin/google-chrome 自动探测。
+          # 不新增 job / check 名，挂在现有 arch-validation job 下。
+          #
+          # 防假绿（2026-12-18 复验）：测试在缺 Chrome / Node<22 时会 t.skip()，job 仍为绿。
+          # 因此在跑测试前先做前置断言：Chrome 必须在且能启动、Node 必须 >= 22，缺任一直接非零退出。
+          set -eo pipefail
+
+          CHROME_BIN="${CHROME_PATH:-$(command -v google-chrome || true)}"
+          if [ -z "$CHROME_BIN" ]; then
+            echo "::error::未找到 google-chrome（CHROME_PATH 也未设置），视口/岗位测试无法执行；不允许 skip 假绿"
+            exit 1
+          fi
+          echo "chrome_bin=$CHROME_BIN"
+          "$CHROME_BIN" --version
+
+          node -e 'const min = Number(process.env.WOTU_MIN_NODE_MAJOR || 22); const major = Number(process.versions.node.split(".")[0]); if (major < min) { console.error("::error::视口/岗位测试需要 Node>=" + min + "（CDP 依赖内置 WebSocket），当前 " + process.version); process.exit(1); } console.log("node " + process.version + " >= " + min);'
+
+          node --check tests/worker-redirect-query.test.mjs
+          node --check tests/wotu-topbar-viewport.test.mjs
+          node --check tests/wotu-job-state.test.mjs
+          node --check tests/wotu-entry-links.test.mjs
+          node --test tests/worker-redirect-query.test.mjs 2>&1 | tee wotu-redirect.log
+          node --test tests/wotu-entry-links.test.mjs 2>&1 | tee wotu-entry.log
+          node --test tests/wotu-topbar-viewport.test.mjs 2>&1 | tee wotu-topbar.log
+          node --test tests/wotu-job-state.test.mjs 2>&1 | tee wotu-job-state.log
+          echo "WOTU_REGRESSION_DONE"
+
       - name: 结果写入 Job Summary
         if: always()
         run: |
@@ -310,6 +346,14 @@ jobs:
               tail -20 fabe-dedup.log
               echo '```'
             fi
+            for f in wotu-redirect wotu-entry wotu-topbar wotu-job-state; do
+              if [ -f "$f.log" ]; then
+                echo "## /wotu/ 回归 · $f"
+                echo '```'
+                tail -12 "$f.log"
+                echo '```'
+              fi
+            done
           } >> "$GITHUB_STEP_SUMMARY"
 
   ci-result:
