@@ -411,3 +411,20 @@ test('页面接入共享岗位路径，而不是继续只列三个领域', () =>
   assert.match(practiceHtml, /practice-position-buttons/);
   assert.match(practiceHtml, /practice-role-recommendations/);
 });
+
+test('首屏领域/岗位组合数字来自 dimensions_multi.json，不再写死 13', () => {
+  const counts = JSON.parse(readFileSync(resolve(root, 'data/academy-counts.json'), 'utf8'));
+  const domains = (authority && authority.domains) || {};
+  const domainIds = Object.keys(domains);
+  const positions = domainIds.reduce((sum, id) => sum + (((domains[id] || {}).positions || []).length), 0);
+
+  assert.equal(positions, 15, `权威岗位组合应为 15，实际 ${positions}`);
+  assert.equal(counts.domain_positions, positions, 'academy-counts.domain_positions 必须等于 dimensions_multi.json 计算值');
+  assert.equal(counts.service_domains, domainIds.length, 'academy-counts.service_domains 必须等于 dimensions_multi.json 领域数');
+
+  // 页面只留 data-fs-count 挂点，数字由 data/academy-counts.json 填充
+  assert.match(indexHtml, /data-fs-count="domain_positions"/);
+  assert.match(indexHtml, /data-fs-count="service_domains"/);
+  assert.doesNotMatch(indexHtml, /13 个领域岗位组合/, '页面不得再写死 13 个领域岗位组合');
+  assert.doesNotMatch(indexHtml, /5 个服务领域/, '服务领域数也不写死');
+});
