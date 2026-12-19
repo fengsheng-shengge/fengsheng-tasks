@@ -189,16 +189,27 @@ test('/assets/truth-loader.js?v=9 静态资源不跳转且保留 query', async (
 });
 
 // ===== 既有友好 URL 行为不回退 =====
-test('/wotu/lease 友好 URL 仍 302 到 /wotu/?job=lease 且保留额外参数', async () => {
-  const r = await hit('/wotu/lease?utm_source=wx');
-  assert.equal(r.status, 302);
-  assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/?job=lease&utm_source=wx', `Location 实际 ${r.location}`);
+// 合并口径（A6 岗位独立页 + A5 参数归一）：/wotu/lease 现在是静态岗位页，不再 302；
+// 参数归一仍由 ?job= 承担，两条路由并存。
+test('/wotu/lease 走 A6 独立岗位页 200，?job=lease 仍 302 归一', async () => {
+  const page = await hit('/wotu/lease?utm_source=wx');
+  assert.equal(page.status, 200, `/wotu/lease 应为岗位页 200，实际 ${page.status}${page.location ? ' → ' + page.location : ''}`);
+  assert.equal(page.location, null, '/wotu/lease 不应再跳 ?job=');
+  const q = await hit('/wotu?job=lease&utm_source=wx');
+  assert.equal(q.status, 302);
+  assert.equal(q.location, CANONICAL_ORIGIN + '/wotu/?job=lease&utm_source=wx', `Location 实际 ${q.location}`);
 });
 
-test('/wotu/broker/ 友好 URL 带尾斜杠同样 302 到 /wotu/?job=broker', async () => {
+test('/wotu/broker/ 带尾斜杠同样走独立岗位页 200（A6），不跳 ?job=', async () => {
   const r = await hit('/wotu/broker/');
-  assert.equal(r.status, 302);
-  assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/?job=broker', `Location 实际 ${r.location}`);
+  assert.equal(r.status, 200, `实际 ${r.status}${r.location ? ' → ' + r.location : ''}`);
+  assert.equal(r.location, null);
+  // 大小写归一是页面侧行为（wotu/index.html 的 jobUrl()/replaceState），
+  // Worker 只负责放行并原样保留 query，这里断言不被 Worker 改写。
+  // /wotu 无尾斜杠仍按容器归一 302 到 /wotu/，query 原样保留（大小写不由 Worker 改写）
+  const q = await hit('/wotu?job=BROKER');
+  assert.equal(q.status, 302);
+  assert.equal(q.location, CANONICAL_ORIGIN + '/wotu/?job=BROKER', `Location 实际 ${q.location}`);
 });
 
 // ===== new_home 单跳（不再 301 → 页面回落的双重死链）=====
@@ -228,7 +239,7 @@ test('job/旧地址归一化跳转一律 302 + Cache-Control: no-store（页面�
   const paths = [
     '/wotu?job=lease', '/knowledge?q=x', '/mentor?x=1', '/workspace?x=1', '/partner?x=1',
     '/care-test?x=1', '/ip-design?x=1', '/s1-report?x=1',
-    '/wotu/lease?utm_source=wx', '/wotu/new_home', '/knowledge.html?q=x',
+    '/wotu?job=lease&utm_source=wx', '/wotu/new_home', '/knowledge.html?q=x',
     '/assessment?x=1', '/skills?x=1', '/practice?x=1', '/quiz?x=1', '/knowledge/api?x=1',
   ];
   for (const p of paths) {

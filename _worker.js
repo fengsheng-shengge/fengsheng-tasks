@@ -5278,18 +5278,16 @@ export default {
       });
     }
 
-    // 路径级大小写归位（2026-12-19 复验阻断项）：/wotu/pre-broker、/wotu/pre-broker/、
-    // /wotu/Pre-Broker 等非规范写法 301 到规范路径 /wotu/PRE-BROKER/，并保留入站 query。
-    // 规范写法 /wotu/PRE-BROKER 与 /wotu/PRE-BROKER/ 已在上方分支直接渲染 200，不会走到这里；
-    // 与下面 job 别名（?job=）的 302 区分开：页面路径的永久地址用 301，参数归一用 302。
+    // 路径级大小写归位（2026-12-19）：/wotu/pre-broker、/wotu/Pre-Broker 等 301 到规范路径，
+    // 保留入站 query；规范写法 /wotu/PRE-BROKER 与 /wotu/PRE-BROKER/ 由上方 #491 分支直渲染 200。
+    // 页面路径的永久地址用 301，?job= 参数归一仍用 302 + no-store。
     if (/^\/wotu\/pre-broker\/?$/i.test(path)) {
       return fsNormalizeRedirect('/wotu/PRE-BROKER/', url.search, 301);
     }
 
-    // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
-    // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
-    // 2026-12-18 P2 收紧：new_home 在 packs.json 无配置，原先「301 到 ?job=new_home → 页面回落
-    // 默认岗位」是双重死链。改为单跳回 /wotu（一跳到位），并把 job 参数剔除，避免再次回落。
+    // 沃土计划独立岗位页（#491/A6）：/wotu/broker、/wotu/lease 返回各自静态页（不再 301 到 ?job=）；
+    // /wotu/new_home 在 packs.json 无岗位数据 → 单跳回 /wotu/ 并剔除 job（A5 口径，302 + no-store）。
+    let wotuJobPage = null;
     if (path === '/wotu/new_home' || path === '/wotu/new_home/') {
       const nhQuery = new URLSearchParams(url.search);
       nhQuery.delete('job');
@@ -5298,12 +5296,7 @@ export default {
     }
     const wotuMatch = path.match(/^\/wotu\/(broker|lease)\/?$/);
     if (wotuMatch) {
-      const wotuJob = wotuMatch[1];
-      // job 放最前，其余参数顺序原样跟在后面（便于分享与排障时一眼看到岗位）
-      const restParams = new URLSearchParams(url.search);
-      restParams.delete('job');
-      const restQuery = restParams.toString();
-      return fsNormalizeRedirect('/wotu/', '?job=' + wotuJob + (restQuery ? '&' + restQuery : ''));
+      wotuJobPage = wotuMatch[1];
     }
 
 
@@ -5859,6 +5852,12 @@ export default {
 
     // 词条深链 /entry/<id>：内部改写到 /entry/?id=<id>，保证静态托管也能命中词条页
     let assetRequest = request;
+    // 沃土岗位页：无论带不带尾斜杠，统一交给目录首页静态文件（/wotu/<job>/index.html）
+    if (wotuJobPage) {
+      const wotuUrl = new URL(request.url);
+      wotuUrl.pathname = `/wotu/${wotuJobPage}/`;
+      assetRequest = new Request(wotuUrl.toString(), request);
+    }
     const entryDeepMatch = decodedPath.match(/^\/entry\/([A-Za-z0-9._-]+)\/?$/);
     if (entryDeepMatch) {
       const entryUrl = new URL(request.url);
@@ -5944,6 +5943,10 @@ export default {
         '/home-design', '/home-design/',
         // 预备经纪人招生（沃土计划）
         '/wotu', '/wotu/',
+        // 沃土计划独立岗位页（2026-12-18）
+        '/wotu/broker', '/wotu/broker/', '/wotu/lease', '/wotu/lease/',
+        // 预备经纪人独立路径（#491）；大小写别名由上方 pre-broker 301 分支收敛
+        '/wotu/PRE-BROKER', '/wotu/PRE-BROKER/',
         // P1: 门店智能接待新页面
         '/ai-advisor', '/ai-advisor/', '/trust-package', '/trust-package/',
         '/sales-champion', '/sales-champion/',
