@@ -46,6 +46,70 @@ OPTIONAL_FIELD_RULES = {
     "dispute_not_migrated": {"bool_or_str": True, "max_len": 500},
 }
 
+# tags.layer 只允许道法术器；空数组表示尚未分层，必须显式登记，防止新增空值悄悄混入。
+LAYER_VALUES = {"dao", "fa", "shu", "qi"}
+EMPTY_LAYER_ALLOWLIST = {"P0-DEC-012", "P0-DEC-049"}
+LAYER_COVERAGE_MIN = 0.999
+
+
+def validate_layer_vocabulary(entries):
+    """防回退：tags.layer 必须是道法术器规范数组，且覆盖率不低于基线。"""
+    with_layer = 0
+    canonical = 0
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        tags = entry.get("tags")
+        if not isinstance(tags, dict) or "layer" not in tags:
+            continue
+        with_layer += 1
+        eid = entry.get("id") or "?"
+        layer = tags["layer"]
+        if not isinstance(layer, list):
+            fail(f"tags.layer 必须是数组: id={eid} type={type(layer).__name__} value={layer!r}")
+            continue
+        if not layer:
+            if eid not in EMPTY_LAYER_ALLOWLIST:
+                fail(f"tags.layer 为空数组（未登记的待定条目）: id={eid}")
+            continue
+        illegal = [v for v in layer if v not in LAYER_VALUES]
+        if illegal:
+            fail(f"tags.layer 存在非法值: id={eid} value={illegal!r}")
+            continue
+        if len(layer) != len(set(layer)):
+            fail(f"tags.layer 存在重复值: id={eid} value={layer!r}")
+            continue
+        canonical += 1
+
+    coverage = canonical / with_layer if with_layer else 1.0
+    print(f"tags.layer 合规覆盖: {canonical}/{with_layer} = {coverage:.3%}（待定 {len(EMPTY_LAYER_ALLOWLIST)} 条）")
+    if coverage < LAYER_COVERAGE_MIN:
+        fail(f"tags.layer 合规覆盖率 {coverage:.3%} 低于基线 {LAYER_COVERAGE_MIN:.1%}")
+
+
+def validate_evidence_refs(entry_ids):
+    """防回退：packs.json 的 evidence_refs 必须都能解析到真实词条（/evidence/?id= 可打开）。"""
+    packs_path = ROOT / "data/v3/packs.json"
+    if not packs_path.exists():
+        return
+    try:
+        packs = json.loads(packs_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        fail(f"packs.json 解析失败: {e}")
+        return
+    refs = []
+    for job_id, job in (packs.get("jobs") or {}).items():
+        for pkg in (job or {}).get("packages") or []:
+            for ref in (pkg or {}).get("evidence_refs") or []:
+                refs.append((job_id, pkg.get("name") or "?", ref))
+    missing = [item for item in refs if item[2] not in entry_ids]
+    if missing:
+        fail(f"packs.json evidence_refs 有 {len(missing)} 条解析不到词条（/evidence/ 会 404）")
+        for job_id, pkg, ref in missing[:20]:
+            fail(f"  job={job_id} pkg={pkg} ref={ref}")
+    else:
+        print(f"packs.json evidence_refs 全部可解析: {len(refs)} 条")
+
 
 def validate_optional_fields(entry, where):
     """字段缺失不判失败；字段存在时校验类型/取值。"""
@@ -295,6 +359,9 @@ def main():
             f"仅 entries {len(only_entries)} 条 {only_entries[:10]}，"
             f"仅分片 {len(only_shards)} 条 {only_shards[:10]}"
         )
+
+    validate_layer_vocabulary(entries)
+    validate_evidence_refs(entry_ids)
 
     alias = load_alias()
     alias_equivalent = 0

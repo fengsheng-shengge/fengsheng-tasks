@@ -500,6 +500,7 @@ let allEntries = [];
 let sceneData = null;
 
 // Icons
+const LAYER_ORDER = ['dao', 'fa', 'shu', 'qi'];
 const LAYER_ICONS = { dao: '🧠', fa: '⚖️', shu: '🗣️', qi: '📱' };
 const LAYER_LABELS = { dao: '道·心里懂的', fa: '法·当场走的', shu: '术·嘴上说的', qi: '器·递给客户的' };
 const TYPE_ICONS = { LAW: '⚖️', PROC: '📋', RISK: '⚠️', CASE: '📂', STD: '📐', POL: '📜', TERM: '📝', SKILL: '🎯' };
@@ -531,6 +532,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   initSelectors();
   initLayerTabs();
+  initFilterBar();
   loadSceneData();
 });
 
@@ -606,19 +608,31 @@ function initLayerTabs() {
   $('#layerTabs').addEventListener('click', (e) => {
     const tab = e.target.closest('.layer-tab');
     if (!tab) return;
-    currentLayer = tab.dataset.layer;
-    $$('.layer-tab').forEach(t => t.classList.remove('active'));
-    tab.classList.add('active');
-    $$('.layer-panel').forEach(p => p.classList.remove('active'));
-    $(`#panel-${currentLayer}`).classList.add('active');
-    renderCurrentLayer();
+    setActiveLayer(tab.dataset.layer);
   });
 }
 
-// Load data
+// 切换层级：同步 tab / panel 状态后重渲染当前层
+function setActiveLayer(layer) {
+  currentLayer = layer;
+  $$('.layer-tab').forEach(t => t.classList.toggle('active', t.dataset.layer === layer));
+  $$('.layer-panel').forEach(p => p.classList.toggle('active', p.id === `panel-${layer}`));
+  renderCurrentLayer();
+}
+
+// 清空四层列表，避免切换客户类型/阶段后残留上一次结果
+function clearLayerPanels() {
+  LAYER_ORDER.forEach(l => {
+    const el = document.getElementById(`entries-${l}`);
+    if (el) el.innerHTML = '';
+  });
+}
+
+// 数据加载
 async function loadSceneData() {
   showLoading(true);
   hideEmpty();
+  clearLayerPanels();
 
   try {
     const stage = getCurrentStage();
@@ -638,13 +652,34 @@ async function loadSceneData() {
       });
     });
 
+    // 切换后不沿用上一次的筛选条件，避免「筛选残留 → 新数据全被过滤」的假空态
+    currentEntryType = null;
+    currentSeverity = null;
+
     renderStats(data);
     renderLayerCounts(data);
     renderFilterOptions(data);
-    renderCurrentLayer();
+
+    const layersWithEntries = LAYER_ORDER.filter(l => allEntries.some(e => e._layer === l));
+    if (layersWithEntries.length) {
+      // 当前层在新数据里没有条目时，自动落到第一个有数据的层
+      const targetLayer = layersWithEntries.includes(currentLayer) ? currentLayer : layersWithEntries[0];
+      hideEmpty();
+      setActiveLayer(targetLayer);
+    } else {
+      const total = Number(data.total) || 0;
+      if (total > 0) {
+        showEmpty(
+          '该场景暂无分层词条',
+          `接口返回 ${total} 条词条，但都未归入道/法/术/器分层，暂无可展示的层级列表。请切换客户类型或交易阶段。`
+        );
+      } else {
+        showEmpty('该场景暂无匹配词条', '该组合下没有匹配的词条，请尝试切换客户类型或交易阶段');
+      }
+    }
   } catch (err) {
     console.error('Failed to load scene data:', err);
-    showEmpty();
+    showEmpty('场景数据加载失败', '请稍后重试，或切换其他客户类型/交易阶段');
   }
 
   showLoading(false);
@@ -679,7 +714,7 @@ function renderLayerCounts(data) {
   });
 }
 
-// Render filter options
+// Render filter options（只重绘 chips；事件在 initFilterBar 里绑定一次，避免重复叠加）
 function renderFilterOptions(data) {
   const filterOptions = data.filterOptions || {};
   const entryTypes = filterOptions.entryTypes || [];
@@ -696,8 +731,10 @@ function renderFilterOptions(data) {
     sevHtml += `<span class="filter-chip" data-sev="${s}">${SEVERITY_LABELS[s] || s}</span>`;
   });
   $('#severityFilters').innerHTML = sevHtml;
+}
 
-  // Filter chip events
+// Filter bar（一次性绑定）
+function initFilterBar() {
   $('#entryTypeFilters').addEventListener('click', (e) => {
     const chip = e.target.closest('.filter-chip');
     if (!chip) return;
@@ -717,14 +754,18 @@ function renderFilterOptions(data) {
 
 // Render current layer
 function renderCurrentLayer() {
-  if (!allEntries.length) return;
+  const container = document.getElementById(`entries-${currentLayer}`);
+  if (!container) return;
+
+  // 无数据时由 loadSceneData 统一展示全局空态，这里只负责清空，避免残留
+  if (!allEntries.length) {
+    container.innerHTML = '';
+    return;
+  }
 
   let filtered = allEntries.filter(e => e._layer === currentLayer);
   if (currentEntryType) filtered = filtered.filter(e => e.entryType === currentEntryType);
   if (currentSeverity) filtered = filtered.filter(e => e.severity === currentSeverity);
-
-  const container = document.getElementById(`entries-${currentLayer}`);
-  if (!container) return;
 
   if (filtered.length === 0) {
     container.innerHTML = `<div class="empty-state"><div class="empty-icon">📭</div><div class="empty-title">该层暂无匹配词条</div><div class="empty-desc">试试调整筛选条件或切换其他层级</div></div>`;
@@ -872,8 +913,11 @@ function hideEmpty() {
   $('#emptyState').style.display = 'none';
 }
 
-function showEmpty() {
-  $('#emptyState').style.display = 'block';
+function showEmpty(title, desc) {
+  const box = $('#emptyState');
+  box.querySelector('.empty-title').textContent = title || '暂无数据';
+  box.querySelector('.empty-desc').textContent = desc || '该场景下没有匹配的词条，请尝试切换客户类型或交易阶段';
+  box.style.display = 'block';
 }
 
 function escapeHtml(str) {
