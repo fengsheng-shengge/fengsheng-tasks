@@ -139,8 +139,9 @@ jobs:
           API_FAIL=0
           P1_FAIL=0
           DICT_FAIL=0
-          echo "=== 静态页面 ==="
-          for page in /index.html /care-test/ /quality-test/ /knowledge/ /dictionary/ /reports/ /knowledge/atlas/ /breeder/ /privacy/; do
+          DECOM_FAIL=0
+          echo "=== 静态页面（应 200/301/308）==="
+          for page in /index.html /care-test/ /knowledge/ /dictionary/ /reports/ /knowledge/atlas/ /breeder/ /privacy/; do
             CODE=$(curl -sS -L -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 10 --max-time 30 "$PAGES_DOMAIN$page")
             case "$CODE" in
               200|301|308) STATUS="✓" ;;
@@ -178,12 +179,19 @@ jobs:
             DICT_FAIL=$((DICT_FAIL + 1))
           fi
           echo ""
-          echo "=== 验证汇总（失败计数：静态页 $PAGE_FAIL / API $API_FAIL / P1 $P1_FAIL / 词典 $DICT_FAIL）==="
-          if [ $((PAGE_FAIL + API_FAIL + P1_FAIL + DICT_FAIL)) -ne 0 ]; then
-            echo "::error::部署验证不通过：静态页 $PAGE_FAIL 项 / API $API_FAIL 项 / P1 $P1_FAIL 项 / 词典 $DICT_FAIL 项"
+          echo "=== 已下线路由（必须 410 Gone）==="
+          for gone in /quality-test/ /survey/ /shuowenjiedao/; do
+            CODE=$(curl -sS -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 10 --max-time 30 "$PAGES_DOMAIN$gone")
+            if [ "$CODE" = "410" ]; then STATUS="✓"; else STATUS="✗"; DECOM_FAIL=$((DECOM_FAIL + 1)); fi
+            echo "  $STATUS $gone → HTTP $CODE（期望 410 Gone）"
+          done
+          echo ""
+          echo "=== 验证汇总（失败计数：静态页 $PAGE_FAIL / API $API_FAIL / P1 $P1_FAIL / 词典 $DICT_FAIL / 下线路由 $DECOM_FAIL）==="
+          if [ $((PAGE_FAIL + API_FAIL + P1_FAIL + DICT_FAIL + DECOM_FAIL)) -ne 0 ]; then
+            echo "::error::部署验证不通过：静态页 $PAGE_FAIL 项 / API $API_FAIL 项 / P1 $P1_FAIL 项 / 词典 $DICT_FAIL 项 / 下线路由 $DECOM_FAIL 项"
             exit 1
           fi
-          echo "  ✓ 四段全部通过"
+          echo "  ✓ 五段全部通过"
 
   data-consistency:
     name: 数据一致性校验（知识库映射差集，非阻塞）
