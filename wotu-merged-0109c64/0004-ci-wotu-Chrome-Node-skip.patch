@@ -1,0 +1,54 @@
+From 5b1c617afb2e540ba2ef45dd4d80a335a6c5ba8d Mon Sep 17 00:00:00 2001
+From: fengsheng-dev <dev@fengsheng.tech>
+Date: Fri, 18 Dec 2026 12:28:16 +0800
+Subject: [PATCH 4/6] =?UTF-8?q?ci(wotu):=20=E8=A7=86=E5=8F=A3/=E5=B2=97?=
+ =?UTF-8?q?=E4=BD=8D=E5=9B=9E=E5=BD=92=E6=AD=A5=E9=AA=A4=E5=8A=A0=20Chrome?=
+ =?UTF-8?q?/Node=20=E5=89=8D=E7=BD=AE=E6=96=AD=E8=A8=80=EF=BC=8C=E5=A0=B5?=
+ =?UTF-8?q?=20skip=20=E5=81=87=E7=BB=BF?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+问题：测试在缺 Chrome 或 Node<22 时走 t.skip()，job 仍为绿；且步骤只设了
+`set -o pipefail`，缺 `set -e`，末尾的 echo 会把失败退出码覆盖掉。
+
+改动（.github/workflows/ci.yml 的 /wotu/ 步骤）：
+- `set -o pipefail` → `set -eo pipefail`：任何一条测试失败立即中止，末尾 echo 不再掩盖。
+- 前置断言 Chrome：CHROME_PATH 或 `command -v google-chrome` 取不到即 `::error::` + exit 1；
+  取到后先跑 `google-chrome --version` 验证可执行。
+- 前置断言 Node：主版本 < 22（可用 WOTU_MIN_NODE_MAJOR 覆盖阈值）即 `::error::` + exit 1，
+  避免 CDP 缺内置 WebSocket 时被 skip 成绿灯。
+- 顺序：先在测试文件 node --check，再依次跑 4 支测试，日志 tee 到 wotu-*.log。
+
+本地模拟（无 Chrome / 低 Node）：job_would_be_exit=1；正常环境 exit=0。
+---
+ .github/workflows/ci.yml | 16 +++++++++++++++-
+ 1 file changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 069ece1..db9c649 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -295,7 +295,21 @@ jobs:
+           # 零第三方依赖（node:test + 本机 Chrome/CDP）。GitHub-hosted ubuntu 自带
+           # /usr/bin/google-chrome，测试内按 CHROME_PATH → /usr/bin/google-chrome 自动探测。
+           # 不新增 job / check 名，挂在现有 arch-validation job 下。
+-          set -o pipefail
++          #
++          # 防假绿（2026-12-18 复验）：测试在缺 Chrome / Node<22 时会 t.skip()，job 仍为绿。
++          # 因此在跑测试前先做前置断言：Chrome 必须在且能启动、Node 必须 >= 22，缺任一直接非零退出。
++          set -eo pipefail
++
++          CHROME_BIN="${CHROME_PATH:-$(command -v google-chrome || true)}"
++          if [ -z "$CHROME_BIN" ]; then
++            echo "::error::未找到 google-chrome（CHROME_PATH 也未设置），视口/岗位测试无法执行；不允许 skip 假绿"
++            exit 1
++          fi
++          echo "chrome_bin=$CHROME_BIN"
++          "$CHROME_BIN" --version
++
++          node -e 'const min = Number(process.env.WOTU_MIN_NODE_MAJOR || 22); const major = Number(process.versions.node.split(".")[0]); if (major < min) { console.error("::error::视口/岗位测试需要 Node>=" + min + "（CDP 依赖内置 WebSocket），当前 " + process.version); process.exit(1); } console.log("node " + process.version + " >= " + min);'
++
+           node --check tests/worker-redirect-query.test.mjs
+           node --check tests/wotu-topbar-viewport.test.mjs
+           node --check tests/wotu-job-state.test.mjs

@@ -1,0 +1,90 @@
+From b110efcacace1a45b2aa2d3d932e4347da1e602c Mon Sep 17 00:00:00 2001
+From: fengsheng-dev <dev@fengsheng.tech>
+Date: Sat, 19 Dec 2026 15:05:22 +0800
+Subject: [PATCH 5/6] =?UTF-8?q?fix(wotu):=20/wotu/pre-broker=20=E7=AD=89?=
+ =?UTF-8?q?=E5=A4=A7=E5=B0=8F=E5=86=99=E5=88=AB=E5=90=8D=20301=20=E5=BD=92?=
+ =?UTF-8?q?=E4=BD=8D=E5=88=B0=E8=A7=84=E8=8C=83=E8=B7=AF=E5=BE=84?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+复验阻断：path 级 /wotu/pre-broker 仍 404 —— wotuMatch 只匹配 broker|lease，
+没有 PRE-BROKER 的大小写分支，导致 #491 的规范页只接受精确大写。
+
+- _worker.js：在 #491 的 200 直渲染分支之后新增大小写不敏感别名分支
+  `/^\/wotu\/pre-broker\/?$/i` → fsNormalizeRedirect('/wotu/PRE-BROKER/', url.search, 301)，
+  保留入站 query；规范写法 /wotu/PRE-BROKER 与 /wotu/PRE-BROKER/ 仍走原分支 200 直渲染。
+  语义分层：页面路径的永久地址用 301，?job= 参数归一仍用 302 + no-store。
+- tests/worker-redirect-query.test.mjs：F 组标题与语义改为「job/旧地址归一 302」，
+  并新增 F2 两条：4 个大小写别名 301 + query 保留、规范两种写法 200 不跳转（共 22 条）。
+---
+ _worker.js                           |  8 ++++++++
+ tests/worker-redirect-query.test.mjs | 29 ++++++++++++++++++++++++++--
+ 2 files changed, 35 insertions(+), 2 deletions(-)
+
+diff --git a/_worker.js b/_worker.js
+index 83a720e..4a1a60f 100644
+--- a/_worker.js
++++ b/_worker.js
+@@ -5278,6 +5278,14 @@ export default {
+       });
+     }
+ 
++    // 路径级大小写归位（2026-12-19 复验阻断项）：/wotu/pre-broker、/wotu/pre-broker/、
++    // /wotu/Pre-Broker 等非规范写法 301 到规范路径 /wotu/PRE-BROKER/，并保留入站 query。
++    // 规范写法 /wotu/PRE-BROKER 与 /wotu/PRE-BROKER/ 已在上方分支直接渲染 200，不会走到这里；
++    // 与下面 job 别名（?job=）的 302 区分开：页面路径的永久地址用 301，参数归一用 302。
++    if (/^\/wotu\/pre-broker\/?$/i.test(path)) {
++      return fsNormalizeRedirect('/wotu/PRE-BROKER/', url.search, 301);
++    }
++
+     // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
+     // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
+     // 2026-12-18 P2 收紧：new_home 在 packs.json 无配置，原先「301 到 ?job=new_home → 页面回落
+diff --git a/tests/worker-redirect-query.test.mjs b/tests/worker-redirect-query.test.mjs
+index 849daab..0ab8691 100644
+--- a/tests/worker-redirect-query.test.mjs
++++ b/tests/worker-redirect-query.test.mjs
+@@ -221,8 +221,10 @@ test('/knowledge.html 遗留页 302 到 /knowledge/ 且保留 query', async () =
+   assert.equal(r.location, CANONICAL_ORIGIN + '/knowledge/?q=x', `Location 实际 ${r.location}`);
+ });
+ 
+-// ===== F. 一律 302 + no-store，绝不返回 301 =====
+-test('所有归一化跳转都是 302 + Cache-Control: no-store，零 301', async () => {
++// ===== F. 两类跳转分开断言：job 别名 302、页面路径大小写归位 301 =====
++// 302 = 参数归一（?job= 与旧 .html/死链），可回滚、不永久缓存；
++// 301 = 页面路径大小写归位的永久地址（/wotu/pre-broker → /wotu/PRE-BROKER/），不进本组。
++test('job/旧地址归一化跳转一律 302 + Cache-Control: no-store（页面路径归位除外）', async () => {
+   const paths = [
+     '/wotu?job=lease', '/knowledge?q=x', '/mentor?x=1', '/workspace?x=1', '/partner?x=1',
+     '/care-test?x=1', '/ip-design?x=1', '/s1-report?x=1',
+@@ -237,6 +239,29 @@ test('所有归一化跳转都是 302 + Cache-Control: no-store，零 301', asyn
+   }
+ });
+ 
++// ===== F2. 页面路径大小写归位：非规范写法 301 → /wotu/PRE-BROKER/，保留 query =====
++test('/wotu/pre-broker、/wotu/pre-broker/、/wotu/Pre-Broker 一律 301 到规范路径', async () => {
++  for (const p of ['/wotu/pre-broker', '/wotu/pre-broker/?utm_source=wx', '/wotu/Pre-Broker?from=share', '/wotu/PRE-broker']) {
++    const r = await hit(p);
++    const expect = p.includes('utm_source')
++      ? CANONICAL_ORIGIN + '/wotu/PRE-BROKER/?utm_source=wx'
++      : p.includes('from=share')
++        ? CANONICAL_ORIGIN + '/wotu/PRE-BROKER/?from=share'
++        : CANONICAL_ORIGIN + '/wotu/PRE-BROKER/';
++    assert.equal(r.status, 301, `${p} 应为 301，实际 ${r.status}（${r.location}）`);
++    assert.equal(r.location, expect, `${p} Location 实际 ${r.location}`);
++    assert.match(String(r.cacheControl), /no-store/, `${p} 缺 no-store，实际 ${r.cacheControl}`);
++  }
++});
++
++test('/wotu/PRE-BROKER 与 /wotu/PRE-BROKER/ 保持 200 直渲染，不跳转', async () => {
++  for (const p of ['/wotu/PRE-BROKER', '/wotu/PRE-BROKER/']) {
++    const r = await hit(p);
++    assert.equal(r.status, 200, `${p} 应直渲染 200，实际 ${r.status}${r.location ? ' → ' + r.location : ''}`);
++    assert.equal(r.location, null, `${p} 不应带 Location`);
++  }
++});
++
+ // ===== G. #491 已下线路由保持 410，不被归一化改写 =====
+ test('已下线路由仍是 410（#491 gonePageRoutes），归一化不得把它改成 302', async () => {
+   for (const p of ['/quality-test?x=1', '/survey', '/shuowenjiedao/', '/quality-test.html']) {
