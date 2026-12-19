@@ -72,9 +72,9 @@ class TestBaselineOnCurrentEntries(unittest.TestCase):
         cap = self.report['cap_skills']
         self.assertEqual(set(cap['excluded_entry_types']), {'ABIL', 'QUIZ', 'JOB', 'NAV'})
         self.assertEqual(cap['knowledge_entries'], 6180)
-        self.assertEqual(cap['nonempty_covered'], 2474)
-        self.assertEqual(cap['missing'], 3706)
-        self.assertEqual(cap['nonempty_coverage_pct'], 40.0)
+        self.assertEqual(cap['nonempty_covered'], 5069)
+        self.assertEqual(cap['missing'], 1111)
+        self.assertEqual(cap['nonempty_coverage_pct'], 82.0)
         self.assertIsNone(cap['valid_id_coverage_pct'],
                           '未提供权威能力目录时不能声称有效 ID 覆盖率')
 
