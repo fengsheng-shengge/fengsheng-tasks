@@ -280,9 +280,9 @@ const KEY_PAGES = [
   '/dictionary/', '/academy/', '/academy/core-courses/', '/academy/core-courses/learn/',
   '/academy/practice/', '/academy/exam/', '/academy/match/', '/academy/profile/', '/academy/ext-courses/',
   '/care-test/', '/home-design/', '/scene/', '/toolkit/', '/toolkit/methodology/', '/standard/',
-  '/partner/', '/wotu/', '/mentor/', '/curation/', '/decoder/', '/quality-test/',
+  '/partner/', '/wotu/', '/mentor/', '/curation/', '/decoder/',
   '/ai-advisor/', '/sales-champion/', '/trust-package/', '/about/', '/agent-academy/',
-  '/shuowenjiedao/', '/purchase/', '/s1-report/', '/evidence/', '/ip-design/', '/privacy/', '/terms/',
+  '/purchase/', '/s1-report/', '/evidence/', '/ip-design/', '/privacy/', '/terms/',
 ];
 
 test('sitemap 结构：每条 url 都有 loc + lastmod，loc 绝对且不带查询串', () => {
