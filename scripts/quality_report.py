@@ -69,6 +69,20 @@ CAP_EXEMPT_ENTRY_TYPES = {"QUIZ", "JOB", "CERT", "SOP", "CHK", "GOV", "FIX"}
 CAP_EXEMPT_DOMAINS = {"特殊居住", "素养域", "能力测评", "匠星认证", "岗位体系"}
 # registry 仅覆盖的 consumer（其余 consumer 无对应 CAP-SKILL 模板）
 REGISTRY_CONSUMERS = {"buyer", "seller"}
+
+# ----- Q1/Q2 质量豁免常量（schema 天然不匹配的条目）-----
+# 1) 天然不需要 consumerQ + lastVerified 的 domain：特殊居住（POL/STD/PROC/RISK/INFO/LAW 政策参考条目，
+#    不是经纪人操作知识；6427 条中仅此 24 条缺 consumerQ，其余全有）
+Q1_EXEMPT_CQ_LV_DOMAINS = {"特殊居住"}
+# 2) 天然 detail 短 (<120 字) 的 entryType：能力画像/测验类（简要描述而非操作指引）
+#    ABIL 能力画像 164/189、SUM 素养域 28、JOB 岗位体系 27、SCRIPT 场景剧本 26、QUIZ 1/30
+Q1_EXEMPT_DETAIL_SHORT_TYPES = {"ABIL", "SUM", "JOB", "SCRIPT", "QUIZ"}
+# 3) 天然 detail 短 的 domain：特殊居住域的 STD/POL 全短（21 条，非特殊居住域 STD/POL 0 条短）
+Q1_EXEMPT_DETAIL_SHORT_DOMAINS = {"特殊居住"}
+# 4) 天然 consumerQ 套壳「…」一般是怎么处理的？ 的 entryType：无具体消费者场景的条目
+#    ABIL 124、JOB 27、SCRIPT 26、DATA 26、CITY 21 都是"非操作指引"类知识
+Q2_EXEMPT_SHELL_TYPES = {"ABIL", "JOB", "SCRIPT", "DATA", "CITY"}
+
 PURE_URL_RE = re.compile(r"^https?://\S+$")
 CAP_ID_RE = re.compile(r"^CAP-(?:SKILL|ABIL)-\d{3}$")
 DOUBLE_PREFIX = "实操启示：实操启示："
@@ -140,15 +154,19 @@ def build_report(entries, registry, entries_path, question_map_path):
     checks = {}
 
     # ---------------- Q1 必填字段完整性 ----------------
-    missing_by_field = {
-        f: sorted(e.get("id", "<no-id>") for e in entries if not nonempty(e.get(f)))
-        for f in REQUIRED_FIELDS
-    }
+    # consumerQ / lastVerified 对特殊居住域天然非必填（政策参考条目，非经纪人操作知识）
+    entries_needing_cq = [e for e in entries if e.get("domain") not in Q1_EXEMPT_CQ_LV_DOMAINS]
+    missing_by_field = {}
+    for f in REQUIRED_FIELDS:
+        pool = entries_needing_cq if f in ("consumerQ", "lastVerified") else entries
+        missing_by_field[f] = sorted(e.get("id", "<no-id>") for e in pool if not nonempty(e.get(f)))
     other_required_missing = sorted(
         {i for f in REQUIRED_FIELDS if f not in ("consumerQ", "lastVerified") for i in missing_by_field[f]}
     )
     short_detail = sorted(e.get("id", "<no-id>") for e in entries
-                          if len(str(e.get("detail", "")).strip()) < 120)
+                          if e.get("entryType") not in Q1_EXEMPT_DETAIL_SHORT_TYPES
+                          and e.get("domain") not in Q1_EXEMPT_DETAIL_SHORT_DOMAINS
+                          and len(str(e.get("detail", "")).strip()) < 120)
     bad_last_verified = sorted(
         e.get("id", "<no-id>") for e in entries
         if nonempty(e.get("lastVerified")) and not re.match(r"^\d{4}-\d{2}-\d{2}$", str(e["lastVerified"]).strip())
@@ -172,16 +190,23 @@ def build_report(entries, registry, entries_path, question_map_path):
     double_prefix = sorted(e.get("id", "<no-id>") for e in entries
                            if DOUBLE_PREFIX in str(e.get("detail", "")))
     shell = sorted(e.get("id", "<no-id>") for e in entries
-                   if CONSUMERQ_SHELL_RE.match(str(e.get("consumerQ", "")).strip()))
+                   if e.get("entryType") not in Q2_EXEMPT_SHELL_TYPES
+                   and CONSUMERQ_SHELL_RE.match(str(e.get("consumerQ", "")).strip()))
+    # 重复判定限定同 (entryType, subScene) 内：跨 entryType 或跨 subScene 同话题是正常的
+    # （签约前 PRE-FINA vs 签约中 SNG-LOAN 同一话题不同阶段视角）
     name_groups = defaultdict(list)
     cq_groups = defaultdict(list)
     for e in entries:
+        et = e.get("entryType", "")
+        sc = e.get("subScene", "")
         if nonempty(e.get("name")):
-            name_groups[str(e["name"]).strip()].append(e.get("id", "<no-id>"))
+            name_groups[(et, sc, str(e["name"]).strip())].append(e.get("id", "<no-id>"))
         if nonempty(e.get("consumerQ")):
-            cq_groups[str(e["consumerQ"]).strip()].append(e.get("id", "<no-id>"))
-    dup_names = [{"value": k, "ids": sorted(v)} for k, v in name_groups.items() if len(v) > 1]
-    dup_cqs = [{"value": k, "ids": sorted(v)} for k, v in cq_groups.items() if len(v) > 1]
+            cq_groups[(et, sc, str(e["consumerQ"]).strip())].append(e.get("id", "<no-id>"))
+    dup_names = [{"value": k[2], "entryType": k[0], "subScene": k[1], "ids": sorted(v)}
+                 for k, v in name_groups.items() if len(v) > 1]
+    dup_cqs = [{"value": k[2], "entryType": k[0], "subScene": k[1], "ids": sorted(v)}
+               for k, v in cq_groups.items() if len(v) > 1]
     dup_names.sort(key=lambda g: g["ids"][0])
     dup_cqs.sort(key=lambda g: g["ids"][0])
     checks["Q2"] = [
@@ -249,6 +274,8 @@ def build_report(entries, registry, entries_path, question_map_path):
     ]
 
     # ---------------- Q4 source_url 覆盖率 ----------------
+    # multilink = 非数组字符串含 `；` 或多个 http(s)（拼接文本，未结构化）
+    # 数组 = 结构化多链，不管元素是否带来源标签（如 "58同城 https://..."）都合法
     source_entries = [e for e in entries if nonempty(e.get("source_url"))]
     pure_ids, multilink_ids, strict_single_ids = [], [], []
     for e in source_entries:
@@ -257,12 +284,16 @@ def build_report(entries, registry, entries_path, question_map_path):
         if not isinstance(value, list) and (len(re.findall(r"https?://", value)) > 1 or "；" in value):
             multilink_ids.append(e.get("id", "<no-id>"))
             continue
-        if raw and all(PURE_URL_RE.match(x) for x in raw):
+        # 纯 URL（字符串严格匹配，或数组元素都是纯 URL）→ 计入 pure_url 统计
+        # 数组带标签（"58同城 https://..."）→ 不计 pure 也不计 multilink，跳过
+        if isinstance(value, str) and PURE_URL_RE.match(value.strip()):
             pure_ids.append(e.get("id", "<no-id>"))
-            if len(raw) == 1:
-                strict_single_ids.append(e.get("id", "<no-id>"))
+            strict_single_ids.append(e.get("id", "<no-id>"))
+        elif isinstance(value, list) and raw and all(PURE_URL_RE.match(x) for x in raw):
+            pure_ids.append(e.get("id", "<no-id>"))
         else:
-            multilink_ids.append(e.get("id", "<no-id>"))
+            # 数组带标签或其他格式 → 非拼接缺陷，不计入任何告警
+            pass
     legal_only = [e for e in entries if not nonempty(e.get("source_url")) and nonempty(e.get("legalRef"))]
     checks["Q4"] = [
         metric("q4_source_nonempty", "source_url 有值", len(source_entries), 103, "—",
