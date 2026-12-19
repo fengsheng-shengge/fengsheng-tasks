@@ -46,6 +46,7 @@ const BING_UA = 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bing
 const GOOGLE_UA = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
 const SOGOU_UA = 'Sogou web spider/4.0(+http://www.sogou.com/docs/help/webmasters.htm#07)';
 const SPIDER_360_UA = 'Mozilla/5.0 (compatible; 360Spider)';
+const HAOSOU_UA = 'Mozilla/5.0 (compatible; HaosouSpider; +http://www.haosou.com/help/webmasters)';
 
 function makeRequest(pathname, ip, ua = BROWSER_UA, method = 'GET') {
   return new Request(`https://fengsheng.tech${pathname}`, {
@@ -149,9 +150,9 @@ test('搜索引擎桶 600/min：Baiduspider 601 次才 429，且不占人类 120
   assert.equal(humanLimited.headers.get('X-RateLimit-Scope'), 'global');
 });
 
-test('搜索引擎 UA 公开页放行：Googlebot/Bingbot/Sogou/360Spider/Baiduspider 均 200', async () => {
+test('搜索引擎 UA 公开页放行：Googlebot/Bingbot/Sogou/360Spider/HaosouSpider/Baiduspider 均 200', async () => {
   const ip = '198.51.100.30';
-  for (const ua of [GOOGLE_UA, BING_UA, SOGOU_UA, SPIDER_360_UA, BAIDU_UA]) {
+  for (const ua of [GOOGLE_UA, BING_UA, SOGOU_UA, SPIDER_360_UA, HAOSOU_UA, BAIDU_UA]) {
     const resp = await call('/', ip, ua);
     assert.equal(resp.status, 200, `${ua.slice(0, 32)} 页面应放行，实际 ${resp.status}`);
     assert.equal(resp.headers.get('X-Blocked'), null);
@@ -180,6 +181,14 @@ test('Baiduspider 受保护/内部路径仍 403，写方法仍 403（0001 语义
   const bingProtected = await call('/dashboard/', '198.51.100.35', BING_UA);
   assert.equal(bingProtected.status, 403);
   assert.equal(bingProtected.headers.get('X-Blocked'), 'search-engine-protected');
+
+  const haosouProtected = await call('/dashboard/', '198.51.100.36', HAOSOU_UA);
+  assert.equal(haosouProtected.status, 403);
+  assert.equal(haosouProtected.headers.get('X-Blocked'), 'search-engine-protected');
+
+  const spider360Protected = await call('/management/', '198.51.100.37', SPIDER_360_UA);
+  assert.equal(spider360Protected.status, 403);
+  assert.equal(spider360Protected.headers.get('X-Blocked'), 'search-engine-protected');
 });
 
 test('未放行 AI / 扫描 UA 仍返回 403 裸 Forbidden（WAF 语义不放宽）', async () => {
