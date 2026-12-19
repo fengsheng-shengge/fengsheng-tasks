@@ -142,6 +142,8 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
   .q-cta{padding:12px 14px;gap:8px}
   .q-cta .btn{flex:1 1 0;padding:10px 12px;font-size:13px}
   .explain{padding:12px;font-size:12px}
+  /* 温习词条是可点入口，移动端按触控标准给到 44px（div 不在全局 patch 的 a/button 选择器内） */
+  .review-link{display:flex;align-items:center;min-height:44px}
   .result-hero{padding:28px 16px;border-radius:14px}
   .result-score{font-size:42px}
   .result-level{font-size:15px}
@@ -378,6 +380,10 @@ var quizLoad = {
    manifest 与分片由 scripts/build_quiz_shards.py 生成在 data/v3/qbank/，
    该目录不在 build_truth.py 的 data/v3/quiz*.json glob 内（不重复计入四口径）。 */
 var QBANK_BASE = '/data/v3/qbank/';
+/* 未标注覆盖域的 30 题单独成片（manifest 键为 ''），作为第 34 张模块卡展示；
+   '' 在页面里另有「不筛选」语义，故卡片点击改用 UNDOMAINED_KEY 这个哨兵值。 */
+var UNDOMAINED_KEY = '__undomained__';
+var UNDOMAINED_LABEL = '未标注覆盖域';
 var qbank = {
   manifest: null,
   shards: {},      // domain -> 归一化题目数组
@@ -551,6 +557,7 @@ function poolFromShards(keys){
 /* 抽题前的数据准备：分片模式按域/全部域加载；回退模式走岗位级文件懒加载 */
 function prepareSource(dom){
   if (qbank.manifest){
+    if (dom === UNDOMAINED_KEY) return ensureShards(['']);
     return ensureShards(dom ? [dom] : allShardKeys());
   }
   return ensureFilesForRole(document.getElementById('roleSelect').value);
@@ -558,6 +565,7 @@ function prepareSource(dom){
 
 function poolFor(dom){
   if (qbank.manifest){
+    if (dom === UNDOMAINED_KEY) return poolFromShards(['']);
     return dom ? poolFromShards([dom]) : poolFromShards(allShardKeys());
   }
   return dom
@@ -703,8 +711,8 @@ function loadFiles(files){
 function collectDomainStats(){
   var stats = {};
   if (qbank.manifest){
+    // 未标注覆盖域的片（键 ''）也参与聚合，落成第 34 张卡，卡片合计才能等于题库文件合计
     Object.keys(qbank.manifest.shards).forEach(function(d){
-      if (!d) return;
       var s = qbank.manifest.shards[d];
       stats[d] = { n: Number(s.questions) || 0, sum: Number(s.difficulty_sum) || 0, nn: Number(s.difficulty_n) || 0 };
     });
@@ -729,6 +737,7 @@ function renderAll(){
   var keepDom = domSel.value;
   while (domSel.options.length > 1) domSel.remove(1);
   Object.keys(domainStats).sort().forEach(function(d){
+    if (!d) return;  // 未标注覆盖域不是可筛选项（'' 在 select 里是「全部域」）
     var o = document.createElement('option'); o.value = d; o.textContent = d;
     domSel.appendChild(o);
   });
@@ -736,10 +745,14 @@ function renderAll(){
 
   // 模块卡片（按题库覆盖域聚合）：每张卡渲染「题量 + 难度 + 可点提示」，同一处模板统一出字段
   var el = document.getElementById('moduleList'); el.innerHTML = '';
-  var sortedDomains = Object.keys(domainStats).sort(function(a,b){ return domainStats[b].n - domainStats[a].n; });
+  var sortedDomains = Object.keys(domainStats).filter(function(d){ return !!d; })
+    .sort(function(a,b){ return domainStats[b].n - domainStats[a].n; });
+  // 未标注覆盖域固定排最后一张卡（题量少但不该混在中部）
+  if (domainStats.hasOwnProperty('')) sortedDomains.push('');
   var icons = { '签约前':'📋','签约中':'✍️','签约后':'✅','租房':'🏠','业主出售':'🏡','装修装饰':'🔨','纠纷处理':'⚖️','风险识别':'🛡️','学区教育':'🏫','能力测评':'📊','特殊居住':'👵','其他':'📚' };
   sortedDomains.forEach(function(d, i){
-    var icon = icons[d] || '📄';
+    var label = d || UNDOMAINED_LABEL;
+    var icon = d ? (icons[d] || '📄') : '❓';
     var dm = domainStats[d];
     var n = dm.n;
     var star = 0;
@@ -749,26 +762,25 @@ function renderAll(){
     div.className = 'module-card';
     div.setAttribute('role', 'button');
     div.setAttribute('tabindex', '0');
-    div.title = d + '：' + n.toLocaleString('en-US') + ' 题'
+    div.title = label + '：' + n.toLocaleString('en-US') + ' 题'
       + (star
         ? '；难度按题库 difficulty 字段均值（已标注 ' + dm.nn.toLocaleString('en-US') + '/' + n.toLocaleString('en-US') + ' 题）'
         : '；题库未标注 difficulty 字段，暂不显示难度');
     div.innerHTML = '<div class="m-icon">'+icon+'</div>'+
-      '<div class="m-name">'+d+'</div>'+
+      '<div class="m-name">'+label+'</div>'+
       '<div class="m-count">'+n.toLocaleString('en-US')+' 题</div>'+
       '<div class="m-diff">'+diffText+'</div>'+
       '<div class="m-go">开始 →</div>';
-    div.onclick = function(){ startDomainQuiz(d); };
-    div.onkeydown = function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startDomainQuiz(d); } };
+    var quizKey = d || UNDOMAINED_KEY;  // '' 是「不筛选」语义，点击走哨兵值
+    div.onclick = function(){ startDomainQuiz(quizKey); };
+    div.onkeydown = function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startDomainQuiz(quizKey); } };
     el.appendChild(div);
   });
 
-  // 卡片题量口径（与页头 self-consistent）：卡片按覆盖域归集，缺域标签的行单独说明
+  // 卡片题量口径（与页头 self-consistent）：卡片含「未标注覆盖域」卡，合计 = 题库文件合计
   var counted = 0;
   sortedDomains.forEach(function(d){ counted += domainStats[d].n; });
-  var noDomain = qbank.manifest
-    ? (Number(qbank.manifest.undomained_rows) || 0)
-    : (allQuestions.length - counted);
+  var noDomain = qbank.manifest ? 0 : (allQuestions.length - counted);
   var note = document.getElementById('moduleNote');
   if (note){
     var scope = qbank.manifest
@@ -975,7 +987,7 @@ function startDomainQuiz(dom){
     document.getElementById('stepModule').classList.add('hidden');
     document.getElementById('stepResult').classList.add('hidden');
     document.getElementById('stepQuiz').classList.remove('hidden');
-    document.getElementById('quizTitle').textContent = dom + ' · 随机 ' + state.qs.length + ' 题';
+    document.getElementById('quizTitle').textContent = (dom === UNDOMAINED_KEY ? UNDOMAINED_LABEL : dom) + ' · 随机 ' + state.qs.length + ' 题';
     renderQ();
   });
 }
