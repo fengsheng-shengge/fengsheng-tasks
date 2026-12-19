@@ -1,0 +1,4535 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index b04d138..db9c649 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -284,6 +284,42 @@ jobs:
+           node --test tests/fabe-dedup.test.js 2>&1 | tee fabe-dedup.log
+           echo "FABE_DEDUP_DONE"
+ 
++      - name: Setup Node 22（CDP 视口测试依赖内置 WebSocket）
++        uses: actions/setup-node@v4
++        with:
++          # 视口/交互测试用 CDP 直连，Node 22 才有稳定内置 WebSocket（Node 20 需 --experimental-websocket）。
++          node-version: '22'
++
++      - name: /wotu/ 路由与移动端回归（query 保留 / 302 no-store / 顶栏四档 / job 归一 / 三入口）
++        run: |
++          # 零第三方依赖（node:test + 本机 Chrome/CDP）。GitHub-hosted ubuntu 自带
++          # /usr/bin/google-chrome，测试内按 CHROME_PATH → /usr/bin/google-chrome 自动探测。
++          # 不新增 job / check 名，挂在现有 arch-validation job 下。
++          #
++          # 防假绿（2026-12-18 复验）：测试在缺 Chrome / Node<22 时会 t.skip()，job 仍为绿。
++          # 因此在跑测试前先做前置断言：Chrome 必须在且能启动、Node 必须 >= 22，缺任一直接非零退出。
++          set -eo pipefail
++
++          CHROME_BIN="${CHROME_PATH:-$(command -v google-chrome || true)}"
++          if [ -z "$CHROME_BIN" ]; then
++            echo "::error::未找到 google-chrome（CHROME_PATH 也未设置），视口/岗位测试无法执行；不允许 skip 假绿"
++            exit 1
++          fi
++          echo "chrome_bin=$CHROME_BIN"
++          "$CHROME_BIN" --version
++
++          node -e 'const min = Number(process.env.WOTU_MIN_NODE_MAJOR || 22); const major = Number(process.versions.node.split(".")[0]); if (major < min) { console.error("::error::视口/岗位测试需要 Node>=" + min + "（CDP 依赖内置 WebSocket），当前 " + process.version); process.exit(1); } console.log("node " + process.version + " >= " + min);'
++
++          node --check tests/worker-redirect-query.test.mjs
++          node --check tests/wotu-topbar-viewport.test.mjs
++          node --check tests/wotu-job-state.test.mjs
++          node --check tests/wotu-entry-links.test.mjs
++          node --test tests/worker-redirect-query.test.mjs 2>&1 | tee wotu-redirect.log
++          node --test tests/wotu-entry-links.test.mjs 2>&1 | tee wotu-entry.log
++          node --test tests/wotu-topbar-viewport.test.mjs 2>&1 | tee wotu-topbar.log
++          node --test tests/wotu-job-state.test.mjs 2>&1 | tee wotu-job-state.log
++          echo "WOTU_REGRESSION_DONE"
++
+       - name: 结果写入 Job Summary
+         if: always()
+         run: |
+@@ -310,6 +346,14 @@ jobs:
+               tail -20 fabe-dedup.log
+               echo '```'
+             fi
++            for f in wotu-redirect wotu-entry wotu-topbar wotu-job-state; do
++              if [ -f "$f.log" ]; then
++                echo "## /wotu/ 回归 · $f"
++                echo '```'
++                tail -12 "$f.log"
++                echo '```'
++              fi
++            done
+           } >> "$GITHUB_STEP_SUMMARY"
+ 
+   ci-result:
+diff --git a/.github/workflows/ops-503-alert.yml b/.github/workflows/ops-503-alert.yml
+new file mode 100644
+index 0000000..4733c43
+--- /dev/null
++++ b/.github/workflows/ops-503-alert.yml
+@@ -0,0 +1,76 @@
++name: 📟 埋点 503 告警（无状态）
++
++# ============================================================================
++# 用途：每 30 分钟探测 15 个公开页的 /api/event，单次运行内跑 3 轮并当场判定。
++#   · 判定：同一页面相邻两轮 busy（503/5xx/D1_ERROR），或 busy 占比 ≥50% 且覆盖 ≥2 页
++#   · 429 单独计数，不触发 503 告警；网络错误单独计数，不触发
++#   · 不依赖任何持久化状态（旧版状态文件在 .gitignore 里，跨运行计数器永远到不了第 2 轮）
++#
++# 所需 secret：FEISHU_ALERT_WEBHOOK（飞书群自定义机器人 webhook 完整 URL）
++#   格式：https://open.feishu.cn/open-apis/bot/v2/hook/<token>
++#   配置：repo Settings → Secrets and variables → Actions → Repository secrets
++#   缺失时脚本输出一行 `SKIP: no webhook` 并以退出码 0 结束 —— workflow 保持绿色，
++#   不推送、不每轮刷配置错误，也不误报「服务正常」。
++#
++# 演练（workflow_dispatch 填 mock）：
++#   mock=alert      → 前两轮 busy，应输出 DECISION: ALERT
++#   mock=flaky      → 仅第一轮 busy，应输出 NO_ALERT
++#   mock=mixed429   → 全部 429，应输出 NO_ALERT（429 单独计数）
++#   mock=ok         → 全部正常，NO_ALERT
++#
++# 注意：推送该 workflow 文件需要带 workflow scope 的 PAT；当前 PAT 无 workflow scope，
++#       本文件随业务补丁一起由有权限的人合并。
++# ============================================================================
++on:
++  schedule:
++    - cron: "*/30 * * * *"
++  workflow_dispatch:
++    inputs:
++      mock:
++        description: '假探测桩演练（ok / alert / flaky / mixed429，留空=真实探测）'
++        required: false
++        default: ''
++        type: string
++
++permissions:
++  contents: read
++
++jobs:
++  probe:
++    name: 探测 /api/event 并判定
++    runs-on: ubuntu-latest
++    steps:
++      - name: Checkout
++        uses: actions/checkout@v4
++
++      - name: Setup Node 20
++        uses: actions/setup-node@v4
++        with:
++          node-version: '20'
++
++      - name: 探测（真实，3 轮 / 60 秒窗口）
++        if: github.event.inputs.mock == '' || github.event.inputs.mock == null
++        env:
++          FEISHU_ALERT_WEBHOOK: ${{ secrets.FEISHU_ALERT_WEBHOOK }}
++        run: |
++          set +e
++          node scripts/alert_event_503.mjs --rounds 3 --interval 30000
++          code=$?
++          echo "alert_exit_code=$code"
++          # 0=NO_ALERT 或未配置 webhook（SKIP）；2=命中 ALERT（已推送）；
++          # 1=脚本异常或推送失败 —— 只有这一类让 workflow 失败。
++          if [ "$code" -eq 0 ] || [ "$code" -eq 2 ]; then exit 0; fi
++          exit "$code"
++
++      - name: 演练（假探测桩）
++        if: github.event.inputs.mock != '' && github.event.inputs.mock != null
++        env:
++          FEISHU_ALERT_WEBHOOK: ${{ secrets.FEISHU_ALERT_WEBHOOK }}
++        run: |
++          set +e
++          node scripts/alert_event_503.mjs --mock "${{ github.event.inputs.mock }}" --rounds 3 --interval 0
++          code=$?
++          echo "drill_exit_code=$code"
++          # 演练同样是 0/2 正常（ALERT 时 2），1 才失败。
++          if [ "$code" -eq 0 ] || [ "$code" -eq 2 ]; then exit 0; fi
++          exit "$code"
+diff --git a/_worker.js b/_worker.js
+index 013754f..d04cd23 100644
+--- a/_worker.js
++++ b/_worker.js
+@@ -18,6 +18,9 @@ const RATE_LIMIT = new Map();
+ const RATE_WINDOW_MS = 60_000;
+ const RATE_MAX_REQUESTS = 30;
+ const RATE_MAX_GLOBAL = 120;
++// 已放行的搜索引擎 UA 走独立桶（与人类 IP 桶互不占用）。
++// 抓取高峰常在 1 分钟内打出上百个页面请求，共用人类桶会把正常用户挤掉。
++const RATE_MAX_GLOBAL_SEARCH_ENGINE = 600;
+ const MAX_PAYLOAD_SIZE = 64 * 1024;
+ const BANNED_IPS = new Map();
+ const BAN_DURATION_MS = 3600_000;
+@@ -52,7 +55,10 @@ const AI_SCRAPER_UA_PATTERNS = [
+   /GPTBot/i, /ClaudeBot/i, /CCBot/i, /Bytespider/i, /Amazonbot/i,
+   /Applebot/i, /Bingbot/i, /facebookexternalhit/i, /Twitterbot/i,
+   /SemrushBot/i, /AhrefsBot/i, /DotBot/i, /MegaIndex/i,
+-  /rogerbot/i, /exabot/i, /MJ12bot/i, /YandexBot/i, /Baiduspider/i,
++  /rogerbot/i, /exabot/i, /MJ12bot/i, /YandexBot/i,
++  // Baiduspider 不在此列：robots.txt 与 sitemap 都允许它抓公开内容页，
++  // 一律 403 会让新页提交后长期抓不到。改由 isBaiduSpider + isBaiduBlockedPath 单独判定，
++  // 公开内容页放行，受保护/管理/内部路径仍拦截。
+   /Sogou/i, /360Spider/i, /HaosouSpider/i, /YoudaoBot/i,
+   /PetalBot/i, /BLEXBot/i, /DataForSeoBot/i, /SeekportBot/i,
+   /screaming frog/i, /Sitebulb/i, /DeepCrawl/i, /OnCrawl/i,
+@@ -67,6 +73,15 @@ const AI_SCRAPER_UA_PATTERNS = [
+ 
+ const MISSING_UA_PATTERNS = [/^$/, /^-$/, /^unknown$/, /^null$/i, /^undefined$/i];
+ 
++// 合法搜索引擎 UA —— 与 robots.txt 显式 Allow 的名单同源（Google/Bing/搜狗/360）。
++// 其中 Baiduspider 已从 AI_SCRAPER_UA_PATTERNS 移出，由 isBaiduSpider + isBaiduBlockedPath
++// 单独按「公开页放行 / 受保护与内页 403」判定（0001 语义），不在此重复登记。
++// 其余（Bingbot/Sogou/360Spider）仍留在 AI 名单里，靠本白名单在 Layer 4 豁免，
++// 否则会出现「robots.txt 说 Allow、Worker 却回 403 裸 Forbidden」的口径矛盾（审计 #370 同类）。
++const VERIFIED_SEARCH_ENGINE_UA_PATTERNS = [
++  /Googlebot/i, /Bingbot/i, /Sogou/i, /360Spider/i, /HaosouSpider/i,
++];
++
+ const EXPLOIT_PATH_PATTERNS = [
+   /\.env/i, /\.git/i, /\.svn/i, /\.hg/i, /\.DS_Store/i,
+   /wp-admin/i, /wp-login/i, /wp-content/i, /wp-includes/i,
+@@ -238,17 +253,45 @@ function banIP(ip) {
+   BANNED_IPS.set(ip, Date.now());
+ }
+ 
++// 限流窗口剩余秒数：Retry-After 必须给出可执行的等待时间，而不是让客户端盲猜
++function rateLimitRetryAfter(entry, windowMs, now) {
++  const remaining = entry ? entry.windowStart + windowMs - now : windowMs;
++  return Math.max(1, Math.ceil(remaining / 1000));
++}
++
++// 限流统一出口：API 返回带 retry_after 的 JSON，页面返回可读 HTML。
++// 限流一律 429——403 语义留给 WAF 拦截 / 内部路径 / 口令门禁，不混用。
++function rateLimitResponse(request, { scope, retryAfter, message }) {
++  const url = new URL(request.url);
++  const isApiRequest = url.pathname.startsWith('/api/') || url.pathname.startsWith('/mentor-api/');
++  const headers = {
++    'Retry-After': String(retryAfter),
++    'Cache-Control': 'no-store',
++    'X-RateLimit-Scope': scope,
++  };
++  if (isApiRequest) {
++    return jsonResponse({ error: message, scope, retry_after: retryAfter }, 429, headers);
++  }
++  const html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>请求过于频繁</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0}h1{font-size:28px;margin:0}p{color:#94a3b8;margin-top:12px;line-height:1.6}a{color:#60a5fa}</style></head><body><div style="text-align:center;padding:24px"><h1>请求过于频繁</h1><p>' + message + ' · 请 ' + retryAfter + ' 秒后重试</p><a href="/">← 返回首页</a></div></body></html>';
++  return applySecurityHeaders(new Response(html, {
++    status: 429,
++    headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' },
++  }), true);
++}
++
+ function checkRateLimit(request) {
+   const ip = getClientIP(request);
+   const now = Date.now();
+   const entry = RATE_LIMIT.get(ip);
+   if (entry && now - entry.windowStart < RATE_WINDOW_MS) {
+-    if (entry.count >= RATE_MAX_REQUESTS) return false;
++    if (entry.count >= RATE_MAX_REQUESTS) {
++      return { allowed: false, retryAfter: rateLimitRetryAfter(entry, RATE_WINDOW_MS, now) };
++    }
+     entry.count++;
+   } else {
+     RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
+   }
+-  return true;
++  return { allowed: true };
+ }
+ 
+ function checkGlobalRateLimit(request) {
+@@ -260,19 +303,28 @@ function checkGlobalRateLimit(request) {
+     && !path.startsWith('/evidence')
+     && !path.startsWith('/wotu/')
+     && path !== '/workspace/' && path !== '/home-design/' && path !== '/wotu';  // 工作台核心路径永远放行
+-  if (isPageRequest) return true;
++  if (isPageRequest) return { allowed: true };
+ 
+   const ip = getClientIP(request);
++  const ua = request.headers.get('User-Agent') || '';
++  const isSearchEngine = isVerifiedSearchEngineUA(ua) || isBaiduSpider(ua);
+   const now = Date.now();
+-  const key = `global_${ip}`;
++  const key = isSearchEngine ? `global_se_${ip}` : `global_${ip}`;
++  const max = isSearchEngine ? RATE_MAX_GLOBAL_SEARCH_ENGINE : RATE_MAX_GLOBAL;
+   const entry = RATE_LIMIT.get(key);
+   if (entry && now - entry.windowStart < RATE_WINDOW_MS) {
+-    if (entry.count >= RATE_MAX_GLOBAL) return false;
++    if (entry.count >= max) {
++      return {
++        allowed: false,
++        retryAfter: rateLimitRetryAfter(entry, RATE_WINDOW_MS, now),
++        scope: isSearchEngine ? 'global-search-engine' : 'global',
++      };
++    }
+     entry.count++;
+   } else {
+     RATE_LIMIT.set(key, { windowStart: now, count: 1 });
+   }
+-  return true;
++  return { allowed: true };
+ }
+ 
+ function isMaliciousUA(ua) {
+@@ -294,6 +346,40 @@ function isAIScraper(ua) {
+   return false;
+ }
+ 
++function isVerifiedSearchEngineUA(ua) {
++  if (!ua) return false;
++  for (const pattern of VERIFIED_SEARCH_ENGINE_UA_PATTERNS) {
++    if (pattern.test(ua)) return true;
++  }
++  return false;
++}
++
++// 百度蜘蛛（Baiduspider）与 robots.txt 对齐的放行判定
++const BAIDU_SPIDER_RE = /Baiduspider/i;
++
++function isBaiduSpider(ua) {
++  return !!ua && BAIDU_SPIDER_RE.test(ua);
++}
++
++// Baiduspider 仍需拦截的路径：受保护页/管理后台/口令页、内部资料
++// 2026-12-19：/api/、/mentor-api/ 从本表移除——API 路径在 Layer 3/4 已按 isAPIPath 整段跳过 UA 判定，
++// 鉴权（401）与路由（404）由 API 段各自处理，这两项是永不生效的死条件。行为不变。
++const BAIDU_BLOCKED_PREFIXES = [
++  '/dashboard', '/management', '/agent-assessment', '/gate',
++  '/design-prototype', '/dashboard-manager',
++  '/docs/', '/风声管理/', '/工单/', '/知识底座生产/', '/小马丫交接区/',
++  '/ralph_memory/', '/org-rules/', '/prototype/', '/migrations/', '/ops/',
++  '/fs-mini-program/',
++];
++
++function isBaiduBlockedPath(pathname) {
++  let decoded = pathname;
++  try { decoded = decodeURIComponent(pathname); } catch (e) { /* 保留原始路径 */ }
++  return BAIDU_BLOCKED_PREFIXES.some(
++    prefix => decoded === prefix.replace(/\/$/, '') || decoded.startsWith(prefix)
++  );
++}
++
+ function isExploitPath(path) {
+   for (const pattern of EXPLOIT_PATH_PATTERNS) {
+     if (pattern.test(path)) return true;
+@@ -525,6 +611,32 @@ function jsonResponse(data, status = 200, headers = {}) {
+   return new Response(JSON.stringify(data), { status, headers: responseHeaders });
+ }
+ 
++// ============================================================
++//  同源路径归一化重定向（2026-12-18 P1-1）
++//  历史缺陷：尾斜杠归一化分支只拼 pathname，/wotu?job=lease 的 ?job=lease 被整条丢掉，
++//  用户从「租赁管家」分享链接直接落到默认买卖经纪人；/knowledge?q=x 的搜索词同样被吞。
++//  规则：Worker 自建的重定向统一保留入站 query（hash 只在浏览器侧生效，不进 Location，
++//  Location 用固定正式域名的同源绝对地址）——target 只来自站内常量与 url.pathname，
++//  这里仍强制改写 host，避免协议相对路径（//host）把请求 Host 反射成开放重定向。
++//  2026-12-18 复验修订：这批归一化改用 302 + Cache-Control: no-store，不再用 301 永久缓存
++//  （参数化 URL 的跳转被浏览器永久缓存后，改规则也无法让老客户端重新请求）。
++// ============================================================
++const FS_SITE_ORIGIN = 'https://fengsheng.tech';
++
++function fsNormalizeRedirect(target, search, status = 301) {
++  const u = new URL(target, FS_SITE_ORIGIN);
++  u.protocol = 'https:';
++  u.username = '';
++  u.password = '';
++  u.host = 'fengsheng.tech';
++  u.search = search || '';   // 归一化跳转一律保留入站 query；target 自带 query 的调用方不走这里
++  // 2026-12-19 P2：默认 301（legacy 永久跳转，SEO 需要可缓存）；仅 302 临时跳转加 no-store，
++  // 避免 301 被永久缓存后无法回滚。不用 Response.redirect()：其 headers 在部分运行时不可写。
++  const headers = { 'Location': u.toString() };
++  if (status === 302) headers['Cache-Control'] = 'no-store';
++  return new Response(null, { status, headers });
++}
++
+ // ============================================================
+ //  OpenAPI 3.1 机读规范（审计 2026-12-14 P1-1）
+ //  此前 /openapi.json 未注册路由，落入 SPA 兜底返回首页 HTML（200 + text/html）。
+@@ -693,6 +805,11 @@ async function parseBodyJson(request) {
+ let _d1CircuitOpen = false;
+ let _d1CircuitOpenUntil = 0;
+ let _d1ConsecutiveFailures = 0;
++// 2026-12-17：最近一次被 safeD1* 吞掉的真实异常。
++// 熔断要连续 5 次失败才打开，在此之前 safeD1First 会静默返回兜底值，
++// 导致 /api/health 拿兜底值报 status:ok / db:connected（「health 撒谎」）。
++// 这里把异常留在 isolate 内，供 health 判定降级态。
++let _d1CaughtError = null;
+ const D1_CIRCUIT_THRESHOLD = 5;       // consecutive failures to trip
+ const D1_CIRCUIT_COOLDOWN_MS = 60_000; // 60s cooldown after trip
+ 
+@@ -726,6 +843,7 @@ async function safeD1Query(db, query, bindings = [], fallback = null) {
+     return result;
+   } catch (e) {
+     console.error('D1 query failed:', e.message, query.slice(0, 80));
++    _d1CaughtError = String(e && e.message || e);
+     recordD1Failure();
+     return fallback;
+   }
+@@ -744,6 +862,7 @@ async function safeD1First(db, query, bindings = [], fallback = null) {
+     return result || fallback;
+   } catch (e) {
+     console.error('D1 first failed:', e.message, query.slice(0, 80));
++    _d1CaughtError = String(e && e.message || e);
+     recordD1Failure();
+     return fallback;
+   }
+@@ -1740,10 +1859,42 @@ async function handleFeedbackExternal(request, env, ctx) {
+ }
+ 
+ async function handleEvent(request, env) {
++  // 2026-12-17：请求体本身的问题（非法 JSON / 空体 / 缺 type）回 400，不再落到 503。
++  // 旧实现把 JSON.parse 放在最外层 try 里，坏请求被 catch 判成「服务端过载」，
++  // 客户端按 503 退避 30s，把一个本该丢弃的坏请求排进重试队列。
++  // 注意：D1 额度/过载仍然回 503 + Retry-After（保留故障可见性，不做 204 静默）。
++  let text = '';
++  try {
++    text = await request.text();
++  } catch (e) {
++    return jsonResponse({ ok: false, error: 'cannot read request body' }, 400);
++  }
++  if (!text || !text.trim()) {
++    return jsonResponse({ ok: false, error: 'empty request body' }, 400);
++  }
++  let body;
++  try {
++    body = JSON.parse(text);
++  } catch (e) {
++    return jsonResponse({ ok: false, error: 'request body is not valid JSON' }, 400);
++  }
++  if (!body || typeof body !== 'object') {
++    return jsonResponse({ ok: false, error: 'body must be an object or an array of events' }, 400);
++  }
++  const events = Array.isArray(body) ? body : [body];
++  if (!events.length) {
++    return jsonResponse({ ok: false, error: 'no events in payload' }, 400);
++  }
++  for (const e of events) {
++    if (!e || typeof e !== 'object' || Array.isArray(e)) {
++      return jsonResponse({ ok: false, error: 'each event must be an object' }, 400);
++    }
++    // partner_intent 用 t + type 标识，走独立写入分支，不受 type/uid 约束
++    if (e.t !== 'partner_intent' && !(e.type || e.event_type)) {
++      return jsonResponse({ ok: false, error: 'event is missing type' }, 400);
++    }
++  }
+   try {
+-    const text = await request.text();
+-    const body = text ? JSON.parse(text) : null;
+-    const events = Array.isArray(body) ? body : body ? [body] : [];
+     const partnerEvents = [];
+     const trackingEvents = [];
+     for (const e of events) {
+@@ -1812,9 +1963,11 @@ async function handleEvent(request, env) {
+       } catch (e) {
+         // 2026-11-05：写入失败原来被 catch 吞掉只回 {ok:true}，
+         // 调用方以为写成功了 —— 埋点在 D1 出问题时就是这样悄悄丢掉的。
+-        console.error('events: DB write failed', e.message);
+-        // 2026-12-17：D1 额度/过载类失败让客户端退避，而不是紧跟重试放大。
+-        return jsonResponse({ ok: false, stored: 0, skipped, page_cleared: clearedPage, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
++        // 2026-12-17 v4：内部错误串只进日志/告警，响应体只给通用文案 + 错误码。
++        // 旧实现把 "D1_ERROR: ... daily row read limit / SELECT ..." 原样回显给公网，
++        // 等于把额度状态、SQL 片段、表名一起泄露。
++        console.error('events: DB write failed', (e && e.message) || e);
++        return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY' }, 503, { 'Retry-After': '30' });
+       }
+       // 2026-12-17 去重口径：只有 meta.changes > 0 的事件才真正落库。
+       // 没有唯一索引时 INSERT OR IGNORE 永不忽略（001 只建了普通索引），
+@@ -1852,8 +2005,9 @@ async function handleEvent(request, env) {
+       console.log(`events: received ${trackingEvents.length} event(s) (no DB, not persisted)`);
+     }
+   } catch (e) {
+-    console.error('events: write failed', e.message);
+-    return jsonResponse({ ok: false, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
++    // 2026-12-17 v4：同 DB 写入分支 —— 内部原因只进日志，对外只给通用码。
++    console.error('events: write failed', (e && e.message) || e);
++    return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY' }, 503, { 'Retry-After': '30' });
+   }
+   return jsonResponse({ ok: true });
+ }
+@@ -1882,9 +2036,20 @@ const STATS_CORS_HEADERS = {
+   'Vary': 'Origin',
+ };
+ 
+-async function handleStatsCached(request, env, ctx, handler) {
++async function handleStatsCached(request, env, ctx, handler, options) {
+   const url = new URL(request.url);
+   const key = statsCacheKey(url);
++  const opts = options || {};
++  const ttl = Number.isFinite(opts.ttl) && opts.ttl > 0 ? opts.ttl : STATS_CACHE_TTL;
++  const noStore = !!opts.noStore;
++  // 2026-12-17 v4：某些接口的「降级态」没有 error 键（如 status=degraded / db=circuit_open），
++  // 只靠 /"error":/ 判定会把降级态一起缓存住。这里允许调用方传谓词，命中即不入缓存。
++  const bypassWhen = typeof opts.bypassWhen === 'function' ? opts.bypassWhen : null;
++  const cachedHeaders = () => ({
++    'Content-Type': 'application/json;charset=UTF-8',
++    ...STATS_CORS_HEADERS,
++    ...(noStore ? { 'Cache-Control': 'no-cache, no-store, must-revalidate' } : {}),
++  });
+ 
+   // ① 预算闸门（2026-11-05）—— 必须放在所有缓存检查之前。
+   //   原因：命中缓存虽然不读 D1，但「命中缓存」说明调用方仍在高频请求；
+@@ -1922,8 +2087,7 @@ async function handleStatsCached(request, env, ctx, handler) {
+       note: '今日 D1 行读取预算已用尽，本接口暂停查询以保住写入链路（数据明天自动恢复）',
+     });
+     return applySecurityHeaders(new Response(body, { status: sourcesUnavailable ? 503 : 200, headers: {
+-      'Content-Type': 'application/json;charset=UTF-8',
+-      ...STATS_CORS_HEADERS,
++      ...cachedHeaders(),
+       'X-Stats-Cache': stale ? 'STALE' : 'BUDGET-SKIP',
+       'X-D1-Budget-Used': String(budget.used),
+     } }));
+@@ -1931,8 +2095,8 @@ async function handleStatsCached(request, env, ctx, handler) {
+ 
+   // ② isolate 内 memo
+   const memo = _statsMemo.get(key);
+-  if (memo && Date.now() - memo.at < STATS_CACHE_TTL * 1000) {
+-    const r = new Response(memo.body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'MEMO', 'X-D1-Budget-Used': String(budget.used) } });
++  if (memo && Date.now() - memo.at < ttl * 1000) {
++    const r = new Response(memo.body, { status: 200, headers: { ...cachedHeaders(), 'X-Stats-Cache': 'MEMO', 'X-D1-Budget-Used': String(budget.used) } });
+     return applySecurityHeaders(r);
+   }
+ 
+@@ -1945,19 +2109,19 @@ async function handleStatsCached(request, env, ctx, handler) {
+       if (hit) {
+         const body = await hit.text();
+         _statsMemo.set(key, { at: Date.now(), body });
+-        return applySecurityHeaders(new Response(body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'HIT', 'X-D1-Budget-Used': String(budget.used) } }));
++        return applySecurityHeaders(new Response(body, { status: 200, headers: { ...cachedHeaders(), 'X-Stats-Cache': 'HIT', 'X-D1-Budget-Used': String(budget.used) } }));
+       }
+     } catch (e) { /* 缓存不可用则直连 D1 */ }
+   }
+ 
+   const res = await handler(request, env);
+   const text = await res.clone().text();
+-  const isError = /"error"\s*:/.test(text) || /no database configured/.test(text);
++  const isError = /"error"\s*:/.test(text) || /no database configured/.test(text) || !!(bypassWhen && bypassWhen(text));
+   if (!isError) {
+     _statsMemo.set(key, { at: Date.now(), body: text });
+     if (cache) {
+       try {
+-        const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${STATS_CACHE_TTL}` } });
++        const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${ttl}` } });
+         ctx.waitUntil(cache.put(new Request(url.toString(), { method: 'GET' }), put));
+       } catch (e) { /* ignore */ }
+     }
+@@ -1992,6 +2156,10 @@ function estimateRowsForEndpoint(pathname, params) {
+       return perDay * days + 200;     // 日期范围过滤：近 N 天行数
+     case '/api/stats/health':
+       return 500;                     // created_at 范围扫描（24h）
++    case '/api/health':
++    case '/mentor-api/health':
++      // 与 /api/stats/health 同口径：lastEvent 1 行 + 24h 计数 + 物化层 1~2 行
++      return 600;
+     default:
+       return 2000;                    // 保守值
+   }
+@@ -2825,6 +2993,8 @@ async function handleStatsHealth(request, env) {
+   if (_d1CircuitOpen) {
+     return jsonResponse({ ...base, status: 'degraded', db: 'circuit_open', db_connected: false });
+   }
++  // 本次请求内的探针结果以本次为准：先清掉上一次请求残留的异常标记。
++  _d1CaughtError = null;
+   try {
+     const lastEvent = await safeD1First(env.DB, "SELECT ts, event_type, product FROM events ORDER BY ts DESC LIMIT 1");
+     const count24h = await safeD1First(env.DB, "SELECT COUNT(*) as cnt FROM events WHERE created_at >= unixepoch('now', '-1 days')", [], { cnt: 0 });
+@@ -2840,6 +3010,19 @@ async function handleStatsHealth(request, env) {
+       totalEvents = { cnt: agg?.total || 0 };
+       feedbackCount = { cnt: agg?.fb || 0 };
+     }
++    // 2026-12-17：safeD1First 会把异常吞成兜底值，兜底值看起来和「空数据」一样，
++    // 熔断要连续 5 次失败才打开，所以这里必须显式检查本次是否捕获过异常，
++    // 否则 DB 已在报错、health 仍报 status:ok / db:connected（且会进 120s 缓存）。
++    if (_d1CaughtError) {
++      return jsonResponse({
++        ...base,
++        status: 'degraded',
++        db: 'error',
++        db_connected: false,
++        // 对外只给稳定枚举，不回显 D1 内部错误串（原始信息已进 console.error）
++        error: 'd1_query_failed',
++      });
++    }
+     return jsonResponse({
+       ...base,
+       status: _degradedMode ? 'degraded' : 'ok',
+@@ -3299,6 +3482,54 @@ function addETag(resp, etag) {
+   return resp;
+ }
+ 
++// ============================================================
++//  词条深链存在性校验（/entry/<id> 真 404）
++//  返回 true=存在 / false=确认不存在 / null=数据层不可用（fail-open，维持原 200）
++//  分片逐批扫描并提前退出；复用 loadDomainEntries 的 10 分钟域缓存。
++// ============================================================
++async function entryIdExists(env, id) {
++  try {
++    const manifest = await loadManifest(env);
++    if (!manifest) return null;
++    const domainNames = manifestDomainNames(manifest);
++    if (!domainNames.length) return null;
++    const expectedTotal = Number(manifest.total);
++    let scanned = 0;
++    for (let i = 0; i < domainNames.length; i += 4) {
++      const batch = domainNames.slice(i, i + 4).map(name => loadDomainEntries(env, name));
++      const shards = await Promise.all(batch);
++      for (const list of shards) {
++        if (!Array.isArray(list)) continue;
++        scanned += list.length;
++        if (list.some(e => e && e.id === id)) return true;
++      }
++    }
++    // 分片读取失败时 scanned 会少于 manifest.total → 不能断言「不存在」，交回原 200 链路
++    if (Number.isFinite(expectedTotal) && expectedTotal > 0 && scanned < expectedTotal) return null;
++    return false;
++  } catch (e) {
++    console.error(`entryIdExists(${id}) failed:`, e.message);
++    return null;
++  }
++}
++
++// /entry/<id> 不存在时的友好 404 页：noindex + 回知识底座/搜索入口
++function entryNotFoundResponse(id) {
++  const safeId = String(id || '').replace(/[&<>"']/g, c => (
++    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
++  ));
++  const searchHref = '/search/?q=' + encodeURIComponent(String(id || ''));
++  const html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>词条不存在 · 风声聚匠星云</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0;padding:24px}h1{font-size:48px;margin:0}p{color:#94a3b8;line-height:1.8}code{background:#1e293b;padding:2px 8px;border-radius:6px;color:#cbd5e1}a{color:#60a5fa}nav{margin-top:20px;display:flex;gap:20px;justify-content:center;flex-wrap:wrap}</style></head><body><div style="text-align:center;max-width:560px"><h1>404</h1><p>词条 <code>' + safeId + '</code> 不存在或已下线。</p><p>可返回知识底座浏览全部词条，或直接搜索该编号。</p><nav><a href="/knowledge/">← 返回知识底座</a><a href="' + searchHref + '">搜索 ' + safeId + '</a></nav></div></body></html>';
++  return applySecurityHeaders(new Response(html, {
++    status: 404,
++    headers: {
++      'Content-Type': 'text/html; charset=utf-8',
++      'Cache-Control': 'no-cache',
++      'X-Robots-Tag': 'noindex, nofollow',
++    },
++  }), true);
++}
++
+ async function handleEntries(request, env, ctx) {
+   const url = new URL(request.url);
+   const domainParam = validateDomainParam(url.searchParams.get('domain'));
+@@ -3539,6 +3770,21 @@ const SEARCH_RATE_LIMIT = new Map();
+ const SEARCH_RATE_WINDOW = 30_000; // 30 seconds
+ const SEARCH_MAX_PER_WINDOW = 5;   // max 5 searches per 30s per IP
+ 
++function checkSearchRateLimit(request) {
++  const ip = getClientIP(request);
++  const now = Date.now();
++  const entry = SEARCH_RATE_LIMIT.get(ip);
++  if (entry && now - entry.windowStart < SEARCH_RATE_WINDOW) {
++    if (entry.count >= SEARCH_MAX_PER_WINDOW) {
++      return { allowed: false, retryAfter: rateLimitRetryAfter(entry, SEARCH_RATE_WINDOW, now) };
++    }
++    entry.count++;
++  } else {
++    SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
++  }
++  return { allowed: true };
++}
++
+ async function handleSearch(request, env, ctx) {
+   const url = new URL(request.url);
+   const q = validateSearchQuery(url.searchParams.get('q') || '');
+@@ -3557,16 +3803,13 @@ async function handleSearch(request, env, ctx) {
+   const layerParam = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
+ 
+   // Search-specific rate limit (CPU-intensive operation)
+-  const ip = getClientIP(request);
+-  const now = Date.now();
+-  const searchEntry = SEARCH_RATE_LIMIT.get(ip);
+-  if (searchEntry && now - searchEntry.windowStart < SEARCH_RATE_WINDOW) {
+-    if (searchEntry.count >= SEARCH_MAX_PER_WINDOW) {
+-      return jsonResponse({ error: '搜索请求过于频繁，请30秒后再试', query: q }, 429);
+-    }
+-    searchEntry.count++;
+-  } else {
+-    SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
++  const searchLimit = checkSearchRateLimit(request);
++  if (!searchLimit.allowed) {
++    return rateLimitResponse(request, {
++      scope: 'search',
++      retryAfter: searchLimit.retryAfter,
++      message: '搜索请求过于频繁，请稍后再试',
++    });
+   }
+ 
+   // Cache key includes filters
+@@ -4020,16 +4263,13 @@ async function handleSearchV2(request, env, ctx) {
+   const pageSize = Math.min(Math.max(parseInt(url.searchParams.get('pageSize') || '20', 10) || 20, 1), 50);
+ 
+   // Search rate-limit
+-  const ip = getClientIP(request);
+-  const now = Date.now();
+-  const searchEntry = SEARCH_RATE_LIMIT.get(ip);
+-  if (searchEntry && now - searchEntry.windowStart < SEARCH_RATE_WINDOW) {
+-    if (searchEntry.count >= SEARCH_MAX_PER_WINDOW) {
+-      return jsonResponse({ error: '搜索请求过于频繁，请30秒后再试', query: q }, 429);
+-    }
+-    searchEntry.count++;
+-  } else {
+-    SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
++  const searchLimit = checkSearchRateLimit(request);
++  if (!searchLimit.allowed) {
++    return rateLimitResponse(request, {
++      scope: 'search',
++      retryAfter: searchLimit.retryAfter,
++      message: '搜索请求过于频繁，请稍后再试',
++    });
+   }
+ 
+   const cacheKey = new Request(`https://cache.local/v10/api/search/v2?q=${encodeURIComponent(q.slice(0, 30))}&et=${entryType || ''}&sev=${severity || ''}&ly=${layer || ''}&dom=${domain || ''}&p=${page}&ps=${pageSize}`);
+@@ -5077,18 +5317,40 @@ export default {
+     }
+ 
+     // Layer 2: Global Rate Limiting
+-    if (!checkGlobalRateLimit(request)) {
+-      return jsonResponse({ error: '请求过于频繁，请稍后再试' }, 429);
++    const globalLimit = checkGlobalRateLimit(request);
++    if (!globalLimit.allowed) {
++      return rateLimitResponse(request, {
++        scope: globalLimit.scope,
++        retryAfter: globalLimit.retryAfter,
++        message: '请求过于频繁，请稍后再试',
++      });
+     }
+ 
+     // Layer 3: Malicious UA Blocking (skip for API paths)
+     const ua = request.headers.get('User-Agent') || '';
++    const uaIsVerifiedSearchEngine = isVerifiedSearchEngineUA(ua);
+     if (!isAPIPath && !isIpDesignApi && isMaliciousUA(ua)) {
+       return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ua' } });
+     }
+ 
+     // Layer 4: AI Scraper Blocking (skip for API paths)
+-    if (!isAPIPath && !isIpDesignApi && isAIScraper(ua)) {
++    // 2026-12-18 P1：Baiduspider 已从 AI_SCRAPER_UA_PATTERNS 移出，这里单独判定。
++    // 与 robots.txt 对齐：GET/HEAD 的公开内容页放行（/、/wotu/、/knowledge/、/entry/* 等），
++    // 受保护/管理/内部路径与写方法仍 403；其余 UA 规则完全不变。
++    // 2026-12-19 合并：同一套「公开页放行 / 受保护与内页 403」规则覆盖全部已放行搜索引擎，
++    // 避免 Bingbot/Sogou/360Spider 借白名单进入受保护页或内部资料（403 语义不放宽）。
++    if (!isAPIPath && !isIpDesignApi && (isBaiduSpider(ua) || uaIsVerifiedSearchEngine)) {
++      const blockedTag = isBaiduSpider(ua) ? 'baidu' : 'search-engine';
++      if (request.method !== 'GET' && request.method !== 'HEAD') {
++        return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': `${blockedTag}-method` } });
++      }
++      if (isBaiduBlockedPath(path)) {
++        return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': `${blockedTag}-protected` } });
++      }
++    }
++    // 已放行的搜索引擎（robots.txt Allow 名单：Googlebot/Bingbot/Sogou/360Spider）
++    // 不参与 AI 爬虫拦截，否则抓取被误伤成 403。
++    if (!isAPIPath && !isIpDesignApi && isAIScraper(ua) && !uaIsVerifiedSearchEngine) {
+       return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ai-scraper' } });
+     }
+ 
+@@ -5128,8 +5390,13 @@ export default {
+ 
+     // API rate limiting
+     if (isAPIPath || isIpDesignApi) {
+-      if (!checkRateLimit(request)) {
+-        return jsonResponse({ error: '请求过于频繁，请稍后再试' }, 429);
++      const apiLimit = checkRateLimit(request);
++      if (!apiLimit.allowed) {
++        return rateLimitResponse(request, {
++          scope: 'api',
++          retryAfter: apiLimit.retryAfter,
++          message: '请求过于频繁，请稍后再试',
++        });
+       }
+     }
+ 
+@@ -5166,22 +5433,22 @@ export default {
+     // 知识底座 API 入口（审计 P1-1：/knowledge/api/ 此前 404）
+     // 收敛到 atlas 页的「开放数据 · API」区块，避免出现第二个规范页。
+     if (path === '/knowledge/api' || path === '/knowledge/api/') {
+-      return Response.redirect('https://fengsheng.tech/knowledge/atlas/#api-open', 301);
++      return fsNormalizeRedirect('/knowledge/atlas/#api-open', url.search);
+     }
+ 
+     // Orphaned pages redirect
+     const orphanedPaths = ['/guide/', '/mini-program/', '/knowledge-v3-fourpillars/', '/clients/', '/clients'];
+     for (const orphanPath of orphanedPaths) {
+       if (path === orphanPath || path.startsWith(orphanPath)) {
+-        return Response.redirect('https://fengsheng.tech/', 301);
++        return fsNormalizeRedirect('/', url.search);
+       }
+     }
+     // Dead links → specific targets
+     if (path === '/practice/' || path === '/practice') {
+-      return Response.redirect('https://fengsheng.tech/knowledge/quiz/', 301);
++      return fsNormalizeRedirect('/knowledge/quiz/', url.search);
+     }
+     if (path === '/quiz/' || path === '/quiz') {
+-      return Response.redirect('https://fengsheng.tech/knowledge/quiz/', 301);
++      return fsNormalizeRedirect('/knowledge/quiz/', url.search);
+     }
+ 
+     // V1.6 路由收敛（按方案 v1.1 第四节 18 条处置）
+@@ -5199,7 +5466,7 @@ export default {
+       '/methods':       '/toolkit/methodology/',  '/methods/':  '/toolkit/methodology/',
+     };
+     if (v16RouteMap[path]) {
+-      return Response.redirect(`https://fengsheng.tech${v16RouteMap[path]}`, 301);
++      return fsNormalizeRedirect(v16RouteMap[path], url.search);
+     }
+ 
+     // V2.2 K-05: /evidence/ENTRY_ID → /evidence/?id=ENTRY_ID
+@@ -5249,15 +5516,26 @@ export default {
+       });
+     }
+ 
+-    // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
+-    // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
+-    const wotuJobs = ['broker', 'lease', 'new_home'];
+-    const wotuMatch = path.match(/^\/wotu\/(broker|lease|new_home)\/?$/);
++    // 路径级大小写归位（2026-12-19）：/wotu/pre-broker、/wotu/Pre-Broker 等 301 到规范路径，
++    // 保留入站 query；规范写法 /wotu/PRE-BROKER 与 /wotu/PRE-BROKER/ 由上方 #491 分支直渲染 200。
++    // 页面路径的永久地址用 301，?job= 参数归一仍用 302 + no-store。
++    if (/^\/wotu\/pre-broker\/?$/i.test(path)) {
++      return fsNormalizeRedirect('/wotu/PRE-BROKER/', url.search, 301);
++    }
++
++    // 沃土计划独立岗位页（#491/A6）：/wotu/broker、/wotu/lease 返回各自静态页（不再 301 到 ?job=）；
++    // /wotu/new_home 在 packs.json 无岗位数据 → 单跳回 /wotu/ 并剔除 job（A5 口径，302 + no-store）。
++    // 2026-12-19 P2：岗位段大小写不敏感（/wotu/BROKER/ 原先 404），job 统一小写。
++    let wotuJobPage = null;
++    if (/^\/wotu\/new_home\/?$/i.test(path)) {
++      const nhQuery = new URLSearchParams(url.search);
++      nhQuery.delete('job');
++      const nhSearch = nhQuery.toString();
++      return fsNormalizeRedirect('/wotu/', nhSearch ? '?' + nhSearch : '', 302);
++    }
++    const wotuMatch = path.match(/^\/wotu\/(broker|lease)\/?$/i);
+     if (wotuMatch) {
+-      const wotuJob = wotuMatch[1];
+-      const wotuQuery = url.searchParams.toString();
+-      const wotuTarget = '/wotu/?job=' + wotuJob + (wotuQuery ? '&' + wotuQuery : '');
+-      return Response.redirect('https://fengsheng.tech' + wotuTarget, 301);
++      wotuJobPage = wotuMatch[1].toLowerCase();
+     }
+ 
+ 
+@@ -5292,7 +5570,11 @@ export default {
+     // /agent-assessment 交给下方门禁处理（同一条路径不再先补尾斜杠再跳 /gate）。
+     const trailingSlashRedirects = ['/knowledge', '/mentor', '/ip-design', '/s1-report', '/partner', '/care-test', '/quality-test', '/workspace', '/wotu'];
+     if (trailingSlashRedirects.includes(path)) {
+-      return Response.redirect(`https://fengsheng.tech${path}/`, 301);
++      // 2026-12-18 P1-1：必须带出 url.search，否则 /wotu?job=lease、/knowledge?q=x 落回默认态
++      // 2026-12-19 P2：/wotu?job= 属参数归一，保持 302 + no-store（不永久缓存）；
++      // 其余容器补尾斜杠是页面路径的永久地址，回到 301 以保留 SEO 权重。
++      const tsStatus = (path === '/wotu' && url.searchParams.has('job')) ? 302 : 301;
++      return fsNormalizeRedirect(`${path}/`, url.search, tsStatus);
+     }
+ 
+     // 别名前缀路由（2026-12-16）：/dict/*、/decode/*、/showing-report/* 等
+@@ -5344,14 +5626,27 @@ export default {
+       '/knowledge.html': '/knowledge/',
+     };
+     if (legacyPageRedirects[path]) {
+-      return Response.redirect(`https://fengsheng.tech${legacyPageRedirects[path]}`, 301);
++      return fsNormalizeRedirect(legacyPageRedirects[path], url.search);
+     }
+ 
+     // ===== API Routes =====
+ 
+     // Health check
+     if (path === '/api/health' || path === '/mentor-api/health') {
+-      return handleStatsHealth(request, env);
++      // 2026-12-17 降读：健康检查此前是唯一「每次调用都真扫 events」的读接口
++      // （lastEvent 索引扫 + 24h COUNT + isRollupReady + stats_totals，完全不走缓存层与预算闸门）。
++      // 监控按分钟轮询时，单这一条就能占掉大量 rows read。
++      // 改为与统计接口同一套 120s 共享缓存 + 预算预扣；失败响应（error 字段）不缓存，
++      // 降级态（error_count/circuit_open/not_configured）也不缓存 —— 否则真故障最晚 2 分钟才暴露。
++      return handleStatsCached(request, env, ctx, handleStatsHealth, {
++        ttl: 120,
++        noStore: true,
++        bypassWhen: (body) => /"status"\s*:\s*"degraded"/.test(body)
++          || /"degraded"\s*:\s*true/.test(body)
++          || /"db"\s*:\s*"(circuit_open|not_configured|error)"/.test(body)
++          // 本次探针捕获到 D1 异常（熔断未打开时也会走到这里）→ 不缓存
++          || /"db_connected"\s*:\s*false/.test(body),
++      });
+     }
+ 
+     // WeChat login
+@@ -5811,13 +6106,34 @@ export default {
+     }
+ 
+     // 词条深链 /entry/<id>：内部改写到 /entry/?id=<id>，保证静态托管也能命中词条页
++    // 2026-12-18 P1：不存在 id 原为软 404（200 + 词条页空态），搜索引擎会把无效页当有效页收录。
++    // 现在先校验 id 存在性 → 确不存在返回真 404 + 友好错误页（noindex）；
++    // 数据层不可用（entryIdExists 返回 null）时 fail-open，维持原 200 链路，避免误杀有效词条。
+     let assetRequest = request;
++    // 沃土岗位页：无论带不带尾斜杠，统一交给目录首页静态文件（/wotu/<job>/index.html）
++    if (wotuJobPage) {
++      const wotuUrl = new URL(request.url);
++      wotuUrl.pathname = `/wotu/${wotuJobPage}/`;
++      assetRequest = new Request(wotuUrl.toString(), request);
++    }
+     const entryDeepMatch = decodedPath.match(/^\/entry\/([A-Za-z0-9._-]+)\/?$/);
+     if (entryDeepMatch) {
++      const entryId = entryDeepMatch[1];
++      const entryExists = await entryIdExists(env, entryId);
++      if (entryExists === false) return entryNotFoundResponse(entryId);
+       const entryUrl = new URL(request.url);
+       entryUrl.pathname = '/entry/';
+-      entryUrl.searchParams.set('id', entryDeepMatch[1]);
++      entryUrl.searchParams.set('id', entryId);
+       assetRequest = new Request(entryUrl.toString(), request);
++    } else if (decodedPath === '/entry/' || decodedPath === '/entry') {
++      // 2026-12-18 P1 收尾：/entry/?id=<id> 是词条页 canonical 地址，
++      // 与 /entry/<id> 深链共用同一存在性校验，避免不存在 id 继续以 200 空态被收录。
++      // 无 id（/entry/ 空态）不校验；数据层不可用（entryIdExists 返回 null）同样 fail-open 维持 200。
++      const entryQueryId = url.searchParams.get('id');
++      if (entryQueryId) {
++        const entryExists = await entryIdExists(env, entryQueryId);
++        if (entryExists === false) return entryNotFoundResponse(entryQueryId);
++      }
+     }
+ 
+     // All other requests → static assets (with security headers)
+@@ -5897,6 +6213,10 @@ export default {
+         '/home-design', '/home-design/',
+         // 预备经纪人招生（沃土计划）
+         '/wotu', '/wotu/',
++        // 沃土计划独立岗位页（2026-12-18）
++        '/wotu/broker', '/wotu/broker/', '/wotu/lease', '/wotu/lease/',
++        // 预备经纪人独立路径（#491）；大小写别名由上方 pre-broker 301 分支收敛
++        '/wotu/PRE-BROKER', '/wotu/PRE-BROKER/',
+         // P1: 门店智能接待新页面
+         '/ai-advisor', '/ai-advisor/', '/trust-package', '/trust-package/',
+         '/sales-champion', '/sales-champion/',
+diff --git a/care-test/index.html b/care-test/index.html
+index f41c6bf..8d9c418 100644
+--- a/care-test/index.html
++++ b/care-test/index.html
+@@ -392,6 +392,11 @@ window.FSJson = (function () {
+         ⏱ <span data-intro-footer-time>题库加载后显示实际题量 · 答题进度仅在本次页面内保留，刷新或退出后需重新开始</span>
+       </div>
+     </div>
++
++    <!-- 岗位入口（P2）：测完想直接上手 → 租赁管家实训，不改导航 IA -->
++    <div style="margin-top:12px;padding:12px 14px;border:1px solid #e8e4da;border-radius:10px;background:#f7f5f0;text-align:center;font-size:13px;color:#555;line-height:1.7;">
++      测完想马上上手接单？<a href="/wotu/?job=lease" style="color:#1a3d24;font-weight:700;">30 天租赁管家实训 →</a>
++    </div>
+   </div>
+ </div>
+ 
+diff --git a/package.json b/package.json
+index 61dbd8b..95bdee8 100644
+--- a/package.json
++++ b/package.json
+@@ -13,6 +13,7 @@
+     "test:truth": "node scripts/test_truth_loader.js",
+     "test:inline": "node scripts/test_truth_loader_inline.js",
+     "test:e2e": "node scripts/test_e2e_hard_refresh.js",
++    "test:rate-limit": "node --test tests/rate-limit-response.test.mjs",
+     "inline:truth": "node scripts/inline_truth_loader.js",
+     "inline:check": "node scripts/inline_truth_loader.js --check"
+   },
+diff --git a/reports/sample-l2.html b/reports/sample-l2.html
+index ab0f64b..4b89108 100644
+--- a/reports/sample-l2.html
++++ b/reports/sample-l2.html
+@@ -186,6 +186,12 @@ a:hover{border-bottom-color:var(--green)}
+   .ref-list{columns:1}
+ }
+ 
++/* 样例页尾：岗位入口（P2，只指向租赁岗位；打印态由下方 @media print 隐藏） */
++.next-step{max-width:190mm;margin:0 auto 40px;padding:12px 16px;border:1px solid var(--line);border-radius:8px;
++  background:var(--paper);display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:center;
++  font-size:13px;color:var(--muted)}
++.next-step a{font-weight:700;color:var(--green)}
++
+ @media print{
+   @page{size:A4;margin:16mm 14mm 26mm}
+   body{background:#fff;font-size:11pt;line-height:1.55}
+@@ -202,6 +208,7 @@ a:hover{border-bottom-color:var(--green)}
+   .meta-grid{grid-template-columns:repeat(3,1fr)}
+   .ref-list{columns:2}
+   .appendix{page-break-before:auto}
++  .next-step{display:none}
+ }
+ </style>
+ </head>
+@@ -219,6 +226,12 @@ a:hover{border-bottom-color:var(--green)}
+   <footer class="doc-foot" id="doc-foot" hidden></footer>
+ </main>
+ 
++<!-- 下一步：把样例里的动作练成自己的（P2 入口，只指向租赁岗位；打印态隐藏） -->
++<section class="next-step">
++  <span>看完这份租赁带看样例，想自己也能独立交付？</span>
++  <a href="/wotu/?job=lease">30 天租赁管家实训 →</a>
++</section>
++
+ <script>
+ (function () {
+   'use strict';
+diff --git a/scripts/alert_event_503.mjs b/scripts/alert_event_503.mjs
+new file mode 100644
+index 0000000..f10c1e7
+--- /dev/null
++++ b/scripts/alert_event_503.mjs
+@@ -0,0 +1,318 @@
++#!/usr/bin/env node
++/**
++ * /api/event 503 告警（无状态版 · 单次运行内完成判定）
++ * ------------------------------------------------------------
++ * 为什么是无状态：旧版靠「跨运行的连续轮次」计数，状态文件落在 ops/alert-state/ 且被
++ * .gitignore 忽略，单轮永远从 0 起、到不了第 2 轮 —— 实际永远不会告警。
++ * 现在一次运行内跑 R 轮（默认 3），当轮即出结论，不依赖任何持久化。
++ *
++ * 判据（「连续两轮」定义：**同一个页面在相邻两轮都被判为 busy**）：
++ *   · busy = HTTP 503 / 其它 5xx / 响应体含 D1_ERROR、daily row read limit、exceeded D1
++ *   · 任一页面 maxConsecutiveBusy >= 2            → 触发 503 告警
++ *   · 或 busy 占比 >= 50% 且 busy 页面数 >= 2     → 触发 503 告警（全站性故障兜底）
++ *   · 429 单独计数，**不触发 503 告警**；网络错误单独计数，也不触发 503 告警
++ *   · Retry-After 只作为信息展示，**不再作为失败判据**
++ *
++ * 事实基线（据执行会话回报，未独立复核；不作为判据，只写在正文里供定位）：
++ *   migration/010（events 去重唯一索引）于 2026-12-17 01:42Z 在生产 D1 执行
++ *   （d1-migrate.yml run 49952753663 success、migration_file=010_add_events_dedupe_unique_index.sql、
++ *   bookmark 00001e0b-…、rows_read 90699 / rows_written 139；执行后 4 次同 payload 实测
++ *   stored:1/duplicates:0 → 后三次 stored:0/duplicates:1，索引清单已出现 idx_events_dedupe）。
++ *   即「客户端重试 × 无唯一约束」的重复写入根因已消除，当前重复只可能来自 CUTOFF 窗口内的旧数据。
++ *   因此本脚本的判据只看响应，不依赖 migration 执行状态。
++ *
++ * 推送身份：飞书自定义机器人（bot）webhook，不用任何个人身份。
++ *   地址取 FEISHU_ALERT_WEBHOOK（或兼容的 FS_ALERT_WEBHOOK），格式为飞书群自定义机器人
++ *   完整 URL：https://open.feishu.cn/open-apis/bot/v2/hook/<token>
++ *   配置位置：repo Settings → Secrets and variables → Actions → Repository secrets。
++ *   缺失时优雅降级：stdout 只输出一行 `SKIP: no webhook`，退出码 0——
++ *   workflow 不红、不每轮刷配置错误，也不把「没配置 secret」误报成「服务正常」。
++ *   --mock 演练在无 secret 时同样可跑（同样输出该行、退出码 0）。
++ *
++ * 写放大控制：探测事件 uid 固定、ts 取「当前小时起点」、type=health_probe，
++ *   migration/010 的唯一索引已生效，同页同小时的重复探测会被忽略（duplicates），
++ *   health_probe 不计入 pageview；每页每小时最多 1 行真实写入。
++ *
++ * 用法：
++ *   node scripts/alert_event_503.mjs [--base URL] [--rounds 3] [--interval 15000]
++ *        [--timeout 10000] [--pages a,b] [--dry-run]
++ *        [--mock ok|alert|flaky|mixed429] [--expect alert|no-alert]
++ * 退出码（2026-12-17 最终口径）：
++ *   0 = 判定为 NO_ALERT，或未配置 webhook（stdout 仅一行 `SKIP: no webhook`）；
++ *   1 = 内部异常、推送失败或 --expect 不符；
++ *   2 = 判定为 ALERT（已推送，或 --dry-run 未推送）。
++ */
++
++const DEFAULT_PAGES = [
++  '/',
++  '/workspace/',
++  '/knowledge/',
++  '/knowledge/atlas/',
++  '/knowledge/quiz/',
++  '/academy/',
++  '/academy/practice/',
++  '/academy/exam/',
++  '/academy/profile/',
++  '/home-design/',
++  '/dictionary/',
++  '/standard/',
++  '/mentor/',
++  '/wotu/',
++  '/care-test/',
++];
++
++const D1_ERROR_RE = /D1_ERROR|daily row read limit|exceeded D1|no such table/i;
++const MOCK_MODES = new Set(['ok', 'alert', 'flaky', 'mixed429']);
++
++function parseArgs(argv) {
++  const out = {
++    base: 'https://fengsheng.tech',
++    rounds: 3,
++    interval: 15000,
++    timeout: 10000,
++    dryRun: false,
++    mock: '',
++    expect: '',
++    pages: DEFAULT_PAGES.slice(),
++  };
++  for (let i = 0; i < argv.length; i += 1) {
++    const a = argv[i];
++    if (a === '--base') out.base = argv[++i];
++    else if (a === '--rounds') out.rounds = Number(argv[++i]) || out.rounds;
++    else if (a === '--interval') out.interval = Number(argv[++i]) || 0;
++    else if (a === '--timeout') out.timeout = Number(argv[++i]) || out.timeout;
++    else if (a === '--pages') out.pages = String(argv[++i] || '').split(',').map(s => s.trim()).filter(Boolean);
++    else if (a === '--dry-run') out.dryRun = true;
++    else if (a === '--mock') out.mock = String(argv[++i] || '');
++    else if (a === '--expect') out.expect = String(argv[++i] || '');
++  }
++  out.base = out.base.replace(/\/+$/, '');
++  out.rounds = Math.max(2, Math.min(out.rounds, 6));
++  if (out.mock && !MOCK_MODES.has(out.mock)) {
++    throw new Error(`--mock 只支持 ${[...MOCK_MODES].join(' / ')}`);
++  }
++  if (out.expect && out.expect !== 'alert' && out.expect !== 'no-alert') {
++    throw new Error('--expect 只支持 alert / no-alert');
++  }
++  return out;
++}
++
++function productSlug(page) {
++  const slug = page.replace(/^\//, '').replace(/\/+$/, '').replace(/\//g, '-');
++  return (slug || 'home').replace(/[^A-Za-z0-9_.%-]/g, '-').slice(0, 64);
++}
++
++function isoCst(d) {
++  const t = new Date(d.getTime() + 8 * 3600_000);
++  return t.toISOString().replace('T', ' ').slice(0, 19) + ' +08';
++}
++
++function sleep(ms) {
++  return new Promise(resolve => setTimeout(resolve, ms));
++}
++
++async function probe(base, page, timeoutMs) {
++  const hourBucket = Math.floor(Date.now() / 3600_000) * 3600_000;
++  const payload = [{
++    type: 'health_probe',
++    uid: 'probe-w1101',
++    page,
++    url: base + page,
++    product: productSlug(page),
++    ts: hourBucket,
++    data: { probe: 'w1-101', bucket: new Date(hourBucket).toISOString() },
++  }];
++  const startedAt = Date.now();
++  try {
++    const res = await fetch(`${base}/api/event`, {
++      method: 'POST',
++      headers: {
++        'Content-Type': 'application/json',
++        'Origin': base,
++        'User-Agent': 'fengsheng-alert/2.0 (+ops; bot)',
++      },
++      body: JSON.stringify(payload),
++      signal: AbortSignal.timeout(timeoutMs),
++    });
++    const text = await res.text().catch(() => '');
++    return {
++      page,
++      status: res.status,
++      retryAfter: res.headers.get('retry-after') || '',
++      body: text.slice(0, 300),
++      d1Error: D1_ERROR_RE.test(text),
++      ms: Date.now() - startedAt,
++    };
++  } catch (e) {
++    return {
++      page,
++      status: 0,
++      retryAfter: '',
++      body: String((e && e.message) || e).slice(0, 300),
++      d1Error: false,
++      networkError: true,
++      ms: Date.now() - startedAt,
++    };
++  }
++}
++
++// 分类：ok / busy（503 类，触发 503 告警）/ rate_limited（429，单独计数）/ network（单独计数）
++function classify(r) {
++  if (r.networkError) return 'network';
++  if (r.status === 429) return 'rate_limited';
++  if (r.d1Error) return 'busy';
++  if (r.status >= 500) return 'busy';
++  return 'ok';
++}
++
++function mockProbe(mode, round, page) {
++  const mk = (status, extra) => Object.assign({ page, status, retryAfter: '', body: '', d1Error: false, ms: 5 }, extra || {});
++  if (mode === 'ok') return mk(200, { body: '{"ok":true,"stored":0,"duplicates":1}' });
++  if (mode === 'alert') {
++    // 前两轮 busy（同一页面连续两轮），第三轮恢复 → 仍应告警
++    return round <= 2
++      ? mk(503, { retryAfter: '30', body: '{"ok":false,"code":"UPSTREAM_BUSY"}', d1Error: false })
++      : mk(200, { body: '{"ok":true}' });
++  }
++  if (mode === 'flaky') {
++    // 只有第一轮 busy，第二轮起恢复 → 不构成「连续两轮」，不应告警
++    return round === 1
++      ? mk(503, { retryAfter: '30', body: '{"ok":false,"code":"UPSTREAM_BUSY"}' })
++      : mk(200, { body: '{"ok":true}' });
++  }
++  // mixed429：全部 429 → 只计数，不触发 503 告警
++  return mk(429, { retryAfter: '60', body: '{"error":"请求过于频繁，请稍后再试"}' });
++}
++
++function summarize(roundsResults, pages) {
++  const cat = { ok: 0, busy: 0, rate_limited: 0, network: 0 };
++  const codes = {};
++  const perPage = new Map();
++  pages.forEach(p => perPage.set(p, []));
++  roundsResults.forEach(roundResults => {
++    roundResults.forEach(r => {
++      const c = classify(r);
++      cat[c] += 1;
++      codes[r.status] = (codes[r.status] || 0) + 1;
++      if (!perPage.has(r.page)) perPage.set(r.page, []);
++      perPage.get(r.page).push(c);
++    });
++  });
++  let maxConsecutiveBusy = 0;
++  let busyPages = 0;
++  for (const seq of perPage.values()) {
++    let run = 0;
++    let localMax = 0;
++    for (const c of seq) {
++      if (c === 'busy') { run += 1; localMax = Math.max(localMax, run); } else { run = 0; }
++    }
++    if (localMax > 0) busyPages += 1;
++    maxConsecutiveBusy = Math.max(maxConsecutiveBusy, localMax);
++  }
++  const totalProbes = cat.ok + cat.busy + cat.rate_limited + cat.network;
++  const busyRatio = totalProbes ? cat.busy / totalProbes : 0;
++  const alert = maxConsecutiveBusy >= 2 || (busyRatio >= 0.5 && busyPages >= 2);
++  return { cat, codes, maxConsecutiveBusy, busyPages, busyRatio, totalProbes, alert };
++}
++
++function buildMessage(ctx) {
++  const { summary, roundsResults, rounds, pagesCount, windowFrom, windowTo, base, intervalSec } = ctx;
++  const failedPages = [];
++  roundsResults.forEach(rr => rr.forEach(r => {
++    if (classify(r) === 'busy' && !failedPages.includes(r.page)) failedPages.push(r.page);
++  }));
++  const codes = Object.keys(summary.codes).sort().map(c => `${c}×${summary.codes[c]}`).join(' / ');
++  const lines = [];
++  lines.push(`🔴 /api/event 503 告警（连续 ${summary.maxConsecutiveBusy} 轮）`);
++  lines.push(`站点：${base}`);
++  lines.push(`时间窗：${isoCst(windowFrom)} ~ ${isoCst(windowTo)}（${rounds} 轮 × ${pagesCount} 页，轮间隔 ${intervalSec}s）`);
++  lines.push(`分类计数：busy(503/5xx/D1_ERROR) ${summary.cat.busy} / 429 ${summary.cat.rate_limited} / 网络错误 ${summary.cat.network} / 正常 ${summary.cat.ok}`);
++  lines.push(`状态码分布：${codes}`);
++  lines.push(`连续两轮以上失败的页面：${summary.maxConsecutiveBusy >= 2 ? failedPages.length : 0} 个；busy 占比 ${(summary.busyRatio * 100).toFixed(1)}%`);
++  lines.push('');
++  failedPages.slice(0, 15).forEach(p => { lines.push(`· ${p}`); });
++  lines.push('');
++  lines.push('基线（据执行会话回报，未独立复核）：010 去重索引于 2026-12-17 01:42Z 执行（run 49952753663），重复只可能来自窗口内旧数据。');
++  lines.push('判据：同一页面相邻两轮 busy，或 busy 占比 ≥50% 且覆盖 ≥2 页；429/网络错误单独计数，不触发 503 告警。');
++  lines.push('处置：先看响应体是否含 D1_ERROR（额度耗尽 → 查 /api/stats* 读放大），再决定是否降级统计接口。');
++  lines.push('来源：scripts/alert_event_503.mjs（bot webhook，无状态单次判定）');
++  return lines.join('\n');
++}
++
++async function push(webhook, text) {
++  const res = await fetch(webhook, {
++    method: 'POST',
++    headers: { 'Content-Type': 'application/json' },
++    body: JSON.stringify({ msg_type: 'text', content: { text } }),
++    signal: AbortSignal.timeout(10000),
++  });
++  const body = await res.text().catch(() => '');
++  return { ok: res.ok, status: res.status, body: body.slice(0, 200) };
++}
++
++async function main() {
++  const args = parseArgs(process.argv.slice(2));
++  const webhook = process.env.FEISHU_ALERT_WEBHOOK || process.env.FS_ALERT_WEBHOOK || '';
++  // 2026-12-17 最终口径：未配置 webhook 时 stdout 只许一行 `SKIP: no webhook`，退出码 0。
++  //   因此这里在探测之前直接短路——不打印轮次/分布/DECISION，也不打任何额外说明。
++  //   dry-run 例外：它不依赖 webhook，仍走完整判定以便看正文。
++  if (!webhook && !args.dryRun) {
++    console.log('SKIP: no webhook');
++    return 0;
++  }
++  const windowFrom = new Date();
++  const roundsResults = [];
++
++  if (args.mock) {
++    for (let round = 1; round <= args.rounds; round += 1) {
++      roundsResults.push(args.pages.map(p => mockProbe(args.mock, round, p)));
++    }
++  } else {
++    for (let round = 1; round <= args.rounds; round += 1) {
++      if (round > 1 && args.interval > 0) await sleep(args.interval);
++      const results = [];
++      for (const page of args.pages) results.push(await probe(args.base, page, args.timeout));
++      roundsResults.push(results);
++      console.log(`[alert] 第 ${round}/${args.rounds} 轮：` + results.map(r => `${r.page}=${classify(r)}`).join(' '));
++    }
++  }
++  const windowTo = new Date();
++  const summary = summarize(roundsResults, args.pages);
++  const mode = args.mock ? `mock=${args.mock}` : 'live';
++
++  console.log(`[alert] ${mode} ${args.rounds} 轮 × ${args.pages.length} 页 = ${summary.totalProbes} 次探测`);
++  console.log(`[alert] busy=${summary.cat.busy} 429=${summary.cat.rate_limited} network=${summary.cat.network} ok=${summary.cat.ok}；最大连续 busy=${summary.maxConsecutiveBusy}；busy 占比=${(summary.busyRatio * 100).toFixed(1)}%`);
++  console.log(`[alert] DECISION: ${summary.alert ? 'ALERT' : 'NO_ALERT'}`);
++
++  const expected = args.expect === 'alert' ? true : (args.expect === 'no-alert' ? false : null);
++  if (expected !== null && expected !== summary.alert) {
++    console.error(`[alert] --expect=${args.expect} 与实际判定不一致`);
++    return 1;
++  }
++  if (!summary.alert) return 0;
++
++  const message = buildMessage({ summary, roundsResults, rounds: args.rounds, pagesCount: args.pages.length, windowFrom, windowTo, base: args.base, intervalSec: Math.round(args.interval / 1000) });
++  if (args.dryRun) {
++    console.log('[alert] --dry-run，告警正文如下（未推送）:\n');
++    console.log(message);
++    return 2;
++  }
++  if (!webhook) {
++    // 兜底分支（正常已在 main 入口短路）：同样只留一行 SKIP、退出码 0。
++    console.log('SKIP: no webhook');
++    return 0;
++  }
++  const sent = await push(webhook, message);
++  if (!sent.ok) {
++    console.error(`[alert] 推送失败 HTTP ${sent.status}: ${sent.body}`);
++    return 1;
++  }
++  console.log('[alert] 已以 bot 身份推送告警');
++  // 2026-12-17 最终口径：命中判据且推送成功 → 退出码 2（与 dry-run 同码：代表「有告警」）。
++  return 2;
++}
++
++main().then(code => process.exit(code)).catch(err => {
++  console.error('[alert] 脚本异常:', (err && err.stack) || err);
++  process.exit(1);
++});
+diff --git a/scripts/probe_rate_limit_403.mjs b/scripts/probe_rate_limit_403.mjs
+new file mode 100644
+index 0000000..196631a
+--- /dev/null
++++ b/scripts/probe_rate_limit_403.mjs
+@@ -0,0 +1,168 @@
++#!/usr/bin/env node
++// 复现/取证脚本：区分「9 字节裸 Forbidden 403」的来源
++//   - Worker 限流桶：应回 429 + JSON/HTML + Retry-After（不是 403）
++//   - Worker WAF（UA / 利用路径）：403 裸 Forbidden，带 X-Blocked / X-Banned
++//   - Cloudflare 边缘或本地出口代理：没有 Worker 的安全头 / CF-Ray
++//
++// 用法：
++//   node scripts/probe_rate_limit_403.mjs burst              # 单连接连打（可触发限流）
++//   node scripts/probe_rate_limit_403.mjs sequential --count 8
++//   node scripts/probe_rate_limit_403.mjs ua-matrix          # 页面 UA 矩阵
++//
++// 说明：走 curl 子进程是为了复用环境变量里的 HTTPS_PROXY（云沙箱直连会被拦），
++//       curl 的 keep-alive 单连接也能稳定命中同一个 Worker isolate 的限流桶。
++
++import { execFileSync } from 'node:child_process';
++import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++
++const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
++const BOT_UAS = {
++  Googlebot: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
++  Baiduspider: 'Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)',
++  Bingbot: 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
++  Sogou: 'Sogou web spider/4.0(+http://www.sogou.com/docs/help/webmasters.htm#07)',
++  GPTBot: 'GPTBot/1.0 (+https://openai.com/gptbot)',
++  Empty: '',
++  Browser: BROWSER_UA,
++};
++
++const args = process.argv.slice(2);
++const mode = args[0] || 'burst';
++const flag = (name, fallback) => {
++  const i = args.indexOf(`--${name}`);
++  return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
++};
++const base = flag('base', 'https://fengsheng.tech');
++const count = Number(flag('count', 140));
++const pagePath = flag('path', '/');
++const apiPath = flag('api-path', '/api/health');
++
++function runCurl(curlArgs) {
++  return execFileSync('curl', curlArgs, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
++}
++
++function parseHeaders(dump) {
++  const blocks = dump.split(/\r?\n\r?\n/).filter(b => /^HTTP\//.test(b));
++  return blocks.map(block => {
++    const lines = block.split(/\r?\n/);
++    const status = Number((lines[0].match(/\s(\d{3})\s?/) || [])[1] || 0);
++    const headers = {};
++    for (const line of lines.slice(1)) {
++      const idx = line.indexOf(':');
++      if (idx > 0) headers[line.slice(0, idx).trim().toLowerCase()] = line.slice(idx + 1).trim();
++    }
++    return { status, headers };
++  }).filter(b => b.headers['cf-ray'] || b.headers['server'] || b.headers['content-type']);
++}
++
++function classify(entry) {
++  const h = entry.headers;
++  if (h['x-blocked'] || h['x-banned']) return 'worker-waf';
++  if (h['x-ratelimit-scope'] || h['retry-after'] || (entry.status === 429 && h['cf-ray'])) return 'worker-rate-limit';
++  if (!h['cf-ray']) return 'edge-or-proxy';
++  return 'worker-other';
++}
++
++function summarize(label, results) {
++  const counts = {};
++  for (const r of results) counts[r.status] = (counts[r.status] || 0) + 1;
++  const bareForbidden = results.filter(r => r.status === 403 && r.bodyLength === 9 && r.body.trim() === 'Forbidden');
++  console.log(`\n[${label}] 请求路径=${label.includes('api') ? apiPath : pagePath} 次数=${results.length}`);
++  console.log(`  状态分布: ${JSON.stringify(counts)}`);
++  if (bareForbidden.length) {
++    const sample = bareForbidden[0];
++    console.log(`  9 字节裸 Forbidden: ${bareForbidden.length} 次，分类=${classify(sample)}`);
++    console.log(`  样本响应头: ${JSON.stringify(sample.headers, null, 2)}`);
++  } else {
++    console.log('  9 字节裸 Forbidden: 0 次');
++  }
++  const firstNon200 = results.find(r => r.status !== 200 && r.status !== 404);
++  if (firstNon200) {
++    console.log(`  首个非 200 响应: status=${firstNon200.status} 分类=${classify(firstNon200)} body_length=${firstNon200.bodyLength}`);
++    console.log(`    Content-Type=${firstNon200.headers['content-type'] || ''} Retry-After=${firstNon200.headers['retry-after'] || '(无)'} X-RateLimit-Scope=${firstNon200.headers['x-ratelimit-scope'] || '(无)'} X-Blocked=${firstNon200.headers['x-blocked'] || '(无)'} CF-Ray=${firstNon200.headers['cf-ray'] || '(无)'} Server=${firstNon200.headers['server'] || '(无)'}`);
++    console.log(`    body 前 120 字符: ${firstNon200.body.slice(0, 120).replace(/\s+/g, ' ')}`);
++  }
++  return { counts, bareForbidden: bareForbidden.length };
++}
++
++function burstKeepAlive() {
++  const dir = mkdtempSync(path.join(tmpdir(), 'fs-probe-'));
++  const dumpFile = path.join(dir, 'headers.txt');
++  const bodyFile = path.join(dir, 'body.txt');
++  const curlArgs = ['-sS', '--http2', '-A', BROWSER_UA, '-D', dumpFile, '-w', '%{http_code} %{size_download}\n'];
++  for (let i = 1; i <= count; i++) curlArgs.push('-o', bodyFile, `${base}${apiPath}?_probe=${i}`);
++  let out = '';
++  try {
++    out = runCurl(curlArgs);
++  } finally {
++    const rows = out.trim().split(/\r?\n/).filter(Boolean).map(line => {
++      const [status, bodyLength] = line.split(' ').map(Number);
++      return { status, bodyLength };
++    });
++    const headers = parseHeaders(readFileSync(dumpFile, 'utf8'));
++    // curl 多 URL 时 body 会顺序落到同一个文件，最后一个响应即最终态用于展示
++    const body = readFileSync(bodyFile, 'utf8');
++    const results = rows.map((row, idx) => ({
++      ...row,
++      headers: (headers[idx] || {}).headers || {},
++      body: idx === rows.length - 1 ? body : '',
++    }));
++    // 补一次单请求，拿到被限流时的真实正文（curl 多 URL 共写一个文件时正文会被覆盖）
++    if (results.some(r => r.status === 429)) {
++      const sampleFile = path.join(dir, 'sample.txt');
++      const sampleHeaderFile = path.join(dir, 'sample-headers.txt');
++      runCurl(['-sS', '--http2', '-A', BROWSER_UA, '-D', sampleHeaderFile, '-o', sampleFile, `${base}${apiPath}?_sample=1`]);
++      const sampleHeaders = parseHeaders(readFileSync(sampleHeaderFile, 'utf8'));
++      const sampleBody = readFileSync(sampleFile, 'utf8');
++      const sample = sampleHeaders[sampleHeaders.length - 1] || { status: 0, headers: {} };
++      console.log(`\n[burst-api] 限流样本单请求: status=${sample.status} body_length=${sampleBody.length} body=${sampleBody.slice(0, 120).replace(/\s+/g, ' ')}`);
++    }
++    summarize('burst-api', results);
++    rmSync(dir, { recursive: true, force: true });
++  }
++}
++
++function sequential() {
++  const results = [];
++  for (let i = 1; i <= count; i++) {
++    const dir = mkdtempSync(path.join(tmpdir(), 'fs-probe-'));
++    const dumpFile = path.join(dir, 'headers.txt');
++    const bodyFile = path.join(dir, 'body.txt');
++    runCurl(['-sS', '--http2', '-A', BROWSER_UA, '-D', dumpFile, '-o', bodyFile, '-w', '%{http_code} %{size_download}\n', `${base}${apiPath}?_seq=${i}`]);
++    const headerBlocks = parseHeaders(readFileSync(dumpFile, 'utf8'));
++    const body = readFileSync(bodyFile, 'utf8');
++    const last = headerBlocks[headerBlocks.length - 1] || { status: 0, headers: {} };
++    results.push({ status: last.status, bodyLength: body.length, headers: last.headers, body });
++    rmSync(dir, { recursive: true, force: true });
++  }
++  summarize('sequential-api', results);
++}
++
++function uaMatrix() {
++  const results = [];
++  for (const [name, ua] of Object.entries(BOT_UAS)) {
++    const dir = mkdtempSync(path.join(tmpdir(), 'fs-probe-'));
++    const dumpFile = path.join(dir, 'headers.txt');
++    const bodyFile = path.join(dir, 'body.txt');
++    runCurl(['-sS', '--http2', '-A', ua, '-D', dumpFile, '-o', bodyFile, '-w', '%{http_code} %{size_download}\n', `${base}${pagePath}`]);
++    const headerBlocks = parseHeaders(readFileSync(dumpFile, 'utf8'));
++    const body = readFileSync(bodyFile, 'utf8');
++    const last = headerBlocks[headerBlocks.length - 1] || { status: 0, headers: {} };
++    const entry = { ua: name, status: last.status, bodyLength: body.length, headers: last.headers, body };
++    results.push(entry);
++    console.log(`[ua-matrix] ${name.padEnd(11)} status=${entry.status} body_length=${entry.bodyLength} 分类=${classify(entry)} X-Blocked=${last.headers['x-blocked'] || '(无)'} body=${body.slice(0, 20).replace(/\s+/g, ' ')}`);
++    rmSync(dir, { recursive: true, force: true });
++  }
++  const bare = results.filter(r => r.status === 403 && r.bodyLength === 9);
++  console.log(`\n[ua-matrix] 9 字节裸 Forbidden: ${bare.length} 次 (${bare.map(r => r.ua).join(', ') || '无'})`);
++}
++
++if (mode === 'burst') burstKeepAlive();
++else if (mode === 'sequential') sequential();
++else if (mode === 'ua-matrix') uaMatrix();
++else {
++  console.error('未知模式，可选：burst | sequential | ua-matrix');
++  process.exit(2);
++}
+diff --git a/scripts/verify_migration_010.mjs b/scripts/verify_migration_010.mjs
+new file mode 100644
+index 0000000..4d430a9
+--- /dev/null
++++ b/scripts/verify_migration_010.mjs
+@@ -0,0 +1,128 @@
++#!/usr/bin/env node
++/**
++ * migration/010（events 去重唯一索引）生产执行状态核验 —— 只读
++ * ------------------------------------------------------------
++ * 事实基线（据执行会话回报，未独立复核）：010 于 2026-12-17 01:42Z 在生产 D1 执行（run 49952753663）
++ *   · d1-migrate.yml run 49952753663 success
++ *   · migration_file = 010_add_events_dedupe_unique_index.sql
++ *   · bookmark 00001e0b-…，rows_read 90699 / rows_written 139
++ *   · 执行后 4 次同 payload 连投：stored:1/duplicates:0 → 后三次 stored:0/duplicates:1
++ *   · 索引清单已出现 idx_events_dedupe
++ * 本脚本的角色是「可复核」：按 idx_events_dedupe 是否存在输出 PASS/FAIL，
++ * 并用 wrangler d1 migrations list 做旁证（本仓历史迁移多为人工 execute，
++ * wrangler 迁移台账可能为空，此时以索引为准，不据此判 FAIL）。
++ *
++ * 只读：仅执行 SELECT 与 migrations list，不写库、不执行迁移、不改 workflow。
++ * 取不到凭据/工具时输出 UNVERIFIED 并写明原因（不等于已生效，也不等于未执行）。
++ *
++ * 用法：
++ *   node scripts/verify_migration_010.mjs [--db fengsheng-events] [--json]
++ * 退出码：0 = PASS（索引存在）；1 = FAIL（查询成功但索引不存在）；2 = 脚本异常；3 = UNVERIFIED（无法复核）
++ */
++
++import { spawnSync } from 'node:child_process';
++
++const CANDIDATES = ['fengsheng-db', 'fengsheng-events', 'fengsheng-db-prod'];
++const INDEX_QUERY = "SELECT name, sql FROM sqlite_master WHERE type='index' AND name='idx_events_dedupe';";
++
++function parseArgs(argv) {
++  const out = { db: '', json: false };
++  for (let i = 0; i < argv.length; i += 1) {
++    if (argv[i] === '--db') out.db = argv[++i];
++    else if (argv[i] === '--json') out.json = true;
++  }
++  return out;
++}
++
++function hasWrangler() {
++  const probe = spawnSync('wrangler', ['--version'], { encoding: 'utf8' });
++  return probe.status === 0;
++}
++
++function runWrangler(args) {
++  const res = spawnSync('wrangler', args, { encoding: 'utf8', timeout: 120000 });
++  return {
++    status: res.status,
++    stdout: (res.stdout || '').trim(),
++    stderr: (res.stderr || '').trim(),
++    error: res.error ? String(res.error.message || res.error) : '',
++  };
++}
++
++function main() {
++  const args = parseArgs(process.argv.slice(2));
++  const missingEnv = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'].filter(k => !process.env[k]);
++  if (missingEnv.length) {
++    const reason = `缺少 ${missingEnv.join(', ')}（未取到 Cloudflare 凭据），无法访问生产 D1`;
++    console.log(`UNVERIFIED: ${reason}`);
++    console.log('基线（据执行会话回报，未独立复核）：2026-12-17 01:42Z 执行（run 49952753663）。本结论不代表索引不存在。');
++    return 3;
++  }
++  if (!hasWrangler()) {
++    const reason = '未找到 wrangler（可 npx wrangler@latest），无法访问生产 D1';
++    console.log(`UNVERIFIED: ${reason}`);
++    console.log('基线（据执行会话回报，未独立复核）：2026-12-17 01:42Z 执行（run 49952753663）。本结论不代表索引不存在。');
++    return 3;
++  }
++
++  const dbs = args.db ? [args.db] : CANDIDATES;
++  const report = [];
++  for (const db of dbs) {
++    const q = runWrangler(['d1', 'execute', db, '--remote', '--command', INDEX_QUERY, '--json']);
++    const indexFound = q.status === 0 && /idx_events_dedupe/.test(q.stdout);
++    const migrations = runWrangler(['d1', 'migrations', 'list', db, '--remote']);
++    const ledgerMentions010 = /010/i.test(migrations.stdout);
++    const entry = {
++      db,
++      index_found: indexFound,
++      query_status: q.status,
++      query_error: q.error || q.stderr.slice(0, 500) || null,
++      query_stdout: q.stdout.slice(0, 2000) || null,
++      migrations_status: migrations.status,
++      ledger_mentions_010: ledgerMentions010,
++      migrations_stdout: migrations.stdout.slice(0, 2000) || null,
++      migrations_error: migrations.error || migrations.stderr.slice(0, 500) || null,
++    };
++    report.push(entry);
++    if (indexFound) break;
++  }
++
++  const hit = report.find(r => r.index_found);
++  const queriedOk = report.some(r => r.query_status === 0);
++  const verdict = hit ? 'PASS' : (queriedOk ? 'FAIL' : 'UNVERIFIED');
++
++  if (args.json) {
++    console.log(JSON.stringify({
++      verdict,
++      db: hit ? hit.db : null,
++      baseline: { executed_at: '2026-12-17T01:42:00Z', run_id: '49952753663', index: 'idx_events_dedupe' },
++      report,
++    }, null, 2));
++  } else {
++    for (const r of report) {
++      console.log(`\n== ${r.db} ==`);
++      console.log(`idx_events_dedupe 存在: ${r.index_found ? 'YES' : (r.query_status === 0 ? 'NO' : '查询失败')}`);
++      console.log(`查询退出码: ${r.query_status}${r.query_error ? ' | ' + r.query_error : ''}`);
++      if (r.query_stdout) console.log(`查询输出: ${r.query_stdout}`);
++      console.log(`migrations list 退出码: ${r.migrations_status}，台账含 010: ${r.ledger_mentions_010 ? 'YES' : '未检出'}`);
++      if (r.migrations_stdout) console.log(`migrations list 输出:\n${r.migrations_stdout}`);
++      if (!r.ledger_mentions_010) {
++        console.log('注：本仓历史迁移以人工 execute 为主，wrangler 迁移台账可能为空；以索引存在与否为准。');
++      }
++    }
++    if (verdict === 'PASS') {
++      console.log(`\n结论 PASS：${hit.db} 上 idx_events_dedupe 存在（与 2026-12-17 01:42Z / run 49952753663 记录一致）`);
++    } else if (verdict === 'FAIL') {
++      console.log('\n结论 FAIL：查询成功但未发现 idx_events_dedupe —— 与 01:42Z 的历史记录不一致，需排查是否被重建/回滚');
++    } else {
++      console.log('\nUNVERIFIED: 所有候选库的查询都未成功（凭据或网络问题），原因见上方查询退出码/错误。');
++      console.log('基线（据执行会话回报，未独立复核）：2026-12-17 01:42Z 执行（run 49952753663）。本结论不代表索引不存在。');
++    }
++  }
++
++  if (verdict === 'PASS') return 0;
++  if (verdict === 'FAIL') return 1;
++  return 3;
++}
++
++process.exit(main());
+diff --git a/sitemap.xml b/sitemap.xml
+index 4d8c660..16ae489 100644
+--- a/sitemap.xml
++++ b/sitemap.xml
+@@ -8,6 +8,8 @@
+   <url><loc>https://fengsheng.tech/mentor/</loc><lastmod>2026-12-02</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+   <url><loc>https://fengsheng.tech/wotu/</loc><lastmod>2026-12-18</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+   <url><loc>https://fengsheng.tech/wotu/PRE-BROKER/</loc><lastmod>2026-12-18</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
++  <url><loc>https://fengsheng.tech/wotu/broker/</loc><lastmod>2026-12-18</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
++  <url><loc>https://fengsheng.tech/wotu/lease/</loc><lastmod>2026-12-18</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+   <url><loc>https://fengsheng.tech/academy/</loc><lastmod>2026-12-16</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+   <url><loc>https://fengsheng.tech/academy/core-courses/</loc><lastmod>2026-12-16</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+   <url><loc>https://fengsheng.tech/academy/core-courses/learn/</loc><lastmod>2026-12-16</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+diff --git a/tests/event-status.test.mjs b/tests/event-status.test.mjs
+new file mode 100644
+index 0000000..f44e311
+--- /dev/null
++++ b/tests/event-status.test.mjs
+@@ -0,0 +1,138 @@
++/**
++ * /api/event 状态码契约回归
++ * 运行: node --test tests/event-status.test.mjs
++ *
++ * 覆盖（2026-12-17 整改）：
++ *   1. 非法 JSON / 空体 / 缺 type → 400，且不带 Retry-After（不能把坏请求排进退避队列）
++ *   2. D1 额度/过载错误 → 503 + Retry-After: 30（保留故障可见性，不做 204 静默）
++ *   3. 正常事件 20 次连发 → 全部 200
++ *
++ * 说明：直接跑生产 _worker.js 原文（导出为 .mjs 临时文件后 import），
++ *      D1 用内存桩，只替换批处理行为，不改任何业务逻辑。
++ */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { fileURLToPath, pathToFileURL } from 'node:url';
++
++const __dirname = path.dirname(fileURLToPath(import.meta.url));
++const ROOT = path.resolve(__dirname, '..');
++
++const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-event-status-'));
++const workerPath = path.join(tmpDir, 'worker.mjs');
++fs.copyFileSync(path.join(ROOT, '_worker.js'), workerPath);
++const worker = (await import(pathToFileURL(workerPath).href)).default;
++
++function makeDb(options) {
++  const opts = options || {};
++  const state = { batchCalls: 0, statements: 0 };
++  const stmt = (sql) => ({
++    sql,
++    bind() { return stmt(sql); },
++    async run() { return { success: true, meta: { changes: 1 } }; },
++    async first() { return null; },
++    async all() { return { results: [] }; },
++  });
++  return {
++    state,
++    db: {
++      prepare(sql) { return stmt(sql); },
++      async batch(stmts) {
++        state.batchCalls += 1;
++        state.statements += stmts.length;
++        if (opts.throwOnBatch) throw new Error(opts.throwOnBatch);
++        return stmts.map(() => ({ success: true, meta: { changes: 1 } }));
++      },
++    },
++  };
++}
++
++function makeEnv(options) {
++  const { db } = makeDb(options);
++  return {
++    DB: db,
++    ASSETS: { async fetch() { return new Response('{}', { status: 404 }); } },
++  };
++}
++
++let ipSeq = 0;
++function eventRequest(body) {
++  ipSeq += 1;
++  return new Request('https://fengsheng.tech/api/event', {
++    method: 'POST',
++    headers: {
++      'Content-Type': 'application/json',
++      'Origin': 'https://fengsheng.tech',
++      'Host': 'fengsheng.tech',
++      'CF-Connecting-IP': `203.0.113.${ipSeq % 250}`,
++      'User-Agent': 'node-test/1.0',
++    },
++    body,
++  });
++}
++
++const ctx = { waitUntil() {} };
++
++async function post(body, options) {
++  return worker.fetch(eventRequest(body), makeEnv(options), ctx);
++}
++
++test('非法 JSON → 400，且不带 Retry-After', async () => {
++  const res = await post('{"type": "pageview",');
++  assert.equal(res.status, 400);
++  assert.equal(res.headers.get('Retry-After'), null, '400 不能带 Retry-After');
++  const body = await res.json();
++  assert.equal(body.ok, false);
++});
++
++test('空请求体 → 400', async () => {
++  const res = await post('');
++  assert.equal(res.status, 400);
++  assert.equal(res.headers.get('Retry-After'), null);
++});
++
++test('缺 type 字段 → 400，且不写库', async () => {
++  const opts = {};
++  const res = await post(JSON.stringify([{ uid: 'u1', page: '/knowledge/' }]), opts);
++  assert.equal(res.status, 400);
++  assert.equal(res.headers.get('Retry-After'), null);
++});
++
++test('D1 额度耗尽 → 503 + Retry-After: 30，响应体只给通用码（不泄露内部错误）', async () => {
++  const res = await post(
++    JSON.stringify([{ type: 'pageview', uid: 'u1', page: '/knowledge/', ts: Date.now() }]),
++    { throwOnBatch: "D1_ERROR: Exceeded D1's free tier daily row read limit while running SELECT * FROM events" }
++  );
++  assert.equal(res.status, 503);
++  assert.equal(res.headers.get('Retry-After'), '30');
++  const text = await res.text();
++  const body = JSON.parse(text);
++  assert.equal(body.ok, false);
++  assert.equal(body.code, 'UPSTREAM_BUSY', '应返回稳定错误码');
++  // 对外文案不得泄露：内部错误串 / SQL 关键字 / 表名
++  assert.doesNotMatch(text, /D1_ERROR/i, '不得回显 D1 内部错误串');
++  assert.doesNotMatch(text, /\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|JOIN|CREATE|DROP|ALTER|TABLE|INDEX|UNIQUE)\b/i, '不得回显 SQL 关键字');
++  assert.doesNotMatch(text, /\b(events|stats_totals|stats_uid|stats_product|stats_meta|stats_uid_prod|partner_intents|leads|experience|sqlite_master|d1)\b/i, '不得回显表名/库名');
++});
++
++test('正常事件 20 次连发 → 全部 200 且 stored=1', async () => {
++  const env = makeEnv({});
++  for (let i = 0; i < 20; i += 1) {
++    const res = await worker.fetch(
++      eventRequest(JSON.stringify([{ type: 'pageview', uid: `u${i}`, page: '/knowledge/', ts: 1800000000000 + i }])),
++      env,
++      ctx
++    );
++    assert.equal(res.status, 200, `第 ${i + 1} 次应 200`);
++    assert.equal(res.headers.get('Retry-After'), null);
++    const body = await res.json();
++    assert.equal(body.ok, true);
++    assert.equal(body.stored, 1);
++  }
++});
++
++test('cleanup', () => {
++  fs.rmSync(tmpDir, { recursive: true, force: true });
++});
+diff --git a/tests/health-degraded-cache.test.mjs b/tests/health-degraded-cache.test.mjs
+new file mode 100644
+index 0000000..8669337
+--- /dev/null
++++ b/tests/health-degraded-cache.test.mjs
+@@ -0,0 +1,95 @@
++/**
++ * /api/health 降级态缓存回归（2026-12-17）
++ * 运行: node --test tests/health-degraded-cache.test.mjs
++ *
++ * 缺陷：safeD1First 吞异常返回兜底值，兜底值看起来和「空数据」一样；
++ *      熔断要连续 5 次失败才打开。于是「D1 已经在报错、熔断还没打开」这个窗口里，
++ *      /api/health 会返回 status:ok / db:connected，并被共享缓存按 120s 缓存 —— 健康检查撒谎。
++ *
++ * 本用例只让 lastEvent 那条查询抛错（每次请求只失败 1 次，熔断始终不打开），
++ * 断言 call1 / call2 都是 degraded + BYPASS（不进缓存），且第 3 次 DB 恢复后能立刻回到 ok，读到的不是旧缓存。
++ */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { fileURLToPath, pathToFileURL } from 'node:url';
++
++const __dirname = path.dirname(fileURLToPath(import.meta.url));
++const ROOT = path.resolve(__dirname, '..');
++
++const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-health-cache-'));
++const workerPath = path.join(tmpDir, 'worker.mjs');
++fs.copyFileSync(path.join(ROOT, '_worker.js'), workerPath);
++const worker = (await import(pathToFileURL(workerPath).href)).default;
++
++// 只让「最近一条事件」的查询失败：每次 health 请求累计 1 次失败，远达不到熔断阈值（5）
++function makeEnv({ failLastEvent }) {
++  const stmt = (sql) => ({
++    sql,
++    bind() { return stmt(sql); },
++    async run() { return { success: true, meta: { changes: 0 } }; },
++    async first() {
++      if (failLastEvent && /ORDER BY ts DESC LIMIT 1/i.test(sql)) {
++        throw new Error('D1_ERROR: Exceeded D1 free tier daily row read limit (SELECT * FROM events)');
++      }
++      return null;
++    },
++    async all() { return { results: [] }; },
++  });
++  return {
++    DB: { prepare(sql) { return stmt(sql); }, async batch(list) { return list.map(() => ({ success: true, meta: { changes: 0 } })); } },
++    ASSETS: { async fetch() { return new Response('{}', { status: 404 }); } },
++  };
++}
++
++let ipSeq = 0;
++function healthRequest() {
++  ipSeq += 1;
++  return new Request('https://fengsheng.tech/api/health', {
++    method: 'GET',
++    headers: {
++      'Origin': 'https://fengsheng.tech',
++      'Host': 'fengsheng.tech',
++      'CF-Connecting-IP': `198.51.100.${ipSeq % 250}`,
++      'User-Agent': 'node-test/1.0',
++    },
++  });
++}
++
++const ctx = { waitUntil() {} };
++
++test('D1 报错但熔断未打开 → /api/health 判降级且不进缓存（call1 / call2）', async () => {
++  const broken = makeEnv({ failLastEvent: true });
++
++  const res1 = await worker.fetch(healthRequest(), broken, ctx);
++  const text1 = await res1.text();
++  const body1 = JSON.parse(text1);
++  assert.equal(res1.status, 200);
++  assert.equal(body1.status, 'degraded', 'captured D1 异常必须判降级');
++  assert.equal(body1.db, 'error');
++  assert.equal(body1.db_connected, false);
++  assert.equal(body1.error, 'd1_query_failed', '对外只给稳定枚举，不回显内部错误串');
++  assert.equal(res1.headers.get('X-Stats-Cache'), 'BYPASS', 'call1 不得写入缓存');
++  assert.doesNotMatch(text1, /D1_ERROR|daily row read limit|SELECT/i, '不得回显内部错误串');
++
++  const res2 = await worker.fetch(healthRequest(), broken, ctx);
++  const body2 = await res2.json();
++  assert.equal(body2.status, 'degraded', 'call2 不得命中 call1 的缓存');
++  assert.equal(body2.db, 'error');
++  assert.equal(res2.headers.get('X-Stats-Cache'), 'BYPASS', 'call2 仍不得命中缓存');
++});
++
++test('DB 恢复后同一个 isolate 立即返回 ok（证明没有被缓存的旧降级态/旧 ok 态干扰）', async () => {
++  const healthy = makeEnv({ failLastEvent: false });
++  const res = await worker.fetch(healthRequest(), healthy, ctx);
++  const body = await res.json();
++  assert.equal(body.status, 'ok');
++  assert.equal(body.db, 'connected');
++  assert.equal(body.db_connected, true);
++});
++
++test('cleanup', () => {
++  fs.rmSync(tmpDir, { recursive: true, force: true });
++});
+diff --git a/tests/rate-limit-response.test.mjs b/tests/rate-limit-response.test.mjs
+new file mode 100644
+index 0000000..da3b867
+--- /dev/null
++++ b/tests/rate-limit-response.test.mjs
+@@ -0,0 +1,226 @@
++// 限流响应契约 + 搜索引擎放行回归（合并 0001 百度语义）
++// 目的：
++//   1. 限流一律 429 + Retry-After + 可读正文（人类 120/min、API 30/min、搜索 5/30s、搜索引擎 600/min）
++//   2. 已放行搜索引擎（Googlebot/Bingbot/Sogou/360Spider）不占人类桶；Baiduspider 公开页放行、受保护页仍 403
++//   3. GPTBot / 空 UA / 利用路径 / 内部路径 / 受保护页原有语义不变
++// _worker.js 没有 "type":"module"，复制成 .mjs 后再 import（与 scripts/smoke_test_worker.mjs 同法）。
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { copyFile, mkdtemp } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { pathToFileURL } from 'node:url';
++
++const ROOT = path.resolve(import.meta.dirname, '..');
++const tmpDir = await mkdtemp(path.join(tmpdir(), 'fs-rate-limit-'));
++const workerPath = path.join(tmpDir, 'worker.mjs');
++await copyFile(path.join(ROOT, '_worker.js'), workerPath);
++const worker = (await import(pathToFileURL(workerPath).href)).default;
++
++// Worker 运行时全局缓存
++globalThis.caches = {
++  default: {
++    match: async () => null,
++    put: async () => undefined,
++    delete: async () => false,
++  },
++};
++
++const HOME_HTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>首页</title></head><body><h1>风声</h1></body></html>';
++const env = {
++  ASSETS: {
++    fetch: async req => {
++      const url = new URL(req.url);
++      if (url.pathname === '/') {
++        return new Response(HOME_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
++      }
++      return new Response('not found', { status: 404, headers: { 'Content-Type': 'text/plain' } });
++    },
++  },
++};
++const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
++
++const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
++const BAIDU_UA = 'Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)';
++const BING_UA = 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)';
++const GOOGLE_UA = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
++const SOGOU_UA = 'Sogou web spider/4.0(+http://www.sogou.com/docs/help/webmasters.htm#07)';
++const SPIDER_360_UA = 'Mozilla/5.0 (compatible; 360Spider)';
++const HAOSOU_UA = 'Mozilla/5.0 (compatible; HaosouSpider; +http://www.haosou.com/help/webmasters)';
++
++function makeRequest(pathname, ip, ua = BROWSER_UA, method = 'GET') {
++  return new Request(`https://fengsheng.tech${pathname}`, {
++    method,
++    headers: {
++      Host: 'fengsheng.tech',
++      Origin: 'https://fengsheng.tech',
++      'CF-Connecting-IP': ip,
++      'User-Agent': ua,
++    },
++  });
++}
++
++async function call(pathname, ip, ua, method) {
++  return worker.fetch(makeRequest(pathname, ip, ua, method), env, ctx);
++}
++
++function assertRetryAfter(resp, maxSeconds) {
++  const retryAfter = resp.headers.get('Retry-After');
++  assert.ok(retryAfter, '限流响应必须带 Retry-After');
++  assert.match(retryAfter, /^\d+$/, `Retry-After 必须是整数秒，实际 ${retryAfter}`);
++  const seconds = Number(retryAfter);
++  assert.ok(seconds >= 1 && seconds <= maxSeconds, `Retry-After 应在 1..${maxSeconds}，实际 ${seconds}`);
++  return seconds;
++}
++
++test('人类 120/min：429 + Retry-After + 可读 HTML，不是裸 Forbidden', async () => {
++  const ip = '198.51.100.10';
++  // /gate/ 命中全局限流（非 /api/，也不在页面放行名单）
++  for (let i = 0; i < 120; i++) {
++    const resp = await call('/gate/', ip);
++    assert.notEqual(resp.status, 429, `第 ${i + 1} 次不应限流，实际 ${resp.status}`);
++  }
++  const limited = await call('/gate/', ip);
++  assert.equal(limited.status, 429);
++  const seconds = assertRetryAfter(limited, 60);
++  assert.equal(limited.headers.get('X-RateLimit-Scope'), 'global');
++  assert.match(limited.headers.get('Content-Type') || '', /text\/html/);
++  const body = await limited.text();
++  assert.notEqual(body.trim(), 'Forbidden', '页面限流不得返回 9 字节裸 Forbidden');
++  assert.match(body, /请求过于频繁/);
++  assert.match(body, new RegExp(`${seconds} 秒`));
++
++  // 普通页面 GET 不进入全局限流桶
++  assert.equal((await call('/', ip)).status, 200);
++});
++
++test('API 30/min：429 + Retry-After + JSON 可读提示，不是裸 Forbidden', async () => {
++  const ip = '198.51.100.11';
++  for (let i = 0; i < 30; i++) {
++    const resp = await call('/api/__rate_limit_probe', ip);
++    assert.notEqual(resp.status, 429, `第 ${i + 1} 次不应限流，实际 ${resp.status}`);
++  }
++  const limited = await call('/api/__rate_limit_probe', ip);
++  assert.equal(limited.status, 429);
++  const seconds = assertRetryAfter(limited, 60);
++  assert.equal(limited.headers.get('X-RateLimit-Scope'), 'api');
++  const text = await limited.text();
++  assert.notEqual(text.trim(), 'Forbidden');
++  const json = JSON.parse(text);
++  assert.match(json.error, /请求过于频繁/);
++  assert.equal(json.retry_after, seconds);
++});
++
++test('搜索接口 5/30s：429 + Retry-After + JSON，不是裸 Forbidden', async () => {
++  const ip = '198.51.100.12';
++  for (let i = 0; i < 5; i++) {
++    const resp = await call('/api/search?q=%E6%88%BF%E4%BA%A7', ip);
++    assert.notEqual(resp.status, 429, `第 ${i + 1} 次不应限流，实际 ${resp.status}`);
++  }
++  const limited = await call('/api/search?q=%E6%88%BF%E4%BA%A7', ip);
++  assert.equal(limited.status, 429);
++  const seconds = assertRetryAfter(limited, 30);
++  assert.equal(limited.headers.get('X-RateLimit-Scope'), 'search');
++  const text = await limited.text();
++  assert.notEqual(text.trim(), 'Forbidden');
++  const json = JSON.parse(text);
++  assert.match(json.error, /搜索请求过于频繁/);
++  assert.equal(json.retry_after, seconds);
++});
++
++test('搜索引擎桶 600/min：Baiduspider 601 次才 429，且不占人类 120 桶', async () => {
++  const ip = '198.51.100.20';
++  // /search/ 走全局限流（非 /api/ 且不在页面放行名单），Baiduspider 可访问
++  for (let i = 0; i < 600; i++) {
++    const resp = await call('/search/', ip, BAIDU_UA);
++    assert.notEqual(resp.status, 429, `爬虫第 ${i + 1} 次不应限流，实际 ${resp.status}`);
++  }
++  const botLimited = await call('/search/', ip, BAIDU_UA);
++  assert.equal(botLimited.status, 429);
++  assertRetryAfter(botLimited, 60);
++  assert.equal(botLimited.headers.get('X-RateLimit-Scope'), 'global-search-engine');
++
++  // 同一 IP 的人类桶仍从 0 起算：120 次后才 429
++  for (let i = 0; i < 120; i++) {
++    const resp = await call('/gate/', ip);
++    assert.notEqual(resp.status, 429, `人类第 ${i + 1} 次不应限流，实际 ${resp.status}`);
++  }
++  const humanLimited = await call('/gate/', ip);
++  assert.equal(humanLimited.status, 429);
++  assert.equal(humanLimited.headers.get('X-RateLimit-Scope'), 'global');
++});
++
++test('搜索引擎 UA 公开页放行：Googlebot/Bingbot/Sogou/360Spider/HaosouSpider/Baiduspider 均 200', async () => {
++  const ip = '198.51.100.30';
++  for (const ua of [GOOGLE_UA, BING_UA, SOGOU_UA, SPIDER_360_UA, HAOSOU_UA, BAIDU_UA]) {
++    const resp = await call('/', ip, ua);
++    assert.equal(resp.status, 200, `${ua.slice(0, 32)} 页面应放行，实际 ${resp.status}`);
++    assert.equal(resp.headers.get('X-Blocked'), null);
++  }
++});
++
++test('Baiduspider 受保护/内部路径仍 403，写方法仍 403（0001 语义不变）', async () => {
++  const protectedResp = await call('/dashboard/', '198.51.100.31', BAIDU_UA);
++  assert.equal(protectedResp.status, 403);
++  assert.equal(protectedResp.headers.get('X-Blocked'), 'baidu-protected');
++  assert.equal(await protectedResp.text(), 'Forbidden');
++
++  const managementResp = await call('/management/', '198.51.100.32', BAIDU_UA);
++  assert.equal(managementResp.status, 403);
++  assert.equal(managementResp.headers.get('X-Blocked'), 'baidu-protected');
++
++  const internalResp = await call('/docs/tech-pipeline-v1.md', '198.51.100.33', BAIDU_UA);
++  assert.equal(internalResp.status, 403);
++  assert.equal(internalResp.headers.get('X-Blocked'), 'baidu-protected');
++
++  const postResp = await call('/', '198.51.100.34', BAIDU_UA, 'POST');
++  assert.equal(postResp.status, 403);
++  assert.equal(postResp.headers.get('X-Blocked'), 'baidu-method');
++
++  // 其他已放行搜索引擎也不因白名单进入受保护页
++  const bingProtected = await call('/dashboard/', '198.51.100.35', BING_UA);
++  assert.equal(bingProtected.status, 403);
++  assert.equal(bingProtected.headers.get('X-Blocked'), 'search-engine-protected');
++
++  const haosouProtected = await call('/dashboard/', '198.51.100.36', HAOSOU_UA);
++  assert.equal(haosouProtected.status, 403);
++  assert.equal(haosouProtected.headers.get('X-Blocked'), 'search-engine-protected');
++
++  const spider360Protected = await call('/management/', '198.51.100.37', SPIDER_360_UA);
++  assert.equal(spider360Protected.status, 403);
++  assert.equal(spider360Protected.headers.get('X-Blocked'), 'search-engine-protected');
++});
++
++test('未放行 AI / 扫描 UA 仍返回 403 裸 Forbidden（WAF 语义不放宽）', async () => {
++  const cases = [
++    ['GPTBot/1.0 (+https://openai.com/gptbot)', 'ai-scraper'],
++    ['Mozilla/5.0 (compatible; Bytespider; spider-feedback@bytedance.com)', 'ai-scraper'],
++    ['python-requests/2.31.0', 'ai-scraper'],
++    ['', 'ua'],
++  ];
++  let n = 0;
++  for (const [ua, expectedBlock] of cases) {
++    const resp = await call('/', `198.51.100.4${n++}`, ua);
++    assert.equal(resp.status, 403, `${ua || '(空 UA)'} 应保持 403`);
++    assert.equal(resp.headers.get('X-Blocked'), expectedBlock);
++    assert.equal(await resp.text(), 'Forbidden');
++  }
++});
++
++test('受保护页 / 内部路径 / 利用路径的人类访问语义不变', async () => {
++  const gate = await call('/dashboard/', '198.51.100.41');
++  assert.equal(gate.status, 302);
++  assert.match(gate.headers.get('Location') || '', /\/gate\/\?next=/);
++
++  const internal = await call('/docs/tech-pipeline-v1.md', '198.51.100.42');
++  assert.equal(internal.status, 404);
++
++  const exploit = await call('/wp-admin', '198.51.100.43');
++  assert.equal(exploit.status, 403);
++  assert.equal(exploit.headers.get('X-Blocked'), 'exploit-path');
++
++  const data = await call('/data/entries.json', '198.51.100.44');
++  assert.equal(data.status, 403);
++  const dataJson = JSON.parse(await data.text());
++  assert.equal(dataJson.error, 'Direct file access forbidden');
++});
+diff --git a/tests/tracker-dedup.test.js b/tests/tracker-dedup.test.js
+index 54fc299..88c38b0 100644
+--- a/tests/tracker-dedup.test.js
++++ b/tests/tracker-dedup.test.js
+@@ -61,9 +61,17 @@ function bootTracker(options) {
+   function XMLHttpRequestStub() {
+     this.status = 0;
+     this.timeout = 0;
++    this._headers = {};
+   }
+   XMLHttpRequestStub.prototype.open = function () {};
+   XMLHttpRequestStub.prototype.setRequestHeader = function () {};
++  XMLHttpRequestStub.prototype.getResponseHeader = function (name) {
++    var key = String(name || '').toLowerCase();
++    for (var k in this._headers) {
++      if (String(k).toLowerCase() === key) return this._headers[k];
++    }
++    return null;
++  };
+   XMLHttpRequestStub.prototype.send = function (body) {
+     const payload = JSON.parse(body);
+     const result = (opts.respond || function () { return { status: 204 }; })(requests.length + 1, payload) || {};
+@@ -74,6 +82,7 @@ function bootTracker(options) {
+       return;
+     }
+     this.status = result.status || 204;
++    this._headers = result.headers || {};
+     if (this.onload) this.onload();
+   };
+ 
+@@ -123,11 +132,22 @@ function bootTracker(options) {
+   return {
+     window: windowStub,
+     requests: requests,
++    timers: timers,
+     pending: function () {
+       const raw = localStorage.getItem('fs_pending_events');
+       return raw ? JSON.parse(raw) : [];
+     },
+     runTimers: runTimers,
++    runNextTimer: function () {
++      if (!timers.length) return null;
++      timers.sort(function (a, b) { return a.at - b.at; });
++      const timer = timers.shift();
++      clock = timer.at;
++      timer.fn();
++      return timer.at;
++    },
++    clock: function () { return clock; },
++    storageGet: function (key) { return localStorage.getItem(key); },
+     fire: function (event) {
+       const key = 'window:' + event;
+       (listeners[key] || []).forEach(function (fn) { fn(); });
+@@ -222,6 +242,33 @@ test('同毫秒内多档 scroll_depth 全部保留（data 参与指纹，不被
+   assert.equal(tracker.pending().length, 0);
+ });
+ 
++test('429 尊重 Retry-After：只发 1 次、按头等待后再补发，不丢 pending', function () {
++  const tracker = bootTracker({
++    respond: function (index) {
++      if (index === 1) return { status: 429, headers: { 'Retry-After': '60' } };
++      return { status: 204 };
++    }
++  });
++  // init 的 flushPending 会同步打出首投：429 后不得紧跟 3 次线性重试
++  assert.equal(tracker.requests.length, 1, '429 后不得紧跟重试，实际 ' + tracker.requests.length + ' 次');
++  assert.equal(tracker.pending().length, 1, '429 不丢事件，pending 应保留 1 条');
++
++  const backoffUntil = parseInt(tracker.storageGet('fs_event_backoff_until') || '0', 10);
++  assert.equal(backoffUntil, tracker.clock() + 60000, '应按 Retry-After: 60 等待 60s');
++  assert.equal(tracker.storageGet('fs_event_backoff_kind'), 'rate', '429 退避应标记为 rate');
++  const futureTimers = tracker.timers.filter(function (t) { return t.at > tracker.clock(); });
++  assert.ok(futureTimers.length >= 1, '应挂退避补发定时器');
++  futureTimers.forEach(function (t) {
++    assert.equal(t.at, tracker.clock() + 60000, '退避定时器应落在 Retry-After 之后');
++  });
++
++  // 退避结束后补发 1 次并成功
++  tracker.runTimers();
++  assert.equal(tracker.requests.length, 2, '429 只应总共 2 次请求（首投 + 退避后补发），不是通用 4 次');
++  assert.equal(delivered(tracker.requests, 'pageview').length, 1);
++  assert.equal(tracker.pending().length, 0);
++});
++
+ test('/knowledge/ 已接入 tracker.js 且不改变既有脚本顺序约束', function () {
+   const html = fs.readFileSync(path.join(ROOT, 'knowledge', 'index.html'), 'utf8');
+   const trackerTags = html.match(/<script src="\/tracker\.js" defer><\/script>/g) || [];
+diff --git a/tests/worker-entry-query-404.test.js b/tests/worker-entry-query-404.test.js
+new file mode 100644
+index 0000000..69a607a
+--- /dev/null
++++ b/tests/worker-entry-query-404.test.js
+@@ -0,0 +1,120 @@
++/**
++ * /entry/?id=<不存在 id> 真 404 回归
++ *
++ * 背景：词条深链 /entry/<id> 已在 0002 补丁收口为真 404；canonical 地址
++ * /entry/?id=<id> 仍是 200 + 页面空态，搜索引擎会把无效页当有效页收录。
++ *
++ * 断言：
++ *   1. 不存在 id → 404 + noindex + 知识底座/搜索入口，走安全头
++ *   2. 有效 id → 200；/entry/ 无 id → 200
++ *   3. 数据层不可用（域分片读取失败）→ fail-open 维持 200，不误杀
++ */
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const path = require('node:path');
++const os = require('node:os');
++const { copyFile, mkdtemp, readFile, stat } = require('node:fs/promises');
++const { pathToFileURL } = require('node:url');
++
++const ROOT = path.resolve(__dirname, '..');
++const CHROME_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
++const CONTENT_TYPES = {
++  '.html': 'text/html; charset=utf-8',
++  '.json': 'application/json; charset=utf-8',
++  '.js': 'text/javascript; charset=utf-8',
++  '.css': 'text/css; charset=utf-8',
++  '.txt': 'text/plain; charset=utf-8',
++  '.xml': 'application/xml; charset=utf-8',
++};
++
++// 复制 _worker.js 为 .mjs（仓库 package.json 是 commonjs，不能直接 import）
++async function loadWorker(env, name) {
++  const dir = await mkdtemp(path.join(os.tmpdir(), 'fs-worker-entry-'));
++  const target = path.join(dir, `${name}.mjs`);
++  await copyFile(path.join(ROOT, '_worker.js'), target);
++  return (await import(pathToFileURL(target).href)).default;
++}
++
++// 用本地磁盘模拟 Cloudflare Pages 静态托管
++function createAssets({ failShards = false } = {}) {
++  return {
++    fetch: async req => {
++      const url = new URL(req.url);
++      let rel;
++      try {
++        rel = decodeURIComponent(url.pathname);
++      } catch {
++        rel = url.pathname;
++      }
++      if (rel === '/') rel = '/index.html';
++      if (rel.endsWith('/')) rel += 'index.html';
++      const file = path.normalize(path.join(ROOT, rel));
++      if (!file.startsWith(ROOT)) return new Response('forbidden', { status: 403 });
++      // 模拟分片读取失败：manifest 正常，域分片 500 → entryIdExists 应返回 null
++      if (failShards && rel.startsWith('/data/domains/') && !rel.endsWith('_manifest.json')) {
++        return new Response('shard unavailable', { status: 500 });
++      }
++      try {
++        const info = await stat(file);
++        if (!info.isFile()) return new Response('not found', { status: 404 });
++        const body = await readFile(file);
++        return new Response(body, {
++          status: 200,
++          headers: { 'content-type': CONTENT_TYPES[path.extname(file)] || 'application/octet-stream' },
++        });
++      } catch {
++        return new Response('not found', { status: 404 });
++      }
++    },
++  };
++}
++
++function request(pathname) {
++  return new Request(`https://fengsheng.tech${pathname}`, {
++    headers: { Host: 'fengsheng.tech', 'User-Agent': CHROME_UA },
++  });
++}
++
++const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
++
++test('词条 query 形式：不存在 id 返回真 404 + noindex + 回退入口', async () => {
++  const worker = await loadWorker();
++  const env = { ASSETS: createAssets() };
++  const resp = await worker.fetch(request('/entry/?id=FS-NOT-EXIST-9999'), env, ctx);
++  const body = await resp.text();
++
++  assert.equal(resp.status, 404);
++  assert.match(resp.headers.get('Content-Type') || '', /text\/html/);
++  assert.match(resp.headers.get('X-Robots-Tag') || '', /noindex/);
++  assert.equal(resp.headers.get('X-Frame-Options'), 'DENY');
++  assert.match(body, /<meta name="robots" content="noindex, nofollow">/);
++  assert.match(body, /FS-NOT-EXIST-9999/);
++  assert.match(body, /href="\/knowledge\/"/);
++  assert.match(body, /href="\/search\/\?q=FS-NOT-EXIST-9999"/);
++});
++
++test('词条 query 形式：有效 id 与无 id 仍 200', async () => {
++  const worker = await loadWorker();
++  const env = { ASSETS: createAssets() };
++  const manifest = JSON.parse(await readFile(path.join(ROOT, 'data/domains/_manifest.json'), 'utf8'));
++  const domainNames = Array.isArray(manifest.domains)
++    ? manifest.domains.map(d => (typeof d === 'string' ? d : d && d.domain)).filter(Boolean)
++    : Object.keys(manifest.files || manifest.counts || {});
++  const firstFile = manifest.files[domainNames[0]];
++  const firstShard = JSON.parse(await readFile(path.join(ROOT, 'data/domains', firstFile), 'utf8'));
++  const realId = firstShard.find(e => e && e.id).id;
++
++  const validResp = await worker.fetch(request(`/entry/?id=${encodeURIComponent(realId)}`), env, ctx);
++  assert.equal(validResp.status, 200);
++  assert.match(await validResp.text(), /<html/i);
++
++  const emptyResp = await worker.fetch(request('/entry/'), env, ctx);
++  assert.equal(emptyResp.status, 200);
++});
++
++test('词条 query 形式：数据层不可用时 fail-open 维持 200', async () => {
++  const worker = await loadWorker();
++  const env = { ASSETS: createAssets({ failShards: true }) };
++  const resp = await worker.fetch(request('/entry/?id=FS-NOT-EXIST-9999'), env, ctx);
++  assert.equal(resp.status, 200);
++});
+diff --git a/tests/worker-redirect-query.test.mjs b/tests/worker-redirect-query.test.mjs
+new file mode 100644
+index 0000000..67d0119
+--- /dev/null
++++ b/tests/worker-redirect-query.test.mjs
+@@ -0,0 +1,299 @@
++/**
++ * 路径归一化重定向的 query 保留断言（P1-1 / 复验修订）
++ * ============================================================================
++ * 背景（2026-12-18，线上实测）：
++ *   /wotu/?job=lease → 200 正常渲染租赁管家；
++ *   /wotu?job=lease  → 301 Location: https://fengsheng.tech/wotu/ ，?job=lease 被整条丢掉，
++ *                      用户落到默认买卖经纪人；/knowledge?q=x 的搜索词同样被吞。
++ *   根因：_worker.js 的 trailing-slash 归一化分支只拼 pathname，漏了 url.search。
++ *
++ * 本用例断言：
++ *   A. 尾斜杠归一化 302 保留完整 query，且带 Cache-Control: no-store（/wotu、/knowledge、/mentor、/workspace、/partner）；
++ *   B. 已是规范地址时不跳转（不制造两跳）；
++ *   C. 非归一化路径（/scene）不改写、不跳转，query 原样透传给 ASSETS；
++ *   D. Location 恒为同源绝对地址，不反射请求里的外部 Host（无开放重定向）；
++ *   E. /api/* 与静态资源路径不被新逻辑误伤（不产生 3xx，query 完整）。
++ *   F. 一律不返回 301：参数化 URL 的跳转被永久缓存后无法回滚。
++ *   注：Cloudflare Pages 资产层的 308 由托管层产生，Worker 内没有 308，本机也验不到该层。
++ *
++ * 运行：node --test tests/worker-redirect-query.test.mjs
++ * 依赖：零第三方依赖（只用 node:fs / node:test / node:os / node:path）
++ * ============================================================================
++ */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { copyFile, mkdtemp, readFile } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { fileURLToPath, pathToFileURL } from 'node:url';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
++const CANONICAL_ORIGIN = 'https://fengsheng.tech';
++
++// Worker 运行时依赖的全局缓存
++globalThis.caches = {
++  default: {
++    match: async () => null,
++    put: async () => undefined,
++    delete: async () => false,
++  },
++};
++
++// _worker.js 没有 "type":"module"，复制成 .mjs 后再 import
++const tmpDir = await mkdtemp(path.join(tmpdir(), 'fs-worker-redirect-'));
++const workerPath = path.join(tmpDir, 'worker.mjs');
++await copyFile(path.join(ROOT, '_worker.js'), workerPath);
++const worker = (await import(pathToFileURL(workerPath).href)).default;
++
++/** ASSETS 桩：/data/** 读真实文件（供 /api/entries 走真实加载链），其余返回 text/plain 占位 */
++const assetCalls = [];
++const env = {
++  ASSETS: {
++    fetch: async (req) => {
++      const url = new URL(req.url);
++      assetCalls.push(url.pathname + url.search);
++      if (url.pathname.startsWith('/data/')) {
++        try {
++          const body = await readFile(path.join(ROOT, decodeURIComponent(url.pathname)));
++          return new Response(body, {
++            status: 200,
++            headers: { 'content-type': 'application/json; charset=utf-8' },
++          });
++        } catch {
++          return new Response('not found', { status: 404 });
++        }
++      }
++      // 非 HTML：绕开 SPA 兜底 / 视口 VI 注入，专注路由断言
++      return new Response('STATIC ' + url.pathname, {
++        status: 200,
++        headers: { 'content-type': 'text/plain; charset=utf-8' },
++      });
++    },
++  },
++};
++const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
++
++function request(urlString) {
++  return new Request(urlString, {
++    headers: {
++      Host: 'fengsheng.tech',
++      Origin: CANONICAL_ORIGIN,
++      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
++    },
++  });
++}
++
++async function hit(pathAndQuery, origin = CANONICAL_ORIGIN) {
++  assetCalls.length = 0;
++  const resp = await worker.fetch(request(origin + pathAndQuery), env, ctx);
++  const location = resp.headers.get('Location');
++  const text = await resp.text();
++  return { status: resp.status, location, cacheControl: resp.headers.get('Cache-Control'), text, assetCalls: [...assetCalls] };
++}
++
++const isRedirect = (s) => s === 301 || s === 302 || s === 307 || s === 308;
++
++// ===== A. 尾斜杠归一化 302 必须保留 query，且不可缓存 =====
++const trailingCases = [
++  ['/wotu?job=lease', '/wotu/?job=lease'],
++  ['/knowledge?q=x', '/knowledge/?q=x'],
++  ['/mentor?x=1', '/mentor/?x=1'],
++  ['/workspace?x=1', '/workspace/?x=1'],
++  ['/partner?x=1', '/partner/?x=1'],
++];
++
++for (const [from, expectedPathAndQuery] of trailingCases) {
++  test(`尾斜杠 301 保留 query：${from} → ${expectedPathAndQuery}`, async () => {
++    const r = await hit(from);
++    // 2026-12-19 收紧：容器补尾斜杠属页面路径永久地址 → 301，保留完整 query，可被缓存；
++    // 唯一例外是 /wotu?job=（参数归一，保持 302 + no-store，避免被永久缓存锁死）。
++    const isJobAlias = /^\/wotu\?job=/.test(from);
++    const expectStatus = isJobAlias ? 302 : 301;
++    assert.equal(r.status, expectStatus, `${from} 应为 ${expectStatus}，实际 ${r.status}`);
++    assert.equal(r.location, CANONICAL_ORIGIN + expectedPathAndQuery, `Location 应带完整 query，实际 ${r.location}`);
++    if (isJobAlias) {
++      assert.match(String(r.cacheControl), /no-store/, `参数归一应带 no-store，实际 ${r.cacheControl}`);
++    } else {
++      assert.ok(!/no-store/.test(String(r.cacheControl || '')), `301 不应带 no-store，实际 ${r.cacheControl}`);
++    }
++  });
++}
++
++test('多参数与参数顺序原样保留：/wotu?job=lease&utm_source=wx&utm_campaign=1218', async () => {
++  const r = await hit('/wotu?job=lease&utm_source=wx&utm_campaign=1218');
++  assert.equal(r.status, 302);
++  assert.equal(
++    r.location,
++    CANONICAL_ORIGIN + '/wotu/?job=lease&utm_source=wx&utm_campaign=1218',
++    `Location 实际 ${r.location}`
++  );
++});
++
++test('保留 query 时路径仍是单斜杠收口（不产生 // 或重复 ?）：/wotu?job=lease', async () => {
++  const r = await hit('/wotu?job=lease');
++  assert.ok(r.location.startsWith(CANONICAL_ORIGIN + '/wotu/?'), `Location 实际 ${r.location}`);
++  assert.equal((r.location.match(/\?/g) || []).length, 1, 'Location 只应有 1 个 ?');
++});
++
++// ===== B. 规范地址不跳转 =====
++test('已带尾斜杠的 /wotu/?job=lease 不再跳转（200，无两跳）', async () => {
++  const r = await hit('/wotu/?job=lease');
++  assert.equal(isRedirect(r.status), false, `/wotu/?job=lease 不应重定向，实际 ${r.status} → ${r.location}`);
++  assert.equal(r.status, 200);
++});
++
++// ===== C. /scene 等非归一化路径不改写 =====
++test('/scene?dim=4 不跳转，query 原样透传给 ASSETS', async () => {
++  const r = await hit('/scene?dim=4');
++  assert.equal(isRedirect(r.status), false, `/scene?dim=4 不应重定向，实际 ${r.status} → ${r.location}`);
++  assert.ok(
++    r.assetCalls.includes('/scene?dim=4'),
++    `/scene?dim=4 应原样交给 ASSETS，实际 ${JSON.stringify(r.assetCalls)}`
++  );
++});
++
++// ===== D. 同源绝对 Location，不反射外部 host =====
++test('Location 不反射外部 Host（/wotu?job=lease 打到 evil.example 仍回 fengsheng.tech）', async () => {
++  const r = await hit('/wotu?job=lease', 'https://evil.example');
++  assert.equal(r.status, 302);
++  assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/?job=lease', `Location 实际 ${r.location}`);
++  assert.equal(new URL(r.location).hostname, 'fengsheng.tech');
++  assert.ok(!r.location.includes('evil.example'), 'Location 不得出现外部 host');
++});
++
++test('所有尾斜杠 302 的 Location 都是 https 同源绝对地址', async () => {
++  for (const [from] of trailingCases) {
++    const r = await hit(from);
++    const u = new URL(r.location);
++    assert.equal(u.protocol, 'https:');
++    assert.equal(u.host, 'fengsheng.tech');
++    assert.equal(u.username, '');
++    assert.equal(u.password, '');
++  }
++});
++
++// ===== E. /api/* 与静态资源不被误伤 =====
++test('/api/entries?limit=1 不被归一化逻辑改写，query 完整进 ASSETS', async () => {
++  const r = await hit('/api/entries?limit=1');
++  assert.equal(isRedirect(r.status), false, `/api/entries 不应重定向，实际 ${r.status} → ${r.location}`);
++  assert.equal(r.status, 200, `接口应正常返回，实际 ${r.status}`);
++  const json = JSON.parse(r.text);
++  assert.equal(json.limit, 1, `query 应生效（limit=1），实际 ${JSON.stringify(json.limit)}`);
++  assert.ok(
++    r.assetCalls.some((u) => u.startsWith('/data/domains/')),
++    `/api/entries 应加载域分片，实际 ${JSON.stringify(r.assetCalls)}`
++  );
++});
++
++test('/assets/truth-loader.js?v=9 静态资源不跳转且保留 query', async () => {
++  const r = await hit('/assets/truth-loader.js?v=9');
++  assert.equal(isRedirect(r.status), false, `静态资源不应重定向，实际 ${r.status} → ${r.location}`);
++  assert.ok(
++    r.assetCalls.includes('/assets/truth-loader.js?v=9'),
++    `静态资源 query 应透传，实际 ${JSON.stringify(r.assetCalls)}`
++  );
++});
++
++// ===== 既有友好 URL 行为不回退 =====
++// 合并口径（A6 岗位独立页 + A5 参数归一）：/wotu/lease 现在是静态岗位页，不再 302；
++// 参数归一仍由 ?job= 承担，两条路由并存。
++test('/wotu/lease 走 A6 独立岗位页 200，?job=lease 仍 302 归一', async () => {
++  const page = await hit('/wotu/lease?utm_source=wx');
++  assert.equal(page.status, 200, `/wotu/lease 应为岗位页 200，实际 ${page.status}${page.location ? ' → ' + page.location : ''}`);
++  assert.equal(page.location, null, '/wotu/lease 不应再跳 ?job=');
++  const q = await hit('/wotu?job=lease&utm_source=wx');
++  assert.equal(q.status, 302);
++  assert.equal(q.location, CANONICAL_ORIGIN + '/wotu/?job=lease&utm_source=wx', `Location 实际 ${q.location}`);
++});
++
++test('/wotu/broker/ 带尾斜杠同样走独立岗位页 200（A6），不跳 ?job=', async () => {
++  const r = await hit('/wotu/broker/');
++  assert.equal(r.status, 200, `实际 ${r.status}${r.location ? ' → ' + r.location : ''}`);
++  assert.equal(r.location, null);
++  // 大小写归一是页面侧行为（wotu/index.html 的 jobUrl()/replaceState），
++  // Worker 只负责放行并原样保留 query，这里断言不被 Worker 改写。
++  // /wotu 无尾斜杠仍按容器归一 302 到 /wotu/，query 原样保留（大小写不由 Worker 改写）
++  const q = await hit('/wotu?job=BROKER');
++  assert.equal(q.status, 302);
++  assert.equal(q.location, CANONICAL_ORIGIN + '/wotu/?job=BROKER', `Location 实际 ${q.location}`);
++});
++
++// ===== new_home 单跳（不再 301 → 页面回落的双重死链）=====
++test('/wotu/new_home 单跳到 /wotu/，不再带 job=new_home', async () => {
++  const r = await hit('/wotu/new_home');
++  assert.equal(r.status, 302, `应为单次 302，实际 ${r.status}`);
++  assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/', `应单跳到 /wotu/，实际 ${r.location}`);
++  assert.ok(!r.location.includes('job='), '不得把 job=new_home 带到目标页（否则又回落一次）');
++});
++
++test('/wotu/new_home?utm_source=wx 单跳并保留其它参数、剔除 job', async () => {
++  const r = await hit('/wotu/new_home?utm_source=wx');
++  assert.equal(r.status, 302);
++  assert.equal(r.location, CANONICAL_ORIGIN + '/wotu/?utm_source=wx', `Location 实际 ${r.location}`);
++});
++
++test('/knowledge.html 遗留页 301 到 /knowledge/ 且保留 query', async () => {
++  const r = await hit('/knowledge.html?q=x');
++  assert.equal(r.status, 301);
++  assert.equal(r.location, CANONICAL_ORIGIN + '/knowledge/?q=x', `Location 实际 ${r.location}`);
++});
++
++// ===== F. 三类跳转分开断言（2026-12-19 收紧）=====
++// 302 + no-store = 参数归一（?job= 别名、/wotu/new_home），可回滚、不永久缓存；
++// 301            = 页面路径永久地址（legacy .html/死链/v16 表/补尾斜杠、大小写归位），SEO 需可缓存；
++// 200            = 规范地址直渲染，不跳。
++test('F1 302 + no-store 仅限参数归一：/wotu?job= 与 /wotu/new_home', async () => {
++  const paths = ['/wotu?job=lease', '/wotu?job=LEASE', '/wotu?job=lease&utm_source=wx', '/wotu/new_home'];
++  for (const p of paths) {
++    const r = await hit(p);
++    assert.equal(r.status, 302, `${p} 应为 302，实际 ${r.status}（${r.location}）`);
++    assert.match(String(r.cacheControl), /no-store/, `${p} 缺 no-store，实际 ${r.cacheControl}`);
++    assert.ok(String(r.location).startsWith('https://fengsheng.tech/'), `${p} Location 非站内绝对地址：${r.location}`);
++  }
++});
++
++test('F2 legacy 永久跳转回到 301（保留 query），不再降级为 302+no-store', async () => {
++  const paths = [
++    '/knowledge?q=x', '/mentor?x=1', '/workspace?x=1', '/partner?x=1', '/care-test?x=1',
++    '/ip-design?x=1', '/s1-report?x=1', '/knowledge.html?q=x',
++    '/assessment?x=1', '/skills?x=1', '/practice?x=1', '/quiz?x=1', '/knowledge/api?x=1',
++  ];
++  for (const p of paths) {
++    const r = await hit(p);
++    assert.equal(r.status, 301, `${p} 应为 301，实际 ${r.status}（${r.location}）`);
++    const q = p.split('?')[1];
++    if (q) assert.ok(String(r.location).includes('?' + q), `${p} 丢了 query，实际 ${r.location}`);
++    assert.ok(String(r.location).startsWith('https://fengsheng.tech/'), `${p} Location 非站内绝对地址：${r.location}`);
++    assert.ok(!/no-store/.test(String(r.cacheControl || '')), `${p} 301 不应带 no-store（否则无法被缓存复用），实际 ${r.cacheControl}`);
++  }
++});
++
++// ===== F3. 页面路径大小写归位：非规范写法 301 → /wotu/PRE-BROKER/，保留 query =====
++test('/wotu/pre-broker、/wotu/pre-broker/、/wotu/Pre-Broker 一律 301 到规范路径', async () => {
++  for (const p of ['/wotu/pre-broker', '/wotu/pre-broker/?utm_source=wx', '/wotu/Pre-Broker?from=share', '/wotu/PRE-broker']) {
++    const r = await hit(p);
++    const expect = p.includes('utm_source')
++      ? CANONICAL_ORIGIN + '/wotu/PRE-BROKER/?utm_source=wx'
++      : p.includes('from=share')
++        ? CANONICAL_ORIGIN + '/wotu/PRE-BROKER/?from=share'
++        : CANONICAL_ORIGIN + '/wotu/PRE-BROKER/';
++    assert.equal(r.status, 301, `${p} 应为 301，实际 ${r.status}（${r.location}）`);
++    assert.equal(r.location, expect, `${p} Location 实际 ${r.location}`);
++  }
++});
++
++test('/wotu/PRE-BROKER 与 /wotu/PRE-BROKER/ 保持 200 直渲染，不跳转', async () => {
++  for (const p of ['/wotu/PRE-BROKER', '/wotu/PRE-BROKER/']) {
++    const r = await hit(p);
++    assert.equal(r.status, 200, `${p} 应直渲染 200，实际 ${r.status}${r.location ? ' → ' + r.location : ''}`);
++    assert.equal(r.location, null, `${p} 不应带 Location`);
++  }
++});
++
++// ===== G. #491 已下线路由保持 410，不被归一化改写 =====
++test('已下线路由仍是 410（#491 gonePageRoutes），归一化不得把它改成 302', async () => {
++  for (const p of ['/quality-test?x=1', '/survey', '/shuowenjiedao/', '/quality-test.html']) {
++    const r = await hit(p);
++    assert.equal(r.status, 410, `${p} 应为 410，实际 ${r.status}${r.location ? ' → ' + r.location : ''}`);
++  }
++});
+diff --git a/tests/wotu-entry-links.test.mjs b/tests/wotu-entry-links.test.mjs
+new file mode 100644
+index 0000000..8cdaf23
+--- /dev/null
++++ b/tests/wotu-entry-links.test.mjs
+@@ -0,0 +1,108 @@
++/**
++ * 岗位入口断言（P2 入口只加 3 个）
++ * ============================================================================
++ * 产品口径（2026-12-18）：入口只加 /reports/sample-l2、/workspace/、/care-test/ 三处，
++ * 全部带 ?job=lease；首页与其余页面不加，不改 IA。
++ *
++ * 本用例断言：
++ *   A. 三个指定页面各恰好 1 条指向 /wotu/?job=lease 的链接；
++ *   B. 站点其它页面（含首页）零 job=lease 链接，防止顺手扩散；
++ *   C. 首页既有 /wotu/ 入口保持无 job 参数（不改 IA、不重复投放）；
++ *   D. 链接落在真实存在的静态文件上（不是死链），且不带 target/rel 之类副作用属性。
++ *
++ * 运行：node --test tests/wotu-entry-links.test.mjs
++ * 依赖：零第三方依赖。
++ * ============================================================================
++ */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
++
++// 交付页 → 静态文件（/reports/sample-l2 线上由 Pages 去 .html 供给）
++const TARGETS = {
++  '/reports/sample-l2': 'reports/sample-l2.html',
++  '/workspace/': 'workspace/index.html',
++  '/care-test/': 'care-test/index.html',
++};
++
++// 扫描范围：站点 HTML（排除文档、原型、依赖、任务产物）
++const SKIP_DIRS = new Set([
++  '.git', 'node_modules', 'docs', 'prototype', 'design-prototype', 'design-prototype-v2.1',
++  '小马丫交接区', '知识底座生产', '风声管理', '风声协作', '工单', 'fs-mini-program', 'lib',
++]);
++
++function walk(dir, out = []) {
++  for (const entry of readdirSync(dir)) {
++    if (SKIP_DIRS.has(entry)) continue;
++    const full = path.join(dir, entry);
++    const st = statSync(full);
++    if (st.isDirectory()) walk(full, out);
++    else if (entry.endsWith('.html')) out.push(full);
++  }
++  return out;
++}
++
++const pages = walk(ROOT);
++const linksOf = (file) => {
++  const html = readFileSync(file, 'utf8');
++  return [...html.matchAll(/href="([^"]*wotu[^"]*)"/g)].map((m) => m[1]);
++};
++const rel = (file) => path.relative(ROOT, file);
++
++// ===== A. 三个入口页各 1 条 ?job=lease =====
++for (const [route, file] of Object.entries(TARGETS)) {
++  test(`${route} 有且仅有 1 条 → /wotu/?job=lease`, () => {
++    const abs = path.join(ROOT, file);
++    assert.ok(existsSync(abs), `入口页文件不存在：${file}`);
++    const leases = linksOf(abs).filter((h) => h === '/wotu/?job=lease');
++    assert.equal(leases.length, 1, `${route} 应有 1 条 /wotu/?job=lease，实际 ${leases.length} 条：${JSON.stringify(linksOf(abs))}`);
++  });
++}
++
++// ===== B. 其它页面零 job=lease =====
++test('除三个入口页外，全站 HTML 零 job=lease 链接', () => {
++  const allowed = new Set(Object.values(TARGETS).map((f) => path.join(ROOT, f)));
++  const leaked = [];
++  for (const file of pages) {
++    if (allowed.has(file)) continue;
++    for (const href of linksOf(file)) {
++      if (href.includes('job=lease')) leaked.push(`${rel(file)} → ${href}`);
++    }
++  }
++  assert.deepEqual(leaked, [], `出现了计划外入口：${leaked.join(' | ')}`);
++});
++
++// ===== B2. 全站 job=lease 链接总数恰为 3（排除测试/报告）=====
++test('全站 job=lease 链接总数为 3（不为 2 也不为 4）', () => {
++  const all = [];
++  for (const file of pages) {
++    for (const href of linksOf(file)) {
++      if (href.includes('job=lease')) all.push(`${rel(file)} → ${href}`);
++    }
++  }
++  assert.equal(all.length, 3, `实际 ${all.length} 条：${all.join(' | ')}`);
++});
++
++// ===== C. 首页既有入口保持无 job 参数 =====
++test('首页 /wotu/ 入口不带 job 参数（不改 IA、不重复投放）', () => {
++  const home = linksOf(path.join(ROOT, 'index.html'));
++  const wotu = home.filter((h) => /\/wotu\/?$/.test(h));
++  assert.ok(wotu.length >= 1, `首页应保留原有 /wotu/ 入口，实际 ${JSON.stringify(home)}`);
++  assert.ok(wotu.every((h) => !h.includes('job=')), `首页 /wotu/ 入口不得带 job 参数，实际 ${JSON.stringify(wotu)}`);
++});
++
++// ===== D. 入口不引入副作用属性 =====
++test('三个入口链接均为站内相对地址，无 target/rel 副作用', () => {
++  for (const [route, file] of Object.entries(TARGETS)) {
++    const html = readFileSync(path.join(ROOT, file), 'utf8');
++    const m = html.match(/<a\b[^>]*href="\/wotu\/\?job=lease"[^>]*>/);
++    assert.ok(m, `${route} 未找到 <a> 入口`);
++    assert.ok(!/\btarget=/.test(m[0]), `${route} 入口不应 target=_blank（同站跳转）`);
++    assert.ok(!/\brel=/.test(m[0]), `${route} 入口不应带 rel 属性`);
++    assert.ok(m[0].includes('/wotu/?job=lease'), `${route} 入口 href 应为站内相对地址`);
++  }
++});
+diff --git a/tests/wotu-job-state.test.mjs b/tests/wotu-job-state.test.mjs
+new file mode 100644
+index 0000000..af246dc
+--- /dev/null
++++ b/tests/wotu-job-state.test.mjs
+@@ -0,0 +1,321 @@
++/**
++ * /wotu/ 岗位状态回归：popstate 后退重渲染 + 报名表单岗位取值（P2）
++ * ============================================================================
++ * 缺陷（2026-12-18 线上）：
++ *   P2-1 无 popstate 监听 —— 浏览器后退后地址变成 ?job=broker，页面内容仍停在租赁直接；
++ *   P2-2 报名表单岗位下拉默认恒为第一个岗位（broker），提交时又用 currentJobId 覆盖用户选择。
++ *
++ * 本用例用真 Chrome（无头 + CDP）跑真实页面：
++ *   A. /wotu/?job=lease 首屏渲染租赁管家；
++ *   B. 点 broker 页签 → pushState → 内容切到买卖经纪人；
++ *   C. history.back() → popstate → URL 与内容都回到 lease（一致）；
++ *   D. 打开报名表单：岗位下拉默认值 = URL 岗位（lease）；
++ *   E. 手动把下拉改成 new_home 后提交：落库记录 job=new_home（不被 currentJobId 覆盖）。
++ *
++ * 运行：node --test tests/wotu-job-state.test.mjs
++ * 依赖：本机 Chrome/Chromium（CHROME_PATH 可覆盖）；零第三方依赖。
++ * ============================================================================
++ */
++import { test, before, after } from 'node:test';
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { existsSync, mkdtempSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
++const WOTU_PAGE = process.env.WOTU_PAGE || '/wotu/?job=lease';
++const WEB_PORT = Number(process.env.WOTU_TEST_PORT || 7796);
++const CDP_PORT = Number(process.env.WOTU_CDP_PORT || 9346);
++
++const CHROME_CANDIDATES = [
++  process.env.CHROME_PATH,
++  '/opt/google/chrome/chrome',
++  '/usr/bin/google-chrome',
++  '/usr/local/bin/google-chrome',
++  '/usr/local/bin/chromium',
++  '/usr/bin/chromium',
++].filter(Boolean);
++const CHROME = CHROME_CANDIDATES.find((p) => existsSync(p));
++// CDP 直连依赖内置 WebSocket：Node >= 22 内建；Node 20 需带 --experimental-websocket 运行
++const CAN_RUN = Boolean(CHROME) && typeof WebSocket === 'function';
++
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++
++async function waitJson(url, tries = 80) {
++  for (let i = 0; i < tries; i++) {
++    try {
++      const r = await fetch(url);
++      if (r.ok) return await r.json();
++    } catch { /* 等服务就绪 */ }
++    await sleep(250);
++  }
++  throw new Error('等待超时: ' + url);
++}
++
++function connect(wsUrl) {
++  const ws = new WebSocket(wsUrl);
++  let id = 0;
++  const pending = new Map();
++  const waiters = [];
++  ws.onmessage = (ev) => {
++    const msg = JSON.parse(ev.data);
++    if (msg.id && pending.has(msg.id)) {
++      const { resolve, reject } = pending.get(msg.id);
++      pending.delete(msg.id);
++      msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result);
++    } else if (msg.method) {
++      for (let i = waiters.length - 1; i >= 0; i--) {
++        if (waiters[i].method === msg.method) waiters.splice(i, 1)[0].resolve(msg.params);
++      }
++    }
++  };
++  const ready = new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
++  return {
++    ready,
++    send(method, params = {}) {
++      const mid = ++id;
++      ws.send(JSON.stringify({ id: mid, method, params }));
++      return new Promise((resolve, reject) => pending.set(mid, { resolve, reject }));
++    },
++    waitEvent(method, timeout = 30000) {
++      return new Promise((resolve, reject) => {
++        const w = { method, resolve };
++        waiters.push(w);
++        setTimeout(() => {
++          const i = waiters.indexOf(w);
++          if (i >= 0) { waiters.splice(i, 1); reject(new Error('事件超时: ' + method)); }
++        }, timeout);
++      });
++    },
++    close() { ws.close(); },
++  };
++}
++
++async function evaluate(client, expression) {
++  const r = await client.send('Runtime.evaluate', {
++    expression: `JSON.stringify((()=>{${expression}})())`,
++    returnByValue: true,
++    awaitPromise: true,
++  });
++  if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails));
++  return JSON.parse(r.result.value);
++}
++
++const STATE = `
++  const hero = document.getElementById('hero');
++  const h1 = hero ? hero.querySelector('h1') : null;
++  const active = document.querySelector('.job-tab.active');
++  const notice = document.getElementById('job-notice');
++  return {
++    path: location.pathname,
++    url: location.search,
++    job: new URLSearchParams(location.search).get('job'),
++    heroTitle: h1 ? h1.textContent.trim() : '',
++    activeTab: active ? active.dataset.job : '',
++    noticeVisible: notice ? (!notice.hidden && notice.getBoundingClientRect().height > 0) : false,
++    noticeText: notice ? notice.textContent.trim() : '',
++  };
++`;
++
++async function goto(pagePath = WOTU_PAGE) {
++  const loaded = client.waitEvent('Page.loadEventFired');
++  await client.send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}${pagePath}` });
++  await loaded;
++  let s = null;
++  for (let i = 0; i < 40; i++) {
++    await sleep(250);
++    s = await evaluate(client, STATE);
++    if (s.heroTitle) break;
++  }
++  return s;
++}
++
++let server, chrome, client;
++const profile = CHROME ? mkdtempSync(path.join(tmpdir(), 'fs-wotu-job-')) : null;
++
++before(async () => {
++  if (!CAN_RUN) return;
++  server = spawn('node', [path.join(ROOT, 'scripts/serve_static.js'), String(WEB_PORT)], { cwd: ROOT, stdio: 'ignore' });
++  chrome = spawn(CHROME, [
++    '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
++    `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, 'about:blank',
++  ], { stdio: 'ignore' });
++
++  await waitJson(`http://127.0.0.1:${CDP_PORT}/json/version`);
++  await waitJson(`http://127.0.0.1:${WEB_PORT}/data/truth.json`);
++
++  const target = await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' }).then((r) => r.json());
++  client = connect(target.webSocketDebuggerUrl);
++  await client.ready;
++  await client.send('Page.enable');
++  await client.send('Runtime.enable');
++  await client.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
++
++  const loaded = client.waitEvent('Page.loadEventFired');
++  await client.send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}${WOTU_PAGE}` });
++  await loaded;
++
++  // 等首屏渲染完成（packs.json + renderAll）
++  for (let i = 0; i < 40; i++) {
++    await sleep(250);
++    const s = await evaluate(client, STATE);
++    if (s.heroTitle) break;
++  }
++});
++
++after(() => {
++  try { client && client.close(); } catch { /* ignore */ }
++  try { chrome && chrome.kill('SIGKILL'); } catch { /* ignore */ }
++  try { server && server.kill('SIGKILL'); } catch { /* ignore */ }
++  try { profile && rmSync(profile, { recursive: true, force: true }); } catch { /* ignore */ }
++});
++
++test('A. 首屏按 URL 渲染租赁管家', async (t) => {
++  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
++  const s = await evaluate(client, STATE);
++  console.log('  首屏:', JSON.stringify(s));
++  assert.equal(s.job, 'lease');
++  assert.match(s.heroTitle, /租赁管家/, `Hero 标题应为租赁管家，实际「${s.heroTitle}」`);
++  assert.equal(s.activeTab, 'lease');
++});
++
++test('B/C. 切换岗位后 history.back() 内容跟随 URL 回退（popstate）', async (t) => {
++  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
++
++  // 点 broker 页签
++  const clicked = await evaluate(client, `
++    const btn = Array.prototype.find.call(document.querySelectorAll('.job-tab'), function(b){ return b.dataset.job === 'broker'; });
++    if (!btn) return { ok: false };
++    btn.click();
++    return { ok: true };
++  `);
++  assert.equal(clicked.ok, true, '应存在 broker 页签');
++  await sleep(600);
++  const afterSwitch = await evaluate(client, STATE);
++  console.log('  切到 broker:', JSON.stringify(afterSwitch));
++  assert.equal(afterSwitch.job, 'broker');
++  assert.match(afterSwitch.heroTitle, /买卖经纪人/, `Hero 应切到买卖经纪人，实际「${afterSwitch.heroTitle}」`);
++
++  // 后退：地址回 lease，内容也必须回 lease（原缺陷：内容停在 broker）
++  await evaluate(client, `history.back(); return 'ok';`);
++  await sleep(900);
++  const afterBack = await evaluate(client, STATE);
++  console.log('  后退后:', JSON.stringify(afterBack));
++  assert.equal(afterBack.job, 'lease', `后退后 URL 应回 lease，实际 ${afterBack.job}`);
++  assert.match(afterBack.heroTitle, /租赁管家/, `后退后内容应回租赁管家，实际「${afterBack.heroTitle}」`);
++  assert.equal(afterBack.activeTab, 'lease');
++});
++
++test('D. 报名表单岗位下拉默认值 = URL 岗位（lease）', async (t) => {
++  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
++  const s = await evaluate(client, `
++    document.querySelectorAll('.job-tab')[0];
++    const btn = document.getElementById('signup-toggle');
++    const wrap = document.getElementById('signup-form-wrap');
++    if (wrap.style.display === 'none') btn.click();
++    const sel = document.querySelector('#signup-form select[name="job"]');
++    return {
++      hasForm: !!document.getElementById('signup-form'),
++      selectValue: sel ? sel.value : null,
++      options: sel ? Array.prototype.map.call(sel.options, function(o){ return o.value; }) : [],
++    };
++  `);
++  console.log('  表单:', JSON.stringify(s));
++  assert.equal(s.hasForm, true, '报名表单应已展开');
++  assert.equal(s.selectValue, 'lease', `下拉默认值应为 lease（URL 岗位），实际 ${s.selectValue}`);
++  // packs.json 当前只有 broker / lease 两个岗位
++  assert.deepEqual(s.options, ['broker', 'lease', 'PRE-BROKER'], `下拉选项应与 packs.json 一致（#491 增 PRE-BROKER），实际 ${JSON.stringify(s.options)}`);
++});
++
++test('E. 手选 broker 后提交：落库 job=broker（不被 currentJobId 覆盖）', async (t) => {
++  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
++  // 重新进页面，保证 currentJobId 回到 URL 岗位（lease），与手选的 broker 不同 → 覆盖缺陷才暴露
++  await goto();
++  const s = await evaluate(client, `
++    const btn = document.getElementById('signup-toggle');
++    const wrap = document.getElementById('signup-form-wrap');
++    if (wrap.style.display === 'none') btn.click();
++    const form = document.getElementById('signup-form');
++    form.querySelector('[name="name"]').value = '回归测试';
++    form.querySelector('[name="phone"]').value = '13800001111';
++    form.querySelector('[name="city"]').value = '北京';
++    form.querySelector('[name="grad_year"]').value = '2026';
++    const sel = form.querySelector('[name="job"]');
++    sel.value = 'broker';
++    // 静态服务下 /api/wotu/signup 会返回非 JSON → 页面走本地 mock 分支写入 localStorage
++    form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
++    return { selected: sel.value, urlJob: new URLSearchParams(location.search).get('job') };
++  `);
++  console.log('  提交前状态:', JSON.stringify(s));
++  assert.equal(s.urlJob, 'lease', '当前 URL 岗位应仍是 lease');
++  assert.equal(s.selected, 'broker', '下拉应已手选 broker');
++
++  let saved = null;
++  for (let i = 0; i < 20; i++) {
++    await sleep(250);
++    saved = await evaluate(client, `
++      let list = [];
++      try { list = JSON.parse(localStorage.getItem('wotu_signups') || '[]'); } catch(e) {}
++      return { count: list.length, last: list.length ? list[list.length - 1] : null };
++    `);
++    if (saved.count > 0) break;
++  }
++  console.log('  本地落库:', JSON.stringify(saved));
++  assert.ok(saved.count > 0, '提交后应写入本地记录');
++  assert.equal(saved.last.job, 'broker', `落库岗位应为用户手选的 broker，实际 ${saved.last.job}`);
++});
++
++test('F. 大小写归一：?job=LEASE / ?job=Lease 都归一到小写 canonical lease', async (t) => {
++  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
++  for (const raw of ['LEASE', 'Lease', ' lease ']) {
++    const s = await goto(`/wotu/?job=${encodeURIComponent(raw)}`);
++    console.log(`  输入 job=${JSON.stringify(raw)} →`, JSON.stringify(s));
++    assert.equal(s.job, 'lease', `URL 应收敛为小写 lease，实际 ${s.job}`);
++    assert.equal(s.url, '?job=lease', `replaceState 后 search 应为 ?job=lease，实际 ${s.url}`);
++    assert.match(s.heroTitle, /租赁管家/, `应渲染租赁管家，实际「${s.heroTitle}」`);
++    assert.equal(s.activeTab, 'lease');
++    assert.equal(s.noticeVisible, false, '合法岗位不应出现未找到提示');
++  }
++});
++
++test('G. 非法值：保留原 job 参数不改写 URL，默认经纪人视图 + 一行提示', async (t) => {
++  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
++  const s = await goto('/wotu/?job=decor');
++  console.log('  输入 job=decor →', JSON.stringify(s));
++  assert.equal(s.job, 'decor', `URL 必须保留原 job 参数，实际 ${s.job}`);
++  assert.equal(s.url, '?job=decor', `URL 不得被改写，实际 ${s.url}`);
++  assert.match(s.heroTitle, /买卖经纪人/, `应展示默认经纪人视图，实际「${s.heroTitle}」`);
++  assert.equal(s.activeTab, 'broker');
++  assert.equal(s.noticeVisible, true, '非法值必须给可见提示，不得静默回落');
++  assert.equal(s.noticeText, '未找到该岗位，已显示经纪人视图');
++});
++
++test('H. 非法值提示在切到合法岗位后消失，URL 走 canonical', async (t) => {
++  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
++  await goto('/wotu/?job=decor');
++  await evaluate(client, `
++    const btn = Array.prototype.find.call(document.querySelectorAll('.job-tab'), function(b){ return b.dataset.job === 'lease'; });
++    if (btn) btn.click();
++    return 'ok';
++  `);
++  await sleep(600);
++  const s = await evaluate(client, STATE);
++  console.log('  decor → 点 lease:', JSON.stringify(s));
++  assert.equal(s.job, 'lease', `切岗位后 URL 应为 ?job=lease，实际 ${s.job}`);
++  assert.equal(s.noticeVisible, false, '切到合法岗位后提示应消失');
++  assert.match(s.heroTitle, /租赁管家/);
++});
++
++test('I. #491 PRE-BROKER：?job=pre-broker / ?job=PRE-BROKER 归一到独立路径且不被判非法', async (t) => {
++  if (!CAN_RUN) return t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
++  for (const raw of ['pre-broker', 'PRE-BROKER']) {
++    const s = await goto(`/wotu/?job=${raw}`);
++    console.log(`  输入 job=${raw} →`, JSON.stringify(s));
++    assert.equal(s.path, '/wotu/PRE-BROKER/', `应收敛到独立路径，实际 ${s.path}${s.url}`);
++    assert.equal(s.activeTab, 'PRE-BROKER');
++    assert.match(s.heroTitle, /预备经纪人|PRE-BROKER/, `应渲染预备经纪人，实际「${s.heroTitle}」`);
++    assert.equal(s.noticeVisible, false, 'PRE-BROKER 是合法岗位，不得出现未找到提示');
++  }
++});
+diff --git a/tests/wotu-topbar-viewport.test.mjs b/tests/wotu-topbar-viewport.test.mjs
+new file mode 100644
+index 0000000..758dbed
+--- /dev/null
++++ b/tests/wotu-topbar-viewport.test.mjs
+@@ -0,0 +1,285 @@
++/**
++ * /wotu/ 顶栏 ≤480px 塌陷回归（P1-2）
++ * ============================================================================
++ * 背景（2026-12-18 线上实测）：`#__fs_mobile_patch` 里的
++ *   .top-nav, .topbar, ..., [class*="topbar"], [class*="fixed-top"] { width:100%!important }
++ * 是属性子串选择器，连带命中 .topbar-brand / .topbar-back 两个子元素：
++ *   品牌文字宽 0px（不可见）、返回按钮被拉成 362×172.7px 白块、Hero 被推到 y≈271；500px 视口正常。
++ *
++ * 本用例用真 Chrome（无头 + CDP 真实布局）在 360/390/480/500 四档视口实测：
++ *   A. 品牌文字可见（.topbar-brand 宽度 > 0 且非空文本，不被压成 0px）；
++ *   B. 返回按钮尺寸正常（宽高落在按钮量级，不再是整块白条）；
++ *   C. Hero 顶部紧接顶栏下方，不被推到页面中部；
++ *   D. 无横向溢出（scrollWidth ≤ innerWidth）。
++ *
++ * 运行：node --test tests/wotu-topbar-viewport.test.mjs
++ * 复现修复前缺陷：git show <base>:wotu/index.html > .tmp_wotu_baseline.html
++ *                 WOTU_PAGE=/.tmp_wotu_baseline.html node --test tests/wotu-topbar-viewport.test.mjs
++ * 依赖：本机 Chrome/Chromium（默认自动探测，可用 CHROME_PATH 覆盖）；零第三方依赖。
++ * ============================================================================
++ */
++import { test, before, after } from 'node:test';
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { existsSync, mkdtempSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
++const WOTU_PAGE = process.env.WOTU_PAGE || '/wotu/?job=lease';
++const WEB_PORT = Number(process.env.WOTU_TEST_PORT || 7795);
++const CDP_PORT = Number(process.env.WOTU_CDP_PORT || 9345);
++
++const CHROME_CANDIDATES = [
++  process.env.CHROME_PATH,
++  '/opt/google/chrome/chrome',
++  '/usr/bin/google-chrome',
++  '/usr/local/bin/google-chrome',
++  '/usr/local/bin/chromium',
++  '/usr/bin/chromium',
++].filter(Boolean);
++const CHROME = CHROME_CANDIDATES.find((p) => existsSync(p));
++// CDP 直连依赖内置 WebSocket：Node >= 22 内建；Node 20 需带 --experimental-websocket 运行
++const CAN_RUN = Boolean(CHROME) && typeof WebSocket === 'function';
++
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++
++async function waitJson(url, tries = 80) {
++  for (let i = 0; i < tries; i++) {
++    try {
++      const r = await fetch(url);
++      if (r.ok) return await r.json();
++    } catch { /* 等服务就绪 */ }
++    await sleep(250);
++  }
++  throw new Error('等待超时: ' + url);
++}
++
++// 最小 CDP 客户端（Node 22 内置 WebSocket）
++function connect(wsUrl) {
++  const ws = new WebSocket(wsUrl);
++  let id = 0;
++  const pending = new Map();
++  const waiters = [];
++  ws.onmessage = (ev) => {
++    const msg = JSON.parse(ev.data);
++    if (msg.id && pending.has(msg.id)) {
++      const { resolve, reject } = pending.get(msg.id);
++      pending.delete(msg.id);
++      msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result);
++    } else if (msg.method) {
++      for (let i = waiters.length - 1; i >= 0; i--) {
++        if (waiters[i].method === msg.method) waiters.splice(i, 1)[0].resolve(msg.params);
++      }
++    }
++  };
++  const ready = new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
++  return {
++    ready,
++    send(method, params = {}) {
++      const mid = ++id;
++      ws.send(JSON.stringify({ id: mid, method, params }));
++      return new Promise((resolve, reject) => pending.set(mid, { resolve, reject }));
++    },
++    waitEvent(method, timeout = 30000) {
++      return new Promise((resolve, reject) => {
++        const w = { method, resolve };
++        waiters.push(w);
++        setTimeout(() => {
++          const i = waiters.indexOf(w);
++          if (i >= 0) { waiters.splice(i, 1); reject(new Error('事件超时: ' + method)); }
++        }, timeout);
++      });
++    },
++    close() { ws.close(); },
++  };
++}
++
++async function evaluate(client, expression) {
++  const r = await client.send('Runtime.evaluate', {
++    expression: `JSON.stringify((()=>{${expression}})())`,
++    returnByValue: true,
++    awaitPromise: true,
++  });
++  if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails));
++  return JSON.parse(r.result.value);
++}
++
++const MEASURE = `
++  const rect = (el) => {
++    if (!el) return null;
++    const b = el.getBoundingClientRect();
++    return { x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1) };
++  };
++  const bar = document.querySelector('.topbar');
++  const brand = document.querySelector('.topbar-brand');
++  const back = document.querySelector('.topbar-back');
++  const hero = document.getElementById('hero');
++  const tabs = document.getElementById('job-tabs');
++  const de = document.documentElement;
++  return {
++    viewport: window.innerWidth,
++    bar: rect(bar),
++    brand: rect(brand),
++    brandText: brand ? brand.textContent.replace(/\\s+/g, ' ').trim() : '',
++    back: rect(back),
++    hero: rect(hero),
++    tabs: rect(tabs),
++    scrollWidth: de.scrollWidth,
++    bodyScrollWidth: document.body.scrollWidth,
++    heroTitle: hero ? (hero.querySelector('h1') || {}).textContent || '' : '',
++    job: new URLSearchParams(location.search).get('job'),
++  };
++`;
++
++let server, chrome, client;
++const profile = CHROME ? mkdtempSync(path.join(tmpdir(), 'fs-wotu-topbar-')) : null;
++
++before(async () => {
++  if (!CAN_RUN) return;
++  server = spawn('node', [path.join(ROOT, 'scripts/serve_static.js'), String(WEB_PORT)], { cwd: ROOT, stdio: 'ignore' });
++  chrome = spawn(CHROME, [
++    '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
++    `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, 'about:blank',
++  ], { stdio: 'ignore' });
++
++  await waitJson(`http://127.0.0.1:${CDP_PORT}/json/version`);
++  await waitJson(`http://127.0.0.1:${WEB_PORT}/data/truth.json`);
++
++  const target = await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' }).then((r) => r.json());
++  client = connect(target.webSocketDebuggerUrl);
++  await client.ready;
++  await client.send('Page.enable');
++  await client.send('Runtime.enable');
++});
++
++after(() => {
++  try { client && client.close(); } catch { /* ignore */ }
++  try { chrome && chrome.kill('SIGKILL'); } catch { /* ignore */ }
++  try { server && server.kill('SIGKILL'); } catch { /* ignore */ }
++  try { profile && rmSync(profile, { recursive: true, force: true }); } catch { /* ignore */ }
++});
++
++for (const width of [360, 390, 480, 500]) {
++  test(`${width}px：品牌可见 / 返回按钮尺寸正常 / Hero 位置正常 / 无横向溢出`, async (t) => {
++    if (!CAN_RUN) {
++      t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket，跳过真实布局实测（CI 用 actions/setup-node@v4 node=22）');
++      return;
++    }
++    await client.send('Emulation.setDeviceMetricsOverride', {
++      width, height: 800, deviceScaleFactor: 1, mobile: true,
++    });
++    const loaded = client.waitEvent('Page.loadEventFired');
++    await client.send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}${WOTU_PAGE}` });
++    await loaded;
++
++    // 等 Hero 渲染出岗位标题（packs.json 拉取 + 渲染完成）
++    let m = null;
++    for (let i = 0; i < 40; i++) {
++      await sleep(250);
++      m = await evaluate(client, MEASURE);
++      if (m.heroTitle && m.hero && m.hero.h > 100) break;
++    }
++    console.log(`  实测 ${width}px:`, JSON.stringify(m));
++
++    assert.ok(m.brandText.length > 0, '品牌文案不应为空');
++    assert.ok(m.brand.w > 0, `品牌文字宽度应 > 0，实际 ${m.brand.w}px（0 = 被压扁不可见）`);
++    assert.ok(m.brand.w >= 80, `品牌可读宽度应 ≥ 80px，实际 ${m.brand.w}px`);
++
++    assert.ok(m.back.w >= 60 && m.back.w <= 180, `返回按钮宽度应在 60–180px，实际 ${m.back.w}px`);
++    assert.ok(m.back.h >= 24 && m.back.h <= 60, `返回按钮高度应在 24–60px，实际 ${m.back.h}px`);
++
++    // 顶栏自身高度正常（原缺陷被 172.7px 高的子元素撑到 201.7px）
++    assert.ok(m.bar.h <= 90, `顶栏高度应 ≤ 90px，实际 ${m.bar.h}px（被塌陷子元素撑高）`);
++    // Hero 紧接顶栏与岗位 tab 条之后，不被推到页面中部
++    // 顶栏与 Hero 之间只应有岗位 tab 条；#491 起有 3 个岗位 tab，窄屏会换行，
++    // 因此基准 = tab 条实测高度 + 40px 余量（不是写死 90px）。
++    const gap = +(m.hero.y - (m.bar.y + m.bar.h)).toFixed(1);
++    const budget = (m.tabs ? m.tabs.h : 0) + 40;
++    assert.ok(gap >= -2 && gap <= budget, `Hero 与顶栏之间应只隔岗位 tab 条（≤${budget}px），实际 ${gap}px`);
++    assert.ok(m.hero.y <= 200, `Hero 顶部不应被推到页面中部，实际 y=${m.hero.y}px`);
++
++    assert.ok(
++      m.scrollWidth <= m.viewport + 1,
++      `不应横向溢出，实际 scrollWidth=${m.scrollWidth} viewport=${m.viewport}`
++    );
++  });
++}
++
++// ===== 2026-12-19 增量：≤480 断点岗位 CTA 触达高度 ≥44px & 四页 360px 无横向溢出 =====
++// 四个页面共用两套样式：/wotu/ 与 /wotu/PRE-BROKER/ 用 wotu/index.html 内联 <style>，
++// /wotu/broker/、/wotu/lease/ 用 wotu/job-page.css。两处 .hero-cta-small 的 40px 都已提到 44px。
++// 注：/wotu/PRE-BROKER/ 在线上由 Worker 重写渲染 wotu/index.html，本机静态服务无该重写，
++// 故第四页用等价形态 /wotu/?job=PRE-BROKER 实测（同一份 HTML/CSS，布局一致）。
++const PAGES_360 = [
++  ['/wotu/broker/', '/wotu/broker/'],
++  ['/wotu/lease/', '/wotu/lease/'],
++  ['/wotu/', '/wotu/'],
++  ['/wotu/PRE-BROKER/', '/wotu/?job=PRE-BROKER'],
++];
++
++// evaluate() 会把这段包进函数体，必须以 return 结束
++const MEASURE_360 = `
++  const de = document.documentElement;
++  const ctas = [...document.querySelectorAll('.hero-cta-small')].map(el => {
++    const r = el.getBoundingClientRect();
++    return { w: +r.width.toFixed(1), h: +r.height.toFixed(1), text: (el.textContent || '').trim().slice(0, 24) };
++  });
++  return { viewport: window.innerWidth, scrollWidth: de.scrollWidth, bodyScrollWidth: document.body.scrollWidth, ctas };
++`;
++
++test('360px：四页岗位 CTA 高度 ≥44px 且无横向溢出', async (t) => {
++  if (!CAN_RUN) {
++    t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
++    return;
++  }
++  await client.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
++  for (const [label, path] of PAGES_360) {
++    const loaded = client.waitEvent('Page.loadEventFired');
++    await client.send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}${path}` });
++    await loaded;
++    let m = null;
++    for (let i = 0; i < 40; i++) {
++      await sleep(250);
++      m = await evaluate(client, MEASURE_360);
++      if (m.ctas.length) break;
++    }
++    console.log(`  360px ${label}:`, JSON.stringify(m));
++    assert.ok(m.ctas.length > 0, `${label} 未渲染出 .hero-cta-small`);
++    for (const c of m.ctas) {
++      assert.ok(c.h >= 44, `${label} 的 CTA「${c.text}」高度应 ≥44px，实际 ${c.h}px`);
++    }
++    assert.ok(m.scrollWidth <= m.viewport + 1, `${label} 横向溢出：scrollWidth=${m.scrollWidth} viewport=${m.viewport}`);
++    assert.ok(m.bodyScrollWidth <= m.viewport + 1, `${label} body 横向溢出：${m.bodyScrollWidth} > ${m.viewport}`);
++  }
++});
++
++test('480px 与 500px 的品牌可见性口径一致（断点两侧不跳变）', async (t) => {
++  if (!CAN_RUN) {
++    t.skip('缺少 Chrome 或 Node>=22 内置 WebSocket');
++    return;
++  }
++  const measureAt = async (width) => {
++    await client.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: true });
++    const loaded = client.waitEvent('Page.loadEventFired');
++    await client.send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}${WOTU_PAGE}` });
++    await loaded;
++    let m = null;
++    for (let i = 0; i < 40; i++) {
++      await sleep(250);
++      m = await evaluate(client, MEASURE);
++      if (m.heroTitle) break;
++    }
++    return m;
++  };
++  const at480 = await measureAt(480);
++  const at500 = await measureAt(500);
++  console.log('  480px:', JSON.stringify({ brand: at480.brand, back: at480.back, hero: at480.hero }));
++  console.log('  500px:', JSON.stringify({ brand: at500.brand, back: at500.back, hero: at500.hero }));
++  assert.ok(at480.brand.w > 0 && at500.brand.w > 0, '断点两侧品牌都必须可见');
++  assert.ok(
++    Math.abs(at480.back.h - at500.back.h) <= 20,
++    `断点两侧返回按钮高度不应跳变：480=${at480.back.h} 500=${at500.back.h}`
++  );
++});
+diff --git a/tracker.js b/tracker.js
+index b229904..8174ff8 100644
+--- a/tracker.js
++++ b/tracker.js
+@@ -126,7 +126,12 @@
+   // 改成：短退避（优先听 Retry-After）+ pending 收敛到 1 条，退避结束再补发 1 次。
+   var BUSY_BACKOFF = 15000;
+   var BUSY_MAX_BACKOFF = 300000;
++  // 2026-12-17：429 是「限流」（全局 120 次/分钟/IP），不是服务端过载。
++  // 旧实现把 429 落进通用分支：忽略 Retry-After，按 1s/2s/3s 线性重试 3 次，
++  // 在限流窗口里连续打 4 次。现在按 Retry-After 等待（缺省 60s = 服务端窗口），只等不重试。
++  var RATE_LIMIT_BACKOFF = 60000;
+   var STORAGE_BACKOFF = 'fs_event_backoff_until';
++  var STORAGE_BACKOFF_KIND = 'fs_event_backoff_kind';
+ 
+   // 事件指纹 = uid + ts + type + data。入队判重与 flush 补发都用它，
+   // 保证同一条事件只发一次（历史缺陷：init 里 queue 与 flush 各发一次，同 ts/uid 的 pageview 双发）。
+@@ -134,6 +139,8 @@
+   // 若只按 uid|ts|type 判重，同毫秒的四档深度会被吞成一条。
+   var inflight = Object.create(null);
+   var backoffUntil = 0;
++  // 退避类型：'busy' = 503（积压收敛到 1 条）；'rate' = 429（只等待，不丢积压）
++  var backoffKind = 'busy';
+ 
+   function readBackoffUntil() {
+     try {
+@@ -144,15 +151,24 @@
+   }
+ 
+   // 退避截止时间落 localStorage：跨页面加载也生效，避免「失败事件跨页补发」时立刻重打。
+-  function setBackoffUntil(ts) {
++  function setBackoffUntil(ts, kind) {
+     backoffUntil = ts;
++    backoffKind = kind || 'busy';
+     try {
+-      if (ts > 0) localStorage.setItem(STORAGE_BACKOFF, String(ts));
+-      else localStorage.removeItem(STORAGE_BACKOFF);
++      if (ts > 0) {
++        localStorage.setItem(STORAGE_BACKOFF, String(ts));
++        localStorage.setItem(STORAGE_BACKOFF_KIND, backoffKind);
++      } else {
++        localStorage.removeItem(STORAGE_BACKOFF);
++        localStorage.removeItem(STORAGE_BACKOFF_KIND);
++      }
+     } catch (e) {}
+   }
+ 
+   backoffUntil = readBackoffUntil();
++  try {
++    if (localStorage.getItem(STORAGE_BACKOFF_KIND) === 'rate') backoffKind = 'rate';
++  } catch (e) {}
+ 
+   function eventKey(evt) {
+     if (!evt) return '';
+@@ -239,13 +255,27 @@
+             var ra = xhr.getResponseHeader ? parseInt(xhr.getResponseHeader('Retry-After'), 10) : NaN;
+             if (ra > 0) wait = Math.min(ra * 1000, BUSY_MAX_BACKOFF);
+           } catch (e) {}
+-          setBackoffUntil(Date.now() + wait);
++          setBackoffUntil(Date.now() + wait, 'busy');
+           keepSinglePending(snapshot);
+           console.warn('[tracker] /api/event 503：进入 ' + Math.round(wait / 1000) + 's 退避，退避结束后补发 pending');
+           setTimeout(function () {
+             setBackoffUntil(0);
+             flushPending();
+           }, wait);
++        } else if (xhr.status === 429) {
++          // 限流：尊重 Retry-After（秒），只等待、不做 3 次线性重试，也不丢积压。
++          markInflight(snapshot, false);
++          var waitRate = RATE_LIMIT_BACKOFF;
++          try {
++            var raRate = xhr.getResponseHeader ? parseInt(xhr.getResponseHeader('Retry-After'), 10) : NaN;
++            if (raRate > 0) waitRate = Math.min(raRate * 1000, BUSY_MAX_BACKOFF);
++          } catch (e) {}
++          setBackoffUntil(Date.now() + waitRate, 'rate');
++          console.warn('[tracker] /api/event 429：按 Retry-After 等待 ' + Math.round(waitRate / 1000) + 's，pending 原样保留');
++          setTimeout(function () {
++            setBackoffUntil(0);
++            flushPending();
++          }, waitRate);
+         } else if (retryCount < RETRY_MAX) {
+           setTimeout(function () {
+             trySend(snapshot, retryCount + 1);
+@@ -285,8 +315,9 @@
+     // 入队即判重：pending 里已有同 uid/ts/type，或同一条正在发送中 → 丢弃，不重复入队
+     if (hasEvent(list, key) || inflight[key]) return;
+     list.push(event);
+-    // 503 退避期间只保留最新 1 条，避免退避结束后把积压一次性打出去
+-    if (Date.now() < backoffUntil && list.length > 1) {
++    // 503 退避期间只保留最新 1 条，避免退避结束后把积压一次性打出去。
++    // 429 退避（'rate'）不收敛：限流窗口过去后积压仍然有效，不该丢。
++    if (Date.now() < backoffUntil && backoffKind === 'busy' && list.length > 1) {
+       list = list.slice(list.length - 1);
+     }
+     setPending(list);
+diff --git a/workspace/index.html b/workspace/index.html
+index 56cfef9..97fa5f0 100644
+--- a/workspace/index.html
++++ b/workspace/index.html
+@@ -6285,6 +6285,11 @@ window.FSJson = (function () {
+   }, 800);
+   </script>
+ 
++  <!-- 岗位入口（P2）：租赁线学员从工作台直达沃土实训，不改导航 IA -->
++  <div style="max-width:720px;margin:28px auto 0;padding:14px 18px;border:1px solid #e8e4da;border-radius:12px;background:#f7f5f0;text-align:center;font-size:14px;color:#4f5b53;line-height:1.7;">
++    还没独立接过租赁单？<a href="/wotu/?job=lease" style="color:#1a3d24;font-weight:700;text-decoration:underline;">30 天租赁管家实训 →</a>
++  </div>
++
+   <div class="footer-note">
+     
+     © 2026 fengsheng.tech
+diff --git a/wotu/broker/index.html b/wotu/broker/index.html
+new file mode 100644
+index 0000000..1f85b16
+--- /dev/null
++++ b/wotu/broker/index.html
+@@ -0,0 +1,81 @@
++<!DOCTYPE html>
++<html lang="zh-CN">
++<head>
++<meta charset="UTF-8">
++<meta name="viewport" content="width=device-width,initial-scale=1">
++<title>买卖经纪人 30 天实训 · 沃土计划 · 风声聚匠星云</title>
++<meta name="description" content="沃土计划 · 买卖经纪人 30 天实训：1个月独立谈成第一单 · 2个月熟练带看议价。认知包、技能包、实战包三阶段实训，每 10 个学员配 1 名老经纪 + 1 名门店店长双带教。">
++<link rel="canonical" href="https://fengsheng.tech/wotu/broker/">
++<link rel="stylesheet" href="/wotu/job-page.css">
++</head>
++<body data-job="broker">
++
++<!-- 顶栏 -->
++<header class="topbar">
++  <div class="topbar-brand">
++    🎓 <span>沃土计划</span> · 买卖经纪人实训
++  </div>
++  <a href="/wotu/" class="topbar-back">← 返回沃土计划</a>
++</header>
++
++<!-- 岗位切换 -->
++<nav class="job-tabs" aria-label="岗位切换">
++  <a class="job-tab active" href="/wotu/broker/" aria-current="page">🏠 买卖经纪人</a>
++  <a class="job-tab" href="/wotu/lease/">🔑 租赁管家</a>
++  <a class="job-tab job-tab-all" href="/wotu/">全部岗位 →</a>
++</nav>
++
++<!-- Hero（JS 填充） -->
++<section class="hero" id="hero">
++  <div class="loading"><div class="spinner"></div><div>正在加载岗位信息…</div></div>
++</section>
++
++<!-- 3 包实训结构（JS 填充） -->
++<section class="pkg-section" id="pkg-section">
++  <div class="loading"><div class="spinner"></div><div>正在加载实训内容…</div></div>
++</section>
++
++<!-- 认证后得到（JS 填充 benefits） -->
++<section class="ben-section">
++  <div class="ben-inner">
++    <h2 class="section-title">认证后你拿到 <span id="benefit-count">4</span> 件东西</h2>
++    <div id="benefits"><div class="loading"><div class="spinner"></div></div></div>
++    <div class="ben-guarantee">
++      🎯 <strong>关键：结业后 30 天内上岗推荐</strong>，你可以先参加实训再决定要不要入行
++    </div>
++  </div>
++</section>
++
++<!-- 谁在带教你（JS 填充 mentor） -->
++<section class="section">
++  <h2 class="section-title">谁在带教你</h2>
++  <p class="section-sub">不是讲师，是真刀真枪在门店打仗的老经纪人</p>
++  <div id="mentor-box"><div class="loading"><div class="spinner"></div></div></div>
++</section>
++
++<!-- FAQ（JS 填充） -->
++<section class="section" id="faq-section">
++  <h2 class="section-title">你可能想问的</h2>
++  <div id="faq"><div class="loading"><div class="spinner"></div></div></div>
++</section>
++
++<!-- 最终 CTA + 报名表单（JS 填充） -->
++<section class="final-cta" id="final-cta">
++  <h2>下一期实训营，等你</h2>
++  <p>30 天改变一个职业方向 · 官方认证 · 结业推工作</p>
++  <button class="final-cta-btn" id="signup-toggle">🎯 立即报名</button>
++  <div id="signup-form-wrap" style="display:none"></div>
++</section>
++
++<footer>
++  <div>© 2026 fengsheng.tech · 沃土计划 · 买卖经纪人</div>
++  <div>
++    <a href="https://beian.miit.gov.cn" target="_blank" rel="noopener">京ICP备2026044043号-2</a>
++    <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
++  </div>
++</footer>
++
++<script src="/tracker.js" defer></script>
++<script src="/wotu/job-page.js" defer></script>
++</body>
++</html>
+diff --git a/wotu/index.html b/wotu/index.html
+index 5e2dd01..fbc067a 100644
+--- a/wotu/index.html
++++ b/wotu/index.html
+@@ -75,6 +75,12 @@
+   .assessment-item:first-of-type { border-top: 0; }
+   .assessment-name { display: block; font-size: 14px; font-weight: 700; color: var(--green-dark); }
+ 
++  /* ===== 非法 job 参数提示（一行，不打断阅读） ===== */
++  .job-notice {
++    margin: 0; padding: 9px 16px; background: #fffdf7; border-bottom: 1px solid #e8e4da;
++    color: #8a7040; font-size: 13px; line-height: 1.6; text-align: center;
++  }
++
+   /* ===== Hero ===== */
+   .hero {
+     background: linear-gradient(135deg, #064e3b 0%, #166534 50%, #15803d 100%);
+@@ -316,7 +322,7 @@
+     .topbar-brand { font-size: 12px; }
+     .topbar-back { font-size: 12px; padding: 8px 12px; }
+     .hero-cta { font-size: 16px; padding: 14px 22px; }
+-    .hero-cta-small { font-size: 13px; padding: 10px 14px; min-height: 40px; }
++    .hero-cta-small { font-size: 13px; padding: 10px 14px; min-height: 44px; }
+     .care-card { padding: 16px; }
+     .final-cta-btn { font-size: 16px; padding: 14px 22px; }
+     .section-title { font-size: 19px; }
+@@ -351,7 +357,9 @@
+     * { max-width: 100%; box-sizing: border-box; }
+     
+     /* 固定/粘性顶部栏 桌面宽度强制收敛（只收敛顶栏容器本身；
+-       .topbar-brand / .topbar-back 等子元素若一并 width:100% 会被压成 0 宽，品牌名整段消失） */
++       .topbar-brand / .topbar-back 等子元素若一并 width:100% 会被压成 0 宽，品牌名整段消失）
++       P1-2 复核：#489/#494 已在 main 去掉 [class*="topbar"] 子串选择器；这里保留其为容器规则，
++       并补 .topbar > * 兜底，防止后续再被属性子串规则误伤。 */
+     .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
+     [class*="top-nav"], [class*="fixed-top"],
+     .role-banner, .three-step-bar, .value-intro, .growth-bar,
+@@ -362,6 +370,13 @@
+       max-width: 100vw !important;
+       overflow-x: hidden !important;
+     }
++
++    /* 顶栏子元素恢复自身尺寸：不继承上面的容器宽度，避免被拉满/压扁 */
++    .top-nav > *, .topbar > *, .fs-top-nav > *, .mentor-top-bar > * {
++      width: auto !important;
++      max-width: 100% !important;
++      overflow-x: visible !important;
++    }
+     
+     /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
+     .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
+@@ -418,6 +433,9 @@
+ <!-- 岗位选择 tab（JS 填充） -->
+ <div id="job-tabs" class="job-tabs" style="display:none"></div>
+ 
++<!-- 非法 job 参数提示（P2 收紧版：保留原 URL 不清洗，只明确告知） -->
++<div id="job-notice" class="job-notice" hidden>未找到该岗位，已显示经纪人视图</div>
++
+ <!-- Hero（JS 填充） -->
+ <section class="hero" id="hero">
+   <div class="loading"><div class="spinner"></div><div>正在加载岗位信息…</div></div>
+@@ -546,10 +564,26 @@
+ (function(){
+   function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
+ 
+-  // ===== 解析 URL 参数；/wotu/PRE-BROKER/ 是独立 canonical 页面 =====
++  // ===== 解析 URL 参数 =====
++  // 2026-12-18 P2 收紧版：已知岗位大小写不敏感匹配（?job=LEASE 等价 ?job=lease），
++  // canonical 用岗位真实 key——旧岗位全小写；PRE-BROKER 是 #491 的独立页 /wotu/PRE-BROKER/。
++  // 非法值保留默认视图、保留原 job 参数不改写 URL，并给一行轻提示（不静默回落）。
+   const params = new URLSearchParams(location.search);
+   const isDirectPreBrokerPath = /^\/wotu\/PRE-BROKER\/?$/.test(location.pathname);
+-  const requestedJob = isDirectPreBrokerPath ? 'PRE-BROKER' : params.get('job');
++  const rawJob = isDirectPreBrokerPath ? 'PRE-BROKER' : params.get('job');
++  const requestedJob = rawJob ? rawJob.trim() : '';
++  const PRE_BROKER_PATH = '/wotu/PRE-BROKER/';
++
++  // 岗位 key 归一：大小写不敏感命中真实 key（PRE-BROKER 保持大写，避免被小写化后丢失）
++  function resolveJobId(raw, validJobs) {
++    if (!raw) return '';
++    const needle = String(raw).trim().toLowerCase();
++    return validJobs.find(function (id) { return id.toLowerCase() === needle; }) || '';
++  }
++  // 岗位 canonical 地址：PRE-BROKER 走独立路径，其余走 ?job=
++  function jobUrl(jobId) {
++    return jobId === 'PRE-BROKER' ? PRE_BROKER_PATH : '/wotu/?job=' + jobId;
++  }
+ 
+   // ===== 加载 packs.json =====
+   let packsData = null;
+@@ -566,14 +600,23 @@
+       const jobs = data.jobs;
+       const validJobs = Object.keys(jobs);
+ 
+-      // 校验 job 参数
+-      if (!validJobs.includes(currentJobId)) {
+-        currentJobId = validJobs[0]; // 默认第一个
+-        // 只有当 URL 有 job 参数但无效时才需要修正
+-        if (requestedJob && requestedJob !== currentJobId) {
+-          // 无效 job 参数，修正到默认
+-          const newUrl = '/wotu/?job=' + currentJobId;
+-          history.replaceState(null, '', newUrl);
++      // 校验并归一 job 参数
++      if (!requestedJob) {
++        currentJobId = validJobs[0]; // 无参数：默认第一个岗位，不改写 URL
++      } else {
++        const resolved = resolveJobId(requestedJob, validJobs);
++        if (resolved) {
++          currentJobId = resolved;
++          // 大小写/首尾空白/路径风格差异才收敛到 canonical（?job=LEASE → ?job=lease，
++          // ?job=pre-broker 与 ?job=PRE-BROKER → /wotu/PRE-BROKER/）；独立路径本身已 canonical
++          const canonical = jobUrl(resolved);
++          if (!isDirectPreBrokerPath && canonical !== location.pathname + location.search) {
++            history.replaceState(null, '', canonical);
++          }
++        } else {
++          // 非法值：保留默认视图，保留原 job 参数不清洗，明确提示而非静默回落
++          currentJobId = validJobs[0];
++          showJobNotice();
+         }
+       }
+ 
+@@ -591,13 +634,59 @@
+     // V2.2 七事件埋点: scene_open（岗位切换也代表场景变化）
+     fsTrackSafe('scene_open', { scene: 'job_switch', job: jobId });
+     currentJobId = jobId;
+-    const target = jobId === 'PRE-BROKER' ? '/wotu/PRE-BROKER/' : '/wotu/?job=' + jobId;
+-    history.pushState(null, '', target);
++    history.pushState(null, '', jobUrl(jobId));
++    hideJobNotice(); // 用户主动选了合法岗位，提示失效
+     renderAll();
++    syncSignupJobSelect();
+     // 滚动回顶部
+     window.scrollTo({ top: 0, behavior: 'smooth' });
+   }
+ 
++  // ===== 非法 job 参数提示（保留原参数只给提示，不静默回落）=====
++  function showJobNotice() {
++    const el = document.getElementById('job-notice');
++    if (el) el.hidden = false;
++  }
++  function hideJobNotice() {
++    const el = document.getElementById('job-notice');
++    if (el) el.hidden = true;
++  }
++
++  // ===== 浏览器前进/后退：按 URL 的 job 重渲染（P2，2026-12-18）=====
++  // 此前没有 popstate 监听：后退后地址已变、页面内容仍停在旧岗位。
++  // 归一/回落规则与首屏一致：已知岗位大小写不敏感归一并收敛 canonical 地址（PRE-BROKER 走
++  // 独立路径 /wotu/PRE-BROKER/）；非法值保留画面与 URL，只给提示。
++  window.addEventListener('popstate', function() {
++    if (!packsData) return; // packs 还没就绪时由首屏渲染兜底
++    const validJobs = Object.keys(packsData.jobs || {});
++    if (!validJobs.length) return;
++    const onPreBrokerPath = /^\/wotu\/PRE-BROKER\/?$/.test(location.pathname);
++    const raw = onPreBrokerPath ? 'PRE-BROKER' : new URLSearchParams(location.search).get('job');
++    const requested = raw ? raw.trim() : '';
++    let nextJob;
++    if (!requested) {
++      nextJob = validJobs[0];
++      hideJobNotice();
++    } else {
++      const resolved = resolveJobId(requested, validJobs);
++      if (resolved) {
++        nextJob = resolved;
++        const canonical = jobUrl(resolved);
++        if (!onPreBrokerPath && canonical !== location.pathname + location.search) {
++          history.replaceState(null, '', canonical);
++        }
++        hideJobNotice();
++      } else {
++        nextJob = validJobs[0];
++        showJobNotice();
++      }
++    }
++    if (nextJob === currentJobId) return;
++    currentJobId = nextJob;
++    renderAll();
++    syncSignupJobSelect();
++  });
++
+   // ===== 统一渲染入口 =====
+   function renderAll() {
+     renderJobTabs();
+@@ -657,6 +746,7 @@
+           '<span>🎯 7 天日程</span><span>📝 3 项阶段考核</span><span>🤝 小组带教反馈</span>' +
+         '</div>' +
+         '<button class="hero-cta" onclick="document.getElementById(\'signup-toggle\').click()">咨询当期安排</button>' +
++        '<a href="/academy/" class="hero-cta-small">🎓 进入学习成长中心：课程 · 练习 · 考试 · 能力画像 →</a>' +
+         '<a href="/wotu/?job=broker" class="hero-cta-small">查看 30 天买卖经纪人实训 →</a>';
+       return;
+     }
+@@ -673,6 +763,7 @@
+         (job.tuition_yuan === 0 ? '<span>🎓 学费全免</span>' : '<span>🎓 学费 ¥' + job.tuition_yuan + '</span>') +
+       '</div>' +
+       '<button class="hero-cta" onclick="document.getElementById(\'signup-toggle\').click()">🎯 我要报名</button>' +
++      '<a href="/academy/" class="hero-cta-small">🎓 进入学习成长中心：课程 · 练习 · 考试 · 能力画像 →</a>' +
+       '<a href="mailto:hello@fengsheng.tech" class="hero-cta-small">高校就业办合作 →</a>';
+   }
+ 
+@@ -872,6 +963,12 @@
+     }
+   });
+ 
++  // 报名表单已展开时，岗位下拉跟随当前岗位，保证「默认值 = URL 参数」始终成立
++  function syncSignupJobSelect() {
++    const sel = document.querySelector('#signup-form select[name="job"]');
++    if (sel) sel.value = currentJobId;
++  }
++
+   function buildSignupForm() {
+     const jobs = packsData ? Object.values(packsData.jobs) : [];
+     const jobOptions = jobs.map(j => {
+@@ -908,7 +1005,8 @@
+       btn.textContent = '提交中…';
+ 
+       const data = Object.fromEntries(new FormData(form));
+-      data.job = currentJobId; // 覆盖 URL 参数（用户可能没改 select）
++      // P2（2026-12-18）：以表单实际选中值为准，不再用 currentJobId 覆盖用户选择
++      data.job = data.job || currentJobId;
+ 
+       // 简单前端校验
+       if (!/^1[3-9]\d{9}$/.test(data.phone)) {
+@@ -927,7 +1025,7 @@
+         const result = await resp.json();
+         if (result.ok) {
+           // V2.2 七事件埋点: wotu_apply（后端校验通过）
+-          fsTrackSafe('wotu_apply', { job: data.job || currentJobId, job_name: (packsData.jobs[currentJobId] || {}).name || '', name_len: (data.name || '').length, has_phone: !!(data.phone), city: data.city || '', grad_year: data.grad_year || '', signup_id: result.signupId || '', source: 'api' });
++          fsTrackSafe('wotu_apply', { job: data.job || currentJobId, job_name: (packsData.jobs[data.job] || {}).name || '', name_len: (data.name || '').length, has_phone: !!(data.phone), city: data.city || '', grad_year: data.grad_year || '', signup_id: result.signupId || '', source: 'api' });
+           showSignupResult(true, result.signupId);
+         } else {
+           showSignupResult(false, result.error || '提交失败，请稍后重试');
+@@ -942,7 +1040,7 @@
+           saved.push({ ...data, signupId: mockId, ts: Date.now() });
+           localStorage.setItem('wotu_signups', JSON.stringify(saved));
+           // V2.2 七事件埋点: wotu_apply（后端不可用时本地 mock 也算一次 apply 动作）
+-          fsTrackSafe('wotu_apply', { job: data.job || currentJobId, job_name: (packsData.jobs[currentJobId] || {}).name || '', source: 'local_mock', signup_id: mockId });
++          fsTrackSafe('wotu_apply', { job: data.job || currentJobId, job_name: (packsData.jobs[data.job] || {}).name || '', source: 'local_mock', signup_id: mockId });
+           showSignupResult(true, mockId, true); // mock 标记
+         } catch (e) {
+           showSignupResult(false, '网络错误，请稍后重试');
+diff --git a/wotu/job-page.css b/wotu/job-page.css
+new file mode 100644
+index 0000000..197dca3
+--- /dev/null
++++ b/wotu/job-page.css
+@@ -0,0 +1,378 @@
++/* 沃土计划 · 独立岗位页共享样式（自 /wotu/index.html 样式块提取，保持视觉与移动端适配一致） */
++  * { box-sizing: border-box; margin: 0; padding: 0; }
++  :root {
++    --green: #4ade80;
++    --green-deep: #16a34a;
++    --green-dark: #064e3b;
++    --cream: #fafaf7;
++    --ink: #1a1a18;
++    --ink-soft: #5c5c58;
++    --line: #e7e5df;
++    --gold: #fbbf24;
++    --blue: #3b82f6;
++    --blue-deep: #1e40af;
++  }
++  body {
++    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
++    background: var(--cream);
++    color: var(--ink);
++    line-height: 1.6;
++    -webkit-font-smoothing: antialiased;
++  }
++  a { color: inherit; text-decoration: none; }
++
++  /* ===== 顶栏 ===== */
++  .topbar {
++    display: flex; justify-content: space-between; align-items: center;
++    padding: 16px 24px;
++    border-bottom: 1px solid var(--line);
++    background: #fff;
++    position: sticky; top: 0; z-index: 10;
++  }
++  .topbar-brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--ink-soft); }
++  .topbar-brand span { color: var(--green-deep); }
++  .topbar-back { font-size: 13px; color: var(--ink-soft); padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; }
++  .topbar-back:hover { color: var(--green-deep); border-color: var(--green); }
++
++  /* ===== 岗位选择 tab ===== */
++  .job-tabs {
++    display: flex; gap: 8px; padding: 16px 24px; background: #fff; border-bottom: 1px solid var(--line);
++    overflow-x: auto; -webkit-overflow-scrolling: touch;
++  }
++  .job-tab {
++    flex-shrink: 0; padding: 10px 20px; border-radius: 24px; border: 1px solid var(--line);
++    background: var(--cream); font-size: 14px; font-weight: 600; cursor: pointer;
++    transition: all .15s; color: var(--ink-soft); font-family: inherit;
++  }
++  .job-tab.active { background: var(--green-dark); color: #fff; border-color: var(--green-dark); }
++  .job-tab:hover:not(.active) { border-color: var(--green); color: var(--green-deep); }
++
++  /* ===== Hero ===== */
++  .hero {
++    background: linear-gradient(135deg, #064e3b 0%, #166534 50%, #15803d 100%);
++    color: #fff; padding: 56px 24px 48px; text-align: center;
++  }
++  .hero-badge {
++    display: inline-block; background: rgba(74,222,128,.2); color: #4ade80;
++    font-size: 12px; font-weight: 600; padding: 4px 14px; border-radius: 20px;
++    margin-bottom: 20px; border: 1px solid rgba(74,222,128,.3);
++  }
++  .hero h1 { font-size: 28px; font-weight: 800; line-height: 1.3; letter-spacing: -0.5px; margin-bottom: 14px; }
++  .hero-sub { font-size: 15px; opacity: .85; margin-bottom: 32px; }
++  .hero-meta {
++    display: flex; justify-content: center; gap: 16px; flex-wrap: wrap;
++    margin-bottom: 28px; font-size: 13px;
++  }
++  .hero-meta span {
++    background: rgba(255,255,255,.12); padding: 4px 12px; border-radius: 12px;
++    border: 1px solid rgba(255,255,255,.18);
++  }
++  .hero-meta strong { color: var(--gold); font-weight: 700; }
++  .hero-cta {
++    display: inline-block; background: var(--gold); color: var(--green-dark);
++    font-size: 16px; font-weight: 700; padding: 14px 36px; border-radius: 30px;
++    box-shadow: 0 4px 20px rgba(251,191,36,.4); transition: transform .15s;
++  }
++  .hero-cta:hover { transform: scale(1.03); }
++  .hero-cta-small { display: block; margin-top: 14px; font-size: 13px; opacity: .7; text-decoration: underline; }
++
++  /* ===== 通用容器 ===== */
++  .section { padding: 48px 24px; max-width: 560px; margin: 0 auto; }
++  .section-title { font-size: 22px; font-weight: 700; margin-bottom: 12px; text-align: center; }
++  .section-sub { font-size: 14px; color: var(--ink-soft); text-align: center; margin-bottom: 28px; }
++
++  /* ===== 毕业前最关心的 7 件事 ===== */
++  .care-section { padding: 48px 24px; max-width: 720px; margin: 0 auto; }
++  .care-grid {
++    display: grid;
++    grid-template-columns: 1fr 1fr;
++    gap: 14px;
++  }
++  .care-card {
++    background: #fff;
++    border: 1px solid var(--line);
++    border-radius: 14px;
++    padding: 20px 18px;
++    position: relative;
++    transition: box-shadow .2s, border-color .2s;
++  }
++  .care-card:hover { border-color: var(--green); box-shadow: 0 4px 16px rgba(22,163,74,.08); }
++  .care-num {
++    font-size: 28px; font-weight: 800;
++    color: var(--green-deep); line-height: 1; margin-bottom: 8px;
++    font-feature-settings: "tnum";
++  }
++  .care-num::before { content: ""; }
++  .care-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; color: var(--ink); }
++  .care-desc { font-size: 13px; color: var(--ink-soft); line-height: 1.55; }
++  .care-card.highlight {
++    background: linear-gradient(135deg, #dcfce7 0%, #fff 100%);
++    border-color: #86efac;
++  }
++  .care-card.highlight .care-num { color: var(--green-deep); }
++
++  /* ===== 3 包实训结构 ===== */
++  .pkg-section { background: #fff; max-width: 100%; padding: 48px 24px; }
++  .pkg-inner { max-width: 600px; margin: 0 auto; }
++  .pkg-card {
++    background: var(--cream); border: 1px solid var(--line); border-radius: 14px;
++    padding: 22px; margin-bottom: 20px; position: relative;
++  }
++  .pkg-card::before {
++    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
++    border-radius: 14px 0 0 14px;
++  }
++  .pkg-card.pkg-cognitive::before { background: #60a5fa; }
++  .pkg-card.pkg-skill::before { background: #f59e0b; }
++  .pkg-card.pkg-practice::before { background: var(--green-deep); }
++  .pkg-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
++  .pkg-name { font-size: 16px; font-weight: 700; color: var(--ink); }
++  .pkg-days { font-size: 12px; color: var(--green-deep); font-weight: 600; background: #dcfce7; padding: 2px 10px; border-radius: 10px; flex-shrink: 0; }
++  .pkg-deliverable { font-size: 13px; color: var(--ink-soft); background: #fff; border: 1px dashed var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; line-height: 1.55; }
++  .pkg-task-list { list-style: none; }
++  .pkg-task-list li {
++    position: relative; padding: 10px 0 10px 22px; font-size: 13px; color: var(--ink);
++    border-bottom: 1px solid var(--line); line-height: 1.55;
++  }
++  .pkg-task-list li:last-child { border-bottom: none; }
++  .pkg-task-list li::before {
++    content: ''; position: absolute; left: 6px; top: 17px; width: 8px; height: 8px;
++    border-radius: 50%; background: var(--green);
++  }
++  .pkg-evidence { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--green-deep); }
++  .pkg-evidence a { color: var(--green-deep); text-decoration: underline; }
++
++  /* ===== 实训不是培训 ===== */
++  .diff-grid { display: flex; flex-direction: column; gap: 14px; }
++  .diff-item { background: linear-gradient(135deg, #f0fdf4 0%, #fff 100%); border: 1px solid #bbf7d0; border-radius: 12px; padding: 18px; }
++  .diff-num { font-size: 24px; font-weight: 800; color: var(--green-deep); line-height: 1; margin-bottom: 6px; }
++  .diff-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
++  .diff-desc { font-size: 13px; color: var(--ink-soft); }
++
++  /* ===== 认证后得到 ===== */
++  .ben-section { background: #fff; max-width: 100%; padding: 48px 24px; }
++  .ben-inner { max-width: 560px; margin: 0 auto; }
++  .benefits { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
++  .benefit { background: var(--cream); border: 1px solid var(--line); border-radius: 12px; padding: 16px; text-align: center; }
++  .benefit-emoji { font-size: 24px; margin-bottom: 6px; }
++  .benefit-title { font-size: 13px; font-weight: 600; }
++  .ben-guarantee {
++    margin-top: 22px; padding: 14px 18px; background: linear-gradient(135deg, #fef3c7 0%, #fff 100%);
++    border: 1px solid #fbbf24; border-radius: 12px; font-size: 13px; color: #78350f; text-align: center;
++  }
++  .ben-guarantee strong { color: #b45309; }
++
++  /* ===== 谁在带教 ===== */
++  .mentor-box {
++    background: linear-gradient(135deg, #f0fdf4 0%, #fff 100%);
++    border: 1px solid #bbf7d0; border-radius: 14px; padding: 22px;
++    text-align: center; max-width: 560px; margin: 0 auto;
++  }
++  .mentor-icon { font-size: 36px; margin-bottom: 10px; }
++  .mentor-text { font-size: 14px; color: var(--ink); line-height: 1.7; }
++
++  /* ===== FAQ ===== */
++  .faq { border-top: 1px solid var(--line); }
++  .faq-item { border-bottom: 1px solid var(--line); }
++  .faq-q { width: 100%; background: none; border: none; text-align: left; padding: 18px 0; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-family: inherit; }
++  .faq-q::after { content: '+'; font-size: 20px; color: var(--green-deep); transition: transform .2s; flex-shrink: 0; margin-left: 12px; }
++  .faq-q.open::after { content: '−'; }
++  .faq-a { font-size: 13px; color: var(--ink-soft); padding-bottom: 18px; display: none; line-height: 1.6; }
++  .faq-a.show { display: block; }
++
++  /* ===== 加载/错误 ===== */
++  .loading { text-align: center; padding: 60px 20px; color: var(--ink-soft); }
++  .spinner { width: 32px; height: 32px; border: 3px solid var(--line); border-top-color: var(--green); border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 12px; }
++  @keyframes spin { to { transform: rotate(360deg); } }
++  .err-box { background: #fff5f5; border: 1px solid #fca5a5; border-radius: 12px; padding: 20px; text-align: center; color: #c53030; font-size: 14px; margin: 20px 0; }
++
++  /* ===== 降低决策门槛 banner ===== */
++  .no-risk {
++    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
++    color: #fff; text-align: center; padding: 32px 24px;
++  }
++  .no-risk-big { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
++  .no-risk-sub { font-size: 13px; opacity: .75; }
++
++  /* ===== 底部 CTA ===== */
++  .final-cta { background: linear-gradient(135deg, #064e3b 0%, #15803d 100%); color: #fff; text-align: center; padding: 56px 24px 48px; }
++  .final-cta h2 { font-size: 22px; font-weight: 800; margin-bottom: 10px; }
++  .final-cta p { font-size: 14px; opacity: .8; margin-bottom: 28px; }
++  .final-cta-btn { display: inline-block; background: var(--gold); color: var(--green-dark); font-size: 16px; font-weight: 700; padding: 14px 36px; border-radius: 30px; box-shadow: 0 4px 20px rgba(251,191,36,.4); cursor: pointer; border: none; font-family: inherit; }
++
++  /* ===== 报名表单 ===== */
++  .signup-form {
++    background: #fff; border: 1px solid rgba(255,255,255,.2); border-radius: 14px;
++    padding: 24px; max-width: 440px; margin: 24px auto 0; text-align: left;
++  }
++  .signup-form label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: rgba(255,255,255,.9); }
++  .signup-form input, .signup-form select {
++    width: 100%; padding: 12px 14px; border: 1px solid rgba(255,255,255,.3);
++    border-radius: 8px; background: rgba(255,255,255,.1); color: #fff; font-size: 14px;
++    margin-bottom: 14px; font-family: inherit;
++  }
++  .signup-form input::placeholder { color: rgba(255,255,255,.5); }
++  .signup-form select option { color: var(--ink); }
++  .signup-form input:focus, .signup-form select:focus {
++    outline: none; border-color: var(--gold); background: rgba(255,255,255,.15);
++  }
++  .signup-submit {
++    width: 100%; background: var(--gold); color: var(--green-dark); font-size: 16px; font-weight: 700;
++    padding: 14px; border-radius: 30px; border: none; cursor: pointer; font-family: inherit;
++  }
++  .signup-submit:disabled { opacity: .6; cursor: not-allowed; }
++  .signup-result { text-align: center; padding: 30px 20px; }
++  .signup-result .success-icon { font-size: 48px; margin-bottom: 12px; }
++  .signup-result h3 { font-size: 20px; margin-bottom: 8px; }
++  .signup-result p { font-size: 14px; opacity: .85; margin-bottom: 16px; }
++  .signup-result .signup-id {
++    font-family: monospace; font-size: 16px; background: rgba(255,255,255,.15);
++    padding: 10px 20px; border-radius: 8px; display: inline-block; margin-top: 8px;
++  }
++
++  /* ===== 页脚 ===== */
++  footer { text-align: center; padding: 24px 16px 32px; font-size: 12px; color: var(--ink-soft); line-height: 1.8; background: var(--cream); }
++  footer a { color: var(--ink-soft); }
++
++  /* ===== 响应式：手机 ===== */
++  @media (max-width: 768px) {
++    .topbar { padding: 12px 14px; gap: 10px; align-items: stretch; }
++    .topbar-brand { font-size: 13px; align-items: center; }
++    .topbar-back { font-size: 13px; padding: 8px 14px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
++    .hero { padding: 40px 18px 32px; }
++    .hero-badge { margin-bottom: 14px; }
++    .hero h1 { font-size: 24px; letter-spacing: -0.3px; }
++    .hero-sub { font-size: 14px; margin-bottom: 22px; line-height: 1.5; }
++    .hero-cta { display: block; padding: 15px 24px; font-size: 17px; min-height: 48px; line-height: 1; box-shadow: 0 4px 16px rgba(251,191,36,.5); }
++    .hero-cta-small { display: inline-block; padding: 10px 16px; font-size: 14px; min-height: 44px; line-height: 22px; text-decoration: none; opacity: .85; }
++    .hero-meta { gap: 10px; font-size: 12px; }
++    .hero-meta span { padding: 3px 10px; }
++    .section, .care-section, .pkg-section { padding: 32px 16px; }
++    .section-title { font-size: 20px; letter-spacing: -0.3px; margin-bottom: 10px; }
++    .section-sub { font-size: 13px; margin-bottom: 22px; line-height: 1.5; }
++    .care-grid { gap: 10px; }
++    .care-card { padding: 16px 15px; border-radius: 12px; }
++    .care-num { font-size: 26px; margin-bottom: 4px; }
++    .care-title { font-size: 15px; line-height: 1.35; margin-bottom: 4px; }
++    .care-desc { font-size: 13px; line-height: 1.55; }
++    .pkg-card { padding: 18px; }
++    .pkg-name { font-size: 15px; }
++    .pkg-days { font-size: 11px; }
++    .pkg-task-list li { font-size: 13px; padding: 9px 0 9px 20px; }
++    .benefits { gap: 10px; }
++    .benefit { padding: 15px 12px; border-radius: 11px; }
++    .benefit-emoji { font-size: 26px; margin-bottom: 8px; }
++    .benefit-title { font-size: 14px; line-height: 1.35; }
++    .ben-guarantee { margin-top: 16px; padding: 15px 18px; font-size: 13px; line-height: 1.6; border-radius: 10px; }
++    .faq-q { font-size: 14px; padding: 16px 0; min-height: 44px; display: flex; align-items: center; line-height: 1.4; }
++    .faq-q::after { font-size: 24px; flex-shrink: 0; margin-left: 12px; }
++    .faq-a { font-size: 13px; padding-bottom: 20px; line-height: 1.6; }
++    .no-risk { padding: 26px 18px; }
++    .no-risk-big { font-size: 16px; line-height: 1.5; }
++    .no-risk-sub { font-size: 13px; margin-top: 4px; }
++    .final-cta { padding: 40px 18px 36px; }
++    .final-cta h2 { font-size: 20px; }
++    .final-cta p { font-size: 14px; margin-bottom: 24px; line-height: 1.5; }
++    footer { padding: 28px 16px 36px; }
++    footer > div:first-child { font-size: 13px; line-height: 1.6; margin-bottom: 6px; }
++    footer a { display: inline-block; min-height: 32px; line-height: 32px; padding: 0 6px; }
++    img, video, canvas { max-width: 100%; height: auto; }
++    .job-tabs { padding: 12px 16px; gap: 6px; }
++    .job-tab { padding: 9px 16px; font-size: 13px; }
++  }
++  @media (max-width: 480px) {
++    .care-grid, .benefits, .mentors { grid-template-columns: 1fr; gap: 10px; }
++    .hero h1 { font-size: 22px; }
++    .topbar-brand { font-size: 12px; }
++    .topbar-back { font-size: 12px; padding: 8px 12px; }
++    .hero-cta { font-size: 16px; padding: 14px 22px; }
++    .hero-cta-small { font-size: 13px; padding: 10px 14px; min-height: 44px; }
++    .care-card { padding: 16px; }
++    .final-cta-btn { font-size: 16px; padding: 14px 22px; }
++    .section-title { font-size: 19px; }
++  }
++
++/* ===== V2.2 移动端全局补丁 ===== */
++  /* === 1. 基础保护：禁止横向溢出 === */
++  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
++  body { min-height: 100dvh; }
++
++  /* === 2. 图片视频防宽溢出 === */
++  img, video, canvas, svg, iframe, object, embed { max-width: 100%; height: auto; }
++
++  /* === 3. 触控目标 ≥ 44px (Apple 推荐) === */
++  @media (max-width: 768px) {
++    a, button, [role="button"], input, select, textarea {
++      min-height: 44px;
++      font-size: max(14px, 1rem); /* 避免 iOS 自动放大 */
++    }
++    input[type="text"], input[type="tel"], input[type="email"], select, textarea {
++      font-size: 16px !important; /* iOS 聚焦不放大 */
++    }
++    .js-ad, .topbar, .top-nav { min-height: 48px; }
++  }
++
++  /* === 4. 480px 断点：核心折叠 === */
++  @media (max-width: 480px) {
++    /* 禁止横向滚动兜底 */
++    * { max-width: 100%; box-sizing: border-box; }
++
++    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
++    .top-nav, .topbar, .fs-top-nav, .mentor-top-bar,
++    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
++    .role-banner, .three-step-bar, .value-intro, .growth-bar,
++    .search-section, .filter-zone, .proof-strip, .proof-cards,
++    .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
++    .fs-guide-panel {
++      width: 100% !important;
++      max-width: 100vw !important;
++      overflow-x: hidden !important;
++    }
++
++    /* 汉堡菜单替代：如果有 .nav-links 这类固定宽度 div，改为 auto-flow */
++    .domain-tabs, .skill-tabs, .stage-tabs, .module-tabs,
++    [class*="-tabs"], [class*="-links"], [class*="-nav-links"] {
++      flex-wrap: wrap !important;
++      max-width: 100vw !important;
++    }
++
++    /* 两列网格降为单列 */
++    [class*="grid-2"], [class*="-grid-2"] { grid-template-columns: 1fr !important; }
++
++    /* 三列及以上降为单列或双列 */
++    [class*="grid-3"], [class*="-grid-3"],
++    [class*="grid-4"], [class*="-grid-4"],
++    [class*="grid-5"], [class*="-grid-5"] { grid-template-columns: 1fr !important; }
++
++    /* hero 标题缩字号 */
++    h1, .hero h1 { font-size: 1.6rem !important; line-height: 1.3 !important; }
++    h2 { font-size: 1.3rem !important; }
++    h3 { font-size: 1.15rem !important; }
++
++    /* 搜索框全宽 */
++    input[type="search"], .search-input, .fs-search-input { width: 100% !important; max-width: 100% !important; }
++  }
++
++  /* === 5. 375px 断点：终极收敛 === */
++  @media (max-width: 375px) {
++    .hero h1 { font-size: 1.4rem !important; }
++    .section-title { font-size: 1.15rem !important; }
++    h1, .hero h1 { font-size: 1.4rem !important; }
++    .care-grid, .benefits, .mentors { grid-template-columns: 1fr !important; }
++    .care-grid > *, .benefits > * { grid-column: span 1 !important; }
++  }
++
++  /* === 6. safe-area-inset (iPhone) === */
++  @supports (padding: max(0px)) {
++    .topbar, .top-nav, .fs-top-nav { padding-top: max(16px, env(safe-area-inset-top)); }
++  }
++
++  /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
++
++/* ===== 独立岗位页补充：岗位导航用链接形态 ===== */
++.job-tabs a.job-tab { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
++.job-tabs .job-tab-all { margin-left: auto; color: var(--ink-soft); }
++.signup-job {
++  padding: 12px 14px; border: 1px solid rgba(255,255,255,.3); border-radius: 8px;
++  background: rgba(255,255,255,.08); color: #fff; font-size: 14px; margin-bottom: 14px;
++}
+diff --git a/wotu/job-page.js b/wotu/job-page.js
+new file mode 100644
+index 0000000..589135f
+--- /dev/null
++++ b/wotu/job-page.js
+@@ -0,0 +1,287 @@
++/* 沃土计划 · 独立岗位页渲染脚本
++ * 页面通过 <body data-job="broker"> 固定岗位，数据全部读取 /data/v3/packs.json。
++ */
++(function () {
++  'use strict';
++
++  function fsTrackSafe(name, data) {
++    try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch (e) {}
++  }
++
++  var currentJobId = (document.body.getAttribute('data-job') || '').trim();
++  var packsData = null;
++
++  fetch('/data/v3/packs.json')
++    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
++    .then(function (data) {
++      packsData = data;
++      var job = data.jobs && data.jobs[currentJobId];
++      if (!job) throw new Error('岗位数据不存在：' + currentJobId);
++      renderAll(job);
++      fsTrackSafe('scene_open', { scene: 'wotu_job_page', job: currentJobId });
++    })
++    .catch(function (err) {
++      document.getElementById('hero').innerHTML =
++        '<div class="err-box">⚠️ 岗位信息加载失败<br><small>' + err.message + '</small><br><br><a href="/wotu/" style="color:#16a34a;text-decoration:underline;">返回沃土计划 →</a></div>';
++      ['pkg-section', 'benefits', 'mentor-box', 'faq'].forEach(function (id) {
++        var el = document.getElementById(id);
++        if (el) el.innerHTML = '';
++      });
++    });
++
++  function renderAll(job) {
++    renderHero(job);
++    renderPackages(job);
++    renderBenefits(packsData.common);
++    renderMentor(packsData.common);
++    renderFAQ(packsData.common);
++  }
++
++  function renderHero(job) {
++    var hero = document.getElementById('hero');
++    hero.innerHTML =
++      '<div class="hero-badge">' + (job.icon || '💼') + ' ' + job.name + ' · 第 1 期试点招募中</div>' +
++      '<h1>' + job.duration_days + ' 天入行 ' + job.name + '<br>风声聚匠星云实训营</h1>' +
++      '<p class="hero-sub">' + job.tagline + '</p>' +
++      '<div class="hero-meta">' +
++        '<span>🎯 ' + job.duration_days + ' 天实训</span>' +
++        '<span>💰 实训补贴 <strong>¥' + job.stipend_yuan + '</strong></span>' +
++        (job.tuition_yuan === 0 ? '<span>🎓 学费全免</span>' : '<span>🎓 学费 ¥' + job.tuition_yuan + '</span>') +
++      '</div>' +
++      '<button class="hero-cta" id="hero-cta">🎯 我要报名</button>' +
++      '<a href="/academy/" class="hero-cta-small">🎓 进入学习成长中心：课程 · 练习 · 考试 · 能力画像 →</a>' +
++      '<a href="/wotu/" class="hero-cta-small">查看全部岗位 →</a>';
++    document.getElementById('hero-cta').addEventListener('click', toggleSignup);
++  }
++
++  function renderPackages(job) {
++    var section = document.getElementById('pkg-section');
++    var pkgColors = ['pkg-cognitive', 'pkg-skill', 'pkg-practice'];
++
++    var html =
++      '<div class="pkg-inner">' +
++      '<h2 class="section-title">' + job.duration_days + ' 天你会经历什么</h2>' +
++      '<p class="section-sub">' + job.packages.length + ' 个阶段 · 每天真任务 · 不是坐着听课</p>';
++
++    job.packages.forEach(function (pkg, idx) {
++      var tasksHtml = '';
++      if (Array.isArray(pkg.tasks)) {
++        pkg.tasks.forEach(function (t) {
++          if (typeof t === 'string') {
++            tasksHtml += '<li>' + t + '</li>';
++          } else if (t && typeof t === 'object') {
++            var day = t.day ? '<strong>' + t.day + '</strong> · ' : '';
++            var title = t.title || t.task || '';
++            var desc = t.desc || t.detail || '';
++            tasksHtml += '<li>' + day + title + (desc && title !== desc ? '<br><small style="color:#888;font-size:12px;">' + desc + '</small>' : '') + '</li>';
++          }
++        });
++      }
++
++      var evHtml = '';
++      if (pkg.evidence_refs && pkg.evidence_refs.length) {
++        evHtml = '<div class="pkg-evidence">📎 相关证据：' +
++          pkg.evidence_refs.map(function (ref) {
++            return '<a href="/evidence/?id=' + ref + '" target="_blank" rel="noopener">' + ref + '</a>';
++          }).join(' · ') +
++          '</div>';
++      }
++
++      html +=
++        '<div class="pkg-card ' + (pkgColors[idx] || '') + '">' +
++          '<div class="pkg-head">' +
++            '<div class="pkg-name">' + pkg.name + '</div>' +
++            '<div class="pkg-days">Day ' + pkg.day_start + '–' + pkg.day_end + '</div>' +
++          '</div>' +
++          (pkg.deliverable ? '<div class="pkg-deliverable">📦 ' + pkg.deliverable + '</div>' : '') +
++          (tasksHtml ? '<ul class="pkg-task-list">' + tasksHtml + '</ul>' : '') +
++          evHtml +
++        '</div>';
++    });
++
++    html += '</div>';
++    section.innerHTML = html;
++  }
++
++  function renderBenefits(common) {
++    var certs = (common && common.certificate) || [];
++    var emojis = ['📜', '💼', '🏅', '📊', '🎓', '✨', '🤝', '👥'];
++    var countEl = document.getElementById('benefit-count');
++    if (countEl) countEl.textContent = certs.length;
++
++    var html = '<div class="benefits">';
++    certs.forEach(function (cert, idx) {
++      html +=
++        '<div class="benefit">' +
++          '<div class="benefit-emoji">' + (emojis[idx] || '🏆') + '</div>' +
++          '<div class="benefit-title">' + cert + '</div>' +
++        '</div>';
++    });
++    html += '</div>';
++    document.getElementById('benefits').innerHTML = html;
++  }
++
++  function renderMentor(common) {
++    var box = document.getElementById('mentor-box');
++    var mentor = (common && common.mentor) || '';
++    var criteria = (common && common.criteria) || [];
++
++    var html = '<div class="mentor-box">';
++    html += '<div class="mentor-icon">👨‍🏫</div>';
++    if (mentor) html += '<div class="mentor-text">' + mentor + '</div>';
++    if (criteria.length) {
++      html += '<div style="margin-top:16px;display:flex;flex-direction:column;gap:8px;">';
++      criteria.forEach(function (c) {
++        html += '<div style="font-size:13px;color:#5c5c58;">✅ ' + c + '</div>';
++      });
++      html += '</div>';
++    }
++    html += '</div>';
++    box.innerHTML = html;
++  }
++
++  function renderFAQ(common) {
++    var faqs = (common && common.faq) || [];
++    var faq = document.getElementById('faq');
++
++    if (!faqs.length) {
++      faq.innerHTML = '<p style="text-align:center;color:#999;font-size:14px;">暂无常见问题</p>';
++      return;
++    }
++
++    var html = '<div class="faq">';
++    faqs.forEach(function (item, idx) {
++      var q = typeof item === 'string' ? item : (item.q || item.question || '');
++      var a = typeof item === 'string' ? '' : (item.a || item.answer || '');
++      html +=
++        '<div class="faq-item">' +
++          '<button class="faq-q" data-faq="' + idx + '">' + q + '</button>' +
++          '<div class="faq-a">' + a + '</div>' +
++        '</div>';
++    });
++    html += '</div>';
++    faq.innerHTML = html;
++
++    faq.querySelectorAll('.faq-q').forEach(function (btn) {
++      btn.addEventListener('click', function () {
++        btn.classList.toggle('open');
++        btn.nextElementSibling.classList.toggle('show');
++      });
++    });
++  }
++
++  function toggleSignup() {
++    var wrap = document.getElementById('signup-form-wrap');
++    if (wrap.style.display === 'none') {
++      wrap.style.display = 'block';
++      if (!wrap.dataset.init) {
++        wrap.innerHTML = buildSignupForm();
++        bindSignupForm();
++        wrap.dataset.init = '1';
++      }
++      wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
++    } else {
++      wrap.style.display = 'none';
++    }
++  }
++
++  document.getElementById('signup-toggle').addEventListener('click', toggleSignup);
++
++  function buildSignupForm() {
++    var job = packsData.jobs[currentJobId];
++    return '<form id="signup-form" class="signup-form">' +
++      '<label>姓名 *</label>' +
++      '<input name="name" required placeholder="请输入真实姓名">' +
++      '<label>手机号 *</label>' +
++      '<input name="phone" required type="tel" pattern="^1[3-9]\\d{9}$" placeholder="11 位手机号">' +
++      '<label>目标岗位 *</label>' +
++      '<div class="signup-job">' + (job.icon || '💼') + ' ' + job.name + '</div>' +
++      '<input type="hidden" name="job" value="' + currentJobId + '">' +
++      '<label>所在城市 *</label>' +
++      '<input name="city" required placeholder="如：北京、上海、深圳">' +
++      '<label>毕业年份</label>' +
++      '<input name="grad_year" placeholder="如：2026">' +
++      '<button type="submit" class="signup-submit">🎯 提交报名</button>' +
++      '<p style="text-align:center;font-size:12px;margin-top:10px;opacity:.6;">提交后我们会在 48 小时内联系你</p>' +
++    '</form>';
++  }
++
++  function bindSignupForm() {
++    var form = document.getElementById('signup-form');
++    form.addEventListener('submit', async function (e) {
++      e.preventDefault();
++
++      var btn = form.querySelector('.signup-submit');
++      btn.disabled = true;
++      btn.textContent = '提交中…';
++
++      var data = Object.fromEntries(new FormData(form));
++      data.job = currentJobId;
++
++      if (!/^1[3-9]\d{9}$/.test(data.phone)) {
++        showSignupResult(false, '手机号格式不正确，请检查');
++        btn.disabled = false;
++        btn.textContent = '🎯 提交报名';
++        return;
++      }
++
++      try {
++        var resp = await fetch('/api/wotu/signup', {
++          method: 'POST',
++          headers: { 'Content-Type': 'application/json' },
++          body: JSON.stringify(data)
++        });
++        var result = await resp.json();
++        if (result.ok) {
++          fsTrackSafe('wotu_apply', {
++            job: currentJobId,
++            job_name: (packsData.jobs[currentJobId] || {}).name || '',
++            name_len: (data.name || '').length,
++            has_phone: !!data.phone,
++            city: data.city || '',
++            grad_year: data.grad_year || '',
++            signup_id: result.signupId || '',
++            source: 'job_page_api'
++          });
++          showSignupResult(true, result.signupId);
++        } else {
++          showSignupResult(false, result.error || '提交失败，请稍后重试');
++          btn.disabled = false;
++          btn.textContent = '🎯 提交报名';
++        }
++      } catch (err) {
++        showSignupResult(false, '网络错误，请稍后重试');
++        btn.disabled = false;
++        btn.textContent = '🎯 提交报名';
++      }
++    });
++  }
++
++  function showSignupResult(success, msg) {
++    var wrap = document.getElementById('signup-form-wrap');
++    if (success) {
++      wrap.innerHTML =
++        '<div class="signup-result">' +
++          '<div class="success-icon">🎉</div>' +
++          '<h3>报名成功！</h3>' +
++          '<p>我们已收到你的报名，会在 48 小时内联系你</p>' +
++          '<div>报名编号</div>' +
++          '<div class="signup-id">' + msg + '</div>' +
++          '<button class="final-cta-btn" style="margin-top:20px;" id="signup-done">关闭</button>' +
++        '</div>';
++      document.getElementById('signup-done').addEventListener('click', toggleSignup);
++    } else {
++      wrap.innerHTML =
++        '<div class="signup-result">' +
++          '<div class="success-icon" style="font-size:40px;">😅</div>' +
++          '<h3 style="font-size:18px;">提交遇到问题</h3>' +
++          '<p style="color:#fbbf24;">' + msg + '</p>' +
++          '<button class="final-cta-btn" style="margin-top:20px;background:#fff;color:#064e3b;" id="signup-retry">重试</button>' +
++        '</div>';
++      document.getElementById('signup-retry').addEventListener('click', function () {
++        wrap.innerHTML = buildSignupForm();
++        bindSignupForm();
++      });
++    }
++  }
++})();
+diff --git a/wotu/lease/index.html b/wotu/lease/index.html
+new file mode 100644
+index 0000000..2008618
+--- /dev/null
++++ b/wotu/lease/index.html
+@@ -0,0 +1,81 @@
++<!DOCTYPE html>
++<html lang="zh-CN">
++<head>
++<meta charset="UTF-8">
++<meta name="viewport" content="width=device-width,initial-scale=1">
++<title>租赁管家 30 天实训 · 沃土计划 · 风声聚匠星云</title>
++<meta name="description" content="沃土计划 · 租赁管家 30 天实训：1个月独立管理 50 套房源 · 2个月签 10 单。认知包、技能包、实战包三阶段实训，每 10 个学员配 1 名老经纪 + 1 名门店店长双带教。">
++<link rel="canonical" href="https://fengsheng.tech/wotu/lease/">
++<link rel="stylesheet" href="/wotu/job-page.css">
++</head>
++<body data-job="lease">
++
++<!-- 顶栏 -->
++<header class="topbar">
++  <div class="topbar-brand">
++    🎓 <span>沃土计划</span> · 租赁管家实训
++  </div>
++  <a href="/wotu/" class="topbar-back">← 返回沃土计划</a>
++</header>
++
++<!-- 岗位切换 -->
++<nav class="job-tabs" aria-label="岗位切换">
++  <a class="job-tab" href="/wotu/broker/">🏠 买卖经纪人</a>
++  <a class="job-tab active" href="/wotu/lease/" aria-current="page">🔑 租赁管家</a>
++  <a class="job-tab job-tab-all" href="/wotu/">全部岗位 →</a>
++</nav>
++
++<!-- Hero（JS 填充） -->
++<section class="hero" id="hero">
++  <div class="loading"><div class="spinner"></div><div>正在加载岗位信息…</div></div>
++</section>
++
++<!-- 3 包实训结构（JS 填充） -->
++<section class="pkg-section" id="pkg-section">
++  <div class="loading"><div class="spinner"></div><div>正在加载实训内容…</div></div>
++</section>
++
++<!-- 认证后得到（JS 填充 benefits） -->
++<section class="ben-section">
++  <div class="ben-inner">
++    <h2 class="section-title">认证后你拿到 <span id="benefit-count">4</span> 件东西</h2>
++    <div id="benefits"><div class="loading"><div class="spinner"></div></div></div>
++    <div class="ben-guarantee">
++      🎯 <strong>关键：结业后 30 天内上岗推荐</strong>，你可以先参加实训再决定要不要入行
++    </div>
++  </div>
++</section>
++
++<!-- 谁在带教你（JS 填充 mentor） -->
++<section class="section">
++  <h2 class="section-title">谁在带教你</h2>
++  <p class="section-sub">不是讲师，是真刀真枪在门店打仗的老经纪人</p>
++  <div id="mentor-box"><div class="loading"><div class="spinner"></div></div></div>
++</section>
++
++<!-- FAQ（JS 填充） -->
++<section class="section" id="faq-section">
++  <h2 class="section-title">你可能想问的</h2>
++  <div id="faq"><div class="loading"><div class="spinner"></div></div></div>
++</section>
++
++<!-- 最终 CTA + 报名表单（JS 填充） -->
++<section class="final-cta" id="final-cta">
++  <h2>下一期实训营，等你</h2>
++  <p>30 天改变一个职业方向 · 官方认证 · 结业推工作</p>
++  <button class="final-cta-btn" id="signup-toggle">🎯 立即报名</button>
++  <div id="signup-form-wrap" style="display:none"></div>
++</section>
++
++<footer>
++  <div>© 2026 fengsheng.tech · 沃土计划 · 租赁管家</div>
++  <div>
++    <a href="https://beian.miit.gov.cn" target="_blank" rel="noopener">京ICP备2026044043号-2</a>
++    <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
++  </div>
++</footer>
++
++<script src="/tracker.js" defer></script>
++<script src="/wotu/job-page.js" defer></script>
++</body>
++</html>
