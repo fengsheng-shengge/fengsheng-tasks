@@ -664,7 +664,12 @@ body.has-bottom-bar{padding-bottom:70px}
     if (entry.entryType) badgesHtml += `<span class="badge badge-type">${escapeHtml(entry.entryType)}</span>`;
     if (entry.severity) badgesHtml += `<span class="badge badge-severity">${escapeHtml(severityLabels[entry.severity] || entry.severity)}</span>`;
     if (entry.priority) badgesHtml += `<span class="badge badge-priority ${escapeHtml(entry.priority)}">${escapeHtml(entry.priority)}</span>`;
-    if (layer) badgesHtml += `<span class="badge badge-layer ${escapeHtml(layer)}">${escapeHtml(layerNames[layer] || layer)}</span>`;
+    if (layers.length) {
+      // tags.layer 是数组，按每个有效层级各渲染一个徽标（避免 class/text 变成 "dao,fa"）
+      layers.forEach(l => {
+        badgesHtml += `<span class="badge badge-layer ${escapeHtml(l)}">${escapeHtml(layerNames[l] || l)}</span>`;
+      });
+    }
 
     // === FABE Card ===
     // F - Feature: oneLineAnswer（API 已把 ola 映射过来）+ definition
