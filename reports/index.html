@@ -1027,6 +1027,263 @@
       .report-footer > p { margin-top: 1.5mm; font-size: 6.5pt; line-height: 1.5; }
       a { color: inherit; text-decoration: none; }
     }
+
+    /* ================================================================
+       风声报告视觉升级层（屏幕预览专用 · print 完全绕开）
+       ================================================================ */
+    @media screen {
+
+    /* --- Hero Strip: 场景插画 + 渐变遮罩 --- */
+    .report-doc {
+      border-radius: 4px;
+      box-shadow: 0 28px 72px rgba(20, 38, 27, .14), 0 4px 14px rgba(20, 38, 27, .06);
+    }
+    .report-doc::before { height: 5px; }
+
+    /* hero strip 绝对定位层 — 纸本文物底纹插画 */
+    .report-masthead::before {
+      content: "";
+      position: absolute;
+      z-index: 0;
+      bottom: -1px; left: -56px; right: -56px;
+      height: 220px;
+      background-repeat: no-repeat;
+      background-position: right bottom;
+      background-size: contain;
+      opacity: .75;
+      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 20%, #000 55%, transparent 100%);
+      mask-image: linear-gradient(180deg, transparent 0%, #000 20%, #000 55%, transparent 100%);
+      pointer-events: none;
+      border-bottom: 1px solid rgba(160,125,54,.28);
+    }
+    .report-doc[data-report-type="district"] .report-masthead::before,
+    .report-doc[data-report-type="generic"] .report-masthead::before {
+      background-image: url('./assets/hero-city-grid.jpg');
+    }
+    .report-doc[data-report-type="property"] .report-masthead::before,
+    .report-doc[data-report-type="showing"] .report-masthead::before {
+      background-image: url('./assets/hero-residential.jpg');
+    }
+    .report-doc[data-report-type="decor_briefing"] .report-masthead::before,
+    .report-doc[data-report-type="decor_hidden"] .report-masthead::before,
+    .report-doc[data-report-type="decor_rectification"] .report-masthead::before {
+      background-image: url('./assets/hero-blueprint.jpg');
+    }
+
+    /* masthead 提升 z-index 让文字盖在 hero 之上 */
+    .report-masthead { position: relative; z-index: 1; padding-bottom: 42px; border-bottom: 1px solid rgba(160,125,54,.35); }
+    .report-masthead > * { position: relative; z-index: 2; }
+
+    /* 顶部 5px 条加宽 + 金铜色 */
+    .report-doc::before {
+      background: linear-gradient(90deg, #173624 0 55%, #a07d36 55% 85%, #c9a84c 85% 100%);
+    }
+
+    /* 品牌徽标 + 报告编号区 */
+    .report-brand {
+      padding: 3px 10px 3px 0;
+      border-right: 1px solid rgba(160,125,54,.35);
+    }
+    .report-brand-mark {
+      border-color: var(--report-gold);
+      color: var(--report-gold);
+      box-shadow: 0 0 0 1px rgba(160,125,54,.18);
+    }
+    .report-doc-code {
+      border-left-width: 1px;
+      border-left-style: solid;
+      border-left-color: var(--report-gold);
+      padding-left: 12px;
+      color: #9a8e72;
+      font-weight: 500;
+    }
+
+    /* 标题升级：更大 + 字距微紧 + drop shadow */
+    .report-masthead h1 {
+      font-size: 34px;
+      line-height: 1.28;
+      letter-spacing: .015em;
+      text-shadow: 0 1px 2px rgba(20, 38, 27, .04);
+    }
+
+    /* Meta 条升级：加左侧金线 + 类型标签金色 */
+    .report-meta {
+      margin-top: 26px;
+      border-top: 2px solid rgba(160,125,54,.3);
+      border-bottom: 2px solid rgba(160,125,54,.3);
+      background: linear-gradient(180deg, #faf8f2, #f5f1e4);
+      grid-template-columns: 1.3fr .9fr .8fr 1fr;
+    }
+    .report-meta-item { padding: 12px 16px 13px; }
+    .report-meta dd { color: #2f4436; font-size: 11.5px; font-weight: 700; }
+
+    /* TOC 升级 */
+    .report-toc {
+      margin-top: 26px;
+      padding: 16px 20px 15px;
+      border: 1px solid rgba(160,125,54,.25);
+      border-left: 4px solid var(--report-gold);
+      background: linear-gradient(180deg, #fcf9ee, #fffefa);
+      border-radius: 2px;
+    }
+    .report-toc-head { color: var(--report-gold); font-size: 10.5px; letter-spacing: .14em; }
+    .report-toc-grid { column-gap: 36px; margin-top: 10px; }
+    .report-toc-grid a { font-size: 11px; padding: 6px 0; color: #3a483f; }
+    .report-toc-index {
+      color: #a07d36;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .report-counts {
+      gap: 6px 22px;
+      margin-top: 12px;
+      padding-top: 11px;
+      border-top: 1px solid rgba(160,125,54,.25);
+    }
+    .report-counts strong { font-size: 11.5px; }
+
+    /* --- 章节卡升级 --- */
+    .report-section {
+      margin-top: 34px;
+      padding: 4px 0 0;
+      position: relative;
+    }
+    .report-section::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3px;
+      background: linear-gradient(180deg, var(--report-gold), rgba(160,125,54,.2) 70%, transparent);
+      border-radius: 2px;
+    }
+    .report-section h2 {
+      padding: 4px 0 12px 14px;
+      border-bottom: 1px solid rgba(160,125,54,.28);
+      font-size: 16px;
+      color: var(--report-green);
+      letter-spacing: .05em;
+      position: relative;
+    }
+    .report-section h2::before {
+      content: "";
+      position: absolute;
+      left: 0; bottom: -1px;
+      width: 42px; height: 3px;
+      background: linear-gradient(90deg, var(--report-gold), transparent);
+      border-radius: 2px;
+    }
+    .report-section-index {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--report-gold);
+      letter-spacing: .03em;
+      min-width: 28px;
+    }
+    .report-section-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--report-green);
+    }
+    .report-section-note {
+      margin: 12px 0 6px;
+      padding: 10px 14px;
+      border: 1px dashed rgba(160,125,54,.3);
+      border-left-width: 2px;
+      border-left-color: var(--report-gold);
+      border-radius: 0 4px 4px 0;
+      background: linear-gradient(90deg, rgba(160,125,54,.05), transparent);
+      font-size: 11px;
+    }
+
+    /* --- 字段视觉升级 --- */
+    .report-field {
+      padding: 13px 0 14px;
+      border-bottom: 1px solid #efede6;
+      position: relative;
+    }
+    .report-field dt {
+      color: #55645a;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .04em;
+    }
+    .report-field dt::before {
+      content: "";
+      display: inline-block;
+      width: 6px; height: 1px;
+      background: var(--report-gold);
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+    .report-field dd {
+      font-size: 13.5px;
+      line-height: 1.9;
+      color: var(--report-ink);
+    }
+
+    /* pending/missing 状态更清晰 */
+    .report-pending.is-unverified {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 3px 10px 3px 8px;
+      border-left: 2px solid #a8873d;
+      background: rgba(201,168,76,.08);
+      color: #85671f;
+      border-radius: 0 3px 3px 0;
+      font-size: 11px;
+    }
+    .report-pending.is-unverified::before {
+      content: "◷"; color: #a8873d; font-size: 11px;
+    }
+    .report-pending.is-missing {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 3px 10px 3px 8px;
+      border-left: 2px solid #929a92;
+      background: rgba(146,154,146,.08);
+      color: #667168;
+      border-radius: 0 3px 3px 0;
+      font-size: 11px;
+    }
+    .report-pending.is-missing::before { content: "—"; color: #929a92; }
+    .report-field.is-pending-unverified {
+      background: linear-gradient(90deg, rgba(201,168,76,.08), transparent 80%);
+      border-radius: 0 2px 2px 0;
+    }
+
+    /* 页脚升级 */
+    .report-footer {
+      margin-top: 42px;
+      padding-top: 22px;
+      border-top: 2px solid rgba(160,125,54,.25);
+      position: relative;
+    }
+    .report-footer::before {
+      content: "";
+      position: absolute;
+      top: -1px; left: 50%; transform: translateX(-50%);
+      width: 64px; height: 3px;
+      background: linear-gradient(90deg, transparent, var(--report-gold), transparent);
+      border-radius: 2px;
+    }
+
+    /* 移动端 hero strip 关闭 */
+    @media (max-width: 900px) {
+      .report-masthead::before { display: none; }
+      .report-masthead { padding-bottom: 24px; }
+      .report-meta { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 680px) {
+      .report-meta { grid-template-columns: 1fr 1fr; }
+      .report-section-index { font-size: 15px; }
+    }
+
+    } /* ==== @media screen close ==== */
   </style>
 </head>
 <body>
