@@ -171,7 +171,7 @@ async function applyFsVi(resp, pathname) {
   if (html.includes('data-fs-vi="v1"')) return original;
   if (/<meta[^>]+name=["']fs-vi["'][^>]*>/i.test(html)) return original;
 
-  const snippet = '<meta name="fs-vi" content="v1"><link rel="stylesheet" href="/assets/fs-vi.css?v=20261218-1">';
+  const snippet = '<meta name="fs-vi" content="v1"><link rel="stylesheet" href="/assets/fs-vi.css?v=20261219-1">';
   let transformed = allowFsViStyleInCsp(html);
   if (/<\/head>/i.test(transformed)) {
     transformed = transformed.replace(/<\/head>/i, snippet + '</head>');
