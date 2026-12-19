@@ -1,0 +1,334 @@
+From c876879624993bb655d651aa9d206a2a28d2dad0 Mon Sep 17 00:00:00 2001
+From: fengsheng-shengge <fengsheng2483@163.com>
+Date: Sat, 19 Dec 2026 14:52:16 +0800
+Subject: [PATCH] =?UTF-8?q?fix(academy):=20=E7=94=BB=E5=83=8F=E4=B8=8E?=
+ =?UTF-8?q?=E5=AD=A6=E4=B9=A0=E8=AE=B0=E5=BD=95=E7=BB=83=E4=B9=A0=E6=AC=A1?=
+ =?UTF-8?q?=E6=95=B0=E7=BB=9F=E4=B8=80=20journal+legacy=20=E5=90=88?=
+ =?UTF-8?q?=E5=B9=B6=E5=8F=A3=E5=BE=84?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+journal-only 的新练习只写 fs_practice_journal_v1，画像等级面板与首屏学习记录栏
+仍按 fs_practice_records / fs_practice_done 计数，出现「覆盖 1 个场景 / 练习完成 0 次」
+与「本域已练」整行消失的断层。
+
+- practice-progress.mjs 新增 practiceAttemptTotal：journal attempts + 旧逐次明细 + 旧完成标记兜底 1 次，按域隔离
+- 画像 loadAllData 改用该口径；模块未就绪时保留旧逐场景计数兜底
+- 首屏学习记录栏异步补一次 journal 合并口径并重绘，legacy 计数取较大值
+- 回归：practiceAttemptTotal 7 组用例 + 画像 jsdom journal-only 用例 + 页面接线断言
+
+不含 P1-2（13→15 数字口径，团队已复验的学院包在管）、不含 P1-3（D1 额度运维）。
+---
+ academy/index.html                        | 81 +++++++++++++++--------
+ academy/practice/practice-progress.mjs    | 51 ++++++++++++++
+ academy/profile/index.html                | 48 +++++++++-----
+ scripts/test_practice_loop.mjs            | 39 +++++++++++
+ scripts/test_profile_learning_records.mjs | 24 +++++++
+ 5 files changed, 197 insertions(+), 46 deletions(-)
+
+diff --git a/academy/index.html b/academy/index.html
+index eda441b..33ef214 100644
+--- a/academy/index.html
++++ b/academy/index.html
+@@ -546,37 +546,60 @@ window.FSJson = (function () {
+       domain,
+       window.ExamResultsStore ? ExamResultsStore.selectForDomain : null
+     );
+-    if (!care && history.length === 0 && summary.courses.chaptersDone === 0 && summary.practice.count === 0 && summary.examDims.length === 0) return;
+-
+-    var html = '';
+-    if (care && care.total != null) {
+-      html += '<div style="font-size:13px;color:#666">上次测评 <b style="font-size:20px;color:#8a7040">' + care.total + '</b> 分';
+-      if (care.timestamp) {
+-        var d = new Date(care.timestamp);
+-        html += ' <span style="color:#aaa;font-size:11px">' + (d.getMonth()+1) + '/' + d.getDate() + '</span>';
++    // D6：journal-only 的新练习不写 fs_practice_done，只按旧键计数会让「本域已练」整行消失。
++    var journalPracticeCount = 0;
++
++    function renderBar() {
++      var practiceCount = Math.max(summary.practice.count || 0, journalPracticeCount);
++      if (!care && history.length === 0 && summary.courses.chaptersDone === 0 && practiceCount === 0 && summary.examDims.length === 0) {
++        bar.style.display = 'none';
++        bar.innerHTML = '';
++        return;
+       }
+-      html += '</div>';
+-    }
+-    if (history.length > 0) {
+-      html += '<div style="font-size:11px;color:#888">共 ' + history.length + ' 次测评 · 最近趋势 ' +
+-        (history.length >= 2 ? (history[history.length-1].total >= history[history.length-2].total ? '上升' : '下降') : '—') +
+-      '</div>';
+-    }
+-    if (summary.courses.chaptersDone > 0) {
+-      html += '<div style="font-size:11px;color:#888">课程章节 ' + summary.courses.chaptersDone + '/' + summary.courses.totalChapters + ' · 完整学完 ' + summary.courses.completedCount + ' 门</div>';
+-    }
+-    if (summary.practice.count > 0) {
+-      html += '<div style="font-size:11px;color:#888">本域已练 ' + summary.practice.count + ' 个场景</div>';
+-    }
+-    if (summary.hardExamCount > 0) {
+-      html += '<div style="font-size:11px;color:#888">专业考核 ' + summary.hardExamCount + '/7 维度</div>';
+-    }
+-    if (summary.examDims.length > summary.hardExamCount) {
+-      html += '<div style="font-size:11px;color:#888">软技能考核 ' + (summary.examDims.length - summary.hardExamCount) + '/5 维</div>';
++
++      var html = '';
++      if (care && care.total != null) {
++        html += '<div style="font-size:13px;color:#666">上次测评 <b style="font-size:20px;color:#8a7040">' + care.total + '</b> 分';
++        if (care.timestamp) {
++          var d = new Date(care.timestamp);
++          html += ' <span style="color:#aaa;font-size:11px">' + (d.getMonth()+1) + '/' + d.getDate() + '</span>';
++        }
++        html += '</div>';
++      }
++      if (history.length > 0) {
++        html += '<div style="font-size:11px;color:#888">共 ' + history.length + ' 次测评 · 最近趋势 ' +
++          (history.length >= 2 ? (history[history.length-1].total >= history[history.length-2].total ? '上升' : '下降') : '—') +
++        '</div>';
++      }
++      if (summary.courses.chaptersDone > 0) {
++        html += '<div style="font-size:11px;color:#888">课程章节 ' + summary.courses.chaptersDone + '/' + summary.courses.totalChapters + ' · 完整学完 ' + summary.courses.completedCount + ' 门</div>';
++      }
++      if (practiceCount > 0) {
++        html += '<div style="font-size:11px;color:#888">本域已练 ' + practiceCount + ' 个场景</div>';
++      }
++      if (summary.hardExamCount > 0) {
++        html += '<div style="font-size:11px;color:#888">专业考核 ' + summary.hardExamCount + '/7 维度</div>';
++      }
++      if (summary.examDims.length > summary.hardExamCount) {
++        html += '<div style="font-size:11px;color:#888">软技能考核 ' + (summary.examDims.length - summary.hardExamCount) + '/5 维</div>';
++      }
++      html += '<a href="/academy/profile/" style="margin-left:auto;padding:6px 14px;background:#3d5a3e;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600">查看完整画像 →</a>';
++      bar.style.display = 'flex';
++      bar.innerHTML = html;
+     }
+-    html += '<a href="/academy/profile/" style="margin-left:auto;padding:6px 14px;background:#3d5a3e;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600">查看完整画像 →</a>';
+-    bar.style.display = 'flex';
+-    bar.innerHTML = html;
++
++    renderBar();
++    try {
++      import('/academy/practice/practice-progress.mjs').then(function(progress){
++        var legacyDone = {};
++        try { legacyDone = JSON.parse(localStorage.getItem('fs_practice_done') || '{}') || {}; } catch (e) {}
++        var journalRaw = localStorage.getItem(progress.PRACTICE_JOURNAL_KEY);
++        var merged = progress.practiceDomainRecords(journalRaw, legacyDone, domain);
++        if (!merged || !(merged.completed > journalPracticeCount)) return;
++        journalPracticeCount = merged.completed;
++        renderBar();
++      }).catch(function(){ /* 模块不可用时保留 legacy 计数 */ });
++    } catch(e) {}
+   } catch(e) {}
+ })();
+ </script>
+diff --git a/academy/practice/practice-progress.mjs b/academy/practice/practice-progress.mjs
+index d8e9ae3..63b7ea2 100644
+--- a/academy/practice/practice-progress.mjs
++++ b/academy/practice/practice-progress.mjs
+@@ -3,8 +3,11 @@
+ import { PRACTICE_SCENE_CATALOG } from './practice-scene-catalog.mjs';
+ import {
+   PRACTICE_JOURNAL_KEY,
++  legacyPracticeDoneDomain,
+   mergeLegacyPracticeDone,
++  normalizePracticeDomain,
+   practiceDomainSummary,
++  readPracticeJournal,
+ } from './practice-journal.mjs';
+ 
+ export { PRACTICE_JOURNAL_KEY, PRACTICE_SCENE_CATALOG };
+@@ -27,6 +30,54 @@ export function hasAnyPracticeProgress(journalRaw, legacyDone) {
+   return PRACTICE_DOMAINS.some(domain => practiceDomainRecords(journalRaw, legacyDone, domain).completed > 0);
+ }
+ 
++// 练习次数（画像等级面板 / 学习记录栏共用口径）：
++// journal 的每轮 attempts + 旧 fs_practice_records 的逐次明细 + 旧完成标记兜底 1 次。
++// 旧键与 journal 属于不同时间段写入，相加不重复；同一场景只有旧完成标记、没有逐次明细时才补 1 次。
++export function practiceAttemptTotal(journalRaw, legacyDone, legacyAttempts, domain) {
++  const normalizedDomain = normalizePracticeDomain(domain);
++  const journal = readPracticeJournal(journalRaw);
++  const scenes = journal.domains[normalizedDomain] || {};
++
++  let total = Object.keys(scenes).reduce((sum, sceneId) => {
++    const attempts = scenes[sceneId] && Number.isInteger(scenes[sceneId].attempts) ? scenes[sceneId].attempts : 0;
++    return sum + attempts;
++  }, 0);
++
++  let done = legacyDone;
++  if (typeof done === 'string') {
++    try { done = JSON.parse(done); } catch { done = null; }
++  }
++  const doneMap = done && typeof done === 'object' && !Array.isArray(done) ? done : {};
++
++  let index = legacyAttempts;
++  if (typeof index === 'string') {
++    try { index = JSON.parse(index); } catch { index = null; }
++  }
++  const rowsByScene = index && typeof index === 'object' && !Array.isArray(index) ? index : {};
++
++  for (const sceneId of Object.keys(rowsByScene)) {
++    const rows = Array.isArray(rowsByScene[sceneId]) ? rowsByScene[sceneId] : [];
++    rows.forEach(row => {
++      if (!row || row.completed === false) return;
++      const rowDomain = row.domain ? String(row.domain).toUpperCase() : 'TRANSACTION';
++      if (rowDomain === normalizedDomain) total += 1;
++    });
++  }
++
++  for (const sceneId of Object.keys(doneMap)) {
++    if (legacyPracticeDoneDomain(sceneId, doneMap[sceneId]) !== normalizedDomain) continue;
++    const journalAttempts = scenes[sceneId] && Number.isInteger(scenes[sceneId].attempts) ? scenes[sceneId].attempts : 0;
++    if (journalAttempts > 0) continue;
++    const rows = Array.isArray(rowsByScene[sceneId]) ? rowsByScene[sceneId] : [];
++    const hasLegacyRows = rows.some(row => row && row.completed !== false
++      && (row.domain ? String(row.domain).toUpperCase() : 'TRANSACTION') === normalizedDomain);
++    if (hasLegacyRows) continue;
++    total += 1;
++  }
++
++  return total;
++}
++
+ // 复核轨迹用的练习条目：保留场景、时间、成绩与训练次数
+ export function practiceTimelineItems(summary) {
+   const records = summary && Array.isArray(summary.records) ? summary.records : [];
+diff --git a/academy/profile/index.html b/academy/profile/index.html
+index 3e08b7e..723df69 100644
+--- a/academy/profile/index.html
++++ b/academy/profile/index.html
+@@ -1132,25 +1132,39 @@ function loadAllData() {
+     ? LearningRecords.practiceSummary(practiceDoneRaw, CURRENT_DOMAIN)
+     : { count: 0, sceneIds: [] };
+   var practiceDoneCount = practiceSummary.count;
+-  var practiceAttemptCount = 0;
+-  Object.keys(practiceAttemptsRaw || {}).forEach(function(sceneId) {
+-    var rows = practiceAttemptsRaw[sceneId];
+-    if (!Array.isArray(rows)) return;
+-    rows.forEach(function(row) {
+-      if (!row || row.completed === false) return;
+-      var belongs = row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION';
+-      if (belongs) practiceAttemptCount++;
++  // D6：练习次数统一走 journal + 旧键合并口径。journal-only 的新练习不写 fs_practice_records，
++  // 只按旧键计数会让画像等级面板出现「覆盖 1 个场景 / 完成 0 次」的断层。
++  var practiceAttemptCount = null;
++  if (window.PracticeProgress && typeof window.PracticeProgress.practiceAttemptTotal === 'function') {
++    practiceAttemptCount = window.PracticeProgress.practiceAttemptTotal(
++      localStorage.getItem(window.PracticeProgress.PRACTICE_JOURNAL_KEY),
++      practiceDoneRaw,
++      practiceAttemptsRaw,
++      CURRENT_DOMAIN
++    );
++  }
++  if (practiceAttemptCount == null) {
++    // 模块未就绪时的旧口径兜底：逐次明细 + 无明细场景只补 1 次。
++    practiceAttemptCount = 0;
++    Object.keys(practiceAttemptsRaw || {}).forEach(function(sceneId) {
++      var rows = practiceAttemptsRaw[sceneId];
++      if (!Array.isArray(rows)) return;
++      rows.forEach(function(row) {
++        if (!row || row.completed === false) return;
++        var belongs = row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION';
++        if (belongs) practiceAttemptCount++;
++      });
+     });
+-  });
+-  // 旧版本没有逐次记录时，只给“没有当前领域明细”的已完成场景补一次；
+-  // 已有 N 次明细的场景不能再额外补 1 次，也不凭空补造重玩次数。
+-  (practiceSummary.sceneIds || []).forEach(function(sceneId) {
+-    var rows = practiceAttemptsRaw[sceneId];
+-    var hasAttempt = Array.isArray(rows) && rows.some(function(row) {
+-      return row && (row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION');
++    // 旧版本没有逐次记录时，只给“没有当前领域明细”的已完成场景补一次；
++    // 已有 N 次明细的场景不能再额外补 1 次，也不凭空补造重玩次数。
++    (practiceSummary.sceneIds || []).forEach(function(sceneId) {
++      var rows = practiceAttemptsRaw[sceneId];
++      var hasAttempt = Array.isArray(rows) && rows.some(function(row) {
++        return row && (row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION');
++      });
++      if (!hasAttempt) practiceAttemptCount++;
+     });
+-    if (!hasAttempt) practiceAttemptCount++;
+-  });
++  }
+   // 练习质量：优先读 D6 journal（每轮都落 lastScore/bestScore，重玩即更新）；
+   // journal 未就绪时才退回旧完成标记里的 score。
+   var practiceAvg = practiceProgress && practiceProgress.averageBestScore != null
+diff --git a/scripts/test_practice_loop.mjs b/scripts/test_practice_loop.mjs
+index 45dfdaf..7fabcc8 100644
+--- a/scripts/test_practice_loop.mjs
++++ b/scripts/test_practice_loop.mjs
+@@ -398,3 +398,42 @@ test('考试未过回练链接保留 domain、position 和 dim', () => {
+     '/academy/practice/?domain=DECOR&position=PM_DECOR&dim=DIM-5'
+   );
+ });
++
++test('练习次数统一口径：journal attempts + 旧逐次明细 + 旧完成标记兜底 1 次', async () => {
++  const progress = await import('../academy/practice/practice-progress.mjs');
++  const journalOnly = JSON.stringify({
++    version: 1,
++    domains: {
++      TRANSACTION: {
++        'price-haggle': { dim: 'DIM-4', attempts: 2, lastScore: 100, bestScore: 100, lastPracticedAt: '2026-12-19T06:39:51.751Z' },
++      },
++    },
++  });
++  // journal-only：只有 journal 也要算 2 次（旧口径会显示 0 次）
++  assert.equal(progress.practiceAttemptTotal(journalOnly, {}, {}, 'TRANSACTION'), 2);
++  // 旧明细与 journal 属于不同时间段，相加不重复
++  assert.equal(progress.practiceAttemptTotal(journalOnly, {}, {
++    'decor-waterproof': [{ at: '2026-12-10T00:00:00.000Z', domain: 'TRANSACTION' }],
++  }, 'TRANSACTION'), 3);
++  // 同场景既有 journal 次数又有旧明细：旧明细仍计
++  assert.equal(progress.practiceAttemptTotal(journalOnly, {}, {
++    'price-haggle': [{ at: '2026-12-09T00:00:00.000Z', domain: 'TRANSACTION' }],
++  }, 'TRANSACTION'), 3);
++  // 只有旧完成标记、没有逐次明细：补 1 次，不凭空补造重玩次数
++  assert.equal(progress.practiceAttemptTotal(null, { 'price-haggle': { domain: 'TRANSACTION' } }, {}, 'TRANSACTION'), 1);
++  // journal 已记录次数的场景不再补 1 次
++  assert.equal(progress.practiceAttemptTotal(journalOnly, { 'price-haggle': { domain: 'TRANSACTION' } }, {}, 'TRANSACTION'), 2);
++  // 分域隔离：DECOR 的旧键不串到 TRANSACTION
++  assert.equal(progress.practiceAttemptTotal(null, {}, {
++    'decor-waterproof': [{ at: '2026-12-10T00:00:00.000Z', domain: 'DECOR' }],
++  }, 'TRANSACTION'), 0);
++  // 坏数据安全回退
++  assert.equal(progress.practiceAttemptTotal('{bad json', '[]', '{bad json', 'TRANSACTION'), 0);
++
++  // 页面接线：画像等级面板与首屏学习记录栏都必须走合并口径
++  assert.match(profileHtml, /practiceAttemptTotal/);
++  assert.match(profileHtml, /window\.PracticeProgress\.PRACTICE_JOURNAL_KEY/);
++  assert.match(academyHtml, /my-record-bar/);
++  assert.match(academyHtml, /practiceDomainRecords\(journalRaw, legacyDone, domain\)/);
++  assert.match(academyHtml, /journalPracticeCount/);
++});
+diff --git a/scripts/test_profile_learning_records.mjs b/scripts/test_profile_learning_records.mjs
+index 16a3485..feca027 100644
+--- a/scripts/test_profile_learning_records.mjs
++++ b/scripts/test_profile_learning_records.mjs
+@@ -162,3 +162,27 @@ test('Person 只回填当前领域测评，旧全局 careTest 与其他领域不
+   assert.equal(current.care.dim_scores['获客触达'], 81);
+   assert.equal(current.care.dim_scores['户型诊断'], undefined);
+ });
++
++test('画像练习次数认 journal：journal-only 的新练习不再显示 0 次', async (t) => {
++  const w = setup(t, {});
++  w.PracticeProgress = await import('../academy/practice/practice-progress.mjs');
++  w.localStorage.setItem('fs_practice_journal_v1', JSON.stringify({
++    version: 1,
++    domains: {
++      TRANSACTION: {
++        'price-haggle': {
++          dim: 'DIM-4',
++          attempts: 2,
++          lastScore: 100,
++          bestScore: 100,
++          lastPracticedAt: '2026-12-19T06:39:51.751Z'
++        }
++      }
++    }
++  }));
++  const d = w.loadAllData();
++  assert.equal(d.practiceAttemptCount, 2, 'journal 的 attempts 必须计入画像练习次数');
++  assert.equal(d.practiceCount, 0, '覆盖场景数仍以完成口径统计，不被 journal 次数顶替');
++  const level = w.computeLevel(hard, soft, d, w.computeFiveSources(d, hard, soft));
++  assert.equal(level.practiceCount, 2);
++});
