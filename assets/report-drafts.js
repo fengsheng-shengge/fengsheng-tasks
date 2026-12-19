@@ -478,6 +478,73 @@
     'decor_briefing', 'decor_hidden', 'decor_rectification',
     'generic'
   ];
+
+  /* Section 视觉角色映射：按 section id 渲染不同的视觉卡变体。
+   *  — role 是 CSS class 后缀，icon 是内嵌 SVG 字符串，intro 是 hero 简短描述。
+   *  — 所有 SVG 都是 24×24，currentColor 上色，print 里全部 display:none。
+   */
+  const SECTION_ROLE_META = {
+    basic: { role: 'basic',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="3.5"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>',
+      intro: '客户画像与服务场景确认' },
+    districtComparison: { role: 'comparison',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 3h8v18H3zM13 3h8v18h-8z"/><path d="M11 12h2"/></svg>',
+      intro: '板块 A / B 并列对照（不代表推荐顺序）' },
+    propertyCandidate: { role: 'candidate',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-5h6v5"/><path d="M4 20h16"/></svg>',
+      intro: '候选项目（编号不代表优先级）' },
+    showingContext: { role: 'showing',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>',
+      intro: '本次带看基本信息' },
+    sixDimensions: { role: 'sixdim',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 2l3 5h6l-5 4 2 6-6-4-6 4 2-6-5-4h6z"/></svg>',
+      intro: '六维现场观察（只记录、不打分）' },
+    briefingBasics: { role: 'basics',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h5"/></svg>',
+      intro: '交底项目与参与方' },
+    briefingPoints: { role: 'points',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h16v16H4z"/><circle cx="9" cy="10" r="1.3" fill="currentColor"/><circle cx="15" cy="10" r="1.3" fill="currentColor"/><circle cx="9" cy="16" r="1.3" fill="currentColor"/><circle cx="15" cy="16" r="1.3" fill="currentColor"/><path d="M4 7h16M4 13h16"/></svg>',
+      intro: '图纸、工艺与点位核对' },
+    briefingSite: { role: 'site',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="7" width="18" height="13" rx="1.5"/><path d="M8 7l1.5-3h5L16 7"/><circle cx="12" cy="13" r="3"/></svg>',
+      intro: '房屋原状、影像与后续分工' },
+    hiddenBasics: { role: 'basics',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 9h18M9 9v12"/></svg>',
+      intro: '检查范围与在场人员' },
+    hiddenRecords: { role: 'records',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="13" r="7"/><path d="M12 8v5l3 3M4 13h2M18 13h2M12 4V2"/></svg>',
+      intro: '分项原始记录（抄录读数与观察）' },
+    hiddenFollowup: { role: 'followup',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l9 16H3z"/><path d="M12 10v5M12 18v.01"/></svg>',
+      intro: '偏差、异议与复核安排' },
+    rectificationBasics: { role: 'basics',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4"/></svg>',
+      intro: '复核项目与问题来源' },
+    rectificationItems: { role: 'rectify',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>',
+      intro: '问题、整改证据与逐项复核' },
+    facts: { role: 'facts',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+      intro: '事实记录（已填写内容，不推断）' },
+    sources: { role: 'sources',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h12a4 4 0 014 4v12H8a4 4 0 01-4-4z"/><path d="M4 16a4 4 0 014-4h12"/></svg>',
+      intro: '来源 / 核验说明' },
+    risks: { role: 'risks',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l9 16H3z"/><path d="M12 10v5M12 18v.01"/></svg>',
+      intro: '风险与待核事项' },
+    nextActions: { role: 'actions',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12l4 4L19 6"/></svg>',
+      intro: '下一步行动安排' }
+  };
+
+  function getSectionRoleMeta(sectionId) {
+    if (SECTION_ROLE_META[sectionId]) return SECTION_ROLE_META[sectionId];
+    if (/^propertyCandidate\d+$/.test(sectionId)) return SECTION_ROLE_META.propertyCandidate;
+    return { role: 'generic',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+      intro: '' };
+  }
+
   const REPORT_TYPES = TYPE_ORDER.map(function (type) {
     const config = TYPE_CONFIGS[type];
     return {
@@ -1102,12 +1169,19 @@
           dimension: section.id === 'sixDimensions'
         });
       }).join('');
-      return '<section class="report-section" id="report-section-' + escapeHTML(section.id) +
-        '" data-section="' + escapeHTML(section.id) + '">' +
+      const roleMeta = getSectionRoleMeta(section.id);
+      const hero = roleMeta.intro
+        ? '<div class="report-section-hero" role="note" aria-label="章节说明">' +
+          '<span class="report-section-hero-icon" aria-hidden="true">' + roleMeta.icon + '</span>' +
+          '<span class="report-section-hero-intro">' + escapeHTML(roleMeta.intro) + '</span>' +
+          '</div>'
+        : '';
+      return '<section class="report-section report-section-role-' + escapeHTML(roleMeta.role) + '" id="report-section-' + escapeHTML(section.id) +
+        '" data-section="' + escapeHTML(section.id) + '" data-section-role="' + escapeHTML(roleMeta.role) + '">' +
         '<h2><span class="report-section-index" aria-hidden="true">' +
           String(sectionIndex + 1).padStart(2, '0') + '</span>' +
           '<span class="report-section-title">' + escapeHTML(sectionTitle) + '</span></h2>' +
-        note + comparisonHead +
+        note + hero + comparisonHead +
         '<dl class="report-grid">' + fieldsHTML + '</dl>' +
         '</section>';
     }).join('');
@@ -1138,6 +1212,12 @@
         '<div class="report-meta-item"><dt>场景类型</dt><dd>' + escapeHTML(model.typeLabel) + '</dd></div>' +
         '<div class="report-meta-item"><dt>保存状态</dt><dd>' + escapeHTML(model.unsavedChanges ? '含未保存修改' : formatTimestamp(model.updatedAt)) + '</dd></div>' +
       '</dl>' +
+      '<div class="report-stats" role="region" aria-label="填写进度概览">' +
+        '<div class="report-stat report-stat-filled"><strong>' + counts.filled + '</strong><span>已填写</span></div>' +
+        '<div class="report-stat report-stat-unverified"><strong>' + counts.unverified + '</strong><span>待核验</span></div>' +
+        '<div class="report-stat report-stat-missing"><strong>' + counts.missing + '</strong><span>待补充</span></div>' +
+        '<div class="report-stat-note">仅统计空项，不代表内容已核验或准确</div>' +
+      '</div>' +
       toc +
       sectionsHTML +
       '<footer class="report-footer">' +
