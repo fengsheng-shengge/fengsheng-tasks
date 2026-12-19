@@ -2,7 +2,7 @@
  * canonical + sitemap 断言（枢纽页逐页 / 词条页运行时 / sitemap 全量解析）
  * ============================================================================
  * A. 枢纽页 canonical：16 个可收录关键页各恰好 1 条、在 <head> 内、值为正式 URL、不带查询串；
- *    noindex 内部页（reports）反向断言不带 canonical。
+ *    可收录页（reports，自 #486 开放索引）断言不带 noindex 且恰好 1 条 canonical。
  * B. 词条页 canonical：静态 HTML 不预置（id 只在运行时可知），由 applyCanonical() 生成：
  *      有 id → https://fengsheng.tech/entry/?id=<id>，重复调用不叠加；
  *      无 id → 不输出该标签，并清掉先前生成的（失败态不给搜索引擎错地址）。
@@ -70,10 +70,10 @@ for (const [file, expected] of Object.entries(CANONICAL_PAGES)) {
   });
 }
 
-// ---------- A2. noindex 页不输出 canonical ----------
-test('reports 为 noindex 内部页：不带 canonical，workspace/decoder 可收录且保留', () => {
-  const robotsNoindex = (html) => [...html.matchAll(/<meta\b[^>]*name=["']robots["'][^>]*>/gi)]
-    .some((m) => /noindex/i.test(m[0]));
+// ---------- A2. 可收录页：不带 noindex 且保留 canonical ----------
+test('reports 自 #486 起开放索引：不带 noindex、有且仅有 1 条 canonical，workspace/decoder 可收录且保留', () => {
+  const robotsTags = (html) => [...html.matchAll(/<meta\b[^>]*name=["']robots["'][^>]*>/gi)].map((m) => m[0]);
+  const robotsNoindex = (html) => robotsTags(html).some((tag) => /noindex/i.test(tag));
   const headerNoindex = (p) => {
     const lines = read('_headers').split('\n');
     let current = null;
@@ -86,9 +86,20 @@ test('reports 为 noindex 内部页：不带 canonical，workspace/decoder 可�
     return false;
   };
 
+  // PR #486「feat(reports): 提升报告正文专业排版并开放索引」把 /reports/ 从 noindex 改为可收录，
+  // 本断言随该口径同步：页面不应再有 noindex，canonical 应保留且指向正式 URL。
   const reports = read('reports/index.html');
-  assert.ok(robotsNoindex(reports), '前置条件：reports/index.html 应是 noindex 内部页');
-  assert.strictEqual(canonicalTags(reports).length, 0, 'noindex 内部页（reports）不应输出 canonical');
+  assert.ok(robotsTags(reports).length >= 1, '前置条件：reports/index.html 应有 robots meta');
+  assert.ok(!robotsNoindex(reports), 'reports/index.html 自 #486 起开放索引，不应再声明 noindex');
+  assert.ok(!headerNoindex('/reports/'), '_headers 不应再对 /reports/ 设 X-Robots-Tag: noindex');
+  const reportsCanonical = canonicalTags(reports);
+  assert.strictEqual(reportsCanonical.length, 1, `reports 可收录，应有且仅有 1 条 canonical，实际 ${reportsCanonical.length} 条`);
+  assert.strictEqual(canonicalTags(headOf(reports)).length, 1, 'reports 的 canonical 不在 <head> 内（搜索引擎会忽略）');
+  assert.strictEqual(
+    canonicalHref(reportsCanonical[0]),
+    'https://fengsheng.tech/reports/',
+    `reports canonical 值应为 https://fengsheng.tech/reports/，实际 ${canonicalHref(reportsCanonical[0])}`
+  );
 
   [['workspace/index.html', '/workspace/'], ['decoder/index.html', '/decoder/']]
     .forEach(([file, p]) => {
