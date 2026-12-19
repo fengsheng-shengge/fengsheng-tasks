@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>风声生产站全站问题盘点 · 2026-12-19</title>
+<style>
+:root{--ink:#1f2a24;--mut:#5d6b62;--line:#dfe5df;--bg:#f7f8f6;--p0:#b3261e;--p1:#b26b00;--p2:#3d5a8a;--ok:#2f6b45}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:26px;margin:0 0 6px}
+h2{font-size:19px;margin:38px 0 12px;padding-left:10px;border-left:4px solid var(--ok)}
+.sub{color:var(--mut);font-size:13px;margin:0 0 22px}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0 8px}
+.kpi div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}
+.kpi b{display:block;font-size:24px;line-height:1.2}
+.kpi span{font-size:12px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;background:#fff;font-size:12.5px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:7px 8px;border-bottom:1px solid #eef1ee;text-align:left;vertical-align:top}
+th{background:#eef2ec;font-weight:600;font-size:12px;position:sticky;top:0}
+tr:hover td{background:#fbfcfa}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.mono2{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#34473b}
+.st{font-weight:700}.st.ok{color:var(--ok)}.st.warn{color:var(--p1)}.st.bad{color:var(--p0)}
+.yes{color:var(--ok)}.no{color:var(--p0)}
+.t{text-align:right}
+.card{background:#fff;border:1px solid var(--line);border-left:5px solid #ccc;border-radius:10px;padding:16px 18px;margin:14px 0}
+.card.p0{border-left-color:var(--p0)}.card.p1{border-left-color:var(--p1)}.card.p2{border-left-color:var(--p2)}.card.fx{border-left-color:#9aa79e}
+.ch{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ch h3{font-size:15.5px;margin:2px 0}
+.tag{font-size:11px;font-weight:700;color:#fff;padding:2px 8px;border-radius:20px;background:#888}
+.tag.p0{background:var(--p0)}.tag.p1{background:var(--p1)}.tag.p2{background:var(--p2)}.tag.fz{background:#7c8a80}
+.sym{margin:8px 0 10px}
+dl{display:grid;grid-template-columns:52px 1fr;gap:4px 10px;margin:0;font-size:13.5px}
+dt{color:var(--mut)}dd{margin:0}
+.shots{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.shots img{height:170px;border:1px solid var(--line);border-radius:6px;display:block}
+.notes li{margin:6px 0}
+.warnbox{background:#fff8e6;border:1px solid #f0dca8;border-radius:10px;padding:14px 16px;font-size:13.5px}
+code{background:#eef2ec;padding:1px 5px;border-radius:4px;font-size:12.5px}
+footer{margin-top:46px;color:var(--mut);font-size:12px;border-top:1px solid var(--line);padding-top:14px}
+</style></head><body><div class="wrap">
+<h1>风声生产站 · 全站问题盘点报告</h1>
+<p class="sub">目标站点 <b>https://fengsheng.tech</b>（线上） · 测试日期 2026-12-19 · 只读盘查（未改代码 / 未改数据 / 未部署 / 未提交表单） · 真实 Chrome 157 无头 + 网络层探测</p>
+
+<div class="kpi">
+<div><b>21</b><span>现存缺陷（不含历史对照）</span></div>
+<div><b style="color:var(--p0)">2</b><span>P0 阻断</span></div>
+<div><b style="color:var(--p1)">6</b><span>P1 重要</span></div>
+<div><b style="color:var(--p2)">13</b><span>P2 一般</span></div>
+<div><b>6</b><span>历史对照（已修/部分/阻塞）</span></div>
+<div><b>55</b><span>覆盖 URL（sitemap 38 + 补充 17）</span></div>
+</div>
+
+<h2>一、结论先行</h2>
+<div class="warnbox">
+<b>最需要先处理的三件事</b>
+<ol>
+<li><b>修 D1 配额与 /api/event 503（QA-03）</b>：全站 24 个页面的埋点请求打在 503 上，运营数据正在持续丢失，且 /api/stats/* 同步 500。</li>
+<li><b>放开百度/必应爬虫（QA-04）</b>：robots.txt 明确 Allow Baiduspider/Bingbot，但 _worker.js 的 AI 爬虫规则把它们 403 了（X-Blocked: ai-scraper），等于主动关掉搜索收录。</li>
+<li><b>修测评/考核的加载阻塞（QA-01/QA-02）</b>：掌握度测评点抽题后 19 秒无题，岗位综合卷点击后主线程卡死、特殊居住岗位区停在「岗位加载中…」，学习闭环入口不可用。</li>
+</ol>
+</div>
+
+<h2>二、页面巡检总表（55 个 URL，桌面 1440 + 移动 390）</h2>
+<p class="sub">字段说明：状态码取主文档；canonical / description 为渲染后实测；console 为控制台 error 条数；失败请求为 ≥400 或 requestfailed 条数（已排除统计类第三方）；溢列为 <code>scrollWidth-clientWidth</code>。</p>
+<table><thead><tr><th>路径</th><th>状态</th><th>canonical</th><th>desc</th><th>console</th><th>失败请求</th><th>桌溢</th><th>移溢</th><th>破图</th><th>正文长</th></tr></thead>
+<tbody><tr>
+<td class="mono">/knowledge/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1426</td>
+</tr><tr>
+<td class="mono">/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="no">缺失</span></td>
+<td>1</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1674</td>
+</tr><tr>
+<td class="mono">/workspace/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="no">缺失</span></td>
+<td>1</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1992</td>
+</tr><tr>
+<td class="mono">/knowledge/quiz/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1609</td>
+</tr><tr>
+<td class="mono">/knowledge/atlas/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">8938</td>
+</tr><tr>
+<td class="mono">/mentor/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">611</td>
+</tr><tr>
+<td class="mono">/wotu/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">2195</td>
+</tr><tr>
+<td class="mono">/wotu/PRE-BROKER/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1404</td>
+</tr><tr>
+<td class="mono">/academy/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1994</td>
+</tr><tr>
+<td class="mono">/academy/core-courses/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">3473</td>
+</tr><tr>
+<td class="mono">/academy/core-courses/learn/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">287</td>
+</tr><tr>
+<td class="mono">/academy/practice/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1485</td>
+</tr><tr>
+<td class="mono">/academy/match/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">276</td>
+</tr><tr>
+<td class="mono">/academy/exam/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1672</td>
+</tr><tr>
+<td class="mono">/academy/ext-courses/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">437</td>
+</tr><tr>
+<td class="mono">/academy/profile/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">3056</td>
+</tr><tr>
+<td class="mono">/home-design/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="no">缺失</span></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">3675</td>
+</tr><tr>
+<td class="mono">/about/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">532</td>
+</tr><tr>
+<td class="mono">/care-test/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1723</td>
+</tr><tr>
+<td class="mono">/agent-academy/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">2259</td>
+</tr><tr>
+<td class="mono">/partner/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="no">缺失</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">727</td>
+</tr><tr>
+<td class="mono">/curation/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="no">缺失</span></td>
+<td>1</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">641</td>
+</tr><tr>
+<td class="mono">/toolkit/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">487</td>
+</tr><tr>
+<td class="mono">/decoder/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">584</td>
+</tr><tr>
+<td class="mono">/toolkit/methodology/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1202</td>
+</tr><tr>
+<td class="mono">/scene/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">357</td>
+</tr><tr>
+<td class="mono">/dictionary/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">574</td>
+</tr><tr>
+<td class="mono">/standard/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="no">缺失</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1030</td>
+</tr><tr>
+<td class="mono">/ai-advisor/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="no">缺失</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">646</td>
+</tr><tr>
+<td class="mono">/sales-champion/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="no">缺失</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">2028</td>
+</tr><tr>
+<td class="mono">/trust-package/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="no">缺失</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">584</td>
+</tr><tr>
+<td class="mono">/purchase/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">247</td>
+</tr><tr>
+<td class="mono">/s1-report/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">431</td>
+</tr><tr>
+<td class="mono">/reports/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">783</td>
+</tr><tr>
+<td class="mono">/evidence/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="no">缺失</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">83</td>
+</tr><tr>
+<td class="mono">/ip-design/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1217</td>
+</tr><tr>
+<td class="mono">/privacy/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">997</td>
+</tr><tr>
+<td class="mono">/terms/</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">558</td>
+</tr><tr>
+<td class="mono">/search/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">390</td>
+</tr><tr>
+<td class="mono">/survey/</td>
+<td class="st warn">410</td>
+<td><span class="no">缺失</span></td>
+<td><span class="no">缺失</span></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">38</td>
+</tr><tr>
+<td class="mono">/dashboard-manager/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="no">缺失</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">80</td>
+</tr><tr>
+<td class="mono">/design-prototype/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="no">缺失</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">80</td>
+</tr><tr>
+<td class="mono">/design-prototype-v2.1/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="no">缺失</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">80</td>
+</tr><tr>
+<td class="mono">/gate/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="no">缺失</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">80</td>
+</tr><tr>
+<td class="mono">/okr.html</td>
+<td class="st bad">404</td>
+<td><span class="no">缺失</span></td>
+<td><span class="no">缺失</span></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">18</td>
+</tr><tr>
+<td class="mono">/entry/</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">171</td>
+</tr><tr>
+<td class="mono">/wotu/?job=lease</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">2129</td>
+</tr><tr>
+<td class="mono">/wotu/?job=broker</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">2195</td>
+</tr><tr>
+<td class="mono">/wotu/?job=new_home</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">2195</td>
+</tr><tr>
+<td class="mono">/entry/?id=OWN-DSP-014</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1160</td>
+</tr><tr>
+<td class="mono">/entry/?id=NOT-EXIST-XYZ</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">164</td>
+</tr><tr>
+<td class="mono">/entry/?id=OWN%2DDSP%2D014</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">1160</td>
+</tr><tr>
+<td class="mono">/entry/?id=own-dsp-014</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>1</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">162</td>
+</tr><tr>
+<td class="mono">/entry/?id=</td>
+<td class="st ok">200</td>
+<td><span class="no">缺失</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">171</td>
+</tr><tr>
+<td class="mono">/knowledge/?q=%E7%A7%9F%E6%88%BF</td>
+<td class="st ok">200</td>
+<td><span class="yes">OK</span></td>
+<td><span class="yes">OK</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td class="t">5021</td>
+</tr></tbody></table>
+
+<h2>三、P0（用户可见后果）</h2>
+<article class="card p0" id="QA-01">
+<div class="ch"><span class="tag p0">P0</span><h3>QA-01 · /knowledge/quiz/（掌握度测评）</h3></div>
+<p class="sym">点击「🎲 抽 20 题」后 19.1 秒才出现第一题，期间按钮区一直显示「⏳ 加载分片 21/34」，无进度说明；同屏文案「16 个题库 · 40,491 题」与「34 个模块 · 40,491 题」并存。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 https://fengsheng.tech/knowledge/quiz/ ；2) 点击「🎲 抽 20 题」；3) 每秒采样页面状态，直到出现「第 1 题」。</dd>
+<dt>影响</dt><dd>学习闭环第一入口可用性受损：用户看不到任何可交互内容，容易判定为卡死并离开；40,491/15,176/34 三个口径同屏并存，用户无法判断真实题量。</dd>
+<dt>线索</dt><dd class="mono2">academy 题库分片懒加载；页面文案 16/34 冲突——knowledge/quiz/index.html（模块卡片 count 与「16 个题库」标题硬编码）；实测 elapsed=19,076ms</dd>
+<dt>历史</dt><dd>新发现（与 12-17 P2「考核岗位区加载慢」同源，已扩散到测评抽题）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_quiz_draw.png" target="_blank"><img loading="lazy" src="shots/ft_quiz_draw.png" alt="QA-01 证据"></a></div>
+</article><article class="card p0" id="QA-02">
+<div class="ch"><span class="tag p0">P0</span><h3>QA-02 · /academy/exam/（岗位考核）</h3></div>
+<p class="sym">点击「🎯 岗位综合卷 · 按权重抽 20 题」后 3.5 秒正文未更新，页面主线程阻塞（脚本 evaluate 9 秒超时）；切到「特殊居住」域后岗位区停在「岗位加载中…」，拿不到可选岗位。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 https://fengsheng.tech/academy/exam/ ；2) 点击「🎯 岗位综合卷」；3) 观察正文与响应；4) 顶部领域切到「特殊居住」，观察「💼 领域与岗位」区。</dd>
+<dt>影响</dt><dd>岗位综合卷入口点了没反应，用户只能放弃；特殊居住域岗位选不出来 → 该域综合卷实际不可用。</dd>
+<dt>线索</dt><dd class="mono2">academy/exam/index.html:1091-1108（buildRolePaper 组卷在主线程同步执行）、:1047（域岗位区渲染）；岗位数据依赖 dimensions_multi.json 远端加载</dd>
+<dt>历史</dt><dd>仍存在（12-17 P2「考核岗位区加载慢」）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_exam_paper.png" target="_blank"><img loading="lazy" src="shots/ft_exam_paper.png" alt="QA-02 证据"></a><a href="shots/ft_exam_SPECIAL.png" target="_blank"><img loading="lazy" src="shots/ft_exam_SPECIAL.png" alt="QA-02 证据"></a></div>
+</article>
+
+<h2>四、P1</h2>
+<article class="card p1" id="QA-03">
+<div class="ch"><span class="tag p1">P1</span><h3>QA-03 · 全站 24 个页面 → /api/event</h3></div>
+<p class="sym">页面自带 tracker 的 POST /api/event 普遍返回 503（55 次页面加载中命中 37 次，覆盖 24 个页面，含首页、工作台、知识底座、学习成长各页）。/api/stats/summary 同屏返回 D1_ERROR：「Your account has exceeded D1&#x27;s free tier daily row read limit」。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开任一公开页（如 /workspace/）；2) 打开 DevTools Network；3) 观察 /api/event 请求状态码。</dd>
+<dt>影响</dt><dd>埋点全部丢失、运营看板数据断档；用户侧无感，但团队无法观测真实使用情况。</dd>
+<dt>线索</dt><dd class="mono2">_worker.js:1742-1859 handleEvent；1812-1818 写库失败 → 503 + Retry-After 30；实测 /api/stats/summary 返回 D1 日读配额错误</dd>
+<dt>历史</dt><dd>仍存在（12-17 P1「/api/event 503」，根因从退避逻辑变为 D1 配额）</dd>
+</dl>
+<div class="shots"><a href="shots/workspace__desk.png" target="_blank"><img loading="lazy" src="shots/workspace__desk.png" alt="QA-03 证据"></a></div>
+</article><article class="card p1" id="QA-04">
+<div class="ch"><span class="tag p1">P1</span><h3>QA-04 · 全站（robots.txt / 爬虫 UA）</h3></div>
+<p class="sym">Baiduspider、Bingbot UA 请求 /knowledge/ 均返回 403（响应头 X-Blocked: ai-scraper），而 robots.txt 明确 Allow 这两者；Googlebot 返回 200；GPTBot 由 Cloudflare 403（与 robots Disallow 一致）。</p>
+<dl>
+<dt>复现</dt><dd>1) curl -A &quot;Baiduspider/2.0&quot; https://fengsheng.tech/knowledge/ ；2) 同法测 bingbot / Googlebot / GPTBot；3) 对比 robots.txt 的 Allow 段。</dd>
+<dt>影响</dt><dd>百度/必应无法抓取任何公开页 → 搜索收录归零，自然流量入口被自己关掉（用户搜不到站点）。</dd>
+<dt>线索</dt><dd class="mono2">_worker.js:51-66 AI_SCRAPER_UA_PATTERNS 含 /Bingbot/、/Baiduspider/、/Sogou/、/360Spider/；:5090-5093 命中即 403；robots.txt 头部声明 Baiduspider/Bingbot Allow；_worker.js:5036-5037 注释已自认「与 robots 矛盾」但只放行了百度验证文件</dd>
+<dt>历史</dt><dd>新发现（冲突在代码注释中已被记录，未修）</dd>
+</dl>
+
+</article><article class="card p1" id="QA-05">
+<div class="ch"><span class="tag p1">P1</span><h3>QA-05 · /academy/profile/（能力画像）</h3></div>
+<p class="sym">L3「资深能力学习阶段」判定要求「案例≥60 且他人复核≥3 且完成练习≥20 次」；复核次数只来自后端 reviewTags，站点无任何提交复核入口，因此纯站内用户最高只能到 L2。页面同时提示「未登记 / UNREGISTERED」。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /academy/profile/ ；2) 读等级路径文案；3) 找复核/评审入口（不存在）；4) 查代码中的等级判定链。</dd>
+<dt>影响</dt><dd>用户按指引完成测评、考核、练习后仍停在 L2，晋升路径看不到尽头，激励闭环失效。</dd>
+<dt>线索</dt><dd class="mono2">academy/profile/index.html:1500-1522（level 判定，senior 需 reviewCount&gt;=3）、:1476-1486（reviewCountForAll 只读后端 reviewTags）、:655-663（LEVELS 定义）</dd>
+<dt>历史</dt><dd>仍存在（12-14 P0「画像封顶 L2」）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_profile.png" target="_blank"><img loading="lazy" src="shots/ft_profile.png" alt="QA-05 证据"></a></div>
+</article><article class="card p1" id="QA-06">
+<div class="ch"><span class="tag p1">P1</span><h3>QA-06 · /academy/exam/ 资产运营 / 后市场 / 特殊居住</h3></div>
+<p class="sym">三个域仍无专属题库，考核走「通用交易题库」（页面已有明确标注「资产运营暂用通用交易题库，非岗位专属」）；考核通过后分数仍按既有规则回写能力画像与等级。练习域同样如此（特殊居住标注「当前暂用通用交易场景，非岗位专属」，场景为学区房/砍价等交易题）。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /academy/exam/ ；2) 切换领域到资产运营/后市场/特殊居住；3) 读「说明：…暂用通用交易题库」与 DIM 卡片；4) 打开 /academy/practice/?domain=SPECIAL 看推荐场景。</dd>
+<dt>影响</dt><dd>资管经理、维修师傅、适老顾问考的仍是经纪人交易题，岗位画像失真；标注已加但内容错配仍在，且错误内容计入等级。</dd>
+<dt>线索</dt><dd class="mono2">academy/exam/index.html:398-399（EXAM_FALLBACK_DOMAINS=[ASSET,AFTER,SPECIAL]）、:1047（标注文案）、:1225（走 getMergedExamDB 通用题库）；academy/practice 特殊居住推荐区标注</dd>
+<dt>历史</dt><dd>部分修复（12-17 P1「岗位内容错配」：标注已补，题库未建、仍计入画像）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_exam_ASSET.png" target="_blank"><img loading="lazy" src="shots/ft_exam_ASSET.png" alt="QA-06 证据"></a><a href="shots/ft_exam_AFTER.png" target="_blank"><img loading="lazy" src="shots/ft_exam_AFTER.png" alt="QA-06 证据"></a><a href="shots/ft_exam_SPECIAL.png" target="_blank"><img loading="lazy" src="shots/ft_exam_SPECIAL.png" alt="QA-06 证据"></a><a href="shots/ft_practice_SPECIAL.png" target="_blank"><img loading="lazy" src="shots/ft_practice_SPECIAL.png" alt="QA-06 证据"></a></div>
+</article><article class="card p1" id="QA-07">
+<div class="ch"><span class="tag p1">P1</span><h3>QA-07 · /dictionary/（全量词典，由 /knowledge/ 搜索进入）</h3></div>
+<p class="sym">在 /knowledge/ 搜索框输入「押金」提交后落到 /dictionary/?businessLine=purchase&amp;stage=b1&amp;keyword=押金，结果显示「已筛选 15 条 / 全量 6427 条」；而同一关键词的全库命中为 249 条。默认选中的业务线+阶段把结果静默收窄了 94%。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /knowledge/ ；2) 搜索「押金」；3) 读筛选条与结果计数；4) 对比 /api/dictionary?keyword=押金 的 total。</dd>
+<dt>影响</dt><dd>用户以为全库只有 15 条，搜不到本该出现的租赁押金词条 → 搜索可信度受损。</dd>
+<dt>线索</dt><dd class="mono2">knowledge/index.html:76（仅拼 keyword 的 dictionaryHref）；实际落地 URL 带上默认选中的 businessLine/stage；筛选条写「阶段为岗位六阶段标签，可多选、不可相加」但未提示「搜索已被筛选」</dd>
+<dt>历史</dt><dd>新发现</dd>
+</dl>
+<div class="shots"><a href="shots/ft_search_result.png" target="_blank"><img loading="lazy" src="shots/ft_search_result.png" alt="QA-07 证据"></a></div>
+</article><article class="card p1" id="QA-09">
+<div class="ch"><span class="tag p1">P1</span><h3>QA-09 · /entry/?id=（词条深链）</h3></div>
+<p class="sym">未知 ID、大小写不同的 ID 均返回 HTTP 200：页面正文显示「📭 未找到该词条 ID」，但状态码仍是 200；/entry/?id=own-dsp-014 与合法 ID 表现一致（不提示大小写敏感）。</p>
+<dl>
+<dt>复现</dt><dd>1) 访问 /entry/?id=NOT-EXIST-XYZ ；2) 看状态码与正文；3) 访问 /entry/?id=own-dsp-014 对比。</dd>
+<dt>影响</dt><dd>软 404：搜索引擎会收录大量空词条页；用户从外部链接进来只看到空壳。</dd>
+<dt>线索</dt><dd class="mono2">entry/index.html（客户端按 id 拉 /api/entry，失败仅渲染空态，未改文档状态）；/api/entry 对未知 id 正确返回 404</dd>
+<dt>历史</dt><dd>仍存在（12-17 P2「词条无效 ID 200 软 404」）</dd>
+</dl>
+<div class="shots"><a href="shots/entry_id_NOT-EXIST-XYZ__desk.png" target="_blank"><img loading="lazy" src="shots/entry_id_NOT-EXIST-XYZ__desk.png" alt="QA-09 证据"></a></div>
+</article>
+
+<h2>五、P2</h2>
+<article class="card p2" id="QA-08">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-08 · /academy/exam/（考试中刷新）</h3></div>
+<p class="sym">开始岗位综合卷后刷新页面，直接回到考核列表（hasQuestion=false），已答题与进度全部丢失，无「继续上次考试」提示。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /academy/exam/ ；2) 点「岗位综合卷」进入答题；3) F5 刷新；4) 观察是否回到列表。</dd>
+<dt>影响</dt><dd>误刷新即前功尽弃，20 题重做。</dd>
+<dt>线索</dt><dd class="mono2">academy/exam/index.html 考试会话仅存内存变量 currentExam（:1110-1116、:1667-1672），未落 localStorage/sessionStorage</dd>
+<dt>历史</dt><dd>仍存在（12-17 P2「考试刷新丢进度」）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_exam_paper.png" target="_blank"><img loading="lazy" src="shots/ft_exam_paper.png" alt="QA-08 证据"></a></div>
+</article><article class="card p2" id="QA-10">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-10 · 16 个公开页</h3></div>
+<p class="sym">缺 &lt;link rel=&quot;canonical&quot;&gt;：/academy/core-courses/learn/、/academy/match/、/academy/ext-courses/、/agent-academy/、/toolkit/methodology/、/scene/、/ai-advisor/、/sales-champion/、/trust-package/、/purchase/、/evidence/、/ip-design/、/search/、/survey/、/entry/、/entry/?id=（空 id）。</p>
+<dl>
+<dt>复现</dt><dd>1) 逐页打开；2) 读取 document.querySelector(&#x27;link[rel=canonical]&#x27;)；3) 汇总为空者。</dd>
+<dt>影响</dt><dd>多参数/多入口页面无法归一，权重分散；重复内容风险。</dd>
+<dt>线索</dt><dd class="mono2">各页面 &lt;head&gt; 无 canonical 标签（已核对源文件 grep 结果；academy/match、scene、ai-advisor、sales-champion、trust-package、evidence、search、ext-courses、agent-academy、toolkit/methodology、purchase、ip-design、core-courses/learn 均 0 处）</dd>
+<dt>历史</dt><dd>部分修复（12-17 P2 报 17 页，现 16 页）</dd>
+</dl>
+
+</article><article class="card p2" id="QA-11">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-11 · 11 个公开页（含首页）</h3></div>
+<p class="sym">缺 meta description：/（首页）、/workspace/、/home-design/、/partner/、/curation/、/standard/、/ai-advisor/、/sales-champion/、/trust-package/、/evidence/、/survey/。</p>
+<dl>
+<dt>复现</dt><dd>1) 逐页打开；2) 读 meta[name=description]；3) 汇总为空者。</dd>
+<dt>影响</dt><dd>搜索结果摘要由引擎随机截取，首页 CTR 受损。</dd>
+<dt>线索</dt><dd class="mono2">首页 index.html 的 &lt;head&gt; 有 canonical 无 description（grep name=&quot;description&quot; 计数 0）</dd>
+<dt>历史</dt><dd>仍存在（12-17 P2「首页缺 description」）</dd>
+</dl>
+<div class="shots"><a href="shots/root__desk.png" target="_blank"><img loading="lazy" src="shots/root__desk.png" alt="QA-11 证据"></a></div>
+</article><article class="card p2" id="QA-12">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-12 · /wotu?job=lease（缺尾斜杠）</h3></div>
+<p class="sym">301 跳转到 https://fengsheng.tech/wotu/ ，query 被丢弃，岗位上下文丢失（落到默认「经纪人」）。</p>
+<dl>
+<dt>复现</dt><dd>1) 访问 /wotu?job=lease ；2) 看 301 Location；3) 对比 /wotu/?job=lease 正常。</dd>
+<dt>影响</dt><dd>外部投放/分享的不带斜杠链接一律丢岗位。</dd>
+<dt>线索</dt><dd class="mono2">wotu/index.html:549-599（job 解析与 switchJob 的 pushState/replaceState 只保留 job 参数）；301 由 Pages 规范化产生</dd>
+<dt>历史</dt><dd>仍存在（12-18 wotu 路径问题）</dd>
+</dl>
+
+</article><article class="card p2" id="QA-13">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-13 · /wotu/、/wotu/?job=*、/wotu/PRE-BROKER/</h3></div>
+<p class="sym">三个岗位变体 canonical 全是 https://fengsheng.tech/wotu/（不区分岗位）；&lt;title&gt; 全部是「风声聚匠星云 · 沃土实训营」；/wotu/PRE-BROKER（无尾斜杠）返回 200 而非 301，与带斜杠版本并存。</p>
+<dl>
+<dt>复现</dt><dd>1) 访问 /wotu/?job=broker、?job=new_home、/wotu/PRE-BROKER/；2) 读 canonical 与 title；3) 访问 /wotu/PRE-BROKER 看状态码。</dd>
+<dt>影响</dt><dd>岗位页无法被独立收录，站内 3 个岗位入口在搜索结果里被合并成一条。</dd>
+<dt>线索</dt><dd class="mono2">wotu/index.html:645-687（renderHero 中 updateCanonical 只有 /wotu/ 与 /wotu/PRE-BROKER/ 两种）、:6（静态 title 单一）</dd>
+<dt>历史</dt><dd>仍存在（12-18「canonical 不区分岗位」）</dd>
+</dl>
+<div class="shots"><a href="shots/wotu__desk.png" target="_blank"><img loading="lazy" src="shots/wotu__desk.png" alt="QA-13 证据"></a><a href="shots/wotu_PRE-BROKER__desk.png" target="_blank"><img loading="lazy" src="shots/wotu_PRE-BROKER__desk.png" alt="QA-13 证据"></a></div>
+</article><article class="card p2" id="QA-14">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-14 · 390px：/workspace/、/academy/profile/、/academy/exam/</h3></div>
+<p class="sym">页面整体无横向溢出（55 页 390px 实测 docOverflow 均为 0），但存在无提示的内部横滑容器：/workspace/ .jt-stages 内容 724px / 可视 340px；/academy/profile/ .loop-strip 456/388、.design-basis-body 728/356、.domain-switcher 263/216；/academy/exam/ .fs-top-actions 275/224。</p>
+<dl>
+<dt>复现</dt><dd>1) 390×844 打开页面；2) 遍历 overflow-x:auto/scroll 且 scrollWidth &gt; clientWidth+24 的元素；3) 检查相邻是否有横滑提示。</dd>
+<dt>影响</dt><dd>移动端用户看不到被截断的阶段/维度标签，误以为功能缺失。</dd>
+<dt>线索</dt><dd class="mono2">workspace/index.html .jt-stages；academy/profile/index.html .loop-strip/.design-basis-body/.domain-switcher；academy/exam/index.html .fs-top-actions</dd>
+<dt>历史</dt><dd>仍存在（12-17 P2「移动端内部横滑无提示」）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_m390_academy_profile_.png" target="_blank"><img loading="lazy" src="shots/ft_m390_academy_profile_.png" alt="QA-14 证据"></a></div>
+</article><article class="card p2" id="QA-15">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-15 · /academy/ext-courses/</h3></div>
+<p class="sym">整页只有「🚧 正在精选 · 敬请期待」，无课程、无筛选，但已进入 sitemap 并可从学习成长导航进入。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /academy/ext-courses/ ；2) 观察正文；3) 查 sitemap.xml 是否收录。</dd>
+<dt>影响</dt><dd>空壳功能对外可见，削弱专业感（违反团队「未接后端的空壳功能先隐藏」教训）。</dd>
+<dt>线索</dt><dd class="mono2">academy/ext-courses/index.html（占位文案）；sitemap.xml 第 16 条</dd>
+<dt>历史</dt><dd>新发现（空壳页）</dd>
+</dl>
+<div class="shots"><a href="shots/academy_ext-courses__desk.png" target="_blank"><img loading="lazy" src="shots/academy_ext-courses__desk.png" alt="QA-15 证据"></a></div>
+</article><article class="card p2" id="QA-16">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-16 · /care-test/（能力测评）</h3></div>
+<p class="sym">首屏主 CTA「开始测评 →」点击后只把页面滚动到下方配置区（scrollY 975），URL 未变、未进入答题；用户需再找一次真正的开始按钮。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /care-test/ ；2) 点首屏「开始测评 →」；3) 观察 URL 与滚动位置。</dd>
+<dt>影响</dt><dd>首屏 CTA 名不副实，多一步操作且易误判为无响应。</dd>
+<dt>线索</dt><dd class="mono2">care-test/index.html 首屏 CTA 绑定 scrollIntoView（未见开始答题逻辑）</dd>
+<dt>历史</dt><dd>仍存在（12-17 P2「测评首屏 CTA 只滚动」）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_caretest.png" target="_blank"><img loading="lazy" src="shots/ft_caretest.png" alt="QA-16 证据"></a></div>
+</article><article class="card p2" id="QA-17">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-17 · /knowledge/quiz/（题量口径）</h3></div>
+<p class="sym">同一屏出现三套数字：标题「16 个题库 · 40,491 题（题库文件合计）；去重后 15,176 道唯一题干」、副标题「34 个模块 · 40,491 题」、以及模块卡片「资产持有与运营 5,710 题 / 职业成长 5,120 题 / 签约前 4,414 题…」；词条总数则是 6,427 条 / 37 域。「16 个题库」与「34 个模块」互相矛盾。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /knowledge/quiz/ ；2) 读顶部两行文案；3) 读任意模块卡片题数；4) 对比 /api/knowledge-stats 的 6427/37。</dd>
+<dt>影响</dt><dd>用户无法判断“到底有多少题”，与全站 6,427 词条口径混排，数字可信度下降。</dd>
+<dt>线索</dt><dd class="mono2">knowledge/quiz/index.html 文案与模块卡片硬编码；仓库 data/v3/quiz_*.json 求和 40,311 题 + care-test 180 = 40,491（可复现），但页面从未说明这一构成</dd>
+<dt>历史</dt><dd>新发现（口径冲突）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_quiz_draw.png" target="_blank"><img loading="lazy" src="shots/ft_quiz_draw.png" alt="QA-17 证据"></a></div>
+</article><article class="card p2" id="QA-18">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-18 · /academy/exam/ 资产运营/后市场/特殊居住</h3></div>
+<p class="sym">副标题固定写「（共 240 题 · 每次开考从每维 10 题备选池随机抽 5 题 · 选项自动打乱 …）」，与交易域「每维 10 题备选池随机抽 10 题」口径混用；非交易域并无自己的 240 题。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /academy/exam/ ；2) 切换领域到资产运营；3) 读标题下副标题。</dd>
+<dt>影响</dt><dd>同一页面两套组卷口径，用户对“考多少题”预期错位。</dd>
+<dt>线索</dt><dd class="mono2">academy/exam/index.html:1219、:1244、:1260（sub.textContent 三处硬编码文案）</dd>
+<dt>历史</dt><dd>新发现（文案口径）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_exam_ASSET.png" target="_blank"><img loading="lazy" src="shots/ft_exam_ASSET.png" alt="QA-18 证据"></a></div>
+</article><article class="card p2" id="QA-19">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-19 · /academy/core-courses/learn/（课程详情）</h3></div>
+<p class="sym">不带 id 访问时静默渲染 DIM-1「获客触达」；id=99 时正文显示「课程不存在 · 查看全部 12 门课」，但状态码 200，且页面无 canonical。</p>
+<dl>
+<dt>复现</dt><dd>1) 访问 /academy/core-courses/learn/ ；2) 访问 ?id=99；3) 看状态码、正文、canonical。</dd>
+<dt>影响</dt><dd>无效链接返回 200 → 软 404；无 id 时展示默认课，用户会误以为是自己点的那门。</dd>
+<dt>线索</dt><dd class="mono2">academy/core-courses/learn/index.html（默认回退到第一门课 + 空态不改状态码）</dd>
+<dt>历史</dt><dd>新发现（原 12-14 P0「课程词条 404」已修，见 QA-23）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_course_99.png" target="_blank"><img loading="lazy" src="shots/ft_course_99.png" alt="QA-19 证据"></a></div>
+</article><article class="card p2" id="QA-20">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-20 · /gate/（内部访问门禁）</h3></div>
+<p class="sym">口令输入框为空时点「进入」，页面无任何自定义提示，仅依赖浏览器原生 required 校验气泡；控制台无提示、无内联文案。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /gate/ ；2) 不填口令点「进入」；3) 观察页面反馈。</dd>
+<dt>影响</dt><dd>非技术用户（尤其移动端键盘收起后）看不到任何反馈，以为按钮坏了。</dd>
+<dt>线索</dt><dd class="mono2">gate/index.html（input#pass required；无空值提示节点）；_worker.js:5792-5809（无 Cookie 时 302 到 /gate/?next=）</dd>
+<dt>历史</dt><dd>仍存在（12-17 P2「门禁空提交无提示」）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_gate.png" target="_blank"><img loading="lazy" src="shots/ft_gate.png" alt="QA-20 证据"></a></div>
+</article><article class="card p2" id="QA-21">
+<div class="ch"><span class="tag p2">P2</span><h3>QA-21 · /s1-report/（六维带看报告）</h3></div>
+<p class="sym">首次加载页面时，正文出现浮层文案「🔥 连击 x2！」，该页与练习无关；第二次实测未复现。判定为偶现，需明确触发条件。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /s1-report/ ；2) 观察首屏浮层；3) 刷新复测（偶现）。</dd>
+<dt>影响</dt><dd>无关页面弹出游戏化浮层，遮挡内容并降低专业感。</dd>
+<dt>线索</dt><dd class="mono2">连击浮层组件（fs-combo）疑似全站注入；12-17 P2「连击弹窗遮挡」同源</dd>
+<dt>历史</dt><dd>仍存在（偶现，需复现条件；12-17 P2）</dd>
+</dl>
+
+</article>
+
+<h2>六、历史结论对照（12-14 / 12-17 / 12-18）</h2>
+<article class="card fx" id="QA-22">
+<div class="ch"><span class="tag fz">BLOCKED</span><h3>QA-22 · /okr.html、/survey/</h3></div>
+<p class="sym">/okr.html 返回 404（仓库内无该文件，任务清单要求覆盖）；/survey/ 返回 410 Gone（主动下线，未在 sitemap）。两项无法按“页面”验收，需确认预期状态。</p>
+<dl>
+<dt>复现</dt><dd>1) curl -I /okr.html ；2) curl -I /survey/ ；3) 核对仓库文件与 sitemap。</dd>
+<dt>影响</dt><dd>内部页清单与实际不符；/survey/ 若被外部引用会直接 410。</dd>
+<dt>线索</dt><dd class="mono2">/okr.html：仓库根目录无 okr.html（仅 风声管理/P0-01_P0-02_细化设计_20261020.html 提及）；/survey/ 410 由路由主动返回</dd>
+<dt>历史</dt><dd>状态待确认（BLOCKED，缺“内部页应存在”的定义）</dd>
+</dl>
+<div class="shots"><a href="shots/okr.html__desk.png" target="_blank"><img loading="lazy" src="shots/okr.html__desk.png" alt="QA-22 证据"></a><a href="shots/survey__desk.png" target="_blank"><img loading="lazy" src="shots/survey__desk.png" alt="QA-22 证据"></a></div>
+</article><article class="card fx" id="QA-23">
+<div class="ch"><span class="tag fz">已修复</span><h3>QA-23 · /academy/core-courses/learn/?id=1..12</h3></div>
+<p class="sym">12 门核心课详情全部正常渲染（DIM-1 获客触达 / DIM-3 专业方案 / SOFT-5 服务意识 等各自独立内容），不再是 404。</p>
+<dl>
+<dt>复现</dt><dd>1) 依次访问 ?id=1..12；2) 读 H1 与章节列表。</dd>
+<dt>影响</dt><dd>—</dd>
+<dt>线索</dt><dd class="mono2">academy/core-courses/learn/ 已存在并渲染；12-14 P0「课程词条 404」已闭环</dd>
+<dt>历史</dt><dd>已修复（12-14 P0）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_course_1.png" target="_blank"><img loading="lazy" src="shots/ft_course_1.png" alt="QA-23 证据"></a><a href="shots/ft_course_12.png" target="_blank"><img loading="lazy" src="shots/ft_course_12.png" alt="QA-23 证据"></a></div>
+</article><article class="card fx" id="QA-24">
+<div class="ch"><span class="tag fz">已修复</span><h3>QA-24 · /academy/practice/?domain=DECOR</h3></div>
+<p class="sym">家装场景练习走到结算页，出现「🏁 场景结局 / 本次得分 100/100 / 逐选项复盘 / 💡 闭环提醒」以及「📝 去考核 →」「🏆 看成长结果」「🔄 再练一次」「🎭 选下一个」，闭环出口齐全。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /academy/practice/?domain=DECOR ；2) 进入「DIM-3 透明报价」；3) 依次答题→继续→看结局。</dd>
+<dt>影响</dt><dd>—</dd>
+<dt>线索</dt><dd class="mono2">academy/practice/index.html:1707-1709（闭环提醒 + 返回本阶段/去考核按钮）</dd>
+<dt>历史</dt><dd>已修复（12-14 P0「家装/特殊居住测后跳出闭环」）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_practice_result_decor.png" target="_blank"><img loading="lazy" src="shots/ft_practice_result_decor.png" alt="QA-24 证据"></a></div>
+</article><article class="card fx" id="QA-25">
+<div class="ch"><span class="tag fz">已修复</span><h3>QA-25 · /knowledge/ 搜索结果卡</h3></div>
+<p class="sym">搜索「押金」后结果卡是 &lt;a class=&quot;entry-card&quot; href=&quot;/entry/?id=...&quot;&gt;，整卡可点击跳转，不再是无跳转的 div。</p>
+<dl>
+<dt>复现</dt><dd>1) 打开 /knowledge/ ；2) 搜索「押金」；3) 读结果卡 outerHTML 与 href。</dd>
+<dt>影响</dt><dd>—</dd>
+<dt>线索</dt><dd class="mono2">knowledge/index.html 结果渲染为 entry-card 链接</dd>
+<dt>历史</dt><dd>已修复（12-17 P2「搜索整卡无跳转」）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_search_result.png" target="_blank"><img loading="lazy" src="shots/ft_search_result.png" alt="QA-25 证据"></a></div>
+</article><article class="card fx" id="QA-26">
+<div class="ch"><span class="tag fz">部分修复</span><h3>QA-26 · /academy/practice/?domain=DECOR&amp;position=designer</h3></div>
+<p class="sym">跨域深链进入时 domain=DECOR 保留、position=designer 归一化为 DESIGNER，岗位正确锁定「室内设计师」；但 academy/context-links.js 对非同源链接直接原样返回，从知识库等其他站的页面跳到学习成长时不会补上下文参数。</p>
+<dl>
+<dt>复现</dt><dd>1) 访问深链 URL；2) 读 domain select 与「当前岗位」；3) 查 context-links.js 的同源判断。</dd>
+<dt>影响</dt><dd>站内深链可用；跨站（知识库→学习成长）入口仍可能丢岗位。</dd>
+<dt>线索</dt><dd class="mono2">academy/context-links.js:32-56（:37 非同源直接 return href；:49 仅 /academy 前缀才注入）</dd>
+<dt>历史</dt><dd>部分修复（12-14 P0「跨域深链丢上下文」）</dd>
+</dl>
+<div class="shots"><a href="shots/ft_practice_DECOR.png" target="_blank"><img loading="lazy" src="shots/ft_practice_DECOR.png" alt="QA-26 证据"></a></div>
+</article><article class="card fx" id="QA-27">
+<div class="ch"><span class="tag fz">BLOCKED</span><h3>QA-27 · /academy/exam/ 交易题库答案键</h3></div>
+<p class="sym">无法全量复验「84/120 答案键错位」：页面 EXAM_DB 为手工 240 题，与 data/v3 题库（14,996 条唯一题干）无一条题干完全重合，缺少权威答案基准。抽样 12 题人工判定答案语义全部正确；选项打乱逻辑已正确重映射答案索引。</p>
+<dl>
+<dt>复现</dt><dd>1) 抽取 EXAM_DB 全部题干与 data/v3/quiz_*.json 比对（重合 0 条）；2) 抽样 12 题人工核答案；3) 读打乱逻辑。</dd>
+<dt>影响</dt><dd>—（未复现，但全量结论缺基准）</dd>
+<dt>线索</dt><dd class="mono2">academy/exam/index.html:1654-1663（选项打乱后 newA=opts.indexOf(correctText)）、:1100-1108（综合卷同样重映射）；data/v3/quiz_*.json 的 correct 字段</dd>
+<dt>历史</dt><dd>抽样未复现；全量 BLOCKED（缺答案基准）</dd>
+</dl>
+
+</article>
+
+<h2>七、接口与口径核对</h2>
+<table><thead><tr><th>指标</th><th>实测值</th><th>来源</th><th>一致性</th></tr></thead><tbody>
+<tr><td>词条总数</td><td class="mono">6,427</td><td>/api/entries、/api/knowledge-stats、/data/truth.json、/api/stats/evidence 四处一致</td><td class="yes">一致</td></tr>
+<tr><td>业务域数</td><td class="mono">37</td><td>/api/knowledge-stats.total_domains</td><td class="yes">一致</td></tr>
+<tr><td>题库量级</td><td class="mono">40,491 题（页面）/ 15,176 唯一题干（页面）/ 40,311（data/v3 求和）+180（care-test）= 40,491</td><td>/knowledge/quiz/ 文案；data/v3/quiz_*.json</td><td class="no">页面「16 个题库」与「34 个模块」自相矛盾（QA-17）</td></tr>
+<tr><td>/api/entries 直连</td><td class="mono">401（需 Origin: https://fengsheng.tech 或 Bearer）</td><td>openapi.json 已声明该鉴权模型</td><td class="yes">符合设计</td></tr>
+<tr><td>/api/event（GET）</td><td class="mono">405 method not allowed</td><td>写接口，符合预期；页面自带 POST 实测 503</td><td class="no">QA-03</td></tr>
+<tr><td>/api/stats/summary、/api/stats/pages</td><td class="mono">200 内含 D1_ERROR（读配额超限）；pages 直接 500</td><td>实测</td><td class="no">QA-03</td></tr>
+<tr><td>/api/entry 未知 id</td><td class="mono">404 {"error":"Entry not found"}</td><td>实测</td><td class="yes">接口正确，页面未透传 404（QA-09）</td></tr>
+<tr><td>/api/scene/entries 缺参</td><td class="mono">400（clientType/stage 必填）</td><td>实测</td><td class="yes">符合预期</td></tr>
+</tbody></table>
+
+<h2>八、SEO 与可达性</h2>
+<ul class="notes">
+<li>sitemap.xml 38 条 URL 逐条请求：<b>38/38 返回 200</b>，无 /gate/、无 301/302 目标。</li>
+<li>robots.txt：Googlebot 200；<b>Baiduspider / Bingbot 403（X-Blocked: ai-scraper）</b>；GPTBot 402→Cloudflare 403，与 robots Disallow 一致。</li>
+<li>软 404：/entry/ 未知 id、大小写错误 id 均 200；/academy/core-courses/learn/?id=99 亦 200。</li>
+<li>canonical 缺失 16 页、description 缺失 11 页（含首页）；/wotu/ 三岗位 canonical 与 title 完全相同。</li>
+<li>门禁：无 Cookie 访问 /dashboard-manager/、/design-prototype/、/design-prototype-v2.1/ 均 <b>302 → /gate/?next=&lt;原路径&gt;</b>，符合预期。</li>
+</ul>
+
+<h2>九、方法与限制（BLOCKED 说明）</h2>
+<ul class="notes">
+<li>采集方式：真实 Chrome（headless=new）逐页加载，1440×900 与 390×844 各一次，记录主文档状态、重定向链、渲染后 canonical/description/meta robots、控制台 error、≥400 与 requestfailed 请求、`scrollWidth-clientWidth`、破图（naturalWidth=0）、正文长度，并留全页截图。</li>
+<li>只读边界：未提交任何表单（/wotu/ 报名、/reports/ 保存、/gate/ 口令均未提交）；未调用写接口；页面自带 tracker 的 POST 属页面自身行为，仅观察状态码。</li>
+<li>/api/event 的 503 只做观察与旁证（/api/stats/* 的 D1 报错），未构造写请求验证。</li>
+<li><b>BLOCKED-1</b>：/okr.html 线上 404、仓库无此文件，无法按页面验收（QA-22）。</li>
+<li><b>BLOCKED-2</b>：交易题库「84/120 答案键错位」缺权威答案基准，页面题库与 data/v3 无题干重合，只能抽样（12/240 全对），全量比对无法完成（QA-27）。</li>
+<li><b>BLOCKED-3</b>：/reports/ 并非 Step1→Step2 向导，而是单页本地草稿表单（含 10 个字段与「保存草稿/预览/打印PDF」），历史「带看报告 Step1→Step2」在现网无对应结构；另 /s1-report/ 是独立的六维带看报告生成器。</li>
+<li><b>BLOCKED-4</b>：连击浮层在 /s1-report/ 仅复现 1/2 次，缺少稳定触发条件，无法定量其遮挡范围。</li>
+<li>分享链接：/care-test/ 无分享按钮（仅同步 URL 岗位上下文）；/reports/ 明确「不提供公开链接」；/s1-report/ 亦未发现把 phone/wechat 写入 URL 的逻辑（仓库全局 grep 未见 <code>phone=</code>/<code>wechat=</code> 参数拼接）。未发现隐私字段外泄，但也意味着「分享」能力实际不可用。</li>
+</ul>
+
+<footer>证据截图目录：<code>shots/</code>（本报告同目录，61 张） · 缺陷清单：<code>defects.csv</code> · 报告生成于 2026-12-19（Asia/Shanghai）</footer>
+</div></body></html>
