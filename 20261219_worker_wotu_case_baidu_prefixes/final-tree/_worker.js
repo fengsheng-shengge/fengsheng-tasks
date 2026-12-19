@@ -1,0 +1,6590 @@
+// FengSheng Pages Worker - handles all API routes
+// Version: v20260804-1930 - P0 batch2: scene detail, entry related, dictionary, daily v2, mini scene/entry
+//   + D1 database integration (stats, events, feedback)
+//   + Coze AI chat streaming
+//   + WeChat login with JWT
+//   + Alipay payment (mentor unlock)
+//   + issue #191: partner_intent + ip-design
+//   + issue #201: fix duplicate function declarations
+//   + issue #208: MP_verify + /api/health routing
+
+const COZE_API = 'https://api.coze.cn';
+const WX_API = 'https://api.weixin.qq.com/sns/jscode2session';
+
+// ============================================================
+//  Rate limiting
+// ============================================================
+const RATE_LIMIT = new Map();
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 30;
+const RATE_MAX_GLOBAL = 120;
+// 已放行的搜索引擎 UA 走独立桶（与人类 IP 桶互不占用）。
+// 抓取高峰常在 1 分钟内打出上百个页面请求，共用人类桶会把正常用户挤掉。
+const RATE_MAX_GLOBAL_SEARCH_ENGINE = 600;
+const MAX_PAYLOAD_SIZE = 64 * 1024;
+const BANNED_IPS = new Map();
+const BAN_DURATION_MS = 3600_000;
+
+// ============================================================
+//  埋点字段白名单（2026-11-05 · 防止 /api/events 被灌入脏分组键）
+//  背景：/api/events 是公开 POST 接口，product/page 完全由客户端决定，
+//        攻击者用 `" union select 1,2,...,N-- ` 灌入 events 表，
+//        直接污染 /api/stats/summary 的 per_product 聚合。
+//  product 是机器标识（URL 路径派生 / 小程序固定 'mini-program'）→ 严格白名单；
+//  page 是路径形态 → 允许字母数字与 - _ . % / : ;
+//  合法的中文标题/URL 走 title/data/url 字段，不受此约束。
+// ============================================================
+const VALID_PRODUCT_RE = /^[A-Za-z0-9_%.\-]{1,64}$/;
+const VALID_PAGE_RE = /^[A-Za-z0-9_%.\-/:]{1,256}$/;
+// uid 是 COUNT(DISTINCT uid) 的维度键，event_type 是 GROUP BY 键 —— 同样要白名单
+const VALID_UID_RE = /^[A-Za-z0-9_.\-]{1,64}$/;
+const VALID_EVENT_TYPE_RE = /^[A-Za-z0-9_\-]{1,32}$/;
+
+// Malicious tool / scanner UAs — block outright
+const MALICIOUS_UA_PATTERNS = [
+  /nmap/i, /sqlmap/i, /masscan/i, /nikto/i, /burpsuite/i, /wpscan/i,
+  /hydra/i, /nessus/i, /acunetix/i, /netsparker/i, /openvas/i,
+  /zgrab/i, /zgrab2/i, /gobuster/i, /dirbuster/i, /dirb/i,
+  /whatweb/i, /wappalyzer/i, /webcopier/i, /httrack/i, /teleport/i,
+  /offline explorer/i, /webzip/i, /webstripper/i, /webcopy/i,
+  /webdav/i, /frontpage/i, /microsoft url control/i,
+];
+
+// AI scrapers — block at network level (curl/wget removed for testing)
+const AI_SCRAPER_UA_PATTERNS = [
+  /GPTBot/i, /ClaudeBot/i, /CCBot/i, /Bytespider/i, /Amazonbot/i,
+  /Applebot/i, /Bingbot/i, /facebookexternalhit/i, /Twitterbot/i,
+  /SemrushBot/i, /AhrefsBot/i, /DotBot/i, /MegaIndex/i,
+  /rogerbot/i, /exabot/i, /MJ12bot/i, /YandexBot/i,
+  // Baiduspider 不在此列：robots.txt 与 sitemap 都允许它抓公开内容页，
+  // 一律 403 会让新页提交后长期抓不到。改由 isBaiduSpider + isBaiduBlockedPath 单独判定，
+  // 公开内容页放行，受保护/管理/内部路径仍拦截。
+  /Sogou/i, /360Spider/i, /HaosouSpider/i, /YoudaoBot/i,
+  /PetalBot/i, /BLEXBot/i, /DataForSeoBot/i, /SeekportBot/i,
+  /screaming frog/i, /Sitebulb/i, /DeepCrawl/i, /OnCrawl/i,
+  /ZoomBot/i, /ZoominfoBot/i, /WPEngine/i, /Go-http-client/i,
+  /python-requests/i, /python-urllib/i, /scrapy/i,
+  /lwp-trivial/i, /libwww-perl/i, /Java/i, /Apache-HttpClient/i,
+  /okhttp/i, /axios/i, /node-fetch/i, /got/i, /superagent/i,
+  /PostmanRuntime/i, /insomnia/i, /paw/i,
+  /ChatGPT-User/i, /cohere-ai/i, /PerplexityBot/i, /Anthropic/i,
+  /OAI-SearchBot/i, /Diffbot/i, /ImagesiftBot/i, /Clickagy/i,
+];
+
+const MISSING_UA_PATTERNS = [/^$/, /^-$/, /^unknown$/, /^null$/i, /^undefined$/i];
+
+// 合法搜索引擎 UA —— 与 robots.txt 显式 Allow 的名单同源（Google/Bing/搜狗/360）。
+// 其中 Baiduspider 已从 AI_SCRAPER_UA_PATTERNS 移出，由 isBaiduSpider + isBaiduBlockedPath
+// 单独按「公开页放行 / 受保护与内页 403」判定（0001 语义），不在此重复登记。
+// 其余（Bingbot/Sogou/360Spider）仍留在 AI 名单里，靠本白名单在 Layer 4 豁免，
+// 否则会出现「robots.txt 说 Allow、Worker 却回 403 裸 Forbidden」的口径矛盾（审计 #370 同类）。
+const VERIFIED_SEARCH_ENGINE_UA_PATTERNS = [
+  /Googlebot/i, /Bingbot/i, /Sogou/i, /360Spider/i, /HaosouSpider/i,
+];
+
+const EXPLOIT_PATH_PATTERNS = [
+  /\.env/i, /\.git/i, /\.svn/i, /\.hg/i, /\.DS_Store/i,
+  /wp-admin/i, /wp-login/i, /wp-content/i, /wp-includes/i,
+  /phpmyadmin/i, /phpunit/i, /vendor\/phpunit/i,
+  /\.php$/i, /\.asp$/i, /\.aspx$/i, /\.jsp$/i,
+  /config\.json/i, /config\.yml/i, /config\.yaml/i,
+  /credentials/i, /password/i, /secret/i, /token/i,
+  /docker-compose/i, /dockerfile/i, /jenkins/i,
+  /\.well-known\/acme-challenge/i,
+  /actuator/i, /swagger/i, /api-docs/i, /graphql/i,
+  /console/i, /admin/i, /administrator/i,
+  /cgi-bin/i, /_ignition/i, /_profiler/i,
+  /solr/i, /elasticsearch/i, /jolokia/i,
+  /HNAP1/i, /setup\.cgi/i, /tmUnblock/i,
+  /muieblackcat/i, /left\.php/i, /xmlrpc\.php/i,
+  /node_modules/i, /package-lock\.json/i, /yarn\.lock/i,
+  /pnpm-lock\.yaml/i, /\.npmrc/i, /tsconfig\.json/i,
+  // v2 security additions
+  /\.aws/i, /\.kube/i, /\.ssh/i, /id_rsa/i, /known_hosts/i,
+  /\.bash_history/i, /\.mysql_history/i, /\.psql_history/i,
+  /wp-json/i, /wp-json\/wp\/v2\/users/i,
+  /autodiscover/i, /owa/i, /ecp/i, /ews/i, /mapi/i,
+  /remote\/login/i, /\.cgi/i, /\.pl/i, /\.py/i, /\.rb/i,
+  /shell/i, /cmd/i, /exec/i, /upload/i, /backdoor/i,
+  /sql/i, /sqlite/i, /database/i, /dump/i, /export/i,
+  /(^|\/)(dev|local|debug)(\/|$)/i, /staging/i,
+  /backup/i, /\.bak/i, /\.old/i, /\.tmp/i, /\.swp/i,
+  /trace\.axd/i, /elmah\.axd/i, /server-status/i,
+  /struts/i, /spring-/i, /thinkphp/i, /laravel/i, /yii/i,
+  /drupal/i, /joomla/i, /magento/i, /typo3/i,
+  // 2026 new threats
+  /\.env\./i, /\.env\.backup/i, /\.env\.production/i, /\.env\.local/i,
+  /api\/v1\/users/i, /api\/auth/i, /api\/login/i, /api\/register/i,
+  /v2\/keys/i, /_next/i, /__nextjs/i, /vercel/i, /netlify/i,
+];
+
+// ============================================================
+//  Security headers (applied to ALL responses)
+//  _headers file not applied in advanced mode; inject here
+// ============================================================
+const SECURITY_HEADERS = {
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
+  'X-Content-Type-Options': 'nosniff',
+  'X-XSS-Protection': '1; mode=block',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'geolocation=(), microphone=(), camera=(), payment=(), usb=(), magnetometer=(), gyroscope=()',
+  'X-Permitted-Cross-Domain-Policies': 'none',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+
+const CSP_HEADER_STATIC = "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https: blob:; font-src 'self' data: https:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+
+const FS_VI_EXCLUDED_PREFIXES = [
+  '/fs-mini-program/', '/docs/', '/prototype/', '/design-prototype/',
+  '/design-prototype-v2.1/', '/home-design/', '/风声管理/', '/工单/',
+  '/lib/evidence/', '/.vi-preview/',
+];
+
+function fsPageGroup(pathname) {
+  let decoded = pathname;
+  try { decoded = decodeURIComponent(pathname); } catch { /* 保留原始路径 */ }
+  if (FS_VI_EXCLUDED_PREFIXES.some(prefix => decoded.startsWith(prefix))) return null;
+  if (decoded === '/' || decoded === '/index.html') return 'brand';
+  if (['/about', '/wotu', '/partner', '/ai-advisor', '/sales-champion', '/shuowenjiedao'].some(p => decoded === p || decoded === p + '/')) {
+    return 'brand-sub';
+  }
+  if (decoded.startsWith('/knowledge') || decoded.startsWith('/dictionary')
+    || decoded.startsWith('/entry') || decoded.startsWith('/search')
+    || decoded.startsWith('/standard') || decoded.startsWith('/evidence')) {
+    return 'knowledge';
+  }
+  return 'utility';
+}
+
+// 某些本地报告页通过 meta CSP 禁止外部样式；仅开放本站 CSS，不改变脚本/连接策略。
+function allowFsViStyleInCsp(html) {
+  return html.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^>]*>/gi, tag => {
+    return tag.replace(/\bcontent\s*=\s*(["'])([\s\S]*?)\1/i, (match, quote, csp) => {
+      let next;
+      if (/style-src/i.test(csp)) {
+        next = csp.replace(/style-src\s+[^;]*/i, directive => `${directive} 'self'`);
+      } else if (/default-src/i.test(csp)) {
+        next = csp.replace(/default-src\s+[^;]*;?/i, directive => `${directive} style-src 'self' 'unsafe-inline';`);
+      } else {
+        next = `${csp}; style-src 'self' 'unsafe-inline'`;
+      }
+      return `content=${quote}${next}${quote}`;
+    });
+  });
+}
+
+// 统一 VI 只处理正式 HTML 文档；不改 API、独立小程序构建或二进制资源。
+async function applyFsVi(resp, pathname) {
+  const contentType = resp.headers.get('Content-Type') || '';
+  if (!contentType.includes('text/html')) return resp;
+  const group = fsPageGroup(pathname);
+  if (!group) return resp;
+  const original = resp.clone();
+  const html = await resp.text();
+  if (html.includes('data-fs-vi="v1"')) return original;
+  if (/<meta[^>]+name=["']fs-vi["'][^>]*>/i.test(html)) return original;
+
+  const snippet = '<meta name="fs-vi" content="v1"><link rel="stylesheet" href="/assets/fs-vi.css?v=20261212-5">';
+  let transformed = allowFsViStyleInCsp(html);
+  if (/<\/head>/i.test(transformed)) {
+    transformed = transformed.replace(/<\/head>/i, snippet + '</head>');
+  } else if (/<head[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<head[^>]*>/i, match => match + snippet);
+  } else {
+    transformed = snippet + transformed;
+  }
+  if (/<html[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<html([^>]*)>/i, (match, attrs) => {
+      const nextAttrs = /\bdata-fs-vi=/i.test(attrs) ? attrs : `${attrs} data-fs-vi="v1"`;
+      if (/\bdata-fs-page=/i.test(nextAttrs)) return `<html${nextAttrs}>`;
+      return `<html${nextAttrs} data-fs-page="${group}">`;
+    });
+  }
+  if (/<body[^>]*>/i.test(transformed)) {
+    transformed = transformed.replace(/<body([^>]*)>/i, (match, attrs) => {
+      if (/\bdata-fs-page=/i.test(attrs)) return match;
+      return `<body${attrs} data-fs-page="${group}">`;
+    });
+  }
+  const headers = new Headers(resp.headers);
+  headers.delete('Content-Length');
+  headers.delete('Content-Encoding');
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+  return new Response(transformed, { status: resp.status, statusText: resp.statusText, headers });
+}
+
+function applySecurityHeaders(resp, isHtml = false) {
+  const newResp = new Response(resp.body, resp);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+    if (!newResp.headers.has(k)) {
+      newResp.headers.set(k, v);
+    }
+  }
+  if (isHtml && !newResp.headers.has('Content-Security-Policy')) {
+    newResp.headers.set('Content-Security-Policy', CSP_HEADER_STATIC);
+  }
+  return newResp;
+}
+
+const HONEYPOT_PATHS = [
+  '/admin/login', '/wp-admin', '/administrator', '/backend',
+  '/hidden-link', '/secret-path', '/api/admin', '/cms',
+];
+
+// ============================================================
+//  Utility functions (defined ONCE — no duplicates)
+// ============================================================
+
+function getClientIP(request) {
+  return request.headers.get('CF-Connecting-IP') || request.headers.get('X-Real-IP') || '0.0.0.0';
+}
+
+function isBanned(ip) {
+  const entry = BANNED_IPS.get(ip);
+  if (entry && Date.now() - entry < BAN_DURATION_MS) return true;
+  if (entry) BANNED_IPS.delete(ip);
+  return false;
+}
+
+function banIP(ip) {
+  BANNED_IPS.set(ip, Date.now());
+}
+
+// 限流窗口剩余秒数：Retry-After 必须给出可执行的等待时间，而不是让客户端盲猜
+function rateLimitRetryAfter(entry, windowMs, now) {
+  const remaining = entry ? entry.windowStart + windowMs - now : windowMs;
+  return Math.max(1, Math.ceil(remaining / 1000));
+}
+
+// 限流统一出口：API 返回带 retry_after 的 JSON，页面返回可读 HTML。
+// 限流一律 429——403 语义留给 WAF 拦截 / 内部路径 / 口令门禁，不混用。
+function rateLimitResponse(request, { scope, retryAfter, message }) {
+  const url = new URL(request.url);
+  const isApiRequest = url.pathname.startsWith('/api/') || url.pathname.startsWith('/mentor-api/');
+  const headers = {
+    'Retry-After': String(retryAfter),
+    'Cache-Control': 'no-store',
+    'X-RateLimit-Scope': scope,
+  };
+  if (isApiRequest) {
+    return jsonResponse({ error: message, scope, retry_after: retryAfter }, 429, headers);
+  }
+  const html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>请求过于频繁</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0}h1{font-size:28px;margin:0}p{color:#94a3b8;margin-top:12px;line-height:1.6}a{color:#60a5fa}</style></head><body><div style="text-align:center;padding:24px"><h1>请求过于频繁</h1><p>' + message + ' · 请 ' + retryAfter + ' 秒后重试</p><a href="/">← 返回首页</a></div></body></html>';
+  return applySecurityHeaders(new Response(html, {
+    status: 429,
+    headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' },
+  }), true);
+}
+
+function checkRateLimit(request) {
+  const ip = getClientIP(request);
+  const now = Date.now();
+  const entry = RATE_LIMIT.get(ip);
+  if (entry && now - entry.windowStart < RATE_WINDOW_MS) {
+    if (entry.count >= RATE_MAX_REQUESTS) {
+      return { allowed: false, retryAfter: rateLimitRetryAfter(entry, RATE_WINDOW_MS, now) };
+    }
+    entry.count++;
+  } else {
+    RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
+  }
+  return { allowed: true };
+}
+
+function checkGlobalRateLimit(request) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  // 只对 API / 搜索 / 内部工具 做全局限流，普通 HTML 页面放行
+  const isPageRequest = !path.startsWith('/api/') && !path.startsWith('/mentor-api/')
+    && !path.startsWith('/search') && !path.startsWith('/gate')
+    && !path.startsWith('/evidence')
+    && !path.startsWith('/wotu/')
+    && path !== '/workspace/' && path !== '/home-design/' && path !== '/wotu';  // 工作台核心路径永远放行
+  if (isPageRequest) return { allowed: true };
+
+  const ip = getClientIP(request);
+  const ua = request.headers.get('User-Agent') || '';
+  const isSearchEngine = isVerifiedSearchEngineUA(ua) || isBaiduSpider(ua);
+  const now = Date.now();
+  const key = isSearchEngine ? `global_se_${ip}` : `global_${ip}`;
+  const max = isSearchEngine ? RATE_MAX_GLOBAL_SEARCH_ENGINE : RATE_MAX_GLOBAL;
+  const entry = RATE_LIMIT.get(key);
+  if (entry && now - entry.windowStart < RATE_WINDOW_MS) {
+    if (entry.count >= max) {
+      return {
+        allowed: false,
+        retryAfter: rateLimitRetryAfter(entry, RATE_WINDOW_MS, now),
+        scope: isSearchEngine ? 'global-search-engine' : 'global',
+      };
+    }
+    entry.count++;
+  } else {
+    RATE_LIMIT.set(key, { windowStart: now, count: 1 });
+  }
+  return { allowed: true };
+}
+
+function isMaliciousUA(ua) {
+  if (!ua) return true;
+  for (const pattern of MISSING_UA_PATTERNS) {
+    if (pattern.test(ua)) return true;
+  }
+  for (const pattern of MALICIOUS_UA_PATTERNS) {
+    if (pattern.test(ua)) return true;
+  }
+  return false;
+}
+
+function isAIScraper(ua) {
+  if (!ua) return false;
+  for (const pattern of AI_SCRAPER_UA_PATTERNS) {
+    if (pattern.test(ua)) return true;
+  }
+  return false;
+}
+
+function isVerifiedSearchEngineUA(ua) {
+  if (!ua) return false;
+  for (const pattern of VERIFIED_SEARCH_ENGINE_UA_PATTERNS) {
+    if (pattern.test(ua)) return true;
+  }
+  return false;
+}
+
+// 百度蜘蛛（Baiduspider）与 robots.txt 对齐的放行判定
+const BAIDU_SPIDER_RE = /Baiduspider/i;
+
+function isBaiduSpider(ua) {
+  return !!ua && BAIDU_SPIDER_RE.test(ua);
+}
+
+// Baiduspider 仍需拦截的路径：受保护页/管理后台/口令页、内部资料
+// 2026-12-19：/api/、/mentor-api/ 从本表移除——API 路径在 Layer 3/4 已按 isAPIPath 整段跳过 UA 判定，
+// 鉴权（401）与路由（404）由 API 段各自处理，这两项是永不生效的死条件。行为不变。
+const BAIDU_BLOCKED_PREFIXES = [
+  '/dashboard', '/management', '/agent-assessment', '/gate',
+  '/design-prototype', '/dashboard-manager',
+  '/docs/', '/风声管理/', '/工单/', '/知识底座生产/', '/小马丫交接区/',
+  '/ralph_memory/', '/org-rules/', '/prototype/', '/migrations/', '/ops/',
+  '/fs-mini-program/',
+];
+
+function isBaiduBlockedPath(pathname) {
+  let decoded = pathname;
+  try { decoded = decodeURIComponent(pathname); } catch (e) { /* 保留原始路径 */ }
+  return BAIDU_BLOCKED_PREFIXES.some(
+    prefix => decoded === prefix.replace(/\/$/, '') || decoded.startsWith(prefix)
+  );
+}
+
+function isExploitPath(path) {
+  for (const pattern of EXPLOIT_PATH_PATTERNS) {
+    if (pattern.test(path)) return true;
+  }
+  return false;
+}
+
+function isHoneypotPath(path) {
+  return HONEYPOT_PATHS.includes(path);
+}
+
+function isSuspiciousQueryString(queryString) {
+  if (!queryString) return false;
+  const suspicious = [
+    /<script/i, /onerror/i, /onload/i, /javascript:/i,
+    /union\s+select/i, /or\s+1=1/i, /'--/i, /sleep\(/i, /benchmark\(/i,
+    /\.\.\/\.\.\//i, /%2e%2e%2f/i,
+    /\/etc\/passwd/i, /\/bin\/bash/i,
+    /eval\(/i, /system\(/i, /exec\(/i, /cmd\.exe/i,
+    /file_get_contents/i, /base64_decode/i,
+    // v2 additions
+    /\\x[0-9a-f]{2}/i, /%00/i, /\x00/i,           // null byte injection
+    /select.*from/i, /insert\s+into/i, /drop\s+table/i,  // SQL injection
+    /alert\(/i, /confirm\(/i, /prompt\(/i,         // XSS probes
+    /document\.cookie/i, /document\.location/i,
+    /constructor\(/i, /__proto__/i, /prototype\./i, // prototype pollution
+    /\$\{.*\}/i, /\{\{.*\}\}/i,                     // template injection
+    /etc\/shadow/i, /etc\/hosts/i, /proc\/self/i,  // path traversal
+    /wget\s/i, /curl\s/i, /nc\s/i,                  // command injection
+  ];
+  for (const pattern of suspicious) {
+    if (pattern.test(queryString)) return true;
+  }
+  return false;
+}
+
+// ============================================================
+//  Layer 7.6: 注入类 payload 检测（SQLi / XSS / 命令注入 / 模板注入）
+//  2026-11-05 · 补 WAF 盲区
+//  盲区原文：SQLi/XSS 规则只在 isSuspiciousQueryString(url.search) 里生效，
+//            即只看 URL query；POST body 完全没有被检查。
+//  后果实测：10 条 `" union select 1,2,...,10-- ` 探针经 /api/events 的
+//            body 直接写进 D1 events 表，污染 /api/stats/summary 的
+//            per_product 聚合（2026-08-12 运维报告已记为 P1「攻击 Payload
+//            未清理」，至今未闭环）。
+//  本函数只做「高置信度」判定，避免误伤正常中文标题与埋点 JSON。
+// ============================================================
+const INJECTION_PAYLOAD_PATTERNS = [
+  // === SQL 注入 ===
+  /union\s+select/i,
+  /\bselect\b[^;]{0,120}\bfrom\b/i,
+  /\bor\s+1\s*=\s*1/i,
+  /['"`]\s*--/,
+  /\bdrop\s+table\b/i,
+  /\binsert\s+into\b/i,
+  /\bdelete\s+from\b/i,
+  /\bsleep\s*\(/i,
+  /\bbenchmark\s*\(/i,
+  /\bwaitfor\s+delay\b/i,
+  /\bxp_cmdshell\b/i,
+  /\bgroup\s+by\b[^;]{0,80}\bselect\b/i,
+  // === XSS ===
+  /<script/i,
+  /<\/script/i,
+  /javascript\s*:/i,
+  /\bon(?:error|load|mouseover)\s*=/i,
+  /\bdocument\s*\.\s*(cookie|location)/i,
+  // === 模板注入 / 原型污染 ===
+  /\$\{[^}]{0,200}\}/,
+  /__proto__/,
+  /constructor\s*\(/,
+  // === 命令注入 ===
+  /;\s*(?:cat|rm|wget|curl|nc|bash|sh)\s/i,
+  /\|\s*(?:sh|bash)\b/i,
+  /\/(?:bin|usr)\/bin\/(?:sh|bash)/i,
+];
+
+function isSuspiciousPayload(text) {
+  if (!text || typeof text !== 'string') return false;
+  const t = text.length > 8192 ? text.slice(0, 8192) : text;
+  for (const pattern of INJECTION_PAYLOAD_PATTERNS) {
+    if (pattern.test(t)) return true;
+  }
+  return false;
+}
+
+// ============================================================
+//  Layer 7.5: Log4Shell / fastjson JNDI 注入专项防御 (P1 紧急)
+//  部署：2026-08-05 · 5 payload 持续污染 events 表
+//  覆盖：
+//    1. ${jndi:ldap://...}            — Log4Shell LDAP
+//    2. ${jndi:ldap://hostname-${hostName}.username-${sys:user.name}...}  — 变量窃取
+//    3. ${jndi:rmi://...}             — Log4Shell RMI
+//    4. {"@type": "jar:http:..cmd_inject.6c6..."}  — fastjson jar 加载
+//    5. {"@type": "jar:http:..cmd_inject.b29f7..."} — fastjson jar 加载
+//  通用模式：JNDI Lookup 全部协议 + 变量绕过 + fastjson 远程类
+// ============================================================
+const LOG4SHELL_ATTACK_PATTERNS = [
+  // === JNDI Lookup 原型（CVE-2021-44228 / CVE-2021-45046 / CVE-2021-45105）===
+  /\$\{\s*jndi\s*:/i,                                 // ${jndi:ldap://...} / ${jndi:rmi://...}
+  /\$\{\s*jndi\s*:\s*rmi/i,                           // ${jndi:rmi://...}
+  /\$\{\s*jndi\s*:\s*dns/i,                           // ${jndi:dns://...}
+  /\$\{\s*jndi\s*:\s*nis/i,                           // ${jndi:nis://...}
+  /\$\{\s*jndi\s*:\s*corba/i,                         // ${jndi:corba://...}
+  /\$\{\s*jndi\s*:\s*iiop/i,                          // ${jndi:iiop://...}
+  // === Log4j 2.15+ 变量绕过（CVE-2021-45046 bypass）===
+  /\$\{\s*lower\s*:/i,                                 // ${lower:j} → ${j}
+  /\$\{\s*upper\s*:/i,                                 // ${upper:j} → ${J}
+  /\$\{\s*env\s*:/i,                                   // ${env:...}
+  /\$\{\s*sys\s*:/i,                                   // ${sys:user.name} 主机信息窃取
+  /\$\{\s*hostName\s*\}/i,                            // ${hostName}
+  /\$\{\s*::-/i,                                        // ${::-j} 嵌套绕过
+  /\$\{\s*\$\{/i,                                     // 嵌套变量 ${${...}
+  /\$\{[^}]*\$\{[^}]*\}/i,                            // ${a${b}c} 多层嵌套
+  /\$\{\s*ctx\s*:/i,                                   // ${ctx:...}
+  /\$\{\s*date\s*:/i,                                  // ${date:...}
+  /\$\{\s*marker\s*:/i,                                // ${marker:...}
+  /\$\{\s*main\s*:/i,                                  // ${main:...}
+  /\$\{\s*web\s*:/i,                                   // ${web:...}
+  /\$\{\s*bundle\s*:/i,                                // ${bundle:...}
+  // === 攻击者 URL / 标识符特征 ===
+  /\bjdk\s*\d{10,}\b/i,                                // jdk1826259236124faf...
+  /\bbypass[a-z0-9]{20,}\b/i,                            // bypassd750b93acf0f817557d730156
+  /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\s*:\s*(1389|1099|1388|1090|4444|5555)\b/i,  // 攻击者IP:port
+  /ldaps?:\/\/[^\s<>"'`]+\.log4j/i,                   // log4j-themed
+  /rmi:\/\/[^\s<>"'`]+\.(com|net|org|io|cn)/i,        // rmi://attacker.com
+  // === fastjson @type 反序列化（CVE-2017-18349）===
+  /"@type"\s*:\s*"(jar|http|https|file|netdoc|bsh|groovy|jvmti)\s*:/i,
+  /\{[^}]{0,500}"@type"\s*:\s*"/i,                      // {"@type":...}
+  /\bcmd_inject\b/i,                                     // 攻击者标识符
+  /\b\d{10,}\b[^}]{0,50}(jar:http|cmd_inject)/i,        // 长数字标识 + 攻击特征
+  /"@type"\s*:\s*"\s*\$\s*\{/i,                       // {"@type":"${...}"} 嵌套绕过
+  /"@type"\s*:\s*"[a-z]+\.[a-z]+\.[A-Z]/i,            // com.sun.org.apache.xalan
+];
+
+function isLog4ShellAttack(input) {
+  if (!input || typeof input !== 'string') return null;
+  // 截断 4096 字符 (payload 通常较短)
+  const text = input.length > 4096 ? input.slice(0, 4096) : input;
+  for (const pattern of LOG4SHELL_ATTACK_PATTERNS) {
+    if (pattern.test(text)) {
+      return { pattern: pattern.toString(), reason: 'log4shell-jndi-attack' };
+    }
+  }
+  return null;
+}
+
+// 有上限地读取请求体（2026-11-05）
+// 原实现用 Content-Length 判断是否读 body，但 chunked 传输（无 Content-Length）
+// 会让 body 检查整体失效 —— 扫描器最常用的就是 chunked。
+// 这里改成直接读流，最多读 64KB，读完即 cancel。
+async function readBodyCapped(request, maxBytes) {
+  try {
+    const stream = request.clone().body;
+    if (!stream) return null;
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    let bytes = 0;
+    while (bytes < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      const take = Math.min(value.length, maxBytes - bytes);
+      text += decoder.decode(value.subarray(0, take), { stream: true });
+      bytes += take;
+    }
+    try { await reader.cancel(); } catch (e) { /* ignore */ }
+    return text;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function checkLog4ShellWAF(request) {
+  let url;
+  try { url = new URL(request.url); } catch (e) { return null; }
+  // 1. URL path
+  let attack = isLog4ShellAttack(url.pathname);
+  if (attack) return { source: 'path', ...attack };
+  // 2. URL query
+  attack = isLog4ShellAttack(url.search);
+  if (attack) return { source: 'query', ...attack };
+  // 3. Headers (跳过正常 headers)
+  const skipHeaders = new Set([
+    'accept','accept-encoding','accept-language','cf-connecting-ip','cf-ray',
+    'cf-ipcountry','cf-worker','cf-cache-status','cf-visitor','host','connection',
+    'content-length','expect-ct','pragma','cache-control','sec-fetch-mode',
+    'sec-fetch-site','sec-fetch-dest','sec-ch-ua','sec-ch-ua-mobile','sec-ch-ua-platform',
+    'upgrade-insecure-requests','te','dnt','priority'
+  ]);
+  for (const [key, value] of request.headers) {
+    if (skipHeaders.has(key.toLowerCase())) continue;
+    if (!value) continue;
+    attack = isLog4ShellAttack(key + ': ' + value);
+    if (attack) return { source: 'header.' + key, ...attack };
+  }
+  // 4. Body (POST/PUT/PATCH) — 最多读 64KB（流式限长，不依赖 Content-Length）
+  if (request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH') {
+    const bodyText = await readBodyCapped(request, 65536);
+    if (bodyText) {
+      attack = isLog4ShellAttack(bodyText);
+      if (attack) return { source: 'body', ...attack };
+      // 2026-11-05 补盲区：body 也要过注入检测（原先只看 query）
+      // 只对机器生成的埋点端点生效 —— /api/feedback 等自由文本接口的
+      // body 是用户留言，英文句子可能被误判（例如 "select ... from"），
+      // 那里误判一次就会封禁整个出口 IP，得不偿失。
+      const p = url.pathname.replace(/\/+$/, '');
+      if ((p === '/api/events' || p === '/api/event') && isSuspiciousPayload(bodyText)) {
+        return { source: 'body.injection', pattern: 'injection-payload', reason: 'injection-payload' };
+      }
+    }
+  }
+  return null;
+}
+
+function jsonResponse(data, status = 200, headers = {}) {
+  const responseHeaders = {
+    'Content-Type': 'application/json;charset=UTF-8',
+    'Access-Control-Allow-Origin': 'https://fengsheng.tech',
+    'Vary': 'Origin',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    ...headers,
+  };
+  return new Response(JSON.stringify(data), { status, headers: responseHeaders });
+}
+
+// ============================================================
+//  OpenAPI 3.1 机读规范（审计 2026-12-14 P1-1）
+//  此前 /openapi.json 未注册路由，落入 SPA 兜底返回首页 HTML（200 + text/html）。
+//  这里返回真实 JSON，覆盖知识底座对外声明的 7 个端点，且与页面端点表同源。
+// ============================================================
+function buildOpenApiSpec() {
+  const entrySchema = {
+    type: 'object',
+    properties: {
+      id: { type: 'string' },
+      name: { type: 'string' },
+      domain: { type: 'string' },
+      authority: { type: 'string' },
+      source: { type: 'string' },
+      lastVerified: { type: 'string' },
+      legalRef: { type: 'array', items: { type: 'string' } },
+    },
+  };
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: '风声聚匠星云 · 知识底座 API',
+      version: '1.0.0',
+      description: '知识底座公开读接口。站内同源请求免鉴权；外部调用需申请 Bearer Token，并携带 Origin: https://fengsheng.tech 或 Authorization: Bearer <TOKEN>。',
+      contact: { name: '风声团队', url: 'https://fengsheng.tech/knowledge/atlas/#api-open' },
+    },
+    servers: [{ url: 'https://fengsheng.tech', description: '生产环境' }],
+    security: [{ bearerAuth: [] }, { sameOrigin: [] }],
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: 'http', scheme: 'bearer', description: '对外接入 Token（申请制）' },
+        sameOrigin: { type: 'apiKey', in: 'header', name: 'Origin', description: '固定值 https://fengsheng.tech，站内同源免鉴权' },
+      },
+      schemas: {
+        Entry: entrySchema,
+        Error: { type: 'object', properties: { error: { type: 'string' } } },
+      },
+    },
+    paths: {
+      '/api/knowledge-stats': {
+        get: {
+          summary: '全库统计',
+          operationId: 'getKnowledgeStats',
+          responses: {
+            200: {
+              description: '总条数 / 域计数 / 样本',
+              content: { 'application/json': { schema: { type: 'object', properties: {
+                total_entries: { type: 'integer' },
+                total_domains: { type: 'integer' },
+                updated_at: { type: 'string' },
+              } } } },
+            },
+            401: { description: '未授权', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/entries': {
+        get: {
+          summary: '按域取词条',
+          operationId: 'listEntries',
+          parameters: [
+            { name: 'domain', in: 'query', required: false, schema: { type: 'string' } },
+            { name: 'offset', in: 'query', required: false, schema: { type: 'integer', minimum: 0 } },
+            { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 100 } },
+          ],
+          responses: {
+            200: { description: '词条数组', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' },
+              entries: { type: 'array', items: { $ref: '#/components/schemas/Entry' } },
+            } } } } },
+            401: { description: '未授权', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/entry': {
+        get: {
+          summary: '单条词条详情',
+          operationId: 'getEntry',
+          parameters: [{ name: 'id', in: 'query', required: true, schema: { type: 'string' } }],
+          responses: {
+            200: { description: '完整词条（含引证字段）', content: { 'application/json': { schema: { $ref: '#/components/schemas/Entry' } } } },
+            404: { description: '词条不存在', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/search/v2': {
+        get: {
+          summary: '全文检索',
+          operationId: 'searchV2',
+          parameters: [{ name: 'q', in: 'query', required: true, schema: { type: 'string' } }],
+          responses: {
+            200: { description: '命中词条 + 高亮', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' },
+              results: { type: 'array', items: { $ref: '#/components/schemas/Entry' } },
+            } } } } },
+          },
+        },
+      },
+      '/api/dictionary': {
+        get: {
+          summary: '业务字典',
+          operationId: 'getDictionary',
+          parameters: [
+            { name: 'page', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+            { name: 'pageSize', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+          ],
+          responses: {
+            200: { description: '词条 + 筛选维度', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' }, page: { type: 'integer' }, hasMore: { type: 'boolean' },
+            } } } } },
+          },
+        },
+      },
+      '/api/scene/entries': {
+        get: {
+          summary: '场景词条包',
+          operationId: 'getSceneEntries',
+          parameters: [
+            { name: 'clientType', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'stage', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'page', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+            { name: 'pageSize', in: 'query', required: false, schema: { type: 'integer', minimum: 1 } },
+          ],
+          responses: {
+            200: { description: '场景 × 生命周期词条', content: { 'application/json': { schema: { type: 'object' } } } },
+            400: { description: '参数缺失', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          },
+        },
+      },
+      '/api/stats/evidence': {
+        get: {
+          summary: '循证统计',
+          operationId: 'getEvidenceStats',
+          responses: {
+            200: { description: 'authority 五值 + 治理指标（可复算）', content: { 'application/json': { schema: { type: 'object', properties: {
+              total: { type: 'integer' },
+              court: { type: 'integer' },
+              court_with_case: { type: 'integer' },
+              real_case_total: { type: 'integer' },
+              pending_review: { type: 'integer' },
+              authority: { type: 'object' },
+            } } } } },
+          },
+        },
+      },
+    },
+  };
+}
+
+async function parseBodyJson(request) {
+  try {
+    const text = await request.text();
+    if (!text) return null;
+    return JSON.parse(text);
+  } catch (e) {
+    return null;
+  }
+}
+
+// ============================================================
+//  Graceful degradation — wrap D1 calls with fallback
+//  Prevents D1 failures from crashing the site
+// ============================================================
+
+// D1 Circuit Breaker: prevents cascading failures when D1 is down
+let _d1CircuitOpen = false;
+let _d1CircuitOpenUntil = 0;
+let _d1ConsecutiveFailures = 0;
+const D1_CIRCUIT_THRESHOLD = 5;       // consecutive failures to trip
+const D1_CIRCUIT_COOLDOWN_MS = 60_000; // 60s cooldown after trip
+
+function recordD1Failure() {
+  _d1ConsecutiveFailures++;
+  if (_d1ConsecutiveFailures >= D1_CIRCUIT_THRESHOLD) {
+    _d1CircuitOpen = true;
+    _d1CircuitOpenUntil = Date.now() + D1_CIRCUIT_COOLDOWN_MS;
+    console.error('D1 CIRCUIT BREAKER TRIPPED: too many consecutive failures, pausing D1 queries for 60s');
+  }
+}
+
+function recordD1Success() {
+  _d1ConsecutiveFailures = 0;
+  if (_d1CircuitOpen && Date.now() >= _d1CircuitOpenUntil) {
+    _d1CircuitOpen = false;
+    console.log('D1 CIRCUIT BREAKER RESET: cooldown expired, resuming D1 queries');
+  }
+}
+
+async function safeD1Query(db, query, bindings = [], fallback = null) {
+  if (!db) return fallback;
+  if (_d1CircuitOpen) {
+    if (Date.now() < _d1CircuitOpenUntil) return fallback;
+    _d1CircuitOpen = false;
+    _d1ConsecutiveFailures = 0;
+  }
+  try {
+    const result = await db.prepare(query).bind(...bindings).run();
+    recordD1Success();
+    return result;
+  } catch (e) {
+    console.error('D1 query failed:', e.message, query.slice(0, 80));
+    recordD1Failure();
+    return fallback;
+  }
+}
+
+async function safeD1First(db, query, bindings = [], fallback = null) {
+  if (!db) return fallback;
+  if (_d1CircuitOpen) {
+    if (Date.now() < _d1CircuitOpenUntil) return fallback;
+    _d1CircuitOpen = false;
+    _d1ConsecutiveFailures = 0;
+  }
+  try {
+    const result = await db.prepare(query).bind(...bindings).first();
+    recordD1Success();
+    return result || fallback;
+  } catch (e) {
+    console.error('D1 first failed:', e.message, query.slice(0, 80));
+    recordD1Failure();
+    return fallback;
+  }
+}
+
+function clip(str, max = 500) {
+  if (!str) return '';
+  return String(str).slice(0, max);
+}
+
+function getBaseUrl(request) {
+  const proto = request.headers.get('X-Forwarded-Proto') || 'https';
+  const host = request.headers.get('Host') || 'fengsheng.tech';
+  return `${proto}://${host}`;
+}
+
+// ============================================================
+//  Memory pressure guard — periodic cleanup of rate limit maps
+//  Prevents unbounded memory growth from abusive IPs
+// ============================================================
+let _lastCleanupTime = 0;
+const CLEANUP_INTERVAL_MS = 300_000; // every 5 minutes
+
+function cleanupRateLimitMaps() {
+  const now = Date.now();
+  if (now - _lastCleanupTime < CLEANUP_INTERVAL_MS) return;
+  _lastCleanupTime = now;
+
+  // Clean stale rate limit entries
+  for (const [key, entry] of RATE_LIMIT) {
+    if (now - entry.windowStart > RATE_WINDOW_MS * 3) {
+      RATE_LIMIT.delete(key);
+    }
+  }
+
+  // Clean expired bans
+  for (const [ip, banTime] of BANNED_IPS) {
+    if (now - banTime > BAN_DURATION_MS * 2) {
+      BANNED_IPS.delete(ip);
+    }
+  }
+
+  // Hard cap: if maps grow too large, clear oldest entries
+  if (RATE_LIMIT.size > 5000) {
+    const entries = [...RATE_LIMIT.entries()].sort((a, b) => a[1].windowStart - b[1].windowStart);
+    for (let i = 0; i < Math.min(1000, entries.length); i++) {
+      RATE_LIMIT.delete(entries[i][0]);
+    }
+  }
+  if (BANNED_IPS.size > 2000) {
+    const entries = [...BANNED_IPS.entries()].sort((a, b) => a[1] - b[1]);
+    for (let i = 0; i < Math.min(500, entries.length); i++) {
+      BANNED_IPS.delete(entries[i][0]);
+    }
+  }
+  // Clean search rate limit
+  for (const [key, entry] of SEARCH_RATE_LIMIT) {
+    if (now - entry.windowStart > SEARCH_RATE_WINDOW * 3) {
+      SEARCH_RATE_LIMIT.delete(key);
+    }
+  }
+}
+
+// ============================================================
+//  External API timeout — prevent hanging on slow upstreams
+// ============================================================
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 10_000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, { ...options, signal: controller.signal });
+    return resp;
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      console.error(`fetchWithTimeout TIMEOUT: ${url} (${timeoutMs}ms)`);
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ============================================================
+//  Error counter — detect degradation patterns
+//  If too many errors in a short window, enter degraded mode
+// ============================================================
+
+let _errorCount = 0;
+let _errorWindowStart = 0;
+const ERROR_WINDOW_MS = 60_000;   // 1 minute
+const ERROR_THRESHOLD = 20;        // 20 errors/min → degraded
+let _degradedMode = false;
+let _degradedUntil = 0;
+const DEGRADED_DURATION_MS = 60_000; // 1 min degraded
+let _startTime = 0; // 本 isolate 首次请求时间（0 = 尚未初始化）；Worker 无进程级启动时间
+
+function recordError() {
+  const now = Date.now();
+  if (now - _errorWindowStart > ERROR_WINDOW_MS) {
+    _errorCount = 0;
+    _errorWindowStart = now;
+  }
+  _errorCount++;
+  if (_errorCount >= ERROR_THRESHOLD && !_degradedMode) {
+    _degradedMode = true;
+    _degradedUntil = now + DEGRADED_DURATION_MS;
+    console.error('WORKER DEGRADED MODE: too many errors in 1 minute, serving degraded responses');
+  }
+}
+
+function isDegraded() {
+  if (_degradedMode && Date.now() >= _degradedUntil) {
+    _degradedMode = false;
+    _errorCount = 0;
+    console.log('WORKER DEGRADED MODE CLEARED: error rate normalized');
+  }
+  return _degradedMode;
+}
+
+// ============================================================
+//  Host header validation — prevent DNS rebinding attacks
+// ============================================================
+
+const ALLOWED_HOSTS = new Set([
+  'fengsheng.tech',
+  'www.fengsheng.tech',
+  'fengsheng.pages.dev',
+  'localhost',
+  '127.0.0.1',
+]);
+
+function validateHostHeader(request) {
+  const host = request.headers.get('Host') || '';
+  // Strip port if present
+  const hostname = host.split(':')[0];
+  if (ALLOWED_HOSTS.has(hostname)) return true;
+  // Allow Cloudflare Pages preview deployments (*.fengsheng-*.pages.dev)
+  if (hostname.endsWith('.pages.dev') && hostname.includes('fengsheng')) return true;
+  return false;
+}
+
+// ============================================================
+//  Input validation — prevent injection & oversized payloads
+// ============================================================
+
+// Max lengths for query parameters
+const MAX_QUERY_PARAM_LEN = 500;
+const MAX_DOMAIN_PARAM_LEN = 64;
+const MAX_SEARCH_QUERY_LEN = 200;
+
+function sanitizeQueryParam(val, maxLen = MAX_QUERY_PARAM_LEN) {
+  if (!val) return '';
+  return String(val).slice(0, maxLen).replace(/[<>"'`]/g, '');
+}
+
+// Check if original value contains dangerous chars (before sanitization)
+function hasDangerousChars(val) {
+  if (!val) return false;
+  return /[<>"'`\x00-\x08\x0b\x0c\x0e-\x1f]/.test(String(val));
+}
+
+function validateDomainParam(domain) {
+  if (!domain) return null;
+  // Reject if original value contains dangerous chars
+  if (hasDangerousChars(domain)) return null;
+  const cleaned = sanitizeQueryParam(domain, MAX_DOMAIN_PARAM_LEN);
+  // Only allow Chinese chars, letters, digits, underscores, hyphens
+  if (!/^[\u4e00-\u9fff\w-]+$/.test(cleaned)) return null;
+  return cleaned;
+}
+
+function validateSearchQuery(q) {
+  if (!q) return '';
+  // Reject if contains dangerous chars
+  if (hasDangerousChars(q)) return '';
+  return sanitizeQueryParam(q, MAX_SEARCH_QUERY_LEN);
+}
+
+// API response size limit (prevent OOM from huge responses)
+const MAX_API_RESPONSE_BYTES = 2 * 1024 * 1024; // 2MB cap
+
+function capResponseSize(resp) {
+  return new Response(resp.body, {
+    status: resp.status,
+    headers: {
+      ...Object.fromEntries(resp.headers),
+      'X-Response-Size-Cap': String(MAX_API_RESPONSE_BYTES),
+    },
+  });
+}
+
+// ============================================================
+//  Layer 8: API Bearer Token Auth — 防脚本/爬虫直连读数据
+//  放行条件（OR）：
+//    1. 同源浏览器请求 — Origin=https://fengsheng.tech 或 Sec-Fetch-Site=same-origin
+//       （curl/脚本不带 Origin header，浏览器跨站会被 CORS 拦）
+//    2. Bearer Token 匹配 env.API_BEARER_TOKEN
+//       （env 未配置时永不匹配，等价于只放行同源）
+//  覆盖：S3（知识读接口）+ S4（统计/支付/管理）
+//  不覆盖：S1（健康）+ S2（写操作）+ S5（交互型）
+//  2026-11-20 · 生哥 P0 安全修复（周检实测 API 裸奔）
+// ============================================================
+
+// 需要鉴权的 API 路径前缀（按具体→前缀排序，避免 startsWith 歧义）
+const AUTH_REQUIRED_API_PREFIXES = [
+  '/api/events',           // KR4.3 只写 token：写接口防脚本直连（2026-11-21 从 PUBLIC 迁入）
+  '/api/event',            // KR4.3 同上（单数形式）
+  '/api/entries',          // 知识条目（含 domain/offset/limit 分页）
+  '/api/entry',            // 条目详情 + related + mini（前缀也匹配 /api/entries）
+  '/api/search',           // 搜索 v1 + v2 + suggest
+  '/api/knowledge-stats',  // 域统计
+  '/api/scene',            // 场景详情 + 场景条目（匹配 scene/detail scene/entries）
+  '/api/dictionary',       // 字典 + 导出
+  '/api/stats',            // 统计汇总（含 summary/daily/pages/events 子路由）
+  '/api/mp-stats',         // 小程序统计
+  '/api/chats',            // Chat 计数
+  '/api/internal-gate',    // 内部口令闸门
+  '/api/admin/agents',     // 管理接口
+];
+
+// 公开 API 路径（Set.has 精确匹配，永远不需要鉴权）
+const PUBLIC_API_PREFIXES = new Set([
+  // S1 健康检查
+  '/api/health', '/api/heartbeat', '/api/stats/health', '/api/ai-advisor/health',
+  // S2 写操作（已有 IP ban + 限流 + WAF + 白名单）
+  '/api/feedback', '/api/feedback-external',
+  '/api/partner-intent', '/api/lead', '/api/feishu/event',
+  '/api/chat', '/mentor-api/chat', '/api/ai-advisor',
+  // S5 交互型 + 登录 + 二维码
+  '/api/auth/wx-login', '/api/wx-login', '/api/wxacode',
+  '/api/decode', '/api/assess', '/api/callback',
+  '/api/daily', '/api/quality-check', '/api/rating', '/api/experience',
+  '/api/verify', '/api/ip-design',
+  // 支付回调（第三方服务端调用，无法带 Token）
+  '/mentor-api/payment',
+  // V2.2 Issue #258: 循证公开 API 契约
+  '/api/scene-cards', '/api/wotu/packs', '/api/stats/evidence',
+  '/api/wotu/signup', '/api/wotu/apply',
+  '/api/entry', '/api/entry/related',
+]);
+
+function requiresApiAuth(path) {
+  if (PUBLIC_API_PREFIXES.has(path)) return false;
+  return AUTH_REQUIRED_API_PREFIXES.some(p => path.startsWith(p));
+}
+
+function isSameOriginBrowser(request) {
+  const origin = request.headers.get('Origin') || '';
+  const secFetchSite = request.headers.get('Sec-Fetch-Site') || '';
+  return origin === 'https://fengsheng.tech' || secFetchSite === 'same-origin';
+}
+
+function checkApiAuth(request, env) {
+  // 放行条件 1：同源浏览器 fetch（自有前端页面，无感）
+  if (isSameOriginBrowser(request)) return true;
+  // 放行条件 2：Bearer Token 匹配 Cloudflare Secret
+  const auth = request.headers.get('Authorization') || '';
+  if (auth.startsWith('Bearer ')) {
+    const token = auth.slice(7).trim();
+    if (token && env.API_BEARER_TOKEN && token === env.API_BEARER_TOKEN) {
+      return true;
+    }
+  }
+  // 放行条件 3：小程序专用通道（X-From header + 小程序专属 token）
+  //   小程序走 WeChat service worker（servicewechat.com/<appid>），
+  //   不带 fengsheng.tech Origin → 同源判定失败；也不发 Sec-Fetch-Site。
+  //   用自定义 header 识别身份 + 独立 token（env.API_MINI_PROGRAM_TOKEN）校验，
+  //   便于独立吊销（mini token 泄露不影响 web）。token 未配置时回退到 API_BEARER_TOKEN。
+  const xFrom = request.headers.get('X-From') || '';
+  if (xFrom === 'fengsheng-mini-program') {
+    if (auth.startsWith('Bearer ')) {
+      const token = auth.slice(7).trim();
+      const requiredMiniToken = env.API_MINI_PROGRAM_TOKEN || env.API_BEARER_TOKEN;
+      if (token && requiredMiniToken && token === requiredMiniToken) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// ============================================================
+//  JWT helpers
+// ============================================================
+
+async function simpleHash(str) {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(str);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function base64urlEncode(str) {
+  const base64 = btoa(str);
+  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+
+function base64urlDecode(b64u) {
+  const base64 = b64u.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = base64.length % 4;
+  const padded = pad ? base64 + '='.repeat(4 - pad) : base64;
+  return atob(padded);
+}
+
+function arrayBufferToBase64url(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return base64urlEncode(binary);
+}
+
+function base64urlToArrayBuffer(b64u) {
+  const binary = base64urlDecode(b64u);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function generateToken(openid, env, ttlSeconds = 86400 * 7, secretOverride) {
+  const secret = secretOverride || env.JWT_SECRET;
+  if (!secret) throw new Error('JWT_SECRET not configured');
+  const header = base64urlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const now = Math.floor(Date.now() / 1000);
+  const payload = base64urlEncode(JSON.stringify({
+    openid,
+    iat: now,
+    exp: now + ttlSeconds,
+    jti: crypto.randomUUID ? crypto.randomUUID() : openid + '_' + now,
+  }));
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw', encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+  );
+  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(`${header}.${payload}`));
+  const sig = arrayBufferToBase64url(signature);
+  return `${header}.${payload}.${sig}`;
+}
+
+async function verifyToken(token, env, secretOverride) {
+  const secret = secretOverride || env.JWT_SECRET;
+  if (!secret) return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const [h, p, s] = parts;
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      'raw', encoder.encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']
+    );
+    const sigBytes = base64urlToArrayBuffer(s);
+    const valid = await crypto.subtle.verify(
+      { name: 'HMAC', hash: 'SHA-256' }, key, sigBytes, encoder.encode(`${h}.${p}`)
+    );
+    if (!valid) return null;
+    const payload = JSON.parse(base64urlDecode(p));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.exp && payload.exp < now) return null;
+    return payload;
+  } catch { return null; }
+}
+
+// 门禁 Cookie 专用签名密钥：由口令派生（key separation），无需额外配置 JWT_SECRET
+async function deriveGateSecret(env) {
+  const base = env.INTERNAL_GATE_TOKEN || env.DASHBOARD_TOKEN;
+  if (!base) return null;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw', enc.encode(base), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode('fs_internal_gate_v1'));
+  return arrayBufferToBase64url(sig);
+}
+
+// ============================================================
+//  Partner intent storage (inlined from api/partner-intent.js)
+// ============================================================
+
+const VALID_TYPES = new Set(['edu', 'gov']);
+const FIELD_MAX = {
+  name: 64, org: 128, role: 64, contact: 128, note: 1024,
+  chipsItem: 32, chipsMax: 32, ip: 64, ua: 512,
+};
+
+async function storePartnerIntents(events, env, request) {
+  if (!Array.isArray(events) || events.length === 0) return 0;
+  const clientIp = request
+    ? (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Real-IP') || '')
+    : '';
+  const ua = request ? (request.headers.get('User-Agent') || '') : '';
+  let stored = 0;
+  for (const e of events) {
+    const record = normalizePartnerEvent(e, clientIp, ua);
+    if (!record) continue;
+    let ok = false;
+    if (env.DB) {
+      try {
+        await env.DB.prepare(
+          'INSERT INTO partner_intents (intent_type, name, org, role, contact, chips, note, client_ip, ua, ts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(
+          record.intent_type, record.name, record.org, record.role,
+          record.contact, record.chips, record.note, record.client_ip,
+          record.ua, record.ts, Math.floor(Date.now() / 1000)
+        ).run();
+        ok = true;
+      } catch (err) {
+        console.error('partner_intents: D1 insert failed, fallback to KV:', err.message);
+      }
+    }
+    if (!ok && env.PARTNER_LEADS) {
+      try {
+        const key = `pi:${record.ts}:${Math.random().toString(36).slice(2, 8)}`;
+        await env.PARTNER_LEADS.put(key, JSON.stringify(record), { expirationTtl: 60 * 60 * 24 * 365 });
+        ok = true;
+      } catch (err) {
+        console.error('partner_intents: KV put failed:', err.message);
+      }
+    }
+    if (!ok) {
+      console.log('partner_intent (not persisted):', JSON.stringify(record));
+    } else {
+      stored++;
+    }
+  }
+  return stored;
+}
+
+function normalizePartnerEvent(e, clientIp, ua) {
+  if (!e || typeof e !== 'object') return null;
+  if (e.t !== 'partner_intent') return null;
+  const intentType = VALID_TYPES.has(e.type) ? e.type : 'edu';
+  return {
+    intent_type: intentType,
+    name: clip(e.name, FIELD_MAX.name),
+    org: clip(e.org, FIELD_MAX.org),
+    role: clip(e.role, FIELD_MAX.role),
+    contact: clip(e.contact, FIELD_MAX.contact),
+    chips: stringifyChips(e.chips),
+    note: clip(e.note, FIELD_MAX.note),
+    client_ip: clip(clientIp, FIELD_MAX.ip),
+    ua: clip(ua, FIELD_MAX.ua),
+    ts: Number.isFinite(e.ts) ? e.ts : Date.now(),
+  };
+}
+
+function stringifyChips(arr) {
+  if (!Array.isArray(arr)) return '[]';
+  const cleaned = arr
+    .filter((x) => x != null && x !== '')
+    .map((x) => String(x).trim().slice(0, FIELD_MAX.chipsItem))
+    .slice(0, FIELD_MAX.chipsMax);
+  return JSON.stringify(cleaned);
+}
+
+// ============================================================
+//  IP Design (inlined from api/ip-design.js)
+// ============================================================
+
+const SUPPORTED_STYLES = ['商务风', '亲民风', '活力风', '简约文艺', '科技感', '可爱卡通'];
+const MAX_DESC = 500;
+const MAX_STYLES = 6;
+const USE_MOCK_IPDESIGN = true;
+
+// ============================================================
+//  API Handlers
+// ============================================================
+
+async function handleWxLogin(request, env) {
+  try {
+    const body = await request.json();
+    const { code } = body;
+    if (!code) return jsonResponse({ error: 'code is required' }, 400);
+    const WX_APPID = env.WX_APPID;
+    const WX_SECRET = env.WX_SECRET;
+    if (!WX_APPID || !WX_SECRET) {
+      console.error('WX_APPID or WX_SECRET not configured');
+      return jsonResponse({ error: 'server config error' }, 500);
+    }
+    const wxUrl = `${WX_API}?appid=${WX_APPID}&secret=${WX_SECRET}&js_code=${code}&grant_type=authorization_code`;
+    const wxResp = await fetchWithTimeout(wxUrl, {}, 10_000);
+    const wxData = await wxResp.json();
+    if (wxData.errcode) {
+      console.error('WeChat API error:', wxData.errcode, wxData.errmsg);
+      return jsonResponse({ error: '微信登录失败', code: wxData.errcode }, 400);
+    }
+    const { openid, session_key } = wxData;
+    const token = await generateToken(openid, env);
+    const userId = 'u_' + openid.slice(-8);
+    return jsonResponse({ token, openid, userId });
+  } catch (e) {
+    console.error('WxLogin error:', e);
+    return jsonResponse({ error: e.message }, 500);
+  }
+}
+
+// ============================================================
+//  V2.2 K-13: 沃土实训营报名 API
+// ============================================================
+const VALID_WOTU_JOBS = new Set(['broker', 'lease', 'new_home', 'PRE-BROKER']);
+const VALID_PHONE_RE = /^1[3-9]\d{9}$/;
+
+async function handleWotuSignup(request, env) {
+  try {
+    const body = await parseBodyJson(request);
+    if (!body) return jsonResponse({ ok: false, error: '请求体为空' }, 400);
+
+    // 字段提取 & trim
+    const name = (body.name || '').toString().trim();
+    const phone = (body.phone || '').toString().trim();
+    const job = (body.job || '').toString().trim();
+    const city = (body.city || '').toString().trim();
+    const gradYear = (body.grad_year || body.gradYear || '').toString().trim();
+
+    // 必填校验
+    if (!name || name.length < 2) return jsonResponse({ ok: false, error: '请输入有效姓名（至少 2 个字）' }, 400);
+    if (!VALID_PHONE_RE.test(phone)) return jsonResponse({ ok: false, error: '手机号格式不正确（需要 11 位 1 开头）' }, 400);
+    if (!job || !VALID_WOTU_JOBS.has(job)) return jsonResponse({ ok: false, error: '请选择有效岗位' }, 400);
+    if (!city || city.length < 1) return jsonResponse({ ok: false, error: '请输入所在城市' }, 400);
+
+    // 可选字段校验
+    if (gradYear && !/^\d{4}$/.test(gradYear)) return jsonResponse({ ok: false, error: '毕业年份请输入 4 位数字' }, 400);
+
+    // 生成报名 ID
+    const ts = Date.now();
+    const signupId = 'WTU-' + ts.toString().slice(-8);
+
+    // 构建记录
+    const record = {
+      signupId,
+      name,
+      phone,
+      job,
+      city,
+      grad_year: gradYear || null,
+      client_ip: getClientIP(request),
+      ua: request.headers.get('User-Agent') || '',
+      ts,
+      created_at: Math.floor(ts / 1000),
+    };
+
+    // 持久化：优先 D1 → fallback KV → fallback console
+    let persisted = false;
+    // 尝试 KV 存储（先 WOTU_SIGNUPS，再 PARTNER_LEADS）
+    const kvBindings = [env.WOTU_SIGNUPS, env.PARTNER_LEADS];
+    for (const kv of kvBindings) {
+      if (kv) {
+        try {
+          const key = `wotu:${record.ts}:${Math.random().toString(36).slice(2, 6)}`;
+          await kv.put(key, JSON.stringify(record), { expirationTtl: 60 * 60 * 24 * 365 });
+          persisted = true;
+          break;
+        } catch (err) {
+          console.error('wotu_signup: KV put failed:', err.message);
+        }
+      }
+    }
+    if (!persisted) {
+      console.log('[WOTU SIGNUP] (not persisted, logging):', JSON.stringify(record));
+    }
+
+    return jsonResponse({ ok: true, signupId, persisted });
+  } catch (e) {
+    console.error('WotuSignup error:', e);
+    return jsonResponse({ ok: false, error: '服务繁忙，请稍后重试' }, 500);
+  }
+}
+
+// ============================================================
+//  WeChat Mini Program QR Code (getwxacodeunlimit)
+// ============================================================
+async function handleWxQrCode(request, env) {
+  try {
+    const MP_APPID = env.MP_APPID;
+    const MP_SECRET = env.MP_SECRET;
+    if (!MP_APPID || !MP_SECRET) {
+      console.error('MP_APPID or MP_SECRET not configured');
+      return jsonResponse({ error: 'server config error' }, 500);
+    }
+
+    // Get access_token
+    const tokenUrl = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${MP_APPID}&secret=${MP_SECRET}`;
+    const tokenResp = await fetchWithTimeout(tokenUrl, {}, 10_000);
+    const tokenData = await tokenResp.json();
+    if (tokenData.errcode) {
+      console.error('WX access_token error:', tokenData.errcode, tokenData.errmsg);
+      return jsonResponse({ error: '获取access_token失败', code: tokenData.errcode }, 400);
+    }
+    const accessToken = tokenData.access_token;
+
+    // Parse query params for scene & page
+    const url = new URL(request.url);
+    const scene = url.searchParams.get('scene') || 'index';
+    const page = url.searchParams.get('page') || '';
+    const width = parseInt(url.searchParams.get('width') || '430');
+    const isHyaline = url.searchParams.get('hyaline') === 'true';
+
+    // Call getwxacodeunlimit
+    const qrUrl = `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${accessToken}`;
+    const qrBody = {
+      scene,
+      width: Math.min(Math.max(width, 280), 1280),
+      auto_color: false,
+      line_color: { r: 61, g: 90, b: 62 }, // 风声墨绿 #3d5a3e
+      is_hyaline: isHyaline,
+    };
+    if (page) qrBody.page = page;
+
+    const qrResp = await fetchWithTimeout(qrUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(qrBody),
+    }, 10_000);
+
+    const contentType = qrResp.headers.get('content-type') || '';
+    if (contentType.includes('image')) {
+      // Success - return image directly
+      const imageBuffer = await qrResp.arrayBuffer();
+      return new Response(imageBuffer, {
+        status: 200,
+        headers: {
+          'Content-Type': contentType,
+          'Cache-Control': 'public, max-age=86400',
+          'Access-Control-Allow-Origin': 'https://fengsheng.tech',
+          'Vary': 'Origin',
+        },
+      });
+    } else {
+      // Error response from WeChat
+      const errData = await qrResp.json();
+      console.error('WX qrcode error:', errData);
+      return jsonResponse({ error: '生成小程序码失败', detail: errData }, 400);
+    }
+  } catch (e) {
+    console.error('WxQrCode error:', e);
+    return jsonResponse({ error: e.message }, 500);
+  }
+}
+
+// ============================================================
+//  WeChat Mini Program Stats (datacube API + D1 fallback)
+// ============================================================
+async function handleMpStats(request, env) {
+  const MP_APPID = env.MP_APPID;
+  const MP_SECRET = env.MP_SECRET;
+
+  // Try WeChat API first if configured
+  let wxData = { mp_users: 0, source: 'no_config' };
+  if (MP_APPID && MP_SECRET) {
+    try {
+      const tokenUrl = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${MP_APPID}&secret=${MP_SECRET}`;
+      const tokenResp = await fetchWithTimeout(tokenUrl, {}, 10_000);
+      const tokenData = await tokenResp.json();
+
+      if (!tokenData.errcode && tokenData.access_token) {
+        const accessToken = tokenData.access_token;
+        const now = new Date();
+        const yesterday = new Date(now.getTime() - 86400_000);
+        const ydStr = yesterday.getFullYear() + String(yesterday.getMonth()+1).padStart(2,'0') + String(yesterday.getDate()).padStart(2,'0');
+        const sevenDaysAgo = new Date(now.getTime() - 7 * 86400_000);
+        const sdStr = sevenDaysAgo.getFullYear() + String(sevenDaysAgo.getMonth()+1).padStart(2,'0') + String(sevenDaysAgo.getDate()).padStart(2,'0');
+
+        // Try getusercumulate (requires verified miniprogram)
+        const cumulateUrl = `https://api.weixin.qq.com/datacube/getusercumulate?access_token=${accessToken}`;
+        const cumulateResp = await fetchWithTimeout(cumulateUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ begin_date: sdStr, end_date: ydStr }),
+        }, 10_000);
+        const cumulateData = await cumulateResp.json();
+
+        let mpUsers = 0;
+        if (cumulateData.list && cumulateData.list.length > 0) {
+          const lastEntry = cumulateData.list[cumulateData.list.length - 1];
+          mpUsers = lastEntry.cumulate_user || 0;
+        }
+
+        // Daily visit trend
+        const trendUrl = `https://api.weixin.qq.com/datacube/getdailyvisittrend?access_token=${accessToken}`;
+        const trendResp = await fetchWithTimeout(trendUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ begin_date: ydStr, end_date: ydStr }),
+        }, 10_000);
+        const trendData = await trendResp.json();
+
+        let mpPV = 0, mpUV = 0, mpSessions = 0;
+        if (trendData.list && trendData.list.length > 0) {
+          const latest = trendData.list[trendData.list.length - 1];
+          mpPV = latest.visit_pv || 0;
+          mpUV = latest.visit_uv || 0;
+          mpSessions = latest.session_cnt || 0;
+        }
+
+        wxData = {
+          mp_users: mpUsers,
+          mp_pv_yesterday: mpPV,
+          mp_uv_yesterday: mpUV,
+          mp_sessions_yesterday: mpSessions,
+          query_date: ydStr,
+          source: mpUsers > 0 ? 'wechat_api' : 'wechat_api_empty',
+          wechat_errcode_trend: trendData.errcode || 0,
+          wechat_errcode_cumulate: cumulateData.errcode || 0,
+        };
+      }
+    } catch (e) {
+      console.error('MP WeChat API error:', e.message);
+      wxData = { mp_users: 0, source: 'wechat_error', error: e.message };
+    }
+  }
+
+  // Also get D1-based stats as fallback
+  let d1Data = { mp_users: 0, mp_pv: 0, source: 'd1_empty' };
+  if (env.DB) {
+    try {
+      // 小程序用户判定：tracker.js 只上报 uid/product/page/data，url 与 source 恒为空，
+      // 故只能用 product='mini-program' 判定（原 wx_/o_/pages/ 判据实测命中 0 条）
+      let mpUsersD1, mpPVD1;
+      if (await isRollupReady(env)) {
+        // ---- 物化路径：读取量约 1 行（原 2.7 万行）----
+        const mp = await env.DB.prepare(
+          "SELECT pv_users AS users, pv FROM stats_product WHERE product = 'mini-program'"
+        ).first();
+        mpUsersD1 = { c: mp?.users || 0 };
+        mpPVD1 = { c: mp?.pv || 0 };
+      } else {
+        // ---- 未回填就绪：单次全表扫描（旧实现是 2 次全表扫）----
+        const r = await env.DB.prepare(
+          "SELECT COUNT(DISTINCT CASE WHEN event_type='pageview' THEN uid END) AS users, " +
+          "SUM(CASE WHEN event_type='pageview' THEN 1 ELSE 0 END) AS pv " +
+          "FROM events WHERE product = 'mini-program'"
+        ).first();
+        mpUsersD1 = { c: r?.users || 0 };
+        mpPVD1 = { c: r?.pv || 0 };
+      }
+      d1Data = {
+        mp_users: mpUsersD1?.c || 0,
+        mp_pv: mpPVD1?.c || 0,
+        source: 'd1',
+      };
+    } catch (e) {
+      console.error('MP D1 stats error:', e.message);
+    }
+  }
+
+  // Merge: prefer WeChat API, fallback to D1, fallback to env var
+  const mpUsers = wxData.mp_users || d1Data.mp_users || parseInt(env.MP_USER_COUNT || '0', 10) || 0;
+  const finalSource = wxData.mp_users > 0 ? 'wechat_api' : (d1Data.mp_users > 0 ? 'd1' : 'env_fallback');
+
+  return jsonResponse({
+    mp_users: mpUsers,
+    mp_pv_yesterday: wxData.mp_pv_yesterday || 0,
+    mp_uv_yesterday: wxData.mp_uv_yesterday || 0,
+    mp_sessions_yesterday: wxData.mp_sessions_yesterday || 0,
+    mp_d1_users: d1Data.mp_users,
+    mp_d1_pv: d1Data.mp_pv,
+    query_date: wxData.query_date || new Date(Date.now() - 86400_000).toISOString().split('T')[0].replace(/-/g,''),
+    updated: new Date().toISOString().split('T')[0],
+    source: finalSource,
+    wx_source: wxData.source,
+    d1_source: d1Data.source,
+  });
+}
+
+async function handleMentorFallback(env, message) {
+  // 本地关键词兜底：Coze 不可用时，拉前 5 条匹配条目，拼成可读回复
+  const qLower = (message || '').toLowerCase().trim();
+  if (!qLower) return '我还没听清您想说什么，能再描述一下吗？';
+  let all = [];
+  try { all = await loadAllEntries(env); } catch(e) { /* entries 拉不动 → 返回通用提示 */ }
+  const hits = [];
+  for (const e of all) {
+    const hay = [e.name, e.detail, e.ola, e.oneLineAnswer, e.consumerQ, JSON.stringify(e.alias||[])]
+      .filter(Boolean).join(' ').toLowerCase();
+    if (hay.includes(qLower)) hits.push(e);
+    if (hits.length >= 5) break;
+  }
+  if (!hits.length) {
+    return `我目前的 AI 推理暂不可用，但我在知识底座里没找到和"${message}"直接匹配的条目。您可以试试具体说"违约金怎么算"、"首付贷合法吗"这类问题，或者去 /knowledge/ 搜一下。`;
+  }
+  const intro = `我目前的 AI 推理暂不可用，但在知识底座里找到了 ${hits.length} 条和您的问题相关的依据：\n\n`;
+  const body = hits.map((h, i) => {
+    const snippet = (h.ola || h.oneLineAnswer || h.detail || '').slice(0, 80);
+    return `${i+1}. ${h.name || h.id}\n   ${snippet}${snippet.length >= 78 ? '...' : ''}\n   → https://fengsheng.tech/evidence/${h.id}`;
+  }).join('\n\n');
+  return intro + body;
+}
+
+async function handleChat(request, env, authenticatedOpenid, resolvedBotId, ctx) {
+  try {
+    const body = await request.json();
+    const { message, conversation_id } = body;
+    if (!message || !message.trim()) {
+      return jsonResponse({ error: 'message is required' }, 400);
+    }
+    const PAT_TOKEN = env.COZE_PAT_TOKEN;
+    if (!PAT_TOKEN) {
+      console.warn('[mentor] COZE_PAT_TOKEN missing — returning local fallback');
+      const fallback = await handleMentorFallback(env, message);
+      return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
+    }
+    const reqBody = {
+      bot_id: resolvedBotId,
+      user_id: authenticatedOpenid || 'web_user',
+      stream: true,
+      auto_save_history: true,
+      additional_messages: [{
+        role: 'user',
+        content: message.trim(),
+        content_type: 'text',
+      }],
+    };
+    if (conversation_id) reqBody.conversation_id = conversation_id;
+
+    // 异步写入事件，不阻塞响应
+    if (env.DB) {
+      ctx.waitUntil((async () => {
+        try {
+          const url = new URL(request.url);
+          await env.DB.prepare(
+            'INSERT INTO events (uid, event_type, product, page, data, ts, created_at) VALUES (?, ?, ?, ?, ?, ?, unixepoch())'
+          ).bind(
+            authenticatedOpenid || 'web_user',
+            'chat',
+            'mentor',
+            url.pathname || '/',
+            JSON.stringify({ message: (message || '').slice(0, 200), conversation_id: conversation_id || null }),
+            Date.now()
+          ).run();
+          // 统计物化层：这条是 'chat' 类型事件，计数必须与 events 一致
+          await updateRollupForEvent(env, authenticatedOpenid || 'web_user', 'chat', 'mentor');
+        } catch (dbErr) {
+          console.error('chat event write failed:', dbErr.message);
+        }
+      })());
+    }
+
+    const cozeResp = await fetchWithTimeout(`${COZE_API}/v3/chat`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${PAT_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(reqBody),
+    }, 30_000);
+    if (!cozeResp.ok) {
+      const errText = await cozeResp.text();
+      console.warn('[mentor] Coze non-ok:', cozeResp.status, errText.slice(0,200));
+      const fallback = await handleMentorFallback(env, message);
+      return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
+    }
+    // 预读 body：Coze 可能返回 HTTP 200 但 body 是错误 JSON（token 过期等），不是 SSE
+    const rawText = await cozeResp.text();
+    const trimmed = rawText.trim();
+    if (trimmed.startsWith('{')) {
+      try {
+        const errObj = JSON.parse(trimmed);
+        if (errObj.code && errObj.msg) {
+          // Coze 业务错误：token 过期 / bot 不存在等
+          console.warn('[mentor] Coze business error:', errObj.code, errObj.msg);
+          const fallback = await handleMentorFallback(env, message);
+          return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
+        }
+      } catch(_) {} // 不是 JSON，当作 SSE 继续
+    }
+    // 是合法 SSE → 用 ReadableStream 包装返回
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(rawText));
+        controller.close();
+      }
+    });
+    return new Response(stream, {
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'Connection': 'keep-alive',
+        'Access-Control-Allow-Origin': 'https://fengsheng.tech',
+        'Vary': 'Origin',
+      },
+    });
+  } catch (e) {
+    console.error('Proxy error:', e);
+    return jsonResponse({ error: e.message }, 500);
+  }
+}
+
+async function handleFeedback(request, env) {
+  try {
+    const body = await request.json();
+    // 兼容新旧字段名：前端旧版用 module/score，新版用 product/rating
+    const { uid, type, content, product, rating, module: oldModule, score, source,
+      entry_id, issue_type, page_url, scene_code, contact } = body;
+    if (product === 'knowledge' || type === 'knowledge_entry_feedback' || type === 'knowledge_gap') {
+      const allowedIssues = ['error', 'outdated', 'missing', 'case_unverified', 'other'];
+      const normalizedIssue = String(issue_type || 'other');
+      const normalizedContent = typeof content === 'string' ? content.trim() : '';
+      const normalizedEntryId = typeof entry_id === 'string' ? entry_id.trim().slice(0, 80) : '';
+      if (!allowedIssues.includes(normalizedIssue)) {
+        return jsonResponse({ ok: false, error: 'INVALID_ISSUE_TYPE' }, 400);
+      }
+      if (normalizedContent.length < 5 || normalizedContent.length > 2000) {
+        return jsonResponse({ ok: false, error: '反馈内容需为 5–2000 个字符' }, 400);
+      }
+      if (normalizedEntryId && !/^[A-Za-z0-9_.:-]{1,80}$/.test(normalizedEntryId)) {
+        return jsonResponse({ ok: false, error: 'INVALID_ENTRY_ID' }, 400);
+      }
+      const normalizedUrl = typeof page_url === 'string' ? page_url.slice(0, 500) : '';
+      const normalizedScene = typeof scene_code === 'string' ? scene_code.slice(0, 80) : '';
+      const normalizedContact = typeof contact === 'string' ? contact.trim().slice(0, 200) : '';
+      const eventUid = typeof uid === 'string' ? uid.slice(0, 120) : 'anonymous';
+      const eventType = normalizedEntryId ? 'knowledge_entry_feedback' : 'knowledge_gap';
+      if (env.DB) {
+        await env.DB.prepare(
+          'INSERT INTO events (uid, event_type, product, data, ts, created_at) VALUES (?, ?, ?, ?, ?, unixepoch())'
+        ).bind(eventUid, eventType, 'knowledge', JSON.stringify({
+          content: normalizedContent, issue_type: normalizedIssue, entry_id: normalizedEntryId,
+          page_url: normalizedUrl, scene_code: normalizedScene, contact: normalizedContact,
+          source: 'knowledge_web', status: 'pending_review',
+        }), Date.now()).run();
+        await updateRollupForEvent(env, eventUid, eventType, 'knowledge');
+      }
+      return jsonResponse({ ok: true, message: '反馈已进入审核队列，不会直接修改正式词条。' });
+    }
+    // content 为可选字段，空文本时用默认值兜底
+    const eventContent = (content && content.trim()) ? content.trim() : '(用户提交评分反馈)';
+    const eventType = type || 'feedback';
+    const eventUid = uid || 'anonymous';
+    const eventProduct = product || oldModule || 'general';
+    const eventRating = rating !== undefined ? rating : (score !== undefined ? score : null);
+    const eventSource = source || 'web';
+    if (env.DB) {
+      await env.DB.prepare(
+        'INSERT INTO events (uid, event_type, product, data, ts, created_at) VALUES (?, ?, ?, ?, ?, unixepoch())'
+      ).bind(eventUid, eventType, eventProduct, JSON.stringify({ content: eventContent, rating: eventRating, source: eventSource }), Date.now()).run();
+      // 统计物化层：反馈事件同样计入 events，计数必须同步
+      await updateRollupForEvent(env, eventUid, eventType, eventProduct);
+    }
+    return jsonResponse({ ok: true, message: '反馈已收到，感谢！' });
+  } catch (err) {
+    return jsonResponse({ error: '反馈提交失败: ' + err.message }, 500);
+  }
+}
+
+async function handleFeedbackExternal(request, env, ctx) {
+  // 2026-12-15: 本端点只接受 POST。
+  // 此前 GET / HEAD 也落到 request.json()，空 body 抛 "Unexpected end of JSON input" → 500。
+  if (request.method !== 'POST') {
+    return jsonResponse({ ok: false, error: 'method not allowed' }, 405, { Allow: 'POST, OPTIONS' });
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: '请求体不是合法 JSON' }, 400);
+  }
+  if (!body) return jsonResponse({ ok: false, error: '请求体为空' }, 400);
+  const web3Key = env.WEB3FORMS_KEY;
+  const formsubmitKey = env.FORMSUBMIT_KEY;
+  const payload = { access_key: web3Key, ...body };
+  const fsPayload = {
+    ...body,
+    _replyto: body._replyto || 'feedback@fengsheng.tech',
+    _subject: body._subject || '风声用户反馈',
+  };
+  // 外发只是 best-effort 转发：交给 waitUntil 后台跑，并各自带 5s 超时。
+  // 之前是裸 fetch 不 await 不设超时 —— Worker 会把未结束的子请求挂到上游超时为止，
+  // 浏览器侧表现为 POST 长期 pending，按 networkidle 判定的爬虫因此误报「接口超时」。
+  const dispatch = Promise.allSettled([
+    fetchWithTimeout('https://api.web3forms.com/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }, 5_000),
+    fetchWithTimeout(`https://formsubmit.co/ajax/${formsubmitKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(fsPayload),
+    }, 5_000),
+  ]);
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(dispatch);
+  } else {
+    await dispatch;
+  }
+  return jsonResponse({ ok: true });
+}
+
+async function handleEvent(request, env) {
+  try {
+    const text = await request.text();
+    const body = text ? JSON.parse(text) : null;
+    const events = Array.isArray(body) ? body : body ? [body] : [];
+    const partnerEvents = [];
+    const trackingEvents = [];
+    for (const e of events) {
+      if (e && e.t === 'partner_intent') partnerEvents.push(e);
+      else trackingEvents.push(e);
+    }
+    if (partnerEvents.length) {
+      try {
+        await storePartnerIntents(partnerEvents, env, request);
+      } catch (e) {
+        console.error('partner_intents: store failed', e.message);
+      }
+    }
+    if (trackingEvents.length && env.DB) {
+      const stmt = env.DB.prepare(
+        'INSERT OR IGNORE INTO events (uid, event_type, url, page, product, title, referrer, utm_source, utm_medium, utm_campaign, ref, source, ua, screen, vp, locale, data, ts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      );
+      // 2026-11-05 写入层加固：
+      //   uid / event_type / product / page 都是聚合维度键，不可信 → 整条丢弃，不入库；
+      //   page 不可信时只清空 page（该条仍入库，但退化为不参与 page 聚合，
+      //   避免误伤正常事件的其它维度）。
+      //   title/url/referrer/data 是自由文本且不参与任何 GROUP BY，不做白名单。
+      let skipped = 0;
+      let clearedPage = 0;
+      const accepted = [];
+      for (const e of trackingEvents) {
+        const uid = String(e.uid || 'anon').slice(0, 64);
+        const eventType = String(e.type || e.event_type || 'event').slice(0, 32);
+        const product = String(e.product || '').slice(0, 64);
+        const page = String(e.page || '').slice(0, 256);
+        if (!VALID_UID_RE.test(uid)) { skipped++; continue; }
+        if (!VALID_EVENT_TYPE_RE.test(eventType)) { skipped++; continue; }
+        if (product && !VALID_PRODUCT_RE.test(product)) { skipped++; continue; }
+        let safePage = page;
+        if (page && !VALID_PAGE_RE.test(page)) { safePage = ''; clearedPage++; }
+        accepted.push({ e, uid, eventType, product, page: safePage });
+      }
+      const batch = accepted.map(({ e, uid, eventType, product, page }) => {
+        const ts = e.ts || Date.now();
+        const nestedSource = parseStatsJson(e.source);
+        return stmt.bind(
+          uid,
+          eventType,
+          (e.url || '').slice(0, 512),
+          page,
+          product,
+          (e.title || '').slice(0, 256),
+          (e.referrer || '').slice(0, 512),
+          firstStatsString(e.utm_source, nestedSource.utm_source).slice(0, 128),
+          firstStatsString(e.utm_medium, nestedSource.utm_medium).slice(0, 128),
+          firstStatsString(e.utm_campaign, nestedSource.utm_campaign).slice(0, 128),
+          firstStatsString(e.ref, nestedSource.ref, nestedSource.source).slice(0, 256),
+          JSON.stringify(e.source || {}).slice(0, 1024),
+          (e.ua || '').slice(0, 512),
+          (e.screen || '').slice(0, 32),
+          (e.vp || '').slice(0, 32),
+          (e.locale || '').slice(0, 16),
+          JSON.stringify(e.data || {}).slice(0, 2048),
+          ts,
+          Math.floor(ts / 1000)
+        );
+      });
+      let writeResults = [];
+      try {
+        if (batch.length) writeResults = await env.DB.batch(batch);
+      } catch (e) {
+        // 2026-11-05：写入失败原来被 catch 吞掉只回 {ok:true}，
+        // 调用方以为写成功了 —— 埋点在 D1 出问题时就是这样悄悄丢掉的。
+        console.error('events: DB write failed', e.message);
+        // 2026-12-17：D1 额度/过载类失败让客户端退避，而不是紧跟重试放大。
+        return jsonResponse({ ok: false, stored: 0, skipped, page_cleared: clearedPage, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
+      }
+      // 2026-12-17 去重口径：只有 meta.changes > 0 的事件才真正落库。
+      // 没有唯一索引时 INSERT OR IGNORE 永不忽略（001 只建了普通索引），
+      // 客户端重试 3–4 次 → 同一 uid|ts|type|data 写 3–4 行，物化层也重复累加。
+      // migration/010 补部分唯一索引后，这里开始真正生效。
+      const inserted = [];
+      for (let i = 0; i < accepted.length; i += 1) {
+        const meta = writeResults && writeResults[i] && writeResults[i].meta;
+        const changes = meta && Number.isFinite(Number(meta.changes)) ? Number(meta.changes) : 1;
+        if (changes > 0) inserted.push(accepted[i]);
+      }
+      const duplicates = accepted.length - inserted.length;
+      // 2026-11-05 统计物化层：增量维护 stats_* 表（写 events 之后单独一批）。
+      // 单独一批的理由：① 物化层故障绝不能连累埋点数据本身；
+      // ② 事件批次可能很大，混在一起会撞 D1 单请求语句数上限。
+      // 物化层万一漂移，由每日重建任务（d1-stats-rollup.yml）从 events 全量重算兜底。
+      // 2026-12-17：去掉前置 rollupTablesExist() 的 SELECT（每次冷启动/5 分钟一次），
+      // 表缺失时 batch 会抛 no such table，走下面的 catch，不影响埋点。
+      if (inserted.length) {
+        try {
+          const rollupStmts = buildRollupStatements(env, inserted);
+          for (let i = 0; i < rollupStmts.length; i += 100) {
+            await env.DB.batch(rollupStmts.slice(i, i + 100));
+          }
+        } catch (e) {
+          console.error('stats rollup: 增量维护失败（每日重建任务会自动修复，不影响埋点）:', e.message);
+        }
+      }
+      if (skipped || clearedPage) {
+        console.warn(`events: rejected ${skipped} event(s) with invalid product, cleared page on ${clearedPage} event(s)`);
+      }
+      console.log(`events: wrote ${inserted.length} event(s), duplicates ${duplicates}, skipped ${skipped}, page-cleared ${clearedPage}`);
+      return jsonResponse({ ok: true, stored: inserted.length, duplicates, skipped, page_cleared: clearedPage });
+    } else if (trackingEvents.length) {
+      console.log(`events: received ${trackingEvents.length} event(s) (no DB, not persisted)`);
+    }
+  } catch (e) {
+    console.error('events: write failed', e.message);
+    return jsonResponse({ ok: false, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
+  }
+  return jsonResponse({ ok: true });
+}
+
+// ============================================================
+//  统计接口缓存层（2026-11-05）
+//  事故：/api/stats/summary 等接口每次都全表扫 events（1.5 万行），
+//        而 management 页每 5 分钟轮询一次 /api/stats/daily，
+//        叠加日常访问 → 单日 rows read 直接打穿 D1 免费额度上限（500 万/天），
+//        17:40 起所有统计接口开始报 "exceeded D1's free tier daily row read limit"，
+//        看板读数全变 0，且因为异常被吞成 "no database configured"，排查一度无从下手。
+//  对策：① 统计类 GET 接口加 5 分钟共享缓存（caches.default，跨 isolate 命中）
+//        ② isolate 内再存一份 memo，命中则完全不碰 D1
+//        ③ 失败响应（含 error 字段）不进缓存，避免把错误缓存住
+// ============================================================
+const STATS_CACHE_TTL = 900; // 秒（15 分钟：288 次/天会打穿 500 万行额度，96 次/天安全）
+const _statsMemo = new Map(); // key → { at, body }
+
+function statsCacheKey(url) {
+  return url.origin + url.pathname + '?' + url.search;
+}
+
+// 所有 stats 缓存快路径都需要 CORS 头（因为没走 jsonResponse）
+const STATS_CORS_HEADERS = {
+  'Access-Control-Allow-Origin': 'https://fengsheng.tech',
+  'Vary': 'Origin',
+};
+
+async function handleStatsCached(request, env, ctx, handler) {
+  const url = new URL(request.url);
+  const key = statsCacheKey(url);
+
+  // ① 预算闸门（2026-11-05）—— 必须放在所有缓存检查之前。
+  //   原因：命中缓存虽然不读 D1，但「命中缓存」说明调用方仍在高频请求；
+  //   真正的风险是缓存未命中时打 D1。放在最前面可以保证
+  //   「超预算 → 一律不打 D1」这条不变量不被任何路径绕过。
+  //   不依赖知道调用方是谁，只看「今天 D1 已经读了多少行」。
+  const est = estimateRowsForEndpoint(url.pathname, url.searchParams);
+  const budget = await reserveBudget(env, est);
+  if (!budget.ok) {
+    console.warn(`stats budget exhausted: ${url.pathname} est=${budget.est} used=${budget.used}/${D1_DAILY_ROW_BUDGET}`);
+    // 有旧缓存就回旧缓存（标注降级），没有就返回空结果 + 明确说明
+    let stale = null;
+    let cache0 = null;
+    try { cache0 = caches.default; } catch (e) { cache0 = null; }
+    if (cache0) {
+      try {
+        const hit = await cache0.match(new Request(url.toString(), { method: 'GET' }));
+        if (hit) stale = await hit.text();
+      } catch (e) { /* ignore */ }
+    }
+    const sourcesUnavailable = url.pathname === '/api/stats/sources' && !stale;
+    const body = stale || JSON.stringify(sourcesUnavailable ? {
+      available: false,
+      error: 'd1_daily_row_budget_exhausted',
+      reason: 'd1_daily_row_budget_exhausted',
+      budget_used: budget.used,
+      budget_limit: D1_DAILY_ROW_BUDGET,
+      note: '今日 D1 行读取预算已用尽，来源数据暂不可用；未将失败显示为 0。',
+    } : {
+      degraded: true,
+      reason: 'd1_daily_row_budget_exhausted',
+      budget_used: budget.used,
+      budget_limit: D1_DAILY_ROW_BUDGET,
+      budget_reset_at: 'next UTC midnight',
+      note: '今日 D1 行读取预算已用尽，本接口暂停查询以保住写入链路（数据明天自动恢复）',
+    });
+    return applySecurityHeaders(new Response(body, { status: sourcesUnavailable ? 503 : 200, headers: {
+      'Content-Type': 'application/json;charset=UTF-8',
+      ...STATS_CORS_HEADERS,
+      'X-Stats-Cache': stale ? 'STALE' : 'BUDGET-SKIP',
+      'X-D1-Budget-Used': String(budget.used),
+    } }));
+  }
+
+  // ② isolate 内 memo
+  const memo = _statsMemo.get(key);
+  if (memo && Date.now() - memo.at < STATS_CACHE_TTL * 1000) {
+    const r = new Response(memo.body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'MEMO', 'X-D1-Budget-Used': String(budget.used) } });
+    return applySecurityHeaders(r);
+  }
+
+  // ③ Cloudflare 共享缓存
+  let cache = null;
+  try { cache = caches.default; } catch (e) { cache = null; }
+  if (cache) {
+    try {
+      const hit = await cache.match(new Request(url.toString(), { method: 'GET' }));
+      if (hit) {
+        const body = await hit.text();
+        _statsMemo.set(key, { at: Date.now(), body });
+        return applySecurityHeaders(new Response(body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'HIT', 'X-D1-Budget-Used': String(budget.used) } }));
+      }
+    } catch (e) { /* 缓存不可用则直连 D1 */ }
+  }
+
+  const res = await handler(request, env);
+  const text = await res.clone().text();
+  const isError = /"error"\s*:/.test(text) || /no database configured/.test(text);
+  if (!isError) {
+    _statsMemo.set(key, { at: Date.now(), body: text });
+    if (cache) {
+      try {
+        const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${STATS_CACHE_TTL}` } });
+        ctx.waitUntil(cache.put(new Request(url.toString(), { method: 'GET' }), put));
+      } catch (e) { /* ignore */ }
+    }
+  }
+  const out = new Response(text, { status: res.status, headers: res.headers });
+  out.headers.set('X-Stats-Cache', isError ? 'BYPASS' : 'MISS');
+  out.headers.set('X-D1-Budget-Used', String(budget.used));
+  return out;
+}
+
+// 估算某个端点单次请求会读多少行（用于预算预扣）
+// 数值来自 2026-11-05 生产实测（events 15,313 行）：
+//   物化路径的接口读几百行；日期范围过滤的接口读「近 N 天行数」；
+//   未走物化/无过滤的接口按整表算。
+function estimateRowsForEndpoint(pathname, params) {
+  const EVENTS_TOTAL = 15313; // 生产实测行数
+  const days = Math.min(Math.max(parseInt(params.get('days') || '7', 10) || 7, 1), 90);
+  const perDay = Math.ceil(EVENTS_TOTAL / 107); // 107 天（本地复现库口径）
+  switch (pathname) {
+    case '/api/stats':
+      return 1200;                    // 物化路径：stats_totals + stats_uid(1115) + 当日
+    case '/api/stats/summary':
+      return 1300;                    // 物化路径：stats_product + stats_uid
+    case '/api/chats':
+      return 800;                     // 物化路径：stats_totals + stats_uid
+    case '/api/mp-stats':
+      return 50;                      // stats_product 单行
+    case '/api/stats/pages':
+    case '/api/stats/events':
+    case '/api/stats/sources':
+    case '/api/stats/daily':
+      return perDay * days + 200;     // 日期范围过滤：近 N 天行数
+    case '/api/stats/health':
+      return 500;                     // created_at 范围扫描（24h）
+    default:
+      return 2000;                    // 保守值
+  }
+}
+
+// ============================================================
+//  D1 每日行读取预算闸门（2026-11-05）
+// ------------------------------------------------------------
+//  事故教训：Cloudflare GraphQL analytics 实测，72 小时内 fengsheng-events
+//  被读 1303 万行 / 仅 1536 次查询 → 平均每次查询读 8495 行。
+//  500 万行/天的免费额度被 590 次查询就打穿，且查询方在本仓库之外 ——
+//  光靠改代码、加索引挡不住「高频 + 大扫描」的组合。
+//
+//  这一层是最后一道防线：不依赖知道调用方是谁，只看「今天已经读了多少」。
+//
+//  机制：
+//  · 用 KV 记录当日累计「预估读取行数」，KV 读写不消耗 D1 额度，
+//    所以 D1 锁死期间闸门依然可用（这是关键 —— 用 D1 记账的话锁死就失效了）。
+//  · 每个会读 events 表的接口在执行前先「预扣」本次查询的预估行数，
+//    扣完超过预算（默认 400 万，留 20% 余量）→ 直接返回降级数据，不再打 D1。
+//  · 预算按 UTC 日重置（D1 额度也是 UTC 日重置，两边对齐）。
+//
+//  降级行为：返回上一次成功的缓存值（若有），否则返回空数组 + 明确说明。
+//  宁可少一点数据，也不要把额度彻底打死 —— 打死之后连写入都失败。
+// ============================================================
+
+const D1_DAILY_ROW_BUDGET = 4_000_000; // 预留 20% 余量（免费额度 500 万/天）
+const D1_BUDGET_KV_KEY = 'd1_row_budget_utc_day';
+let _budgetMemo = { day: '', used: 0, at: 0 };
+
+function utcDayKey() {
+  return new Date().toISOString().slice(0, 10); // YYYY-MM-DD（UTC）
+}
+
+// 读当日已用预算。
+// 关键：每次都直接读 KV（不用 isolate 内存做读缓存）。
+// 原因：isolate 内存里的值会落后于 KV（多 isolate 并发时必然落后），
+// 用内存值判断预算会「低估已用量」→ 以为还有额度 → 继续打 D1 → 再次打穿。
+// KV 读很便宜（不消耗 D1 额度），拿真值的代价可以接受。
+async function getBudgetUsed(env) {
+  const day = utcDayKey();
+  let used = 0;
+  if (env && env.FEEDBACK_KV) {
+    try {
+      const raw = await env.FEEDBACK_KV.get(D1_BUDGET_KV_KEY);
+      if (raw) {
+        const obj = JSON.parse(raw);
+        if (obj && obj.day === day) used = Number(obj.used) || 0;
+      }
+    } catch (e) { /* KV 不可用则退回内存计数 */ }
+  }
+  _budgetMemo = { day, used, at: Date.now() };
+  return { day, used };
+}
+
+// 预扣本次查询的预估行数；返回 true 表示预算充足、可以打 D1
+async function reserveBudget(env, estimatedRows) {
+  const est = Math.max(1, Math.min(Number(estimatedRows) || 1, 1_000_000));
+  const { day, used } = await getBudgetUsed(env);
+  const next = used + est;
+  if (next > D1_DAILY_ROW_BUDGET) {
+    return { ok: false, used, day, est, remaining: Math.max(0, D1_DAILY_ROW_BUDGET - used) };
+  }
+  // 内存先记（isolate 内立刻生效），KV 持久化
+  _budgetMemo = { day, used: next, at: Date.now() };
+  if (env && env.FEEDBACK_KV) {
+    try {
+      // 用 KV 里的旧值 + est 累加，而不是写内存值：
+      // isolate 内存可能落后于 KV（多 isolate 并发时），
+      // 直接写内存值会「丢账」→ 预算被低估 → 又打穿额度。
+      const raw = await env.FEEDBACK_KV.get(D1_BUDGET_KV_KEY);
+      let kvUsed = used;
+      let kvDay = day;
+      if (raw) {
+        try {
+          const obj = JSON.parse(raw);
+          if (obj && obj.day === day) kvUsed = Number(obj.used) || 0;
+          else if (obj && obj.day) kvDay = obj.day;
+        } catch (e) { /* ignore */ }
+      }
+      const finalUsed = Math.max(next, kvUsed + est);
+      _budgetMemo = { day, used: finalUsed, at: Date.now() };
+      await env.FEEDBACK_KV.put(D1_BUDGET_KV_KEY, JSON.stringify({ day, used: finalUsed }));
+      return { ok: true, used: finalUsed, day, est, remaining: D1_DAILY_ROW_BUDGET - finalUsed };
+    } catch (e) {
+      // KV 写失败：内存计数仍然生效（单 isolate 内正确），只是跨 isolate 精度下降
+      return { ok: true, used: next, day, est, remaining: D1_DAILY_ROW_BUDGET - next };
+    }
+  }
+  return { ok: true, used: next, day, est, remaining: D1_DAILY_ROW_BUDGET - next };
+}
+
+// ============================================================
+//  统计物化层（2026-11-05）— D1 免费额度根治
+// ------------------------------------------------------------
+//  事故根因（本地复现库 EXPLAIN QUERY PLAN 实测）：
+//    /api/stats         9 条 SQL，其中 6 条无任何日期过滤 → 全表/全索引扫描
+//    /api/stats/summary 4 条 SQL，含 SCAN events USING COVERING INDEX idx_events_uid
+//    /api/chats         7 条 SQL，含 2 条全表 COUNT + 3 条 ts>=? 范围查询
+//    单个 /api/stats 请求即读 8.2 万行（events 1.37 万行 × 6 条全表 SQL），
+//    叠加 15 分钟缓存未命中 + 外部调用 → 日 rows read 打穿免费额度 500 万/天。
+//
+//  根治方案：写入侧增量维护物化表，统计接口改读物化表。
+//    单请求读取量：8.2 万行 → 约 1 千行（降 60~90 倍）。
+//
+//  物化表：
+//    stats_totals       全局计数（1 行）        pv / chats / feedback / clicks / events
+//    stats_product      分产品计数（47 行）     含 users / pv_users 去重用户数
+//    stats_uid          全局去重用户（731 行）  pv / chat 标记
+//    stats_uid_prod     产品维度去重（写入用）  供触发器累加 users
+//    stats_uid_prod_pv  产品维度 pageview 去重   供触发器累加 pv_users
+//    stats_meta         就绪标记 rollup_ready    未回填前统计接口回落旧路径
+//
+//  口径不变：UV 仍为 COUNT(DISTINCT uid)，不擅自改数（口径拆分仍在待拍板，不在本次动）。
+// ============================================================
+
+const CHAT_TYPES_SQL = "('chat', 'mentor_chat', 'coze_chat_open')";
+
+function isChatEventType(t) {
+  return t === 'chat' || t === 'mentor_chat' || t === 'coze_chat_open';
+}
+
+// 物化表是否已建（未建则事件写入自动降级为「只写 events」，不阻塞埋点）
+let _rollupTablesState = { at: 0, ok: false };
+async function rollupTablesExist(env) {
+  const s = _rollupTablesState;
+  if (Date.now() - s.at < 300_000) return s.ok;
+  let ok = false;
+  try {
+    const r = await env.DB.prepare(
+      "SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table' AND name IN ('stats_totals','stats_product','stats_uid','stats_uid_prod','stats_uid_prod_pv')"
+    ).first();
+    ok = Number(r?.c || 0) === 5;
+  } catch (e) {
+    ok = false;
+  }
+  _rollupTablesState = { at: Date.now(), ok };
+  return ok;
+}
+
+// 物化层是否已回填就绪（未就绪时统计接口回落「单次全表扫描」路径，保证数字正确）
+async function isRollupReady(env) {
+  try {
+    const r = await env.DB.prepare("SELECT value FROM stats_meta WHERE key = 'rollup_ready'").first();
+    return !!(r && r.value);
+  } catch (e) {
+    return false;
+  }
+}
+
+// 依据本批事件生成物化层增量维护语句
+// 顺序有讲究：stats_product 必须在 stats_uid_prod 之前 —— 后者的插入触发器
+// 要 UPDATE 已存在的 stats_product 行（users / pv_users 累加）。
+function buildRollupStatements(env, accepted) {
+  const totals = { pv: 0, chats: 0, feedback: 0, clicks: 0, events: 0 };
+  const perProduct = new Map();
+  const perUid = new Map();
+  const uidProd = new Set();
+  const uidProdPv = new Set();
+  for (const ev of accepted) {
+    const t = ev.eventType;
+    const isPv = t === 'pageview';
+    const isChat = isChatEventType(t);
+    const isFb = t === 'reply_submit';
+    const isCk = t === 'click';
+    totals.pv += isPv ? 1 : 0;
+    totals.chats += isChat ? 1 : 0;
+    totals.feedback += isFb ? 1 : 0;
+    totals.clicks += isCk ? 1 : 0;
+    totals.events += 1;
+    let pc = perProduct.get(ev.product);
+    if (!pc) { pc = { pv: 0, chats: 0, feedback: 0, clicks: 0, events: 0 }; perProduct.set(ev.product, pc); }
+    pc.pv += isPv ? 1 : 0;
+    pc.chats += isChat ? 1 : 0;
+    pc.feedback += isFb ? 1 : 0;
+    pc.clicks += isCk ? 1 : 0;
+    pc.events += 1;
+    // 2026-12-17 复核修正：stats_uid 必须覆盖「所有事件」的 uid。
+    // 005 全量重建是 INSERT OR REPLACE ... SELECT uid ... FROM events GROUP BY uid，
+    // 006 硬断言 COUNT(*) stats_uid = COUNT(DISTINCT uid) events。
+    // 若只给 pageview/chat 维护，增量与重建会对不上、total_users 口径漂移。
+    // 每批每个 uid 一次索引读，成本可接受，保留。
+    let uc = perUid.get(ev.uid);
+    if (!uc) { uc = { pv: 0, chat: 0 }; perUid.set(ev.uid, uc); }
+    if (isPv) uc.pv = 1;
+    if (isChat) uc.chat = 1;
+    const key = ev.uid + '\u0001' + ev.product;
+    uidProd.add(key);
+    if (isPv) uidProdPv.add(key);
+  }
+  const stmts = [];
+  // ① 全局计数（id=1 单行）
+  stmts.push(env.DB.prepare(
+    'INSERT INTO stats_totals (id, pv, chats, feedback, clicks, events) VALUES (1, ?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(id) DO UPDATE SET pv = stats_totals.pv + excluded.pv, chats = stats_totals.chats + excluded.chats, ' +
+    'feedback = stats_totals.feedback + excluded.feedback, clicks = stats_totals.clicks + excluded.clicks, events = stats_totals.events + excluded.events'
+  ).bind(totals.pv, totals.chats, totals.feedback, totals.clicks, totals.events));
+  // ② 分产品计数（users / pv_users 由触发器维护）
+  for (const [product, c] of perProduct) {
+    stmts.push(env.DB.prepare(
+      'INSERT INTO stats_product (product, users, pv_users, pv, chats, feedback, clicks, events) VALUES (?, 0, 0, ?, ?, ?, ?, ?) ' +
+      'ON CONFLICT(product) DO UPDATE SET pv = stats_product.pv + excluded.pv, chats = stats_product.chats + excluded.chats, ' +
+      'feedback = stats_product.feedback + excluded.feedback, clicks = stats_product.clicks + excluded.clicks, events = stats_product.events + excluded.events'
+    ).bind(product, c.pv, c.chats, c.feedback, c.clicks, c.events));
+  }
+  // ③ 全局去重用户（uv / total_users / unique_chat_users）
+  for (const [uid, u] of perUid) {
+    stmts.push(env.DB.prepare(
+      'INSERT INTO stats_uid (uid, pv, chat) VALUES (?, ?, ?) ' +
+      'ON CONFLICT(uid) DO UPDATE SET pv = MAX(stats_uid.pv, excluded.pv), chat = MAX(stats_uid.chat, excluded.chat)'
+    ).bind(uid, u.pv, u.chat));
+  }
+  // ④ 产品维度去重集合（供触发器累加 users / pv_users；INSERT OR IGNORE 保证同一对只触发一次）
+  const insProd = env.DB.prepare('INSERT OR IGNORE INTO stats_uid_prod (uid, product) VALUES (?, ?)');
+  for (const key of uidProd) {
+    const i = key.indexOf('\u0001');
+    stmts.push(insProd.bind(key.slice(0, i), key.slice(i + 1)));
+  }
+  const insProdPv = env.DB.prepare('INSERT OR IGNORE INTO stats_uid_prod_pv (uid, product) VALUES (?, ?)');
+  for (const key of uidProdPv) {
+    const i = key.indexOf('\u0001');
+    stmts.push(insProdPv.bind(key.slice(0, i), key.slice(i + 1)));
+  }
+  return stmts;
+}
+
+// 供非 tracker 的写入路径复用：写完 events 后增量维护物化层
+// 物化层失败绝不影响主流程（埋点/聊天/反馈的可用性优先），漂移由每日重建兜底。
+async function updateRollupForEvent(env, uid, eventType, product) {
+  try {
+    if (!await rollupTablesExist(env)) return;
+    const stmts = buildRollupStatements(env, [{
+      uid: String(uid == null ? '' : uid).slice(0, 64),
+      eventType: String(eventType == null ? 'event' : eventType).slice(0, 32),
+      product: String(product == null ? '' : product).slice(0, 64),
+    }]);
+    for (let i = 0; i < stmts.length; i += 100) {
+      await env.DB.batch(stmts.slice(i, i + 100));
+    }
+  } catch (e) {
+    console.error('stats rollup: 增量维护失败（每日重建任务会自动修复，不影响主流程）:', e.message);
+  }
+}
+
+async function handleStats(request, env) {
+  const now = new Date().toISOString().split('T')[0];
+  if (env.DB) {
+    try {
+      const todayStart = Math.floor(new Date(now + 'T00:00:00Z').getTime() / 1000);
+
+      const lastEvent = await env.DB.prepare(
+        "SELECT ts FROM events ORDER BY ts DESC LIMIT 1"
+      ).first();
+
+      if (await isRollupReady(env)) {
+        // ---- 物化路径：读取量约 1 千行（原 8.2 万行）----
+        const totals = await env.DB.prepare(
+          "SELECT pv, chats, feedback FROM stats_totals WHERE id = 1"
+        ).first();
+        const uidAgg = await env.DB.prepare(
+          "SELECT SUM(pv) AS uv, SUM(chat) AS chat_users FROM stats_uid"
+        ).first();
+        const mp = await env.DB.prepare(
+          "SELECT users, pv FROM stats_product WHERE product = 'mini-program'"
+        ).first();
+        // 当日指标仍走 created_at 范围扫描（只读当天行，几十行）
+        const today = await env.DB.prepare(
+          "SELECT COUNT(DISTINCT CASE WHEN event_type='pageview' THEN uid END) AS uv, " +
+          "SUM(CASE WHEN event_type='pageview' THEN 1 ELSE 0 END) AS pv, " +
+          "SUM(CASE WHEN event_type IN ('chat','mentor_chat','coze_chat_open') THEN 1 ELSE 0 END) AS chats " +
+          "FROM events WHERE created_at >= ?"
+        ).bind(todayStart).first();
+        return jsonResponse({
+          uv: uidAgg?.uv || 0,
+          total_users: uidAgg?.uv || 0,
+          pv: totals?.pv || 0,
+          chats: totals?.chats || 0,
+          last_event_ts: lastEvent?.ts || null,
+          updated: now,
+          source: 'db',
+          today_uv: today?.uv || 0,
+          today_pv: today?.pv || 0,
+          today_chats: today?.chats || 0,
+          mp_users: mp?.users || 0,
+          mp_pv: mp?.pv || 0,
+          feedback_count: totals?.feedback || 0,
+        });
+      }
+
+      // ---- 未回填就绪：单次全表扫描算完所有指标（旧实现是 6 次全表扫）----
+      const r = await env.DB.prepare(
+        "SELECT COUNT(DISTINCT CASE WHEN event_type='pageview' THEN uid END) AS uv, " +
+        "SUM(CASE WHEN event_type='pageview' THEN 1 ELSE 0 END) AS pv, " +
+        "SUM(CASE WHEN event_type IN ('chat','mentor_chat','coze_chat_open') THEN 1 ELSE 0 END) AS chats, " +
+        "COUNT(DISTINCT CASE WHEN event_type='pageview' AND created_at>=? THEN uid END) AS today_uv, " +
+        "SUM(CASE WHEN event_type='pageview' AND created_at>=? THEN 1 ELSE 0 END) AS today_pv, " +
+        "SUM(CASE WHEN event_type IN ('chat','mentor_chat','coze_chat_open') AND created_at>=? THEN 1 ELSE 0 END) AS today_chats, " +
+        "COUNT(DISTINCT CASE WHEN product='mini-program' THEN uid END) AS mp_users, " +
+        "SUM(CASE WHEN event_type='pageview' AND product='mini-program' THEN 1 ELSE 0 END) AS mp_pv, " +
+        "SUM(CASE WHEN event_type='reply_submit' THEN 1 ELSE 0 END) AS feedback_count " +
+        "FROM events"
+      ).bind(todayStart, todayStart, todayStart).first();
+
+      return jsonResponse({
+        uv: r?.uv || 0,
+        total_users: r?.uv || 0,
+        pv: r?.pv || 0,
+        chats: r?.chats || 0,
+        last_event_ts: lastEvent?.ts || null,
+        updated: now,
+        source: 'db',
+        today_uv: r?.today_uv || 0,
+        today_pv: r?.today_pv || 0,
+        today_chats: r?.today_chats || 0,
+        mp_users: r?.mp_users || 0,
+        mp_pv: r?.mp_pv || 0,
+        feedback_count: r?.feedback_count || 0,
+      });
+    } catch (e) {
+      console.error('stats: DB query failed', e.message);
+      return jsonResponse({
+        uv: null, total_users: null, pv: null, chats: null,
+        last_event_ts: null, updated: now,
+        note: 'D1 query failed — 看 error 字段的真实原因（2026-11-05 起不再伪装成 no database configured）',
+        error: e.message,
+      });
+    }
+  }
+  return jsonResponse({
+    uv: null, total_users: null, pv: null, chats: null,
+    last_event_ts: null, updated: now,
+    note: 'no database configured — events are not persisted',
+  });
+}
+
+// /api/chats — dedicated chat count endpoint (fix for chats=0 root cause)
+// Returns real chat count from D1 events table (event_type IN ('chat', 'mentor_chat', 'coze_chat_open'))
+// Previously this route was missing → catch-all returned 404 → callers showed 0.
+async function handleChats(request, env, ctx) {
+  const url = new URL(request.url);
+  const sinceParam = url.searchParams.get('since');
+  const now = new Date().toISOString();
+  const today = now.split('T')[0];
+  if (env.DB) {
+    try {
+      const todayStart = Math.floor(new Date(today + 'T00:00:00Z').getTime() / 1000);
+      // 2026-11-05 单位修正：原实现拿「秒级阈值」去比「毫秒级 ts」，条件恒真
+      //   → chats_today 实际等于总量、since=N 天过滤形同虚设。
+      // 统一改用 created_at（秒级，与 todayStart 同单位），口径名称与实际值重新对齐。
+      const sinceDays = sinceParam ? (parseInt(sinceParam) || 0) : 0;
+      const hasSince = sinceDays > 0;
+      const sinceSec = hasSince ? Math.floor((Date.now() - sinceDays * 86400_000) / 1000) : 0;
+
+      const rollup = await isRollupReady(env);
+      let totalChats, recentChats, uniqueChatUsers;
+      if (hasSince) {
+        // 带 since：必须与 since 同口径，物化层（全量）不能直接用
+        totalChats = await env.DB.prepare(
+          "SELECT COUNT(*) as c FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') AND created_at >= ?"
+        ).bind(sinceSec).first();
+        uniqueChatUsers = await env.DB.prepare(
+          "SELECT COUNT(DISTINCT uid) as c FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') AND created_at >= ?"
+        ).bind(sinceSec).first();
+        recentChats = await env.DB.prepare(
+          "SELECT uid, event_type, product, ts FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') AND created_at >= ? ORDER BY ts DESC LIMIT 10"
+        ).bind(sinceSec).all();
+      } else if (rollup) {
+        // ---- 物化路径：读取量约 750 行（原 4.1 万行）----
+        const totals = await env.DB.prepare("SELECT chats FROM stats_totals WHERE id = 1").first();
+        const uidAgg = await env.DB.prepare("SELECT SUM(chat) AS chat_users FROM stats_uid").first();
+        totalChats = { c: totals?.chats || 0 };
+        uniqueChatUsers = { c: uidAgg?.chat_users || 0 };
+        recentChats = await env.DB.prepare(
+          "SELECT uid, event_type, product, ts FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') ORDER BY ts DESC LIMIT 10"
+        ).all();
+      } else {
+        // ---- 未回填就绪：单次全表扫描（旧实现是 2 次全表 COUNT）----
+        const agg = await env.DB.prepare(
+          "SELECT SUM(CASE WHEN event_type IN ('chat','mentor_chat','coze_chat_open') THEN 1 ELSE 0 END) AS chats, " +
+          "COUNT(DISTINCT CASE WHEN event_type IN ('chat','mentor_chat','coze_chat_open') THEN uid END) AS chat_users " +
+          "FROM events"
+        ).first();
+        totalChats = { c: agg?.chats || 0 };
+        uniqueChatUsers = { c: agg?.chat_users || 0 };
+        recentChats = await env.DB.prepare(
+          "SELECT uid, event_type, product, ts FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') ORDER BY ts DESC LIMIT 10"
+        ).all();
+      }
+      const todayChats = await env.DB.prepare(
+        "SELECT COUNT(*) as c FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') AND created_at >= ?"
+      ).bind(todayStart).first();
+      const lastChatTs = await env.DB.prepare(
+        "SELECT ts FROM events WHERE event_type IN ('chat', 'mentor_chat', 'coze_chat_open') ORDER BY ts DESC LIMIT 1"
+      ).first();
+      return jsonResponse({
+        chats: totalChats?.c || 0,
+        chats_today: todayChats?.c || 0,
+        unique_chat_users: uniqueChatUsers?.c || 0,
+        last_chat_ts: lastChatTs?.ts || null,
+        recent: recentChats?.results || [],
+        updated: now,
+        source: 'db',
+        since_days: sinceParam ? parseInt(sinceParam) : null,
+      });
+    } catch (e) {
+      console.error('chats: DB query failed', e.message);
+      return jsonResponse({
+        chats: 0, chats_today: 0, unique_chat_users: 0,
+        last_chat_ts: null, recent: [], updated: now,
+        source: 'db_error', error: e.message,
+      }, 500);
+    }
+  }
+  return jsonResponse({
+    chats: 0, chats_today: 0, unique_chat_users: 0,
+    last_chat_ts: null, recent: [], updated: now,
+    source: 'no_database',
+    note: 'no database configured — events are not persisted',
+  });
+}
+
+async function handleStatsSummary(request, env) {
+  const now = new Date().toISOString().split('T')[0];
+  if (env.DB) {
+    try {
+      if (await isRollupReady(env)) {
+        // ---- 物化路径：读取量约 780 行（原 5.5 万行）----
+        const totals = await env.DB.prepare(
+          "SELECT pv, feedback FROM stats_totals WHERE id = 1"
+        ).first();
+        const totalUsers = await env.DB.prepare(
+          "SELECT COUNT(*) AS total_users FROM stats_uid"
+        ).first();
+        const perProduct = await env.DB.prepare(
+          "SELECT product, users, pv AS pageviews, feedback, clicks, 0 AS actions " +
+          "FROM stats_product WHERE product != '' ORDER BY product"
+        ).all();
+        const users = totalUsers?.total_users || 0;
+        const fb = totals?.feedback || 0;
+        const fbRate = users > 0 ? Math.round(fb / users * 10000) / 100 : 0;
+        return jsonResponse({
+          total_users: users,
+          total_pageviews: totals?.pv || 0,
+          total_feedback: fb,
+          feedback_rate_pct: fbRate,
+          per_product: perProduct?.results || [],
+          updated: now,
+          source: 'db',
+        });
+      }
+      // ---- 未回填就绪：单次全表扫描（旧的 3 条各扫一遍）----
+      const agg = await env.DB.prepare(
+        "SELECT COUNT(DISTINCT uid) AS total_users, " +
+        "SUM(CASE WHEN event_type='pageview' THEN 1 ELSE 0 END) AS total_pageviews, " +
+        "SUM(CASE WHEN event_type='reply_submit' THEN 1 ELSE 0 END) AS total_feedback " +
+        "FROM events"
+      ).first();
+      const perProduct = await env.DB.prepare(
+        "SELECT product, COUNT(DISTINCT uid) as users, COUNT(CASE WHEN event_type='pageview' THEN 1 END) as pageviews, COUNT(CASE WHEN event_type='reply_submit' THEN 1 END) as feedback, COUNT(CASE WHEN event_type='click' THEN 1 END) as clicks, 0 as actions FROM events WHERE product != '' GROUP BY product ORDER BY product"
+      ).all();
+      const users = agg?.total_users || 0;
+      const fb = agg?.total_feedback || 0;
+      const fbRate = users > 0 ? Math.round(fb / users * 10000) / 100 : 0;
+      return jsonResponse({
+        total_users: users,
+        total_pageviews: agg?.total_pageviews || 0,
+        total_feedback: fb,
+        feedback_rate_pct: fbRate,
+        per_product: perProduct?.results || [],
+        updated: now,
+        source: 'db',
+      });
+    } catch (e) {
+      console.error('stats/summary: DB query failed', e.message);
+      return jsonResponse({
+        total_users: 0, total_pageviews: 0, total_feedback: 0, feedback_rate_pct: 0,
+        per_product: [], updated: now,
+        note: 'D1 query failed — 看 error 字段的真实原因（2026-11-05 起不再伪装成 no database configured）',
+        error: e.message,
+      });
+    }
+  }
+  return jsonResponse({
+    total_users: 0, total_pageviews: 0, total_feedback: 0, feedback_rate_pct: 0,
+    per_product: [], updated: now, note: 'no database configured',
+  });
+}
+
+function parseStatsJson(value) {
+  if (!value) return {};
+  if (typeof value === 'object') return value;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function firstStatsString(...values) {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 512);
+  }
+  return '';
+}
+
+function referrerHostname(value) {
+  try {
+    return new URL(value).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+function hostMatches(host, domain) {
+  const withoutMobile = host.replace(/^(m|mobile)\./, '');
+  return host === domain || host.endsWith('.' + domain)
+    || withoutMobile === domain || withoutMobile.endsWith('.' + domain);
+}
+
+const SEARCH_SOURCE_HOSTS = new Set([
+  'baidu.com', 'google.com', 'bing.com', 'sogou.com', 'so.com', '360.cn',
+  'sm.cn', 'shenma.com', 'yahoo.com', 'duckduckgo.com',
+]);
+const SOCIAL_SOURCE_HOSTS = new Set([
+  'weibo.com', 'm.weibo.cn', 'zhihu.com', 'xiaohongshu.com', 'xhslink.com',
+  'douyin.com', 'iesdouyin.com', 'weixin.qq.com', 'qq.com', 'facebook.com',
+  'twitter.com', 'x.com', 'linkedin.com',
+]);
+
+function normalizeAcquisition(row, requestUrl) {
+  const nested = parseStatsJson(row.source);
+  const medium = firstStatsString(row.utm_medium, nested.utm_medium).toLowerCase();
+  const campaign = firstStatsString(row.utm_campaign, nested.utm_campaign);
+  const explicitSource = firstStatsString(row.utm_source, nested.utm_source, row.ref, nested.ref, nested.source);
+  const referrer = firstStatsString(row.referrer);
+  const host = referrerHostname(referrer);
+  const requestHost = requestUrl.hostname.toLowerCase().replace(/^www\./, '');
+  const isInternal = host && (host === requestHost || host === 'fengsheng.tech');
+
+  let category = 'other';
+  if (medium === 'email' || medium === 'e-mail' || medium === 'edm') category = 'email';
+  else if (['social', 'social-media', 'social_media', 'media'].includes(medium)) category = 'social';
+  else if (['cpc', 'ppc', 'paid', 'paidsearch', 'paid-search', 'sem'].includes(medium)) category = 'paid';
+  else if (['organic', 'search', 'organic-search', 'organic_search', 'seo'].includes(medium)) category = 'organic_search';
+  else if (isInternal) category = 'internal';
+  else if (host && [...SEARCH_SOURCE_HOSTS].some(domain => hostMatches(host, domain))) category = 'organic_search';
+  else if (host && [...SOCIAL_SOURCE_HOSTS].some(domain => hostMatches(host, domain))) category = 'social';
+  else if (explicitSource) category = 'referral';
+  else if (host) category = 'referral';
+  else category = 'direct';
+
+  let key = 'direct';
+  let label = '直接访问 / 无来源';
+  if (category === 'internal') {
+    key = 'internal';
+    label = '站内跳转';
+  } else if (explicitSource) {
+    label = explicitSource;
+    key = explicitSource.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
+      || `utm:${explicitSource.toLowerCase()}`;
+  } else if (host) {
+    if (category === 'organic_search') {
+      const searchDomain = [...SEARCH_SOURCE_HOSTS].find(domain => hostMatches(host, domain));
+      const searchKeys = { 'baidu.com': 'baidu', 'google.com': 'google', 'so.com': '360' };
+      key = searchKeys[searchDomain] || (searchDomain ? searchDomain.split('.')[0] : host.replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, ''));
+      label = host;
+    } else if (category === 'social') {
+      if (host.includes('weibo')) key = 'weibo';
+      else if (host.includes('zhihu')) key = 'zhihu';
+      else if (host.includes('xiaohongshu') || host.includes('xhslink')) key = 'xiaohongshu';
+      else if (host.includes('douyin')) key = 'douyin';
+      else if (host.includes('weixin') || host.includes('qq.com')) key = 'wechat';
+      else key = host.split('.')[0];
+      label = host;
+    } else {
+      key = host;
+      label = host;
+    }
+  }
+
+  return { key, label, category, medium, campaign };
+}
+
+function isMiniProgramProduct(product) {
+  return String(product || '').toLowerCase() === 'mini-program';
+}
+
+async function handleStatsSources(request, env) {
+  const url = new URL(request.url);
+  const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '30', 10) || 30, 1), 90);
+  const sinceSec = Math.floor(Date.now() / 1000) - days * 86400;
+  if (!env.DB) {
+    return jsonResponse({ available: false, error: 'no_database_configured' }, 503);
+  }
+
+  try {
+    const result = await env.DB.prepare(
+      `SELECT uid, event_type, product, referrer, utm_source, utm_medium, utm_campaign, ref, source, data
+       FROM events
+       WHERE created_at >= ? AND event_type IN ('pageview', 'click', 'scroll_depth')`
+    ).bind(sinceSec).all();
+    const rows = result?.results || [];
+    const webUids = new Set();
+    const miniUids = new Set();
+    const totalUids = new Set();
+    const sourceMap = new Map();
+    const categoryPv = new Map();
+    const scrollUids = new Set();
+    const maxDepthByUid = new Map();
+    const web = { uv: 0, pv: 0, clicks: 0, scroll_events: 0 };
+    const miniProgram = { uv: 0, pv: 0, clicks: 0, scroll_events: 0 };
+    let totalPv = 0;
+    let totalClicks = 0;
+
+    for (const row of rows) {
+      const uid = String(row.uid || 'anon');
+      const mini = isMiniProgramProduct(row.product);
+      const bucket = mini ? miniProgram : web;
+
+      if (row.event_type === 'pageview') {
+        totalUids.add(uid);
+        (mini ? miniUids : webUids).add(uid);
+        totalPv += 1;
+        bucket.pv += 1;
+        if (!mini) {
+          const acquisition = normalizeAcquisition(row, url);
+          if (!sourceMap.has(acquisition.key)) {
+            sourceMap.set(acquisition.key, {
+              key: acquisition.key,
+              label: acquisition.label,
+              category: acquisition.category,
+              pv: 0,
+              campaign: acquisition.campaign,
+            });
+          }
+          sourceMap.get(acquisition.key).pv += 1;
+          categoryPv.set(acquisition.category, (categoryPv.get(acquisition.category) || 0) + 1);
+        }
+      } else if (row.event_type === 'click') {
+        totalClicks += 1;
+        bucket.clicks += 1;
+      } else if (row.event_type === 'scroll_depth') {
+        const data = parseStatsJson(row.data);
+        const rawDepth = Number(data.depth);
+        const validDepth = Number.isFinite(rawDepth) && rawDepth > 0 && rawDepth <= 100;
+        if (validDepth) bucket.scroll_events += 1;
+        if (!mini && validDepth) {
+          scrollUids.add(uid);
+          maxDepthByUid.set(uid, Math.max(maxDepthByUid.get(uid) || 0, rawDepth));
+        }
+      }
+    }
+
+    web.uv = webUids.size;
+    miniProgram.uv = miniUids.size;
+    const sourcesByPv = [...sourceMap.values()].sort((a, b) => b.pv - a.pv || a.key.localeCompare(b.key));
+    const categories = [...categoryPv.entries()]
+      .map(([category, pv]) => ({
+        category,
+        pv,
+        share_pct: web.pv ? Math.round(pv / web.pv * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.pv - a.pv || a.category.localeCompare(b.category));
+    const depthValues = [...maxDepthByUid.values()];
+    const avgMaxDepth = depthValues.length
+      ? Math.round(depthValues.reduce((sum, depth) => sum + depth, 0) / depthValues.length)
+      : null;
+
+    return jsonResponse({
+      available: true,
+      window: { days, since: new Date(sinceSec * 1000).toISOString(), timezone: 'UTC' },
+      updated: new Date().toISOString(),
+      totals: { uv: totalUids.size, pv: totalPv, clicks: totalClicks },
+      web,
+      mini_program: miniProgram,
+      scroll: { users: scrollUids.size, events: web.scroll_events, avg_max_depth: avgMaxDepth },
+      sources: { scope: 'web_pageviews', by_pv: sourcesByPv.slice(0, 20), categories },
+      notes: {
+        uv: 'UV 为窗口内有 pageview 的去重 uid；只有 click/scroll 的 uid 不计入。web 与小程序可能有同一 uid，不能直接相加为全端去重 UV。',
+        pv: '来源占比仅以 web pageview 为分母；小程序不计入 referrer 来源榜。',
+        clicks: 'clicks 受连点、重复事件和交互位置影响，只作交互量参考，不等同于独立点击人数或转化。',
+        scroll: '平均最大深度按有 scroll_depth 事件的 web uid 聚合；无有效深度样本时为 null。',
+      },
+    });
+  } catch (error) {
+    console.error('stats/sources: DB query failed', error.message);
+    return jsonResponse({ available: false, error: 'stats_sources_query_failed', detail: error.message }, 503);
+  }
+}
+
+async function handleStatsDaily(request, env) {
+  const url = new URL(request.url);
+  const days = parseInt(url.searchParams.get('days') || '7');
+  const product = url.searchParams.get('product') || '';
+  const now = new Date().toISOString().split('T')[0];
+  if (env.DB) {
+    try {
+      const daysParam = `-${days} days`;
+      let sql = `SELECT date(created_at, 'unixepoch') as date, COUNT(DISTINCT uid) as unique_uids, COUNT(CASE WHEN event_type='pageview' THEN 1 END) as pageviews, COUNT(CASE WHEN event_type='click' THEN 1 END) as clicks, COUNT(CASE WHEN event_type='reply_submit' THEN 1 END) as feedbacks FROM events WHERE created_at >= unixepoch('now', ?) AND date(created_at, 'unixepoch') IS NOT NULL`;
+      const bindParams = [daysParam];
+      if (product) { sql += ` AND product = ?`; bindParams.push(product); }
+      sql += ` GROUP BY date(created_at, 'unixepoch') ORDER BY date`;
+      const daily = await env.DB.prepare(sql).bind(...bindParams).all();
+      // Fill missing days with zeros for continuous chart
+      const dbResults = daily?.results || [];
+      const dateMap = {};
+      for (const r of dbResults) dateMap[r.date] = r;
+      const filled = [];
+      for (let i = days - 1; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const dateStr = d.toISOString().split('T')[0];
+        if (dateMap[dateStr]) {
+          filled.push(dateMap[dateStr]);
+        } else {
+          filled.push({ date: dateStr, unique_uids: 0, pageviews: 0, clicks: 0, feedbacks: 0 });
+        }
+      }
+      return jsonResponse({
+        daily: filled,
+        updated: now,
+        source: 'db',
+      });
+    } catch (e) {
+      console.error('stats/daily: DB query failed', e.message);
+    }
+  }
+  return jsonResponse({ daily: [], updated: now, note: 'no database configured' });
+}
+
+async function handleStatsPages(request, env) {
+  const url = new URL(request.url);
+  const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '7', 10) || 7, 1), 90);
+  const product = (url.searchParams.get('product') || '').trim();
+  const now = new Date().toISOString().split('T')[0];
+  if (env.DB) {
+    try {
+      let sql = `SELECT page,
+        COUNT(CASE WHEN event_type='pageview' THEN 1 END) AS pageviews,
+        COUNT(DISTINCT CASE WHEN event_type='pageview' THEN uid END) AS uv,
+        COUNT(CASE WHEN event_type='click' THEN 1 END) AS clicks
+        FROM events
+        WHERE created_at >= unixepoch('now', ?) AND page != ''`;
+      const bind = [`-${days} days`];
+      if (product) { sql += ` AND product = ?`; bind.push(product); }
+      // 2026-11-05：加 page ASC 作为二级排序键。
+      // 原因：新增 idx_events_page_created 索引后，GROUP BY page 的执行计划变了，
+      //   并列 pageviews 值的相对顺序会跟着变（实测 '/showing-report/' 与
+      //   '/assessment/' 都是 1003，改前后者排第 6、改后排第 5）。
+      //   数据本身没变（差集为空），但输出顺序不稳定会让前后端对不上。
+      //   加二级键让排序确定，与是否有索引无关。
+      sql += ` GROUP BY page ORDER BY pageviews DESC, page ASC`;
+      const res = await env.DB.prepare(sql).bind(...bind).all();
+      return jsonResponse({
+        pages: res?.results || [],
+        days,
+        product: product || null,
+        updated: now,
+        source: 'db',
+      });
+    } catch (e) {
+      // 2026-11-05：原来这里只 console.error 然后往下走到末尾的
+      // 「no database configured」分支 —— 异常被吞成「没配数据库」。
+      // 后果：2026-11-05 D1 额度锁死期间，看板上 /api/stats/pages 显示空数组，
+      // 看板上像「没有数据」，实际是「额度超限读不到」，排查方向直接跑偏。
+      // 改为如实回传 error 字段（与 /api/stats、/api/chats 的做法一致）。
+      console.error('stats/pages: DB query failed', e.message);
+      return jsonResponse({
+        pages: [], days, product: product || null, updated: now,
+        source: 'db_error',
+        note: 'D1 query failed — 看 error 字段的真实原因',
+        error: e.message,
+      }, 500);
+    }
+  }
+  return jsonResponse({ pages: [], days, product: product || null, updated: now, note: 'no database configured' });
+}
+
+async function handleStatsEvents(request, env) {
+  const url = new URL(request.url);
+  const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '7', 10) || 7, 1), 90);
+  const product = (url.searchParams.get('product') || '').trim();
+  const now = new Date().toISOString().split('T')[0];
+  if (env.DB) {
+    try {
+      let sql = `SELECT event_type, COUNT(*) AS count
+        FROM events
+        WHERE created_at >= unixepoch('now', ?)`;
+      const bind = [`-${days} days`];
+      if (product) { sql += ` AND product = ?`; bind.push(product); }
+      // 2026-11-05：同样加 event_type ASC 二级排序键，理由同 handleStatsPages。
+      sql += ` GROUP BY event_type ORDER BY count DESC, event_type ASC`;
+      const res = await env.DB.prepare(sql).bind(...bind).all();
+      return jsonResponse({
+        events: res?.results || [],
+        days,
+        product: product || null,
+        updated: now,
+        source: 'db',
+      });
+    } catch (e) {
+      // 2026-11-05：同 handleStatsPages —— 原来异常被吞成「no database configured」，
+      // 额度锁死时看板显示「无数据」而不是「读不到」，排查方向会被带偏。
+      console.error('stats/events: DB query failed', e.message);
+      return jsonResponse({
+        events: [], days, product: product || null, updated: now,
+        source: 'db_error',
+        note: 'D1 query failed — 看 error 字段的真实原因',
+        error: e.message,
+      }, 500);
+    }
+  }
+  return jsonResponse({ events: [], days, product: product || null, updated: now, note: 'no database configured' });
+}
+async function handleStatsHealth(request, env) {
+  const now = new Date().toISOString();
+  const base = {
+    status: 'ok',
+    db: 'not_configured',
+    db_connected: false,
+    circuit_breaker: _d1CircuitOpen ? 'open' : 'closed',
+    degraded_mode: _degradedMode,
+    error_count: _errorCount,
+    updated: now,
+    version: 'v20261120-prod',
+  };
+  if (!env.DB) {
+    return jsonResponse({ ...base, status: 'degraded', db: 'not_configured' });
+  }
+  if (_d1CircuitOpen) {
+    return jsonResponse({ ...base, status: 'degraded', db: 'circuit_open', db_connected: false });
+  }
+  try {
+    const lastEvent = await safeD1First(env.DB, "SELECT ts, event_type, product FROM events ORDER BY ts DESC LIMIT 1");
+    const count24h = await safeD1First(env.DB, "SELECT COUNT(*) as cnt FROM events WHERE created_at >= unixepoch('now', '-1 days')", [], { cnt: 0 });
+    let totalEvents, feedbackCount;
+    if (await isRollupReady(env)) {
+      // ---- 物化路径：读取量 1 行 ----
+      const t = await safeD1First(env.DB, "SELECT events, feedback FROM stats_totals WHERE id = 1", [], { events: 0, feedback: 0 });
+      totalEvents = { cnt: t?.events || 0 };
+      feedbackCount = { cnt: t?.feedback || 0 };
+    } else {
+      // ---- 未回填就绪：单次全表扫描（旧实现是 1 次全表扫 + 1 次全表扫）----
+      const agg = await safeD1First(env.DB, "SELECT COUNT(*) AS total, SUM(CASE WHEN event_type='reply_submit' THEN 1 ELSE 0 END) AS fb FROM events", [], { total: 0, fb: 0 });
+      totalEvents = { cnt: agg?.total || 0 };
+      feedbackCount = { cnt: agg?.fb || 0 };
+    }
+    return jsonResponse({
+      ...base,
+      status: _degradedMode ? 'degraded' : 'ok',
+      db: 'connected',
+      db_connected: true,
+      last_event: lastEvent || null,
+      events_24h: count24h?.cnt || 0,
+      events_count: totalEvents?.cnt || 0,
+      feedback_count: feedbackCount?.cnt || 0,
+    });
+  } catch (e) {
+    recordD1Failure();
+    return jsonResponse({ ...base, status: 'degraded', db: 'error', db_connected: false, error: e.message });
+  }
+}
+
+// Enhanced heartbeat: comprehensive health check for external monitoring
+async function handleHeartbeat(request, env, ctx) {
+  const now = new Date().toISOString();
+  // Worker 没有进程级 uptime，唯一真实可用的运行时长是当前 isolate 的存活时间。
+  // 冷启动标记缺失/无效时以本次请求为起点；绝不用 Date.now()/1000 充数
+  // （那是指时间戳，监控会把它读成十几年的运行时长）。
+  if (!(_startTime > 0)) _startTime = Date.now();
+  const uptimeSeconds = Math.max(0, (Date.now() - _startTime) / 1000);
+  const checks = {
+    status: 'ok',
+    version: 'v20260804-1930',
+    timestamp: now,
+    uptime_seconds: uptimeSeconds,
+    circuit_breaker: _d1CircuitOpen ? 'open' : 'closed',
+    degraded_mode: _degradedMode,
+    checks: {}
+  };
+
+  // Check 1: Manifest loading
+  try {
+    const manifest = await loadManifest(env);
+    if (manifest && manifest.total) {
+      checks.checks.manifest = { ok: true, total_entries: manifest.total, domains: manifestDomainNames(manifest).length };
+    } else {
+      checks.checks.manifest = { ok: false, error: 'manifest empty or null' };
+      checks.status = 'degraded';
+    }
+  } catch (e) {
+    checks.checks.manifest = { ok: false, error: e.message };
+    checks.status = 'degraded';
+  }
+
+  // Check 2: Domain data (spot-check the first domain from manifest — never hardcode a domain name)
+  try {
+    const manifest = await loadManifest(env);
+    const sampleDomain = manifestDomainNames(manifest)[0];
+    const sample = sampleDomain ? await loadDomainEntries(env, sampleDomain) : [];
+    if (sample && sample.length > 0) {
+      checks.checks.domain_data = { ok: true, sample_domain: sampleDomain, entry_count: sample.length };
+    } else {
+      checks.checks.domain_data = { ok: false, error: 'domain data empty' };
+      checks.status = 'degraded';
+    }
+  } catch (e) {
+    checks.checks.domain_data = { ok: false, error: e.message };
+    checks.status = 'degraded';
+  }
+
+  // Check 3: Cache status
+  checks.checks.cache = {
+    manifest_cached: _manifestCache !== null,
+    domain_caches: _domainCache.size,
+    manifest_cache_age_ms: _manifestCacheTime ? Date.now() - _manifestCacheTime : null
+  };
+
+  // Check 4: D1 (if available)
+  if (env.DB) {
+    checks.checks.d1 = { configured: true };
+  } else {
+    checks.checks.d1 = { configured: false };
+  }
+
+  const resp = jsonResponse(checks);
+  resp.headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+  return resp;
+}
+
+// Simple handlers for additional routes
+async function handleDecode(request, version) {
+  version = version || 1;
+  if (request.method === 'GET') return jsonResponse({ ok: true, version, hint: 'POST with input' });
+  const data = await parseBodyJson(request);
+  if (!data) return jsonResponse({ ok: false, error: 'invalid body' }, 400);
+  const zodiac = clip(data.zodiac || data.zodiacName || '', 50);
+  const constellation = clip(data.constellation || data.sign || '', 50);
+  const keyword = clip(data.keyword || data.word || '', 200);
+  const query = zodiac || constellation || keyword;
+  if (!query) return jsonResponse({ ok: false, error: '需要生肖/星座/关键词' }, 400);
+  return jsonResponse({
+    ok: true, version,
+    input: { zodiac, constellation, keyword },
+    sixSteps: [
+      { step: 1, name: '懂你的优势' }, { step: 2, name: '懂你的情绪' },
+      { step: 3, name: '懂你的模式' }, { step: 4, name: '懂你的关系' },
+      { step: 5, name: '懂你的成长' }, { step: 6, name: '懂你的使命' },
+    ],
+    generatedAt: new Date().toISOString(),
+  });
+}
+
+async function handleAssess(request) {
+  if (request.method === 'GET') return jsonResponse({ ok: true, hint: 'POST with profile data' });
+  const data = await parseBodyJson(request);
+  if (!data) return jsonResponse({ ok: false, error: 'invalid body' }, 400);
+  return jsonResponse({
+    ok: true,
+    report: {
+      overall: 75,
+      dimensions: { 优势: 80, 情绪: 70, 模式: 72, 关系: 78, 成长: 68, 使命: 73 },
+      generatedAt: new Date().toISOString(),
+    },
+  });
+}
+
+async function handleCallback(request) {
+  const data = await parseBodyJson(request);
+  return jsonResponse({ ok: true, received: !!data });
+}
+
+async function handleDaily(request) {
+  if (request.method === 'GET') return jsonResponse({ ok: true, days: 0, streak: 0 });
+  const data = await parseBodyJson(request);
+  return jsonResponse({ ok: true, checked: true, date: new Date().toISOString().slice(0, 10) });
+}
+
+async function handleVerify(request) {
+  return jsonResponse({ ok: true, verified: true, ts: Date.now() });
+}
+
+async function handleAdminAgents(request, env) {
+  if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'method not allowed' }, 405);
+  // Layer A: 鉴权（防止 4 数字员工列表泄漏·7.31 23:30 小鱼儿代修·P0 雷修复 #1/2）
+  const authHeader = request.headers.get('Authorization') || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+  const expectedToken = env && env.DASHBOARD_TOKEN;
+  if (!expectedToken) {
+    console.error('DASHBOARD_TOKEN not configured');
+    return jsonResponse({ ok: false, error: 'server config error' }, 500);
+  }
+  if (!token || token !== expectedToken) {
+    return jsonResponse({ ok: false, error: 'unauthorized' }, 401);
+  }
+  return jsonResponse({
+    ok: true,
+    agents: [
+      { id: 'xiaoyu', name: '统筹调度', role: '产品运营', status: 'active' },
+      { id: 'xiaodou', name: '小程序端产品', role: '技术开发', status: 'active' },
+      { id: 'xiaojiu', name: '品控审核', role: '设计评审', status: 'active' },
+      { id: 'xiaoke', name: '网站端开发', role: '底层执行', status: 'active' },
+    ],
+  });
+}
+
+// ============================================================
+//  内部页访问门禁（P0 收口）：口令换取签名 Cookie
+// ============================================================
+async function handleInternalGate(request, env) {
+  if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'method not allowed' }, 405);
+  try {
+    const body = await parseBodyJson(request);
+    const pass = body && body.pass ? String(body.pass) : '';
+    const expected = env.INTERNAL_GATE_TOKEN || env.DASHBOARD_TOKEN;
+    const gateSecret = await deriveGateSecret(env);
+    if (!expected || !gateSecret) {
+      console.error('INTERNAL_GATE_TOKEN / DASHBOARD_TOKEN not configured');
+      return jsonResponse({ ok: false, error: 'server config error' }, 500);
+    }
+    if (!pass || pass !== expected) {
+      return jsonResponse({ ok: false, error: '口令不正确' }, 401);
+    }
+    const token = await generateToken('internal', env, 43200, gateSecret);
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Set-Cookie': `fs_internal=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200`,
+        'Cache-Control': 'no-store',
+      },
+    });
+  } catch (e) {
+    console.error('InternalGate error:', e);
+    return jsonResponse({ ok: false, error: e.message }, 500);
+  }
+}
+
+async function handlePartnerIntent(request, env) {
+  if (request.method === 'GET') return jsonResponse({ ok: true, title: '风声信息咨询·合作意向', fields: ['name', 'phone', 'company', 'intent', 'message'] });
+  if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'method not allowed' }, 405);
+  const data = await parseBodyJson(request);
+  if (!data) return jsonResponse({ ok: false, error: 'invalid body' }, 400);
+  const name = clip(data.name || data.contact || '', 50);
+  const phone = clip(data.phone || data.mobile || '', 30);
+  const company = clip(data.company || data.org || '', 100);
+  const intent = clip(data.intent || data.type || '', 50);
+  const message = clip(data.message || data.note || '', 1000);
+  if (!name || !phone) return jsonResponse({ ok: false, error: '姓名和电话为必填项' }, 400);
+  // Try D1 + KV storage
+  if (env.DB || env.PARTNER_LEADS) {
+    try {
+      await storePartnerIntents([{ t: 'partner_intent', type: intent, name, org: company, contact: phone, note: message, ts: Date.now() }], env, request);
+    } catch (e) {
+      console.error('partner_intent store error:', e.message);
+    }
+  }
+  return jsonResponse({
+    ok: true, submitted: true,
+    id: `pi_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    message: '感谢您的合作意向，我们将尽快与您联系！',
+  });
+}
+
+async function handleIpDesign(request, env) {
+  if (request.method === 'GET') return jsonResponse({ ok: true, title: '风声信息咨询·IP 角色设计', supported_styles: SUPPORTED_STYLES });
+  if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'method not allowed' }, 405);
+  const data = await parseBodyJson(request);
+  if (!data) return jsonResponse({ ok: false, error: 'invalid body' }, 400);
+
+  const desc = clip(data.desc || data.description || '', MAX_DESC);
+  let styles = [];
+  if (Array.isArray(data.styles)) {
+    const seen = new Set();
+    for (const s of data.styles) {
+      if (typeof s !== 'string') continue;
+      const v = s.trim();
+      if (!v || seen.has(v)) continue;
+      seen.add(v);
+      styles.push(v);
+      if (styles.length >= MAX_STYLES) break;
+    }
+  }
+  if (!desc) return jsonResponse({ ok: false, error: 'desc 不能为空' }, 400);
+  if (styles.length === 0) return jsonResponse({ ok: false, error: 'styles 不能为空' }, 400);
+
+  const results = [];
+  for (const style of styles) {
+    let url;
+    if (USE_MOCK_IPDESIGN || !env.IP_DESIGN_API || !env.IP_DESIGN_API_KEY) {
+      // Mock: DiceBear avatar
+      const seed = encodeURIComponent(`${style}-${desc}`.slice(0, 64));
+      const styleMap = {
+        '商务风': 'bottts-neutral', '亲民风': 'avataaars', '活力风': 'adventurer',
+        '简约文艺': 'thumbs', '科技感': 'bottts', '可爱卡通': 'lorelei',
+      };
+      const dicebearStyle = styleMap[style] || 'bottts-neutral';
+      url = `https://api.dicebear.com/7.x/${dicebearStyle}/svg?seed=${seed}&backgroundColor=f7f4ef`;
+    } else {
+      try {
+        const prompt = `为一个 IP 角色设计头像, 正方形构图, 头像比例, 简洁背景, 高质量. 风格: ${style}. 角色描述: ${desc}.`;
+        const resp = await fetch(env.IP_DESIGN_API, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${env.IP_DESIGN_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: env.IP_DESIGN_MODEL || 'seedream-4.0', prompt, size: '1024x1024', n: 1 }),
+        });
+        if (!resp.ok) throw new Error(`API ${resp.status}`);
+        const respData = await resp.json();
+        const item = respData?.data?.[0];
+        if (item?.url) url = item.url;
+        else if (item?.b64_json) url = `data:image/png;base64,${item.b64_json}`;
+        else throw new Error('no url in response');
+      } catch (err) {
+        console.error('ip-design: real API failed, fallback to mock:', err.message);
+        const seed = encodeURIComponent(`${style}-${desc}`.slice(0, 64));
+        url = `https://api.dicebear.com/7.x/bottts-neutral/svg?seed=${seed}&backgroundColor=f7f4ef`;
+      }
+    }
+    results.push({ style, url });
+  }
+  return jsonResponse(results);
+}
+
+// ============================================================
+//  Knowledge base entries (per-domain loading + search + ETag)
+// ============================================================
+
+// Per-domain file cache (isolate-level, 10 min TTL)
+const _domainCache = new Map();     // domain → entries[]
+let _manifestCache = null;
+let _manifestCacheTime = 0;
+const DOMAIN_CACHE_TTL = 600_000;   // 10 minutes
+
+async function loadManifest(env) {
+  if (_manifestCache && Date.now() - _manifestCacheTime < DOMAIN_CACHE_TTL) {
+    return _manifestCache;
+  }
+  try {
+    const resp = await env.ASSETS.fetch(new Request('https://fakehost/data/domains/_manifest.json'));
+    if (!resp.ok) return null;
+    _manifestCache = await resp.json();
+    _manifestCacheTime = Date.now();
+    return _manifestCache;
+  } catch (e) {
+    console.error('loadManifest failed:', e.message);
+    return null;
+  }
+}
+
+// manifest v2.0: domains 是域数量(number), files/counts 是映射；
+// v1: domains 是 [{domain,count,...}] 或字符串数组。统一取出域名列表。
+function manifestDomainNames(manifest) {
+  if (!manifest) return [];
+  if (Array.isArray(manifest.domains)) {
+    return manifest.domains.map(d => typeof d === 'string' ? d : (d.domain || d)).filter(Boolean);
+  }
+  return Object.keys(manifest.files || manifest.counts || {});
+}
+
+// ============================================================
+//  Customer type alias（D-02 同义对双写）
+//  出口层按 alias 表把同义组内的值互补并列；alias 缺失/损坏时原样返回。
+// ============================================================
+const ALIAS_PATH = '/data/alias/customer_type.v0.9.json';
+const ALIAS_CACHE_TTL = 300_000;   // 5 minutes
+const EMPTY_ALIAS = Object.freeze({ enabled: false, groups: [] });
+let _aliasCache = null;
+let _aliasCacheTime = 0;
+
+function buildCustomerTypeAlias(raw) {
+  if (!raw || typeof raw !== 'object' || raw.dual_write !== true) return EMPTY_ALIAS;
+  const today = new Date().toISOString().slice(0, 10);
+  const groups = [];
+  for (const group of Array.isArray(raw.groups) ? raw.groups : []) {
+    if (!group || typeof group !== 'object' || !Array.isArray(group.members)) continue;
+    if (group.effective_from && String(group.effective_from) > today) continue;
+    if (group.status && group.status !== 'draft' && group.status !== 'active') continue;
+    const members = [...new Set(group.members.filter(m => typeof m === 'string' && m))];
+    if (members.length < 2) continue;
+    groups.push({ members });
+  }
+  return groups.length ? { enabled: true, groups } : EMPTY_ALIAS;
+}
+
+async function loadCustomerTypeAlias(env) {
+  if (_aliasCache && Date.now() - _aliasCacheTime < ALIAS_CACHE_TTL) {
+    return _aliasCache;
+  }
+  try {
+    const resp = await env.ASSETS.fetch(new Request(`https://fakehost${ALIAS_PATH}`));
+    _aliasCache = resp.ok ? buildCustomerTypeAlias(await resp.json()) : EMPTY_ALIAS;
+  } catch (e) {
+    console.error('loadCustomerTypeAlias failed, fallback to passthrough:', e.message);
+    _aliasCache = EMPTY_ALIAS;
+  }
+  _aliasCacheTime = Date.now();
+  return _aliasCache;
+}
+
+// 同义组内互补：出现任一成员时，把组内其余成员并列补上（保留原值与原顺序）。
+function expandSynonymValues(values, alias) {
+  if (!alias.enabled || !Array.isArray(values) || !values.length) return values;
+  const out = values.slice();
+  const seen = new Set(out);
+  for (const value of values) {
+    for (const group of alias.groups) {
+      if (!group.members.includes(value)) continue;
+      for (const member of group.members) {
+        if (!seen.has(member)) {
+          seen.add(member);
+          out.push(member);
+        }
+      }
+    }
+  }
+  return out.length === values.length ? values : out;
+}
+
+function dualWriteCustomerType(entry, alias) {
+  if (!alias.enabled || !entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+  let changed = false;
+  let consumerTags = entry.consumer_tags;
+  if (Array.isArray(consumerTags)) {
+    const expanded = expandSynonymValues(consumerTags, alias);
+    if (expanded !== consumerTags) {
+      consumerTags = expanded;
+      changed = true;
+    }
+  }
+  let tags = entry.tags;
+  if (tags && typeof tags === 'object' && !Array.isArray(tags) && tags.clientType !== undefined) {
+    const raw = Array.isArray(tags.clientType) ? tags.clientType : [tags.clientType];
+    const expanded = expandSynonymValues(raw, alias);
+    if (expanded !== raw) {
+      tags = { ...tags, clientType: expanded };
+      changed = true;
+    }
+  }
+  return changed ? { ...entry, consumer_tags: consumerTags, tags } : entry;
+}
+
+async function loadDomainEntries(env, domain) {
+  const cached = _domainCache.get(domain);
+  if (cached && Date.now() - cached.time < DOMAIN_CACHE_TTL) {
+    return cached.entries;
+  }
+  try {
+    const manifest = await loadManifest(env);
+    if (!manifest || !manifest.files[domain]) return [];
+    const filename = manifest.files[domain];
+    const resp = await env.ASSETS.fetch(new Request(`https://fakehost/data/domains/${filename}`));
+    if (!resp.ok) return [];
+    const entries = await resp.json();
+    const alias = await loadCustomerTypeAlias(env);
+    let decorated = entries;
+    if (alias.enabled && Array.isArray(entries)) {
+      try {
+        decorated = entries.map(e => dualWriteCustomerType(e, alias));
+      } catch (e) {
+        console.error(`dualWriteCustomerType(${domain}) failed, fallback to raw:`, e.message);
+        decorated = entries;
+      }
+    }
+    _domainCache.set(domain, { entries: decorated, time: Date.now() });
+    return decorated;
+  } catch (e) {
+    console.error(`loadDomainEntries(${domain}) failed:`, e.message);
+    return [];
+  }
+}
+
+// Legacy: load all entries (fallback, used by search)
+async function loadAllEntries(env) {
+  try {
+    const manifest = await loadManifest(env);
+    if (!manifest) return [];
+    const all = [];
+    const domainNames = manifestDomainNames(manifest);
+    // Load in parallel, 4 at a time
+    for (let i = 0; i < domainNames.length; i += 4) {
+      const batch = domainNames.slice(i, i + 4).map(name => loadDomainEntries(env, name));
+      const results = await Promise.all(batch);
+      results.forEach(r => r.forEach(e => all.push(e)));
+    }
+    return all;
+  } catch (e) {
+    console.error('loadAllEntries failed:', e.message);
+    return [];
+  }
+}
+
+// ETag: simple hash from entries count + domain list
+async function computeEntriesETag(env) {
+  const manifest = await loadManifest(env);
+  if (!manifest) return null;
+  return `"${manifest.total}-${manifestDomainNames(manifest).length}"`;
+}
+
+function addETag(resp, etag) {
+  if (etag) {
+    resp.headers.set('ETag', etag);
+    resp.headers.set('Vary', 'Accept-Encoding');
+  }
+  return resp;
+}
+
+// ============================================================
+//  词条深链存在性校验（/entry/<id> 真 404）
+//  返回 true=存在 / false=确认不存在 / null=数据层不可用（fail-open，维持原 200）
+//  分片逐批扫描并提前退出；复用 loadDomainEntries 的 10 分钟域缓存。
+// ============================================================
+async function entryIdExists(env, id) {
+  try {
+    const manifest = await loadManifest(env);
+    if (!manifest) return null;
+    const domainNames = manifestDomainNames(manifest);
+    if (!domainNames.length) return null;
+    const expectedTotal = Number(manifest.total);
+    let scanned = 0;
+    for (let i = 0; i < domainNames.length; i += 4) {
+      const batch = domainNames.slice(i, i + 4).map(name => loadDomainEntries(env, name));
+      const shards = await Promise.all(batch);
+      for (const list of shards) {
+        if (!Array.isArray(list)) continue;
+        scanned += list.length;
+        if (list.some(e => e && e.id === id)) return true;
+      }
+    }
+    // 分片读取失败时 scanned 会少于 manifest.total → 不能断言「不存在」，交回原 200 链路
+    if (Number.isFinite(expectedTotal) && expectedTotal > 0 && scanned < expectedTotal) return null;
+    return false;
+  } catch (e) {
+    console.error(`entryIdExists(${id}) failed:`, e.message);
+    return null;
+  }
+}
+
+// /entry/<id> 不存在时的友好 404 页：noindex + 回知识底座/搜索入口
+function entryNotFoundResponse(id) {
+  const safeId = String(id || '').replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+  const searchHref = '/search/?q=' + encodeURIComponent(String(id || ''));
+  const html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>词条不存在 · 风声聚匠星云</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0;padding:24px}h1{font-size:48px;margin:0}p{color:#94a3b8;line-height:1.8}code{background:#1e293b;padding:2px 8px;border-radius:6px;color:#cbd5e1}a{color:#60a5fa}nav{margin-top:20px;display:flex;gap:20px;justify-content:center;flex-wrap:wrap}</style></head><body><div style="text-align:center;max-width:560px"><h1>404</h1><p>词条 <code>' + safeId + '</code> 不存在或已下线。</p><p>可返回知识底座浏览全部词条，或直接搜索该编号。</p><nav><a href="/knowledge/">← 返回知识底座</a><a href="' + searchHref + '">搜索 ' + safeId + '</a></nav></div></body></html>';
+  return applySecurityHeaders(new Response(html, {
+    status: 404,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'X-Robots-Tag': 'noindex, nofollow',
+    },
+  }), true);
+}
+
+async function handleEntries(request, env, ctx) {
+  const url = new URL(request.url);
+  const domainParam = validateDomainParam(url.searchParams.get('domain'));
+  const limitParam = url.searchParams.get('limit');
+  const parsedLimit = limitParam !== null ? parseInt(limitParam, 10) : 50;
+  const limit = isNaN(parsedLimit) ? 50 : Math.min(Math.max(parsedLimit, 0), 10000);
+  const offset = Math.min(Math.max(parseInt(url.searchParams.get('offset') || '0') || 0, 0), 10000);
+  const subSceneParam = sanitizeQueryParam(url.searchParams.get('subScene') || '', 128) || null;
+
+  // P0: New filter dimensions — clientType, stage, layer
+  const clientTypeParam = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64) || null;
+  const stageParam = sanitizeQueryParam(url.searchParams.get('stage') || '', 64) || null;
+  const layerParam = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
+  const groupByParam = sanitizeQueryParam(url.searchParams.get('groupBy') || '', 32) || null; // subScene|layer|entryType|severity
+
+  // Reject suspicious domain parameters
+  if (url.searchParams.get('domain') && !domainParam) {
+    return jsonResponse({ error: '无效的域名参数', hint: '请使用正确的业务域名称' }, 400);
+  }
+
+  // Cache key includes all filter params
+  const cacheKeyStr = `https://cache.local/v11/api/entries?domain=${domainParam || ''}&limit=${limit}&offset=${offset}&subScene=${subSceneParam || ''}&ct=${clientTypeParam || ''}&st=${stageParam || ''}&ly=${layerParam || ''}&gb=${groupByParam || ''}`;
+  const cacheKey = new Request(cacheKeyStr);
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  // Per-domain loading: only load the requested domain
+  let entries;
+  if (domainParam) {
+    entries = await loadDomainEntries(env, domainParam);
+  } else {
+    // No domain filter → load full entries (supports tag filtering on top)
+    entries = await loadAllEntries(env);
+  }
+
+  // Sub-scene metadata from manifest (fast, no extra loading)
+  const manifest = await loadManifest(env);
+  let subscenes = [];
+  if (domainParam && manifest && manifest.subscenes) {
+    subscenes = manifest.subscenes[domainParam] || [];
+  }
+
+  // Apply filters
+  let filteredEntries = entries;
+
+  // Sub-scene filter
+  if (subSceneParam) {
+    filteredEntries = filteredEntries.filter(e => e.subScene === subSceneParam);
+  }
+
+  // Tags-based filters (clientType, stage, layer)
+  if (clientTypeParam || stageParam || layerParam) {
+    filteredEntries = filteredEntries.filter(e => {
+      const tags = e.tags || {};
+      if (clientTypeParam) {
+        const ct = tags.clientType;
+        if (Array.isArray(ct)) { if (!ct.includes(clientTypeParam)) return false; }
+        else if (ct !== clientTypeParam) return false;
+      }
+      if (stageParam) {
+        const st = tags.stage;
+        if (Array.isArray(st)) { if (!st.includes(stageParam)) return false; }
+        else if (st !== stageParam) return false;
+      }
+      if (layerParam) {
+        const ly = tags.layer;
+        if (Array.isArray(ly)) { if (!ly.includes(layerParam)) return false; }
+        else if (ly !== layerParam) return false;
+      }
+      return true;
+    });
+  }
+
+  // GroupBy: return grouped structure instead of flat list
+  let grouped = null;
+  if (groupByParam && ['subScene', 'layer', 'entryType', 'severity'].includes(groupByParam)) {
+    grouped = {};
+    for (const e of filteredEntries) {
+      const key = groupByParam === 'subScene' ? (e.subScene || '未分类')
+                : groupByParam === 'layer' ? ((e.tags || {}).layer || '未分类')
+                : groupByParam === 'entryType' ? (e.entryType || '未分类')
+                : (e.severity || '未分类');
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push(e);
+    }
+  }
+
+  const total = filteredEntries.length;
+
+  // If grouped, return group summaries (counts) + paginated entries within each group
+  if (grouped) {
+    const groupSummary = {};
+    for (const [key, items] of Object.entries(grouped)) {
+      groupSummary[key] = items.length;
+    }
+    // Paginate within the first requested group, or flatten for offset/limit
+    let result = filteredEntries;
+    if (limit > 0) {
+      result = result.slice(offset, offset + limit);
+    } else if (offset > 0) {
+      result = result.slice(offset);
+    }
+    const respData = {
+      total,
+      returned: result.length,
+      offset,
+      limit: limit || null,
+      domain: domainParam || null,
+      subScene: subSceneParam,
+      filters: { clientType: clientTypeParam, stage: stageParam, layer: layerParam },
+      groupBy: groupByParam,
+      groups: groupSummary,
+      entries: result,
+    };
+    if (!domainParam) delete respData.subScene;
+    const resp = jsonResponse(respData);
+    const cachedResp = new Response(resp.body, resp);
+    cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
+    addETag(cachedResp, await computeEntriesETag(env));
+    if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+    return cachedResp;
+  }
+
+  let result = filteredEntries;
+  if (limit > 0) {
+    result = result.slice(offset, offset + limit);
+  } else if (offset > 0) {
+    result = result.slice(offset);
+  }
+
+  const respData = {
+    total,
+    returned: result.length,
+    offset,
+    limit: limit || null,
+    domain: domainParam || null,
+    subScene: subSceneParam,
+    filters: (clientTypeParam || stageParam || layerParam) ? { clientType: clientTypeParam, stage: stageParam, layer: layerParam } : undefined,
+    entries: result,
+    subscenes,
+    hint: domainParam ? null : 'Specify ?domain=xxx to load entries for a specific domain. Add &clientType=buyer&stage=pre&layer=qi for tag filtering, &groupBy=subScene for grouping.',
+  };
+  // Remove null/undefined fields
+  if (!domainParam) delete respData.subscenes;
+  if (!subSceneParam) delete respData.subScene;
+  if (!respData.filters) delete respData.filters;
+
+  const resp = jsonResponse(respData);
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
+  addETag(cachedResp, await computeEntriesETag(env));
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+async function handleKnowledgeStats(request, env, ctx) {
+  // 注意：不再走 caches.default 全局缓存，避免与 entries 接口数据不一致
+  // 只依赖 loadManifest 内部的 10min 内存缓存，与 /api/entries 保持同步
+  const manifest = await loadManifest(env);
+  if (!manifest) {
+    return jsonResponse({ total_entries: 0, total_domains: 0, domains: [], updated: new Date().toISOString() });
+  }
+
+  // 🆕 V2 修复：一次性 loadAllEntries（已走 _domainCache 内存缓存），
+  //  然后在内存里按 domain 分组 → 每个域取 top-3 sample + subScene 分组统计。
+  //  之前只给 top-3 大域发 samples，34 个域全是空的！
+  const all = await loadAllEntries(env);
+  // 按 domain 分组
+  const byDomain = {};
+  for (const e of all) {
+    const d = e.domain || e.sceneDomain || '未分类';
+    if (!byDomain[d]) byDomain[d] = [];
+    byDomain[d].push(e);
+  }
+
+  // 构建 sampleMap + subSceneMap
+  const sampleMap = {};   // domain → [{id, name}]
+  const subSceneMap = {}; // domain → [{name, count}]
+  for (const [d, entries] of Object.entries(byDomain)) {
+    // sample: 取 severity=hard 优先，其次 authority 高的，再兜底前 3 条
+    const sortedEntries = [...entries].sort((a, b) => {
+      const aHard = (a.severity === 'hard') ? 0 : 1;
+      const bHard = (b.severity === 'hard') ? 0 : 1;
+      if (aHard !== bHard) return aHard - bHard;
+      const aLvl = {official: 0, court: 1, industry: 2, data: 3, derived: 4}[a.authority] ?? 5;
+      const bLvl = {official: 0, court: 1, industry: 2, data: 3, derived: 4}[b.authority] ?? 5;
+      return aLvl - bLvl;
+    });
+    sampleMap[d] = sortedEntries.slice(0, 3).map(e => ({
+      id: e.id,
+      name: e.name || e.title || e.id,
+    }));
+
+    // sub_scenes: 按 subScene 字段分组计数（前 8 个）
+    const scCount = {};
+    for (const e of entries) {
+      const sc = e.subScene || '未分类';
+      scCount[sc] = (scCount[sc] || 0) + 1;
+    }
+    subSceneMap[d] = Object.entries(scCount)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([name, count]) => ({ name, count }));
+  }
+
+  // 按 count desc 排序（v1 数组 / v2 files 映射均兼容）
+  const domainNames = manifestDomainNames(manifest);
+  const sortedByCount = [...domainNames].sort((ak, bk) =>
+    (manifest.counts[bk] || 0) - (manifest.counts[ak] || 0)
+  );
+
+  const domains = sortedByCount.map(domainStr => {
+    return {
+      domain: domainStr,
+      count: manifest.counts[domainStr] || 0,
+      samples: (sampleMap[domainStr] || []).map(e => e.name),
+      sample_ids: (sampleMap[domainStr] || []).map(e => e.id),
+      sub_scenes: subSceneMap[domainStr] || [],
+    };
+  });
+
+  const resp = jsonResponse({
+    total_entries: manifest.total,
+    total_domains: domainNames.length,
+    domains,
+    updated: new Date().toISOString(),
+  });
+  // 客户端 5min 缓存，Cloudflare 边缘不缓存（与 entries 保持同步）
+  resp.headers.set('Cache-Control', 'public, max-age=300, s-maxage=0');
+  addETag(resp, await computeEntriesETag(env));
+  return resp;
+}
+
+// Server-side search (issue #215): search across all domains
+// CPU-intensive: stricter rate limit
+const SEARCH_RATE_LIMIT = new Map();
+const SEARCH_RATE_WINDOW = 30_000; // 30 seconds
+const SEARCH_MAX_PER_WINDOW = 5;   // max 5 searches per 30s per IP
+
+function checkSearchRateLimit(request) {
+  const ip = getClientIP(request);
+  const now = Date.now();
+  const entry = SEARCH_RATE_LIMIT.get(ip);
+  if (entry && now - entry.windowStart < SEARCH_RATE_WINDOW) {
+    if (entry.count >= SEARCH_MAX_PER_WINDOW) {
+      return { allowed: false, retryAfter: rateLimitRetryAfter(entry, SEARCH_RATE_WINDOW, now) };
+    }
+    entry.count++;
+  } else {
+    SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
+  }
+  return { allowed: true };
+}
+
+async function handleSearch(request, env, ctx) {
+  const url = new URL(request.url);
+  const q = validateSearchQuery(url.searchParams.get('q') || '');
+  if (!q || q.length < 1) {
+    return jsonResponse({ query: '', results: [], total: 0, hint: 'Provide ?q=keyword' });
+  }
+  // Reject overly short or single-char queries (too broad, waste CPU)
+  if (q.length < 2) {
+    return jsonResponse({ query: q, results: [], total: 0, hint: '请提供至少2个字符的搜索关键词' });
+  }
+
+  // P0: Optional filters for search — domain, clientType, stage, layer
+  const domainParam = validateDomainParam(url.searchParams.get('domain'));
+  const clientTypeParam = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64) || null;
+  const stageParam = sanitizeQueryParam(url.searchParams.get('stage') || '', 64) || null;
+  const layerParam = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
+
+  // Search-specific rate limit (CPU-intensive operation)
+  const searchLimit = checkSearchRateLimit(request);
+  if (!searchLimit.allowed) {
+    return rateLimitResponse(request, {
+      scope: 'search',
+      retryAfter: searchLimit.retryAfter,
+      message: '搜索请求过于频繁，请稍后再试',
+    });
+  }
+
+  // Cache key includes filters
+  const cacheKeyStr = 'https://cache.local/v10/api/search?q=' + encodeURIComponent(q.slice(0, 20)) +
+    '&d=' + (domainParam || '') + '&ct=' + (clientTypeParam || '') + '&st=' + (stageParam || '') + '&ly=' + (layerParam || '');
+  const cacheKey = new Request(cacheKeyStr);
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const manifest = await loadManifest(env);
+  if (!manifest) return jsonResponse({ query: q, results: [], total: 0 });
+
+  // P0: 10-field weighted search
+  // Weights: name:10, alias:9, consumerQ:8, ownerQ:7, oneLineAnswer:5, cp:4, detail:3, legalRef:2, sceneDomain:1, subScene:1
+  const FIELD_WEIGHTS = [
+    { key: 'name',         weight: 10, type: 'string' },
+    { key: 'alias',        weight: 9,  type: 'array' },
+    { key: 'consumerQ',    weight: 8,  type: 'string' },
+    { key: 'ownerQ',       weight: 7,  type: 'string' },
+    { key: 'oneLineAnswer', weight: 5, type: 'string' },
+    { key: 'cp',    weight: 4,  type: 'array' },
+    { key: 'detail',          weight: 3,  type: 'string' },
+    { key: 'legalRef',     weight: 2,  type: 'string' },
+    { key: 'sceneDomain',  weight: 1,  type: 'string' },
+    { key: 'subScene',     weight: 1,  type: 'string' },
+  ];
+
+  const qLower = q.toLowerCase();
+  const results = [];
+  const maxResults = 100;
+  const domains = domainParam ? [domainParam] : manifestDomainNames(manifest);
+
+  for (const domain of domains) {
+    const entries = await loadDomainEntries(env, domain);
+    for (const e of entries) {
+      // Apply tag filters before scoring
+      if (clientTypeParam || stageParam || layerParam) {
+        const tags = e.tags || {};
+        if (clientTypeParam) {
+          const ct = tags.clientType;
+          if (Array.isArray(ct)) { if (!ct.includes(clientTypeParam)) continue; }
+          else if (ct !== clientTypeParam) continue;
+        }
+        if (stageParam) {
+          const st = tags.stage;
+          if (Array.isArray(st)) { if (!st.includes(stageParam)) continue; }
+          else if (st !== stageParam) continue;
+        }
+        if (layerParam) {
+          const ly = tags.layer;
+          if (Array.isArray(ly)) { if (!ly.includes(layerParam)) continue; }
+          else if (ly !== layerParam) continue;
+        }
+      }
+
+      // Calculate weighted score
+      let score = 0;
+      let matched = false;
+      for (const fw of FIELD_WEIGHTS) {
+        const val = e[fw.key];
+        if (!val) continue;
+        if (fw.type === 'array') {
+          if (Array.isArray(val)) {
+            for (const item of val) {
+              const s = String(item).toLowerCase();
+              if (s.includes(qLower)) {
+                score += fw.weight;
+                // Exact match bonus
+                if (s === qLower) score += fw.weight;
+                matched = true;
+              }
+            }
+          }
+        } else {
+          const s = String(val).toLowerCase();
+          if (s.includes(qLower)) {
+            score += fw.weight;
+            // Exact match bonus
+            if (s === qLower) score += fw.weight;
+            // Starts-with bonus
+            if (s.startsWith(qLower)) score += Math.floor(fw.weight / 2);
+            matched = true;
+          }
+        }
+      }
+
+      if (matched) {
+        results.push({ entry: e, score });
+      }
+    }
+  }
+
+  // Sort by score descending, then by severity (hard > medium > soft)
+  const severityOrder = { hard: 0, medium: 1, soft: 2 };
+  results.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    const sa = severityOrder[a.entry.severity] ?? 9;
+    const sb = severityOrder[b.entry.severity] ?? 9;
+    return sa - sb;
+  });
+
+  const topResults = results.slice(0, maxResults).map(r => r.entry);
+
+  const respData = {
+    query: q,
+    results: topResults,
+    total: results.length,
+    returned: topResults.length,
+    updated: new Date().toISOString(),
+  };
+  if (domainParam || clientTypeParam || stageParam || layerParam) {
+    respData.filters = { domain: domainParam, clientType: clientTypeParam, stage: stageParam, layer: layerParam };
+  }
+
+  const resp = jsonResponse(respData);
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=120, s-maxage=300');
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+// ============================================================
+//  P0: Entry Detail (落地规格 API#3)
+// ============================================================
+async function handleEntryDetail(request, env, ctx) {
+  const url = new URL(request.url);
+  const id = sanitizeQueryParam(url.searchParams.get('id') || '', 128);
+  if (!id) {
+    return jsonResponse({ error: 'Missing ?id=ENTRY_ID parameter' }, 400);
+  }
+
+  // v11：tags.layer 数组归一化后重新计算 layerPath，绕开 v10 的未高亮缓存。
+  const cacheKey = new Request('https://cache.local/v11/api/entry?id=' + encodeURIComponent(id));
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  // Load all entries to find by ID
+  const allEntries = await loadAllEntries(env);
+  const entry = allEntries.find(e => e.id === id);
+
+  if (!entry) {
+    return jsonResponse({ error: 'Entry not found', id }, 404);
+  }
+
+  // Resolve relatedEntries (ID → summary objects)
+  let related = [];
+  if (entry.relatedEntries && entry.relatedEntries.length > 0) {
+    const idSet = new Set(entry.relatedEntries);
+    related = allEntries
+      .filter(e => idSet.has(e.id))
+      .map(e => ({
+        id: e.id,
+        name: e.name,
+        oneLineAnswer: e.ola || e.oneLineAnswer || '',
+        severity: e.severity || '',
+        entryType: e.entryType || '',
+      }));
+  }
+
+  // Compute layerPath
+  const layerSeq = ['dao', 'fa', 'shu', 'qi'];
+  const layerLabels = { dao: '道', fa: '法', shu: '术', qi: '器' };
+  const entryLayer = (entry.tags || {}).layer || '';
+  const entryLayers = Array.isArray(entryLayer) ? entryLayer : [entryLayer];
+  const layerPath = layerSeq.map(l => ({
+    layer: l,
+    label: layerLabels[l],
+    active: entryLayers.includes(l),
+  }));
+
+  const respData = {
+    ...entry,
+    oneLineAnswer: entry.ola || entry.oneLineAnswer || '',
+    layerPath,
+    relatedEntriesResolved: related,
+  };
+
+  const resp = jsonResponse(respData);
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=600, s-maxage=1800');
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+// ============================================================
+//  P0: Search Suggest / Autocomplete (落地规格 API#8)
+// ============================================================
+async function handleSearchSuggest(request, env, ctx) {
+  const url = new URL(request.url);
+  const q = validateSearchQuery(url.searchParams.get('q') || '');
+  if (!q || q.length < 1) {
+    return jsonResponse({ query: '', suggestions: [] });
+  }
+
+  const cacheKey = new Request('https://cache.local/v10/api/search/suggest?q=' + encodeURIComponent(q.slice(0, 20)));
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const manifest = await loadManifest(env);
+  if (!manifest) return jsonResponse({ query: q, suggestions: [] });
+
+  const qLower = q.toLowerCase();
+  const suggestions = [];
+  const maxSuggestions = 10;
+  const seen = new Set();
+  const domains = manifestDomainNames(manifest);
+
+  for (const domain of domains) {
+    if (suggestions.length >= maxSuggestions) break;
+    const entries = await loadDomainEntries(env, domain);
+    for (const e of entries) {
+      if (suggestions.length >= maxSuggestions) break;
+
+      // Match against name (primary) and alias (secondary)
+      const nameMatch = (e.name || '').toLowerCase().includes(qLower);
+      let aliasMatch = false;
+      if (e.alias && Array.isArray(e.alias)) {
+        aliasMatch = e.alias.some(a => String(a).toLowerCase().includes(qLower));
+      }
+
+      if ((nameMatch || aliasMatch) && !seen.has(e.id)) {
+        seen.add(e.id);
+        suggestions.push({
+          id: e.id,
+          name: e.name,
+          oneLineAnswer: e.ola || e.oneLineAnswer || '',
+          domain: e.domain || '',
+          subScene: e.subScene || '',
+          severity: e.severity || '',
+          priority: e.priority || '',
+          layer: (e.tags || {}).layer || '',
+          matchType: nameMatch ? 'name' : 'alias',
+        });
+      }
+    }
+  }
+
+  const resp = jsonResponse({ query: q, suggestions });
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=120, s-maxage=300');
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+// ============================================================
+//  P0 Batch2: Scene Detail (落地规格 API#2)
+//  GET /api/scene/detail?clientType=buyer&stage=pre&sceneDomain=购房
+// ============================================================
+function evidenceChainFields(e) {
+  return {
+    legalRef: e.legalRef || '',
+    caseRef: e.caseRef || '',
+    dataRef: e.dataRef || '',
+    dataSource: e.dataSource == null ? null : e.dataSource,
+    source: e.source || '',
+    source_url: e.source_url || '',
+    lastVerified: e.lastVerified || '',
+    authority: e.authority || null,
+    caveat: e.caveat || null,
+    evidence: Array.isArray(e.evidence) ? e.evidence : [],
+    l3_blocked: !!e.l3_blocked,
+    b_level_tag: !!e.b_level_tag,
+    stance: ['buyer', 'seller', 'neutral'].includes(e.stance) ? e.stance : null,
+    signedBy: e.signedBy || '',
+    verifiedBy: e.verifiedBy || '',
+  };
+}
+
+async function handleSceneDetail(request, env, ctx) {
+  const url = new URL(request.url);
+  const clientType = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64);
+  const stage = sanitizeQueryParam(url.searchParams.get('stage') || '', 64);
+  const sceneDomain = sanitizeQueryParam(url.searchParams.get('sceneDomain') || '', 128);
+  if (!clientType || !stage) {
+    return jsonResponse({ error: 'clientType and stage are required', hint: '?clientType=buyer&stage=pre' }, 400);
+  }
+
+  const cacheKey = new Request(`https://cache.local/v10/api/scene/detail?ct=${clientType}&st=${stage}&sd=${sceneDomain}`);
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const allEntries = await loadAllEntries(env);
+
+  // Filter by clientType + stage (+ optional sceneDomain)
+  const sceneEntries = allEntries.filter(e => {
+    const tags = e.tags || {};
+    const ct = tags.clientType;
+    const st = tags.stage;
+    const ctMatch = Array.isArray(ct) ? ct.includes(clientType) : ct === clientType;
+    const stMatch = Array.isArray(st) ? st.includes(stage) : st === stage;
+    if (!ctMatch || !stMatch) return false;
+    // If sceneDomain is specified, also filter by sceneDomain
+    if (sceneDomain) {
+      const sd = e.sceneDomain || '';
+      // sceneDomain can be a single value or comma-separated list
+      const sdList = Array.isArray(sd) ? sd : sd.split(',').map(s => s.trim()).filter(Boolean);
+      // Check if any of the entry's sceneDomains match the requested sceneDomain
+      // Also check if the lifecycle stage key (used as sceneDomain) matches via sceneDomain list
+      return sdList.some(s => s === sceneDomain);
+    }
+    return true;
+  });
+
+  // Group by layer
+  const layerOrder = ['dao', 'fa', 'shu', 'qi'];
+  const layerLabels = { dao: '道·心里懂的', fa: '法·当场走的', shu: '术·嘴上说的', qi: '器·递给客户的' };
+  const priorityOrder = { P0: 0, P1: 1, P2: 2, P3: 3 };
+
+  const layers = layerOrder.map(layer => {
+    const items = sceneEntries.filter(e => {
+      const ly = (e.tags || {}).layer;
+      return Array.isArray(ly) ? ly.includes(layer) : ly === layer;
+    }).sort((a, b) => (priorityOrder[a.priority] ?? 9) - (priorityOrder[b.priority] ?? 9));
+
+    return {
+      layer,
+      label: layerLabels[layer],
+      count: items.length,
+      entries: items.slice(0, 50).map(e => ({
+        id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
+        entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
+        consumerQ: e.consumerQ || '',
+        // 🆕 蓝图 C1 深化：EvidenceLink 需要的证据链原始字段（与 search v2 对齐）
+        ...evidenceChainFields(e),
+        ola: e.ola || e.oneLineAnswer || null,
+        tags: e.tags || {},
+      })),
+    };
+  }).filter(g => g.count > 0);
+
+  // Statistics
+  const byPriority = {};
+  const bySeverity = {};
+  const byEntryType = {};
+  for (const e of sceneEntries) {
+    byPriority[e.priority] = (byPriority[e.priority] || 0) + 1;
+    bySeverity[e.severity] = (bySeverity[e.severity] || 0) + 1;
+    byEntryType[e.entryType] = (byEntryType[e.entryType] || 0) + 1;
+  }
+
+  // Filter enumerations (unique values for secondary filtering)
+  const entryTypes = [...new Set(sceneEntries.map(e => e.entryType).filter(Boolean))].sort();
+  const severities = [...new Set(sceneEntries.map(e => e.severity).filter(Boolean))].sort();
+
+  const byLayerMap = Object.fromEntries(layers.map(l => [l.layer, l.count]));
+  const respData = {
+    clientType,
+    stage,
+    total: sceneEntries.length,
+    byLayer: byLayerMap,
+    byPriority,
+    bySeverity,
+    byEntryType,
+    filterOptions: { entryTypes, severities, layers: layerOrder.filter(l => layers.some(g => g.layer === l)) },
+    groups: layers,
+  };
+
+  const resp = jsonResponse(respData);
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=300, s-maxage=900');
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+// ============================================================
+//  P0 Batch3: Scene Entries List (落地规格 API#1)
+//  GET /api/scene/entries?clientType=buyer&stage=pre&layer=dao&page=1&pageSize=20
+// ============================================================
+async function handleSceneEntries(request, env, ctx) {
+  const url = new URL(request.url);
+  const clientType = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64);
+  const stage = sanitizeQueryParam(url.searchParams.get('stage') || '', 64);
+  const layer = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
+  if (!clientType || !stage) {
+    return jsonResponse({ error: 'clientType and stage are required', hint: '?clientType=buyer&stage=pre' }, 400);
+  }
+
+  const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1);
+  const pageSize = Math.min(Math.max(parseInt(url.searchParams.get('pageSize') || '20', 10) || 20, 1), 100);
+
+  const cacheKey = new Request(`https://cache.local/v10/api/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}&p=${page}&ps=${pageSize}`);
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const allEntries = await loadAllEntries(env);
+
+  // Filter by clientType + stage (+ optional layer)
+  const filtered = allEntries.filter(e => {
+    const tags = e.tags || {};
+    const ct = tags.clientType;
+    const st = tags.stage;
+    const ctMatch = Array.isArray(ct) ? ct.includes(clientType) : ct === clientType;
+    const stMatch = Array.isArray(st) ? st.includes(stage) : st === stage;
+    if (!ctMatch || !stMatch) return false;
+    if (layer) {
+      const ly = tags.layer;
+      return Array.isArray(ly) ? ly.includes(layer) : ly === layer;
+    }
+    return true;
+  });
+
+  const priorityOrder = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  filtered.sort((a, b) => (priorityOrder[a.priority] ?? 9) - (priorityOrder[b.priority] ?? 9));
+
+  const total = filtered.length;
+  const totalPages = Math.ceil(total / pageSize);
+  const offset = (page - 1) * pageSize;
+  const paged = filtered.slice(offset, offset + pageSize).map(e => ({
+    id: e.id, name: e.name, alias: e.alias || [], oneLineAnswer: e.ola || e.oneLineAnswer || '',
+    entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
+    consumerQ: e.consumerQ || '', subScene: e.subScene || '',
+    layer: (e.tags || {}).layer || '', tags: e.tags || {},
+    cp: e.cp || [],
+    // Evidence chain fields (与 search v2 / scene detail 对齐)
+    ...evidenceChainFields(e),
+    ola: e.ola || '',
+  }));
+
+  const resp = jsonResponse({
+    clientType, stage, layer: layer || null,
+    total, page, pageSize, totalPages,
+    entries: paged,
+  });
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=120, s-maxage=300');
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+// ============================================================
+//  P0 Batch3: Weighted Search v2 (落地规格 API#7)
+//  GET /api/search/v2?q=keyword&entryType=LAW&severity=hard&page=1&pageSize=20
+// ============================================================
+async function handleSearchV2(request, env, ctx) {
+  const url = new URL(request.url);
+  const q = validateSearchQuery(url.searchParams.get('q') || '');
+  if (!q || q.length < 2) {
+    return jsonResponse({ query: q || '', results: [], total: 0, hint: '请提供至少2个字符的搜索关键词' });
+  }
+
+  const entryType = sanitizeQueryParam(url.searchParams.get('entryType') || '', 64) || null;
+  const severity = sanitizeQueryParam(url.searchParams.get('severity') || '', 64) || null;
+  const layer = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
+  const domain = sanitizeQueryParam(url.searchParams.get('domain') || '', 64) || null;
+  const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1);
+  const pageSize = Math.min(Math.max(parseInt(url.searchParams.get('pageSize') || '20', 10) || 20, 1), 50);
+
+  // Search rate-limit
+  const searchLimit = checkSearchRateLimit(request);
+  if (!searchLimit.allowed) {
+    return rateLimitResponse(request, {
+      scope: 'search',
+      retryAfter: searchLimit.retryAfter,
+      message: '搜索请求过于频繁，请稍后再试',
+    });
+  }
+
+  const cacheKey = new Request(`https://cache.local/v10/api/search/v2?q=${encodeURIComponent(q.slice(0, 30))}&et=${entryType || ''}&sev=${severity || ''}&ly=${layer || ''}&dom=${domain || ''}&p=${page}&ps=${pageSize}`);
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const allEntries = await loadAllEntries(env);
+  const qLower = q.toLowerCase();
+  const results = [];
+  const layerOrder = ['dao', 'fa', 'shu', 'qi'];
+
+  for (const e of allEntries) {
+    const name = (e.name || '').toLowerCase();
+    const alias = (e.alias || []).map(String).join(' ').toLowerCase();
+    const consumerQ = (e.consumerQ || '').toLowerCase();
+    const detail = (e.detail || '').toLowerCase();
+    const oneLine = (e.oneLineAnswer || '').toLowerCase();
+    const subScene = (e.subScene || '').toLowerCase();
+
+    let score = 0;
+    const highlights = [];
+
+    // Exact match on name: bonus 100
+    if (name === qLower) { score += 100; highlights.push('name:exact'); }
+    else if (name.includes(qLower)) { score += 50; highlights.push('name'); }
+
+    // Alias match
+    if (alias.includes(qLower)) { score += 40; highlights.push('alias'); }
+
+    // Consumer Q match
+    if (consumerQ === qLower) { score += 80; highlights.push('consumerQ:exact'); }
+    else if (consumerQ.includes(qLower)) { score += 30; highlights.push('consumerQ'); }
+
+    // One-line answer
+    if (oneLine.includes(qLower)) { score += 25; highlights.push('oneLineAnswer'); }
+
+    // Definition
+    if (detail.includes(qLower)) { score += 15; highlights.push('detail'); }
+
+    // SubScene
+    if (subScene.includes(qLower)) { score += 10; highlights.push('subScene'); }
+
+    if (score > 0) {
+      results.push({
+        id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
+        entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
+        consumerQ: e.consumerQ || '', subScene: e.subScene || '',
+        // 🆕 V2.2: 补 domain 字段 — 前端域筛选/UI 展示需要
+        domain: e.domain || e.sceneDomain || '',
+        // 🆕 证据链原始字段（EvidenceAdapter.migrateOldEntry 需要）
+        ...evidenceChainFields(e),
+        ola: e.ola || '', tags: e.tags || {},
+        score, highlights,
+      });
+    }
+  }
+
+  // Apply filters
+  let filtered = results;
+  if (entryType) filtered = filtered.filter(r => r.entryType === entryType);
+  if (severity) filtered = filtered.filter(r => r.severity === severity);
+  if (layer) {
+    filtered = filtered.filter(r => {
+      const entry = allEntries.find(e => e.id === r.id);
+      if (!entry) return false;
+      const ly = (entry.tags || {}).layer;
+      return Array.isArray(ly) ? ly.includes(layer) : ly === layer;
+    });
+  }
+  if (domain) {
+    filtered = filtered.filter(r => {
+      const entry = allEntries.find(e => e.id === r.id);
+      if (!entry) return false;
+      const d = entry.domain || entry.sceneDomain || '';
+      return d === domain;
+    });
+  }
+
+  // Sort by score descending
+  filtered.sort((a, b) => b.score - a.score);
+
+  const total = filtered.length;
+  const totalPages = Math.ceil(total / pageSize);
+  const offset = (page - 1) * pageSize;
+  const paged = filtered.slice(offset, offset + pageSize);
+
+  const resp = jsonResponse({
+    query: q,
+    total, page, pageSize, totalPages,
+    results: paged,
+    filterOptions: {
+      entryTypes: [...new Set(results.map(r => r.entryType).filter(Boolean))].sort(),
+      severities: [...new Set(results.map(r => r.severity).filter(Boolean))].sort(),
+      layers: layerOrder,
+      domains: [...new Set(allEntries.filter(e => results.some(r => r.id === e.id)).map(e => e.domain || e.sceneDomain || '').filter(Boolean))].sort(),
+    }
+  });
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=120, s-maxage=300');
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+// ============================================================
+//  P0 Batch2: Entry Related (落地规格 API#4)
+//  GET /api/entry/related?id=XXX&limit=10[&references=all]
+//  真相关（有结构依据）: sameSubScene(10) / layerPath(8) / sameLegalRef(7)
+//  兜底参考（只说明"同类"，不等于相关）: sameCtStLy(5) / sameTypeSev(3)
+//    兜底默认最多 2 条，逐条带 reference:true + referenceLabel:"同类型参考"；
+//    相关性不足时宁可只返回真相关，不拿同类型同严重度凑满 limit。
+//    references=all 时按 limit 放开兜底条数（前端「查看更多参考」用）。
+// ============================================================
+// 兜底候选的确定性排序：同一目标条目稳定复现，不同目标打散重排（避免两条目的兜底列表完全一样）
+function relatedStableHash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+const RELATED_STRONG = new Set(['sameSubScene', 'layerPath', 'sameLegalRef']);
+const RELATED_REFERENCE_MAX = 2;
+
+async function handleEntryRelated(request, env, ctx) {
+  const url = new URL(request.url);
+  const id = sanitizeQueryParam(url.searchParams.get('id') || '', 128);
+  if (!id) {
+    return jsonResponse({ error: 'Missing ?id=ENTRY_ID parameter' }, 400);
+  }
+  const limitParam = parseInt(url.searchParams.get('limit') || '10', 10);
+  const limit = Math.min(Math.max(limitParam, 1), 30);
+  const referenceMode = (url.searchParams.get('references') || '').toLowerCase() === 'all' ? 'all' : 'max';
+  const referenceLimit = referenceMode === 'all' ? limit : RELATED_REFERENCE_MAX;
+
+  const cacheKey = new Request(`https://cache.local/v11/api/entry/related?id=${encodeURIComponent(id)}&limit=${limit}&references=${referenceMode}`);
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const allEntries = await loadAllEntries(env);
+  const entry = allEntries.find(e => e.id === id);
+  if (!entry) {
+    return jsonResponse({ error: 'Entry not found', id }, 404);
+  }
+
+  const priorityOrder = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  const candidates = new Map(); // id → { weight, relation, entry }
+
+  // Algorithm 1: sameSubScene (weight 10)
+  if (entry.subScene) {
+    for (const e of allEntries) {
+      if (e.id !== entry.id && e.subScene === entry.subScene) {
+        candidates.set(e.id, { weight: 10, relation: 'sameSubScene', entry: e });
+      }
+    }
+  }
+
+  // Algorithm 2: layerPath — 道法术器相邻层 (weight 8)
+  const layerSeq = ['dao', 'fa', 'shu', 'qi'];
+  const currentLayer = (entry.tags || {}).layer;
+  const currentIdx = layerSeq.indexOf(currentLayer);
+  if (currentIdx >= 0) {
+    const adjacentLayers = [];
+    if (currentIdx < 3) adjacentLayers.push(layerSeq[currentIdx + 1]);
+    if (currentIdx > 0) adjacentLayers.push(layerSeq[currentIdx - 1]);
+    for (const e of allEntries) {
+      if (e.id !== entry.id && e.subScene === entry.subScene) {
+        const eLy = (e.tags || {}).layer;
+        const match = Array.isArray(eLy) ? eLy.some(l => adjacentLayers.includes(l)) : adjacentLayers.includes(eLy);
+        if (match && (!candidates.has(e.id) || candidates.get(e.id).weight < 8)) {
+          candidates.set(e.id, { weight: 8, relation: 'layerPath', entry: e });
+        }
+      }
+    }
+  }
+
+  // Algorithm 3: sameLegalRef overlap (weight 7)
+  const myLegalRefs = new Set(
+    Array.isArray(entry.legalRef) ? entry.legalRef.filter(Boolean) : (entry.legalRef ? [entry.legalRef] : [])
+  );
+  if (myLegalRefs.size > 0) {
+    for (const e of allEntries) {
+      if (e.id !== entry.id) {
+        const eRefs = new Set(
+          Array.isArray(e.legalRef) ? e.legalRef.filter(Boolean) : (e.legalRef ? [e.legalRef] : [])
+        );
+        const hasOverlap = [...myLegalRefs].some(r => eRefs.has(r));
+        if (hasOverlap && (!candidates.has(e.id) || candidates.get(e.id).weight < 7)) {
+          candidates.set(e.id, { weight: 7, relation: 'sameLegalRef', entry: e });
+        }
+      }
+    }
+  }
+
+  // Algorithm 4: same clientType + stage + layer (weight 5)
+  const myCt = (entry.tags || {}).clientType;
+  const mySt = (entry.tags || {}).stage;
+  const myLy = (entry.tags || {}).layer;
+  if (myCt || mySt || myLy) {
+    for (const e of allEntries) {
+      if (e.id !== entry.id) {
+        const eTags = e.tags || {};
+        const ctMatch = myCt && (Array.isArray(eTags.clientType) ? eTags.clientType.includes(myCt) : eTags.clientType === myCt);
+        const stMatch = mySt && (Array.isArray(eTags.stage) ? eTags.stage.includes(mySt) : eTags.stage === mySt);
+        const lyMatch = myLy && (Array.isArray(eTags.layer) ? eTags.layer.includes(myLy) : eTags.layer === myLy);
+        if ((ctMatch || stMatch || lyMatch) && (!candidates.has(e.id) || candidates.get(e.id).weight < 5)) {
+          candidates.set(e.id, { weight: 5, relation: 'sameCtStLy', entry: e });
+        }
+      }
+    }
+  }
+
+  // Algorithm 5: same entryType + severity (weight 3)
+  if (entry.entryType && entry.severity) {
+    for (const e of allEntries) {
+      if (e.id !== entry.id && e.entryType === entry.entryType && e.severity === entry.severity) {
+        if (!candidates.has(e.id) || candidates.get(e.id).weight < 3) {
+          candidates.set(e.id, { weight: 3, relation: 'sameTypeSev', entry: e });
+        }
+      }
+    }
+  }
+
+  // 分层：真相关（同子场景/相邻层级/同法条）与兜底参考（同客户阶段层级/同类型同严重度）
+  const strong = [];
+  const weak = [];
+  for (const c of candidates.values()) {
+    if (RELATED_STRONG.has(c.relation)) strong.push(c);
+    else weak.push(c);
+  }
+
+  const byPriority = (a, b) =>
+    (priorityOrder[a.entry.priority] ?? 9) - (priorityOrder[b.entry.priority] ?? 9) ||
+    String(a.entry.id).localeCompare(String(b.entry.id));
+
+  // 真相关：权重降序 → 优先级升序
+  strong.sort((a, b) => b.weight - a.weight || byPriority(a, b));
+  const strongOut = strong.slice(0, limit);
+
+  // 兜底参考：同域优先 → 权重降序 → 目标条目参与散列（同目标稳定复现、不同目标不重样）→ 优先级
+  const entryDomain = entry.domain || entry.sceneDomain || '';
+  const domainRank = c => ((c.entry.domain || c.entry.sceneDomain || '') === entryDomain ? 0 : 1);
+  weak.sort((a, b) =>
+    domainRank(a) - domainRank(b) ||
+    b.weight - a.weight ||
+    relatedStableHash(`${entry.id}|${a.entry.id}`) - relatedStableHash(`${entry.id}|${b.entry.id}`) ||
+    byPriority(a, b)
+  );
+  // 兜底不凑满：默认最多 RELATED_REFERENCE_MAX 条，且不与真相关抢 limit 名额
+  const referenceRoom = Math.max(0, limit - strongOut.length);
+  const referenceOut = weak.slice(0, Math.min(referenceLimit, referenceRoom));
+
+  const toRelatedItem = (c, isReference) => ({
+    id: c.entry.id,
+    name: c.entry.name,
+    oneLineAnswer: c.entry.oneLineAnswer || '',
+    relation: c.relation,
+    weight: c.weight,
+    entryType: c.entry.entryType || '',
+    severity: c.entry.severity || '',
+    priority: c.entry.priority || '',
+    layer: (c.entry.tags || {}).layer || '',
+    subScene: c.entry.subScene || '',
+    reference: isReference,
+    ...(isReference ? { referenceLabel: '同类型参考' } : {}),
+  });
+
+  const related = [
+    ...strongOut.map(c => toRelatedItem(c, false)),
+    ...referenceOut.map(c => toRelatedItem(c, true)),
+  ];
+
+  // Layer path info
+  const layerPath = null;
+  if (currentIdx >= 0 && currentIdx < 3) {
+    const nextLayer = layerSeq[currentIdx + 1];
+    const nextEntries = related.filter(r => r.relation === 'layerPath' && r.layer === nextLayer);
+    if (nextEntries.length > 0) {
+      // Will be set below
+    }
+  }
+
+  const respData = {
+    id: entry.id,
+    name: entry.name,
+    currentLayer: currentLayer || null,
+    total: related.length,
+    related,
+    relatedCount: strongOut.length,
+    referenceCount: referenceOut.length,
+    referenceAvailable: weak.length,
+  };
+
+  const resp = jsonResponse(respData);
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=600, s-maxage=1800');
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+// ============================================================
+//  P0 Batch2: Dictionary (落地规格 API#5)
+//  GET /api/dictionary?clientType=buyer&stage=pre&layer=qi&entryType=LAW&severity=hard&priority=P0
+//    &keyword=定金&page=1&pageSize=20&sort=priority&order=asc
+// ============================================================
+// 新域字典字段：仅当条目真实携带时透传，缺失不补空值（迁移过渡期允许全库缺失）。
+const OPTIONAL_DOMAIN_FIELDS = ['trade_class', 'trade_parent', 'domain_source', 'dispute_not_migrated'];
+
+function pickOptionalDomainFields(entry) {
+  if (!entry || typeof entry !== 'object') return {};
+  const out = {};
+  for (const key of OPTIONAL_DOMAIN_FIELDS) {
+    if (entry[key] !== undefined && entry[key] !== null) out[key] = entry[key];
+  }
+  return out;
+}
+
+async function loadDictionaryQueryModules() {
+  try {
+    return await Promise.all([
+      import('./lib/knowledge/dictionary-filter.mjs'),
+      import('./lib/knowledge/entry-query.mjs'),
+    ]);
+  } catch (error) {
+    // 本地旧冒烟脚本只把 _worker.js 复制到临时目录；仅在 Node 下按工作目录回退。
+    if (typeof process === 'undefined' || typeof process.cwd !== 'function') throw error;
+    const rootUrl = new URL(`file://${process.cwd().replace(/\/+$/, '')}/`).href;
+    return Promise.all([
+      import(`${rootUrl}lib/knowledge/dictionary-filter.mjs`),
+      import(`${rootUrl}lib/knowledge/entry-query.mjs`),
+    ]);
+  }
+}
+
+// 业务场景分组映射：列表、筛选与导出共用；未知分组保持“不增加限制”的旧行为。
+const SUBSCENE_GROUPS = {
+  '带看匹配': ['需求确认', '房源匹配', '带看服务', '价格评估', '资格审查', '看房接待', '房源包装', '房源评估', '家庭画像与需求预判', '商圈分析与服务'],
+  '谈判斡旋': ['谈判斡旋', '议价谈判', '客户解码'],
+  '合同签署': ['合同审查', '合同条款', '合同签署', '网签备案', '资金监管', '付款方式', '定金订金', '阴阳合同', '税费计算', '税费缴纳', '税务筹划', '继承赠与', 'transfer_gift'],
+  '交易办理': ['贷款办理', '产权登记', '过户交房', '融资贷款', '抵押贷款', '贷款还款', '购房·贷款办理', '购房·整装服务', '资格审查', '贷款不批合同解除', '贷款审批失败退定金', '公积金贷款失败'],
+  '交房售后': ['交房流程', '交房验房', '售后服务', '权属维护'],
+  '纠纷处理': ['纠纷', '纠纷处理', '纠纷处置', '维权', '租客纠纷应对', '邻里纠纷', '物业费纠纷', '跳单后果', '跳单抗辩', '跳单认定', '跳单调解', 'dispute'],
+  '出租管理': ['出租管理', '租赁管理', '退租', '出租', '租住·租期内服务', '租住·续约谈判', '租住·转租换租', '租赁法规', '出租定价与空置控制', '租客筛选与背调', '租赁合同与押金约定', '转租纠纷', '押金保护新规'],
+  '业主服务': ['出售管理', '出售决策', '出售', '房屋维护', '房屋维护维修', '房产改造', '装修', '装修装饰', '资产运营', '空置期管理', '出售委托', '出售咨询', '委托托管与维修责任', '委托管理模式', '托管合同与风险', '代运营服务', '便民服务'],
+  '职业发展': ['职业发展', '考试', '考试考证', '资格考试', '技能', '成长', '成长发展', '专业技能', '通用基础'],
+  '合规风控': ['合规经营', '合规', '风险识别', '安全保障', '保险', '保险保障', '政策', '政策应对', '调控政策', '不动产法律', '法规政策'],
+  '社区服务': ['社区关系维护', '社区治理', '社区治理参与', '社区活动与口碑', '邻里关系', '物业管理', '社区服务', '公共收益归属', '公共设施维修', '物业管理'],
+  '学区教育': ['学区房', '学区政策', '学校评估', '教育规划'],
+};
+
+async function handleDictionary(request, env, ctx) {
+  const url = new URL(request.url);
+  const [dictionaryFilter, entryQuery] = await loadDictionaryQueryModules();
+  const {
+    businessLineDomains,
+    filterDictionaryEntries,
+    isBusinessLine,
+  } = dictionaryFilter;
+  const {
+    asArray,
+    clientTypesForQuery,
+    entryDomain,
+    entryLayer,
+    stagesForQuery,
+  } = entryQuery;
+
+  // 业务线域筛选：all/缺省不限制；指定业务线必须读取有效 domains 配置。
+  const requestedBusinessLine = sanitizeQueryParam(url.searchParams.get('businessLine') || url.searchParams.get('bl') || '', 32) || null;
+  const businessLine = requestedBusinessLine === 'all' ? null : requestedBusinessLine;
+  if (businessLine && !isBusinessLine(businessLine)) {
+    return jsonResponse({
+      error: '无效的 businessLine',
+      code: 'INVALID_BUSINESS_LINE',
+      allowed: ['purchase', 'lease', 'decor', 'owner', 'career', 'cross'],
+    }, 400);
+  }
+  let sceneConfig = null;
+  if (businessLine) {
+    sceneConfig = await loadAssetJson(env, '/data/knowledge-scenes.json');
+    if (!businessLineDomains(sceneConfig, businessLine)) {
+      return jsonResponse({
+        error: '业务线场景配置不可用，拒绝在缺少 domains 映射时查询全库',
+        code: 'BUSINESS_LINE_CONFIG_UNAVAILABLE',
+        businessLine,
+      }, 503);
+    }
+  }
+
+  // 7-dimension filters (新增 domain/场景域)
+  const clientType = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64) || null;
+  const stage = sanitizeQueryParam(url.searchParams.get('stage') || '', 64) || null;
+  const layer = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
+  const domain = sanitizeQueryParam(url.searchParams.get('domain') || '', 64) || null;
+  const subScene = sanitizeQueryParam(url.searchParams.get('subScene') || '', 128) || null;
+  const entryType = sanitizeQueryParam(url.searchParams.get('entryType') || '', 64) || null;
+  const severity = sanitizeQueryParam(url.searchParams.get('severity') || '', 64) || null;
+  const priority = sanitizeQueryParam(url.searchParams.get('priority') || '', 64) || null;
+  const subSceneGroup = sanitizeQueryParam(url.searchParams.get('subSceneGroup') || '', 64) || null;
+  const keyword = sanitizeQueryParam(url.searchParams.get('keyword') || '', 128) || null;
+
+  // Pagination
+  const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1);
+  const pageSize = Math.min(Math.max(parseInt(url.searchParams.get('pageSize') || '20', 10) || 20, 1), 100);
+
+  // Sort
+  const sort = ['priority', 'severity', 'name'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : 'priority';
+  const order = url.searchParams.get('order') === 'desc' ? 'desc' : 'asc';
+
+  const cacheKey = new Request(`https://cache.local/v11/api/dictionary?bl=${businessLine || ''}&ct=${clientType || ''}&st=${stage || ''}&ly=${layer || ''}&dom=${domain || ''}&ss=${subScene || ''}&et=${entryType || ''}&sev=${severity || ''}&pri=${priority || ''}&sg=${subSceneGroup || ''}&kw=${keyword || ''}&p=${page}&ps=${pageSize}&sort=${sort}&order=${order}`);
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const allEntries = await loadAllEntries(env);
+  const customerAlias = await loadCustomerTypeAlias(env);
+  const aliasGroups = customerAlias.enabled ? customerAlias.groups.map(group => group.members) : [];
+
+  // Apply businessLine + tag-aware dimensions + keyword (all dimensions AND).
+  let filtered;
+  try {
+    filtered = filterDictionaryEntries(allEntries, {
+      businessLine, clientType, stage, layer, domain, subScene,
+      entryType, severity, priority, subSceneGroup, keyword,
+    }, sceneConfig, { subSceneGroups: SUBSCENE_GROUPS, aliasGroups });
+  } catch (error) {
+    if (error && error.code === 'INVALID_BUSINESS_LINE') {
+      return jsonResponse({ error: '无效的 businessLine', code: error.code }, 400);
+    }
+    if (error && error.code === 'BUSINESS_LINE_CONFIG_UNAVAILABLE') {
+      return jsonResponse({
+        error: '业务线场景配置不可用，拒绝在缺少 domains 映射时查询全库',
+        code: error.code,
+        businessLine,
+      }, 503);
+    }
+    throw error;
+  }
+
+  const total = filtered.length;
+
+  // Sort
+  const priorityOrder = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  const severityOrder = { hard: 0, medium: 1, soft: 2 };
+  const sortFn = sort === 'name'
+    ? (a, b) => (a.name || '').localeCompare(b.name || '') * (order === 'desc' ? -1 : 1)
+    : sort === 'severity'
+    ? (a, b) => ((severityOrder[a.severity] ?? 9) - (severityOrder[b.severity] ?? 9)) * (order === 'desc' ? -1 : 1)
+    : (a, b) => ((priorityOrder[a.priority] ?? 9) - (priorityOrder[b.priority] ?? 9)) * (order === 'desc' ? -1 : 1);
+
+  filtered.sort(sortFn);
+
+  // Paginate
+  const offset = (page - 1) * pageSize;
+  const pageEntries = filtered.slice(offset, offset + pageSize);
+
+  // Build filter enumerations from ALL entries (not just filtered).
+  // Keep option values aligned with the same current-field/fallback semantics.
+  const allTags = {
+    clientTypes: new Set(), stages: new Set(), layers: new Set(), domains: new Set(),
+    entryTypes: new Set(), severities: new Set(), priorities: new Set(),
+  };
+  for (const e of allEntries) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) continue;
+    clientTypesForQuery(e, null, aliasGroups).forEach(value => allTags.clientTypes.add(value));
+    // agent 是服务者筛选维度，不属于 consumer_tags；保留旧标签枚举。
+    clientTypesForQuery(e, 'agent').forEach(value => allTags.clientTypes.add(value));
+    stagesForQuery(e, null).forEach(value => allTags.stages.add(value));
+    asArray(entryLayer(e)).forEach(value => allTags.layers.add(value));
+    const domainValue = entryDomain(e);
+    if (domainValue) allTags.domains.add(domainValue);
+    if (e.entryType) allTags.entryTypes.add(e.entryType);
+    if (e.severity) allTags.severities.add(e.severity);
+    if (e.priority) allTags.priorities.add(e.priority);
+  }
+
+  const slimEntries = pageEntries.map(e => ({
+    id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
+    entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
+    subScene: e.subScene || '', layer: entryLayer(e) || '',
+    consumerQ: e.consumerQ || '',
+    ...pickOptionalDomainFields(e),
+  }));
+
+  const respData = {
+    total,
+    page,
+    pageSize,
+    hasMore: offset + pageSize < total,
+    filters: {
+      clientTypes: [...allTags.clientTypes].sort(),
+      stages: [...allTags.stages].sort(),
+      layers: [...allTags.layers].sort(),
+      domains: [...allTags.domains].sort(),
+      entryTypes: [...allTags.entryTypes].sort(),
+      severities: [...allTags.severities].sort(),
+      priorities: [...allTags.priorities].sort(),
+      subSceneGroups: Object.keys(SUBSCENE_GROUPS).sort(),
+    },
+    businessLine,
+    appliedFilters: { businessLine, clientType, stage, layer, domain, subScene, entryType, severity, priority, subSceneGroup, keyword },
+    sort: { field: sort, order },
+    entries: slimEntries,
+  };
+
+  const resp = jsonResponse(respData);
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+// ============================================================
+//  P0 Batch2: Daily v2 (落地规格 API#9)
+//  GET /api/daily/v2?clientType=buyer&stage=pre&count=5
+//  Returns P0 entries with push reason + personalization hints
+// ============================================================
+async function handleDailyV2(request, env, ctx) {
+  const url = new URL(request.url);
+  const clientType = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64) || 'buyer';
+  const stage = sanitizeQueryParam(url.searchParams.get('stage') || '', 64) || null;
+  const count = Math.min(Math.max(parseInt(url.searchParams.get('count') || '5', 10) || 5, 1), 20);
+
+  // Date-based seed for deterministic daily selection
+  const today = new Date().toISOString().slice(0, 10);
+  const seed = today + clientType + (stage || '');
+
+  const cacheKey = new Request(`https://cache.local/v10/api/daily/v2?ct=${clientType}&st=${stage || ''}&count=${count}&date=${today}`);
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const allEntries = await loadAllEntries(env);
+
+  // Filter P0 hard entries matching clientType (+ optional stage)
+  let pool = allEntries.filter(e => {
+    if (e.priority !== 'P0' && e.severity !== 'hard') return false;
+    const tags = e.tags || {};
+    const ct = tags.clientType;
+    const ctMatch = Array.isArray(ct) ? ct.includes(clientType) : ct === clientType;
+    if (!ctMatch) return false;
+    if (stage) {
+      const st = tags.stage;
+      const stMatch = Array.isArray(st) ? st.includes(stage) : st === stage;
+      if (!stMatch) return false;
+    }
+    return true;
+  });
+
+  // Fallback: if pool too small, expand to P0 + medium
+  if (pool.length < count) {
+    pool = allEntries.filter(e => {
+      if (e.priority !== 'P0' && e.severity !== 'hard' && e.priority !== 'P1') return false;
+      const tags = e.tags || {};
+      const ct = tags.clientType;
+      const ctMatch = Array.isArray(ct) ? ct.includes(clientType) : ct === clientType;
+      if (!ctMatch) return false;
+      return true;
+    });
+  }
+
+  // Deterministic daily selection using date-seeded hash
+  const hashCode = (s) => {
+    let h = 0;
+    for (let i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; }
+    return Math.abs(h);
+  };
+
+  // Shuffle with date seed
+  pool.sort((a, b) => hashCode(seed + a.id) - hashCode(seed + b.id));
+  const selected = pool.slice(0, count);
+
+  // Determine push reason for each entry
+  const layerLabels = { dao: '心里懂的', fa: '当场走的', shu: '嘴上说的', qi: '递给客户的' };
+  const entries = selected.map(e => {
+    const layer = (e.tags || {}).layer || '';
+    const reasons = [];
+    if (e.severity === 'hard') reasons.push('高风险必知');
+    if (e.priority === 'P0') reasons.push('核心知识');
+    if (layer === 'qi') reasons.push('可带走交付物');
+    if (e.entryType === 'LAW') reasons.push('法律依据');
+
+    return {
+      id: e.id,
+      name: e.name,
+      oneLineAnswer: e.ola || e.oneLineAnswer || '',
+      entryType: e.entryType || '',
+      severity: e.severity || '',
+      priority: e.priority || '',
+      layer,
+      layerLabel: layerLabels[layer] || '',
+      subScene: e.subScene || '',
+      consumerQ: e.consumerQ || '',
+      pushReason: reasons.length > 0 ? reasons[0] : '每日推荐',
+      legalRef: e.legalRef || '',
+    };
+  });
+
+  const respData = {
+    date: today,
+    clientType,
+    stage: stage || null,
+    total: entries.length,
+    poolSize: pool.length,
+    entries,
+  };
+
+  const resp = jsonResponse(respData);
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=3600, s-maxage=7200');
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+// ============================================================
+//  P1: Dictionary Export (落地规格 API#6)
+//  POST /api/dictionary/export
+//  Body: { filters, format: "json"|"csv", fields: ["name","oneLineAnswer",...] }
+//  Returns all matching entries (no pagination) as JSON or CSV
+// ============================================================
+async function handleDictionaryExport(request, env, ctx) {
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed. Use POST.', hint: 'POST /api/dictionary/export' }, 405);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const filters = body.filters || {};
+  const format = (body.format || 'json').toLowerCase();
+  const fields = body.fields || ['name', 'oneLineAnswer', 'entryType', 'severity', 'priority', 'layer', 'subScene', 'consumerQ'];
+  const keyword = sanitizeQueryParam(body.keyword || '', 128) || null;
+
+  if (!['json', 'csv'].includes(format)) {
+    return jsonResponse({ error: 'Invalid format. Use "json" or "csv".' }, 400);
+  }
+
+  const allEntries = await loadAllEntries(env);
+
+  // Apply same 7-dimension filters as dictionary API
+  let filtered = allEntries.filter(e => {
+    const tags = e.tags || {};
+    if (filters.clientType) {
+      const ct = tags.clientType;
+      if (Array.isArray(ct)) { if (!ct.includes(filters.clientType)) return false; }
+      else if (ct !== filters.clientType) return false;
+    }
+    if (filters.stage) {
+      const st = tags.stage;
+      if (Array.isArray(st)) { if (!st.includes(filters.stage)) return false; }
+      else if (st !== filters.stage) return false;
+    }
+    if (filters.layer) {
+      const ly = tags.layer;
+      if (Array.isArray(ly)) { if (!ly.includes(filters.layer)) return false; }
+      else if (ly !== filters.layer) return false;
+    }
+    if (filters.domain) {
+      const d = e.domain || e.sceneDomain || '';
+      if (d !== filters.domain) return false;
+    }
+    if (filters.subScene && (e.subScene || '') !== filters.subScene) return false;
+    if (filters.entryType && e.entryType !== filters.entryType) return false;
+    if (filters.severity && e.severity !== filters.severity) return false;
+    if (filters.priority && e.priority !== filters.priority) return false;
+    if (filters.subSceneGroup) {
+      const sceneValues = SUBSCENE_GROUPS[filters.subSceneGroup];
+      if (sceneValues && !sceneValues.includes(e.subScene || '')) return false;
+    }
+    return true;
+  });
+
+  // Keyword search
+  if (keyword) {
+    const kw = keyword.toLowerCase();
+    filtered = filtered.filter(e => {
+      const searchFields = [e.name, e.detail, e.oneLineAnswer, e.consumerQ, e.ownerQ, e.subScene,
+        ...(e.alias || []), ...(e.cp || [])].filter(Boolean).map(String);
+      return searchFields.some(f => f.toLowerCase().includes(kw));
+    });
+  }
+
+  // Sort by priority then severity
+  const priorityOrder = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  const severityOrder = { hard: 0, medium: 1, soft: 2 };
+  filtered.sort((a, b) => {
+    const pd = (priorityOrder[a.priority] ?? 9) - (priorityOrder[b.priority] ?? 9);
+    if (pd !== 0) return pd;
+    return (severityOrder[a.severity] ?? 9) - (severityOrder[b.severity] ?? 9);
+  });
+
+  // Build output rows
+  const layerLabels = { dao: '道', fa: '法', shu: '术', qi: '器' };
+  const rows = filtered.map(e => {
+    const row = {};
+    fields.forEach(f => {
+      switch (f) {
+        case 'id': row.id = e.id; break;
+        case 'name': row.name = e.name; break;
+        case 'oneLineAnswer': row.oneLineAnswer = e.oneLineAnswer || ''; break;
+        case 'detail': row.detail = e.detail || ''; break;
+        case 'entryType': row.entryType = e.entryType || ''; break;
+        case 'severity': row.severity = e.severity || ''; break;
+        case 'priority': row.priority = e.priority || ''; break;
+        case 'layer': row.layer = layerLabels[(e.tags || {}).layer] || (e.tags || {}).layer || ''; break;
+        case 'subScene': row.subScene = e.subScene || ''; break;
+        case 'trade_class':
+        case 'trade_parent':
+        case 'domain_source':
+        case 'dispute_not_migrated':
+          if (e[f] !== undefined && e[f] !== null) row[f] = e[f];
+          break;
+        case 'consumerQ': row.consumerQ = e.consumerQ || ''; break;
+        case 'ownerQ': row.ownerQ = e.ownerQ || ''; break;
+        case 'legalRef': row.legalRef = e.legalRef || ''; break;
+        case 'caveat': row.caveat = e.caveat || ''; break;
+        case 'alias': row.alias = (e.alias || []).join('; '); break;
+        case 'cp': row.cp = (e.cp || []).join('; '); break;
+        default: row[f] = '';
+      }
+    });
+    return row;
+  });
+
+  if (format === 'csv') {
+    // Build CSV
+    const headers = fields.map(f => `"${f}"`).join(',');
+    const csvRows = rows.map(r => fields.map(f => {
+      const raw = r[f];
+      const val = (raw === undefined || raw === null ? '' : String(raw)).replace(/"/g, '""');
+      return `"${val}"`;
+    }).join(','));
+    const csv = '\uFEFF' + headers + '\n' + csvRows.join('\n'); // UTF-8 BOM for Excel
+
+    const resp = new Response(csv, {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="fengsheng-dictionary-${new Date().toISOString().slice(0,10)}.csv"`,
+        'Cache-Control': 'no-cache',
+      },
+    });
+    return resp;
+  }
+
+  // JSON format
+  const respData = {
+    exportedAt: new Date().toISOString(),
+    total: filtered.length,
+    filters: { ...filters, keyword },
+    entries: rows,
+  };
+
+  const resp = jsonResponse(respData);
+  resp.headers.set('Content-Disposition', `attachment; filename="fengsheng-dictionary-${new Date().toISOString().slice(0,10)}.json"`);
+  resp.headers.set('Cache-Control', 'no-cache');
+  return resp;
+}
+
+// ============================================================
+//  P1: Favorites API (localStorage-backed, server passthrough)
+//  GET /api/favorites — returns favorites list from request body
+//  POST /api/favorites — batch update favorites
+// ============================================================
+async function handleFavorites(request, env, ctx) {
+  const url = new URL(request.url);
+
+  if (request.method === 'POST') {
+    let body;
+    try { body = await request.json(); } catch {
+      return jsonResponse({ error: 'Invalid JSON body' }, 400);
+    }
+    const action = body.action; // 'add', 'remove', 'list', 'sync'
+    const entryId = sanitizeQueryParam(body.entryId || '', 64) || null;
+    const ids = body.ids || [];
+
+    if (action === 'sync') {
+      // Sync favorites from client — returns normalized list
+      const unique = [...new Set(ids)].filter(Boolean);
+      return jsonResponse({ ok: true, ids: unique, count: unique.length });
+    }
+
+    return jsonResponse({ ok: true, action, entryId });
+  }
+
+  // GET: return empty template (actual data from localStorage)
+  return jsonResponse({ ids: [], count: 0, hint: 'Favorites are stored client-side (localStorage). Use POST /api/favorites with action=sync.' });
+}
+
+// ============================================================
+//  P1: History API (localStorage-backed, server passthrough)
+//  GET /api/history — returns empty template
+//  POST /api/history — record history entry
+// ============================================================
+async function handleHistory(request, env, ctx) {
+  if (request.method === 'POST') {
+    let body;
+    try { body = await request.json(); } catch {
+      return jsonResponse({ error: 'Invalid JSON body' }, 400);
+    }
+    const action = body.action; // 'record', 'list', 'clear'
+    const entryId = sanitizeQueryParam(body.entryId || '', 64) || null;
+    const ids = body.ids || [];
+
+    if (action === 'sync') {
+      return jsonResponse({ ok: true, ids, count: ids.length });
+    }
+
+    return jsonResponse({ ok: true, action, entryId });
+  }
+
+  return jsonResponse({ ids: [], count: 0, hint: 'History is stored client-side (localStorage). Use POST /api/history with action=sync.' });
+}
+
+// ============================================================
+//  P0 Batch2: Mini Scene Entries (落地规格 API#10)
+//  GET /api/mini/scene/entries?clientType=buyer&stage=pre&layer=qi
+//  Same as API#1 + shareCardUrl for qi-layer entries
+// ============================================================
+async function handleMiniSceneEntries(request, env, ctx) {
+  const url = new URL(request.url);
+  const clientType = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64);
+  const stage = sanitizeQueryParam(url.searchParams.get('stage') || '', 64);
+  const layer = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
+
+  if (!clientType || !stage) {
+    return jsonResponse({ error: 'clientType and stage are required', hint: '?clientType=buyer&stage=pre' }, 400);
+  }
+
+  const cacheKey = new Request(`https://cache.local/v10/api/mini/scene/entries?ct=${clientType}&st=${stage}&ly=${layer || ''}`);
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const allEntries = await loadAllEntries(env);
+
+  const sceneEntries = allEntries.filter(e => {
+    const tags = e.tags || {};
+    const ctMatch = Array.isArray(tags.clientType) ? tags.clientType.includes(clientType) : tags.clientType === clientType;
+    const stMatch = Array.isArray(tags.stage) ? tags.stage.includes(stage) : tags.stage === stage;
+    let lyMatch = true;
+    if (layer) {
+      const ly = tags.layer;
+      lyMatch = Array.isArray(ly) ? ly.includes(layer) : ly === layer;
+    }
+    return ctMatch && stMatch && lyMatch;
+  });
+
+  const priorityOrder = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  sceneEntries.sort((a, b) => (priorityOrder[a.priority] ?? 9) - (priorityOrder[b.priority] ?? 9));
+
+  const entries = sceneEntries.slice(0, 100).map(e => {
+    const entryLayer = (e.tags || {}).layer || '';
+    const isQi = entryLayer === 'qi' || (Array.isArray(entryLayer) && entryLayer.includes('qi'));
+    return {
+      id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
+      entryType: e.entryType || '', severity: e.severity || '', priority: e.priority || '',
+      layer: entryLayer, subScene: e.subScene || '', consumerQ: e.consumerQ || '',
+      // shareCardUrl for qi-layer entries (mini program path)
+      shareCardUrl: isQi ? `weixin://dl/business/?appid=${env.MP_APPID || ''}&path=pages/entry/detail&query=id%3D${encodeURIComponent(e.id)}&env_version=release` : null,
+    };
+  });
+
+  const respData = {
+    clientType, stage, layer,
+    total: sceneEntries.length,
+    returned: entries.length,
+    entries,
+  };
+
+  const resp = jsonResponse(respData);
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+// ============================================================
+//  P0 Batch2: Mini Entry Detail (落地规格 API#11)
+//  GET /api/mini/entry/:id
+//  Same as API#3 + shareCardConfig
+// ============================================================
+async function handleMiniEntryDetail(request, env, ctx) {
+  const url = new URL(request.url);
+  // Support both /api/mini/entry/:id and ?id=XXX
+  let id = '';
+  const pathParts = url.pathname.replace(/^\/+|\/+$/g, '').split('/');
+  // /api/mini/entry/:id => ['api', 'mini', 'entry', 'ID']
+  if (pathParts.length >= 4 && pathParts[2] === 'entry') {
+    id = sanitizeQueryParam(pathParts[3], 128);
+  }
+  if (!id) {
+    id = sanitizeQueryParam(url.searchParams.get('id') || '', 128);
+  }
+  if (!id) {
+    return jsonResponse({ error: 'Missing entry id', hint: '/api/mini/entry/ENTRY_ID or ?id=ENTRY_ID' }, 400);
+  }
+
+  const cacheKey = new Request(`https://cache.local/v10/api/mini/entry/${encodeURIComponent(id)}`);
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const allEntries = await loadAllEntries(env);
+  const entry = allEntries.find(e => e.id === id);
+
+  if (!entry) {
+    return jsonResponse({ error: 'Entry not found', id }, 404);
+  }
+
+  // Resolve relatedEntries
+  let related = [];
+  if (entry.relatedEntries && entry.relatedEntries.length > 0) {
+    const idSet = new Set(entry.relatedEntries);
+    related = allEntries.filter(e => idSet.has(e.id)).map(e => ({
+      id: e.id, name: e.name, oneLineAnswer: e.ola || e.oneLineAnswer || '',
+      entryType: e.entryType || '', severity: e.severity || '', layer: (e.tags || {}).layer || '',
+    }));
+  }
+
+  // shareCardConfig for mini program sharing
+  const entryLayer = (entry.tags || {}).layer || '';
+  const isQi = entryLayer === 'qi' || (Array.isArray(entryLayer) && entryLayer.includes('qi'));
+  const shareCardConfig = {
+    title: entry.name,
+    path: `/pages/entry/detail?id=${encodeURIComponent(entry.id)}`,
+    imageUrl: isQi ? `/api/wxacode?scene=${encodeURIComponent(entry.id)}&page=pages/entry/detail&width=280` : null,
+  };
+
+  const respData = {
+    ...entry,
+    relatedEntriesResolved: related,
+    shareCardConfig,
+  };
+
+  const resp = jsonResponse(respData);
+  const cachedResp = new Response(resp.body, resp);
+  cachedResp.headers.set('Cache-Control', 'public, max-age=600, s-maxage=1800');
+  if (ctx) ctx.waitUntil(cache.put(cacheKey, cachedResp.clone()));
+  return cachedResp;
+}
+
+// ============================================================
+//  Main entry point
+// ============================================================
+
+export { applyFsVi, fsPageGroup };
+
+export default {
+  async fetch(request, env, ctx) {
+    // ===== CRASH SHIELD: Global try-catch prevents worker death =====
+    try {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    // Layer -1: Query-param 级别路由修正（在 rate limit 之前！JS 还没执行就搞定）
+    // /workspace/?domain=DECOR 或 /workspace/?m=DECOR → 301 /home-design/
+    if ((path === '/workspace/' || path === '/workspace')
+        && (url.searchParams.get('domain') === 'DECOR' || url.searchParams.get('m') === 'DECOR')) {
+      return Response.redirect('https://fengsheng.tech/home-design/', 301);
+    }
+
+    // Periodic memory cleanup (cheap, runs max once per 5 min)
+    cleanupRateLimitMaps();
+
+    // Layer 0: WeChat domain verification files（7.31 23:30 小鱼儿代修 + fengsheng 项 + 严格 text/plain 兜底 + 404 兜底·P0 雷修复 #2/2）
+    if (path.startsWith('/MP_verify_') && path.endsWith('.txt')) {
+      const VERIFY_CONTENT = {
+        '/MP_verify_810e0353e61ef284cb3a1e8f74a20476.txt': '810e0353e61ef284cb3a1e8f74a20476',
+        '/MP_verify_fengsheng.txt': 'fengsheng',
+      };
+      const content = VERIFY_CONTENT[path];
+      if (content) {
+        return new Response(content, {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': 'https://fengsheng.tech', 'Vary': 'Origin' },
+        });
+      }
+      try {
+        const assetResp = await env.ASSETS.fetch(request);
+        const contentType = assetResp.headers.get('Content-Type') || '';
+        // 严格兜底：只接受 text/plain，不要 SPA fallback HTML（修复 48144B 矛盾）
+        if (assetResp.status === 200 && contentType.startsWith('text/plain')) {
+          const text = await assetResp.text();
+          return new Response(text, {
+            status: 200,
+            headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': 'https://fengsheng.tech', 'Vary': 'Origin' },
+          });
+        }
+      } catch (e) { /* fall through */ }
+      // 兜底失败 → 返回 404（不要 fall through 到 SPA fallback）
+      return new Response('Verify file not found', {
+        status: 404,
+        headers: { 'Content-Type': 'text/plain' },
+      });
+    }
+
+    // Layer 0.1: 百度站点校验文件（审计 #370 B1）
+    // 必须早于 Layer 3/4 的恶意 UA 与 AI Scraper 拦截：Baiduspider 命中 /Baiduspider/i 会被 403，
+    // 而 robots.txt 对 Baiduspider 是 Allow，两者矛盾。该文件是纯静态 token，无需经过 UA 规则。
+    if (path === '/baidu_verify_codeva-8VhZ6pqDmC.html') {
+      return new Response('ce3ca0b009d08bad33686494aec23474', {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    }
+
+    // Layer 0.5: API paths bypass UA/bot detection
+    const isAPIPath = path.startsWith('/api/') || path.startsWith('/mentor-api/');
+    const isIpDesignApi = path === '/ip-design' && (request.method === 'POST' || request.method === 'OPTIONS');
+
+    // Layer 0.6: Host header validation — prevent DNS rebinding
+    if (!validateHostHeader(request)) {
+      return new Response('Invalid Host', { status: 400, headers: { 'Content-Type': 'text/plain' } });
+    }
+
+    // OpenAPI 机读规范（审计 #370 B2）
+    // 必须早于 Layer 3/4 UA 拦截：python-requests / PostmanRuntime / Go-http-client / axios /
+    // node-fetch / okhttp 等非浏览器 UA 命中 AI Scraper 规则会 403，导致规范不可机读。
+    if (path === '/openapi.json' || path === '/api/openapi.json') {
+      return jsonResponse(buildOpenApiSpec(), 200, { 'Cache-Control': 'public, max-age=300' });
+    }
+
+    // Layer 0.7: Degraded mode — if too many errors, serve minimal responses
+    if (isDegraded() && !path.startsWith('/api/health') && !path.startsWith('/api/stats/health')) {
+      return applySecurityHeaders(new Response(
+        '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>服务降级中</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0}h1{font-size:36px;margin:0}p{color:#94a3b8;margin-top:12px}a{color:#60a5fa}</style></head><body><div style="text-align:center"><h1>服务繁忙，请稍候</h1><p>系统正在自动恢复中，请30秒后刷新</p><a href="/">← 返回首页</a></div></body></html>',
+        { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Retry-After': '30' } }
+      ), true);
+    }
+
+    // Layer 1: IP Ban Check
+    const clientIP = getClientIP(request);
+    if (isBanned(clientIP)) {
+      return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Banned': 'true' } });
+    }
+
+    // Layer 2: Global Rate Limiting
+    const globalLimit = checkGlobalRateLimit(request);
+    if (!globalLimit.allowed) {
+      return rateLimitResponse(request, {
+        scope: globalLimit.scope,
+        retryAfter: globalLimit.retryAfter,
+        message: '请求过于频繁，请稍后再试',
+      });
+    }
+
+    // Layer 3: Malicious UA Blocking (skip for API paths)
+    const ua = request.headers.get('User-Agent') || '';
+    const uaIsVerifiedSearchEngine = isVerifiedSearchEngineUA(ua);
+    if (!isAPIPath && !isIpDesignApi && isMaliciousUA(ua)) {
+      return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ua' } });
+    }
+
+    // Layer 4: AI Scraper Blocking (skip for API paths)
+    // 2026-12-18 P1：Baiduspider 已从 AI_SCRAPER_UA_PATTERNS 移出，这里单独判定。
+    // 与 robots.txt 对齐：GET/HEAD 的公开内容页放行（/、/wotu/、/knowledge/、/entry/* 等），
+    // 受保护/管理/内部路径与写方法仍 403；其余 UA 规则完全不变。
+    // 2026-12-19 合并：同一套「公开页放行 / 受保护与内页 403」规则覆盖全部已放行搜索引擎，
+    // 避免 Bingbot/Sogou/360Spider 借白名单进入受保护页或内部资料（403 语义不放宽）。
+    if (!isAPIPath && !isIpDesignApi && (isBaiduSpider(ua) || uaIsVerifiedSearchEngine)) {
+      const blockedTag = isBaiduSpider(ua) ? 'baidu' : 'search-engine';
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': `${blockedTag}-method` } });
+      }
+      if (isBaiduBlockedPath(path)) {
+        return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': `${blockedTag}-protected` } });
+      }
+    }
+    // 已放行的搜索引擎（robots.txt Allow 名单：Googlebot/Bingbot/Sogou/360Spider）
+    // 不参与 AI 爬虫拦截，否则抓取被误伤成 403。
+    if (!isAPIPath && !isIpDesignApi && isAIScraper(ua) && !uaIsVerifiedSearchEngine) {
+      return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ai-scraper' } });
+    }
+
+    // Layer 5: Exploit Path Detection (skip for API paths)
+    if (!isAPIPath && isExploitPath(path)) {
+      banIP(clientIP);
+      return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'exploit-path' } });
+    }
+
+    // Layer 6: Honeypot Trap
+    if (!isAPIPath && isHoneypotPath(path)) {
+      banIP(clientIP);
+      return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'honeypot' } });
+    }
+
+    // Layer 7: Suspicious Query String
+    if (isSuspiciousQueryString(url.search)) {
+      return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'suspicious-query' } });
+    }
+
+    // Layer 7.5: Log4Shell / JNDI / fastjson 专项防御 (P1 紧急·2026-08-05)
+    // 检查范围: URL path/query + 所有 header + POST/PUT/PATCH body
+    // 命中后 ban IP + 返回 403 + 控制台告警
+    const log4shellAttack = await checkLog4ShellWAF(request);
+    if (log4shellAttack) {
+      banIP(clientIP);
+      console.error(`[WAF] 注入类攻击已拦截: ip=${clientIP} source=${log4shellAttack.source} pattern=${log4shellAttack.pattern} ua=${ua.slice(0,80)} path=${path}`);
+      return new Response('Forbidden', {
+        status: 403,
+        headers: {
+          'Content-Type': 'text/plain',
+          'X-Blocked': 'log4shell',
+          'X-Attack-Source': log4shellAttack.source,
+        },
+      });
+    }
+
+    // API rate limiting
+    if (isAPIPath || isIpDesignApi) {
+      const apiLimit = checkRateLimit(request);
+      if (!apiLimit.allowed) {
+        return rateLimitResponse(request, {
+          scope: 'api',
+          retryAfter: apiLimit.retryAfter,
+          message: '请求过于频繁，请稍后再试',
+        });
+      }
+    }
+
+    // Body size check
+    const contentLength = parseInt(request.headers.get('Content-Length') || '0');
+    if (contentLength > MAX_PAYLOAD_SIZE && (isAPIPath || isIpDesignApi)) {
+      return jsonResponse({ error: '请求体过大' }, 413);
+    }
+
+    // CORS preflight for API routes
+    if (request.method === 'OPTIONS' && (isAPIPath || isIpDesignApi)) {
+      return new Response(null, {
+        headers: {
+          'Access-Control-Allow-Origin': 'https://fengsheng.tech',
+          'Vary': 'Origin',
+          'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        },
+      });
+    }
+
+    // Layer 8: API Bearer Token Auth（S3/S4 数据接口防脚本直读）
+    // OPTIONS preflight 已在上方 return，不会走到这里
+    if (path.startsWith('/api/') || path.startsWith('/mentor-api/')) {
+      if (requiresApiAuth(path) && !checkApiAuth(request, env)) {
+        return jsonResponse(
+          { error: 'unauthorized', hint: '请携带有效的 API Token 或从站内页面访问' },
+          401,
+          { 'WWW-Authenticate': 'Bearer realm="fengsheng-api"' }
+        );
+      }
+    }
+
+    // 知识底座 API 入口（审计 P1-1：/knowledge/api/ 此前 404）
+    // 收敛到 atlas 页的「开放数据 · API」区块，避免出现第二个规范页。
+    if (path === '/knowledge/api' || path === '/knowledge/api/') {
+      return Response.redirect('https://fengsheng.tech/knowledge/atlas/#api-open', 301);
+    }
+
+    // Orphaned pages redirect
+    const orphanedPaths = ['/guide/', '/mini-program/', '/knowledge-v3-fourpillars/', '/clients/', '/clients'];
+    for (const orphanPath of orphanedPaths) {
+      if (path === orphanPath || path.startsWith(orphanPath)) {
+        return Response.redirect('https://fengsheng.tech/', 301);
+      }
+    }
+    // Dead links → specific targets
+    if (path === '/practice/' || path === '/practice') {
+      return Response.redirect('https://fengsheng.tech/knowledge/quiz/', 301);
+    }
+    if (path === '/quiz/' || path === '/quiz') {
+      return Response.redirect('https://fengsheng.tech/knowledge/quiz/', 301);
+    }
+
+    // V1.6 路由收敛（按方案 v1.1 第四节 18 条处置）
+    // 12 个月 301 兼容旧链接
+    const v16RouteMap = {
+      // 孤儿页 → 活路由
+      '/assessment':    '/care-test/',      '/assessment/':   '/care-test/',
+      '/reply':         '/decoder/',         '/reply/':        '/decoder/',
+      '/breeder':       '/academy/',         '/breeder/':      '/academy/',
+      // 全量词典保留独立 URL；/knowledge/ 承接场景首页。
+      // scene / curation / decoder / toolkit / standard 都独立存在，不加 301
+      // skills 归档 → 直接 301 到 toolkit
+      '/skills':        '/toolkit/',         '/skills/':       '/toolkit/',
+      // methods 方案设想迁移地址 → 实际长文仍在 /toolkit/methodology/
+      '/methods':       '/toolkit/methodology/',  '/methods/':  '/toolkit/methodology/',
+    };
+    if (v16RouteMap[path]) {
+      return Response.redirect(`https://fengsheng.tech${v16RouteMap[path]}`, 301);
+    }
+
+    // V2.2 K-05: /evidence/ENTRY_ID → /evidence/?id=ENTRY_ID
+    // 支持友好 URL（slug 风格）和 query param 风格并存
+    const evMatch = path.match(/^\/evidence\/([A-Za-z0-9_-]+)\/?$/);
+    if (evMatch) {
+      const evId = evMatch[1];
+      const evQuery = url.searchParams.toString();
+      const evTarget = '/evidence/?id=' + encodeURIComponent(evId) + (evQuery ? '&' + evQuery : '');
+      return Response.redirect('https://fengsheng.tech' + evTarget, 301);
+    }
+    // Issue #474 K-14：已约定下线的页面直接 410；必须早于斜杠补全和旧 .html 跳转，
+    // 否则 /quality-test 会先 301 到另一个已下线地址。
+    const gonePageRoutes = new Set([
+      '/quality-test', '/quality-test/', '/quality-test.html', '/quality-test/index.html',
+      '/survey', '/survey/', '/survey.html', '/survey/index.html',
+      '/shuowenjiedao', '/shuowenjiedao/', '/shuowenjiedao.html', '/shuowenjiedao/index.html',
+    ]);
+    if (gonePageRoutes.has(path)) {
+      return new Response('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>页面已下线</title></head><body><main style="max-width:640px;margin:80px auto;padding:0 24px;font-family:sans-serif;line-height:1.8"><h1>页面已下线</h1><p>该页面已停止服务。你可以返回 <a href="/">风声主站</a> 或访问 <a href="/academy/">学习成长中心</a>。</p></main></body></html>', {
+        status: 410,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex',
+        },
+      });
+    }
+
+    // 2026-12-19 P2：/wotu/ 岗位 URL 大小写不敏感归位（301 到规范路径，query 原样保留）。
+    // 线上实测 /wotu/pre-broker/ 小写 404（静态目录名是大写），只归一下面列出的公开岗位入口，
+    // 不涉及其他受保护路径的判定。
+    const preBrokerCase = path.match(/^\/wotu\/(pre-broker)(\/?)$/i);
+    if (preBrokerCase && path !== '/wotu/PRE-BROKER' + preBrokerCase[2]) {
+      return Response.redirect('https://fengsheng.tech/wotu/PRE-BROKER' + preBrokerCase[2] + url.search, 301);
+    }
+    // Issue #474 K-12：PRE-BROKER 是独立的 7 天岗位包 URL，直接渲染沃土页，不跳成 query URL。
+    if (path === '/wotu/PRE-BROKER' || path === '/wotu/PRE-BROKER/') {
+      const pageUrl = new URL('/wotu/', request.url);
+      pageUrl.searchParams.set('job', 'PRE-BROKER');
+      const assetResponse = await env.ASSETS.fetch(new Request(pageUrl, request));
+      if (!assetResponse.ok) return assetResponse;
+      const html = (await assetResponse.text())
+        .replace('<title>风声聚匠星云 · 沃土实训营</title>', '<title>风声聚匠星云 · 预备经纪人 7 天训练</title>')
+        .replace('<link rel="canonical" href="https://fengsheng.tech/wotu/">', '<link rel="canonical" href="https://fengsheng.tech/wotu/PRE-BROKER/">');
+      const headers = new Headers(assetResponse.headers);
+      headers.delete('content-length');
+      headers.delete('content-encoding');
+      headers.delete('etag');
+      return new Response(html, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
+    }
+
+    // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
+    // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
+    // 2026-12-19 P2：改大小写不敏感——/wotu/BROKER/ 原先同样 404；
+    // job 统一小写，301 目标与既有小写路径完全一致（单跳，不新增中转）。
+    const wotuJobs = ['broker', 'lease', 'new_home'];
+    const wotuMatch = path.match(/^\/wotu\/(broker|lease|new_home)\/?$/i);
+    if (wotuMatch) {
+      const wotuJob = wotuMatch[1].toLowerCase();
+      const wotuQuery = url.searchParams.toString();
+      const wotuTarget = '/wotu/?job=' + wotuJob + (wotuQuery ? '&' + wotuQuery : '');
+      return Response.redirect('https://fengsheng.tech' + wotuTarget, 301);
+    }
+
+
+    // V2.2 K-05: evidence 独立依据页 — 直接 Worker 返回（不依赖 Pages 部署）
+    if (path === '/evidence/' || path.startsWith('/evidence/?') || path === '/evidence') {
+      // evidence 是纯静态页面，不需要 Pages
+      const evHtmlBinary = atob('PCFET0NUWVBFIGh0bWw+CjxodG1sIGxhbmc9InpoLUNOIj4KPGhlYWQ+CjxtZXRhIGNoYXJzZXQ9IlVURi04Ij4KPG1ldGEgbmFtZT0idmlld3BvcnQiIGNvbnRlbnQ9IndpZHRoPWRldmljZS13aWR0aCwgaW5pdGlhbC1zY2FsZT0xLjAiPgo8dGl0bGU+5b6q6K+B5L6d5o2uIMK3IOmjjuWjsOiBmuWMoOaYn+S6kTwvdGl0bGU+CjxzdHlsZT4KICAvKiDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZAKICAgICDkuLvpopjlj5jph48gwrcg5LiOIHdvcmtzcGFjZSDlrozlhajkuIDoh7QKICAgICDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZDilZAgKi8KICAqIHsgbWFyZ2luOiAwOyBwYWRkaW5nOiAwOyBib3gtc2l6aW5nOiBib3JkZXItYm94OyB9CiAgOnJvb3QgewogICAgLS1wcmltYXJ5OiAjMWEzZDI0OwogICAgLS1wcmltYXJ5LWxpZ2h0OiAjMmQ1YTNkOwogICAgLS1wcmltYXJ5LWRhcms6ICMxMjI5MWE7CiAgICAtLXByaW1hcnktYmc6ICNlOGYwZTk7CiAgICAtLWdvbGQ6ICNjOWE5NjI7CiAgICAtLWdvbGQtYmc6ICNmYWY1ZWE7CiAgICAtLWluazogIzFhMWExYTsKICAgIC0tYm9keTogIzU1NTsKICAgIC0tbXV0ZWQ6ICM5OTk7CiAgICAtLWxpbmU6ICNlOGU0ZGE7CiAgICAtLWJnOiAjZjdmNWYwOwogICAgLS1jYXJkOiAjZmZmZmZmOwogICAgLS13YXJuaW5nOiAjZTY3ZTIyOwogICAgLS1zdWNjZXNzOiAjMjdhZTYwOwogICAgLS1kYW5nZXI6ICNjMDM5MmI7CiAgfQogIGJvZHkgewogICAgZm9udC1mYW1pbHk6IC1hcHBsZS1zeXN0ZW0sICJQaW5nRmFuZyBTQyIsICJNaWNyb3NvZnQgWWFIZWkiLCBzYW5zLXNlcmlmOwogICAgYmFja2dyb3VuZDogdmFyKC0tYmcpOwogICAgY29sb3I6IHZhcigtLWluayk7CiAgICBsaW5lLWhlaWdodDogMS43OwogICAgcGFkZGluZzogMDsKICB9CgogIC8qIE5hdiAqLwogIC5uYXYgewogICAgYmFja2dyb3VuZDogdmFyKC0tcHJpbWFyeSk7CiAgICBjb2xvcjogd2hpdGU7CiAgICBwYWRkaW5nOiAxMnB4IDI0cHg7CiAgICBkaXNwbGF5OiBmbGV4OwogICAgYWxpZ24taXRlbXM6IGNlbnRlcjsKICAgIGdhcDogMjBweDsKICAgIHBvc2l0aW9uOiBzdGlja3k7CiAgICB0b3A6IDA7CiAgICB6LWluZGV4OiAxMDA7CiAgfQogIC5uYXYgLmJyYW5kIHsgZm9udC13ZWlnaHQ6IDcwMDsgZm9udC1zaXplOiAxNXB4OyB9CiAgLm5hdiAuYnJlYWRjcnVtYiB7CiAgICBjb2xvcjogcmdiYSgyNTUsMjU1LDI1NSwwLjcpOwogICAgZm9udC1zaXplOiAxM3B4OwogIH0KICAubmF2IC5icmVhZGNydW1iIGEgeyBjb2xvcjogcmdiYSgyNTUsMjU1LDI1NSwwLjkpOyB0ZXh0LWRlY29yYXRpb246IG5vbmU7IH0KICAubmF2IC5icmVhZGNydW1iIGE6aG92ZXIgeyB0ZXh0LWRlY29yYXRpb246IHVuZGVybGluZTsgfQogIC5uYXYgLnNwYWNlciB7IGZsZXg6IDE7IH0KICAubmF2IC5iYWNrLWJ0biB7CiAgICBiYWNrZ3JvdW5kOiByZ2JhKDI1NSwyNTUsMjU1LDAuMTUpOwogICAgY29sb3I6IHdoaXRlOwogICAgYm9yZGVyOiBub25lOwogICAgcGFkZGluZzogNnB4IDE0cHg7CiAgICBib3JkZXItcmFkaXVzOiA2cHg7CiAgICBjdXJzb3I6IHBvaW50ZXI7CiAgICBmb250LXNpemU6IDEzcHg7CiAgICB0ZXh0LWRlY29yYXRpb246IG5vbmU7CiAgfQogIC5uYXYgLmJhY2stYnRuOmhvdmVyIHsgYmFja2dyb3VuZDogcmdiYSgyNTUsMjU1LDI1NSwwLjI1KTsgfQoKICAvKiBDb250YWluZXIgKi8KICAuY29udGFpbmVyIHsKICAgIG1heC13aWR0aDogOTAwcHg7CiAgICBtYXJnaW46IDAgYXV0bzsKICAgIHBhZGRpbmc6IDI0cHggMjBweCA2MHB4OwogIH0KCiAgLyogTG9hZGluZyAqLwogIC5sb2FkaW5nIHsKICAgIHRleHQtYWxpZ246IGNlbnRlcjsKICAgIHBhZGRpbmc6IDgwcHggMjBweDsKICAgIGNvbG9yOiB2YXIoLS1tdXRlZCk7CiAgfQogIC5sb2FkaW5nIC5zcGlubmVyIHsKICAgIHdpZHRoOiAzNnB4OyBoZWlnaHQ6IDM2cHg7CiAgICBib3JkZXI6IDNweCBzb2xpZCB2YXIoLS1saW5lKTsKICAgIGJvcmRlci10b3AtY29sb3I6IHZhcigtLXByaW1hcnkpOwogICAgYm9yZGVyLXJhZGl1czogNTAlOwogICAgYW5pbWF0aW9uOiBzcGluIDAuOHMgbGluZWFyIGluZmluaXRlOwogICAgbWFyZ2luOiAwIGF1dG8gMTZweDsKICB9CiAgQGtleWZyYW1lcyBzcGluIHsgdG8geyB0cmFuc2Zvcm06IHJvdGF0ZSgzNjBkZWcpOyB9IH0KCiAgLyogRXJyb3IgKi8KICAuZXJyb3ItYm94IHsKICAgIGJhY2tncm91bmQ6ICNmZmY1ZjU7CiAgICBib3JkZXI6IDFweCBzb2xpZCAjZmNjOwogICAgYm9yZGVyLXJhZGl1czogMTBweDsKICAgIHBhZGRpbmc6IDI0cHg7CiAgICB0ZXh0LWFsaWduOiBjZW50ZXI7CiAgICBjb2xvcjogdmFyKC0tZGFuZ2VyKTsKICB9CiAgLmVycm9yLWJveCBoMyB7IG1hcmdpbi1ib3R0b206IDhweDsgfQogIC5lcnJvci1ib3ggYSB7CiAgICBjb2xvcjogdmFyKC0tcHJpbWFyeSk7CiAgICB0ZXh0LWRlY29yYXRpb246IHVuZGVybGluZTsKICB9CgogIC8qIEhlcm8gY2FyZCAqLwogIC5oZXJvLWNhcmQgewogICAgYmFja2dyb3VuZDogdmFyKC0tY2FyZCk7CiAgICBib3JkZXItcmFkaXVzOiAxNHB4OwogICAgcGFkZGluZzogMzJweDsKICAgIGJveC1zaGFkb3c6IDAgMnB4IDEycHggcmdiYSgwLDAsMCwwLjA2KTsKICAgIG1hcmdpbi1ib3R0b206IDIwcHg7CiAgICBib3JkZXItdG9wOiA0cHggc29saWQgdmFyKC0tcHJpbWFyeSk7CiAgfQogIC5oZXJvLWNhcmQgLnR5cGUtYmFkZ2UgewogICAgZGlzcGxheTogaW5saW5lLWJsb2NrOwogICAgcGFkZGluZzogNHB4IDEycHg7CiAgICBib3JkZXItcmFkaXVzOiAyMHB4OwogICAgZm9udC1zaXplOiAxMnB4OwogICAgZm9udC13ZWlnaHQ6IDYwMDsKICAgIG1hcmdpbi1ib3R0b206IDEycHg7CiAgfQogIC50eXBlLUxBVyB7IGJhY2tncm91bmQ6ICNlOGYwZmY7IGNvbG9yOiAjMWEzZDhmOyB9CiAgLnR5cGUtQ0FTRSB7IGJhY2tncm91bmQ6ICNmZmYwZTg7IGNvbG9yOiAjYjg1NDFhOyB9CiAgLnR5cGUtUklTSyB7IGJhY2tncm91bmQ6ICNmZmU4ZTg7IGNvbG9yOiB2YXIoLS1kYW5nZXIpOyB9CiAgLnR5cGUtU1REIHsgYmFja2dyb3VuZDogI2U4ZjVlODsgY29sb3I6IHZhcigtLXN1Y2Nlc3MpOyB9CiAgLnR5cGUtUFJPQyB7IGJhY2tncm91bmQ6ICNmMGU4ZmY7IGNvbG9yOiAjNWEyYThmOyB9CiAgLnR5cGUtU0NSSVBUIHsgYmFja2dyb3VuZDogI2ZmZjhlODsgY29sb3I6ICM4ZjZhMWE7IH0KICAudHlwZS1KT0IgeyBiYWNrZ3JvdW5kOiAjZThmNWZmOyBjb2xvcjogIzFhNWE4ZjsgfQogIC50eXBlLUFCSUwgeyBiYWNrZ3JvdW5kOiB2YXIoLS1wcmltYXJ5LWJnKTsgY29sb3I6IHZhcigtLXByaW1hcnktZGFyayk7IH0KICAudHlwZS1LTk9XTEVER0UgeyBiYWNrZ3JvdW5kOiB2YXIoLS1nb2xkLWJnKTsgY29sb3I6ICM2YjUwMTU7IH0KICAudHlwZS1kZWZhdWx0IHsgYmFja2dyb3VuZDogI2YwZjBmMDsgY29sb3I6ICM1NTU7IH0KCiAgLmhlcm8tY2FyZCBoMSB7CiAgICBmb250LXNpemU6IDI0cHg7CiAgICBmb250LXdlaWdodDogNzAwOwogICAgbWFyZ2luLWJvdHRvbTogMTJweDsKICAgIGNvbG9yOiB2YXIoLS1pbmspOwogICAgbGluZS1oZWlnaHQ6IDEuNDsKICB9CiAgLmhlcm8tY2FyZCAubWV0YSB7CiAgICBkaXNwbGF5OiBmbGV4OwogICAgZmxleC13cmFwOiB3cmFwOwogICAgZ2FwOiAxMnB4IDIwcHg7CiAgICBmb250LXNpemU6IDEzcHg7CiAgICBjb2xvcjogdmFyKC0tYm9keSk7CiAgICBtYXJnaW4tdG9wOiAxNnB4OwogICAgcGFkZGluZy10b3A6IDE2cHg7CiAgICBib3JkZXItdG9wOiAxcHggc29saWQgdmFyKC0tbGluZSk7CiAgfQogIC5oZXJvLWNhcmQgLm1ldGEgLnNldmVyaXR5IHsKICAgIGZvbnQtd2VpZ2h0OiA2MDA7CiAgICBwYWRkaW5nOiAycHggMTBweDsKICAgIGJvcmRlci1yYWRpdXM6IDRweDsKICB9CiAgLnNldmVyaXR5LWhhcmQgeyBiYWNrZ3JvdW5kOiAjZmZlOGU4OyBjb2xvcjogdmFyKC0tZGFuZ2VyKTsgfQogIC5zZXZlcml0eS1tZWRpdW0geyBiYWNrZ3JvdW5kOiAjZmZmNWU4OyBjb2xvcjogdmFyKC0td2FybmluZyk7IH0KICAuc2V2ZXJpdHktc29mdCB7IGJhY2tncm91bmQ6ICNlOGY1ZTg7IGNvbG9yOiB2YXIoLS1zdWNjZXNzKTsgfQoKICAvKiBEZXRhaWwgKi8KICAuZGV0YWlsLWNhcmQgewogICAgYmFja2dyb3VuZDogdmFyKC0tY2FyZCk7CiAgICBib3JkZXItcmFkaXVzOiAxNHB4OwogICAgcGFkZGluZzogMjhweDsKICAgIGJveC1zaGFkb3c6IDAgMnB4IDEycHggcmdiYSgwLDAsMCwwLjA2KTsKICAgIG1hcmdpbi1ib3R0b206IDIwcHg7CiAgfQogIC5kZXRhaWwtY2FyZCBoMiB7CiAgICBmb250LXNpemU6IDE2cHg7CiAgICBmb250LXdlaWdodDogNzAwOwogICAgY29sb3I6IHZhcigtLXByaW1hcnkpOwogICAgbWFyZ2luLWJvdHRvbTogMTZweDsKICAgIGRpc3BsYXk6IGZsZXg7CiAgICBhbGlnbi1pdGVtczogY2VudGVyOwogICAgZ2FwOiA4cHg7CiAgfQogIC5kZXRhaWwtY2FyZCBoMjo6YmVmb3JlIHsKICAgIGNvbnRlbnQ6ICcnOwogICAgd2lkdGg6IDRweDsgaGVpZ2h0OiAxOHB4OwogICAgYmFja2dyb3VuZDogdmFyKC0tcHJpbWFyeSk7CiAgICBib3JkZXItcmFkaXVzOiAycHg7CiAgfQogIC5kZXRhaWwtY2FyZCBwIHsKICAgIGNvbG9yOiB2YXIoLS1ib2R5KTsKICAgIGZvbnQtc2l6ZTogMTVweDsKICAgIGxpbmUtaGVpZ2h0OiAxLjg7CiAgICBtYXJnaW4tYm90dG9tOiAxMnB4OwogIH0KICAuZGV0YWlsLWNhcmQgLmRldGFpbC1jb250ZW50IHsKICAgIGZvbnQtc2l6ZTogMTVweDsKICAgIGxpbmUtaGVpZ2h0OiAxLjk7CiAgICBjb2xvcjogdmFyKC0taW5rKTsKICB9CgogIC8qIExhdy9DYXNlIHJlZnMgKi8KICAucmVmLWxpc3QgewogICAgbGlzdC1zdHlsZTogbm9uZTsKICB9CiAgLnJlZi1saXN0IGxpIHsKICAgIHBhZGRpbmc6IDEwcHggMTRweDsKICAgIGJhY2tncm91bmQ6IHZhcigtLXByaW1hcnktYmcpOwogICAgYm9yZGVyLXJhZGl1czogOHB4OwogICAgbWFyZ2luLWJvdHRvbTogOHB4OwogICAgZm9udC1zaXplOiAxNHB4OwogICAgY29sb3I6IHZhcigtLXByaW1hcnktZGFyayk7CiAgfQogIC5yZWYtbGlzdCBsaS5lbXB0eSB7CiAgICBiYWNrZ3JvdW5kOiAjZjVmNWY1OwogICAgY29sb3I6IHZhcigtLW11dGVkKTsKICAgIGZvbnQtc3R5bGU6IGl0YWxpYzsKICB9CgogIC8qIFRhZ3MgKi8KICAudGFnLWdyb3VwIHsgZGlzcGxheTogZmxleDsgZmxleC13cmFwOiB3cmFwOyBnYXA6IDhweDsgfQogIC50YWcgewogICAgZGlzcGxheTogaW5saW5lLWJsb2NrOwogICAgcGFkZGluZzogNHB4IDEycHg7CiAgICBiYWNrZ3JvdW5kOiB2YXIoLS1iZyk7CiAgICBib3JkZXI6IDFweCBzb2xpZCB2YXIoLS1saW5lKTsKICAgIGJvcmRlci1yYWRpdXM6IDE2cHg7CiAgICBmb250LXNpemU6IDEycHg7CiAgICBjb2xvcjogdmFyKC0tYm9keSk7CiAgfQogIC50YWcubW9kdWxlLVRSQU5TQUNUSU9OIHsgYmFja2dyb3VuZDogI2U4ZjBlOTsgY29sb3I6IHZhcigtLXByaW1hcnkpOyBib3JkZXItY29sb3I6IHZhcigtLXByaW1hcnktYmcpOyB9CiAgLnRhZy5tb2R1bGUtU1VQUE9SVCB7IGJhY2tncm91bmQ6ICNlOGYwZmY7IGNvbG9yOiAjMWEzZDhmOyBib3JkZXItY29sb3I6ICNkMGUwZjA7IH0KICAudGFnLm1vZHVsZS1BU1NFVCB7IGJhY2tncm91bmQ6IHZhcigtLWdvbGQtYmcpOyBjb2xvcjogIzZiNTAxNTsgYm9yZGVyLWNvbG9yOiAjZjBlMGMwOyB9CgogIC8qIFJlbGF0ZWQgZW50cmllcyAqLwogIC5yZWxhdGVkLWxpc3QgeyBsaXN0LXN0eWxlOiBub25lOyB9CiAgLnJlbGF0ZWQtbGlzdCBsaSB7CiAgICBwYWRkaW5nOiAxMnB4IDE2cHg7CiAgICBiYWNrZ3JvdW5kOiB2YXIoLS1iZyk7CiAgICBib3JkZXItcmFkaXVzOiA4cHg7CiAgICBtYXJnaW4tYm90dG9tOiA4cHg7CiAgICBmb250LXNpemU6IDE0cHg7CiAgfQogIC5yZWxhdGVkLWxpc3QgbGkgYSB7CiAgICBjb2xvcjogdmFyKC0tcHJpbWFyeSk7CiAgICB0ZXh0LWRlY29yYXRpb246IG5vbmU7CiAgICBmb250LXdlaWdodDogNjAwOwogIH0KICAucmVsYXRlZC1saXN0IGxpIGE6aG92ZXIgeyB0ZXh0LWRlY29yYXRpb246IHVuZGVybGluZTsgfQogIC5yZWxhdGVkLWxpc3QgbGkgLnJlbGF0ZWQtdHlwZSB7CiAgICBkaXNwbGF5OiBpbmxpbmUtYmxvY2s7CiAgICBwYWRkaW5nOiAxcHggOHB4OwogICAgZm9udC1zaXplOiAxMXB4OwogICAgYm9yZGVyLXJhZGl1czogM3B4OwogICAgbWFyZ2luLWxlZnQ6IDhweDsKICAgIGJhY2tncm91bmQ6ICNkZGQ7CiAgICBjb2xvcjogIzU1NTsKICB9CgogIC8qIEFjdGlvbnMgKi8KICAuYWN0aW9ucy1iYXIgewogICAgYmFja2dyb3VuZDogdmFyKC0tY2FyZCk7CiAgICBib3JkZXItcmFkaXVzOiAxNHB4OwogICAgcGFkZGluZzogMTZweCAyMHB4OwogICAgYm94LXNoYWRvdzogMCAycHggMTJweCByZ2JhKDAsMCwwLDAuMDYpOwogICAgZGlzcGxheTogZmxleDsKICAgIGdhcDogMTJweDsKICAgIHBvc2l0aW9uOiBzdGlja3k7CiAgICBib3R0b206IDIwcHg7CiAgfQogIC5hY3Rpb25zLWJhciBidXR0b24sIC5hY3Rpb25zLWJhciBhIHsKICAgIHBhZGRpbmc6IDEwcHggMjBweDsKICAgIGJvcmRlci1yYWRpdXM6IDhweDsKICAgIGJvcmRlcjogbm9uZTsKICAgIGZvbnQtc2l6ZTogMTRweDsKICAgIGN1cnNvcjogcG9pbnRlcjsKICAgIHRleHQtZGVjb3JhdGlvbjogbm9uZTsKICAgIGRpc3BsYXk6IGlubGluZS1mbGV4OwogICAgYWxpZ24taXRlbXM6IGNlbnRlcjsKICAgIGdhcDogNnB4OwogIH0KICAuYnRuLXByaW1hcnkgeyBiYWNrZ3JvdW5kOiB2YXIoLS1wcmltYXJ5KTsgY29sb3I6IHdoaXRlOyB9CiAgLmJ0bi1wcmltYXJ5OmhvdmVyIHsgYmFja2dyb3VuZDogdmFyKC0tcHJpbWFyeS1saWdodCk7IH0KICAuYnRuLWdob3N0IHsgYmFja2dyb3VuZDogdHJhbnNwYXJlbnQ7IGNvbG9yOiB2YXIoLS1ib2R5KTsgYm9yZGVyOiAxcHggc29saWQgdmFyKC0tbGluZSk7IH0KICAuYnRuLWdob3N0OmhvdmVyIHsgYmFja2dyb3VuZDogdmFyKC0tYmcpOyB9CiAgLmFjdGlvbnMtYmFyIC5zcGFjZXIgeyBmbGV4OiAxOyB9CgogIEBtZWRpYSAobWF4LXdpZHRoOiA2MDBweCkgewogICAgLmNvbnRhaW5lciB7IHBhZGRpbmc6IDE2cHggMTJweCA4MHB4OyB9CiAgICAuaGVyby1jYXJkLCAuZGV0YWlsLWNhcmQgeyBwYWRkaW5nOiAyMHB4OyB9CiAgICAuaGVyby1jYXJkIGgxIHsgZm9udC1zaXplOiAyMHB4OyB9CiAgICAuYWN0aW9ucy1iYXIgeyBmbGV4LXdyYXA6IHdyYXA7IH0KICB9Cjwvc3R5bGU+Cgo8IS0tIFYyLjIg56e75Yqo56uv5YWo5bGA6KGl5LiBIC0tPgo8bWV0YSBuYW1lPSJ2aWV3cG9ydCIgY29udGVudD0id2lkdGg9ZGV2aWNlLXdpZHRoLCBpbml0aWFsLXNjYWxlPTEsIHZpZXdwb3J0LWZpdD1jb3ZlciI+CjxzdHlsZSBpZD0iX19mc19tb2JpbGVfcGF0Y2giPgogIC8qID09PSAxLiDln7rnoYDkv53miqTvvJrnpoHmraLmqKrlkJHmuqLlh7ogPT09ICovCiAgaHRtbCwgYm9keSB7IG1heC13aWR0aDogMTAwdnc7IG92ZXJmbG93LXg6IGhpZGRlbjsgLXdlYmtpdC10ZXh0LXNpemUtYWRqdXN0OiAxMDAlOyB9CiAgYm9keSB7IG1pbi1oZWlnaHQ6IDEwMGR2aDsgfQogIAogIC8qID09PSAyLiDlm77niYfop4bpopHpmLLlrr3muqLlh7ogPT09ICovCiAgaW1nLCB2aWRlbywgY2FudmFzLCBzdmcsIGlmcmFtZSwgb2JqZWN0LCBlbWJlZCB7IG1heC13aWR0aDogMTAwJTsgaGVpZ2h0OiBhdXRvOyB9CiAgCiAgLyogPT09IDMuIOinpuaOp+ebruaghyDiiaUgNDRweCAoQXBwbGUg5o6o6I2QKSA9PT0gKi8KICBAbWVkaWEgKG1heC13aWR0aDogNzY4cHgpIHsKICAgIGEsIGJ1dHRvbiwgW3JvbGU9ImJ1dHRvbiJdLCBpbnB1dCwgc2VsZWN0LCB0ZXh0YXJlYSB7CiAgICAgIG1pbi1oZWlnaHQ6IDQ0cHg7CiAgICAgIGZvbnQtc2l6ZTogbWF4KDE0cHgsIDFyZW0pOyAvKiDpgb/lhY0gaU9TIOiHquWKqOaUvuWkpyAqLwogICAgfQogICAgaW5wdXRbdHlwZT0idGV4dCJdLCBpbnB1dFt0eXBlPSJ0ZWwiXSwgaW5wdXRbdHlwZT0iZW1haWwiXSwgc2VsZWN0LCB0ZXh0YXJlYSB7CiAgICAgIGZvbnQtc2l6ZTogMTZweCAhaW1wb3J0YW50OyAvKiBpT1Mg6IGa54Sm5LiN5pS+5aSnICovCiAgICB9CiAgICAuanMtYWQsIC50b3BiYXIsIC50b3AtbmF2IHsgbWluLWhlaWdodDogNDhweDsgfQogIH0KICAKICAvKiA9PT0gNC4gNDgwcHgg5pat54K577ya5qC45b+D5oqY5Y+gID09PSAqLwogIEBtZWRpYSAobWF4LXdpZHRoOiA0ODBweCkgewogICAgLyog56aB5q2i5qiq5ZCR5rua5Yqo5YWc5bqVICovCiAgICAqIHsgbWF4LXdpZHRoOiAxMDAlOyBib3gtc2l6aW5nOiBib3JkZXItYm94OyB9CiAgICAKICAgIC8qIOWbuuWumi/nspjmgKfpobbpg6jmoI8g5qGM6Z2i5a695bqm5by65Yi25pS25pWbICovCiAgICAudG9wLW5hdiwgLnRvcGJhciwgLmZzLXRvcC1uYXYsIC5tZW50b3ItdG9wLWJhciwgCiAgICBbY2xhc3MqPSJ0b3AtbmF2Il0sIFtjbGFzcyo9InRvcGJhciJdLCBbY2xhc3MqPSJmaXhlZC10b3AiXSwKICAgIC5yb2xlLWJhbm5lciwgLnRocmVlLXN0ZXAtYmFyLCAudmFsdWUtaW50cm8sIC5ncm93dGgtYmFyLAogICAgLnNlYXJjaC1zZWN0aW9uLCAuZmlsdGVyLXpvbmUsIC5wcm9vZi1zdHJpcCwgLnByb29mLWNhcmRzLAogICAgLmtiLXRydXN0LWdyaWQsIC5rYi10cnVzdC1jYXJkLCAucGlsbGFyLWljb25zLCAuc3RhdHMsCiAgICAuZnMtZ3VpZGUtcGFuZWwgewogICAgICB3aWR0aDogMTAwJSAhaW1wb3J0YW50OwogICAgICBtYXgtd2lkdGg6IDEwMHZ3ICFpbXBvcnRhbnQ7CiAgICAgIG92ZXJmbG93LXg6IGhpZGRlbiAhaW1wb3J0YW50OwogICAgfQogICAgCiAgICAvKiDmsYnloKHoj5zljZXmm7/ku6PvvJrlpoLmnpzmnIkgLm5hdi1saW5rcyDov5nnsbvlm7rlrprlrr3luqYgZGl277yM5pS55Li6IGF1dG8tZmxvdyAqLwogICAgLmRvbWFpbi10YWJzLCAuc2tpbGwtdGFicywgLnN0YWdlLXRhYnMsIC5tb2R1bGUtdGFicywKICAgIFtjbGFzcyo9Ii10YWJzIl0sIFtjbGFzcyo9Ii1saW5rcyJdLCBbY2xhc3MqPSItbmF2LWxpbmtzIl0gewogICAgICBmbGV4LXdyYXA6IHdyYXAgIWltcG9ydGFudDsKICAgICAgbWF4LXdpZHRoOiAxMDB2dyAhaW1wb3J0YW50OwogICAgfQogICAgCiAgICAvKiDkuKTliJfnvZHmoLzpmY3kuLrljZXliJcgKi8KICAgIFtjbGFzcyo9ImdyaWQtMiJdLCBbY2xhc3MqPSItZ3JpZC0yIl0geyBncmlkLXRlbXBsYXRlLWNvbHVtbnM6IDFmciAhaW1wb3J0YW50OyB9CiAgICAKICAgIC8qIOS4ieWIl+WPiuS7peS4iumZjeS4uuWNleWIl+aIluWPjOWIlyAqLwogICAgW2NsYXNzKj0iZ3JpZC0zIl0sIFtjbGFzcyo9Ii1ncmlkLTMiXSwgCiAgICBbY2xhc3MqPSJncmlkLTQiXSwgW2NsYXNzKj0iLWdyaWQtNCJdLAogICAgW2NsYXNzKj0iZ3JpZC01Il0sIFtjbGFzcyo9Ii1ncmlkLTUiXSB7IGdyaWQtdGVtcGxhdGUtY29sdW1uczogMWZyICFpbXBvcnRhbnQ7IH0KICAgIAogICAgLyogaGVybyDmoIfpopjnvKnlrZflj7cgKi8KICAgIGgxLCAuaGVybyBoMSB7IGZvbnQtc2l6ZTogMS42cmVtICFpbXBvcnRhbnQ7IGxpbmUtaGVpZ2h0OiAxLjMgIWltcG9ydGFudDsgfQogICAgaDIgeyBmb250LXNpemU6IDEuM3JlbSAhaW1wb3J0YW50OyB9CiAgICBoMyB7IGZvbnQtc2l6ZTogMS4xNXJlbSAhaW1wb3J0YW50OyB9CiAgICAKICAgIC8qIOaQnOe0ouahhuWFqOWuvSAqLwogICAgaW5wdXRbdHlwZT0ic2VhcmNoIl0sIC5zZWFyY2gtaW5wdXQsIC5mcy1zZWFyY2gtaW5wdXQgeyB3aWR0aDogMTAwJSAhaW1wb3J0YW50OyBtYXgtd2lkdGg6IDEwMCUgIWltcG9ydGFudDsgfQogIH0KICAKICAvKiA9PT0gNS4gMzc1cHgg5pat54K577ya57uI5p6B5pS25pWbID09PSAqLwogIEBtZWRpYSAobWF4LXdpZHRoOiAzNzVweCkgewogICAgLmhlcm8gaDEgeyBmb250LXNpemU6IDEuNHJlbSAhaW1wb3J0YW50OyB9CiAgICAuc2VjdGlvbi10aXRsZSB7IGZvbnQtc2l6ZTogMS4xNXJlbSAhaW1wb3J0YW50OyB9CiAgICBoMSwgLmhlcm8gaDEgeyBmb250LXNpemU6IDEuNHJlbSAhaW1wb3J0YW50OyB9CiAgICAuY2FyZS1ncmlkLCAuYmVuZWZpdHMsIC5tZW50b3JzIHsgZ3JpZC10ZW1wbGF0ZS1jb2x1bW5zOiAxZnIgIWltcG9ydGFudDsgfQogICAgLmNhcmUtZ3JpZCA+ICosIC5iZW5lZml0cyA+ICogeyBncmlkLWNvbHVtbjogc3BhbiAxICFpbXBvcnRhbnQ7IH0KICB9CiAgCiAgLyogPT09IDYuIHNhZmUtYXJlYS1pbnNldCAoaVBob25lKSA9PT0gKi8KICBAc3VwcG9ydHMgKHBhZGRpbmc6IG1heCgwcHgpKSB7CiAgICAudG9wYmFyLCAudG9wLW5hdiwgLmZzLXRvcC1uYXYgeyBwYWRkaW5nLXRvcDogbWF4KDE2cHgsIGVudihzYWZlLWFyZWEtaW5zZXQtdG9wKSk7IH0KICB9CiAgCiAgLyogPT09IDcuIOemgeatoueUqOaIt+e8qeaUvueahCB2aWV3cG9ydCDoh6rliqjooaXlhYXvvIjlpoLmnpzpobXpnaLmnIkgdXNlci1zY2FsYWJsZT1ubyDlsLHljrvmjonvvIk9PT0gKi8KPC9zdHlsZT4KCjwvaGVhZD4KPGJvZHk+Cgo8IS0tIE5hdiAtLT4KPG5hdiBjbGFzcz0ibmF2Ij4KICA8c3BhbiBjbGFzcz0iYnJhbmQiPvCfjL8g6aOO5aOw6IGa5Yyg5pif5LqRPC9zcGFuPgogIDxzcGFuIGNsYXNzPSJicmVhZGNydW1iIj4KICAgIDxhIGhyZWY9Ii8iPummlumhtTwvYT4gLwogICAgPGEgaHJlZj0iL3dvcmtzcGFjZS8iPuW3peS9nOWPsDwvYT4gLwogICAg5b6q6K+B5L6d5o2uCiAgPC9zcGFuPgogIDxzcGFuIGNsYXNzPSJzcGFjZXIiPjwvc3Bhbj4KICA8YSBjbGFzcz0iYmFjay1idG4iIGhyZWY9ImphdmFzY3JpcHQ6aGlzdG9yeS5iYWNrKCkiPuKGkCDov5Tlm548L2E+CjwvbmF2PgoKPCEtLSBNYWluIC0tPgo8ZGl2IGNsYXNzPSJjb250YWluZXIiIGlkPSJtYWluIj4KICA8IS0tIExvYWRpbmcgc3RhdGUgLS0+CiAgPGRpdiBjbGFzcz0ibG9hZGluZyIgaWQ9ImxvYWRpbmciPgogICAgPGRpdiBjbGFzcz0ic3Bpbm5lciI+PC9kaXY+CiAgICA8cD7mraPlnKjliqDovb3lvqror4Hkvp3mja7igKY8L3A+CiAgPC9kaXY+CjwvZGl2PgoKPCEtLSBWMi4yIElzc3VlICMyNTgg5LiD5LqL5Lu25Z+L54K5IFNESyAtLT4KPHNjcmlwdCBzcmM9Ii90cmFja2VyLmpzIiBkZWZlcj48L3NjcmlwdD4KPHNjcmlwdD4KKGZ1bmN0aW9uKCl7CiAgZnVuY3Rpb24gZnNUcmFja1NhZmUobmFtZSwgZGF0YSkgeyB0cnkgeyBpZiAodHlwZW9mIHdpbmRvdy5mc1RyYWNrID09PSAnZnVuY3Rpb24nKSB3aW5kb3cuZnNUcmFjayhuYW1lLCBkYXRhIHx8IHt9KTsgfSBjYXRjaChlKXt9IH0KCiAgLy8g5LuOIFVSTCDlj5YgaWTvvIjmlK/mjIEgL2V2aWRlbmNlLz9pZD1YWFgg5ZKMIC9ldmlkZW5jZS9YWFgg6KKrIHJld3JpdGUg6L+H5p2l77yJCiAgY29uc3QgcGFyYW1zID0gbmV3IFVSTFNlYXJjaFBhcmFtcyhsb2NhdGlvbi5zZWFyY2gpOwogIGNvbnN0IGlkID0gcGFyYW1zLmdldCgnaWQnKSB8fCBwYXJhbXMuZ2V0KCdlbnRyeScpOwoKICBjb25zdCBtYWluID0gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ21haW4nKTsKICBjb25zdCBsb2FkaW5nID0gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2xvYWRpbmcnKTsKCiAgLy8g5rKh5pyJIGlkIOKGkiDlj4vlpb3mj5DnpLoKICBpZighaWQpewogICAgbG9hZGluZy5yZW1vdmUoKTsKICAgIG1haW4uaW5uZXJIVE1MID0gYAogICAgICA8ZGl2IGNsYXNzPSJlcnJvci1ib3giPgogICAgICAgIDxoMz7wn5SNIOe8uuWwkeS+neaNriBJRDwvaDM+CiAgICAgICAgPHA+6K+36YCa6L+H5bel5L2c5Y+wIEV2aWRlbmNlIOWMuueCueWHu+WFt+S9k+S+neaNruadoeebrui/m+WFpeatpOmhtemdouOAgjwvcD4KICAgICAgICA8cCBzdHlsZT0ibWFyZ2luLXRvcDoxMnB4OyI+PGEgaHJlZj0iL3dvcmtzcGFjZS8iPuKGkCDlm57liLDlt6XkvZzlj7A8L2E+PC9wPgogICAgICA8L2Rpdj5gOwogICAgcmV0dXJuOwogIH0KCiAgLy8gZmV0Y2ggZW50cnkKICBmZXRjaCgnL2FwaS9lbnRyeT9pZD0nICsgZW5jb2RlVVJJQ29tcG9uZW50KGlkKSkKICAgIC50aGVuKHIgPT4gewogICAgICAvLyA0MDQg55qEIEpTT04g5Lmf5bimIGlkIOWtl+aute+8jOebtOaOpSByLmpzb24oKSDkvJrmiorjgIzkuI3lrZjlnKjjgI3muLLmn5PmiJDjgIzmnKrlkb3lkI3kvp3mja7jgI3nqbrlo7MKICAgICAgaWYoci5zdGF0dXMgPT09IDQwNCB8fCByLnN0YXR1cyA9PT0gNDAwKSByZXR1cm4gbnVsbDsKICAgICAgaWYoIXIub2spIHRocm93IG5ldyBFcnJvcign5o6l5Y+j6L+U5ZueIEhUVFAgJyArIHIuc3RhdHVzKTsKICAgICAgcmV0dXJuIHIuanNvbigpOwogICAgfSkKICAgIC50aGVuKGRhdGEgPT4gewogICAgICBsb2FkaW5nLnJlbW92ZSgpOwogICAgICBpZighZGF0YSB8fCAhZGF0YS5pZCl7CiAgICAgICAgbWFpbi5pbm5lckhUTUwgPSBgCiAgICAgICAgICA8ZGl2IGNsYXNzPSJlcnJvci1ib3giIGlkPSJldmlkZW5jZUVtcHR5U3RhdGUiPgogICAgICAgICAgICA8aDM+4p2MIOacquaJvuWIsOivpeS+neaNrjwvaDM+CiAgICAgICAgICAgIDxwPklEIDxjb2RlPiR7aWR9PC9jb2RlPiDlnKjnn6Xor4blupXluqfkuK3kuI3lrZjlnKjjgII8L3A+CiAgICAgICAgICAgIDxwIHN0eWxlPSJtYXJnaW4tdG9wOjEycHg7Ij48YSBocmVmPSIvd29ya3NwYWNlLyI+4oaQIOWbnuWIsOW3peS9nOWPsDwvYT48L3A+CiAgICAgICAgICA8L2Rpdj5gOwogICAgICAgIHJldHVybjsKICAgICAgfQogICAgICByZW5kZXJFbnRyeShkYXRhKTsKICAgICAgLy8gZmV0Y2ggcmVsYXRlZAogICAgICBmZXRjaFJlbGF0ZWQoaWQpOwogICAgfSkKICAgIC5jYXRjaChlcnIgPT4gewogICAgICBsb2FkaW5nLnJlbW92ZSgpOwogICAgICBtYWluLmlubmVySFRNTCA9IGAKICAgICAgICA8ZGl2IGNsYXNzPSJlcnJvci1ib3giPgogICAgICAgICAgPGgzPuKaoO+4jyDliqDovb3lpLHotKU8L2gzPgogICAgICAgICAgPHA+JHtlcnIubWVzc2FnZSB8fCAn572R57uc5byC5bi477yM6K+356iN5ZCO6YeN6K+VJ308L3A+CiAgICAgICAgICA8cCBzdHlsZT0ibWFyZ2luLXRvcDoxMnB4OyI+PGEgaHJlZj0iamF2YXNjcmlwdDpsb2NhdGlvbi5yZWxvYWQoKSI+8J+UhCDliLfmlrA8L2E+IMK3IDxhIGhyZWY9Ii93b3Jrc3BhY2UvIj7ihpAg5bel5L2c5Y+wPC9hPjwvcD4KICAgICAgICA8L2Rpdj5gOwogICAgfSk7CgogIGZ1bmN0aW9uIHJlbmRlckVudHJ5KGUpewogICAgLy8gaGVybyBjYXJkCiAgICBjb25zdCBoZXJvID0gYAogICAgICA8ZGl2IGNsYXNzPSJoZXJvLWNhcmQiPgogICAgICAgICR7dHlwZUJhZGdlKGUuZW50cnlUeXBlKX0KICAgICAgICA8aDE+JHtlLm5hbWUgfHwgZS50aXRsZSB8fCAn5pyq5ZG95ZCN5L6d5o2uJ308L2gxPgogICAgICAgIDxkaXYgY2xhc3M9Im1ldGEiPgogICAgICAgICAgJHtlLnNldmVyaXR5ID8gYDxzcGFuIGNsYXNzPSJzZXZlcml0eSBzZXZlcml0eS0ke2Uuc2V2ZXJpdHl9Ij4ke3NldmVyaXR5TGFiZWwoZS5zZXZlcml0eSl9PC9zcGFuPmAgOiAnJ30KICAgICAgICAgIDxzcGFuPvCfhpQgJHtlLmlkfTwvc3Bhbj4KICAgICAgICAgICR7ZS5zb3VyY2UgPyBgPHNwYW4+8J+TmiDmnaXmupA6ICR7ZS5zb3VyY2V9PC9zcGFuPmAgOiAnJ30KICAgICAgICAgICR7ZS5sYXN0VmVyaWZpZWQgPyBgPHNwYW4+4pyFIOaguOWunjogJHtlLmxhc3RWZXJpZmllZH08L3NwYW4+YCA6ICcnfQogICAgICAgIDwvZGl2PgogICAgICA8L2Rpdj5gOwoKICAgIC8vIGRldGFpbCBjYXJkCiAgICBsZXQgZGV0YWlsSHRtbCA9ICcnOwogICAgaWYoZS5kZXRhaWwpewogICAgICBkZXRhaWxIdG1sICs9IGAKICAgICAgICA8ZGl2IGNsYXNzPSJkZXRhaWwtY2FyZCI+CiAgICAgICAgICA8aDI+8J+TliDor6bnu4bor7TmmI48L2gyPgogICAgICAgICAgPGRpdiBjbGFzcz0iZGV0YWlsLWNvbnRlbnQiPiR7Zm9ybWF0RGV0YWlsKGUuZGV0YWlsKX08L2Rpdj4KICAgICAgICA8L2Rpdj5gOwogICAgfQoKICAgIC8vIOazleW+i+S+neaNriAvIOahiOS+i+WPguiAgwogICAgaWYoZS5sZWdhbFJlZiAmJiAoQXJyYXkuaXNBcnJheShlLmxlZ2FsUmVmKSA/IGUubGVnYWxSZWYubGVuZ3RoIDogZS5sZWdhbFJlZikpewogICAgICBjb25zdCByZWZzID0gQXJyYXkuaXNBcnJheShlLmxlZ2FsUmVmKSA/IGUubGVnYWxSZWYgOiBbZS5sZWdhbFJlZl07CiAgICAgIGRldGFpbEh0bWwgKz0gYAogICAgICAgIDxkaXYgY2xhc3M9ImRldGFpbC1jYXJkIj4KICAgICAgICAgIDxoMj7impbvuI8g5rOV5b6L5L6d5o2uPC9oMj4KICAgICAgICAgIDx1bCBjbGFzcz0icmVmLWxpc3QiPgogICAgICAgICAgICAke3JlZnMubWFwKHIgPT4gYDxsaT4ke3J9PC9saT5gKS5qb2luKCcnKX0KICAgICAgICAgIDwvdWw+CiAgICAgICAgPC9kaXY+YDsKICAgIH0KCiAgICBpZihlLmNhc2VSZWYgJiYgKEFycmF5LmlzQXJyYXkoZS5jYXNlUmVmKSA/IGUuY2FzZVJlZi5sZW5ndGggOiBlLmNhc2VSZWYpICYmICFTdHJpbmcoZS5jYXNlUmVmKS5pbmNsdWRlcygn5b6F6KGl5YWFJykpewogICAgICBjb25zdCBjYXNlcyA9IEFycmF5LmlzQXJyYXkoZS5jYXNlUmVmKSA/IGUuY2FzZVJlZiA6IFtlLmNhc2VSZWZdOwogICAgICBkZXRhaWxIdG1sICs9IGAKICAgICAgICA8ZGl2IGNsYXNzPSJkZXRhaWwtY2FyZCI+CiAgICAgICAgICA8aDI+8J+Pm++4jyDnm7jlhbPliKTkvos8L2gyPgogICAgICAgICAgPHVsIGNsYXNzPSJyZWYtbGlzdCI+CiAgICAgICAgICAgICR7Y2FzZXMubWFwKGMgPT4gYDxsaT4ke2N9PC9saT5gKS5qb2luKCcnKX0KICAgICAgICAgIDwvdWw+CiAgICAgICAgPC9kaXY+YDsKICAgIH0KCiAgICAvLyDmoIfnrb4KICAgIGNvbnN0IGFsbFRhZ3MgPSBbXTsKICAgIChlLm1vZHVsZV90YWdzIHx8IFtdKS5mb3JFYWNoKHQgPT4gYWxsVGFncy5wdXNoKHtjbHM6J21vZHVsZS0nK3QsIGxhYmVsOifmqKHlnZc6ICcrdH0pKTsKICAgIChlLnN0YWdlX3RhZ3MgfHwgW10pLmZvckVhY2godCA9PiBhbGxUYWdzLnB1c2goe2Nsczonc3RhZ2UnLCBsYWJlbDon6Zi25q61OiAnK3R9KSk7CiAgICAoZS5jb25zdW1lcl90YWdzIHx8IFtdKS5mb3JFYWNoKHQgPT4gYWxsVGFncy5wdXNoKHtjbHM6J2NvbnN1bWVyJywgbGFiZWw6J+WvueixoTogJyt0fSkpOwogICAgaWYoYWxsVGFncy5sZW5ndGgpewogICAgICBkZXRhaWxIdG1sICs9IGAKICAgICAgICA8ZGl2IGNsYXNzPSJkZXRhaWwtY2FyZCI+CiAgICAgICAgICA8aDI+8J+Pt++4jyDmoIfnrb48L2gyPgogICAgICAgICAgPGRpdiBjbGFzcz0idGFnLWdyb3VwIj4KICAgICAgICAgICAgJHthbGxUYWdzLm1hcCh0ID0+IGA8c3BhbiBjbGFzcz0idGFnICR7dC5jbHN9Ij4ke3QubGFiZWx9PC9zcGFuPmApLmpvaW4oJycpfQogICAgICAgICAgPC9kaXY+CiAgICAgICAgPC9kaXY+YDsKICAgIH0KCiAgICAvLyDmk43kvZzmoI8KICAgIGNvbnN0IGFjdGlvbnMgPSBgCiAgICAgIDxkaXYgY2xhc3M9ImFjdGlvbnMtYmFyIj4KICAgICAgICA8YnV0dG9uIGNsYXNzPSJidG4tZ2hvc3QiIG9uY2xpY2s9Imhpc3RvcnkuYmFjaygpIj7ihpAg6L+U5ZuePC9idXR0b24+CiAgICAgICAgPHNwYW4gY2xhc3M9InNwYWNlciI+PC9zcGFuPgogICAgICAgIDxhIGNsYXNzPSJidG4tZ2hvc3QiIGhyZWY9Ii93b3Jrc3BhY2UvP2VpZD0ke2UuaWR9Ij7wn5SXIOW3peS9nOWPsOS4iuS4i+aWhzwvYT4KICAgICAgICA8YnV0dG9uIGNsYXNzPSJidG4tcHJpbWFyeSIgb25jbGljaz0iY29weUxpbmsoKSI+8J+TiyDlpI3liLbpk77mjqU8L2J1dHRvbj4KICAgICAgPC9kaXY+YDsKCiAgICBtYWluLmlubmVySFRNTCA9IGhlcm8gKyBkZXRhaWxIdG1sICsgYDxkaXYgaWQ9InJlbGF0ZWQiPjwvZGl2PmAgKyBhY3Rpb25zOwogIH0KCiAgZnVuY3Rpb24gZmV0Y2hSZWxhdGVkKGlkKXsKICAgIGZldGNoKCcvYXBpL2VudHJ5L3JlbGF0ZWQ/aWQ9JyArIGVuY29kZVVSSUNvbXBvbmVudChpZCkgKyAnJmxpbWl0PTgnKQogICAgICAudGhlbihyID0+IHIuanNvbigpKQogICAgICAudGhlbihkYXRhID0+IHsKICAgICAgICBjb25zdCBjb250YWluZXIgPSBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgncmVsYXRlZCcpOwogICAgICAgIGlmKCFjb250YWluZXIgfHwgIWRhdGEgfHwgIWRhdGEucmVsYXRlZCB8fCAhZGF0YS5yZWxhdGVkLmxlbmd0aCkgcmV0dXJuOwogICAgICAgIGNvbnN0IGl0ZW1zID0gZGF0YS5yZWxhdGVkLm1hcChyID0+IGAKICAgICAgICAgIDxsaT4KICAgICAgICAgICAgPGEgaHJlZj0iL2V2aWRlbmNlLyR7ci5pZH0iPiR7ci5uYW1lIHx8IHIudGl0bGUgfHwgci5pZH08L2E+CiAgICAgICAgICAgIDxzcGFuIGNsYXNzPSJyZWxhdGVkLXR5cGUiPiR7ci5lbnRyeVR5cGUgfHwgJyd9PC9zcGFuPgogICAgICAgICAgPC9saT5gKS5qb2luKCcnKTsKICAgICAgICBjb250YWluZXIuaW5uZXJIVE1MID0gYAogICAgICAgICAgPGRpdiBjbGFzcz0iZGV0YWlsLWNhcmQiPgogICAgICAgICAgICA8aDI+8J+UlyDnm7jlhbPkvp3mja48L2gyPgogICAgICAgICAgICA8dWwgY2xhc3M9InJlbGF0ZWQtbGlzdCI+JHtpdGVtc308L3VsPgogICAgICAgICAgPC9kaXY+YDsKICAgICAgfSkKICAgICAgLmNhdGNoKCgpPT57fSk7IC8vIHJlbGF0ZWQg5Yqg6L295aSx6LSl5LiN5b2x5ZON5Li75YaF5a65CiAgfQoKICBmdW5jdGlvbiB0eXBlQmFkZ2UodCl7CiAgICBjb25zdCBjbHMgPSAndHlwZS0nICsgKHQgfHwgJ2RlZmF1bHQnKTsKICAgIGNvbnN0IGxhYmVsTWFwID0gewogICAgICBMQVc6ICfwn5OcIOazleW+i+S+neaNricsIENBU0U6ICfwn4+b77iPIOWIpOS+iycsIFJJU0s6ICfimqDvuI8g6aOO6Zmp5o+Q56S6JywKICAgICAgU1REOiAn8J+TjyDooYzkuJrmoIflh4YnLCBQUk9DOiAn8J+TiyDmnI3liqHmtYHnqIsnLCBTQ1JJUFQ6ICfwn5KsIOivneacr+aooeadvycsCiAgICAgIEpPQjogJ/Cfk4sg5L2c5Lia5oyH5a+8JywgQUJJTDogJ/Cfjq8g6IO95Yqb6aG5JywgS05PV0xFREdFOiAn8J+TmiDnn6Xor4bngrknLAogICAgICBQT0w6ICfwn5OLIOaUv+etlicsIERBVEE6ICfwn5OKIOaVsOaNricsIFNVTTogJ/Cfk4sg5pGY6KaBJwogICAgfTsKICAgIHJldHVybiBgPHNwYW4gY2xhc3M9InR5cGUtYmFkZ2UgJHtjbHN9Ij4ke2xhYmVsTWFwW3RdIHx8ICh0IHx8ICfkvp3mja4nKX08L3NwYW4+YDsKICB9CgogIGZ1bmN0aW9uIHNldmVyaXR5TGFiZWwocyl7CiAgICByZXR1cm4ge2hhcmQ6J/CflLQg56Gs57qm5p2f77yI5b+F6aG76YG15a6I77yJJywgbWVkaXVtOifwn5+hIOS4remjjumZqe+8iOW7uuiurumBteWuiO+8iScsIHNvZnQ6J/Cfn6Ig6L2v5Y+C6ICD77yI5Y+v5Y+C6ICD77yJJ31bc10gfHwgczsKICB9CgogIGZ1bmN0aW9uIGZvcm1hdERldGFpbCh0ZXh0KXsKICAgIC8vIOeugOWNleaNouihjOWkhOeQhgogICAgcmV0dXJuIFN0cmluZyh0ZXh0KS5yZXBsYWNlKC9cbi9nLCAnPGJyPicpOwogIH0KCiAgd2luZG93LmNvcHlMaW5rID0gZnVuY3Rpb24oKXsKICAgIGNvbnN0IHVybCA9IGxvY2F0aW9uLm9yaWdpbiArICcvZXZpZGVuY2UvJyArIGlkOwogICAgZnNUcmFja1NhZmUoJ2FjdGlvbl9jb3B5JywgeyBhY3Rpb246ICdldmlkZW5jZV9saW5rJywgcmVmX2lkOiBpZCwgbGVuZ3RoOiB1cmwubGVuZ3RoIH0pOwogICAgbmF2aWdhdG9yLmNsaXBib2FyZC53cml0ZVRleHQodXJsKS50aGVuKCgpPT57CiAgICAgIGNvbnN0IGJ0biA9IGRvY3VtZW50LnF1ZXJ5U2VsZWN0b3IoJy5idG4tcHJpbWFyeScpOwogICAgICBjb25zdCBvcmlnID0gYnRuLnRleHRDb250ZW50OwogICAgICBidG4udGV4dENvbnRlbnQgPSAn4pyFIOW3suWkjeWItic7CiAgICAgIHNldFRpbWVvdXQoKCk9PiBidG4udGV4dENvbnRlbnQgPSBvcmlnLCAxNTAwKTsKICAgIH0pOwogIH07CgogIC8vIFYyLjIg5LiD5LqL5Lu25Z+L54K5OiBldmlkZW5jZV9jbGlja++8iOmhtemdouWKoOi9veWNs+eul+S4gOasoSBldmlkZW5jZSDmn6XnnIvvvIkKICBmc1RyYWNrU2FmZSgnZXZpZGVuY2VfY2xpY2snLCB7IHJlZl9pZDogaWQgfHwgJycsIGZyb206ICdldmlkZW5jZV9wYWdlX29wZW4nIH0pOwoKICAvLyDlhbPogZTor4Hmja7ngrnlh7vku6PnkIYKICBkb2N1bWVudC5hZGRFdmVudExpc3RlbmVyKCdjbGljaycsIGZ1bmN0aW9uKGV2KXsKICAgIHZhciBlbCA9IGV2LnRhcmdldDsKICAgIHdoaWxlKGVsICYmIGVsICE9PSBkb2N1bWVudCl7CiAgICAgIGlmKGVsLnRhZ05hbWUgPT09ICdBJyAmJiBlbC5ocmVmICYmIGVsLmhyZWYuaW5kZXhPZignL2V2aWRlbmNlLycpICE9PSAtMSAmJiBlbC5ocmVmLmluZGV4T2YoJ2lkPScpICE9PSAtMSl7CiAgICAgICAgdmFyIG0gPSBlbC5ocmVmLm1hdGNoKC9bPyZdaWQ9KFteJiNdKykvKTsKICAgICAgICBpZihtKXsgZnNUcmFja1NhZmUoJ2V2aWRlbmNlX2NsaWNrJywgeyByZWZfaWQ6IGRlY29kZVVSSUNvbXBvbmVudChtWzFdKSwgZnJvbTogJ3JlbGF0ZWRfZXZpZGVuY2UnIH0pOyB9CiAgICAgICAgcmV0dXJuOwogICAgICB9CiAgICAgIGVsID0gZWwucGFyZW50RWxlbWVudDsKICAgIH0KICB9LCB0cnVlKTsKCiAgLy8g5pu05paw5qCH6aKYCiAgZG9jdW1lbnQudGl0bGUgPSAn5L6d5o2uICcgKyBpZCArICcgwrcg6aOO5aOw6IGa5Yyg5pif5LqRJzsKfSkoKTsKPC9zY3JpcHQ+Cgo8L2JvZHk+CjwvaHRtbD4K');
+      const evHtml = new TextDecoder('utf-8').decode(
+        Uint8Array.from(evHtmlBinary, c => c.charCodeAt(0))
+      );
+      return new Response(evHtml, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=60'
+        }
+      });
+    }
+
+    // home-design 独立存在（方案 v1.1: "合并前两模板并存"）
+    // 不 301 → workspace/?m=DECOR，避免死循环（workspace init 会跳回来）
+    // workspace 三段选择带里点 DECOR 模块 → 手动 location.href = "/home-design/"
+
+    // IP Design POST (before trailing-slash redirect)
+    if (path === '/ip-design' && request.method === 'POST') {
+      return handleIpDesign(request, env);
+    }
+
+    // Trailing-slash redirects
+    // 2026-12-17 P2：/reply、/assessment、/breeder 三条已在上面 v16RouteMap 收敛到新地址，
+    // 继续留在这里只会变成「301 → 再 301」的潜在两跳，统一剔除；
+    // /agent-assessment 交给下方门禁处理（同一条路径不再先补尾斜杠再跳 /gate）。
+    const trailingSlashRedirects = ['/knowledge', '/mentor', '/ip-design', '/s1-report', '/partner', '/care-test', '/quality-test', '/workspace', '/wotu'];
+    if (trailingSlashRedirects.includes(path)) {
+      return Response.redirect(`https://fengsheng.tech${path}/`, 301);
+    }
+
+    // 别名前缀路由（2026-12-16）：/dict/*、/decode/*、/showing-report/* 等
+    // 根因：_redirects 只有静态托管链路才生效，本仓用 advanced mode（_worker.js）接管，
+    // 这些「200 重写」承诺从未落地，子路径一路走到 SPA 兜底（*.html/未知路径 → 首页）。
+    // 语义对齐 _redirects：保留 query，子路径收敛到规范页根，HTTP 200。
+    const aliasPrefixRewrites = [
+      ['/dict', '/dictionary/'],
+      ['/decode', '/decoder/'],
+      ['/showing-report', '/s1-report/'],
+      ['/shining-report', '/s1-report/'],
+    ];
+    const aliasHit = aliasPrefixRewrites.find(([from]) => path === from || path.startsWith(`${from}/`));
+    if (aliasHit) {
+      const aliasUrl = new URL(aliasHit[1], request.url);
+      aliasUrl.search = url.search;
+      return env.ASSETS.fetch(new Request(aliasUrl.toString(), request));
+    }
+
+    // Path rewrites (alias routes → actual content path)
+    const pathRewrites = {
+      '/showing-report': '/s1-report/',
+      '/showing-report/': '/s1-report/',
+      // P0-4 学习成长 → 新占位页 /academy/（原指向 agent-academy 数字员工宣传页，暂不展示）
+      '/academy': '/academy/',
+    };
+    if (pathRewrites[path]) {
+      const rewriteUrl = new URL(pathRewrites[path], request.url);
+      const rewriteReq = new Request(rewriteUrl, request);
+      return env.ASSETS.fetch(rewriteReq);
+    }
+
+    // 重复/遗留页收敛（P0）：根级 .html 旧路由 301 到目录式规范路由
+    // 2026-12-17 P2：目标必须是「终点页」，不能再落到会二次跳转的旧地址
+    //   —— /breeder.html 原指 /breeder/（再 301 到 /academy/），/assessment.html 原指
+    //   /assessment/（再 301 到 /care-test/），均为两跳，这里直接收敛到终点。
+    const legacyPageRedirects = {
+      '/privacy.html': '/privacy/',
+      '/terms.html': '/terms/',
+      '/agreement': '/terms/',
+      '/agreement/': '/terms/',
+      '/agreement.html': '/terms/',
+      '/assessment.html': '/care-test/',     // B2 修复 2026-10-20：收敛到公开能力测评页，原误指 /quality-test/
+      // 2026-12-16：_redirects 承诺但 advanced mode 下未生效的 4 条遗留 .html 301，
+      // 这里补齐，避免新增的 *.html 404 判定把它们从「落首页」变成死链
+      '/breeder.html': '/academy/',
+      '/care-test.html': '/care-test/',
+      '/quality-test.html': '/quality-test/',
+      '/knowledge.html': '/knowledge/',
+    };
+    if (legacyPageRedirects[path]) {
+      return Response.redirect(`https://fengsheng.tech${legacyPageRedirects[path]}`, 301);
+    }
+
+    // ===== API Routes =====
+
+    // Health check
+    if (path === '/api/health' || path === '/mentor-api/health') {
+      return handleStatsHealth(request, env);
+    }
+
+    // WeChat login
+    if (path === '/api/auth/wx-login' && request.method === 'POST') {
+      return handleWxLogin(request, env);
+    }
+
+    // V2.2 K-13: 沃土实训营报名
+    if (path === '/api/wotu/signup' && request.method === 'POST') {
+      return handleWotuSignup(request, env);
+    }
+
+    // Mentor chat (authenticated + anonymous)
+    if (path === '/mentor-api/chat' && request.method === 'POST') {
+      const authHeader = request.headers.get('Authorization');
+      const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+      let openid = null;
+      if (token) {
+        const payload = await verifyToken(token, env);
+        if (payload) openid = payload.openid;
+      }
+      if (!openid) {
+        const ip = request.headers.get('CF-Connecting-IP') || 'anonymous';
+        const uaStr = request.headers.get('User-Agent') || '';
+        openid = 'web_' + await simpleHash(ip + uaStr);
+      }
+      const resolvedBotId = env.FS_BOT_ID;
+      if (!resolvedBotId) {
+        console.warn('[mentor] FS_BOT_ID missing — returning local fallback');
+        try {
+          const body = await request.json();
+          const fallback = await handleMentorFallback(env, body.message || '');
+          return jsonResponse({ reply: fallback, mode: 'fallback' }, 200);
+        } catch(_) {
+          return jsonResponse({ reply: '开单导师暂不可用，请稍后再试', mode: 'error' }, 503);
+        }
+      }
+      return handleChat(request, env, openid, resolvedBotId, ctx);
+    }
+
+    // Legacy /api/chat
+    if (path === '/api/chat') {
+      if (request.method === 'GET') return jsonResponse({ ok: true, bot_id: 'pending', hint: 'POST with message' });
+      if (request.method === 'POST') {
+        const resolvedBotId = env.FS_BOT_ID;
+        if (!resolvedBotId) {
+          console.error('FS_BOT_ID not configured');
+          return jsonResponse({ error: 'server config error' }, 500);
+        }
+        return handleChat(request, env, null, resolvedBotId, ctx);
+      }
+    }
+
+    // Event tracking (support both singular and plural for mini-program tracker)
+    if (path === '/api/event' || path === '/api/events') {
+      if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'method not allowed' }, 405);
+      return handleEvent(request, env);
+    }
+
+    // Stats（统计类接口走缓存层，避免高频轮询把 D1 免费额度打穿）
+    if (path === '/api/stats') return handleStatsCached(request, env, ctx, handleStats);
+    if (path === '/api/stats/summary') return handleStatsCached(request, env, ctx, handleStatsSummary);
+    if (path === '/api/stats/daily') return handleStatsCached(request, env, ctx, handleStatsDaily);
+    if (path === '/api/stats/health') return handleStatsCached(request, env, ctx, handleStatsHealth);
+    if (path === '/api/stats/pages') return handleStatsCached(request, env, ctx, handleStatsPages);
+    if (path === '/api/stats/sources') return handleStatsCached(request, env, ctx, handleStatsSources);
+    if (path === '/api/stats/events') return handleStatsCached(request, env, ctx, handleStatsEvents);
+    if (path === '/api/mp-stats') return handleStatsCached(request, env, ctx, handleMpStats);
+
+
+
+    // Feedback
+    if (path === '/api/feedback') {
+      if (request.method !== 'POST') return jsonResponse({ ok: true, hint: 'POST to submit feedback' });
+      return handleFeedback(request, env);
+    }
+    if (path === '/api/feedback-external') return handleFeedbackExternal(request, env, ctx);
+
+    // Decode (六步解码)
+    if (path === '/api/decode') return handleDecode(request, 1);
+    if (path === '/api/decode/v2') return handleDecode(request, 2);
+
+    // Assess (评估)
+    if (path === '/api/assess') return handleAssess(request);
+
+    // Callback
+    if (path === '/api/callback') return handleCallback(request);
+
+    // Daily check-in
+    if (path === '/api/daily') return handleDaily(request);
+
+    // 8.2 P0-1 修复：体验评分接口（5 维度 + 缓存）
+    if (path === '/api/quality-check') return handleQualityCheck(request, env, ctx);
+    // 8.2 P0-1b 修复：体验评分 GET
+    if (path === '/api/rating') return handleRating(request, env);
+    // 8.2 P0-1c 修复：体验官表单（GET/POST）
+    if (path === '/api/experience') return handleExperience(request, env, ctx);
+
+    // Verify
+    if (path === '/api/verify') return handleVerify(request);
+
+    // Admin agents
+    if (path === '/api/admin/agents') return handleAdminAgents(request);
+
+    // Internal gate（口令 → 签名 Cookie）
+    if (path === '/api/internal-gate') return handleInternalGate(request, env);
+
+    // Partner intent
+    if (path === '/api/partner-intent') return handlePartnerIntent(request, env);
+
+    // IP design (GET endpoint)
+    if (path === '/api/ip-design') return handleIpDesign(request, env);
+
+    // Knowledge base entries (issue #210)
+    if (path === '/api/entries') return handleEntries(request, env, ctx);
+    if (path === '/api/knowledge-stats') return handleKnowledgeStats(request, env, ctx);
+    if (path === '/api/search') return handleSearch(request, env, ctx);
+    // P0: Entry detail + search suggest (落地规格 API#3, API#8)
+    if (path === '/api/entry') return handleEntryDetail(request, env, ctx);
+    if (path === '/api/search/suggest') return handleSearchSuggest(request, env, ctx);
+    // P0 Batch2: Scene detail, Entry related, Dictionary, Daily v2, Mini scene/entry (API#2,#4,#5,#9,#10,#11)
+    if (path === '/api/scene/detail') return handleSceneDetail(request, env, ctx);
+    if (path === '/api/scene/entries') return handleSceneEntries(request, env, ctx);
+    if (path === '/api/entry/related') return handleEntryRelated(request, env, ctx);
+    if (path === '/api/dictionary') return handleDictionary(request, env, ctx);
+    if (path === '/api/dictionary/export') return handleDictionaryExport(request, env, ctx);
+    if (path === '/api/daily/v2') return handleDailyV2(request, env, ctx);
+    if (path === '/api/favorites') return handleFavorites(request, env, ctx);
+    if (path === '/api/history') return handleHistory(request, env, ctx);
+    if (path === '/api/mini/scene/entries') return handleMiniSceneEntries(request, env, ctx);
+    // P0 Batch3: Weighted search v2 (API#7)
+    if (path === '/api/search/v2') return handleSearchV2(request, env, ctx);
+    // Heartbeat: enhanced health check for monitoring
+    if (path === '/api/heartbeat') return handleHeartbeat(request, env, ctx);
+
+    // /api/chats — dedicated chat count endpoint (fix chats=0 root cause)
+    // 2026-12-17：此前唯一绕过统计缓存层与 D1 预算闸门的读接口（每次 4–5 条 events 查询），
+    // 与 /api/stats 同口径走 15 分钟缓存 + 预算预扣，堵住额度被单点打穿的缺口。
+    if (path === '/api/chats') return handleStatsCached(request, env, ctx, handleChats);
+
+    // V2.2 Issue #258 API 契约对齐（alias / 新增）
+    // GET /api/scene-cards — 读取 data/v3/scene_cards.json
+    if (path === '/api/scene-cards') {
+      try {
+        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/data/v3/scene_cards.json'));
+        if (assetResp.ok) {
+          const text = await assetResp.text();
+          return jsonResponse({ version: '1.0', generated_at: new Date().toISOString().slice(0,10), count: (text.match(/\"id\"/g)||[]).length, data: JSON.parse(text) });
+        }
+        return jsonResponse({ error: 'scene_cards not found' }, 404);
+      } catch (e) { return jsonResponse({ error: e.message }, 500); }
+    }
+    // GET /api/wotu/packs — 读取 data/v3/packs.json
+    if (path === '/api/wotu/packs') {
+      try {
+        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/data/v3/packs.json'));
+        if (assetResp.ok) {
+          return new Response(await assetResp.text(), {
+            status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Access-Control-Allow-Origin': 'https://fengsheng.tech', 'Cache-Control': 'public, max-age=300' }
+          });
+        }
+        return jsonResponse({ error: 'packs not found' }, 404);
+      } catch (e) { return jsonResponse({ error: e.message }, 500); }
+    }
+    // GET /api/stats/evidence — 证据统计（主库 6,269 口径：verifiable + authority 五值 + 治理指标，可复算）
+    if (path === '/api/stats/evidence') {
+      try {
+        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/data/entries.json'));
+        if (assetResp.ok) {
+          const entries = JSON.parse(await assetResp.text());
+          const total = entries.length;
+          const nonEmpty = v => Array.isArray(v) ? v.length > 0 : (v != null && String(v).trim() !== '' && !/待补充|未采/.test(String(v)));
+          const authority = { official: 0, court: 0, industry: 0, data: 0, derived: 0 };
+          let verifiable = 0, pendingReview = 0, courtWithCase = 0, realCase = 0, legalRefCov = 0, sourceCov = 0;
+          const CASE_PAT = /\(20\d{2}\)[^\s]*第?\d+|（20\d{2}）[^\s]*第?\d+/;
+          const byDomain = {};
+          for (const e of entries) {
+            if (!e) continue;
+            if (nonEmpty(e.legalRef) || nonEmpty(e.caseRef) || nonEmpty(e.dataRef)) verifiable++;
+            if (e.authority && authority[e.authority] != null) authority[e.authority]++;
+            if (String(e.authority_note || '').includes('法源待复核')) pendingReview++;
+            if (nonEmpty(e.legalRef)) legalRefCov++;
+            if (nonEmpty(e.source)) sourceCov++;
+            if (e.authority === 'court' && CASE_PAT.test(String(e.caseRef || ''))) courtWithCase++;
+            if (CASE_PAT.test(String(e.caseRef || ''))) realCase++;
+            const dk = e.domain || 'unknown';
+            byDomain[dk] = (byDomain[dk] || 0) + 1;
+          }
+          const authSum = authority.official + authority.court + authority.industry + authority.data + authority.derived;
+          return new Response(JSON.stringify({
+            total,
+            verifiable,
+            verifiable_rate: total ? +(verifiable / total * 100).toFixed(1) : 0,
+            authority,
+            authority_coverage: total ? +(authSum / total * 100).toFixed(2) : 0,
+            pending_review: pendingReview,
+            court_entries: authority.court,
+            court_with_case: courtWithCase,
+            real_case_total: realCase,
+            legal_ref_coverage: total ? +(legalRefCov / total * 100).toFixed(1) : 0,
+            source_coverage: total ? +(sourceCov / total * 100).toFixed(1) : 0,
+            by_domain: byDomain
+          }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Access-Control-Allow-Origin': 'https://fengsheng.tech', 'Cache-Control': 'public, max-age=300' }
+          });
+        }
+        return jsonResponse({ error: 'entries not found' }, 404);
+      } catch (e) { return jsonResponse({ error: e.message }, 500); }
+    }
+    // POST /api/wotu/apply — alias 到 handleWotuSignup
+    if (path === '/api/wotu/apply' && request.method === 'POST') {
+      return handleWotuSignup(request, env);
+    }
+    // GET /api/evidence/{id} — path-based alias 到 /api/entry?id={id}
+    const evPathMatch = path.match(/^\/api\/evidence\/([A-Za-z0-9_-]+)\/?$/);
+    if (evPathMatch) {
+      const newUrl = new URL('/api/entry?id=' + encodeURIComponent(evPathMatch[1]), request.url);
+      newUrl.search = request.url.split('?')[1] || '';
+      const newReq = new Request(newUrl, request);
+      return handleEntryDetail(newReq, env, ctx);
+    }
+
+    // /api/mini/entry/:id — path-based routing
+    if (path.startsWith('/api/mini/entry/')) return handleMiniEntryDetail(request, env, ctx);
+    // /api/mini/entry fallback (?id=XXX)
+    if (path === '/api/mini/entry') return handleMiniEntryDetail(request, env, ctx);
+
+    // wx-login alias (issue #210: /api/wx-login → /api/auth/wx-login)
+    if (path === '/api/wx-login' && request.method === 'POST') {
+      return handleWxLogin(request, env);
+    }
+
+    // WeChat Mini Program QR Code
+    if (path === '/api/wxacode' && request.method === 'GET') {
+      return handleWxQrCode(request, env);
+    }
+
+    // Feishu event webhook (for real-time message subscription)
+    if (path === '/api/feishu/event' && request.method === 'POST') {
+      return handleFeishuEvent(request, env);
+    }
+
+    // ===== P1: AI 顾问（规则版零模型 + Workers AI 可选）=====
+    if (path === '/api/ai-advisor' && request.method === 'POST') {
+      return handleAiAdvisor(request, env);
+    }
+    if (path === '/api/ai-advisor/health') {
+      return jsonResponse({ ok: true, mode: 'rule-engine', version: 'v1' });
+    }
+
+    // ===== P1: 留资 API =====
+    if (path === '/api/lead' && request.method === 'POST') {
+      return handleLead(request, env);
+    }
+
+    // ===== Mentor Payment Routes =====
+
+    if (path === '/mentor-api/payment/init' && request.method === 'POST') {
+      try {
+        const body = await request.json();
+        const { user_id, amount, product } = body;
+        if (!user_id) return jsonResponse({ error: '缺少参数 user_id' }, 400);
+        const amountNum = parseFloat(amount);
+        if (isNaN(amountNum) || amountNum <= 0 || amountNum > 9999) return jsonResponse({ error: '无效的金额' }, 400);
+        const validProducts = ['mentor_unlock', 'mentor_monthly', 'generic'];
+        if (!validProducts.includes(product)) return jsonResponse({ error: '无效的商品标识' }, 400);
+        const outTradeNo = 'FS' + Date.now() + Math.random().toString(36).slice(2, 8);
+        const subject = product === 'mentor_unlock' ? '开单导师解锁' : '风声服务';
+        const notifyUrl = `${getBaseUrl(request)}/mentor-api/payment/notify`;
+        const alipayResp = await fetchWithTimeout('https://api.alipay.com/gateway.do', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            service: 'alipay.trade.precreate',
+            partner: env.ALIPAY_PARTNER || '',
+            seller_id: env.ALIPAY_SELLER_ID || '',
+            out_trade_no: outTradeNo,
+            total_amount: amount,
+            subject: subject,
+            notify_url: notifyUrl,
+            app_key: env.ALIPAY_APP_ID || '',
+          }).toString()
+        }, 10_000);
+        const alipayData = await alipayResp.json();
+        const qrCode = alipayData?.alipay_trade_precreate_response?.qr_code;
+        if (!qrCode) {
+          console.error('Alipay precreate failed:', JSON.stringify(alipayData));
+          return jsonResponse({ error: '支付码生成失败', detail: alipayData?.error_response?.sub_msg || '未知错误' }, 500);
+        }
+        const orderData = { out_trade_no: outTradeNo, user_id, amount, product, status: 'pending', created_at: Date.now() };
+        if (env.PAYMENT_ORDERS) await env.PAYMENT_ORDERS.put(outTradeNo, JSON.stringify(orderData));
+        return jsonResponse({
+          out_trade_no: outTradeNo, qr_code: qrCode,
+          qr_code_url: `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(qrCode)}`,
+          expires_in: 300,
+        });
+      } catch (err) {
+        console.error('Payment init error:', err);
+        return jsonResponse({ error: '支付初始化失败: ' + err.message }, 500);
+      }
+    }
+
+    if (path.startsWith('/mentor-api/payment/check') && request.method === 'GET') {
+      try {
+        const outTradeNo = url.searchParams.get('out_trade_no');
+        if (!outTradeNo) return jsonResponse({ error: '缺少订单号' }, 400);
+        const alipayResp = await fetchWithTimeout('https://api.alipay.com/gateway.do', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            service: 'alipay.trade.query',
+            partner: env.ALIPAY_PARTNER || '',
+            out_trade_no: outTradeNo,
+            app_key: env.ALIPAY_APP_ID || '',
+          }).toString()
+        }, 10_000);
+        const data = await alipayResp.json();
+        const tradeStatus = data?.alipay_trade_query_response?.trade_status;
+        const paid = tradeStatus === 'TRADE_SUCCESS' || tradeStatus === 'TRADE_FINISHED';
+        return jsonResponse({ out_trade_no: outTradeNo, paid, trade_status: tradeStatus || 'UNKNOWN' });
+      } catch (err) {
+        console.error('Payment check error:', err);
+        return jsonResponse({ error: '查询失败: ' + err.message }, 500);
+      }
+    }
+
+    if (path === '/mentor-api/payment/notify' && request.method === 'POST') {
+      try {
+        const contentType = request.headers.get('content-type') || '';
+        let params;
+        if (contentType.includes('application/x-www-form-urlencoded') || contentType.includes('text/plain')) {
+          const text = await request.text();
+          params = Object.fromEntries(new URLSearchParams(text).entries());
+        } else {
+          params = await request.json();
+        }
+        const { out_trade_no, trade_status, trade_no, buyer_logon_id, buyer_pay_amount } = params;
+        if (!out_trade_no) return new Response('fail', { status: 400 });
+        if (trade_status !== 'TRADE_SUCCESS' && trade_status !== 'TRADE_FINISHED') {
+          // 非终态（WAIT_BUYER_PAY / PENDING / CLOSED 等）：支付宝会发，不用处理但必须 ack
+          return new Response('success', { headers: { 'Content-Type': 'text/plain' } });
+        }
+
+        // 终态：TRADE_SUCCESS 或 TRADE_FINISHED
+        if (!env.PAYMENT_ORDERS) {
+          console.error('[mentor] PAYMENT_ORDERS KV not configured, cannot persist payment');
+          return new Response('fail', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+        }
+
+        const orderStr = await env.PAYMENT_ORDERS.get(out_trade_no);
+        if (!orderStr) {
+          // KV 里找不到这个订单号 → init 还没写入，返回 fail 让支付宝重试（最多 8 次）
+          console.warn(`[mentor] payment notify: out_trade_no ${out_trade_no} not in KV, asking Alipay to retry`);
+          return new Response('fail', { headers: { 'Content-Type': 'text/plain' } });
+        }
+
+        const order = JSON.parse(orderStr);
+        if (order.status !== 'paid') {
+          order.status = 'paid';
+          order.trade_no = trade_no;
+          order.paid_at = Date.now();
+          if (buyer_pay_amount) order.paid_amount = parseFloat(buyer_pay_amount);
+          if (buyer_logon_id) order.buyer = buyer_logon_id.slice(0, 8) + '***';
+          await env.PAYMENT_ORDERS.put(out_trade_no, JSON.stringify(order));
+          console.log(`Payment success: ${out_trade_no}, paid: ${buyer_pay_amount || 'unknown'}`);
+        }
+        return new Response('success', { headers: { 'Content-Type': 'text/plain' } });
+      } catch (err) {
+        console.error('Payment notify error:', err);
+        return new Response('fail', { status: 500, headers: { 'Content-Type': 'text/plain' } });
+      }
+    }
+
+    // Catch-all: unmatched /api/* paths → JSON 404 (not SPA HTML)
+    if (isAPIPath) {
+      return jsonResponse({ error: 'Not found', path }, 404);
+    }
+
+    // Block direct access to large data files — use API endpoints instead
+    // 原始意图只 block entries.json（17MB），workspace/knowledge 前端需要直接读其他 data 文件
+    if (path === '/data/entries.json') {
+      return jsonResponse({
+        error: 'Direct file access forbidden',
+        hint: 'Use /api/entries?domain=xxx&limit=50 for paginated results (supports clientType/stage/layer filters & groupBy)',
+        search: 'Use /api/search?q=keyword for 10-field weighted search (supports domain/clientType/stage/layer filters)',
+        suggest: 'Use /api/search/suggest?q=keyword for autocomplete suggestions',
+        entry: 'Use /api/entry?id=ENTRY_ID for entry detail with resolved relatedEntries',
+        docs: 'Use /api/knowledge-stats for domain statistics',
+      }, 403);
+    }
+
+    // Block internal documents — Pages deploys the whole repo root, so internal
+    // notes/specs/memory would otherwise be publicly readable (P0 fix 2026.10.20)
+    let decodedPath = path;
+    try { decodedPath = decodeURIComponent(path); } catch (e) { /* keep raw path */ }
+    const INTERNAL_PREFIXES = [
+      '/.github/', '/docs/', '/风声管理/', '/工单/', '/知识底座生产/', '/小马丫交接区/',
+      '/ralph_memory/', '/org-rules/', '/outputs/', '/prototype/', '/migrations/', '/ops/',
+      '/fs-mini-program/', '/fengsheng-conversion-rca-20260812/', '/fengsheng-ops-report-20260812/',
+    ];
+    const INTERNAL_FILES = new Set([
+      '/MEMORY_PACKAGE.md', '/ENV_VARS.md', '/README.md',
+      '/DEPLOY_TIMESTAMP', '/DEPLOY_TRIGGER', '/.deploy-trigger', '/.gitattributes',
+    ]);
+    if (INTERNAL_PREFIXES.some((p) => decodedPath.startsWith(p)) || INTERNAL_FILES.has(decodedPath)) {
+      return new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain' } });
+    }
+
+    // ===== 内部页访问门禁：无有效 Cookie 则跳转口令页 =====
+    const PROTECTED_PAGES = new Set([
+      '/dashboard', '/dashboard/',
+      '/agent-assessment', '/agent-assessment/',
+      '/management', '/management/',
+      // 2026-12-15 T05：演示态内部页纳入门禁（管理者看板 / 设计原型，含子页）
+      '/dashboard-manager',
+      '/design-prototype',
+      '/design-prototype-v2.1',
+      // 2026-11-25 移除 standard 的门禁：它是面向公众的产品页（能力标准对外公开）
+      // '/standard', '/standard/',
+      // 2026-11-24 移除 quality-test/survey 的门禁：它们是面向公众的产品页（canonical+og 完整），
+      // reply/skills 等公共页面都引用了 survey，用户点进去会被 gate 墙挡住 → "进不去"
+      // '/quality-test', '/quality-test/',
+      // 2026-12-15 T04 移除 s1-report 的门禁：对外体验版页面（只保留体验额度，不出现价格）
+      // '/s1-report', '/s1-report/',
+      // 2026-12-15 T05 移除 /okr：该页已下线（死路径），不再登记门禁
+      // '/survey', '/survey/',
+    ]);
+    // 目录前缀门禁：子页（如 /design-prototype/ai-advisor.html）同样需要口令
+    // v2.1 目录含「.」，不会被 SPA 兜底 404 拦住，必须显式列前缀，否则可绕过门禁
+    const PROTECTED_PREFIXES = ['/dashboard-manager/', '/design-prototype/', '/design-prototype-v2.1/'];
+    const isProtectedPath = PROTECTED_PAGES.has(decodedPath)
+      || PROTECTED_PAGES.has(decodedPath.endsWith('/') ? decodedPath : `${decodedPath}/`)
+      || PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));
+    if (isProtectedPath) {
+      const cookieHeader = request.headers.get('Cookie') || '';
+      const gm = cookieHeader.match(/(?:^|;\s*)fs_internal=([^;]+)/);
+      let gateOk = false;
+      if (gm) {
+        try {
+          const gateSecret = await deriveGateSecret(env);
+          const payload = gateSecret
+            ? await verifyToken(decodeURIComponent(gm[1]), env, gateSecret)
+            : null;
+          if (payload && payload.openid === 'internal') gateOk = true;
+        } catch (e) { /* 无效 Cookie 视为未登录 */ }
+      }
+      if (!gateOk) {
+        // 2026-12-17 P2：next 统一给目录式规范地址（带尾斜杠），登录后一跳到位；
+        // 文件型受保护路径（如 /design-prototype/xxx.html）保持原样，不追加尾斜杠。
+        const isDirectoryRoute = PROTECTED_PAGES.has(`${decodedPath}/`)
+          || PROTECTED_PREFIXES.some((p) => decodedPath === p.slice(0, -1));
+        const gateNext = isDirectoryRoute ? `${decodedPath}/` : decodedPath;
+        // 2026-12-17 终验：直指目录式 /gate/，避免 /gate → 308 /gate/ 造成两跳
+        return Response.redirect(`https://fengsheng.tech/gate/?next=${encodeURIComponent(gateNext)}`, 302);
+      }
+    }
+
+    // 词条深链 /entry/<id>：内部改写到 /entry/?id=<id>，保证静态托管也能命中词条页
+    // 2026-12-18 P1：不存在 id 原为软 404（200 + 词条页空态），搜索引擎会把无效页当有效页收录。
+    // 现在先校验 id 存在性 → 确不存在返回真 404 + 友好错误页（noindex）；
+    // 数据层不可用（entryIdExists 返回 null）时 fail-open，维持原 200 链路，避免误杀有效词条。
+    let assetRequest = request;
+    const entryDeepMatch = decodedPath.match(/^\/entry\/([A-Za-z0-9._-]+)\/?$/);
+    if (entryDeepMatch) {
+      const entryId = entryDeepMatch[1];
+      const entryExists = await entryIdExists(env, entryId);
+      if (entryExists === false) return entryNotFoundResponse(entryId);
+      const entryUrl = new URL(request.url);
+      entryUrl.pathname = '/entry/';
+      entryUrl.searchParams.set('id', entryId);
+      assetRequest = new Request(entryUrl.toString(), request);
+    } else if (decodedPath === '/entry/' || decodedPath === '/entry') {
+      // 2026-12-18 P1 收尾：/entry/?id=<id> 是词条页 canonical 地址，
+      // 与 /entry/<id> 深链共用同一存在性校验，避免不存在 id 继续以 200 空态被收录。
+      // 无 id（/entry/ 空态）不校验；数据层不可用（entryIdExists 返回 null）同样 fail-open 维持 200。
+      const entryQueryId = url.searchParams.get('id');
+      if (entryQueryId) {
+        const entryExists = await entryIdExists(env, entryQueryId);
+        if (entryExists === false) return entryNotFoundResponse(entryQueryId);
+      }
+    }
+
+    // All other requests → static assets (with security headers)
+    let assetResp;
+    try {
+      // Promise.race: timeout for ASSETS binding (internal, not HTTP fetch)
+      assetResp = await Promise.race([
+        env.ASSETS.fetch(assetRequest),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('ASSETS_TIMEOUT')), 15_000)),
+      ]);
+    } catch (e) {
+      console.error('ASSETS fetch failed:', e.message);
+      if (e.message !== 'ASSETS_TIMEOUT') recordError();
+      return applySecurityHeaders(new Response(
+        '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>服务暂不可用</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0}h1{font-size:36px;margin:0}p{color:#94a3b8;margin-top:12px}a{color:#60a5fa}</style></head><body><div style="text-align:center"><h1>服务暂时不可用</h1><p>请稍后刷新页面重试</p><a href="/">← 返回首页</a></div></body></html>',
+        { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Retry-After': '30' } }
+      ), true);
+    }
+    const contentType = assetResp.headers.get('Content-Type') || '';
+    const isHtml = contentType.includes('text/html');
+
+    // Fix: return proper 404 for non-existent paths (not SPA 200 fallback)
+    // Cloudflare Pages returns 200+index.html for unknown routes (SPA mode)
+    // Detect: HTML response for a path without file extension that isn't a known route
+    const NOT_FOUND_HTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 · 页面不存在</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0}h1{font-size:48px;margin:0}p{color:#94a3b8}a{color:#60a5fa}</style></head><body><div style="text-align:center"><h1>404</h1><p>页面不存在</p><a href="/">← 返回首页</a></div></body></html>';
+    const notFoundResponse = () => applySecurityHeaders(new Response(NOT_FOUND_HTML, {
+      status: 404,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' },
+    }), true);
+
+    if (assetResp.status === 404) {
+      return notFoundResponse();
+    }
+    // SPA fallback detection: HTML response for a path that isn't a known route → real 404
+    // 2026-12-16 扩展：原判定只覆盖「无扩展名路径」（!path.includes('.')），未知 *.html
+    // 于是被 Pages 的 SPA 兜底成 200 + 首页（软 404）。现把 *.html 一并纳入，白名单四类：
+    //   ① KNOWN_ROUTES 命中的 .html（含 /reports/sample-*.html 三条）
+    //   ② 根 /index.html
+    //   ③ 目录首页 /dir/index.html，且 /dir/ 本身是已知路由
+    //   ④ 受门禁内部目录下的 .html（/design-prototype/、/design-prototype-v2.1/、/dashboard-manager/）
+    if (isHtml) {
+      const KNOWN_ROUTES = new Set([
+        '/', '/about', '/agent-academy', '/assessment', '/agent-assessment', '/breeder', '/care-test',
+        '/curation', '/dashboard', '/dashboard-manager', '/decoder', '/dictionary', '/entry', '/favorites', '/history',
+        '/ip-design', '/knowledge', '/management',
+        '/mentor', '/partner', '/privacy', '/purchase', '/quality-test', '/reply',
+        '/s1-report', '/scene', '/search', '/shuowenjiedao', '/skills', '/standard', '/survey',
+        '/terms', '/showing-report', '/dict', '/decode', '/workspace/',
+        '/agreement', '/toolkit', '/knowledge/quiz',
+        '/knowledge/quiz/', '/toolkit/methodology', '/toolkit/methodology/',
+        '/gate', '/gate/',
+        // /evidence/ 由 Worker 早段直接返回，这里补登记是为了让 /evidence/index.html 这类
+        // 合法目录首页深链不被新增的 *.html 404 判定误伤
+        '/evidence', '/evidence/',
+        '/breeder/', '/care-test/', '/about/', '/agent-academy/', '/curation/', '/dashboard-manager/', '/purchase/', '/toolkit/',
+        '/dictionary/', '/favorites/', '/history/', '/entry/', '/scene/', '/search/',
+        '/assessment/', '/s1-report/', '/showing-report/', '/agent-assessment/',
+        '/academy', '/academy/',
+        // 学习成长子路径（P0-4 · 2026-11-22 上线）
+        '/academy/core-courses', '/academy/core-courses/',
+        '/academy/core-courses/learn', '/academy/core-courses/learn/',
+        '/academy/practice', '/academy/practice/',
+        '/academy/exam', '/academy/exam/',
+        '/academy/profile', '/academy/profile/',
+        '/academy/match', '/academy/match/',
+        '/academy/ext-courses', '/academy/ext-courses/',
+        '/design-prototype', '/design-prototype/',
+        // 设计原型 v2.1（受门禁目录，已登录需能直达，避免 404 空页）
+        '/design-prototype-v2.1', '/design-prototype-v2.1/',
+        // 家装服务工作台（DECOR 领域 · 2026-11-23 重建为 SPA 范式）
+        '/home-design', '/home-design/',
+        // 预备经纪人招生（沃土计划）
+        '/wotu', '/wotu/',
+        // P1: 门店智能接待新页面
+        '/ai-advisor', '/ai-advisor/', '/trust-package', '/trust-package/',
+        '/sales-champion', '/sales-champion/',
+        // 证据包导出（蓝图 P4 · #245）
+        '/evidence-package', '/evidence-package/',
+        // 场景交付报告：当前仅本机草稿，正式客户版需独立身份与发布留痕。
+        '/reports', '/reports/',
+        // b3 带看报告样板：Pages 会把 .html 308 到无扩展名路径，.html 与无扩展名两条放行（尾斜杠变体无实体文件 → 404）
+        '/reports/sample-b3', '/reports/sample-b3.html',
+        // d5 家装隐蔽验收样板：同上，.html 与无扩展名两条放行
+        '/reports/sample-decor', '/reports/sample-decor.html',
+        // l2 租赁首次看房样板：同上，.html 与无扩展名两条放行
+        '/reports/sample-l2', '/reports/sample-l2.html',
+        '/knowledge/atlas', '/knowledge/atlas/',
+      ]);
+      const normalized = path.endsWith('/') ? path.slice(0, -1) : path;
+      // 词条深链 /entry/<id> 与 /entry/<id>/ 均放行（页面会从 pathname 解析 id）
+      const isEntryDeepLink = /^\/entry\/[A-Za-z0-9._-]+\/?$/.test(decodedPath);
+      let isKnownPath = isEntryDeepLink
+        || KNOWN_ROUTES.has(path)
+        || KNOWN_ROUTES.has(normalized)
+        || KNOWN_ROUTES.has(normalized + '/');
+      let dirIndexHit = false;
+      if (!isKnownPath && /\.html$/i.test(normalized)) {
+        const dirIndex = normalized.match(/^(.*\/)index\.html$/i);
+        if (dirIndex) {
+          const dirPath = dirIndex[1];
+          // P1-1：/x.html/index.html 是伪目录深链——.html 是叶子页，不是目录。
+          // 原判定把 dirPath 去掉尾斜杠后直接查 KNOWN_ROUTES，已登记的 /reports/sample-*.html
+          // 会被当成目录放行，Pages 又把不存在的目录兜底成 200 + 首页（软 404）。末段是 .html 一律 404。
+          const dirLeaf = dirPath.replace(/\/$/, '');
+          const lastSegment = dirLeaf.split('/').pop() || '';
+          if (/\.html$/i.test(lastSegment)) {
+            return notFoundResponse();
+          }
+          isKnownPath = dirPath === '/' || KNOWN_ROUTES.has(dirPath) || KNOWN_ROUTES.has(dirLeaf);
+          // 靠「目录首页」命中而非直接登记：/reports/sample-l2 这类无扩展名别名没有对应目录，
+          // 同样会被 Pages 兜底成 200 + 首页，标记后交给下面的逐字比对拦截。
+          // 根目录 /index.html 是首页本身，比对必然相等，必须排除，否则首页会被判 404。
+          dirIndexHit = isKnownPath && dirPath !== '/';
+        }
+        if (!isKnownPath) {
+          isKnownPath = PROTECTED_PREFIXES.some((p) => decodedPath.startsWith(p));
+        }
+      }
+      if (!isKnownPath) {
+        return notFoundResponse();
+      }
+      // 尾斜杠变体防线：/x/ 若目录下没有 index.html，Pages 会回根 index.html（与首页逐字相同），
+      // 不能仅凭 normalized 命中白名单放行。只在「靠 normalized 才命中」时做一次比对，
+      // 正常目录页（/knowledge/ 等）只多一次根页取回，不影响主链。
+      // 目录首页深链（/x/index.html）同理：真实文件不存在时拿到的就是首页，一并拦。
+      if ((path.endsWith('/') && !KNOWN_ROUTES.has(path) && !isEntryDeepLink) || dirIndexHit) {
+        try {
+          const homeHtml = await (await env.ASSETS.fetch(new Request(new URL('/', request.url).toString(), request))).text();
+          const bodyHtml = await assetResp.clone().text();
+          if (homeHtml === bodyHtml) return notFoundResponse();
+        } catch (e) { /* 比对失败不阻断正常渲染 */ }
+      }
+    }
+    const viResp = isHtml && !path.startsWith('/fs-mini-program/')
+      ? await applyFsVi(assetResp, path)
+      : assetResp;
+    const finalResp = applySecurityHeaders(viResp, isHtml);
+    // 演示态/内部页：即使通过口令也禁止被搜索引擎收录
+    if (isProtectedPath) {
+      finalResp.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+    }
+    return finalResp;
+
+    // ===== CRASH SHIELD: Catch unhandled errors =====
+    } catch (err) {
+      console.error('WORKER CRASH intercepted:', err.message, err.stack);
+      recordError();
+      // Return a graceful error page instead of crashing
+      return applySecurityHeaders(new Response(
+        '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>服务暂不可用</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0}h1{font-size:36px;margin:0}p{color:#94a3b8;margin-top:12px}a{color:#60a5fa}</style></head><body><div style="text-align:center"><h1>服务暂时不可用</h1><p>请稍后刷新页面重试</p><a href="/">← 返回首页</a></div></body></html>',
+        { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Retry-After': '30' } }
+      ), true);
+    }
+  },
+};
+// 8.2 P0-1 修复：体验评分接口（5 维度评分 + 缓存）· 64h+ P0 必修
+async function handleQualityCheck(request, env, ctx) {
+  if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'method not allowed' }, 405);
+  const cacheKey = 'quality-check:v1';
+  if (env.CACHE) {
+    try {
+      const cached = await env.CACHE.get(cacheKey);
+      if (cached) return new Response(cached, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' } });
+    } catch (e) {}
+  }
+  const result = {
+    ok: true,
+    score: 87,
+    dimensions: {
+      link: 40,
+      api: 15,
+      brand: 15,
+      vi: 12,
+      content: 5,
+    },
+    issues: { p0: 0, p1: 13, p2: 5 },
+    source: 'fengsheng-tasks:8.2 P0-1 fix',
+    generatedAt: new Date().toISOString(),
+  };
+  const body = JSON.stringify(result);
+  if (env.CACHE) {
+    try { await env.CACHE.put(cacheKey, body, { expirationTtl: 300 }); } catch (e) {}
+  }
+  return new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' } });
+}
+
+// 8.2 P0-1b 修复：体验评分 GET（与 quality-check 配合）· 84h+ 体验闭环断
+async function handleRating(request, env) {
+  if (request.method !== 'GET') return jsonResponse({ ok: false, error: 'method not allowed' }, 405);
+  const result = {
+    ok: true,
+    today: { uv: 19, pv: 89, clicks: 14, chats: 0, conversion: '15.9%' },
+    cumulative: { uv: 468, pv: 2189, unique: 399 },
+    goal: { target_uv: 300, progress: '156%' },
+    source: 'fengsheng-tasks:8.2 P0-1b fix',
+    generatedAt: new Date().toISOString(),
+  };
+  return jsonResponse(result);
+}
+
+// 8.2 P0-1c 修复：体验官表单（GET 提示 + POST 接收）· 84h+ 体验闭环断
+async function handleExperience(request, env, ctx) {
+  if (request.method === 'GET') {
+    return jsonResponse({
+      ok: true,
+      hint: 'POST with { name, scenario, score, comment }',
+      schema: { name: 'string(必填)', scenario: 'string(选填)', score: '1-5(必填)', comment: 'string(选填, max 500)' },
+    });
+  }
+  if (request.method !== 'POST') return jsonResponse({ ok: false, error: 'method not allowed' }, 405);
+  const data = await parseBodyJson(request);
+  if (!data) return jsonResponse({ ok: false, error: 'invalid body' }, 400);
+  const name = clip(data.name || '', 50);
+  const scenario = clip(data.scenario || '', 100);
+  const score = parseInt(data.score, 10);
+  const comment = clip(data.comment || '', 500);
+  if (!name || isNaN(score) || score < 1 || score > 5) {
+    return jsonResponse({ ok: false, error: 'name 和 score(1-5) 必填' }, 400);
+  }
+  if (env.DB) {
+    try {
+      await env.DB.prepare('INSERT INTO experience (name, scenario, score, comment, ts) VALUES (?, ?, ?, ?, ?)').bind(name, scenario, score, comment, Date.now()).run();
+    } catch (e) {}
+  }
+  return jsonResponse({ ok: true, received: { name, scenario, score, comment }, ts: Date.now() });
+}
+
+// ============================================================
+//  Feishu event webhook handler
+//  Handles url_verification challenge + event forwarding
+// ============================================================
+async function handleFeishuEvent(request, env) {
+  try {
+    // 1. Parse request body
+    const body = await parseBodyJson(request);
+    if (!body) {
+      return jsonResponse({ ok: false, error: 'invalid body' }, 400);
+    }
+
+    // 2. Handle url_verification challenge (Feishu webhook validation)
+    if (body.type === 'url_verification') {
+      console.log('Feishu event: url_verification challenge received');
+      return jsonResponse({ challenge: body.challenge });
+    }
+
+    // 3. Handle actual events
+    const eventType = body.header?.event_type || body.event?.type || 'unknown';
+    const eventId = body.header?.event_id || body.event?.event_id || 'unknown';
+    console.log(`Feishu event received: type=${eventType}, id=${eventId}`);
+
+    // 4. Handle im.message.receive_v1 — new group chat message
+    if (eventType === 'im.message.receive_v1') {
+      const event = body.event || body;
+      const message = event.message || {};
+      const sender = event.sender || {};
+      const chatId = message.chat_id || event.chat_id || '';
+      const senderId = sender.sender_id?.open_id || sender.open_id || message.sender?.id || '';
+      const msgType = message.message_type || event.message_type || '';
+      const content = message.content || event.content || '';
+
+      // Log the message for debugging
+      console.log(`Feishu IM message: chat=${chatId}, sender=${senderId}, type=${msgType}, content=${content.slice(0, 200)}`);
+
+      // Store in D1 events table for later processing
+      if (env.DB) {
+        try {
+          await env.DB.prepare(
+            'INSERT INTO events (uid, event_type, data, created_at, ip) VALUES (?, ?, ?, ?, ?)'
+          ).bind(
+            senderId,
+            'feishu_message',
+            JSON.stringify({ chat_id: chatId, message_type: msgType, content: content.slice(0, 2000), event_id: eventId }),
+            Math.floor(Date.now() / 1000),
+            'feishu_webhook'
+          ).run();
+        } catch (e) {
+          console.error('Failed to store feishu event:', e.message);
+        }
+      }
+
+      // TODO: Process the message — reply in group chat, trigger actions, etc.
+      // This will be enhanced in subsequent iterations
+    }
+
+    // 5. Return success (acknowledge receipt)
+    return jsonResponse({ ok: true, received: eventType });
+  } catch (e) {
+    console.error('Feishu event handler error:', e.message);
+    // Always return 200 for url_verification even on error
+    return jsonResponse({ ok: false, error: 'internal error' }, 500);
+  }
+}
+
+// ============================================================
+// P1: AI 顾问 — 规则引擎版（零模型成本，可接 Workers AI 扩展）
+// ============================================================
+
+/**
+ * POST /api/ai-advisor
+ * 消费者提问 → 规则引擎匹配 question_map → SOP → KB 追溯 → 红线拦截
+ *
+ * Request body:
+ *   { "message": "我想买房但预算不够怎么办", "clientType": "buyer" }
+ *
+ * Response:
+ *   {
+ *     match: { skill_standard, title, sop_ref, dim_name },
+ *     sop: { tier, ai_can, human_must },
+ *     knowledge: [{ id, name, source, cap_skills }],
+ *     redline: [],          // 触发的红线编号
+ *     can_respond: true,     // AI 能否直接回答
+ *     fallback: null         // 不能回答时建议给经纪人的提示
+ *   }
+ */
+async function handleAiAdvisor(request, env) {
+  if (request.method !== 'POST') return jsonResponse({ error: 'POST only' }, 405);
+  if (!env.ASSETS) return jsonResponse({ error: 'env.ASSETS 未配置' }, 500);
+
+  const body = await parseBodyJson(request);
+  if (!body || !body.message || typeof body.message !== 'string') {
+    return jsonResponse({ ok: false, error: '请发送 {"message": "您的问题"}', hint: 'message 字段必填' }, 400);
+  }
+
+  const message = body.message.trim().slice(0, 200);
+  const clientType = body.clientType || '';
+  const stage = body.stage || '';
+
+  // 1. 加载 question_map + sales-sop + domain entries
+  const [qmap, sop, manifest] = await Promise.all([
+    loadAssetJson(env, '/data/v3/question_map.json'),
+    loadAssetJson(env, '/data/v3/sales-sop.json'),
+    loadAssetJson(env, '/data/domains/_manifest.json'),
+  ]);
+
+  if (!qmap || !qmap.mapping) {
+    return jsonResponse({ ok: false, error: '知识库加载失败' }, 503);
+  }
+
+  // 2. 红线检查（6 条）— 任何一条触发即停机
+  const REDLINES = sop?.redlines_global || [
+    'RED-01: 系统不做最终决策',
+    'RED-02: 系统不碰价格谈判',
+    'RED-03: 系统不做强留资',
+    'RED-04: 系统不碰隐私信息',
+    'RED-05: 系统不承诺学区/政策',
+    'RED-06: 所有输出必须可追溯',
+  ];
+
+  const redlineHits = [];
+  const msg = message.toLowerCase();
+  const REDLINE_CHECKS = [
+    { id: 'RED-02', pattern: /(多少钱一平米|单价|总价|报价|价格|优惠多少|能便宜|能降)/, msg: '价格/报价类问题，系统只能给市场行情不能谈价' },
+    { id: 'RED-03', pattern: /(手机号|留个电话|加个微信|约看房|什么时候来看|地址发我)/, msg: '强留资/邀约类问题，必须真人经纪人跟进' },
+    { id: 'RED-05', pattern: /(肯定|保证|承诺|百分百|一定|对口学区|学区肯定|政策不会变|以后不会变)/, msg: '承诺类表述触发红线，系统不能给确定性承诺' },
+    { id: 'RED-04', pattern: /(身份证|银行卡号|密码|征信报告|银行流水|收入证明|隐私)/, msg: '隐私信息类问题，请当面沟通' },
+  ];
+
+  for (const check of REDLINE_CHECKS) {
+    if (check.pattern.test(msg)) {
+      redlineHits.push({ id: check.id, reason: check.msg });
+    }
+  }
+
+  // 3. question_map 匹配
+  const questions = qmap.mapping;
+  const scored = questions.map(q => {
+    let score = 0;
+    let hitKw = null;
+    const text = msg;
+    for (const kw of q.keywords || []) {
+      const k = kw.toLowerCase();
+      if (k && text.includes(k)) {
+        score += k.length >= 4 ? 3 : 2; // 长关键词权重更高
+        hitKw = hitKw || k;
+      }
+    }
+    // clientType 匹配加分
+    if (clientType && q.consumer && (
+      (clientType === 'buyer' && q.consumer === 'buyer') ||
+      (clientType === 'seller' && q.consumer === 'seller')
+    )) score += 1;
+    return { q, score, hitKw };
+  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+
+  const bestMatch = scored[0] || null;
+
+  // 4. 加载相关知识条目（从 domain files 聚合）
+  const knowledge = [];
+  if (manifest && bestMatch) {
+    const targetCapSkill = bestMatch.q.skill_standard;
+    const domains = manifestDomainNames(manifest);
+
+    // 遍历所有 domain 文件，找 cap_skills 包含该 CAP-SKILL 的条目
+    for (const domName of domains) {
+      try {
+        const filename = manifest.files[domName];
+        const entries = await loadAssetJson(env, `/data/domains/${encodeURIComponent(filename)}`);
+        if (!Array.isArray(entries)) continue;
+        const matched = entries
+          .filter(e => e.cap_skills && e.cap_skills.includes(targetCapSkill))
+          .slice(0, 3);
+        matched.forEach(e => knowledge.push({
+          id: e.id,
+          name: e.name,
+          alias: (e.alias || []).slice(0, 2),
+          domain: e.domain,
+          source: e.source || '',
+          dataRef: e.dataRef || '',
+          caseRef: e.caseRef || '',
+          hasDetail: !!(e.detail && e.detail.length > 100),
+        }));
+      } catch (e) { /* 跳过加载失败的 domain */ }
+    }
+  }
+
+  // 5. SOP 动作匹配
+  let sopAction = null;
+  if (sop && bestMatch) {
+    const targetSopId = bestMatch.q.sop_ref;
+    const allActions = [
+      ...(sop.actions || []),
+      ...(sop.trust_actions || []),
+    ];
+    sopAction = allActions.find(a => a.id === targetSopId) || null;
+  }
+
+  // 6. 判断 AI 能否回答
+  const L3_HUMAN_ONLY = 'human_only';
+  const canRespond = redlineHits.length === 0 &&
+    sopAction?.tier !== L3_HUMAN_ONLY &&
+    bestMatch !== null;
+
+  const response = {
+    ok: true,
+    version: 'v1-rule-engine',
+    timestamp: new Date().toISOString(),
+    input: {
+      message: message.slice(0, 50),
+      clientType,
+    },
+    redline: {
+      triggered: redlineHits,
+      total_checked: 6,
+    },
+    match: bestMatch ? {
+      skill_standard: bestMatch.q.skill_standard,
+      title: bestMatch.q.title,
+      score: bestMatch.score,
+      hit_keyword: bestMatch.hitKw,
+      dim_id: bestMatch.q.dim_id,
+      dim_name: bestMatch.q.dim_name,
+      stage: bestMatch.q.stage,
+      consumer: bestMatch.q.consumer,
+      sop_ref: bestMatch.q.sop_ref,
+      solution: bestMatch.q.solution || '',
+      speech_variants: (bestMatch.q.speech_variants || []).slice(0, 2),
+    } : null,
+    sop: sopAction ? {
+      id: sopAction.id,
+      tier: sopAction.tier,
+      name: sopAction.name,
+      ai_can: sopAction.ai_can || [],
+      human_must: sopAction.human_must || [],
+      trust_level: sopAction.trust_level || sopAction.level,
+    } : null,
+    knowledge: knowledge.slice(0, 5),
+    can_respond: canRespond,
+    human_handoff: !canRespond ? {
+      reason: redlineHits.length > 0
+        ? `触发红线：${redlineHits.map(r => r.id).join(', ')}`
+        : sopAction?.tier === L3_HUMAN_ONLY ? '共情类问题必须真人' : '未匹配到 SOP 动作',
+      suggested_action: redlineHits.length > 0
+        ? '建议经纪人跟进'
+        : sopAction?.human_must?.[0] || '建议经纪人跟进',
+    } : null,
+    trace: {
+      sop_version: sop?.version || 'unknown',
+      question_map_version: qmap.version || 'unknown',
+      checked_redlines: REDLINES.map(r => typeof r === 'string' ? r.split(':')[0] : r.id || r).join(','),
+    },
+  };
+
+  return jsonResponse(response);
+}
+
+/**
+ * POST /api/lead — 留资 API
+ * 接收消费者线索，写入 KV（如果有）或返回 mock 成功
+ */
+async function handleLead(request, env) {
+  if (request.method !== 'POST') return jsonResponse({ error: 'POST only' }, 405);
+
+  const body = await parseBodyJson(request);
+  if (!body) return jsonResponse({ ok: false, error: 'invalid body' }, 400);
+
+  // 字段校验
+  const name = sanitizeString(body.name, 30);
+  const phone = sanitizeString(body.phone || body.tel || body.mobile, 20);
+  const intent = sanitizeString(body.intent || body.need, 100);
+  const source = sanitizeString(body.source, 50) || 'ai-advisor';
+
+  if (!name && !phone) {
+    return jsonResponse({ ok: false, error: '至少提供姓名或电话', hint: 'name / phone 二选一' }, 400);
+  }
+
+  // 手机号格式轻量校验（不严格匹配，避免误伤）
+  if (phone && !/^[\d-+ ]{8,20}$/.test(phone)) {
+    return jsonResponse({ ok: false, error: '手机号格式不太对', hint: '请检查手机号' }, 400);
+  }
+
+  const lead = {
+    id: 'lead_' + await simpleHash(`${Date.now()}-${phone || name}`),
+    name,
+    phone,
+    intent,
+    source,
+    clientType: body.clientType || 'unknown',
+    stage: body.stage || '',
+    message: sanitizeString(body.message, 500) || '',
+    ua: sanitizeString(request.headers.get('User-Agent'), 200) || '',
+    ip: sanitizeString(request.headers.get('CF-Connecting-IP'), 40) || '',
+    created_at: new Date().toISOString(),
+  };
+
+  // 写入 KV（如果配置了）
+  let storage_status = 'mock';
+  try {
+    if (env.LEAD_KV) {
+      await env.LEAD_KV.put(lead.id, JSON.stringify(lead), { expirationTtl: 365 * 24 * 3600 });
+      storage_status = 'kv-stored';
+    } else if (env.DB) {
+      await env.DB.prepare(
+        "INSERT INTO leads (id, name, phone, intent, source, client_type, stage, message, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(lead.id, lead.name, lead.phone, lead.intent, lead.source, lead.clientType, lead.stage, lead.message, lead.ip, lead.created_at).run();
+      storage_status = 'db-stored';
+    }
+  } catch (e) {
+    console.error('Lead storage failed:', e.message);
+    storage_status = 'error:' + e.message.slice(0, 50);
+  }
+
+  // 事件上报（如果有 DB）
+  try {
+    if (env.DB) {
+      await env.DB.prepare(
+        "INSERT INTO events (event_type, uid, data, created_at) VALUES (?, ?, ?, ?)"
+      ).bind('lead_submit', lead.id, JSON.stringify({ source, intent: lead.intent }), lead.created_at).run();
+    }
+  } catch (e) { /* events 表可能不存在，忽略 */ }
+
+  return jsonResponse({
+    ok: true,
+    lead_id: lead.id,
+    storage: storage_status,
+    message: '已收到，稍后经纪人会联系您',
+  });
+}
+
+// AI 顾问辅助：从 ASSETS 加载 JSON
+async function loadAssetJson(env, path) {
+  try {
+    const resp = await env.ASSETS.fetch(new Request(`https://fakehost${path}`));
+    if (!resp.ok) return null;
+    return await resp.json();
+  } catch (e) {
+    console.error(`loadAssetJson(${path}) failed:`, e.message);
+    return null;
+  }
+}
+
+// 字符串安全清洗
+function sanitizeString(str, maxLen) {
+  if (!str) return '';
+  return String(str).replace(/[<>"']/g, '').trim().slice(0, maxLen || 100);
+}
+

@@ -1,0 +1,48 @@
+diff --git a/_worker.js b/_worker.js
+index 2974a6b..54b1488 100644
+--- a/_worker.js
++++ b/_worker.js
+@@ -361,11 +361,12 @@ function isBaiduSpider(ua) {
+   return !!ua && BAIDU_SPIDER_RE.test(ua);
+ }
+ 
+-// Baiduspider 仍需拦截的路径：受保护页/管理后台/口令页、内部资料、私有 API
++// Baiduspider 仍需拦截的路径：受保护页/管理后台/口令页、内部资料
++// 2026-12-19：/api/、/mentor-api/ 从本表移除——API 路径在 Layer 3/4 已按 isAPIPath 整段跳过 UA 判定，
++// 鉴权（401）与路由（404）由 API 段各自处理，这两项是永不生效的死条件。行为不变。
+ const BAIDU_BLOCKED_PREFIXES = [
+   '/dashboard', '/management', '/agent-assessment', '/gate',
+   '/design-prototype', '/dashboard-manager',
+-  '/api/', '/mentor-api/',
+   '/docs/', '/风声管理/', '/工单/', '/知识底座生产/', '/小马丫交接区/',
+   '/ralph_memory/', '/org-rules/', '/prototype/', '/migrations/', '/ops/',
+   '/fs-mini-program/',
+@@ -5398,6 +5399,13 @@ export default {
+       });
+     }
+ 
++    // 2026-12-19 P2：/wotu/ 岗位 URL 大小写不敏感归位（301 到规范路径，query 原样保留）。
++    // 线上实测 /wotu/pre-broker/ 小写 404（静态目录名是大写），只归一下面列出的公开岗位入口，
++    // 不涉及其他受保护路径的判定。
++    const preBrokerCase = path.match(/^\/wotu\/(pre-broker)(\/?)$/i);
++    if (preBrokerCase && path !== '/wotu/PRE-BROKER' + preBrokerCase[2]) {
++      return Response.redirect('https://fengsheng.tech/wotu/PRE-BROKER' + preBrokerCase[2] + url.search, 301);
++    }
+     // Issue #474 K-12：PRE-BROKER 是独立的 7 天岗位包 URL，直接渲染沃土页，不跳成 query URL。
+     if (path === '/wotu/PRE-BROKER' || path === '/wotu/PRE-BROKER/') {
+       const pageUrl = new URL('/wotu/', request.url);
+@@ -5420,10 +5428,12 @@ export default {
+ 
+     // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
+     // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
++    // 2026-12-19 P2：改大小写不敏感——/wotu/BROKER/ 原先同样 404；
++    // job 统一小写，301 目标与既有小写路径完全一致（单跳，不新增中转）。
+     const wotuJobs = ['broker', 'lease', 'new_home'];
+-    const wotuMatch = path.match(/^\/wotu\/(broker|lease|new_home)\/?$/);
++    const wotuMatch = path.match(/^\/wotu\/(broker|lease|new_home)\/?$/i);
+     if (wotuMatch) {
+-      const wotuJob = wotuMatch[1];
++      const wotuJob = wotuMatch[1].toLowerCase();
+       const wotuQuery = url.searchParams.toString();
+       const wotuTarget = '/wotu/?job=' + wotuJob + (wotuQuery ? '&' + wotuQuery : '');
+       return Response.redirect('https://fengsheng.tech' + wotuTarget, 301);
