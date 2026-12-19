@@ -69,6 +69,36 @@ async function openEntryPage(entry) {
   return { dom, doc: w.document, main: w.document.getElementById('mainContent'), hook: w.__fabeDetailDedupe };
 }
 
+test('数组型 tags.layer：详情页高亮全部当前层级', async () => {
+  for (const [entryId, expected] of [
+    ['PRE-FINA-082', ['道']],
+    ['CAR-SKILL-015', ['道', '术']],
+  ]) {
+    const entry = ENTRIES.find((e) => e.id === entryId);
+    assert.ok(entry, `回归样本 ${entryId} 必须存在于 data/entries.json`);
+    assert.ok(Array.isArray(entry.tags && entry.tags.layer), `${entryId} 应使用数组型 layer`);
+    const { dom, doc } = await openEntryPage(entry);
+    try {
+      const active = [...doc.querySelectorAll('.layer-step.active')].map((el) => el.textContent.trim());
+      assert.deepEqual(active, expected, `${entryId} 的层高亮不正确`);
+    } finally {
+      dom.window.close();
+    }
+  }
+});
+
+test('字符串型 tags.layer：详情页保持原有单层高亮', async () => {
+  const source = ENTRIES.find((e) => e.id === 'PRE-FINA-082');
+  const entry = { ...source, tags: { ...source.tags, layer: 'dao' } };
+  const { dom, doc } = await openEntryPage(entry);
+  try {
+    const active = [...doc.querySelectorAll('.layer-step.active')].map((el) => el.textContent.trim());
+    assert.deepEqual(active, ['道']);
+  } finally {
+    dom.window.close();
+  }
+});
+
 test('ABIL-AZ-001：F 区正文只出现一次，详细解读不再重复渲染', async () => {
   const entry = ENTRIES.find((e) => e.id === 'ABIL-AZ-001');
   assert.ok(entry, '回归样本 ABIL-AZ-001 必须存在于 data/entries.json');

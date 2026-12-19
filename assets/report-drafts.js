@@ -145,6 +145,7 @@
           description: '候选编号仅用于区分记录，不表示优先级、评分或推荐名次。',
           fields: [
             field(prefix + 'Name', '候选 ' + index + ' · 项目 / 小区名称', {
+              full: true,
               placeholder: '填写项目或小区名称；未确定可留空'
             }),
             field(prefix + 'Match', '候选 ' + index + ' · 需求匹配记录', {
@@ -584,6 +585,7 @@
       sections.push({
         id: group.id,
         title: group.title,
+        description: group.description || '',
         fields: group.fields
       });
     });
@@ -906,9 +908,13 @@
   function displayValue(raw, empty) {
     const text = cleanString(raw);
     if (text.trim() === '') {
-      return { value: empty || EMPTY, pending: true };
+      return {
+        value: empty || EMPTY,
+        pending: true,
+        pendingState: empty === VERIFY ? 'unverified' : 'missing'
+      };
     }
-    return { value: text, pending: false };
+    return { value: text, pending: false, pendingState: '' };
   }
 
   function buildReportViewModel(input, options) {
@@ -918,6 +924,7 @@
       return {
         id: section.id,
         title: section.title,
+        description: section.description || '',
         fields: section.fields.map(function (item) {
           const shown = displayValue(draft.data[item.name], item.empty);
           return {
@@ -925,6 +932,9 @@
             label: item.label,
             value: shown.value,
             pending: shown.pending,
+            pendingState: shown.pendingState,
+            kind: item.kind,
+            full: item.full === true,
             raw: draft.data[item.name]
           };
         })
@@ -966,19 +976,52 @@
     }
   }
 
-  function renderFieldHTML(item) {
+  function fieldDisplayLabel(item, section) {
+    let label = item.label;
+    if (section.id === 'districtComparison') {
+      label = label.replace(/^板块\s*[AB]\s*名称$/, '板块名称');
+      label = label.replace(/^[AB]\s*[·•]\s*/, '');
+    }
+    if (/^propertyCandidate\d+$/.test(section.id)) {
+      label = label.replace(/^候选\s*\d+\s*[·•]\s*/, '');
+    }
+    return label;
+  }
+
+  function renderFieldHTML(item, pairSide, options) {
+    const opts = options || {};
+    const pendingClass = item.pendingState ? ' is-' + item.pendingState : '';
     const value = item.pending
-      ? '<span class="report-pending">' + escapeHTML(item.value) + '</span>'
+      ? '<span class="report-pending' + pendingClass + '">' + escapeHTML(item.value) + '</span>'
       : '<span class="report-value">' + multilineHTML(item.value) + '</span>';
-    const className = item.name === 'clientName' || item.name === 'city' ||
-      item.name === 'storeName' || item.name === 'serviceScene' ||
-      item.name === 'districtA' || item.name === 'districtB' ||
-      /property\dName$/.test(item.name) || item.name === 'showingProperty' ||
-      item.name === 'viewingAt' || item.name === 'decorProjectName' || /At$/.test(item.name)
-      ? ' report-field-compact'
-      : ' report-field-wide';
-    return '<div class="report-field' + className + '" data-field="' + escapeHTML(item.name) + '">' +
-      '<dt>' + escapeHTML(item.label) + '</dt>' +
+    let layout = 'report-field-wide';
+    if (item.kind !== 'textarea') {
+      layout = 'report-field-compact' + (item.full ? ' report-field-wide' : '');
+    } else if (!item.full) {
+      // A/B 对照、候选记录与六维观察天然成对，并排更便于阅读；客户需求等待长文本保持整行。
+      layout = 'report-field-pair';
+    }
+    if (pairSide === 'right') layout += ' report-field-col-right';
+    if (pairSide === 'left') layout += ' report-field-col-left';
+    if (opts.column) layout += ' report-field-' + opts.column.toLowerCase();
+    const state = item.pending ? ' is-pending is-pending-' + item.pendingState : '';
+    const labelClass = opts.hideLabel ? ' report-field-label-hidden' : '';
+    const dtClass = opts.hideLabel ? ' class="report-field-label-sr"' : '';
+    let labelHTML = escapeHTML(opts.displayLabel || item.label);
+    if (opts.column) {
+      labelHTML = '<span class="report-col-badge" aria-label="板块 ' + escapeHTML(opts.column) + '">' +
+        escapeHTML(opts.column) + '</span>' +
+        '<span class="report-field-label-text">' + labelHTML + '</span>';
+    }
+    if (opts.dimension) {
+      const parts = labelHTML.split(' · ');
+      if (parts.length === 2) {
+        labelHTML = '<span class="report-dimension-marker">' + parts[0] + '</span>' +
+          '<span class="report-dimension-rest"> · ' + parts[1] + '</span>';
+      }
+    }
+    return '<div class="report-field ' + layout + state + labelClass + '" data-field="' + escapeHTML(item.name) + '">' +
+      '<dt' + dtClass + '>' + labelHTML + '</dt>' +
       '<dd>' + value + '</dd>' +
       '</div>';
   }
@@ -995,10 +1038,77 @@
     }
 
     const model = buildReportViewModel(input, options);
-    const sectionsHTML = model.sections.map(function (section) {
-      return '<section class="report-section" data-section="' + escapeHTML(section.id) + '">' +
-        '<h2>' + escapeHTML(section.title) + '</h2>' +
-        '<dl class="report-grid">' + section.fields.map(renderFieldHTML).join('') + '</dl>' +
+    const counts = model.sections.reduce(function (total, section) {
+      section.fields.forEach(function (field) {
+        total.all += 1;
+        if (field.pending) {
+          if (field.pendingState === 'unverified') total.unverified += 1;
+          else total.missing += 1;
+        } else {
+          total.filled += 1;
+        }
+      });
+      return total;
+    }, { all: 0, filled: 0, unverified: 0, missing: 0 });
+
+    const tocItems = model.sections.map(function (section, index) {
+      const number = String(index + 1).padStart(2, '0');
+      const candidate = section.id.match(/^propertyCandidate(\d+)$/);
+      const title = candidate
+        ? '候选 ' + String(candidate[1]).padStart(2, '0')
+        : section.title;
+      return '<a href="#report-section-' + escapeHTML(section.id) + '">' +
+        '<span class="report-toc-index">' + number + '</span>' +
+        '<span class="report-toc-title">' + escapeHTML(title) + '</span>' +
+        '</a>';
+    }).join('');
+    const toc = '<nav class="report-toc" aria-label="报告章节">' +
+      '<div class="report-toc-head"><span>报告目录</span><span class="report-toc-en">CONTENTS</span></div>' +
+      '<div class="report-toc-grid">' + tocItems + '</div>' +
+      '<div class="report-counts" aria-label="字段空项统计，不代表核验结论">' +
+        '<span><strong>' + counts.filled + '</strong> / ' + counts.all + ' 项已填写</span>' +
+        '<span class="count-unverified"><strong>' + counts.unverified + '</strong> 项待核验空项</span>' +
+        '<span class="count-missing"><strong>' + counts.missing + '</strong> 项待补充空项</span>' +
+        '<span class="report-counts-note">仅统计空项，不代表内容已核验</span>' +
+      '</div>' +
+      '</nav>';
+
+    const sectionsHTML = model.sections.map(function (section, sectionIndex) {
+      const isCandidate = /^propertyCandidate(\d+)$/.test(section.id);
+      const candidateMatch = section.id.match(/^propertyCandidate(\d+)$/);
+      const sectionTitle = candidateMatch
+        ? '候选 ' + String(candidateMatch[1]).padStart(2, '0')
+        : section.title;
+      const note = section.description && (!isCandidate || candidateMatch[1] === '1')
+        ? '<p class="report-section-note">' + escapeHTML(section.description) + '</p>'
+        : '';
+      const comparisonHead = section.id === 'districtComparison'
+        ? '<div class="report-comparison-head" aria-hidden="true"><span class="report-comparison-axis report-field-label-sr">记录项</span><span>板块 A</span><span>板块 B</span></div>'
+        : '';
+      let halfIndex = 0;
+      const hideSingleLabel = section.fields.length === 1 &&
+        section.fields[0].label === section.title;
+      const fieldsHTML = section.fields.map(function (item) {
+        // 连续的半宽字段左右配对；遇到整行字段后重新从左栏开始。
+        const half = item.full !== true;
+        const side = half ? (halfIndex % 2 === 0 ? 'left' : 'right') : '';
+        if (half) halfIndex += 1;
+        else halfIndex = 0;
+        const column = /[AB]$/.test(item.name) ? item.name.slice(-1) : '';
+        return renderFieldHTML(item, side, {
+          hideLabel: hideSingleLabel,
+          displayLabel: fieldDisplayLabel(item, section),
+          column: column,
+          dimension: section.id === 'sixDimensions'
+        });
+      }).join('');
+      return '<section class="report-section" id="report-section-' + escapeHTML(section.id) +
+        '" data-section="' + escapeHTML(section.id) + '">' +
+        '<h2><span class="report-section-index" aria-hidden="true">' +
+          String(sectionIndex + 1).padStart(2, '0') + '</span>' +
+          '<span class="report-section-title">' + escapeHTML(sectionTitle) + '</span></h2>' +
+        note + comparisonHead +
+        '<dl class="report-grid">' + fieldsHTML + '</dl>' +
         '</section>';
     }).join('');
 
@@ -1012,17 +1122,23 @@
       '<div class="report-print-fixed" aria-hidden="true">内部草稿·未经身份核验/独立核验/门店授权发布，不得作为正式客户报告。待补充、待核验事项须另行核实。</div>' +
       '<header class="report-masthead">' +
         '<div class="report-brand"><span class="report-brand-mark">风</span><span>风声聚匠星云 · 场景交付记录</span></div>' +
-        '<span class="report-draft-badge">内部草稿</span>' +
-        '<h1>' + escapeHTML(model.typeTitle) + '</h1>' +
-        '<p>只记录已填写事实与待核事项，不生成评分、排名、预测或正式结论。</p>' +
+        '<div class="report-title-row">' +
+          '<div class="report-heading">' +
+            '<span class="report-draft-badge">内部草稿</span>' +
+            '<h1>' + escapeHTML(model.typeTitle) + '</h1>' +
+            '<p class="report-subtitle">只记录已填写事实与待核事项，不生成评分、排名、预测或正式结论。</p>' +
+          '</div>' +
+          '<span class="report-doc-code" aria-hidden="true">DELIVERY<br>RECORD</span>' +
+        '</div>' +
       '</header>' +
       demoBanner +
       '<div class="report-boundary report-boundary-top" role="note">' + escapeHTML(BOUNDARY) + '</div>' +
-      '<div class="report-meta">' +
-        '<span>报告编号：<strong>' + escapeHTML(model.id || '保存后生成') + '</strong></span>' +
-        '<span>场景类型：<strong>' + escapeHTML(model.typeLabel) + '</strong></span>' +
-        '<span>保存状态：<strong>' + escapeHTML(model.unsavedChanges ? '含未保存修改' : formatTimestamp(model.updatedAt)) + '</strong></span>' +
-      '</div>' +
+      '<dl class="report-meta">' +
+        '<div class="report-meta-item"><dt>报告编号</dt><dd>' + escapeHTML(model.id || '保存后生成') + '</dd></div>' +
+        '<div class="report-meta-item"><dt>场景类型</dt><dd>' + escapeHTML(model.typeLabel) + '</dd></div>' +
+        '<div class="report-meta-item"><dt>保存状态</dt><dd>' + escapeHTML(model.unsavedChanges ? '含未保存修改' : formatTimestamp(model.updatedAt)) + '</dd></div>' +
+      '</dl>' +
+      toc +
       sectionsHTML +
       '<footer class="report-footer">' +
         '<div class="report-boundary" role="note">' + escapeHTML(BOUNDARY) + '</div>' +
@@ -1780,6 +1896,17 @@
       setStatus('新草稿仅保存在当前浏览器；填写后会自动保存。', 'neutral');
     }
 
+    function clearDraftUrlAfterDelete() {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('draft');
+        url.hash = '';
+        window.history.replaceState(null, '', url.pathname + url.search);
+      } catch (error) {
+        // file:// 或受限 WebView 不允许改地址时，不影响本机删除结果。
+      }
+    }
+
     function deleteDraft(id) {
       if (!store || !id) return;
       let draft = null;
@@ -1802,6 +1929,7 @@
           elements.editView.hidden = false;
           elements.previewButton.setAttribute('aria-pressed', 'false');
           elements.preview.replaceChildren();
+          clearDraftUrlAfterDelete();
           renderForm();
         }
         updateDraftList();
