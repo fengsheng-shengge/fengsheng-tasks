@@ -129,9 +129,9 @@ function httpGet(url) {
     console.log('='.repeat(60));
 
     const checks = [
-      ['data-truth summary.entries_total == "6,368"',
+      ['data-truth summary.entries_total == "6,413"',
        () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
-               return el && el.textContent.trim() === '6,368'; }],
+               return el && el.textContent.trim() === '6,413'; }],
       ['data-truth 元素有 data-truth-resolved="1"',
        () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
                return el && el.getAttribute('data-truth-resolved') === '1'; }],

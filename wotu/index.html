@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>风声聚匠星云 · 沃土实训营</title>
 <meta name="description" content="0 基础入行房产服务，30 天从校园到上岗。风声聚匠星云 · 预备经纪人实训营">
+<link rel="canonical" href="https://fengsheng.tech/wotu/">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -53,6 +54,26 @@
   }
   .job-tab.active { background: var(--green-dark); color: #fff; border-color: var(--green-dark); }
   .job-tab:hover:not(.active) { border-color: var(--green); color: var(--green-deep); }
+
+  /* ===== v2.1 七日岗位包 ===== */
+  .day-list { display: grid; gap: 14px; max-width: 760px; margin: 0 auto; }
+  .day-card {
+    background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--green-deep);
+    border-radius: 12px; padding: 18px 20px;
+  }
+  .day-card[data-phase="skill"] { border-left-color: #0ea5e9; }
+  .day-card[data-phase="practice"] { border-left-color: var(--gold); }
+  .day-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .day-number { font-size: 13px; font-weight: 800; color: var(--green-deep); }
+  .day-phase { font-size: 11px; color: var(--ink-soft); background: var(--cream); border-radius: 10px; padding: 2px 9px; }
+  .day-title { font-size: 16px; font-weight: 700; }
+  .day-task { font-size: 14px; color: var(--ink-soft); line-height: 1.75; }
+  .day-deliverable { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 13px; }
+  .assessment-box { max-width: 760px; margin: 26px auto 0; padding: 22px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; }
+  .assessment-box h3 { font-size: 17px; margin-bottom: 12px; }
+  .assessment-item { padding: 12px 0; border-top: 1px solid #dcfce7; font-size: 13px; line-height: 1.7; }
+  .assessment-item:first-of-type { border-top: 0; }
+  .assessment-name { display: block; font-size: 14px; font-weight: 700; color: var(--green-dark); }
 
   /* ===== Hero ===== */
   .hero {
@@ -400,7 +421,7 @@
 </section>
 
 <!-- 毕业前最关心的 7 件事 — 核心升级板块（静态，通用） -->
-<section class="care-section">
+<section class="care-section" id="care-section">
   <h2 class="section-title">毕业第一份工作，你最关心的 7 件事</h2>
   <p class="section-sub">30 天实训 · 3 个月带教 · 都在这里讲清楚</p>
   <div class="care-grid">
@@ -437,7 +458,7 @@
     <div class="care-card" style="grid-column: span 2;">
       <div class="care-num">07</div>
       <div class="care-title">风声智能工具 · 入行第一天就用</div>
-      <div class="care-desc">楼书自动生成 · VR 带看远程演练 · 循证知识库（<span data-truth="summary.entries_total" data-format="int">6,368</span> 条）——我们把经纪人的"外挂"直接教你用</div>
+      <div class="care-desc">楼书自动生成 · VR 带看远程演练 · 循证知识库（<span data-truth="summary.entries_total" data-format="int">6,413</span> 条）——我们把经纪人的"外挂"直接教你用</div>
     </div>
   </div>
 </section>
@@ -448,7 +469,7 @@
 </section>
 
 <!-- 实训不是培训（静态，通用） -->
-<section class="section">
+<section class="section" id="diff-section">
   <h2 class="section-title">实训 ≠ 培训</h2>
   <p class="section-sub">3 件事让我们不一样</p>
   <div class="diff-grid">
@@ -473,9 +494,9 @@
 <!-- 认证后得到（JS 填充 benefits） -->
 <section class="ben-section">
   <div class="ben-inner">
-    <h2 class="section-title">认证后你拿到 4 件东西</h2>
+    <h2 class="section-title" id="benefits-title">认证后你拿到 4 件东西</h2>
     <div id="benefits"><div class="loading"><div class="spinner"></div></div></div>
-    <div class="ben-guarantee">
+    <div class="ben-guarantee" id="benefit-guarantee">
       🎯 <strong>关键：结业后 30 天内上岗推荐</strong>，你可以先参加实训再决定要不要入行
     </div>
   </div>
@@ -484,12 +505,12 @@
 <!-- 谁在带教你（JS 填充 mentor） -->
 <section class="section">
   <h2 class="section-title">谁在带教你</h2>
-  <p class="section-sub">不是讲师，是真刀真枪在门店打仗的老经纪人</p>
+  <p class="section-sub" id="mentor-subtitle">不是讲师，是真刀真枪在门店打仗的老经纪人</p>
   <div id="mentor-box"></div>
 </section>
 
 <!-- 降低决策门槛 banner（静态） -->
-<section class="no-risk">
+<section class="no-risk" id="no-risk-section">
   <div class="no-risk-big">✅ 先参加 30 天实训，不合适随时走</div>
   <div class="no-risk-sub">风声总部组织 · 试点招募中 · 0 基础也能报</div>
 </section>
@@ -503,7 +524,7 @@
 <!-- 最终 CTA + 报名表单（JS 填充） -->
 <section class="final-cta" id="final-cta">
   <h2>下一期实训营，等你</h2>
-  <p>30 天改变一个职业方向 · 官方认证 · 结业推工作</p>
+  <p id="final-cta-subtitle">30 天改变一个职业方向 · 官方认证 · 结业推工作</p>
   <button class="final-cta-btn" id="signup-toggle">🎯 立即报名</button>
   <div id="signup-form-wrap" style="display:none"></div>
 </section>
@@ -522,9 +543,10 @@
 (function(){
   function fsTrackSafe(name, data) { try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch(e){} }
 
-  // ===== 解析 URL 参数 =====
+  // ===== 解析 URL 参数；/wotu/PRE-BROKER/ 是独立 canonical 页面 =====
   const params = new URLSearchParams(location.search);
-  const requestedJob = params.get('job');
+  const isDirectPreBrokerPath = /^\/wotu\/PRE-BROKER\/?$/.test(location.pathname);
+  const requestedJob = isDirectPreBrokerPath ? 'PRE-BROKER' : params.get('job');
 
   // ===== 加载 packs.json =====
   let packsData = null;
@@ -534,6 +556,10 @@
     .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(data => {
       packsData = data;
+      // v2.1 packs[] 与旧 jobs 合并为只读岗位视图；旧岗位字段和报名行为不变。
+      (data.packs || []).forEach(pack => {
+        data.jobs[pack.id] = { ...pack, isV2: true };
+      });
       const jobs = data.jobs;
       const validJobs = Object.keys(jobs);
 
@@ -562,7 +588,8 @@
     // V2.2 七事件埋点: scene_open（岗位切换也代表场景变化）
     fsTrackSafe('scene_open', { scene: 'job_switch', job: jobId });
     currentJobId = jobId;
-    history.pushState(null, '', '/wotu/?job=' + jobId);
+    const target = jobId === 'PRE-BROKER' ? '/wotu/PRE-BROKER/' : '/wotu/?job=' + jobId;
+    history.pushState(null, '', target);
     renderAll();
     // 滚动回顶部
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -576,6 +603,17 @@
     renderBenefits();
     renderMentor();
     renderFAQ();
+    renderJobSpecificSections();
+  }
+
+  function renderJobSpecificSections() {
+    const isV2 = !!packsData.jobs[currentJobId].isV2;
+    ['care-section', 'diff-section', 'no-risk-section'].forEach(id => {
+      document.getElementById(id).style.display = isV2 ? 'none' : '';
+    });
+    document.getElementById('final-cta-subtitle').textContent = isV2
+      ? '7 天入职前训练 · 日程与考核公开 · 具体安排以当期通知为准'
+      : '30 天改变一个职业方向 · 官方认证 · 结业推工作';
   }
 
   // ===== 岗位选择 tab =====
@@ -605,6 +643,23 @@
     const job = packsData.jobs[currentJobId];
     const hero = document.getElementById('hero');
 
+    if (job.isV2) {
+      document.title = '风声聚匠星云 · ' + job.name + ' 7 天训练';
+      updateCanonical('/wotu/PRE-BROKER/');
+      hero.innerHTML =
+        '<div class="hero-badge">' + (job.icon || '🎓') + ' ' + job.name + ' · 7 天入职前训练</div>' +
+        '<h1>7 天建立服务基本功<br>' + job.name + '岗位包</h1>' +
+        '<p class="hero-sub">' + job.tagline + '</p>' +
+        '<div class="hero-meta">' +
+          '<span>🎯 7 天日程</span><span>📝 3 项阶段考核</span><span>🤝 小组带教反馈</span>' +
+        '</div>' +
+        '<button class="hero-cta" onclick="document.getElementById(\'signup-toggle\').click()">咨询当期安排</button>' +
+        '<a href="/wotu/?job=broker" class="hero-cta-small">查看 30 天买卖经纪人实训 →</a>';
+      return;
+    }
+
+    document.title = '风声聚匠星云 · 沃土实训营';
+    updateCanonical('/wotu/');
     hero.innerHTML =
       '<div class="hero-badge">🌱 ' + job.name + ' · 第 1 期试点招募中</div>' +
       '<h1>' + job.duration_days + ' 天入行 ' + job.name + '<br>风声聚匠星云实训营</h1>' +
@@ -618,10 +673,44 @@
       '<a href="mailto:hello@fengsheng.tech" class="hero-cta-small">高校就业办合作 →</a>';
   }
 
-  // ===== 3 包实训结构 =====
+  function updateCanonical(path) {
+    let link = document.querySelector('link[rel="canonical"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'canonical';
+      document.head.appendChild(link);
+    }
+    link.href = 'https://fengsheng.tech' + path;
+  }
+
+  // ===== 30 天三包 / v2.1 七天日程 =====
   function renderPackages() {
     const job = packsData.jobs[currentJobId];
     const section = document.getElementById('pkg-section');
+
+    if (job.isV2) {
+      const phaseNames = { cognition: '认知', skill: '技能', practice: '演练' };
+      const days = (job.days || []).map(day =>
+        '<article class="day-card" data-phase="' + day.phase + '">' +
+          '<div class="day-head"><span class="day-number">DAY ' + day.day + '</span>' +
+          '<span class="day-phase">' + (phaseNames[day.phase] || day.phase) + '</span>' +
+          '<span class="day-title">' + day.title + '</span></div>' +
+          '<p class="day-task">' + day.task + '</p>' +
+          (day.deliverable ? '<div class="day-deliverable">📦 当日产出：' + day.deliverable + '</div>' : '') +
+        '</article>'
+      ).join('');
+      const assessments = (job.assessments || []).map(item =>
+        '<div class="assessment-item"><strong class="assessment-name">Day ' + item.day + ' · ' + item.name + '</strong>' +
+        '通过标准：' + item.pass_rule + '</div>'
+      ).join('');
+      section.innerHTML = '<div class="pkg-inner">' +
+        '<h2 class="section-title">7 天日程与阶段考核</h2>' +
+        '<p class="section-sub">认知 → 技能 → 演练，每日有任务与产出</p>' +
+        '<div class="day-list">' + days + '</div>' +
+        '<div class="assessment-box"><h3>结业测评与通过标准</h3>' + assessments + '</div>' +
+      '</div>';
+      return;
+    }
 
     const pkgLabels = ['认知包', '技能包', '实战包'];
     const pkgColors = ['pkg-cognitive', 'pkg-skill', 'pkg-practice'];
@@ -675,8 +764,15 @@
 
   // ===== 认证 benefits =====
   function renderBenefits() {
+    const job = packsData.jobs[currentJobId];
     const common = packsData.common;
-    const certs = common.certificate || [];
+    const certs = job.isV2 ? (job.certificate || []) : (common.certificate || []);
+
+    document.getElementById('benefits-title').textContent = job.isV2 ? '完成训练后你会拿到' : '认证后你拿到 4 件东西';
+    const guarantee = document.getElementById('benefit-guarantee');
+    guarantee.innerHTML = job.isV2
+      ? '📌 ' + job.outcome_note
+      : '🎯 <strong>关键：结业后 30 天内上岗推荐</strong>，你可以先参加实训再决定要不要入行';
 
     const emojis = ['📜', '💼', '🏅', '📊', '🎓', '✨', '🤝', '👥'];
 
@@ -695,10 +791,14 @@
 
   // ===== Mentor =====
   function renderMentor() {
+    const job = packsData.jobs[currentJobId];
     const common = packsData.common;
     const box = document.getElementById('mentor-box');
-    const mentor = common.mentor || '';
-    const criteria = common.criteria || [];
+    const mentor = job.isV2 ? job.mentor_ratio : (common.mentor || '');
+    const criteria = job.isV2 ? (job.criteria || []) : (common.criteria || []);
+    document.getElementById('mentor-subtitle').textContent = job.isV2
+      ? '门店导师按日反馈，具体带教安排以当期说明为准'
+      : '不是讲师，是真刀真枪在门店打仗的老经纪人';
 
     let html = '<div class="mentor-box">';
     html += '<div class="mentor-icon">👨‍🏫</div>';
@@ -716,8 +816,9 @@
 
   // ===== FAQ =====
   function renderFAQ() {
+    const job = packsData.jobs[currentJobId];
     const common = packsData.common;
-    const faqs = common.faq || [];
+    const faqs = job.isV2 ? (job.faq || []) : (common.faq || []);
     const faq = document.getElementById('faq');
 
     if (!faqs.length) {
@@ -770,9 +871,11 @@
 
   function buildSignupForm() {
     const jobs = packsData ? Object.values(packsData.jobs) : [];
-    const jobOptions = jobs.map(j =>
-      '<option value="' + j.id + '">' + j.icon + ' ' + j.name + ' · ¥' + j.stipend_yuan + '</option>'
-    ).join('');
+    const jobOptions = jobs.map(j => {
+      const detail = j.isV2 ? ' · 7 天训练' : (j.stipend_yuan != null ? ' · ¥' + j.stipend_yuan : '');
+      const selected = j.id === currentJobId ? ' selected' : '';
+      return '<option value="' + j.id + '"' + selected + '>' + j.icon + ' ' + j.name + detail + '</option>';
+    }).join('');
 
     return '<form id="signup-form" class="signup-form">' +
       '<label>姓名 *</label>' +
@@ -892,7 +995,7 @@
  *
  * 使用方式（两步）：
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
- *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+ *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
  *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
@@ -901,12 +1004,12 @@
  *        <script src="/assets/truth-loader.js"><\/script>
  *
  * data-format 说明：
- *   - "int"（或不写，默认）：千分位整数，如 6368 → "6,368"
+ *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
  *
  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
- *   <div id="dictStatNum">6368</div>
+ *   <div id="dictStatNum">6413</div>
  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
  *
  * 数据源优先级：
@@ -947,16 +1050,18 @@
     return num.toLocaleString('en-US');
   }
 
-  /** fetch truth.json（单飞） */
+  /** fetch truth.json（单飞；若页面已注入 FSJson，则与页面脚本共用同一次在途请求） */
   function fetchTruth() {
     if (_truthCache) return Promise.resolve(_truthCache);
     if (_pendingPromise) return _pendingPromise;
 
-    _pendingPromise = fetch(TRUTH_URL + Date.now())
-      .then(function (resp) {
+    var url = TRUTH_URL + Date.now();
+    _pendingPromise = ((typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get(url)
+      : fetch(url).then(function (resp) {
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return resp.json();
-      })
+      }))
       .then(function (truth) {
         _truthCache = truth;
         return truth;
@@ -1126,6 +1231,9 @@
     refresh: function () {
       _truthCache = null;
       _pendingPromise = null;
+      if (typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.clear === 'function') {
+        window.FSJson.clear(TRUTH_URL);
+      }
       return fetchTruth().then(function (t) {
         applyTruthToDOM(t);
         applyLegacyIds(t);

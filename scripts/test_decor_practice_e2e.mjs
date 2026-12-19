@@ -71,7 +71,25 @@ function startServer() {
       res.writeHead(500); res.end('error');
     }
   });
-  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
+  // listen 失败（EADDRINUSE/EACCES 等）必须 reject，否则 Promise 永不结算、测试挂到外部超时
+  // 端口默认随机；FS_E2E_LISTEN_PORT 仅供失败注入复现（监听已占用端口）
+  const listenPort = Number(process.env.FS_E2E_LISTEN_PORT || 0);
+  return new Promise((ok, bad) => {
+    const onListening = () => {
+      server.removeListener('error', onError);
+      ok(server);
+    };
+    const onError = (err) => {
+      server.removeListener('listening', onListening);
+      server.removeListener('error', onError);
+      // 先把 server 关掉，保证 reject 前不残留监听句柄
+      try { server.close(() => {}); } catch (e) { /* 未进入监听态 */ }
+      bad(err);
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(listenPort, '127.0.0.1');
+  });
 }
 
 function findChrome() {
@@ -80,26 +98,102 @@ function findChrome() {
   return candidates.find((p) => existsSync(p)) || '';
 }
 
-async function launchChrome() {
+const CHROME_ARGS = [
+  '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+  '--remote-debugging-port=0',
+  '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', 'about:blank',
+];
+const CHROME_READY_TIMEOUT_MS = 10000;   // 单次等待调试端口的上限
+const CHROME_LAUNCH_ATTEMPTS = 2;        // 启动失败重试次数（总尝试次数）
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 等子进程真正退出，超时返回 false；计时器 unref，避免自身挂住事件循环
+function waitExit(proc, timeout) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let timer = null;
+    const onExit = () => { clearTimeout(timer); resolve(true); };
+    timer = setTimeout(() => { proc.removeListener('exit', onExit); resolve(false); }, timeout);
+    timer.unref();
+    proc.once('exit', onExit);
+  });
+}
+
+// 优先按进程组发信号，把 renderer/zygote 一并带走；无进程组时退回单进程
+function signalChrome(proc, signal) {
+  if (process.platform !== 'win32') {
+    try { process.kill(-proc.pid, signal); return; } catch (e) { /* 进程组已不存在 */ }
+  }
+  try { proc.kill(signal); } catch (e) { /* 已退出 */ }
+}
+
+// 先 SIGTERM 再 SIGKILL 兜底，最后 unref，保证不残留子进程句柄
+async function stopChrome(proc) {
+  if (!proc) return;
+  if (proc.exitCode === null && proc.signalCode === null) {
+    signalChrome(proc, 'SIGTERM');
+    if (!(await waitExit(proc, 3000))) {
+      signalChrome(proc, 'SIGKILL');
+      await waitExit(proc, 3000);
+    }
+  }
+  try { proc.unref(); } catch (e) { /* ignore */ }
+}
+
+// 关服务：先断开所有 keep-alive 连接，close 回调最多等 5s，杜绝收尾阶段挂住
+async function closeServer(server) {
+  if (!server) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 5000);
+    timer.unref();
+    server.close(() => { clearTimeout(timer); resolve(); });
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  });
+}
+
+async function launchChromeOnce() {
   const bin = findChrome();
   if (!bin) throw new Error('未找到 Chromium/Chrome，无法执行页面级 E2E（请设置 CHROME_PATH）');
   const profileDir = await mkdtemp(join(tmpdir(), 'fs-e2e-'));
-  const proc = spawn(bin, [
-    '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
-    '--remote-debugging-port=0', `--user-data-dir=${profileDir}`,
-    '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', 'about:blank',
-  ], { stdio: 'ignore' });
-  const portFile = join(profileDir, 'DevToolsActivePort');
-  for (let i = 0; i < 100; i += 1) {
-    if (existsSync(portFile)) {
-      const raw = await readFile(portFile, 'utf8');
-      const port = Number(raw.split('\n')[0]);
-      if (port) return { proc, port, profileDir };
+  // detached 让 Chrome 独占一个进程组，收尾时可按组 kill，避免 renderer 残留
+  const proc = spawn(bin, [...CHROME_ARGS, `--user-data-dir=${profileDir}`], { stdio: 'ignore', detached: true });
+  // spawn 失败（ENOENT/EACCES）以 error 事件抛出，先接住避免未处理异常打断清理
+  let spawnError = null;
+  proc.once('error', (err) => { spawnError = err; });
+  try {
+    const portFile = join(profileDir, 'DevToolsActivePort');
+    for (let i = 0; i < CHROME_READY_TIMEOUT_MS / 100; i += 1) {
+      if (spawnError) throw spawnError;
+      if (proc.exitCode !== null || proc.signalCode !== null) {
+        throw new Error(`Chromium 启动即退出（exitCode=${proc.exitCode} signal=${proc.signalCode}）`);
+      }
+      if (existsSync(portFile)) {
+        const raw = await readFile(portFile, 'utf8');
+        const port = Number(raw.split('\n')[0]);
+        if (port) return { proc, port, profileDir };
+      }
+      await sleep(100);
     }
-    await new Promise((r) => setTimeout(r, 100));
+    throw new Error(`Chromium 调试端口未就绪（${CHROME_READY_TIMEOUT_MS}ms 内未生成 DevToolsActivePort）`);
+  } catch (err) {
+    // 失败路径：先杀子进程再清理 profile，确保不残留句柄后立刻 reject
+    await stopChrome(proc);
+    await rm(profileDir, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+    throw err;
   }
-  proc.kill('SIGKILL');
-  throw new Error('Chromium 调试端口未就绪');
+}
+
+async function launchChrome() {
+  let lastError = null;
+  for (let attempt = 1; attempt <= CHROME_LAUNCH_ATTEMPTS; attempt += 1) {
+    try {
+      return await launchChromeOnce();
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw new Error(`Chromium 启动失败（已尝试 ${CHROME_LAUNCH_ATTEMPTS} 次）：${lastError && lastError.message}`);
 }
 
 // 自带最小 WebSocket 客户端（RFC6455 文本帧）：CI 的 Node 20 没有全局 WebSocket，
@@ -304,11 +398,16 @@ async function newTab(port) {
 }
 
 test('真页面级 E2E：工作台 → 练习页 → 练一次 → 刷新 → 考/测落地', { timeout: 180000 }, async () => {
-  const server = await startServer();
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const { proc, port, profileDir } = await launchChrome();
-  const page = await newTab(port);
+  // server/chrome/page 全在 try 外声明：任何一步失败（含 listen 失败）都由 finally 收尾
+  let server = null;
+  let chrome = null;
+  let page = null;
+  let base = '';
   try {
+    server = await startServer();
+    base = `http://127.0.0.1:${server.address().port}`;
+    chrome = await launchChrome();
+    page = await newTab(chrome.port);
     // 1) 工作台：选工长 p3，读出练习入口（真实点击阶段块）
     await page.goto(`${base}/home-design/?role=PROJ`);
     await page.waitFor('!!document.querySelector(\'#lc-practice-tasks a\')', 30000, '工作台阶段练习入口');
@@ -563,7 +662,7 @@ test('真页面级 E2E：工作台 → 练习页 → 练一次 → 刷新 → �
       text: document.body.innerText,
     }))()`);
     assert.equal(entryPage.name.trim(), expectedEntryName, '深链必须落到对应词条（名称一致）');
-    assert.doesNotMatch(entryPage.text, /未找到词条|加载失败/, '词条深链不得 404 或加载失败');
+    assert.doesNotMatch(entryPage.text, /未找到(该)?词条|加载失败/, '词条深链不得 404 或加载失败');
 
     // 13.2) 结算复盘：逐选项都要带 evidence，且与阶段依据一致
     await page.goto(`${base}/academy/practice/?domain=DECOR&position=DESIGNER&stage=d3&from=home-design&scene=decor-quote-expensive`);
@@ -646,11 +745,11 @@ test('真页面级 E2E：工作台 → 练习页 → 练一次 → 刷新 → �
     assert.equal(profileReview.rows, 0, '空文本记录不得渲染成复盘空壳');
     assert.doesNotMatch(profileReview.text, /未记录选项|未保存反馈/, '画像回顾不得出现占位文案');
   } finally {
-    page.close();
-    proc.kill('SIGKILL');
-    await new Promise((r) => server.close(r));
+    if (page) page.close();
+    await stopChrome(chrome && chrome.proc);
+    if (server) await closeServer(server);
     // Chromium 退出时仍在写 profile，清理失败不影响结论
-    await new Promise((r) => setTimeout(r, 300));
-    await rm(profileDir, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+    await sleep(300);
+    if (chrome) await rm(chrome.profileDir, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
   }
 });

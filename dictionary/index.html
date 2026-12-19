@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>风声聚匠星云 · 全量词典</title>
 <meta name="description" content="风声知识底座 · 全量词典 · 按业务线、服务阶段、客户类型与知识层级筛选真实词条">
+<link rel="canonical" href="https://fengsheng.tech/dictionary/">
 <style>
 :root {
   --p: #1a3d24; --p-light: #2d5a3d; --fire: #1a3d24; --fire-light: #2d5a3d;
@@ -136,6 +137,21 @@ tbody tr{cursor:pointer;transition:background .15s}
 .empty-icon{font-size:48px;margin-bottom:12px;opacity:0.3}
 .empty-title{font-size:18px;font-weight:700;color:var(--ink);margin-bottom:8px}
 .empty-desc{font-size:14px}
+.empty-suggest{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0 0}
+.empty-suggest .suggest-label{font-size:12px;color:var(--ink-soft);align-self:center}
+.empty-suggest .suggest-chip{font-size:12px;padding:5px 12px;border-radius:100px;background:var(--cream);border:1px solid var(--line);color:var(--p);cursor:pointer;font-family:inherit;min-height:32px}
+.empty-suggest .suggest-chip:hover{background:rgba(26,61,36,0.08)}
+.empty-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+/* 0 结果时：桌面收起筛选面板、隐藏空表头，直接露出空态卡 */
+.filters-toggle{display:none;align-items:center;gap:8px;margin:0 0 20px;padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--p);font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:44px}
+.result-jump{margin:-6px 0 14px}.result-jump a{display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;border-radius:8px;background:rgba(26,61,36,.07);color:var(--p);font-size:13px;font-weight:700;text-decoration:none}.result-jump a:hover{background:rgba(26,61,36,.12)}
+#resultsArea{scroll-margin-top:84px}
+.table-wrap.is-hidden{display:none}
+.entry-cards.is-empty{display:block}
+@media(min-width:769px){
+  .filters-toggle.show{display:inline-flex}
+  .filters-wrap.collapsed{display:none}
+}
 
 /* Scene edition: URL-backed line scope and mobile cards */
 .scene-tab{border:0;font-family:inherit;min-height:40px}.scene-tab .count{display:none}.result-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;font-size:12px;color:var(--ink-soft)}.result-summary strong{color:var(--p)}.clear-filters{border:0;background:transparent;color:var(--p);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:5px 8px;min-height:36px}.active-filter-note{background:rgba(26,61,36,.06);border-radius:8px;padding:7px 11px}.mobile-filter-bar{display:none;gap:10px;margin-bottom:12px}.mobile-filter-bar button{flex:1;min-height:44px;border:1px solid var(--line);background:#fff;color:var(--p);border-radius:9px;font:inherit;font-weight:700}.filter-backdrop{display:none}.entry-cards{display:none}.evidence-note{font-size:11px;color:var(--ink-soft);margin:-10px 0 16px}.entry-id-inline{font-family:ui-monospace,monospace;font-size:10px;color:#8a968e;margin-left:6px}
@@ -294,8 +310,10 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   </div>
 
   <div class="result-summary" id="resultSummary" hidden></div>
+  <div class="result-jump" id="resultJump" hidden><a href="#resultsArea">↓ 跳到搜索结果</a></div>
   <div class="mobile-filter-bar"><button type="button" id="openFilters" aria-controls="filtersWrap" aria-expanded="false">筛选条件</button><button type="button" id="mobileFeedback">内容纠错 / 求补充</button></div>
   <div class="filter-backdrop" id="filterBackdrop"></div>
+  <button type="button" class="filters-toggle" id="filtersToggle" aria-controls="filtersWrap" aria-expanded="false">筛选条件（展开）</button>
   <!-- Filters -->
   <div class="filters-wrap" id="filtersWrap" role="dialog" aria-label="筛选条件">
     <div class="filter-row">
@@ -345,6 +363,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   <p class="evidence-note">“有法规/案例引用”不等于已完成核验。案例待核或案号存疑时，请通过“内容纠错”提交审核。</p>
 
   <!-- Table -->
+  <div id="resultsArea">
   <div class="table-wrap" id="tableWrap">
     <table>
       <thead>
@@ -363,6 +382,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     </table>
   </div>
   <div class="entry-cards" id="entryCards" aria-live="polite"></div>
+  </div><!-- /resultsArea -->
 
   <!-- Pagination -->
   <div class="pagination" id="pagination"></div>
@@ -392,6 +412,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     sort: 'priority', order: 'asc',
     entries: [],
     loading: false,
+    filtersExpanded: false,
     requestSeq: 0,
     loaded: false,
     truth: null
@@ -400,18 +421,32 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   var $ = function(s) { return document.querySelector(s); };
   var $$ = function(s) { return document.querySelectorAll(s); };
 
-  var layerLabels = { dao: '道', fa: '法', shu: '术', qi: '器' };
-  var severityLabels = { hard: '红线', medium: '提醒', soft: '建议' };
-  var ctLabels = {
-    agent: '经纪人', buyer: '买方', landlord: '房东',
-    owner: '业主', seller: '卖家', tenant: '租户',
-    renter: '租户'
+  var layerLabels = {
+    dao: '道', fa: '法', shu: '术', qi: '器',
+    '道': '道', '法': '法', '术': '术', '器': '器',
+    '专业知识': '专业知识', '数字技能': '数字技能', '服务素养': '服务素养',
+    '核心实操技能': '核心实操技能', '职业素养': '职业素养'
   };
+  var severityLabels = { hard: '红线', medium: '提醒', soft: '建议' };
+  // 服务对象（data/dictionaries/consumer_types.v1.json）
+  var ctLabels = {
+    agent: '经纪人', buyer: '买方', seller: '卖方',
+    landlord: '房东', owner: '业主',
+    tenant: '租户', renter: '租户',
+    elder: '适老客户', family: '家属/照护者', caregiver: '照护服务者',
+    traveler: '旅居客户', disabled: '行动受限客户', child: '儿童利益方'
+  };
+  // 服务阶段（data/dictionaries/service_stages.v1.json；含存量旧码）
   var stLabels = {
-    pre: '售前', mid: '售中', post: '售后',
-    holding: '持有中', own: '业主侧', pst: '售后',
-    selling: '出售中', sng: '场景中',
-    all: '全阶段'
+    b1: '获客触达', b2: '需求洞察', b3: '带看匹配', b4: '谈判斡旋', b5: '签约', b6: '过户交割',
+    l1: '租赁获客', l2: '租赁带看', l3: '租赁磋商', l4: '租赁签约', l5: '入住交接', l6: '退租续租',
+    d1: '量房勘测', d2: '方案设计', d3: '报价合同', d4: '交底拆改', d5: '软装施工', d6: '验收交付',
+    e2: '适老E2（待命名）', e3: '适老E3（待命名）', e4: '适老E4（待命名）', e5: '适老E5（待命名）', e6: '适老E6（待命名）',
+    t1: '旅居T1（待命名）', t2: '旅居T2（待命名）', t3: '旅居T3（待命名）', t4: '旅居T4（待命名）', t5: '旅居T5（待命名）', t6: '旅居T6（待命名）',
+    pre: '售前', mid: '售中', post: '售后', pst: '售后',
+    during: '租期中', closing: '交割', invite: '邀约', market: '市场', negotiate: '谈判',
+    holding: '持有中', own: '业主侧', selling: '出售中', sng: '场景中',
+    '方案': '方案设计', '洞察': '需求洞察', '履约': '过户交割'
   };
   var entryTypeLabels = {
     CASE: '案例类', Knowledge: '知识类', LAW: '法律类',
@@ -536,6 +571,8 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
       state.truth = truth;
       if (state.loaded) renderCount();
       renderHeading();
+      // 0 结果卡里的全量口径也依赖 truth：就绪后重渲染一次，避免空态文案缺条数
+      if (state.loaded && !state.entries.length) renderCards();
     }
     function viaLoader() {
       if (!window.TruthLoader || typeof window.TruthLoader.get !== 'function') return false;
@@ -599,6 +636,15 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   }
 
   function setupEvents() {
+    // 0 结果时筛选面板被收起，点这条按钮重新展开
+    var filtersToggle = $('#filtersToggle');
+    if (filtersToggle) filtersToggle.addEventListener('click', function() {
+      state.filtersExpanded = true;
+      $('#filtersWrap').classList.remove('collapsed');
+      filtersToggle.classList.remove('show');
+      filtersToggle.setAttribute('aria-expanded', 'true');
+    });
+
     // 业务场景 Tab
     document.querySelectorAll('.scene-tab').forEach(function(tab) {
       tab.addEventListener('click', function() {
@@ -747,10 +793,10 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
 
   function renderFilters() {
     var opts = state.filterOptions;
-    renderFilterChips('filterClientType', 'clientType', opts.clientTypes || [], ctLabels);
+    renderFilterChips('filterClientType', 'clientType', opts.clientTypes || [], ctLabels, ['all']);
     // 过滤掉"all"阶段（和默认"全部"重复）
     var stages = (opts.stages || []).filter(function(s) { return s !== 'all'; });
-    renderFilterChips('filterStage', 'stage', stages, stLabels);
+    renderFilterChips('filterStage', 'stage', stages, stLabels, ['all']);
     renderDomainChips('filterDomain', opts.domains || []);
     renderFilterChips('filterLayer', 'layer', opts.layers || [], layerLabels);
     renderFilterChips('filterEntryType', 'entryType', opts.entryTypes || [], entryTypeLabels);
@@ -759,13 +805,28 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     renderFilterChips('filterSubSceneGroup', 'subSceneGroup', opts.subSceneGroups || [], null);
   }
 
-  function renderFilterChips(containerId, filterKey, options, labelMap) {
+  function renderFilterChips(containerId, filterKey, options, labelMap, hideValues) {
     var container = $('#' + containerId);
     if (!container) return;
-    var html = '<span class="filter-chip' + (!state.filters[filterKey] ? ' active' : '') + '" data-filter="' + filterKey + '" data-value="">全部</span>';
+    var current = state.filters[filterKey] || '';
+    var html = '<span class="filter-chip' + (!current ? ' active' : '') + '" data-filter="' + filterKey + '" data-value="">全部</span>';
+    // 与知识域同一套：先把原始值映射成中文标签，同名归并后每标签只出一个 chip。
+    // 未收录进字典的原始码（如 layer=shi）回退显示原码本身，保证筛选入口不丢失。
+    // 选中项沿用当前原始码，未选中时取第一个（规范码排在旧码前），避免点击前后参数漂移。
+    var rawByLabel = {};
+    var labelOrder = [];
     options.forEach(function(opt) {
-      var label = labelMap ? (labelMap[opt] || opt) : opt;
-      html += '<span class="filter-chip' + (state.filters[filterKey] === opt ? ' active' : '') + '" data-filter="' + filterKey + '" data-value="' + escapeHtml(opt) + '">' + escapeHtml(label) + '</span>';
+      if (!opt) return;
+      if (hideValues && hideValues.indexOf(opt) >= 0) return;
+      var label = (labelMap && labelMap[opt]) || opt;
+      if (!rawByLabel[label]) { rawByLabel[label] = []; labelOrder.push(label); }
+      rawByLabel[label].push(opt);
+    });
+    labelOrder.forEach(function(label) {
+      var rawValues = rawByLabel[label];
+      var active = rawValues.indexOf(current) >= 0;
+      var rawVal = active ? current : rawValues[0];
+      html += '<span class="filter-chip' + (active ? ' active' : '') + '" data-filter="' + filterKey + '" data-value="' + escapeHtml(rawVal) + '">' + escapeHtml(label) + '</span>';
     });
     container.innerHTML = html;
   }
@@ -826,10 +887,14 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
 
   function renderTable() {
     var tbody = $('#tableBody');
+    var tableWrap = $('#tableWrap');
     if (!state.entries.length) {
-      tbody.innerHTML = '<tr><td colspan="6"><div class="empty"><div class="empty-icon">📚</div><div class="empty-title">暂无匹配词条</div><div class="empty-desc">尝试调整筛选条件或清空关键词</div></div></td></tr>';
+      // 0 结果不再留一个空表头占首屏，直接把位置让给下面的空态卡
+      if (tableWrap) tableWrap.classList.add('is-hidden');
+      tbody.innerHTML = '';
       return;
     }
+    if (tableWrap) tableWrap.classList.remove('is-hidden');
 
     // Update sort indicator
     $$('thead th[data-sort]').forEach(function(th) {
@@ -862,12 +927,32 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     tbody.innerHTML = html;
   }
 
+  var emptySuggestWords = ['定金', '押金', '物业费', '甲醛', '购房资格', '退租'];
+
   function renderCards() {
     var container = $('#entryCards');
     if (!state.entries.length) {
-      container.innerHTML = '<div class="empty"><div class="empty-icon">📚</div><div class="empty-title">暂无匹配词条</div><div class="empty-desc">尝试清空筛选、更换关键词，或提交内容缺口。</div><button type="button" class="kf-button js-empty-feedback" style="margin-top:16px">提交内容补充</button></div>';
+      container.classList.add('is-empty');
+      container.innerHTML = renderEmptyState();
+      var suggestion = container.querySelector('.js-empty-suggest');
+      var emptyClear = container.querySelector('.js-empty-clear');
+      var emptyFeedback = container.querySelector('.js-empty-feedback');
+      if (suggestion) suggestion.addEventListener('click', function(e) {
+        var chip = e.target.closest('.suggest-chip');
+        if (!chip) return;
+        state.keyword = chip.dataset.word;
+        state.page = 1;
+        $('#keywordInput').value = state.keyword;
+        $('#searchClear').classList.add('visible');
+        loadData();
+      });
+      if (emptyClear) emptyClear.addEventListener('click', clearAllFilters);
+      if (emptyFeedback) emptyFeedback.addEventListener('click', function() { $('#knowledgeFeedbackBtn').click(); });
+      setEmptyLayout(true);
       return;
     }
+    container.classList.remove('is-empty');
+    setEmptyLayout(false);
     container.innerHTML = state.entries.map(function(e) {
       var layer = Array.isArray(e.layer) ? e.layer[0] : (e.layer || (e.tags && e.tags.layer) || '');
       return '<a class="entry-card" href="/entry/?id=' + encodeURIComponent(e.id) + '">' +
@@ -877,16 +962,58 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
         '<p class="card-a">' + escapeHtml(e.oneLineAnswer || '') + '</p>' +
         '<div class="card-meta"><span>' + escapeHtml(e.domain || e.sceneDomain || '') + '</span><span>' + escapeHtml(layerLabels[layer] || layer || '') + '</span><span>' + escapeHtml(priorityLabels[e.priority] || e.priority || '') + '</span></div></a>';
     }).join('');
-    var emptyFeedback = container.querySelector('.js-empty-feedback');
-    if (emptyFeedback) emptyFeedback.addEventListener('click', function() { $('#knowledgeFeedbackBtn').click(); });
+  }
+
+  // 0 结果卡：说明 + 建议词 + 清空筛选，让页面看起来是"没搜到"而不是"坏了"
+  function renderEmptyState() {
+    var kw = state.keyword ? escapeHtml(state.keyword) : '';
+    // 全量口径跟主干一致：读 truth.summary.entries_total，不在脚本里写死条数
+    var entriesTotal = getEntriesTotal();
+    var totalNote = entriesTotal === null ? '' : '知识底座现有 ' + formatCount(entriesTotal) + ' 条词条，';
+    var suggests = emptySuggestWords.map(function(word) {
+      return '<button type="button" class="suggest-chip" data-word="' + escapeHtml(word) + '">' + escapeHtml(word) + '</button>';
+    }).join('');
+    return '<div class="empty">' +
+      '<div class="empty-icon">🔍</div>' +
+      '<div class="empty-title">' + (kw ? '没找到「' + kw + '」相关词条' : '当前筛选下没有词条') + '</div>' +
+      '<div class="empty-desc">' + totalNote + '换个说法或清空筛选再试一次。</div>' +
+      '<div class="empty-suggest js-empty-suggest"><span class="suggest-label">试试：</span>' + suggests + '</div>' +
+      '<div class="empty-actions"><button type="button" class="kf-button js-empty-clear">清空筛选</button><button type="button" class="kf-button js-empty-feedback">提交内容补充</button></div>' +
+      '</div>';
+  }
+
+  // 搜索或 0 结果时默认收起筛选，优先露出结果；用户手动展开后不再自动收起。
+  function setEmptyLayout(isEmpty) {
+    var panel = $('#filtersWrap');
+    var toggle = $('#filtersToggle');
+    if (!panel || !toggle) return;
+    var shouldCollapse = !state.filtersExpanded && (isEmpty || !!state.keyword);
+    if (shouldCollapse) {
+      state.filtersExpanded = false;
+      panel.classList.add('collapsed');
+      toggle.classList.add('show');
+      toggle.setAttribute('aria-expanded', 'false');
+    } else {
+      panel.classList.remove('collapsed');
+      toggle.classList.remove('show');
+      toggle.setAttribute('aria-expanded', 'true');
+    }
+    var jump = $('#resultJump');
+    if (jump) jump.hidden = !state.keyword;
   }
 
   function renderSummary() {
     var el = $('#resultSummary');
     var active = [];
+    var filterNames = { clientType: '对象', stage: '阶段', domain: '知识域', layer: '层级', entryType: '类型', severity: '风险', priority: '优先级', subSceneGroup: '场景' };
+    var filterLabels = { clientType: ctLabels, stage: stLabels, layer: layerLabels, entryType: entryTypeLabels, severity: severityLabels, priority: priorityLabels };
     if (state.businessLine) active.push(sceneLabels[state.businessLine] || state.businessLine);
     Object.keys(state.filters).forEach(function(k) {
-      if (state.filters[k]) active.push(({ clientType: '对象', stage: '阶段', domain: '知识域', layer: '层级', entryType: '类型', severity: '风险', priority: '优先级', subSceneGroup: '场景' })[k] + '：' + state.filters[k]);
+      var value = state.filters[k];
+      if (!value) return;
+      var labelMap = filterLabels[k];
+      var shown = labelMap ? (labelMap[value] || value) : value;
+      active.push(filterNames[k] + '：' + shown);
     });
     if (state.keyword) active.push('关键词：' + state.keyword);
     var hasFilters = active.length > 0;
@@ -1100,7 +1227,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
  *
  * 使用方式（两步）：
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
- *        <span data-truth="summary.entries_total" data-format="int">6,368</span> 条词条
+ *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
  *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
@@ -1109,12 +1236,12 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
  *        <script src="/assets/truth-loader.js"><\/script>
  *
  * data-format 说明：
- *   - "int"（或不写，默认）：千分位整数，如 6368 → "6,368"
+ *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
  *
  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
- *   <div id="dictStatNum">6368</div>
+ *   <div id="dictStatNum">6413</div>
  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
  *
  * 数据源优先级：
@@ -1155,16 +1282,18 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     return num.toLocaleString('en-US');
   }
 
-  /** fetch truth.json（单飞） */
+  /** fetch truth.json（单飞；若页面已注入 FSJson，则与页面脚本共用同一次在途请求） */
   function fetchTruth() {
     if (_truthCache) return Promise.resolve(_truthCache);
     if (_pendingPromise) return _pendingPromise;
 
-    _pendingPromise = fetch(TRUTH_URL + Date.now())
-      .then(function (resp) {
+    var url = TRUTH_URL + Date.now();
+    _pendingPromise = ((typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.get === 'function')
+      ? window.FSJson.get(url)
+      : fetch(url).then(function (resp) {
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return resp.json();
-      })
+      }))
       .then(function (truth) {
         _truthCache = truth;
         return truth;
@@ -1334,6 +1463,9 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     refresh: function () {
       _truthCache = null;
       _pendingPromise = null;
+      if (typeof window !== 'undefined' && window.FSJson && typeof window.FSJson.clear === 'function') {
+        window.FSJson.clear(TRUTH_URL);
+      }
       return fetchTruth().then(function (t) {
         applyTruthToDOM(t);
         applyLegacyIds(t);

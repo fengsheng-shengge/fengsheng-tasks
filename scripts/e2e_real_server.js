@@ -139,9 +139,9 @@ const BASE = 'http://127.0.0.1:7777';
      () => !!dom.window.TruthLoader],
     ['console 有 "truth-loader" 日志',
      () => logs.some(([lvl, msg]) => msg.includes('truth-loader'))],
-    ['data-truth entries_total 被更新为 "6,368"（带千分位）',
+    ['data-truth entries_total 被更新为 "6,413"（带千分位）',
      () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
-             return el && el.textContent.trim() === '6,368'; }],
+             return el && el.textContent.trim() === '6,413'; }],
     ['data-truth 元素有 data-truth-resolved="1"',
      () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
              return el && el.getAttribute('data-truth-resolved') === '1'; }],
