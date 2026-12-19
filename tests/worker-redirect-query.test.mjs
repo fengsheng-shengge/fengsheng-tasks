@@ -221,8 +221,10 @@ test('/knowledge.html 遗留页 302 到 /knowledge/ 且保留 query', async () =
   assert.equal(r.location, CANONICAL_ORIGIN + '/knowledge/?q=x', `Location 实际 ${r.location}`);
 });
 
-// ===== F. 一律 302 + no-store，绝不返回 301 =====
-test('所有归一化跳转都是 302 + Cache-Control: no-store，零 301', async () => {
+// ===== F. 两类跳转分开断言：job 别名 302、页面路径大小写归位 301 =====
+// 302 = 参数归一（?job= 与旧 .html/死链），可回滚、不永久缓存；
+// 301 = 页面路径大小写归位的永久地址（/wotu/pre-broker → /wotu/PRE-BROKER/），不进本组。
+test('job/旧地址归一化跳转一律 302 + Cache-Control: no-store（页面路径归位除外）', async () => {
   const paths = [
     '/wotu?job=lease', '/knowledge?q=x', '/mentor?x=1', '/workspace?x=1', '/partner?x=1',
     '/care-test?x=1', '/ip-design?x=1', '/s1-report?x=1',
@@ -234,6 +236,29 @@ test('所有归一化跳转都是 302 + Cache-Control: no-store，零 301', asyn
     assert.equal(r.status, 302, `${p} 应为 302，实际 ${r.status}（${r.location}）`);
     assert.match(String(r.cacheControl), /no-store/, `${p} 缺 no-store，实际 ${r.cacheControl}`);
     assert.ok(String(r.location).startsWith('https://fengsheng.tech/'), `${p} Location 非站内绝对地址：${r.location}`);
+  }
+});
+
+// ===== F2. 页面路径大小写归位：非规范写法 301 → /wotu/PRE-BROKER/，保留 query =====
+test('/wotu/pre-broker、/wotu/pre-broker/、/wotu/Pre-Broker 一律 301 到规范路径', async () => {
+  for (const p of ['/wotu/pre-broker', '/wotu/pre-broker/?utm_source=wx', '/wotu/Pre-Broker?from=share', '/wotu/PRE-broker']) {
+    const r = await hit(p);
+    const expect = p.includes('utm_source')
+      ? CANONICAL_ORIGIN + '/wotu/PRE-BROKER/?utm_source=wx'
+      : p.includes('from=share')
+        ? CANONICAL_ORIGIN + '/wotu/PRE-BROKER/?from=share'
+        : CANONICAL_ORIGIN + '/wotu/PRE-BROKER/';
+    assert.equal(r.status, 301, `${p} 应为 301，实际 ${r.status}（${r.location}）`);
+    assert.equal(r.location, expect, `${p} Location 实际 ${r.location}`);
+    assert.match(String(r.cacheControl), /no-store/, `${p} 缺 no-store，实际 ${r.cacheControl}`);
+  }
+});
+
+test('/wotu/PRE-BROKER 与 /wotu/PRE-BROKER/ 保持 200 直渲染，不跳转', async () => {
+  for (const p of ['/wotu/PRE-BROKER', '/wotu/PRE-BROKER/']) {
+    const r = await hit(p);
+    assert.equal(r.status, 200, `${p} 应直渲染 200，实际 ${r.status}${r.location ? ' → ' + r.location : ''}`);
+    assert.equal(r.location, null, `${p} 不应带 Location`);
   }
 });
 

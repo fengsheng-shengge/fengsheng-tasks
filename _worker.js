@@ -5278,6 +5278,14 @@ export default {
       });
     }
 
+    // 路径级大小写归位（2026-12-19 复验阻断项）：/wotu/pre-broker、/wotu/pre-broker/、
+    // /wotu/Pre-Broker 等非规范写法 301 到规范路径 /wotu/PRE-BROKER/，并保留入站 query。
+    // 规范写法 /wotu/PRE-BROKER 与 /wotu/PRE-BROKER/ 已在上方分支直接渲染 200，不会走到这里；
+    // 与下面 job 别名（?job=）的 302 区分开：页面路径的永久地址用 301，参数归一用 302。
+    if (/^\/wotu\/pre-broker\/?$/i.test(path)) {
+      return fsNormalizeRedirect('/wotu/PRE-BROKER/', url.search, 301);
+    }
+
     // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
     // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
     // 2026-12-18 P2 收紧：new_home 在 packs.json 无配置，原先「301 到 ?job=new_home → 页面回落
