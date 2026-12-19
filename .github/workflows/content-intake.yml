@@ -117,18 +117,31 @@ jobs:
           JOB_CONTEXT: "数据契约 + 接口冒烟（部署前闸门）"
           CONCLUSION: ${{ job.status }}
         run: |
-          case "$CONCLUSION" in
-            success) STATE="success" ;;
-            failure|cancelled|skipped) STATE="failure" ;;
-            *) STATE="pending" ;;
-          esac
-          curl -s -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
-            -d "{\"state\":\"${STATE}\",\"context\":\"${JOB_CONTEXT}\",\"description\":\"content-intake: ${CONCLUSION}\"}" \
-            | python3 -c "import sys,json; d=json.load(sys.stdin); print(f'  ✓ commit status posted: state={d.get(\"state\")}, context={d.get(\"context\")}, sha={d.get(\"sha\")}')" \
-            || echo "  ⚠ commit status POST 失败（不阻断）"
+          python3 - <<'PY'
+          import json, os, urllib.request
+          sha = os.environ["HEAD_SHA"]
+          context = os.environ["JOB_CONTEXT"]
+          conclusion = os.environ["CONCLUSION"]
+          token = os.environ["GH_TOKEN"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          state_map = {"success": "success", "failure": "failure", "cancelled": "failure", "skipped": "failure"}
+          state = state_map.get(conclusion, "pending")
+          url = f"https://api.github.com/repos/{repo}/statuses/{sha}"
+          data = json.dumps({"state": state, "context": context, "description": f"content-intake: {conclusion}"}).encode()
+          req = urllib.request.Request(url, data=data, method="POST", headers={
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          })
+          try:
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  body = json.loads(resp.read())
+                  print(f"  ✓ commit status posted: state={body.get('state')}, context={body.get('context')}, sha={body.get('sha')}, id={body.get('id')}")
+          except urllib.error.HTTPError as e:
+              print(f"  ✗ commit status POST HTTP {e.code}: {e.read().decode()}")
+          except Exception as e:
+              print(f"  ✗ commit status POST 异常: {e}")
+          PY
 
   review-gate:
     name: 审核状态闸门
@@ -180,15 +193,28 @@ jobs:
           JOB_CONTEXT: "审核状态闸门"
           CONCLUSION: ${{ job.status }}
         run: |
-          case "$CONCLUSION" in
-            success) STATE="success" ;;
-            failure|cancelled|skipped) STATE="failure" ;;
-            *) STATE="pending" ;;
-          esac
-          curl -s -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
-            -d "{\"state\":\"${STATE}\",\"context\":\"${JOB_CONTEXT}\",\"description\":\"content-intake review-gate: ${CONCLUSION}\"}" \
-            | python3 -c "import sys,json; d=json.load(sys.stdin); print(f'  ✓ commit status posted: state={d.get(\"state\")}, context={d.get(\"context\")}, sha={d.get(\"sha\")}')" \
-            || echo "  ⚠ commit status POST 失败（不阻断）"
+          python3 - <<'PY'
+          import json, os, urllib.request
+          sha = os.environ["HEAD_SHA"]
+          context = os.environ["JOB_CONTEXT"]
+          conclusion = os.environ["CONCLUSION"]
+          token = os.environ["GH_TOKEN"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          state_map = {"success": "success", "failure": "failure", "cancelled": "failure", "skipped": "failure"}
+          state = state_map.get(conclusion, "pending")
+          url = f"https://api.github.com/repos/{repo}/statuses/{sha}"
+          data = json.dumps({"state": state, "context": context, "description": f"content-intake review-gate: {conclusion}"}).encode()
+          req = urllib.request.Request(url, data=data, method="POST", headers={
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          })
+          try:
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  body = json.loads(resp.read())
+                  print(f"  ✓ commit status posted: state={body.get('state')}, context={body.get('context')}, sha={body.get('sha')}, id={body.get('id')}")
+          except urllib.error.HTTPError as e:
+              print(f"  ✗ commit status POST HTTP {e.code}: {e.read().decode()}")
+          except Exception as e:
+              print(f"  ✗ commit status POST 异常: {e}")
+          PY
