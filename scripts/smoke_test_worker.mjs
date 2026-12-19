@@ -12,10 +12,16 @@ const workerPath = path.join(tmpDir, 'worker.mjs');
 await copyFile(path.join(ROOT, '_worker.js'), workerPath);
 const worker = (await import(pathToFileURL(workerPath).href)).default;
 
-// Worker 运行时依赖的全局缓存
+// Worker 运行时依赖的全局缓存。预置修复前 v10 详情响应，确保发布时升级缓存键，
+// 不让数组层级的旧 active=[] 继续从边缘缓存返回。
+const staleEntryCacheKey = 'https://cache.local/v10/api/entry?id=PRE-FINA-082';
+const staleEntryResponse = new Response(JSON.stringify({
+  id: 'PRE-FINA-082',
+  layerPath: [{ layer: 'dao', label: '道', active: false }],
+}), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 globalThis.caches = {
   default: {
-    match: async () => null,
+    match: async request => request.url === staleEntryCacheKey ? staleEntryResponse.clone() : null,
     put: async () => undefined,
     delete: async () => false,
   },
@@ -42,8 +48,9 @@ const env = {
       } catch {
         rel = url.pathname;
       }
-      const file = path.normalize(path.join(ROOT, rel));
+      let file = path.normalize(path.join(ROOT, rel));
       if (!file.startsWith(ROOT)) return new Response('forbidden', { status: 403 });
+      if (rel.endsWith('/')) file = path.join(file, 'index.html');
       try {
         const body = await readFile(file);
         return new Response(body, {
@@ -114,6 +121,21 @@ if (firstEntry) {
   check('GET /api/entry?id=', false, '首个域分片没有可用条目');
 }
 
+for (const [entryId, expectedLayers] of [
+  ['PRE-FINA-082', ['dao']],
+  ['CAR-SKILL-015', ['dao', 'shu']],
+]) {
+  const detail = await call(`/api/entry?id=${encodeURIComponent(entryId)}`);
+  const activeLayers = detail.json && Array.isArray(detail.json.layerPath)
+    ? detail.json.layerPath.filter(item => item.active).map(item => item.layer)
+    : null;
+  check(
+    `GET /api/entry layerPath ${entryId}`,
+    detail.status === 200 && JSON.stringify(activeLayers) === JSON.stringify(expectedLayers),
+    `HTTP ${detail.status}, active=${JSON.stringify(activeLayers)}, expected=${JSON.stringify(expectedLayers)}`
+  );
+}
+
 const q =
   firstEntry && firstEntry.name && firstEntry.name.length >= 2
     ? firstEntry.name.slice(0, 2)
@@ -131,6 +153,44 @@ check(
   domain.status === 200 && domain.json && domain.json.total > 0,
   `HTTP ${domain.status}, domain=${firstDomain}, total=${domain.json && domain.json.total}`
 );
+
+const wotuPacks = await call('/api/wotu/packs');
+const wotuPackList = wotuPacks.json && Array.isArray(wotuPacks.json.packs) ? wotuPacks.json.packs : [];
+const preBroker = wotuPackList.find(p => p.id === 'PRE-BROKER');
+const scheduleOk = preBroker && Array.isArray(preBroker.days) && preBroker.days.length === 7
+  && preBroker.days.every((day, index) => day.day === index + 1
+    && ['cognition', 'skill', 'practice'].includes(day.phase)
+    && typeof day.title === 'string' && day.title.length > 0
+    && typeof day.task === 'string' && day.task.length > 0);
+check(
+  'GET /api/wotu/packs v2.1 PRE-BROKER',
+  wotuPacks.status === 200 && wotuPacks.json?.version === '2.1'
+    && !!preBroker && scheduleOk
+    && Array.isArray(preBroker.assessments) && preBroker.assessments.length > 0
+    && typeof preBroker.mentor_ratio === 'string' && preBroker.mentor_ratio.length > 0
+    && typeof preBroker.outcome_note === 'string' && preBroker.outcome_note.length > 0
+    && !!wotuPacks.json.jobs?.broker && !!wotuPacks.json.jobs?.lease,
+  `HTTP ${wotuPacks.status}, version=${wotuPacks.json?.version}, packs=${wotuPackList.length}, days=${preBroker?.days?.length}, legacyJobs=${Object.keys(wotuPacks.json?.jobs || {}).join('|')}`
+);
+
+const preBrokerPage = await call('/wotu/PRE-BROKER/');
+check(
+  'GET /wotu/PRE-BROKER/',
+  preBrokerPage.status === 200 && preBrokerPage.text.includes('id="pkg-section"')
+    && preBrokerPage.text.includes('<title>风声聚匠星云 · 预备经纪人 7 天训练</title>')
+    && preBrokerPage.text.includes('<link rel="canonical" href="https://fengsheng.tech/wotu/PRE-BROKER/">'),
+  `HTTP ${preBrokerPage.status}, bytes=${preBrokerPage.text.length}`
+);
+const legacyWotu = await call('/wotu/?job=broker');
+check('GET /wotu/?job=broker 保持可用', legacyWotu.status === 200, `HTTP ${legacyWotu.status}`);
+
+for (const gonePath of [
+  '/quality-test/', '/survey/', '/shuowenjiedao/',
+  '/quality-test.html', '/survey.html', '/shuowenjiedao.html',
+]) {
+  const gone = await call(gonePath);
+  check(`GET ${gonePath} → 410`, gone.status === 410, `HTTP ${gone.status}`);
+}
 
 if (failures.length) {
   console.error(`\n❌ 冒烟失败: ${failures.join(', ')}`);
