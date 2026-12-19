@@ -109,6 +109,27 @@ jobs:
       - name: 同义对双写自测
         run: node scripts/test_alias_dualwrite.mjs
 
+      - name: 补录 Commit Status（供 Repository Ruleset 核验）
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ needs.meta.outputs.head_sha }}
+          JOB_CONTEXT: "数据契约 + 接口冒烟（部署前闸门）"
+          CONCLUSION: ${{ job.status }}
+        run: |
+          case "$CONCLUSION" in
+            success) STATE="success" ;;
+            failure|cancelled|skipped) STATE="failure" ;;
+            *) STATE="pending" ;;
+          esac
+          curl -s -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+            -d "{\"state\":\"${STATE}\",\"context\":\"${JOB_CONTEXT}\",\"description\":\"content-intake: ${CONCLUSION}\"}" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print(f'  ✓ commit status posted: state={d.get(\"state\")}, context={d.get(\"context\")}, sha={d.get(\"sha\")}')" \
+            || echo "  ⚠ commit status POST 失败（不阻断）"
+
   review-gate:
     name: 审核状态闸门
     needs: [contract, meta]
@@ -150,3 +171,24 @@ jobs:
         env:
           BASE: ${{ needs.meta.outputs.base }}
         run: python3 scripts/check_intake_status.py --base "origin/$BASE"
+
+      - name: 补录 Commit Status（供 Repository Ruleset 核验）
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ needs.meta.outputs.head_sha }}
+          JOB_CONTEXT: "审核状态闸门"
+          CONCLUSION: ${{ job.status }}
+        run: |
+          case "$CONCLUSION" in
+            success) STATE="success" ;;
+            failure|cancelled|skipped) STATE="failure" ;;
+            *) STATE="pending" ;;
+          esac
+          curl -s -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+            -d "{\"state\":\"${STATE}\",\"context\":\"${JOB_CONTEXT}\",\"description\":\"content-intake review-gate: ${CONCLUSION}\"}" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print(f'  ✓ commit status posted: state={d.get(\"state\")}, context={d.get(\"context\")}, sha={d.get(\"sha\")}')" \
+            || echo "  ⚠ commit status POST 失败（不阻断）"
