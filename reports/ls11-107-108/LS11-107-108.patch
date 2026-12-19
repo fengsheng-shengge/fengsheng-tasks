@@ -84,7 +84,7 @@ index 4de2c7b..3d6bcaf 100644
  </div>
  
  <!-- 考核模态 -->
-@@ -371,4 +371,16 @@ a{text-decoration:none;color:inherit}
+@@ -371,8 +401,24 @@ a{text-decoration:none;color:inherit}
    </div>
  </div>
  
@@ -101,12 +101,14 @@ index 4de2c7b..3d6bcaf 100644
 +</div>
 +
  <div class="footer-note"><br>© 2026 fengsheng.tech · <span data-truth-badge></span></div>
-@@ -376,1 +388,5 @@ a{text-decoration:none;color:inherit}
+ 
 +<!-- LS11-107：非关键脚本移出 <head>，到正文末尾按原顺序执行，避免阻塞首屏解析 -->
 +<script src="/js/domain-config.js"></script>
 +<script src="/js/academy-ledger.js"></script>
 +<script src="/js/person.js"></script>
  <script src="/academy/exam-results.js"></script>
+ <script src="/academy/context-links.js"></script>
+ <script src="/academy/decor-stages.generated.js"></script>
 @@ -953,46 +999,92 @@ function syncExamPositionUrl() {
    syncExamContextLinks();
  }
@@ -463,3 +465,17 @@ index 4de2c7b..3d6bcaf 100644
      setTimeout(function() { startExam(deepLinkedDim); }, 300);
    }
  }).catch(function() { /* 深链增强失败时仍可手动选择维度 */ });
+diff --git a/scripts/test_learning_loop_closure.mjs b/scripts/test_learning_loop_closure.mjs
+index fb9f081..aae854d 100644
+--- a/scripts/test_learning_loop_closure.mjs
++++ b/scripts/test_learning_loop_closure.mjs
+@@ -75,7 +75,8 @@ function examWindow(t, domain = 'DECOR', storage = {}) {
+     'loadResults', 'loadDomainResults', 'loadHistory', 'saveResults', 'gradeOf',
+     'buildExamCard', 'showHistoryPanel', 'showExamHistoryDetail', 'escapeExamHistoryText',
+     'buildWrongSnapshot', 'startExam', 'closeExam', 'retakeExam',
+-    'renderQuestion', 'submitExam', 'buildExamResultLinks'
++    'renderQuestion', 'submitExam', 'buildExamResultLinks',
++    'saveExamDraft', 'clearExamDraft', 'hideExamDraftPrompt'
+   ]));
+   w.renderQuestion = () => {};
+   w.__renderCount = () => rendered;
