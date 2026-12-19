@@ -409,12 +409,44 @@ def main():
         )
         return 0
 
+    # 3c-派. rebuild_all.py 派生物豁免：entries.json + domains/ + v3/split/ + truth.json
+    # 一起变（cap_skills 回填、字数更新、重建）不要求交接区批次；仍受 review-approved 标签约束。
+    REBUILT_PATHS = ("data/entries.json", "data/domains/", "data/v3/split/", TRUTH_PATH)
+    rebuilt_only = all(
+        any(f.startswith(p) for p in REBUILT_PATHS) and f not in ("data/truth.json",) or f == TRUTH_PATH
+        for f in data_files
+    ) and not any(
+        f.startswith("data/v3/") and not f.startswith("data/v3/split/")
+        for f in data_files
+    ) and not any(
+        f not in REBUILT_PATHS and not f.startswith("data/")
+        for f in data_files
+    )
+    # 简化：如果所有 data/ 变更都落在 rebuild 四链范围内（entries.json / domains/ / v3/split/ / truth.json），
+    # 且没有 data/v3/ 下的真题库（quiz_* / question_map / 其他非 split），则视为 rebuild 产物变更，豁免批次
+    all_in_rebuild = all(
+        f.startswith("data/entries.json") or f.startswith("data/domains/")
+        or f.startswith("data/v3/split/") or f == "data/truth.json"
+        for f in data_files
+    )
+    if all_in_rebuild:
+        print("✅ rebuild 四链派生物变更（entries.json / domains/ / v3/split/ / truth.json），")
+        print("   不要求交接区批次（仍受 review-approved 标签约束）")
+        return 0
+
     # 3c. v3 真变更且无批次：直接失败
-    if any(f.startswith(V3_PATH) for f in data_files):
+    # 豁免 rebuild 派生物：data/v3/split/（entryType 分片 + manifest）和 data/domains/（域分片）
+    # 只有真题库（quiz_*、question_map、其他非 split/非 domains 的 data/v3/ 文件）需要批次
+    v3_real_changes = [
+        f for f in data_files
+        if f.startswith(V3_PATH)
+        and not f.startswith("data/v3/split/")
+    ]
+    if v3_real_changes:
         print("❌ data/v3/ 变更必须同 PR 附带交接区批次（题库与衍生物不能无批次直接改）：")
-        for f in data_files:
-            if f.startswith(V3_PATH):
-                print(f"  - {f}")
+        for f in v3_real_changes:
+            print(f"  - {f}")
+        print("（注：data/v3/split/ 分片和 data/domains/ 域分片是 rebuild 派生物，已豁免批次要求）")
         print("请把对应批次文件一并提交（审核通过后由审核人加 review-approved 标签），再重新推送。")
         return 1
 
