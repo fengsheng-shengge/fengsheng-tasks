@@ -264,9 +264,9 @@
 
   /* ===== 响应式：手机 ===== */
   @media (max-width: 768px) {
-    .topbar { padding: 12px 14px; gap: 10px; align-items: stretch; }
-    .topbar-brand { font-size: 13px; align-items: center; }
-    .topbar-back { font-size: 13px; padding: 8px 14px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .topbar { padding: 12px 14px; gap: 10px; align-items: center; }
+    .topbar-brand { font-size: 13px; align-items: center; min-width: 0; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topbar-back { font-size: 13px; padding: 8px 14px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .hero { padding: 40px 18px 32px; }
     .hero-badge { margin-bottom: 14px; }
     .hero h1 { font-size: 24px; letter-spacing: -0.3px; }
@@ -348,9 +348,10 @@
     /* 禁止横向滚动兜底 */
     * { max-width: 100%; box-sizing: border-box; }
     
-    /* 固定/粘性顶部栏 桌面宽度强制收敛 */
+    /* 固定/粘性顶部栏 桌面宽度强制收敛（只收敛顶栏容器本身；
+       .topbar-brand / .topbar-back 等子元素若一并 width:100% 会被压成 0 宽，品牌名整段消失） */
     .top-nav, .topbar, .fs-top-nav, .mentor-top-bar, 
-    [class*="top-nav"], [class*="topbar"], [class*="fixed-top"],
+    [class*="top-nav"], [class*="fixed-top"],
     .role-banner, .three-step-bar, .value-intro, .growth-bar,
     .search-section, .filter-zone, .proof-strip, .proof-cards,
     .kb-trust-grid, .kb-trust-card, .pillar-icons, .stats,
