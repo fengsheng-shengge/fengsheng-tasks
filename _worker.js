@@ -55,7 +55,10 @@ const AI_SCRAPER_UA_PATTERNS = [
   /GPTBot/i, /ClaudeBot/i, /CCBot/i, /Bytespider/i, /Amazonbot/i,
   /Applebot/i, /Bingbot/i, /facebookexternalhit/i, /Twitterbot/i,
   /SemrushBot/i, /AhrefsBot/i, /DotBot/i, /MegaIndex/i,
-  /rogerbot/i, /exabot/i, /MJ12bot/i, /YandexBot/i, /Baiduspider/i,
+  /rogerbot/i, /exabot/i, /MJ12bot/i, /YandexBot/i,
+  // Baiduspider 不在此列：robots.txt 与 sitemap 都允许它抓公开内容页，
+  // 一律 403 会让新页提交后长期抓不到。改由 isBaiduSpider + isBaiduBlockedPath 单独判定，
+  // 公开内容页放行，受保护/管理/内部路径仍拦截。
   /Sogou/i, /360Spider/i, /HaosouSpider/i, /YoudaoBot/i,
   /PetalBot/i, /BLEXBot/i, /DataForSeoBot/i, /SeekportBot/i,
   /screaming frog/i, /Sitebulb/i, /DeepCrawl/i, /OnCrawl/i,
@@ -70,11 +73,13 @@ const AI_SCRAPER_UA_PATTERNS = [
 
 const MISSING_UA_PATTERNS = [/^$/, /^-$/, /^unknown$/, /^null$/i, /^undefined$/i];
 
-// 合法搜索引擎 UA —— 与 robots.txt 显式 Allow 的名单同源（Google/Bing/百度/搜狗/360）。
-// AI_SCRAPER_UA_PATTERNS 会命中 Baiduspider/Bingbot/Sogou/360Spider，若不在此豁免，
-// 就会出现「robots.txt 说 Allow、Worker 却回 403 裸 Forbidden」的口径矛盾（审计 #370 同类）。
+// 合法搜索引擎 UA —— 与 robots.txt 显式 Allow 的名单同源（Google/Bing/搜狗/360）。
+// 其中 Baiduspider 已从 AI_SCRAPER_UA_PATTERNS 移出，由 isBaiduSpider + isBaiduBlockedPath
+// 单独按「公开页放行 / 受保护与内页 403」判定（0001 语义），不在此重复登记。
+// 其余（Bingbot/Sogou/360Spider）仍留在 AI 名单里，靠本白名单在 Layer 4 豁免，
+// 否则会出现「robots.txt 说 Allow、Worker 却回 403 裸 Forbidden」的口径矛盾（审计 #370 同类）。
 const VERIFIED_SEARCH_ENGINE_UA_PATTERNS = [
-  /Googlebot/i, /Bingbot/i, /Baiduspider/i, /Sogou/i, /360Spider/i, /HaosouSpider/i,
+  /Googlebot/i, /Bingbot/i, /Sogou/i, /360Spider/i, /HaosouSpider/i,
 ];
 
 const EXPLOIT_PATH_PATTERNS = [
@@ -302,7 +307,7 @@ function checkGlobalRateLimit(request) {
 
   const ip = getClientIP(request);
   const ua = request.headers.get('User-Agent') || '';
-  const isSearchEngine = isVerifiedSearchEngineUA(ua);
+  const isSearchEngine = isVerifiedSearchEngineUA(ua) || isBaiduSpider(ua);
   const now = Date.now();
   const key = isSearchEngine ? `global_se_${ip}` : `global_${ip}`;
   const max = isSearchEngine ? RATE_MAX_GLOBAL_SEARCH_ENGINE : RATE_MAX_GLOBAL;
@@ -347,6 +352,31 @@ function isVerifiedSearchEngineUA(ua) {
     if (pattern.test(ua)) return true;
   }
   return false;
+}
+
+// 百度蜘蛛（Baiduspider）与 robots.txt 对齐的放行判定
+const BAIDU_SPIDER_RE = /Baiduspider/i;
+
+function isBaiduSpider(ua) {
+  return !!ua && BAIDU_SPIDER_RE.test(ua);
+}
+
+// Baiduspider 仍需拦截的路径：受保护页/管理后台/口令页、内部资料、私有 API
+const BAIDU_BLOCKED_PREFIXES = [
+  '/dashboard', '/management', '/agent-assessment', '/gate',
+  '/design-prototype', '/dashboard-manager',
+  '/api/', '/mentor-api/',
+  '/docs/', '/风声管理/', '/工单/', '/知识底座生产/', '/小马丫交接区/',
+  '/ralph_memory/', '/org-rules/', '/prototype/', '/migrations/', '/ops/',
+  '/fs-mini-program/',
+];
+
+function isBaiduBlockedPath(pathname) {
+  let decoded = pathname;
+  try { decoded = decodeURIComponent(pathname); } catch (e) { /* 保留原始路径 */ }
+  return BAIDU_BLOCKED_PREFIXES.some(
+    prefix => decoded === prefix.replace(/\/$/, '') || decoded.startsWith(prefix)
+  );
 }
 
 function isExploitPath(path) {
@@ -3354,6 +3384,54 @@ function addETag(resp, etag) {
   return resp;
 }
 
+// ============================================================
+//  词条深链存在性校验（/entry/<id> 真 404）
+//  返回 true=存在 / false=确认不存在 / null=数据层不可用（fail-open，维持原 200）
+//  分片逐批扫描并提前退出；复用 loadDomainEntries 的 10 分钟域缓存。
+// ============================================================
+async function entryIdExists(env, id) {
+  try {
+    const manifest = await loadManifest(env);
+    if (!manifest) return null;
+    const domainNames = manifestDomainNames(manifest);
+    if (!domainNames.length) return null;
+    const expectedTotal = Number(manifest.total);
+    let scanned = 0;
+    for (let i = 0; i < domainNames.length; i += 4) {
+      const batch = domainNames.slice(i, i + 4).map(name => loadDomainEntries(env, name));
+      const shards = await Promise.all(batch);
+      for (const list of shards) {
+        if (!Array.isArray(list)) continue;
+        scanned += list.length;
+        if (list.some(e => e && e.id === id)) return true;
+      }
+    }
+    // 分片读取失败时 scanned 会少于 manifest.total → 不能断言「不存在」，交回原 200 链路
+    if (Number.isFinite(expectedTotal) && expectedTotal > 0 && scanned < expectedTotal) return null;
+    return false;
+  } catch (e) {
+    console.error(`entryIdExists(${id}) failed:`, e.message);
+    return null;
+  }
+}
+
+// /entry/<id> 不存在时的友好 404 页：noindex + 回知识底座/搜索入口
+function entryNotFoundResponse(id) {
+  const safeId = String(id || '').replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+  const searchHref = '/search/?q=' + encodeURIComponent(String(id || ''));
+  const html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>词条不存在 · 风声聚匠星云</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0;padding:24px}h1{font-size:48px;margin:0}p{color:#94a3b8;line-height:1.8}code{background:#1e293b;padding:2px 8px;border-radius:6px;color:#cbd5e1}a{color:#60a5fa}nav{margin-top:20px;display:flex;gap:20px;justify-content:center;flex-wrap:wrap}</style></head><body><div style="text-align:center;max-width:560px"><h1>404</h1><p>词条 <code>' + safeId + '</code> 不存在或已下线。</p><p>可返回知识底座浏览全部词条，或直接搜索该编号。</p><nav><a href="/knowledge/">← 返回知识底座</a><a href="' + searchHref + '">搜索 ' + safeId + '</a></nav></div></body></html>';
+  return applySecurityHeaders(new Response(html, {
+    status: 404,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'X-Robots-Tag': 'noindex, nofollow',
+    },
+  }), true);
+}
+
 async function handleEntries(request, env, ctx) {
   const url = new URL(request.url);
   const domainParam = validateDomainParam(url.searchParams.get('domain'));
@@ -5158,7 +5236,22 @@ export default {
     }
 
     // Layer 4: AI Scraper Blocking (skip for API paths)
-    // 已放行的搜索引擎（robots.txt Allow 名单）不参与 AI 爬虫拦截，否则抓取被误伤成 403。
+    // 2026-12-18 P1：Baiduspider 已从 AI_SCRAPER_UA_PATTERNS 移出，这里单独判定。
+    // 与 robots.txt 对齐：GET/HEAD 的公开内容页放行（/、/wotu/、/knowledge/、/entry/* 等），
+    // 受保护/管理/内部路径与写方法仍 403；其余 UA 规则完全不变。
+    // 2026-12-19 合并：同一套「公开页放行 / 受保护与内页 403」规则覆盖全部已放行搜索引擎，
+    // 避免 Bingbot/Sogou/360Spider 借白名单进入受保护页或内部资料（403 语义不放宽）。
+    if (!isAPIPath && !isIpDesignApi && (isBaiduSpider(ua) || uaIsVerifiedSearchEngine)) {
+      const blockedTag = isBaiduSpider(ua) ? 'baidu' : 'search-engine';
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': `${blockedTag}-method` } });
+      }
+      if (isBaiduBlockedPath(path)) {
+        return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': `${blockedTag}-protected` } });
+      }
+    }
+    // 已放行的搜索引擎（robots.txt Allow 名单：Googlebot/Bingbot/Sogou/360Spider）
+    // 不参与 AI 爬虫拦截，否则抓取被误伤成 403。
     if (!isAPIPath && !isIpDesignApi && isAIScraper(ua) && !uaIsVerifiedSearchEngine) {
       return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ai-scraper' } });
     }
@@ -5887,13 +5980,28 @@ export default {
     }
 
     // 词条深链 /entry/<id>：内部改写到 /entry/?id=<id>，保证静态托管也能命中词条页
+    // 2026-12-18 P1：不存在 id 原为软 404（200 + 词条页空态），搜索引擎会把无效页当有效页收录。
+    // 现在先校验 id 存在性 → 确不存在返回真 404 + 友好错误页（noindex）；
+    // 数据层不可用（entryIdExists 返回 null）时 fail-open，维持原 200 链路，避免误杀有效词条。
     let assetRequest = request;
     const entryDeepMatch = decodedPath.match(/^\/entry\/([A-Za-z0-9._-]+)\/?$/);
     if (entryDeepMatch) {
+      const entryId = entryDeepMatch[1];
+      const entryExists = await entryIdExists(env, entryId);
+      if (entryExists === false) return entryNotFoundResponse(entryId);
       const entryUrl = new URL(request.url);
       entryUrl.pathname = '/entry/';
-      entryUrl.searchParams.set('id', entryDeepMatch[1]);
+      entryUrl.searchParams.set('id', entryId);
       assetRequest = new Request(entryUrl.toString(), request);
+    } else if (decodedPath === '/entry/' || decodedPath === '/entry') {
+      // 2026-12-18 P1 收尾：/entry/?id=<id> 是词条页 canonical 地址，
+      // 与 /entry/<id> 深链共用同一存在性校验，避免不存在 id 继续以 200 空态被收录。
+      // 无 id（/entry/ 空态）不校验；数据层不可用（entryIdExists 返回 null）同样 fail-open 维持 200。
+      const entryQueryId = url.searchParams.get('id');
+      if (entryQueryId) {
+        const entryExists = await entryIdExists(env, entryQueryId);
+        if (entryExists === false) return entryNotFoundResponse(entryQueryId);
+      }
     }
 
     // All other requests → static assets (with security headers)
