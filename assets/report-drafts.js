@@ -1583,21 +1583,51 @@
     function renderDemoLibrary() {
       if (!elements.demoLibraryGroups) return;
       elements.demoLibraryGroups.replaceChildren();
+      // type → role 映射（与 SECTION_ROLE_META 一致）
+      const TYPE_ROLE = {
+        district: 'comparison', property: 'candidate', showing: 'sixdim',
+        decor_briefing: 'points', decor_hidden: 'records',
+        decor_rectification: 'rectify', generic: 'basics'
+      };
       REPORT_TYPES.forEach(function (config) {
         const cases = getDemoCases(config.type);
+        const role = TYPE_ROLE[config.type] || 'generic';
+        const roleMeta = getSectionRoleMeta(
+          config.type === 'property' ? 'propertyCandidate1' :
+          config.type === 'showing' ? 'sixDimensions' :
+          config.type + (config.type === 'decor_briefing' ? 'Points' :
+                         config.type === 'decor_hidden' ? 'Records' :
+                         config.type === 'decor_rectification' ? 'Items' :
+                         config.type === 'district' ? 'Comparison' : 'Basic')
+        );
         const group = createElement('section', 'demo-type-group');
         group.dataset.demoGroup = config.type;
+        group.dataset.demoRole = role;
         const heading = createElement('h3', 'demo-type-heading');
+        heading.appendChild(createElement('span', 'demo-type-icon', roleMeta.icon));
         heading.appendChild(createElement('strong', '', config.label));
         heading.appendChild(createElement('span', '', cases.length + ' 个虚构案例'));
         group.appendChild(heading);
         const grid = createElement('div', 'demo-case-grid');
         cases.forEach(function (item) {
-          const card = createElement('button', 'demo-case-card');
+          const itemRole = TYPE_ROLE[item.type] || 'generic';
+          const itemRoleMeta = getSectionRoleMeta(
+            item.type === 'property' ? 'propertyCandidate1' :
+            item.type === 'showing' ? 'sixDimensions' :
+            item.type + (item.type === 'decor_briefing' ? 'Points' :
+                         item.type === 'decor_hidden' ? 'Records' :
+                         item.type === 'decor_rectification' ? 'Items' :
+                         item.type === 'district' ? 'Comparison' : 'Basic')
+          );
+          const card = createElement('button', 'demo-case-card demo-case-role-' + itemRole);
           card.type = 'button';
           card.dataset.demoCase = item.id;
           card.dataset.demoType = item.type;
-          card.appendChild(createElement('span', 'demo-case-card-title', item.title));
+          card.dataset.demoRole = itemRole;
+          const topRow = createElement('div', 'demo-card-top');
+          topRow.appendChild(createElement('span', 'demo-card-icon', itemRoleMeta.icon));
+          topRow.appendChild(createElement('span', 'demo-case-card-title', item.title));
+          card.appendChild(topRow);
           card.appendChild(createElement('span', 'demo-case-card-summary', item.summary));
           card.appendChild(createElement('span', 'demo-case-card-action', '查看完整报告 →'));
           card.addEventListener('click', function () { presentDemoCase(item.id); });
