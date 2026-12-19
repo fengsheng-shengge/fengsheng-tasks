@@ -297,7 +297,7 @@ window.FSJson = (function () {
     <p style="opacity:.9">7 个维度 · care-test 自测题库共 <span id="intro-total-count" data-truth="summary.self_test_total" data-format="int">215</span> 题 · 本次 <span id="intro-question-count">—</span> 题 · <span id="intro-time-count">按题量估算</span><br>按 domain 切换题库 · 多域相加才到题库合计 · 完全免费</p>
     <!-- ★ Issue 1 修复：首屏快速开始按钮 -->
     <div style="text-align:center;margin:20px 0 6px;">
-      <button id="start-test-top" onclick="scrollToTest()" style="background:#1a3d24;color:#fff;border:none;padding:14px 42px;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 4px 15px rgba(26,61,36,0.35);transition:all .2s;">开始测评 →</button>
+      <button id="start-test-top" onclick="startTestFromTop()" style="background:#1a3d24;color:#fff;border:none;padding:14px 42px;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 4px 15px rgba(26,61,36,0.35);transition:all .2s;">开始测评 →</button>
     </div>
   </div>
 
@@ -1317,17 +1317,17 @@ function showPage(pageId) {
   document.getElementById(pageId).classList.add('active');
 }
 
-// ★ Issue 1 修复：首屏"开始测评"快速跳转
-function scrollToTest() {
-  var btn = document.querySelector('.start-btn');
-  if (btn && btn.scrollIntoView) {
-    btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    // 轻微高亮提示用户
-    setTimeout(function(){ btn.style.boxShadow = '0 0 0 3px #c9a962, 0 4px 15px rgba(26,61,36,0.35)'; }, 350);
-    setTimeout(function(){ btn.style.boxShadow = ''; }, 1200);
-  } else {
-    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+// ★ 首屏「开始测评」：直接进入测评首题，不再只做锚点滚动
+function startTestFromTop() {
+  var btn = document.getElementById('start-test-top');
+  if (btn && (btn.disabled || btn.getAttribute('aria-disabled') === 'true')) return;
+  if (!DOMAIN_TEST_SUPPORTED) return;
+  // 题库异步加载中：给出可见提示，避免静默无响应
+  if (!QUESTIONS || !QUESTIONS.length) {
+    showToast('题库加载中，请稍候再试');
+    return;
   }
+  startQuiz();
 }
 
 // ============================================================
