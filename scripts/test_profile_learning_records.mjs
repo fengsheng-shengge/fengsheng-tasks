@@ -162,3 +162,27 @@ test('Person 只回填当前领域测评，旧全局 careTest 与其他领域不
   assert.equal(current.care.dim_scores['获客触达'], 81);
   assert.equal(current.care.dim_scores['户型诊断'], undefined);
 });
+
+test('画像练习次数认 journal：journal-only 的新练习不再显示 0 次', async (t) => {
+  const w = setup(t, {});
+  w.PracticeProgress = await import('../academy/practice/practice-progress.mjs');
+  w.localStorage.setItem('fs_practice_journal_v1', JSON.stringify({
+    version: 1,
+    domains: {
+      TRANSACTION: {
+        'price-haggle': {
+          dim: 'DIM-4',
+          attempts: 2,
+          lastScore: 100,
+          bestScore: 100,
+          lastPracticedAt: '2026-12-19T06:39:51.751Z'
+        }
+      }
+    }
+  }));
+  const d = w.loadAllData();
+  assert.equal(d.practiceAttemptCount, 2, 'journal 的 attempts 必须计入画像练习次数');
+  assert.equal(d.practiceCount, 0, '覆盖场景数仍以完成口径统计，不被 journal 次数顶替');
+  const level = w.computeLevel(hard, soft, d, w.computeFiveSources(d, hard, soft));
+  assert.equal(level.practiceCount, 2);
+});
