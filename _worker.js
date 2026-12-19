@@ -18,6 +18,9 @@ const RATE_LIMIT = new Map();
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQUESTS = 30;
 const RATE_MAX_GLOBAL = 120;
+// 已放行的搜索引擎 UA 走独立桶（与人类 IP 桶互不占用）。
+// 抓取高峰常在 1 分钟内打出上百个页面请求，共用人类桶会把正常用户挤掉。
+const RATE_MAX_GLOBAL_SEARCH_ENGINE = 600;
 const MAX_PAYLOAD_SIZE = 64 * 1024;
 const BANNED_IPS = new Map();
 const BAN_DURATION_MS = 3600_000;
@@ -66,6 +69,13 @@ const AI_SCRAPER_UA_PATTERNS = [
 ];
 
 const MISSING_UA_PATTERNS = [/^$/, /^-$/, /^unknown$/, /^null$/i, /^undefined$/i];
+
+// 合法搜索引擎 UA —— 与 robots.txt 显式 Allow 的名单同源（Google/Bing/百度/搜狗/360）。
+// AI_SCRAPER_UA_PATTERNS 会命中 Baiduspider/Bingbot/Sogou/360Spider，若不在此豁免，
+// 就会出现「robots.txt 说 Allow、Worker 却回 403 裸 Forbidden」的口径矛盾（审计 #370 同类）。
+const VERIFIED_SEARCH_ENGINE_UA_PATTERNS = [
+  /Googlebot/i, /Bingbot/i, /Baiduspider/i, /Sogou/i, /360Spider/i, /HaosouSpider/i,
+];
 
 const EXPLOIT_PATH_PATTERNS = [
   /\.env/i, /\.git/i, /\.svn/i, /\.hg/i, /\.DS_Store/i,
@@ -238,17 +248,45 @@ function banIP(ip) {
   BANNED_IPS.set(ip, Date.now());
 }
 
+// 限流窗口剩余秒数：Retry-After 必须给出可执行的等待时间，而不是让客户端盲猜
+function rateLimitRetryAfter(entry, windowMs, now) {
+  const remaining = entry ? entry.windowStart + windowMs - now : windowMs;
+  return Math.max(1, Math.ceil(remaining / 1000));
+}
+
+// 限流统一出口：API 返回带 retry_after 的 JSON，页面返回可读 HTML。
+// 限流一律 429——403 语义留给 WAF 拦截 / 内部路径 / 口令门禁，不混用。
+function rateLimitResponse(request, { scope, retryAfter, message }) {
+  const url = new URL(request.url);
+  const isApiRequest = url.pathname.startsWith('/api/') || url.pathname.startsWith('/mentor-api/');
+  const headers = {
+    'Retry-After': String(retryAfter),
+    'Cache-Control': 'no-store',
+    'X-RateLimit-Scope': scope,
+  };
+  if (isApiRequest) {
+    return jsonResponse({ error: message, scope, retry_after: retryAfter }, 429, headers);
+  }
+  const html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>请求过于频繁</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0}h1{font-size:28px;margin:0}p{color:#94a3b8;margin-top:12px;line-height:1.6}a{color:#60a5fa}</style></head><body><div style="text-align:center;padding:24px"><h1>请求过于频繁</h1><p>' + message + ' · 请 ' + retryAfter + ' 秒后重试</p><a href="/">← 返回首页</a></div></body></html>';
+  return applySecurityHeaders(new Response(html, {
+    status: 429,
+    headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' },
+  }), true);
+}
+
 function checkRateLimit(request) {
   const ip = getClientIP(request);
   const now = Date.now();
   const entry = RATE_LIMIT.get(ip);
   if (entry && now - entry.windowStart < RATE_WINDOW_MS) {
-    if (entry.count >= RATE_MAX_REQUESTS) return false;
+    if (entry.count >= RATE_MAX_REQUESTS) {
+      return { allowed: false, retryAfter: rateLimitRetryAfter(entry, RATE_WINDOW_MS, now) };
+    }
     entry.count++;
   } else {
     RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
   }
-  return true;
+  return { allowed: true };
 }
 
 function checkGlobalRateLimit(request) {
@@ -260,19 +298,28 @@ function checkGlobalRateLimit(request) {
     && !path.startsWith('/evidence')
     && !path.startsWith('/wotu/')
     && path !== '/workspace/' && path !== '/home-design/' && path !== '/wotu';  // 工作台核心路径永远放行
-  if (isPageRequest) return true;
+  if (isPageRequest) return { allowed: true };
 
   const ip = getClientIP(request);
+  const ua = request.headers.get('User-Agent') || '';
+  const isSearchEngine = isVerifiedSearchEngineUA(ua);
   const now = Date.now();
-  const key = `global_${ip}`;
+  const key = isSearchEngine ? `global_se_${ip}` : `global_${ip}`;
+  const max = isSearchEngine ? RATE_MAX_GLOBAL_SEARCH_ENGINE : RATE_MAX_GLOBAL;
   const entry = RATE_LIMIT.get(key);
   if (entry && now - entry.windowStart < RATE_WINDOW_MS) {
-    if (entry.count >= RATE_MAX_GLOBAL) return false;
+    if (entry.count >= max) {
+      return {
+        allowed: false,
+        retryAfter: rateLimitRetryAfter(entry, RATE_WINDOW_MS, now),
+        scope: isSearchEngine ? 'global-search-engine' : 'global',
+      };
+    }
     entry.count++;
   } else {
     RATE_LIMIT.set(key, { windowStart: now, count: 1 });
   }
-  return true;
+  return { allowed: true };
 }
 
 function isMaliciousUA(ua) {
@@ -289,6 +336,14 @@ function isMaliciousUA(ua) {
 function isAIScraper(ua) {
   if (!ua) return false;
   for (const pattern of AI_SCRAPER_UA_PATTERNS) {
+    if (pattern.test(ua)) return true;
+  }
+  return false;
+}
+
+function isVerifiedSearchEngineUA(ua) {
+  if (!ua) return false;
+  for (const pattern of VERIFIED_SEARCH_ENGINE_UA_PATTERNS) {
     if (pattern.test(ua)) return true;
   }
   return false;
@@ -3539,6 +3594,21 @@ const SEARCH_RATE_LIMIT = new Map();
 const SEARCH_RATE_WINDOW = 30_000; // 30 seconds
 const SEARCH_MAX_PER_WINDOW = 5;   // max 5 searches per 30s per IP
 
+function checkSearchRateLimit(request) {
+  const ip = getClientIP(request);
+  const now = Date.now();
+  const entry = SEARCH_RATE_LIMIT.get(ip);
+  if (entry && now - entry.windowStart < SEARCH_RATE_WINDOW) {
+    if (entry.count >= SEARCH_MAX_PER_WINDOW) {
+      return { allowed: false, retryAfter: rateLimitRetryAfter(entry, SEARCH_RATE_WINDOW, now) };
+    }
+    entry.count++;
+  } else {
+    SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
+  }
+  return { allowed: true };
+}
+
 async function handleSearch(request, env, ctx) {
   const url = new URL(request.url);
   const q = validateSearchQuery(url.searchParams.get('q') || '');
@@ -3557,16 +3627,13 @@ async function handleSearch(request, env, ctx) {
   const layerParam = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
 
   // Search-specific rate limit (CPU-intensive operation)
-  const ip = getClientIP(request);
-  const now = Date.now();
-  const searchEntry = SEARCH_RATE_LIMIT.get(ip);
-  if (searchEntry && now - searchEntry.windowStart < SEARCH_RATE_WINDOW) {
-    if (searchEntry.count >= SEARCH_MAX_PER_WINDOW) {
-      return jsonResponse({ error: '搜索请求过于频繁，请30秒后再试', query: q }, 429);
-    }
-    searchEntry.count++;
-  } else {
-    SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
+  const searchLimit = checkSearchRateLimit(request);
+  if (!searchLimit.allowed) {
+    return rateLimitResponse(request, {
+      scope: 'search',
+      retryAfter: searchLimit.retryAfter,
+      message: '搜索请求过于频繁，请稍后再试',
+    });
   }
 
   // Cache key includes filters
@@ -4020,16 +4087,13 @@ async function handleSearchV2(request, env, ctx) {
   const pageSize = Math.min(Math.max(parseInt(url.searchParams.get('pageSize') || '20', 10) || 20, 1), 50);
 
   // Search rate-limit
-  const ip = getClientIP(request);
-  const now = Date.now();
-  const searchEntry = SEARCH_RATE_LIMIT.get(ip);
-  if (searchEntry && now - searchEntry.windowStart < SEARCH_RATE_WINDOW) {
-    if (searchEntry.count >= SEARCH_MAX_PER_WINDOW) {
-      return jsonResponse({ error: '搜索请求过于频繁，请30秒后再试', query: q }, 429);
-    }
-    searchEntry.count++;
-  } else {
-    SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
+  const searchLimit = checkSearchRateLimit(request);
+  if (!searchLimit.allowed) {
+    return rateLimitResponse(request, {
+      scope: 'search',
+      retryAfter: searchLimit.retryAfter,
+      message: '搜索请求过于频繁，请稍后再试',
+    });
   }
 
   const cacheKey = new Request(`https://cache.local/v10/api/search/v2?q=${encodeURIComponent(q.slice(0, 30))}&et=${entryType || ''}&sev=${severity || ''}&ly=${layer || ''}&dom=${domain || ''}&p=${page}&ps=${pageSize}`);
@@ -5077,18 +5141,25 @@ export default {
     }
 
     // Layer 2: Global Rate Limiting
-    if (!checkGlobalRateLimit(request)) {
-      return jsonResponse({ error: '请求过于频繁，请稍后再试' }, 429);
+    const globalLimit = checkGlobalRateLimit(request);
+    if (!globalLimit.allowed) {
+      return rateLimitResponse(request, {
+        scope: globalLimit.scope,
+        retryAfter: globalLimit.retryAfter,
+        message: '请求过于频繁，请稍后再试',
+      });
     }
 
     // Layer 3: Malicious UA Blocking (skip for API paths)
     const ua = request.headers.get('User-Agent') || '';
+    const uaIsVerifiedSearchEngine = isVerifiedSearchEngineUA(ua);
     if (!isAPIPath && !isIpDesignApi && isMaliciousUA(ua)) {
       return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ua' } });
     }
 
     // Layer 4: AI Scraper Blocking (skip for API paths)
-    if (!isAPIPath && !isIpDesignApi && isAIScraper(ua)) {
+    // 已放行的搜索引擎（robots.txt Allow 名单）不参与 AI 爬虫拦截，否则抓取被误伤成 403。
+    if (!isAPIPath && !isIpDesignApi && isAIScraper(ua) && !uaIsVerifiedSearchEngine) {
       return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ai-scraper' } });
     }
 
@@ -5128,8 +5199,13 @@ export default {
 
     // API rate limiting
     if (isAPIPath || isIpDesignApi) {
-      if (!checkRateLimit(request)) {
-        return jsonResponse({ error: '请求过于频繁，请稍后再试' }, 429);
+      const apiLimit = checkRateLimit(request);
+      if (!apiLimit.allowed) {
+        return rateLimitResponse(request, {
+          scope: 'api',
+          retryAfter: apiLimit.retryAfter,
+          message: '请求过于频繁，请稍后再试',
+        });
       }
     }
 
