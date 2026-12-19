@@ -139,8 +139,11 @@ jobs:
           API_FAIL=0
           P1_FAIL=0
           DICT_FAIL=0
+          DECOM_FAIL=0
           echo "=== 静态页面 ==="
-          for page in /index.html /care-test/ /quality-test/ /knowledge/ /dictionary/ /reports/ /knowledge/atlas/ /breeder/ /privacy/; do
+          # 注：/quality-test/ /survey/ /shuowenjiedao/ 已在 #474 / commit 68746f57 下线为 410 Gone，
+          # 静态文件保留供 Worker 内部跳转但不再对公众返回 200。
+          for page in /index.html /care-test/ /knowledge/ /dictionary/ /reports/ /knowledge/atlas/ /breeder/ /privacy/; do
             CODE=$(curl -sS -L -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 10 --max-time 30 "$PAGES_DOMAIN$page")
             case "$CODE" in
               200|301|308) STATUS="✓" ;;
@@ -178,12 +181,25 @@ jobs:
             DICT_FAIL=$((DICT_FAIL + 1))
           fi
           echo ""
-          echo "=== 验证汇总（失败计数：静态页 $PAGE_FAIL / API $API_FAIL / P1 $P1_FAIL / 词典 $DICT_FAIL）==="
-          if [ $((PAGE_FAIL + API_FAIL + P1_FAIL + DICT_FAIL)) -ne 0 ]; then
-            echo "::error::部署验证不通过：静态页 $PAGE_FAIL 项 / API $API_FAIL 项 / P1 $P1_FAIL 项 / 词典 $DICT_FAIL 项"
+          echo "=== 已下线路由（必须 410 Gone）==="
+          # #474 K-14 约定的三个 410 页面；Worker 路由层（commit 68746f57）早于斜杠补全拦截。
+          for page in /quality-test/ /survey/ /shuowenjiedao/; do
+            CODE=$(curl -sS -o /dev/null -w "%{http_code}" --retry 2 --retry-delay 1 --connect-timeout 10 --max-time 20 "$PAGES_DOMAIN$page")
+            if [ "$CODE" = "410" ]; then
+              STATUS="✓"
+            else
+              STATUS="✗"
+              DECOM_FAIL=$((DECOM_FAIL + 1))
+            fi
+            echo "  $STATUS $page → HTTP $CODE (预期 410)"
+          done
+          echo ""
+          echo "=== 验证汇总（失败计数：静态页 $PAGE_FAIL / API $API_FAIL / P1 $P1_FAIL / 词典 $DICT_FAIL / 已下线 $DECOM_FAIL）==="
+          if [ $((PAGE_FAIL + API_FAIL + P1_FAIL + DICT_FAIL + DECOM_FAIL)) -ne 0 ]; then
+            echo "::error::部署验证不通过：静态页 $PAGE_FAIL 项 / API $API_FAIL 项 / P1 $P1_FAIL 项 / 词典 $DICT_FAIL 项 / 已下线路由 $DECOM_FAIL 项"
             exit 1
           fi
-          echo "  ✓ 四段全部通过"
+          echo "  ✓ 五段全部通过"
 
   data-consistency:
     name: 数据一致性校验（知识库映射差集，非阻塞）
