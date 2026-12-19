@@ -61,9 +61,17 @@ function bootTracker(options) {
   function XMLHttpRequestStub() {
     this.status = 0;
     this.timeout = 0;
+    this._headers = {};
   }
   XMLHttpRequestStub.prototype.open = function () {};
   XMLHttpRequestStub.prototype.setRequestHeader = function () {};
+  XMLHttpRequestStub.prototype.getResponseHeader = function (name) {
+    var key = String(name || '').toLowerCase();
+    for (var k in this._headers) {
+      if (String(k).toLowerCase() === key) return this._headers[k];
+    }
+    return null;
+  };
   XMLHttpRequestStub.prototype.send = function (body) {
     const payload = JSON.parse(body);
     const result = (opts.respond || function () { return { status: 204 }; })(requests.length + 1, payload) || {};
@@ -74,6 +82,7 @@ function bootTracker(options) {
       return;
     }
     this.status = result.status || 204;
+    this._headers = result.headers || {};
     if (this.onload) this.onload();
   };
 
@@ -123,11 +132,22 @@ function bootTracker(options) {
   return {
     window: windowStub,
     requests: requests,
+    timers: timers,
     pending: function () {
       const raw = localStorage.getItem('fs_pending_events');
       return raw ? JSON.parse(raw) : [];
     },
     runTimers: runTimers,
+    runNextTimer: function () {
+      if (!timers.length) return null;
+      timers.sort(function (a, b) { return a.at - b.at; });
+      const timer = timers.shift();
+      clock = timer.at;
+      timer.fn();
+      return timer.at;
+    },
+    clock: function () { return clock; },
+    storageGet: function (key) { return localStorage.getItem(key); },
     fire: function (event) {
       const key = 'window:' + event;
       (listeners[key] || []).forEach(function (fn) { fn(); });
@@ -219,6 +239,33 @@ test('同毫秒内多档 scroll_depth 全部保留（data 参与指纹，不被�
   assert.deepEqual(depths, [25, 50, 75, 100], '四档深度必须各发 1 条，实际 ' + JSON.stringify(depths));
   assert.equal(tracker.requests.length, 2, '四档深度应在 1 次 POST 内批量发出');
   assert.equal(tracker.requests[1].body.length, 4);
+  assert.equal(tracker.pending().length, 0);
+});
+
+test('429 尊重 Retry-After：只发 1 次、按头等待后再补发，不丢 pending', function () {
+  const tracker = bootTracker({
+    respond: function (index) {
+      if (index === 1) return { status: 429, headers: { 'Retry-After': '60' } };
+      return { status: 204 };
+    }
+  });
+  // init 的 flushPending 会同步打出首投：429 后不得紧跟 3 次线性重试
+  assert.equal(tracker.requests.length, 1, '429 后不得紧跟重试，实际 ' + tracker.requests.length + ' 次');
+  assert.equal(tracker.pending().length, 1, '429 不丢事件，pending 应保留 1 条');
+
+  const backoffUntil = parseInt(tracker.storageGet('fs_event_backoff_until') || '0', 10);
+  assert.equal(backoffUntil, tracker.clock() + 60000, '应按 Retry-After: 60 等待 60s');
+  assert.equal(tracker.storageGet('fs_event_backoff_kind'), 'rate', '429 退避应标记为 rate');
+  const futureTimers = tracker.timers.filter(function (t) { return t.at > tracker.clock(); });
+  assert.ok(futureTimers.length >= 1, '应挂退避补发定时器');
+  futureTimers.forEach(function (t) {
+    assert.equal(t.at, tracker.clock() + 60000, '退避定时器应落在 Retry-After 之后');
+  });
+
+  // 退避结束后补发 1 次并成功
+  tracker.runTimers();
+  assert.equal(tracker.requests.length, 2, '429 只应总共 2 次请求（首投 + 退避后补发），不是通用 4 次');
+  assert.equal(delivered(tracker.requests, 'pageview').length, 1);
   assert.equal(tracker.pending().length, 0);
 });
 

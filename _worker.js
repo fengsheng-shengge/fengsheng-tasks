@@ -18,6 +18,9 @@ const RATE_LIMIT = new Map();
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQUESTS = 30;
 const RATE_MAX_GLOBAL = 120;
+// 已放行的搜索引擎 UA 走独立桶（与人类 IP 桶互不占用）。
+// 抓取高峰常在 1 分钟内打出上百个页面请求，共用人类桶会把正常用户挤掉。
+const RATE_MAX_GLOBAL_SEARCH_ENGINE = 600;
 const MAX_PAYLOAD_SIZE = 64 * 1024;
 const BANNED_IPS = new Map();
 const BAN_DURATION_MS = 3600_000;
@@ -48,12 +51,14 @@ const MALICIOUS_UA_PATTERNS = [
 ];
 
 // AI scrapers — block at network level (curl/wget removed for testing)
+// 2026-12-20 P0-2：合法搜索爬虫整体移出本表，改由 SEARCH_ENGINE_UA_PATTERNS 先放行。
+// 否则 robots.txt 明写 Allow、Worker 却回 403 X-Blocked: ai-scraper，口径自相矛盾。
 const AI_SCRAPER_UA_PATTERNS = [
   /GPTBot/i, /ClaudeBot/i, /CCBot/i, /Bytespider/i, /Amazonbot/i,
-  /Applebot/i, /Bingbot/i, /facebookexternalhit/i, /Twitterbot/i,
+  /Applebot/i, /facebookexternalhit/i, /Twitterbot/i,
   /SemrushBot/i, /AhrefsBot/i, /DotBot/i, /MegaIndex/i,
-  /rogerbot/i, /exabot/i, /MJ12bot/i, /YandexBot/i, /Baiduspider/i,
-  /Sogou/i, /360Spider/i, /HaosouSpider/i, /YoudaoBot/i,
+  /rogerbot/i, /exabot/i, /MJ12bot/i, /YandexBot/i,
+  /YoudaoBot/i,
   /PetalBot/i, /BLEXBot/i, /DataForSeoBot/i, /SeekportBot/i,
   /screaming frog/i, /Sitebulb/i, /DeepCrawl/i, /OnCrawl/i,
   /ZoomBot/i, /ZoominfoBot/i, /WPEngine/i, /Go-http-client/i,
@@ -66,6 +71,22 @@ const AI_SCRAPER_UA_PATTERNS = [
 ];
 
 const MISSING_UA_PATTERNS = [/^$/, /^-$/, /^unknown$/, /^null$/i, /^undefined$/i];
+
+// ============================================================
+//  合法搜索引擎 UA —— 与 robots.txt 的 Allow 名单逐一对应（2026-12-20 P0-2）
+//  判定顺序：先搜索放行（本表），再 AI 训练爬虫拦截（AI_SCRAPER_UA_PATTERNS）。
+//  两张表互斥：搜索 UA 不再出现在 AI 表里，避免同一 UA 两处登记后又被另一处拦截。
+//  msnbot / msnbot-media 是 Bing 的旧抓取标识，与 bingbot 同源，robots.txt 同批显式登记。
+// ============================================================
+const SEARCH_ENGINE_UA_PATTERNS = [
+  /Googlebot/i,    // Google 搜索
+  /Bingbot/i,      // Bing 搜索（/i 同时覆盖小写 bingbot）
+  /msnbot/i,       // Bing 旧标识：msnbot / msnbot-media
+  /Baiduspider/i,  // 百度搜索
+  /Sogou/i,        // 搜狗搜索
+  /360Spider/i,    // 360 搜索
+  /HaosouSpider/i, // 360 搜索旧标识（haosou.com）
+];
 
 const EXPLOIT_PATH_PATTERNS = [
   /\.env/i, /\.git/i, /\.svn/i, /\.hg/i, /\.DS_Store/i,
@@ -238,17 +259,45 @@ function banIP(ip) {
   BANNED_IPS.set(ip, Date.now());
 }
 
+// 限流窗口剩余秒数：Retry-After 必须给出可执行的等待时间，而不是让客户端盲猜
+function rateLimitRetryAfter(entry, windowMs, now) {
+  const remaining = entry ? entry.windowStart + windowMs - now : windowMs;
+  return Math.max(1, Math.ceil(remaining / 1000));
+}
+
+// 限流统一出口：API 返回带 retry_after 的 JSON，页面返回可读 HTML。
+// 限流一律 429——403 语义留给 WAF 拦截 / 内部路径 / 口令门禁，不混用。
+function rateLimitResponse(request, { scope, retryAfter, message }) {
+  const url = new URL(request.url);
+  const isApiRequest = url.pathname.startsWith('/api/') || url.pathname.startsWith('/mentor-api/');
+  const headers = {
+    'Retry-After': String(retryAfter),
+    'Cache-Control': 'no-store',
+    'X-RateLimit-Scope': scope,
+  };
+  if (isApiRequest) {
+    return jsonResponse({ error: message, scope, retry_after: retryAfter }, 429, headers);
+  }
+  const html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>请求过于频繁</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0}h1{font-size:28px;margin:0}p{color:#94a3b8;margin-top:12px;line-height:1.6}a{color:#60a5fa}</style></head><body><div style="text-align:center;padding:24px"><h1>请求过于频繁</h1><p>' + message + ' · 请 ' + retryAfter + ' 秒后重试</p><a href="/">← 返回首页</a></div></body></html>';
+  return applySecurityHeaders(new Response(html, {
+    status: 429,
+    headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' },
+  }), true);
+}
+
 function checkRateLimit(request) {
   const ip = getClientIP(request);
   const now = Date.now();
   const entry = RATE_LIMIT.get(ip);
   if (entry && now - entry.windowStart < RATE_WINDOW_MS) {
-    if (entry.count >= RATE_MAX_REQUESTS) return false;
+    if (entry.count >= RATE_MAX_REQUESTS) {
+      return { allowed: false, retryAfter: rateLimitRetryAfter(entry, RATE_WINDOW_MS, now) };
+    }
     entry.count++;
   } else {
     RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
   }
-  return true;
+  return { allowed: true };
 }
 
 function checkGlobalRateLimit(request) {
@@ -260,19 +309,29 @@ function checkGlobalRateLimit(request) {
     && !path.startsWith('/evidence')
     && !path.startsWith('/wotu/')
     && path !== '/workspace/' && path !== '/home-design/' && path !== '/wotu';  // 工作台核心路径永远放行
-  if (isPageRequest) return true;
+  if (isPageRequest) return { allowed: true };
 
   const ip = getClientIP(request);
+  const ua = request.headers.get('User-Agent') || '';
+  // 2026-12-20 A1-final：搜索 UA 判定统一走 isSearchEngineUA()，与 UA 拦截层同源。
+  const isSearchEngine = isSearchEngineUA(ua);
   const now = Date.now();
-  const key = `global_${ip}`;
+  const key = isSearchEngine ? `global_se_${ip}` : `global_${ip}`;
+  const max = isSearchEngine ? RATE_MAX_GLOBAL_SEARCH_ENGINE : RATE_MAX_GLOBAL;
   const entry = RATE_LIMIT.get(key);
   if (entry && now - entry.windowStart < RATE_WINDOW_MS) {
-    if (entry.count >= RATE_MAX_GLOBAL) return false;
+    if (entry.count >= max) {
+      return {
+        allowed: false,
+        retryAfter: rateLimitRetryAfter(entry, RATE_WINDOW_MS, now),
+        scope: isSearchEngine ? 'global-search-engine' : 'global',
+      };
+    }
     entry.count++;
   } else {
     RATE_LIMIT.set(key, { windowStart: now, count: 1 });
   }
-  return true;
+  return { allowed: true };
 }
 
 function isMaliciousUA(ua) {
@@ -292,6 +351,34 @@ function isAIScraper(ua) {
     if (pattern.test(ua)) return true;
   }
   return false;
+}
+
+function isSearchEngineUA(ua) {
+  if (!ua) return false;
+  for (const pattern of SEARCH_ENGINE_UA_PATTERNS) {
+    if (pattern.test(ua)) return true;
+  }
+  return false;
+}
+
+// 2026-12-20 A1-final：删除 BAIDU_SPIDER_RE 专用豁免，搜索爬虫统一走 isSearchEngineUA()。
+// 以下路径表对全部合法搜索 UA 生效（公开页放行 / 受保护与内页 403 的语义不变）。
+// 2026-12-19：/api/、/mentor-api/ 从本表移除——API 路径在 Layer 3/4 已按 isAPIPath 整段跳过 UA 判定，
+// 鉴权（401）与路由（404）由 API 段各自处理，这两项是永不生效的死条件。行为不变。
+const SEARCH_ENGINE_BLOCKED_PREFIXES = [
+  '/dashboard', '/management', '/agent-assessment', '/gate',
+  '/design-prototype', '/dashboard-manager',
+  '/docs/', '/风声管理/', '/工单/', '/知识底座生产/', '/小马丫交接区/',
+  '/ralph_memory/', '/org-rules/', '/prototype/', '/migrations/', '/ops/',
+  '/fs-mini-program/',
+];
+
+function isSearchEngineBlockedPath(pathname) {
+  let decoded = pathname;
+  try { decoded = decodeURIComponent(pathname); } catch (e) { /* 保留原始路径 */ }
+  return SEARCH_ENGINE_BLOCKED_PREFIXES.some(
+    prefix => decoded === prefix.replace(/\/$/, '') || decoded.startsWith(prefix)
+  );
 }
 
 function isExploitPath(path) {
@@ -526,6 +613,32 @@ function jsonResponse(data, status = 200, headers = {}) {
 }
 
 // ============================================================
+//  同源路径归一化重定向（2026-12-18 P1-1）
+//  历史缺陷：尾斜杠归一化分支只拼 pathname，/wotu?job=lease 的 ?job=lease 被整条丢掉，
+//  用户从「租赁管家」分享链接直接落到默认买卖经纪人；/knowledge?q=x 的搜索词同样被吞。
+//  规则：Worker 自建的重定向统一保留入站 query（hash 只在浏览器侧生效，不进 Location，
+//  Location 用固定正式域名的同源绝对地址）——target 只来自站内常量与 url.pathname，
+//  这里仍强制改写 host，避免协议相对路径（//host）把请求 Host 反射成开放重定向。
+//  2026-12-18 复验修订：这批归一化改用 302 + Cache-Control: no-store，不再用 301 永久缓存
+//  （参数化 URL 的跳转被浏览器永久缓存后，改规则也无法让老客户端重新请求）。
+// ============================================================
+const FS_SITE_ORIGIN = 'https://fengsheng.tech';
+
+function fsNormalizeRedirect(target, search, status = 301) {
+  const u = new URL(target, FS_SITE_ORIGIN);
+  u.protocol = 'https:';
+  u.username = '';
+  u.password = '';
+  u.host = 'fengsheng.tech';
+  u.search = search || '';   // 归一化跳转一律保留入站 query；target 自带 query 的调用方不走这里
+  // 2026-12-19 P2：默认 301（legacy 永久跳转，SEO 需要可缓存）；仅 302 临时跳转加 no-store，
+  // 避免 301 被永久缓存后无法回滚。不用 Response.redirect()：其 headers 在部分运行时不可写。
+  const headers = { 'Location': u.toString() };
+  if (status === 302) headers['Cache-Control'] = 'no-store';
+  return new Response(null, { status, headers });
+}
+
+// ============================================================
 //  OpenAPI 3.1 机读规范（审计 2026-12-14 P1-1）
 //  此前 /openapi.json 未注册路由，落入 SPA 兜底返回首页 HTML（200 + text/html）。
 //  这里返回真实 JSON，覆盖知识底座对外声明的 7 个端点，且与页面端点表同源。
@@ -693,6 +806,11 @@ async function parseBodyJson(request) {
 let _d1CircuitOpen = false;
 let _d1CircuitOpenUntil = 0;
 let _d1ConsecutiveFailures = 0;
+// 2026-12-17：最近一次被 safeD1* 吞掉的真实异常。
+// 熔断要连续 5 次失败才打开，在此之前 safeD1First 会静默返回兜底值，
+// 导致 /api/health 拿兜底值报 status:ok / db:connected（「health 撒谎」）。
+// 这里把异常留在 isolate 内，供 health 判定降级态。
+let _d1CaughtError = null;
 const D1_CIRCUIT_THRESHOLD = 5;       // consecutive failures to trip
 const D1_CIRCUIT_COOLDOWN_MS = 60_000; // 60s cooldown after trip
 
@@ -726,6 +844,7 @@ async function safeD1Query(db, query, bindings = [], fallback = null) {
     return result;
   } catch (e) {
     console.error('D1 query failed:', e.message, query.slice(0, 80));
+    _d1CaughtError = String(e && e.message || e);
     recordD1Failure();
     return fallback;
   }
@@ -744,6 +863,7 @@ async function safeD1First(db, query, bindings = [], fallback = null) {
     return result || fallback;
   } catch (e) {
     console.error('D1 first failed:', e.message, query.slice(0, 80));
+    _d1CaughtError = String(e && e.message || e);
     recordD1Failure();
     return fallback;
   }
@@ -1740,10 +1860,42 @@ async function handleFeedbackExternal(request, env, ctx) {
 }
 
 async function handleEvent(request, env) {
+  // 2026-12-17：请求体本身的问题（非法 JSON / 空体 / 缺 type）回 400，不再落到 503。
+  // 旧实现把 JSON.parse 放在最外层 try 里，坏请求被 catch 判成「服务端过载」，
+  // 客户端按 503 退避 30s，把一个本该丢弃的坏请求排进重试队列。
+  // 注意：D1 额度/过载仍然回 503 + Retry-After（保留故障可见性，不做 204 静默）。
+  let text = '';
   try {
-    const text = await request.text();
-    const body = text ? JSON.parse(text) : null;
-    const events = Array.isArray(body) ? body : body ? [body] : [];
+    text = await request.text();
+  } catch (e) {
+    return jsonResponse({ ok: false, error: 'cannot read request body' }, 400);
+  }
+  if (!text || !text.trim()) {
+    return jsonResponse({ ok: false, error: 'empty request body' }, 400);
+  }
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch (e) {
+    return jsonResponse({ ok: false, error: 'request body is not valid JSON' }, 400);
+  }
+  if (!body || typeof body !== 'object') {
+    return jsonResponse({ ok: false, error: 'body must be an object or an array of events' }, 400);
+  }
+  const events = Array.isArray(body) ? body : [body];
+  if (!events.length) {
+    return jsonResponse({ ok: false, error: 'no events in payload' }, 400);
+  }
+  for (const e of events) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) {
+      return jsonResponse({ ok: false, error: 'each event must be an object' }, 400);
+    }
+    // partner_intent 用 t + type 标识，走独立写入分支，不受 type/uid 约束
+    if (e.t !== 'partner_intent' && !(e.type || e.event_type)) {
+      return jsonResponse({ ok: false, error: 'event is missing type' }, 400);
+    }
+  }
+  try {
     const partnerEvents = [];
     const trackingEvents = [];
     for (const e of events) {
@@ -1812,9 +1964,11 @@ async function handleEvent(request, env) {
       } catch (e) {
         // 2026-11-05：写入失败原来被 catch 吞掉只回 {ok:true}，
         // 调用方以为写成功了 —— 埋点在 D1 出问题时就是这样悄悄丢掉的。
-        console.error('events: DB write failed', e.message);
-        // 2026-12-17：D1 额度/过载类失败让客户端退避，而不是紧跟重试放大。
-        return jsonResponse({ ok: false, stored: 0, skipped, page_cleared: clearedPage, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
+        // 2026-12-17 v4：内部错误串只进日志/告警，响应体只给通用文案 + 错误码。
+        // 旧实现把 "D1_ERROR: ... daily row read limit / SELECT ..." 原样回显给公网，
+        // 等于把额度状态、SQL 片段、表名一起泄露。
+        console.error('events: DB write failed', (e && e.message) || e);
+        return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY' }, 503, { 'Retry-After': '30' });
       }
       // 2026-12-17 去重口径：只有 meta.changes > 0 的事件才真正落库。
       // 没有唯一索引时 INSERT OR IGNORE 永不忽略（001 只建了普通索引），
@@ -1852,8 +2006,9 @@ async function handleEvent(request, env) {
       console.log(`events: received ${trackingEvents.length} event(s) (no DB, not persisted)`);
     }
   } catch (e) {
-    console.error('events: write failed', e.message);
-    return jsonResponse({ ok: false, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
+    // 2026-12-17 v4：同 DB 写入分支 —— 内部原因只进日志，对外只给通用码。
+    console.error('events: write failed', (e && e.message) || e);
+    return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY' }, 503, { 'Retry-After': '30' });
   }
   return jsonResponse({ ok: true });
 }
@@ -1882,9 +2037,20 @@ const STATS_CORS_HEADERS = {
   'Vary': 'Origin',
 };
 
-async function handleStatsCached(request, env, ctx, handler) {
+async function handleStatsCached(request, env, ctx, handler, options) {
   const url = new URL(request.url);
   const key = statsCacheKey(url);
+  const opts = options || {};
+  const ttl = Number.isFinite(opts.ttl) && opts.ttl > 0 ? opts.ttl : STATS_CACHE_TTL;
+  const noStore = !!opts.noStore;
+  // 2026-12-17 v4：某些接口的「降级态」没有 error 键（如 status=degraded / db=circuit_open），
+  // 只靠 /"error":/ 判定会把降级态一起缓存住。这里允许调用方传谓词，命中即不入缓存。
+  const bypassWhen = typeof opts.bypassWhen === 'function' ? opts.bypassWhen : null;
+  const cachedHeaders = () => ({
+    'Content-Type': 'application/json;charset=UTF-8',
+    ...STATS_CORS_HEADERS,
+    ...(noStore ? { 'Cache-Control': 'no-cache, no-store, must-revalidate' } : {}),
+  });
 
   // ① 预算闸门（2026-11-05）—— 必须放在所有缓存检查之前。
   //   原因：命中缓存虽然不读 D1，但「命中缓存」说明调用方仍在高频请求；
@@ -1922,8 +2088,7 @@ async function handleStatsCached(request, env, ctx, handler) {
       note: '今日 D1 行读取预算已用尽，本接口暂停查询以保住写入链路（数据明天自动恢复）',
     });
     return applySecurityHeaders(new Response(body, { status: sourcesUnavailable ? 503 : 200, headers: {
-      'Content-Type': 'application/json;charset=UTF-8',
-      ...STATS_CORS_HEADERS,
+      ...cachedHeaders(),
       'X-Stats-Cache': stale ? 'STALE' : 'BUDGET-SKIP',
       'X-D1-Budget-Used': String(budget.used),
     } }));
@@ -1931,8 +2096,8 @@ async function handleStatsCached(request, env, ctx, handler) {
 
   // ② isolate 内 memo
   const memo = _statsMemo.get(key);
-  if (memo && Date.now() - memo.at < STATS_CACHE_TTL * 1000) {
-    const r = new Response(memo.body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'MEMO', 'X-D1-Budget-Used': String(budget.used) } });
+  if (memo && Date.now() - memo.at < ttl * 1000) {
+    const r = new Response(memo.body, { status: 200, headers: { ...cachedHeaders(), 'X-Stats-Cache': 'MEMO', 'X-D1-Budget-Used': String(budget.used) } });
     return applySecurityHeaders(r);
   }
 
@@ -1945,19 +2110,19 @@ async function handleStatsCached(request, env, ctx, handler) {
       if (hit) {
         const body = await hit.text();
         _statsMemo.set(key, { at: Date.now(), body });
-        return applySecurityHeaders(new Response(body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'HIT', 'X-D1-Budget-Used': String(budget.used) } }));
+        return applySecurityHeaders(new Response(body, { status: 200, headers: { ...cachedHeaders(), 'X-Stats-Cache': 'HIT', 'X-D1-Budget-Used': String(budget.used) } }));
       }
     } catch (e) { /* 缓存不可用则直连 D1 */ }
   }
 
   const res = await handler(request, env);
   const text = await res.clone().text();
-  const isError = /"error"\s*:/.test(text) || /no database configured/.test(text);
+  const isError = /"error"\s*:/.test(text) || /no database configured/.test(text) || !!(bypassWhen && bypassWhen(text));
   if (!isError) {
     _statsMemo.set(key, { at: Date.now(), body: text });
     if (cache) {
       try {
-        const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${STATS_CACHE_TTL}` } });
+        const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${ttl}` } });
         ctx.waitUntil(cache.put(new Request(url.toString(), { method: 'GET' }), put));
       } catch (e) { /* ignore */ }
     }
@@ -1992,6 +2157,10 @@ function estimateRowsForEndpoint(pathname, params) {
       return perDay * days + 200;     // 日期范围过滤：近 N 天行数
     case '/api/stats/health':
       return 500;                     // created_at 范围扫描（24h）
+    case '/api/health':
+    case '/mentor-api/health':
+      // 与 /api/stats/health 同口径：lastEvent 1 行 + 24h 计数 + 物化层 1~2 行
+      return 600;
     default:
       return 2000;                    // 保守值
   }
@@ -2825,6 +2994,8 @@ async function handleStatsHealth(request, env) {
   if (_d1CircuitOpen) {
     return jsonResponse({ ...base, status: 'degraded', db: 'circuit_open', db_connected: false });
   }
+  // 本次请求内的探针结果以本次为准：先清掉上一次请求残留的异常标记。
+  _d1CaughtError = null;
   try {
     const lastEvent = await safeD1First(env.DB, "SELECT ts, event_type, product FROM events ORDER BY ts DESC LIMIT 1");
     const count24h = await safeD1First(env.DB, "SELECT COUNT(*) as cnt FROM events WHERE created_at >= unixepoch('now', '-1 days')", [], { cnt: 0 });
@@ -2839,6 +3010,19 @@ async function handleStatsHealth(request, env) {
       const agg = await safeD1First(env.DB, "SELECT COUNT(*) AS total, SUM(CASE WHEN event_type='reply_submit' THEN 1 ELSE 0 END) AS fb FROM events", [], { total: 0, fb: 0 });
       totalEvents = { cnt: agg?.total || 0 };
       feedbackCount = { cnt: agg?.fb || 0 };
+    }
+    // 2026-12-17：safeD1First 会把异常吞成兜底值，兜底值看起来和「空数据」一样，
+    // 熔断要连续 5 次失败才打开，所以这里必须显式检查本次是否捕获过异常，
+    // 否则 DB 已在报错、health 仍报 status:ok / db:connected（且会进 120s 缓存）。
+    if (_d1CaughtError) {
+      return jsonResponse({
+        ...base,
+        status: 'degraded',
+        db: 'error',
+        db_connected: false,
+        // 对外只给稳定枚举，不回显 D1 内部错误串（原始信息已进 console.error）
+        error: 'd1_query_failed',
+      });
     }
     return jsonResponse({
       ...base,
@@ -3299,6 +3483,54 @@ function addETag(resp, etag) {
   return resp;
 }
 
+// ============================================================
+//  词条深链存在性校验（/entry/<id> 真 404）
+//  返回 true=存在 / false=确认不存在 / null=数据层不可用（fail-open，维持原 200）
+//  分片逐批扫描并提前退出；复用 loadDomainEntries 的 10 分钟域缓存。
+// ============================================================
+async function entryIdExists(env, id) {
+  try {
+    const manifest = await loadManifest(env);
+    if (!manifest) return null;
+    const domainNames = manifestDomainNames(manifest);
+    if (!domainNames.length) return null;
+    const expectedTotal = Number(manifest.total);
+    let scanned = 0;
+    for (let i = 0; i < domainNames.length; i += 4) {
+      const batch = domainNames.slice(i, i + 4).map(name => loadDomainEntries(env, name));
+      const shards = await Promise.all(batch);
+      for (const list of shards) {
+        if (!Array.isArray(list)) continue;
+        scanned += list.length;
+        if (list.some(e => e && e.id === id)) return true;
+      }
+    }
+    // 分片读取失败时 scanned 会少于 manifest.total → 不能断言「不存在」，交回原 200 链路
+    if (Number.isFinite(expectedTotal) && expectedTotal > 0 && scanned < expectedTotal) return null;
+    return false;
+  } catch (e) {
+    console.error(`entryIdExists(${id}) failed:`, e.message);
+    return null;
+  }
+}
+
+// /entry/<id> 不存在时的友好 404 页：noindex + 回知识底座/搜索入口
+function entryNotFoundResponse(id) {
+  const safeId = String(id || '').replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+  const searchHref = '/search/?q=' + encodeURIComponent(String(id || ''));
+  const html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>词条不存在 · 风声聚匠星云</title><style>body{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0;padding:24px}h1{font-size:48px;margin:0}p{color:#94a3b8;line-height:1.8}code{background:#1e293b;padding:2px 8px;border-radius:6px;color:#cbd5e1}a{color:#60a5fa}nav{margin-top:20px;display:flex;gap:20px;justify-content:center;flex-wrap:wrap}</style></head><body><div style="text-align:center;max-width:560px"><h1>404</h1><p>词条 <code>' + safeId + '</code> 不存在或已下线。</p><p>可返回知识底座浏览全部词条，或直接搜索该编号。</p><nav><a href="/knowledge/">← 返回知识底座</a><a href="' + searchHref + '">搜索 ' + safeId + '</a></nav></div></body></html>';
+  return applySecurityHeaders(new Response(html, {
+    status: 404,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'X-Robots-Tag': 'noindex, nofollow',
+    },
+  }), true);
+}
+
 async function handleEntries(request, env, ctx) {
   const url = new URL(request.url);
   const domainParam = validateDomainParam(url.searchParams.get('domain'));
@@ -3539,6 +3771,21 @@ const SEARCH_RATE_LIMIT = new Map();
 const SEARCH_RATE_WINDOW = 30_000; // 30 seconds
 const SEARCH_MAX_PER_WINDOW = 5;   // max 5 searches per 30s per IP
 
+function checkSearchRateLimit(request) {
+  const ip = getClientIP(request);
+  const now = Date.now();
+  const entry = SEARCH_RATE_LIMIT.get(ip);
+  if (entry && now - entry.windowStart < SEARCH_RATE_WINDOW) {
+    if (entry.count >= SEARCH_MAX_PER_WINDOW) {
+      return { allowed: false, retryAfter: rateLimitRetryAfter(entry, SEARCH_RATE_WINDOW, now) };
+    }
+    entry.count++;
+  } else {
+    SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
+  }
+  return { allowed: true };
+}
+
 async function handleSearch(request, env, ctx) {
   const url = new URL(request.url);
   const q = validateSearchQuery(url.searchParams.get('q') || '');
@@ -3557,16 +3804,13 @@ async function handleSearch(request, env, ctx) {
   const layerParam = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
 
   // Search-specific rate limit (CPU-intensive operation)
-  const ip = getClientIP(request);
-  const now = Date.now();
-  const searchEntry = SEARCH_RATE_LIMIT.get(ip);
-  if (searchEntry && now - searchEntry.windowStart < SEARCH_RATE_WINDOW) {
-    if (searchEntry.count >= SEARCH_MAX_PER_WINDOW) {
-      return jsonResponse({ error: '搜索请求过于频繁，请30秒后再试', query: q }, 429);
-    }
-    searchEntry.count++;
-  } else {
-    SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
+  const searchLimit = checkSearchRateLimit(request);
+  if (!searchLimit.allowed) {
+    return rateLimitResponse(request, {
+      scope: 'search',
+      retryAfter: searchLimit.retryAfter,
+      message: '搜索请求过于频繁，请稍后再试',
+    });
   }
 
   // Cache key includes filters
@@ -4020,16 +4264,13 @@ async function handleSearchV2(request, env, ctx) {
   const pageSize = Math.min(Math.max(parseInt(url.searchParams.get('pageSize') || '20', 10) || 20, 1), 50);
 
   // Search rate-limit
-  const ip = getClientIP(request);
-  const now = Date.now();
-  const searchEntry = SEARCH_RATE_LIMIT.get(ip);
-  if (searchEntry && now - searchEntry.windowStart < SEARCH_RATE_WINDOW) {
-    if (searchEntry.count >= SEARCH_MAX_PER_WINDOW) {
-      return jsonResponse({ error: '搜索请求过于频繁，请30秒后再试', query: q }, 429);
-    }
-    searchEntry.count++;
-  } else {
-    SEARCH_RATE_LIMIT.set(ip, { windowStart: now, count: 1 });
+  const searchLimit = checkSearchRateLimit(request);
+  if (!searchLimit.allowed) {
+    return rateLimitResponse(request, {
+      scope: 'search',
+      retryAfter: searchLimit.retryAfter,
+      message: '搜索请求过于频繁，请稍后再试',
+    });
   }
 
   const cacheKey = new Request(`https://cache.local/v10/api/search/v2?q=${encodeURIComponent(q.slice(0, 30))}&et=${entryType || ''}&sev=${severity || ''}&ly=${layer || ''}&dom=${domain || ''}&p=${page}&ps=${pageSize}`);
@@ -5033,8 +5274,8 @@ export default {
     }
 
     // Layer 0.1: 百度站点校验文件（审计 #370 B1）
-    // 必须早于 Layer 3/4 的恶意 UA 与 AI Scraper 拦截：Baiduspider 命中 /Baiduspider/i 会被 403，
-    // 而 robots.txt 对 Baiduspider 是 Allow，两者矛盾。该文件是纯静态 token，无需经过 UA 规则。
+    // 早于 Layer 3/4 的 UA 判定直接返回：该文件是纯静态 token，不该受 UA 名单变动影响。
+    // （2026-12-20 P0-2 已把 Baiduspider 移出 AI 表放行，此处保留前置返回作为常量兜底。）
     if (path === '/baidu_verify_codeva-8VhZ6pqDmC.html') {
       return new Response('ce3ca0b009d08bad33686494aec23474', {
         status: 200,
@@ -5077,8 +5318,13 @@ export default {
     }
 
     // Layer 2: Global Rate Limiting
-    if (!checkGlobalRateLimit(request)) {
-      return jsonResponse({ error: '请求过于频繁，请稍后再试' }, 429);
+    const globalLimit = checkGlobalRateLimit(request);
+    if (!globalLimit.allowed) {
+      return rateLimitResponse(request, {
+        scope: globalLimit.scope,
+        retryAfter: globalLimit.retryAfter,
+        message: '请求过于频繁，请稍后再试',
+      });
     }
 
     // Layer 3: Malicious UA Blocking (skip for API paths)
@@ -5087,8 +5333,22 @@ export default {
       return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ua' } });
     }
 
+    // Layer 3.5: 合法搜索引擎放行（判定顺序：先搜索放行，再 AI 拦截）
+    // 2026-12-20 A1-final：删除 Baiduspider 专用豁免分支，全部搜索 UA 统一由 isSearchEngineUA() 判定，
+    // 只此一处，不再有「Baiduspider 一套 + 其余搜索一套」的重复分支。
+    // 语义保留：GET/HEAD 公开页放行；写方法与受保护/管理/内部路径仍 403；WAF 各层不受影响。
+    const uaIsSearchEngine = isSearchEngineUA(ua);
+    if (!isAPIPath && !isIpDesignApi && uaIsSearchEngine) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'search-engine-method' } });
+      }
+      if (isSearchEngineBlockedPath(path)) {
+        return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'search-engine-protected' } });
+      }
+    }
+
     // Layer 4: AI Scraper Blocking (skip for API paths)
-    if (!isAPIPath && !isIpDesignApi && isAIScraper(ua)) {
+    if (!isAPIPath && !isIpDesignApi && !uaIsSearchEngine && isAIScraper(ua)) {
       return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Blocked': 'ai-scraper' } });
     }
 
@@ -5128,8 +5388,13 @@ export default {
 
     // API rate limiting
     if (isAPIPath || isIpDesignApi) {
-      if (!checkRateLimit(request)) {
-        return jsonResponse({ error: '请求过于频繁，请稍后再试' }, 429);
+      const apiLimit = checkRateLimit(request);
+      if (!apiLimit.allowed) {
+        return rateLimitResponse(request, {
+          scope: 'api',
+          retryAfter: apiLimit.retryAfter,
+          message: '请求过于频繁，请稍后再试',
+        });
       }
     }
 
@@ -5166,22 +5431,22 @@ export default {
     // 知识底座 API 入口（审计 P1-1：/knowledge/api/ 此前 404）
     // 收敛到 atlas 页的「开放数据 · API」区块，避免出现第二个规范页。
     if (path === '/knowledge/api' || path === '/knowledge/api/') {
-      return Response.redirect('https://fengsheng.tech/knowledge/atlas/#api-open', 301);
+      return fsNormalizeRedirect('/knowledge/atlas/#api-open', url.search);
     }
 
     // Orphaned pages redirect
     const orphanedPaths = ['/guide/', '/mini-program/', '/knowledge-v3-fourpillars/', '/clients/', '/clients'];
     for (const orphanPath of orphanedPaths) {
       if (path === orphanPath || path.startsWith(orphanPath)) {
-        return Response.redirect('https://fengsheng.tech/', 301);
+        return fsNormalizeRedirect('/', url.search);
       }
     }
     // Dead links → specific targets
     if (path === '/practice/' || path === '/practice') {
-      return Response.redirect('https://fengsheng.tech/knowledge/quiz/', 301);
+      return fsNormalizeRedirect('/knowledge/quiz/', url.search);
     }
     if (path === '/quiz/' || path === '/quiz') {
-      return Response.redirect('https://fengsheng.tech/knowledge/quiz/', 301);
+      return fsNormalizeRedirect('/knowledge/quiz/', url.search);
     }
 
     // V1.6 路由收敛（按方案 v1.1 第四节 18 条处置）
@@ -5199,7 +5464,7 @@ export default {
       '/methods':       '/toolkit/methodology/',  '/methods/':  '/toolkit/methodology/',
     };
     if (v16RouteMap[path]) {
-      return Response.redirect(`https://fengsheng.tech${v16RouteMap[path]}`, 301);
+      return fsNormalizeRedirect(v16RouteMap[path], url.search);
     }
 
     // V2.2 K-05: /evidence/ENTRY_ID → /evidence/?id=ENTRY_ID
@@ -5249,15 +5514,26 @@ export default {
       });
     }
 
-    // V2.2 K-12: /wotu/JOB → /wotu/?job=JOB（友好 URL 风格）
-    // 支持 /wotu/broker, /wotu/lease, /wotu/broker/ 等
-    const wotuJobs = ['broker', 'lease', 'new_home'];
-    const wotuMatch = path.match(/^\/wotu\/(broker|lease|new_home)\/?$/);
+    // 路径级大小写归位（2026-12-19）：/wotu/pre-broker、/wotu/Pre-Broker 等 301 到规范路径，
+    // 保留入站 query；规范写法 /wotu/PRE-BROKER 与 /wotu/PRE-BROKER/ 由上方 #491 分支直渲染 200。
+    // 页面路径的永久地址用 301，?job= 参数归一仍用 302 + no-store。
+    if (/^\/wotu\/pre-broker\/?$/i.test(path)) {
+      return fsNormalizeRedirect('/wotu/PRE-BROKER/', url.search, 301);
+    }
+
+    // 沃土计划独立岗位页（#491/A6）：/wotu/broker、/wotu/lease 返回各自静态页（不再 301 到 ?job=）；
+    // /wotu/new_home 在 packs.json 无岗位数据 → 单跳回 /wotu/ 并剔除 job（A5 口径，302 + no-store）。
+    // 2026-12-19 P2：岗位段大小写不敏感（/wotu/BROKER/ 原先 404），job 统一小写。
+    let wotuJobPage = null;
+    if (/^\/wotu\/new_home\/?$/i.test(path)) {
+      const nhQuery = new URLSearchParams(url.search);
+      nhQuery.delete('job');
+      const nhSearch = nhQuery.toString();
+      return fsNormalizeRedirect('/wotu/', nhSearch ? '?' + nhSearch : '', 302);
+    }
+    const wotuMatch = path.match(/^\/wotu\/(broker|lease)\/?$/i);
     if (wotuMatch) {
-      const wotuJob = wotuMatch[1];
-      const wotuQuery = url.searchParams.toString();
-      const wotuTarget = '/wotu/?job=' + wotuJob + (wotuQuery ? '&' + wotuQuery : '');
-      return Response.redirect('https://fengsheng.tech' + wotuTarget, 301);
+      wotuJobPage = wotuMatch[1].toLowerCase();
     }
 
 
@@ -5292,7 +5568,11 @@ export default {
     // /agent-assessment 交给下方门禁处理（同一条路径不再先补尾斜杠再跳 /gate）。
     const trailingSlashRedirects = ['/knowledge', '/mentor', '/ip-design', '/s1-report', '/partner', '/care-test', '/quality-test', '/workspace', '/wotu'];
     if (trailingSlashRedirects.includes(path)) {
-      return Response.redirect(`https://fengsheng.tech${path}/`, 301);
+      // 2026-12-18 P1-1：必须带出 url.search，否则 /wotu?job=lease、/knowledge?q=x 落回默认态
+      // 2026-12-19 P2：/wotu?job= 属参数归一，保持 302 + no-store（不永久缓存）；
+      // 其余容器补尾斜杠是页面路径的永久地址，回到 301 以保留 SEO 权重。
+      const tsStatus = (path === '/wotu' && url.searchParams.has('job')) ? 302 : 301;
+      return fsNormalizeRedirect(`${path}/`, url.search, tsStatus);
     }
 
     // 别名前缀路由（2026-12-16）：/dict/*、/decode/*、/showing-report/* 等
@@ -5344,14 +5624,27 @@ export default {
       '/knowledge.html': '/knowledge/',
     };
     if (legacyPageRedirects[path]) {
-      return Response.redirect(`https://fengsheng.tech${legacyPageRedirects[path]}`, 301);
+      return fsNormalizeRedirect(legacyPageRedirects[path], url.search);
     }
 
     // ===== API Routes =====
 
     // Health check
     if (path === '/api/health' || path === '/mentor-api/health') {
-      return handleStatsHealth(request, env);
+      // 2026-12-17 降读：健康检查此前是唯一「每次调用都真扫 events」的读接口
+      // （lastEvent 索引扫 + 24h COUNT + isRollupReady + stats_totals，完全不走缓存层与预算闸门）。
+      // 监控按分钟轮询时，单这一条就能占掉大量 rows read。
+      // 改为与统计接口同一套 120s 共享缓存 + 预算预扣；失败响应（error 字段）不缓存，
+      // 降级态（error_count/circuit_open/not_configured）也不缓存 —— 否则真故障最晚 2 分钟才暴露。
+      return handleStatsCached(request, env, ctx, handleStatsHealth, {
+        ttl: 120,
+        noStore: true,
+        bypassWhen: (body) => /"status"\s*:\s*"degraded"/.test(body)
+          || /"degraded"\s*:\s*true/.test(body)
+          || /"db"\s*:\s*"(circuit_open|not_configured|error)"/.test(body)
+          // 本次探针捕获到 D1 异常（熔断未打开时也会走到这里）→ 不缓存
+          || /"db_connected"\s*:\s*false/.test(body),
+      });
     }
 
     // WeChat login
@@ -5811,13 +6104,34 @@ export default {
     }
 
     // 词条深链 /entry/<id>：内部改写到 /entry/?id=<id>，保证静态托管也能命中词条页
+    // 2026-12-18 P1：不存在 id 原为软 404（200 + 词条页空态），搜索引擎会把无效页当有效页收录。
+    // 现在先校验 id 存在性 → 确不存在返回真 404 + 友好错误页（noindex）；
+    // 数据层不可用（entryIdExists 返回 null）时 fail-open，维持原 200 链路，避免误杀有效词条。
     let assetRequest = request;
+    // 沃土岗位页：无论带不带尾斜杠，统一交给目录首页静态文件（/wotu/<job>/index.html）
+    if (wotuJobPage) {
+      const wotuUrl = new URL(request.url);
+      wotuUrl.pathname = `/wotu/${wotuJobPage}/`;
+      assetRequest = new Request(wotuUrl.toString(), request);
+    }
     const entryDeepMatch = decodedPath.match(/^\/entry\/([A-Za-z0-9._-]+)\/?$/);
     if (entryDeepMatch) {
+      const entryId = entryDeepMatch[1];
+      const entryExists = await entryIdExists(env, entryId);
+      if (entryExists === false) return entryNotFoundResponse(entryId);
       const entryUrl = new URL(request.url);
       entryUrl.pathname = '/entry/';
-      entryUrl.searchParams.set('id', entryDeepMatch[1]);
+      entryUrl.searchParams.set('id', entryId);
       assetRequest = new Request(entryUrl.toString(), request);
+    } else if (decodedPath === '/entry/' || decodedPath === '/entry') {
+      // 2026-12-18 P1 收尾：/entry/?id=<id> 是词条页 canonical 地址，
+      // 与 /entry/<id> 深链共用同一存在性校验，避免不存在 id 继续以 200 空态被收录。
+      // 无 id（/entry/ 空态）不校验；数据层不可用（entryIdExists 返回 null）同样 fail-open 维持 200。
+      const entryQueryId = url.searchParams.get('id');
+      if (entryQueryId) {
+        const entryExists = await entryIdExists(env, entryQueryId);
+        if (entryExists === false) return entryNotFoundResponse(entryQueryId);
+      }
     }
 
     // All other requests → static assets (with security headers)
@@ -5897,6 +6211,10 @@ export default {
         '/home-design', '/home-design/',
         // 预备经纪人招生（沃土计划）
         '/wotu', '/wotu/',
+        // 沃土计划独立岗位页（2026-12-18）
+        '/wotu/broker', '/wotu/broker/', '/wotu/lease', '/wotu/lease/',
+        // 预备经纪人独立路径（#491）；大小写别名由上方 pre-broker 301 分支收敛
+        '/wotu/PRE-BROKER', '/wotu/PRE-BROKER/',
         // P1: 门店智能接待新页面
         '/ai-advisor', '/ai-advisor/', '/trust-package', '/trust-package/',
         '/sales-champion', '/sales-champion/',
