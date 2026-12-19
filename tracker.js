@@ -128,6 +128,16 @@
   var BUSY_MAX_BACKOFF = 300000;
   var STORAGE_BACKOFF = 'fs_event_backoff_until';
 
+  // 2026-12-20 P0-1：按页聚合 + 批量写。
+  // 一次页面加载会连发 pageview / click / scroll_depth 多条事件；原来每条都单独
+  // XHR（24 页盘点实测 37 次请求）。改为 1.5s 内的事件合并成 1 个数组请求，
+  // 服务端用 env.DB.batch 一次写完 —— 请求数与 D1 往返数一起降。
+  // 关页时用 sendBeacon 把 pending 一批带走，不会因为延迟而丢事件。
+  var BATCH_DELAY = 1500;
+  var MAX_BATCH = 20;
+  // 503 退避加 ±25% 抖动：所有客户端同时收到 Retry-After 时不要同一秒打回来。
+  var BACKOFF_JITTER = 0.25;
+
   // 事件指纹 = uid + ts + type + data。入队判重与 flush 补发都用它，
   // 保证同一条事件只发一次（历史缺陷：init 里 queue 与 flush 各发一次，同 ts/uid 的 pageview 双发）。
   // data 必须参与指纹：同一毫秒内的 scroll_depth 只是 data.depth 不同，
@@ -180,14 +190,15 @@
     }
   }
 
-  // 取待发事件：跳过正在发送中的同一条，flush / online 不会重复补发
+  // 取待发事件：跳过正在发送中的同一条，flush / online 不会重复补发。
+  // 单次最多带 MAX_BATCH 条，剩余留在 pending 等下一次 flush（避免一个大 POST 撞服务端上限）。
   function takeSendable() {
     var list = getPending();
     var out = [];
     for (var i = 0; i < list.length; i++) {
       if (!inflight[eventKey(list[i])]) out.push(list[i]);
     }
-    return out;
+    return out.slice(0, MAX_BATCH);
   }
 
   // 503 后把 pending 收敛到 1 条（保留最新的一条）。
@@ -239,6 +250,10 @@
             var ra = xhr.getResponseHeader ? parseInt(xhr.getResponseHeader('Retry-After'), 10) : NaN;
             if (ra > 0) wait = Math.min(ra * 1000, BUSY_MAX_BACKOFF);
           } catch (e) {}
+          // 抖动：避免所有客户端在同一秒一起打回来（雪崩）。
+          wait = Math.round(wait * (1 - BACKOFF_JITTER + Math.random() * BACKOFF_JITTER * 2));
+          if (wait < 1000) wait = 1000;
+          if (wait > BUSY_MAX_BACKOFF) wait = BUSY_MAX_BACKOFF;
           setBackoffUntil(Date.now() + wait);
           keepSinglePending(snapshot);
           console.warn('[tracker] /api/event 503：进入 ' + Math.round(wait / 1000) + 's 退避，退避结束后补发 pending');
@@ -279,6 +294,21 @@
     }
   }
 
+  // 合并窗口：同一批事件在 BATCH_DELAY 内只触发一次发送。
+  // pending 里的旧事件也会被这次 flush 一起带走，不会因为合并而滞留。
+  var flushTimer = 0;
+  function scheduleFlush(delay) {
+    if (flushTimer) return;
+    try {
+      flushTimer = setTimeout(function () {
+        flushTimer = 0;
+        flushPending();
+      }, typeof delay === 'number' ? delay : BATCH_DELAY);
+    } catch (e) {
+      flushTimer = 0;
+    }
+  }
+
   function queue(event) {
     var key = eventKey(event);
     var list = getPending();
@@ -290,11 +320,7 @@
       list = list.slice(list.length - 1);
     }
     setPending(list);
-    if (Date.now() >= backoffUntil) {
-      try {
-        setTimeout(function () { trySend(takeSendable()); }, 0);
-      } catch (e) {}
-    }
+    if (Date.now() >= backoffUntil) scheduleFlush();
   }
 
   function flushPending() {
@@ -369,16 +395,18 @@
       window.addEventListener('beforeunload', function () {
         var pending = takeSendable();
         if (!pending.length || !navigator.sendBeacon) return;
-        // 只发最新 1 条：其余留在 pending 由下一页按退避规则补发。
-        // 原实现把整个积压一次打出去并无条件清空，beacon 失败就真丢了。
-        var evt = pending[pending.length - 1];
-        var blob = new Blob([JSON.stringify([evt])], { type: 'application/json' });
+        // 只发最新一批（最多 10 条）：其余留在 pending 由下一页按退避规则补发。
+        // 2026-12-20 P0-1：从「只发 1 条」改为「一批发完」，配合按页聚合，
+        // 关页时的 pageview/click/scroll 不会被合并窗口扣住。
+        var batch = pending.slice(-10);
+        var blob = new Blob([JSON.stringify(batch)], { type: 'application/json' });
         if (navigator.sendBeacon(ENDPOINT, blob)) {
-          var key = eventKey(evt);
+          var sent = {};
+          for (var b = 0; b < batch.length; b++) sent[eventKey(batch[b])] = true;
           var remaining = [];
           var current = getPending();
           for (var i = 0; i < current.length; i++) {
-            if (eventKey(current[i]) !== key) remaining.push(current[i]);
+            if (!sent[eventKey(current[i])]) remaining.push(current[i]);
           }
           setPending(remaining);
         }
@@ -425,13 +453,14 @@
 
   function init() {
     readSource();
+    // 2026-12-20 P0-1：pageview 不再立即单独发一次，而是进入 1.5s 合并窗口，
+    // 与同一页面的 click / scroll_depth 合成 1 个请求（关页时由 beacon 兜底）。
     queue(buildPayload('pageview', {}));
     setupAutoClick();
     setupCozeBot();
     setupReplyForm();
     setupSendBeacon();
     setupScrollDepth();
-    flushPending();
     // 上一页留下 503 退避：本页不立刻重打，但要把退避结束后的补发排上，
     // 否则事件会一直躺在 pending 里等下一条事件或 online。
     if (backoffUntil > Date.now()) {

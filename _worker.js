@@ -1739,6 +1739,34 @@ async function handleFeedbackExternal(request, env, ctx) {
   return jsonResponse({ ok: true });
 }
 
+// ============================================================
+//  2026-12-20 P0-1：埋点写入的批量约束与 D1 写入冷却
+// ------------------------------------------------------------
+//  12-19 全站盘点：24 个页面 / 37 次 tracker 请求全部 503，根因是 D1 当日
+//  rows read 已耗尽（/api/stats/summary 回 "D1 free tier daily row read limit"）。
+//  写入侧在额度耗尽后仍会为每条事件打一次 D1（失败也要付一次往返），
+//  多标签页/多客户端叠加时形成「失败 → 重试 → 再失败」的放大。
+//  这里做三件事，都不改变事件语义：
+//    ① 单请求事件上限（超出部分丢弃最旧的，保留最新一批）
+//    ② 同一请求内按 uid|ts|type|data 去重（客户端补发/重试会把同一条塞进同一数组）
+//    ③ D1 额度类错误后 60s 写入冷却：冷却期内直接 503 + Retry-After，不碰 D1
+// ============================================================
+const MAX_EVENTS_PER_REQUEST = 50;
+const D1_WRITE_COOLDOWN_MS = 60_000;
+let _d1WriteCooldownUntil = 0;
+
+function isD1QuotaError(e) {
+  const msg = String((e && e.message) || e || '');
+  return /daily row read limit|daily row write limit|rows read|rows written|exceeded D1|overloaded|D1 quota|\b7500\b/i.test(msg);
+}
+
+function eventFingerprint(e) {
+  let data = '';
+  try { data = JSON.stringify((e && e.data) || {}); } catch (_) { data = ''; }
+  return String((e && e.uid) || 'anon') + '|' + String((e && e.ts) || '') + '|'
+    + String((e && (e.type || e.event_type)) || 'event') + '|' + data;
+}
+
 async function handleEvent(request, env) {
   try {
     const text = await request.text();
@@ -1758,6 +1786,30 @@ async function handleEvent(request, env) {
       }
     }
     if (trackingEvents.length && env.DB) {
+      // 冷却期内不碰 D1：额度耗尽时每一次失败写仍要付一次 D1 往返，
+      // 多客户端重试会把它变成持续的失败放大。503 + Retry-After 让客户端退避。
+      const cooldownLeft = _d1WriteCooldownUntil - Date.now();
+      if (cooldownLeft > 0) {
+        return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY', retry_after: Math.ceil(cooldownLeft / 1000) }, 503, {
+          'Retry-After': String(Math.max(1, Math.ceil(cooldownLeft / 1000))),
+        });
+      }
+      // 单请求上限：超出部分丢弃最旧的（保留最新一批），并在响应里如实回报。
+      let truncated = 0;
+      if (trackingEvents.length > MAX_EVENTS_PER_REQUEST) {
+        truncated = trackingEvents.length - MAX_EVENTS_PER_REQUEST;
+        trackingEvents.splice(0, truncated);
+      }
+      // 同请求内去重：同一 (uid,ts,type,data) 只写一行，避免一次批量写里重复计物化层。
+      let batchDuplicates = 0;
+      const uniqueEvents = [];
+      const seenFingerprints = new Set();
+      for (const e of trackingEvents) {
+        const fp = eventFingerprint(e);
+        if (seenFingerprints.has(fp)) { batchDuplicates++; continue; }
+        seenFingerprints.add(fp);
+        uniqueEvents.push(e);
+      }
       const stmt = env.DB.prepare(
         'INSERT OR IGNORE INTO events (uid, event_type, url, page, product, title, referrer, utm_source, utm_medium, utm_campaign, ref, source, ua, screen, vp, locale, data, ts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       );
@@ -1769,7 +1821,7 @@ async function handleEvent(request, env) {
       let skipped = 0;
       let clearedPage = 0;
       const accepted = [];
-      for (const e of trackingEvents) {
+      for (const e of uniqueEvents) {
         const uid = String(e.uid || 'anon').slice(0, 64);
         const eventType = String(e.type || e.event_type || 'event').slice(0, 32);
         const product = String(e.product || '').slice(0, 64);
@@ -1813,6 +1865,8 @@ async function handleEvent(request, env) {
         // 2026-11-05：写入失败原来被 catch 吞掉只回 {ok:true}，
         // 调用方以为写成功了 —— 埋点在 D1 出问题时就是这样悄悄丢掉的。
         console.error('events: DB write failed', e.message);
+        // 2026-12-20 P0-1：额度类错误进入写入冷却，冷却期内直接 503 不再打 D1。
+        if (isD1QuotaError(e)) _d1WriteCooldownUntil = Date.now() + D1_WRITE_COOLDOWN_MS;
         // 2026-12-17：D1 额度/过载类失败让客户端退避，而不是紧跟重试放大。
         return jsonResponse({ ok: false, stored: 0, skipped, page_cleared: clearedPage, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
       }
@@ -1846,14 +1900,25 @@ async function handleEvent(request, env) {
       if (skipped || clearedPage) {
         console.warn(`events: rejected ${skipped} event(s) with invalid product, cleared page on ${clearedPage} event(s)`);
       }
-      console.log(`events: wrote ${inserted.length} event(s), duplicates ${duplicates}, skipped ${skipped}, page-cleared ${clearedPage}`);
-      return jsonResponse({ ok: true, stored: inserted.length, duplicates, skipped, page_cleared: clearedPage });
+      // 写入成功 → 解除冷却（下一次额度错误会重新计时）。
+      _d1WriteCooldownUntil = 0;
+      console.log(`events: wrote ${inserted.length} event(s), duplicates ${duplicates}, batch-duplicates ${batchDuplicates}, truncated ${truncated}, skipped ${skipped}, page-cleared ${clearedPage}`);
+      return jsonResponse({
+        ok: true,
+        stored: inserted.length,
+        duplicates,
+        batch_duplicates: batchDuplicates,
+        truncated,
+        skipped,
+        page_cleared: clearedPage,
+      });
     } else if (trackingEvents.length) {
       console.log(`events: received ${trackingEvents.length} event(s) (no DB, not persisted)`);
     }
   } catch (e) {
     console.error('events: write failed', e.message);
-    return jsonResponse({ ok: false, error: String(e && e.message || e) }, 503, { 'Retry-After': '30' });
+    if (isD1QuotaError(e)) _d1WriteCooldownUntil = Date.now() + D1_WRITE_COOLDOWN_MS;
+    return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY' }, 503, { 'Retry-After': '30' });
   }
   return jsonResponse({ ok: true });
 }
@@ -1882,9 +1947,97 @@ const STATS_CORS_HEADERS = {
   'Vary': 'Origin',
 };
 
+// ============================================================
+//  2026-12-20 P0-1：按端点分档 TTL + 最近一次成功快照（KV）
+// ------------------------------------------------------------
+//  12-19 盘点事实：24 个页面 / 37 次 tracker 全 503；/api/stats/summary 返回
+//  "D1 free tier daily row read limit"；/api/stats/pages 500。
+//  读侧问题不在单次查询本身，而在「同一个贵查询被多 isolate / 多查询变体反复
+//  触发」，且缓存过期后一旦 D1 不可用就没有可回退的值（只能 500/503）。
+//  对策（不改任何表结构）：
+//    ① 贵的端点用更长 TTL：来源结构单次扫 30 天窗口（约 9 千行），日内几乎不变
+//    ② 每次成功响应落一份 KV 快照（7 天）→ D1 不可用/预算耗尽时回快照，
+//       返回 200 + degraded:true + stale:true，不再 500，也不伪装成 0
+//    ③ 成功响应带 Cache-Control，让浏览器/边缘缓存吸收重复轮询
+// ============================================================
+const STATS_TTL_BY_PATH = {
+  '/api/stats/sources': 21600, // 6h：单次 30 天窗口扫描，来源结构日内稳定
+  '/api/stats/pages': 3600,    // 1h：N 天窗口 + GROUP BY page
+  '/api/stats/events': 3600,   // 1h：N 天窗口 + GROUP BY event_type
+  '/api/stats/daily': 3600,    // 1h：N 天窗口 + GROUP BY date
+  '/api/mp-stats': 3600,
+};
+const STATS_SNAPSHOT_PREFIX = 'stats_last_good:';
+const STATS_SNAPSHOT_TTL_SECONDS = 7 * 86400;
+
+function statsTtlFor(pathname) {
+  return STATS_TTL_BY_PATH[pathname] || STATS_CACHE_TTL;
+}
+
+function statsSnapshotKey(url) {
+  return STATS_SNAPSHOT_PREFIX + url.pathname + (url.search || '');
+}
+
+async function readStatsSnapshot(env, url) {
+  if (!env || !env.FEEDBACK_KV) return null;
+  try {
+    return await env.FEEDBACK_KV.get(statsSnapshotKey(url));
+  } catch (e) {
+    return null;
+  }
+}
+
+// 成功响应落 KV 快照。KV 写入不消耗 D1 额度，是额度锁死时唯一还能用的读源。
+function writeStatsSnapshot(env, ctx, url, body) {
+  if (!env || !env.FEEDBACK_KV || !body) return;
+  try {
+    const p = env.FEEDBACK_KV
+      .put(statsSnapshotKey(url), body, { expirationTtl: STATS_SNAPSHOT_TTL_SECONDS })
+      .catch(() => {});
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
+  } catch (e) { /* KV 不可用则只依赖内存缓存 */ }
+}
+
+// 在快照上打降级标记：保留真实读数，同时明确「这是旧值」，不把失败显示成 0。
+function markStatsDegraded(bodyText, reason, used, limit) {
+  try {
+    const obj = JSON.parse(bodyText);
+    if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+      obj.degraded = true;
+      obj.stale = true;
+      obj.degraded_reason = reason;
+      if (obj.updated) obj.cached_at = obj.updated;
+      if (Number.isFinite(used)) obj.budget_used = used;
+      if (Number.isFinite(limit)) obj.budget_limit = limit;
+      return JSON.stringify(obj);
+    }
+  } catch (e) { /* 非 JSON 快照原样返回 */ }
+  return bodyText;
+}
+
+// 取「最近一次成功」：isolate memo（可以过期）→ 边缘缓存 → KV 快照。
+// 三者都不耗 D1 额度，顺序按延迟从低到高。
+async function readLastGoodStats(env, url) {
+  const key = statsCacheKey(url);
+  const memo = _statsMemo.get(key);
+  if (memo && memo.body) return { body: memo.body, source: 'MEMO-STALE' };
+  let cache = null;
+  try { cache = caches.default; } catch (e) { cache = null; }
+  if (cache) {
+    try {
+      const hit = await cache.match(new Request(url.toString(), { method: 'GET' }));
+      if (hit) return { body: await hit.text(), source: 'CACHE-STALE' };
+    } catch (e) { /* ignore */ }
+  }
+  const snap = await readStatsSnapshot(env, url);
+  if (snap) return { body: snap, source: 'SNAPSHOT' };
+  return null;
+}
+
 async function handleStatsCached(request, env, ctx, handler) {
   const url = new URL(request.url);
   const key = statsCacheKey(url);
+  const ttl = statsTtlFor(url.pathname);
 
   // ① 预算闸门（2026-11-05）—— 必须放在所有缓存检查之前。
   //   原因：命中缓存虽然不读 D1，但「命中缓存」说明调用方仍在高频请求；
@@ -1895,44 +2048,40 @@ async function handleStatsCached(request, env, ctx, handler) {
   const budget = await reserveBudget(env, est);
   if (!budget.ok) {
     console.warn(`stats budget exhausted: ${url.pathname} est=${budget.est} used=${budget.used}/${D1_DAILY_ROW_BUDGET}`);
-    // 有旧缓存就回旧缓存（标注降级），没有就返回空结果 + 明确说明
-    let stale = null;
-    let cache0 = null;
-    try { cache0 = caches.default; } catch (e) { cache0 = null; }
-    if (cache0) {
-      try {
-        const hit = await cache0.match(new Request(url.toString(), { method: 'GET' }));
-        if (hit) stale = await hit.text();
-      } catch (e) { /* ignore */ }
-    }
-    const sourcesUnavailable = url.pathname === '/api/stats/sources' && !stale;
-    const body = stale || JSON.stringify(sourcesUnavailable ? {
-      available: false,
-      error: 'd1_daily_row_budget_exhausted',
-      reason: 'd1_daily_row_budget_exhausted',
-      budget_used: budget.used,
-      budget_limit: D1_DAILY_ROW_BUDGET,
-      note: '今日 D1 行读取预算已用尽，来源数据暂不可用；未将失败显示为 0。',
-    } : {
-      degraded: true,
-      reason: 'd1_daily_row_budget_exhausted',
-      budget_used: budget.used,
-      budget_limit: D1_DAILY_ROW_BUDGET,
-      budget_reset_at: 'next UTC midnight',
-      note: '今日 D1 行读取预算已用尽，本接口暂停查询以保住写入链路（数据明天自动恢复）',
-    });
+    // 有旧值就回旧值（标注降级），没有就返回空结果 + 明确说明
+    const lastGood = await readLastGoodStats(env, url);
+    const sourcesUnavailable = url.pathname === '/api/stats/sources' && !lastGood;
+    const body = lastGood
+      ? markStatsDegraded(lastGood.body, 'd1_daily_row_budget_exhausted', budget.used, D1_DAILY_ROW_BUDGET)
+      : JSON.stringify(sourcesUnavailable ? {
+        available: false,
+        error: 'd1_daily_row_budget_exhausted',
+        reason: 'd1_daily_row_budget_exhausted',
+        budget_used: budget.used,
+        budget_limit: D1_DAILY_ROW_BUDGET,
+        note: '今日 D1 行读取预算已用尽，来源数据暂不可用；未将失败显示为 0。',
+      } : {
+        degraded: true,
+        reason: 'd1_daily_row_budget_exhausted',
+        budget_used: budget.used,
+        budget_limit: D1_DAILY_ROW_BUDGET,
+        budget_reset_at: 'next UTC midnight',
+        note: '今日 D1 行读取预算已用尽，本接口暂停查询以保住写入链路（数据明天自动恢复）',
+      });
     return applySecurityHeaders(new Response(body, { status: sourcesUnavailable ? 503 : 200, headers: {
       'Content-Type': 'application/json;charset=UTF-8',
       ...STATS_CORS_HEADERS,
-      'X-Stats-Cache': stale ? 'STALE' : 'BUDGET-SKIP',
+      'X-Stats-Cache': lastGood ? lastGood.source : 'BUDGET-SKIP',
       'X-D1-Budget-Used': String(budget.used),
+      'Cache-Control': 'no-cache',
+      ...(sourcesUnavailable ? { 'Retry-After': '600' } : {}),
     } }));
   }
 
   // ② isolate 内 memo
   const memo = _statsMemo.get(key);
-  if (memo && Date.now() - memo.at < STATS_CACHE_TTL * 1000) {
-    const r = new Response(memo.body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'MEMO', 'X-D1-Budget-Used': String(budget.used) } });
+  if (memo && Date.now() - memo.at < ttl * 1000) {
+    const r = new Response(memo.body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'Cache-Control': `public, max-age=${ttl}`, 'X-Stats-Cache': 'MEMO', 'X-D1-Budget-Used': String(budget.used) } });
     return applySecurityHeaders(r);
   }
 
@@ -1945,7 +2094,7 @@ async function handleStatsCached(request, env, ctx, handler) {
       if (hit) {
         const body = await hit.text();
         _statsMemo.set(key, { at: Date.now(), body });
-        return applySecurityHeaders(new Response(body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'X-Stats-Cache': 'HIT', 'X-D1-Budget-Used': String(budget.used) } }));
+        return applySecurityHeaders(new Response(body, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', ...STATS_CORS_HEADERS, 'Cache-Control': `public, max-age=${ttl}`, 'X-Stats-Cache': 'HIT', 'X-D1-Budget-Used': String(budget.used) } }));
       }
     } catch (e) { /* 缓存不可用则直连 D1 */ }
   }
@@ -1953,11 +2102,26 @@ async function handleStatsCached(request, env, ctx, handler) {
   const res = await handler(request, env);
   const text = await res.clone().text();
   const isError = /"error"\s*:/.test(text) || /no database configured/.test(text);
-  if (!isError) {
+  if (isError) {
+    // D1 不可用：回最近一次成功值（快照/缓存），显式标注降级；没有旧值就让
+    // handler 自己的降级响应透传（200 + degraded，不是 500）。
+    const lastGood = await readLastGoodStats(env, url);
+    if (lastGood) {
+      const body = markStatsDegraded(lastGood.body, 'd1_unavailable', budget.used, D1_DAILY_ROW_BUDGET);
+      return applySecurityHeaders(new Response(body, { status: 200, headers: {
+        'Content-Type': 'application/json;charset=UTF-8',
+        ...STATS_CORS_HEADERS,
+        'X-Stats-Cache': lastGood.source,
+        'X-D1-Budget-Used': String(budget.used),
+        'Cache-Control': 'no-cache',
+      } }));
+    }
+  } else {
     _statsMemo.set(key, { at: Date.now(), body: text });
+    writeStatsSnapshot(env, ctx, url, text);
     if (cache) {
       try {
-        const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${STATS_CACHE_TTL}` } });
+        const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${ttl}` } });
         ctx.waitUntil(cache.put(new Request(url.toString(), { method: 'GET' }), put));
       } catch (e) { /* ignore */ }
     }
@@ -1965,35 +2129,40 @@ async function handleStatsCached(request, env, ctx, handler) {
   const out = new Response(text, { status: res.status, headers: res.headers });
   out.headers.set('X-Stats-Cache', isError ? 'BYPASS' : 'MISS');
   out.headers.set('X-D1-Budget-Used', String(budget.used));
+  out.headers.set('Cache-Control', isError ? 'no-store' : `public, max-age=${ttl}`);
   return out;
 }
 
 // 估算某个端点单次请求会读多少行（用于预算预扣）
-// 数值来自 2026-11-05 生产实测（events 15,313 行）：
-//   物化路径的接口读几百行；日期范围过滤的接口读「近 N 天行数」；
-//   未走物化/无过滤的接口按整表算。
+// 数值来自 2026-12-20 本地复现（scripts/d1_read_amplification_audit.py）：
+//   物化路径的接口读几百到几千行（stats_uid 全量聚合随用户数线性增长）；
+//   日期范围过滤的接口读「近 N 天行数」；未走物化/无过滤的接口按整表算。
 function estimateRowsForEndpoint(pathname, params) {
-  const EVENTS_TOTAL = 15313; // 生产实测行数
+  const EVENTS_TOTAL = 32000; // 2026-12-19 /api/stats/health 实测 events_count
   const days = Math.min(Math.max(parseInt(params.get('days') || '7', 10) || 7, 1), 90);
-  const perDay = Math.ceil(EVENTS_TOTAL / 107); // 107 天（本地复现库口径）
+  const perDay = Math.ceil(EVENTS_TOTAL / 107); // 107 天窗口（与 005 回填口径一致）
+  // 日期窗口查询按「范围行数 × 回表」估，再乘 1.2 安全系数：
+  // 之前用 15,313/107=144 行/天，实际表已涨到 32,000 行（约 300 行/天），
+  // 低估一半 → 预算闸门在真正打穿额度前不会触发。
+  const windowCost = Math.ceil((perDay * days + 200) * 1.2);
   switch (pathname) {
     case '/api/stats':
-      return 1200;                    // 物化路径：stats_totals + stats_uid(1115) + 当日
     case '/api/stats/summary':
-      return 1300;                    // 物化路径：stats_product + stats_uid
     case '/api/chats':
-      return 800;                     // 物化路径：stats_totals + stats_uid
+      // 物化路径，但 stats_uid 是全量聚合：本地实测 2,800 uid → 约 2.9k 行/次。
+      // 取 5,000 给用户增长留余量（宁可保守，也不要在额度见底后才拦）。
+      return 5000;
     case '/api/mp-stats':
-      return 50;                      // stats_product 单行
+      return 50;                        // stats_product 单行
     case '/api/stats/pages':
     case '/api/stats/events':
     case '/api/stats/sources':
     case '/api/stats/daily':
-      return perDay * days + 200;     // 日期范围过滤：近 N 天行数
+      return windowCost;
     case '/api/stats/health':
-      return 500;                     // created_at 范围扫描（24h）
+      return 600;                       // created_at 范围扫描（24h）+ 物化层 1 行
     default:
-      return 2000;                    // 保守值
+      return 2000;                      // 保守值
   }
 }
 
@@ -2311,12 +2480,17 @@ async function handleStats(request, env) {
         feedback_count: r?.feedback_count || 0,
       });
     } catch (e) {
+      // 2026-12-20 P0-1：D1 不可用 → 明确降级（200 + degraded），不再把内部错误串回显。
+      // 上层 handleStatsCached 会优先回最近一次成功快照。
       console.error('stats: DB query failed', e.message);
       return jsonResponse({
         uv: null, total_users: null, pv: null, chats: null,
         last_event_ts: null, updated: now,
-        note: 'D1 query failed — 看 error 字段的真实原因（2026-11-05 起不再伪装成 no database configured）',
-        error: e.message,
+        source: 'degraded',
+        degraded: true,
+        reason: 'd1_unavailable',
+        note: 'D1 暂不可用：本响应为明确降级（不是 0，也不是真实读数），额度/故障恢复后自动回到 source=db',
+        error: 'd1_unavailable',
       });
     }
   }
@@ -2397,12 +2571,15 @@ async function handleChats(request, env, ctx) {
         since_days: sinceParam ? parseInt(sinceParam) : null,
       });
     } catch (e) {
+      // 2026-12-20 P0-1：原来这里 500，看板直接报错；改为 200 + degraded。
       console.error('chats: DB query failed', e.message);
       return jsonResponse({
-        chats: 0, chats_today: 0, unique_chat_users: 0,
+        chats: null, chats_today: null, unique_chat_users: null,
         last_chat_ts: null, recent: [], updated: now,
-        source: 'db_error', error: e.message,
-      }, 500);
+        source: 'degraded', degraded: true, reason: 'd1_unavailable',
+        note: 'D1 暂不可用：本响应为明确降级（不是 0），恢复后自动回到 source=db',
+        error: 'd1_unavailable',
+      });
     }
   }
   return jsonResponse({
@@ -2465,12 +2642,14 @@ async function handleStatsSummary(request, env) {
         source: 'db',
       });
     } catch (e) {
+      // 2026-12-20 P0-1：降级而不是回显 D1 内部错误；有快照时由 handleStatsCached 优先回快照。
       console.error('stats/summary: DB query failed', e.message);
       return jsonResponse({
-        total_users: 0, total_pageviews: 0, total_feedback: 0, feedback_rate_pct: 0,
+        total_users: null, total_pageviews: null, total_feedback: null, feedback_rate_pct: null,
         per_product: [], updated: now,
-        note: 'D1 query failed — 看 error 字段的真实原因（2026-11-05 起不再伪装成 no database configured）',
-        error: e.message,
+        source: 'degraded', degraded: true, reason: 'd1_unavailable',
+        note: 'D1 暂不可用：本响应为明确降级（不是 0），恢复后自动回到 source=db',
+        error: 'd1_unavailable',
       });
     }
   }
@@ -2678,8 +2857,11 @@ async function handleStatsSources(request, env) {
       },
     });
   } catch (error) {
+    // 2026-12-20 P0-1：对外只给稳定枚举，不回显 D1 内部错误串；带 Retry-After
+    // 让调用方退避（本接口单次扫 N 天窗口，是统计类里最贵的一条）。
+    // 上层 handleStatsCached 命中快照时不会走到这里。
     console.error('stats/sources: DB query failed', error.message);
-    return jsonResponse({ available: false, error: 'stats_sources_query_failed', detail: error.message }, 503);
+    return jsonResponse({ available: false, error: 'd1_unavailable', degraded: true, reason: 'd1_unavailable' }, 503, { 'Retry-After': '600' });
   }
 }
 
@@ -2717,7 +2899,15 @@ async function handleStatsDaily(request, env) {
         source: 'db',
       });
     } catch (e) {
+      // 2026-12-20 P0-1：原来吞掉异常后落到「no database configured」，
+      // 与真实原因（D1 不可用）语义不符；改为明确降级（200 + degraded）。
       console.error('stats/daily: DB query failed', e.message);
+      return jsonResponse({
+        daily: [], days, product: product || null, updated: now,
+        source: 'degraded', degraded: true, reason: 'd1_unavailable',
+        note: 'D1 暂不可用：本响应为明确降级（不是 0 条），恢复后自动回到 source=db',
+        error: 'd1_unavailable',
+      });
     }
   }
   return jsonResponse({ daily: [], updated: now, note: 'no database configured' });
@@ -2756,16 +2946,15 @@ async function handleStatsPages(request, env) {
     } catch (e) {
       // 2026-11-05：原来这里只 console.error 然后往下走到末尾的
       // 「no database configured」分支 —— 异常被吞成「没配数据库」。
-      // 后果：2026-11-05 D1 额度锁死期间，看板上 /api/stats/pages 显示空数组，
-      // 看板上像「没有数据」，实际是「额度超限读不到」，排查方向直接跑偏。
-      // 改为如实回传 error 字段（与 /api/stats、/api/chats 的做法一致）。
+      // 2026-12-20 P0-1：原实现在此返回 500（12-19 实测 /api/stats/pages 500）。
+      // 改为 200 + 明确降级；有快照时由 handleStatsCached 优先回快照。
       console.error('stats/pages: DB query failed', e.message);
       return jsonResponse({
         pages: [], days, product: product || null, updated: now,
-        source: 'db_error',
-        note: 'D1 query failed — 看 error 字段的真实原因',
-        error: e.message,
-      }, 500);
+        source: 'degraded', degraded: true, reason: 'd1_unavailable',
+        note: 'D1 暂不可用：本响应为明确降级（不是 0 条页面），恢复后自动回到 source=db',
+        error: 'd1_unavailable',
+      });
     }
   }
   return jsonResponse({ pages: [], days, product: product || null, updated: now, note: 'no database configured' });
@@ -2794,15 +2983,14 @@ async function handleStatsEvents(request, env) {
         source: 'db',
       });
     } catch (e) {
-      // 2026-11-05：同 handleStatsPages —— 原来异常被吞成「no database configured」，
-      // 额度锁死时看板显示「无数据」而不是「读不到」，排查方向会被带偏。
+      // 2026-12-20 P0-1：同 stats/pages —— 降级 200，不 500，不回显 D1 内部错误。
       console.error('stats/events: DB query failed', e.message);
       return jsonResponse({
         events: [], days, product: product || null, updated: now,
-        source: 'db_error',
-        note: 'D1 query failed — 看 error 字段的真实原因',
-        error: e.message,
-      }, 500);
+        source: 'degraded', degraded: true, reason: 'd1_unavailable',
+        note: 'D1 暂不可用：本响应为明确降级（不是 0 条事件），恢复后自动回到 source=db',
+        error: 'd1_unavailable',
+      });
     }
   }
   return jsonResponse({ events: [], days, product: product || null, updated: now, note: 'no database configured' });
