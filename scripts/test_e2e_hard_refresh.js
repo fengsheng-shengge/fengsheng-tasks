@@ -48,7 +48,7 @@ const PAGES = [
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
       badgeContains: '__TRUTH_DATE__',
-      entriesValue: '6,413',
+      entriesValue: '__ENTRIES_TOTAL__',
       consoleLogMustContain: 'truth-loader',
     }
   },
@@ -81,7 +81,7 @@ const PAGES = [
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
       badgeContains: '__TRUTH_DATE__',
-      entriesValue: '6,413',
+      entriesValue: '__ENTRIES_TOTAL__',
       consoleLogMustContain: 'truth-loader',
     }
   },
@@ -92,7 +92,7 @@ const PAGES = [
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
       badgeContains: '__TRUTH_DATE__',
-      entriesValue: '6,413',
+      entriesValue: '__ENTRIES_TOTAL__',
       consoleLogMustContain: 'truth-loader',
     }
   },
@@ -112,7 +112,7 @@ const PAGES = [
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
       badgeContains: '__TRUTH_DATE__',
-      entriesValue: '6,413',
+      entriesValue: '__ENTRIES_TOTAL__',
       consoleLogMustContain: 'truth-loader',
     }
   },
@@ -142,7 +142,7 @@ const PAGES = [
       dataTruthAtLeast: 1,
       dataTruthResolvedAtLeast: 1,
       badgeContains: '__TRUTH_DATE__',
-      entriesValue: '6,413',
+      entriesValue: '__ENTRIES_TOTAL__',
       consoleLogMustContain: 'truth-loader',
     }
   },
@@ -427,11 +427,14 @@ ${loaderCode}
         `实际 ${resolved.length}`);
     }
 
-    // data-truth entries_total 值
+    // data-truth entries_total 值（期望值随 truth.json 走，不写死存量条数）
+    const entriesTotalText = Number(truth.summary.entries_total).toLocaleString('en-US');
     if (cfg.entriesValue !== undefined) {
       const el = doc.querySelector('[data-truth="summary.entries_total"]');
       const val = el?.textContent?.trim();
-      addCheck(`entries_total 值 == "${cfg.entriesValue}"`, val === cfg.entriesValue, `实际 "${val}"`);
+      const expected = cfg.entriesValue === '__ENTRIES_TOTAL__'
+        ? entriesTotalText : cfg.entriesValue;
+      addCheck(`entries_total 值 == "${expected}"`, val === expected, `实际 "${val}"`);
     }
 
     // legacy ids 存在
