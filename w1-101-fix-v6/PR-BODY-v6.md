@@ -2,6 +2,8 @@ READY_FOR_REVIEW
 
 # fix(events): 埋点 503 读放大、health 降级误报与告警退出码口径（LS11-101 剩余项）
 
+> base：`cb7ae8ceddfbfe8c9d3ecc80871eaec3d8ba13ac`（重定基自 `c90c324`）；补丁 `w1-101-fix-v6-cb7ae8c.patch`，55873 B，sha256 `884e5ad9a5bfb4d69de8aade643d895c7a85c004c57c8232afd28513a41c7fd1`，8 文件 +944 −24，干净树上 `git apply --check` exit 0。
+
 ## 背景
 
 2026-12-17 生产取证：15 个公开页中 12 页命中 `/api/event` 503，响应体回显 `D1_ERROR: ... exceeded D1's free tier daily row read limit`，响应头 `retry-after: 30`；tracker 进入 30s 退避，3 次 pageview 只留 1 条。

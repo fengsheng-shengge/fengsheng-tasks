@@ -4,11 +4,12 @@ READY_FOR_REVIEW
 
 | 项 | 值 |
 | :--- | :--- |
-| base | **`c90c324a82297fd1c139e242e9cea60d97b7111e`**（`git fetch` 后 origin/main 实测值，v6 在此基线上重出） |
+| base | **`cb7ae8ceddfbfe8c9d3ecc80871eaec3d8ba13ac`**（`git fetch` 后 origin/main 实测值；v6 已从 `c90c324` 重定基到该提交） |
 | 工作副本 | `/trae/shared/agv2_527f0b151e02f9136c2b04415d9eb825648f7353/w1-101-fix/` |
-| 补丁 | `w1-101-fix-v6.patch` — **55846 bytes**，sha256 `7f14d738e2667f12f0bd2059f5c01f23d034afd250d11f18c9085cd44c719eee` |
-| 规模 | **8 个文件**，**+944 / −24**，删除文件 0 |
-| `git apply --check`（干净 `c90c324` worktree） | **exit 0**，8 个文件全部「正在检查补丁 …」无冲突 |
+| 补丁 | `w1-101-fix-v6-cb7ae8c.patch` — **55873 bytes**，sha256 `884e5ad9a5bfb4d69de8aade643d895c7a85c004c57c8232afd28513a41c7fd1` |
+| 规模 | **8 个文件**，**+944 / −24**，删除文件 0（与重定基前一致） |
+| `git apply --check`（干净 `cb7ae8c` worktree） | **exit 0**，8 个文件全部「正在检查补丁 …」无冲突、无偏移 |
+| 重定基说明 | 旧 base `c90c324` 上唯一冲突块：`_worker.js` 预算闸门的 `BUDGET-SKIP` 响应头（新 main 在该处新增 `sourcesUnavailable` 503 分支）；解法是把该处两行头改成 `...cachedHeaders()`，语义不变，其余 7 文件零冲突 |
 | 运行时 | Node **v20.19.0**（本机实测，与测试工程师环境一致） |
 | 交付口径 | 共享盘路径 + 文件清单，本轮不给 `computer://` URI |
 
