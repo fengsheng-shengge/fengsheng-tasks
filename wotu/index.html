@@ -1086,11 +1086,16 @@
   <h2>下一期实训营，等你</h2>
   <p id="final-cta-subtitle">7 天改变一个职业方向 · 官方认证 · 结业推工作</p>
   <button class="final-cta-btn" id="signup-toggle">🎯 立即报名</button>
+  <a href="/wotu-sys/login" class="final-cta-small-link" id="wotu-login-link" style="display:inline-block;margin-top:14px;font-size:13px;color:var(--gold);text-decoration:none;border-bottom:1px solid var(--gold);">已有账号？进入学员系统 →</a>
   <div id="signup-form-wrap" aria-hidden="true"></div>
 </section>
 
 <footer>
   <div>© 2026 fengsheng.tech · <span data-truth-badge></span></div>
+  <div>
+    <a href="/wotu-sys/login">沃土实训营 · 学员系统</a> ·
+    <a href="/wotu-sys/register">新学员注册</a>
+  </div>
   <div>
     <a href="https://beian.miit.gov.cn" target="_blank" rel="noopener">京ICP备2026044043号-2</a>
     <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
@@ -1523,7 +1528,7 @@
         if (result.ok) {
           // V2.2 七事件埋点: wotu_apply（后端校验通过）
           fsTrackSafe('wotu_apply', { job: data.job || currentJobId, job_name: (packsData.jobs[currentJobId] || {}).name || '', name_len: (data.name || '').length, has_phone: !!(data.phone), city: data.city || '', grad_year: data.grad_year || '', signup_id: result.signupId || '', source: 'api' });
-          showSignupResult(true, result.signupId);
+          showSignupResult(true, result.signupId, false, result.flask_account);
         } else {
           showSignupResult(false, result.error || '提交失败，请稍后重试');
           btn.disabled = false;
@@ -1548,13 +1553,23 @@
     });
   }
 
-  function showSignupResult(success, msg, isMock) {
+  function showSignupResult(success, msg, isMock, flaskAccount) {
     const wrap = document.getElementById('signup-form-wrap');
     const closeBtn = '<div class="signup-modal-head">' +
         '<h3 class="signup-modal-title">' + (success ? '报名已提交' : '提交遇到问题') + '</h3>' +
         '<button type="button" class="signup-modal-close" aria-label="关闭">×</button>' +
       '</div>';
     const closeAction = 'onclick="document.getElementById(\'signup-toggle\').click()"';
+    // 如果 Flask 自动创建了学员账号，在弹窗里显示方便用户直接登录
+    let flaskInfo = '';
+    if (success && flaskAccount && flaskAccount.user_id) {
+      flaskInfo = '<div style="margin-top:16px;padding:14px;background:var(--cream);border:1px solid var(--gold);border-radius:8px;text-align:left;">' +
+        '<div style="font-size:12px;color:var(--green-deep);font-weight:700;margin-bottom:8px;">🔐 学员账号已自动生成</div>' +
+        '<div style="font-size:13px;color:var(--ink);font-family:monospace;">账号：<b style="color:var(--green-deep);">' + flaskAccount.user_id + '</b></div>' +
+        '<div style="font-size:13px;color:var(--ink);font-family:monospace;margin-top:4px;">密码：<b style="color:var(--green-deep);">' + flaskAccount.password + '</b></div>' +
+        '<div style="font-size:11px;color:var(--ink-soft);margin-top:8px;">请用此账号登录学员系统后尽快修改密码</div>' +
+      '</div>';
+    }
     if (success) {
       wrap.innerHTML =
         '<div class="signup-modal-card">' +
@@ -1562,11 +1577,13 @@
           '<div class="signup-result">' +
             '<div class="success-icon">🎉</div>' +
             '<h3>报名成功！</h3>' +
-            '<p>我们已收到你的报名，会在 48 小时内联系你</p>' +
+            '<p>我们已收到你的报名，会在 48 小时内联系你<br>现在可以进入学员系统查看课表</p>' +
             '<div style="font-size:12px;color:var(--ink-soft);margin-top:14px;">报名编号</div>' +
             '<div class="signup-id">' + msg + '</div>' +
+            flaskInfo +
             (isMock ? '<p style="font-size:11px;opacity:.5;margin-top:12px;">（当前为本地记录，后端 API 上线后会自动同步）</p>' : '') +
-            '<button class="final-cta-btn" style="margin-top:20px;" ' + closeAction + '>关闭</button>' +
+            '<a href="/wotu-sys/login" class="final-cta-btn" style="display:inline-block;margin-top:20px;text-decoration:none;">🚀 立即进入学员系统</a>' +
+            '<button class="final-cta-btn" style="margin-top:12px;background:transparent;color:var(--ink-soft);border:1px solid var(--line);" ' + closeAction + '>稍后再说</button>' +
           '</div>' +
         '</div>';
     } else {
