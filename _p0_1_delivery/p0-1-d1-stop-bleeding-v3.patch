@@ -1,0 +1,2108 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 6c725b7..327f44b 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -311,8 +311,24 @@ jobs:
+         uses: actions/setup-node@v4
+         with:
+           # 视口/交互测试用 CDP 直连，Node 22 才有稳定内置 WebSocket（Node 20 需 --experimental-websocket）。
++          # P0-1 的 D1 计数桩用 node:sqlite（Node 22.5+ 内置），因此这一步也必须在它之前。
+           node-version: '22'
+ 
++      - name: D1 读放大与降级止血回归（P0-1）
++        run: |
++          # 2026-12-20 P0-1：health 共用缓存 + 频率闸门、stats 快照兜底、event 批量写放大、
++          # rollup 降频静态断言。D1 用本地 SQLite 计数桩（tests/support/d1-rowcount.mjs）。
++          # 零第三方依赖，但依赖 node:sqlite → 必须排在 Setup Node 22 之后；缺了直接失败，不 skip 假绿。
++          set -eo pipefail
++          node -e 'const [maj, min] = process.versions.node.split(".").map(Number); if (!(maj > 22 || (maj === 22 && min >= 5))) { console.error("::error::P0-1 计数桩依赖 node:sqlite，需要 Node>=22.5，当前 " + process.version); process.exit(1); } console.log("node " + process.version + " ok");'
++          node --check tests/d1-stop-bleeding.test.mjs
++          node --test tests/d1-stop-bleeding.test.mjs 2>&1 | tee d1-stop-bleeding.log
++          node --check tests/tracker-batch.test.js
++          node --test tests/tracker-batch.test.js 2>&1 | tee tracker-batch.log
++          node --check tests/stats-three-state.test.mjs
++          node --test tests/stats-three-state.test.mjs 2>&1 | tee stats-three-state.log
++          echo "D1_STOP_BLEEDING_DONE"
++
+       - name: /wotu/ 路由与移动端回归（query 保留 / 302 no-store / 顶栏四档 / job 归一 / 三入口）
+         run: |
+           # 零第三方依赖（node:test + 本机 Chrome/CDP）。GitHub-hosted ubuntu 自带
+diff --git a/.github/workflows/d1-stats-rollup.yml b/.github/workflows/d1-stats-rollup.yml
+index 76163e8..aa6f23b 100644
+--- a/.github/workflows/d1-stats-rollup.yml
++++ b/.github/workflows/d1-stats-rollup.yml
+@@ -3,22 +3,26 @@ name: 统计物化层重建（D1 免费额度自愈）
+ # 【用途】
+ # 维护 004/005 建立的统计物化层（stats_* 表）：
+ #   ① 首次上线：建表 + 从 events 全量回填 + 置就绪标记
+-#   ② 每天一次：从 events 全量重算，修正任何增量漂移
++#   ② 定期一次：从 events 全量重算，修正任何增量漂移
+ #
+-# 【为什么必须每天跑】
+-# 统计接口在「rollup_ready」就绪后改读物化表，物化层由写入侧增量维护。
+-# 万一某次增量批次失败（写冲突/D1 抖动），计数会漂移；
+-# 每日全量重算 = 自愈，把漂移压到 24 小时以内。
+-# 重算代价：events 全表扫 4 遍 ≈ 5.5 万行/天，占 500 万免费额度的 1.1%。
++# 【频率：2026-12-20 P0-1 起改为「每周一次 + 按需手动触发」】
++#   原来每天 UTC 00:02 跑一次。005 重建要对 events 全表扫 9 遍、006 校验扫 18 遍，
++#   实测（scripts/measure_rollup_rows.py，2.5 万行 events）单次自吃 ≈ 69.9 万 rows read
++#   / 1.92 万 rows written，按天算 ≈ 每天白吃 14% 的免费读额度，且固定在额度刚重置时跑。
++#   现在：
++#     · 定时降为每周日一次（UTC 03:17 = 北京 11:17，避开周日凌晨的其他定时任务）；
++#     · 其余时间一律用 workflow_dispatch 按需触发（发现漂移 / 口径变更 / 回填后手动跑）。
++#   代价：增量漂移的自愈窗口从 24 小时放宽到 7 天。
++#   补偿：写入侧增量维护（_worker.js buildRollupStatements）保持实时；006 校验仍是硬闸门，
++#         任何漂移在下次周跑或手动触发时必然暴露，不会静默累积到口径失真。
+ #
+ # 【时点选择】
+-# cron "2 0 * * *" = UTC 00:02 = 北京时间 08:02。
+-# D1 免费额度在 UTC 00:00 恢复，选在恢复后 2 分钟，避开额度尚未刷新的时段。
++# 周日 UTC 03:17 —— D1 免费额度 UTC 00:00 恢复后 3 小时，避开 00:00–01:00 的额度刷新窗口。
+ # ============================================================================
+ on:
+   schedule:
+-    # 北京时间 08:02（UTC 00:02）—— D1 免费额度 UTC 00:00 恢复之后
+-    - cron: "2 0 * * *"
++    # 每周日 03:17 UTC（北京时间 11:17）
++    - cron: "17 3 * * 0"
+   workflow_dispatch:
+     inputs:
+       db_name:
+diff --git a/_worker.js b/_worker.js
+index 67d45f6..904de22 100644
+--- a/_worker.js
++++ b/_worker.js
+@@ -2027,25 +2027,104 @@ async function handleEvent(request, env) {
+ const STATS_CACHE_TTL = 900; // 秒（15 分钟：288 次/天会打穿 500 万行额度，96 次/天安全）
+ const _statsMemo = new Map(); // key → { at, body }
+ 
++// 2026-12-20 P0-1：缓存键不认「纯噪声参数」。
++// 原来 key = pathname + 完整 query，于是任何调用方加一个 ?_=时间戳 就能绕过 15 分钟缓存，
++// 每次都直打 D1（truth-loader 之类前端脚本正是 ?_=Date.now() 的写法）。
++// 这里只剔除确实不影响输出的噪声参数；?days= / ?product= 这类业务参数照常参与分键，
++// ?probe= / ?reconcile= 这类「显式要求回源」的参数也照常参与分键（对账闸门依赖它拿实时值）。
++const STATS_CACHE_NOISE_PARAMS = new Set(['_', '_t', '_ts', 'ts', 'cb', 'nocache', 'cachebust']);
+ function statsCacheKey(url) {
+-  return url.origin + url.pathname + '?' + url.search;
++  const params = [...url.searchParams.entries()]
++    .filter(([k]) => !STATS_CACHE_NOISE_PARAMS.has(k.toLowerCase()))
++    .sort((a, b) => (a[0] === b[0] ? (a[1] < b[1] ? -1 : 1) : (a[0] < b[0] ? -1 : 1)));
++  const qs = params.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
++  return url.origin + url.pathname + (qs ? '?' + qs : '');
+ }
+ 
++// ============================================================
++//  /api/health 与 /mentor-api/health 的缓存 + 频率闸门（2026-12-20 P0-1）
++// ------------------------------------------------------------
++//  两条路由此前各自一个缓存键：同一份健康数据被探两次，监控同时打两条就翻倍。
++//  这里合并成「一个共享键 + 一道 KV 探针闸门」：
++//    ① 共享边缘缓存（120s）：两条路由命中同一份；
++//    ② KV 探针闸门（60s）：边缘缓存被逐出/不可用时，60 秒内最多打 1 次 D1，
++//       其余请求拿 KV 里上一次成功快照，响应头标 X-Stats-Cache: COALESCED。
++//    ③ 降级态永不入缓存、永不进快照 —— D1 真出错就必须如实报 degraded。
++// ============================================================
++const HEALTH_CACHE_TTL_SECONDS = 120;
++const HEALTH_PROBE_MIN_INTERVAL_MS = 60_000;
++const HEALTH_CACHE_KEY_PATH = '/__p0_1_shared__/api/health';
++const HEALTH_SNAPSHOT_KV_KEY = 'health_probe_snapshot_v1';
++
++// 统计接口「上一次成功响应」快照（KV，跨 isolate、可跨边缘缓存逐出）
++const STATS_SNAPSHOT_KV_PREFIX = 'stats_snapshot_v1:';
++const STATS_SNAPSHOT_TTL_SECONDS = 7 * 24 * 3600;
++// 三态之 B：无快照 + D1 报错时，读接口统一 503 + Retry-After（秒）。
++// 60s 与统计缓存 TTL / 健康探针闸门同量级：给 D1 一个自然恢复窗口，也压住客户端重试风暴。
++const STATS_UNAVAILABLE_RETRY_AFTER = 60;
++
+ // 所有 stats 缓存快路径都需要 CORS 头（因为没走 jsonResponse）
+ const STATS_CORS_HEADERS = {
+   'Access-Control-Allow-Origin': 'https://fengsheng.tech',
+   'Vary': 'Origin',
+ };
+ 
++// 把上一次成功响应改写成「明确的降级快照」——绝不让调用方把它当成实时值或 0。
++function snapshotDegradedBody(rawBody, at) {
++  let obj;
++  try { obj = JSON.parse(rawBody); } catch { return null; }
++  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
++  delete obj.error;
++  delete obj.detail;
++  return JSON.stringify({
++    ...obj,
++    degraded: true,
++    source: 'snapshot',
++    reason: 'd1_query_failed',
++    snapshot_age_s: Math.max(0, Math.round((Date.now() - Number(at || 0)) / 1000)),
++    note: 'D1 读取失败：本响应是上一次成功快照，不是实时值，也不是 0。',
++  });
++}
++
++async function readSnapshot(env, snapshotKey) {
++  if (!snapshotKey || !env || !env.FEEDBACK_KV) return null;
++  try {
++    const raw = await env.FEEDBACK_KV.get(snapshotKey);
++    if (!raw) return null;
++    const obj = JSON.parse(raw);
++    return obj && obj.body ? obj : null;
++  } catch (e) {
++    return null;
++  }
++}
++
++async function writeSnapshot(env, snapshotKey, body) {
++  if (!snapshotKey || !env || !env.FEEDBACK_KV) return;
++  try {
++    await env.FEEDBACK_KV.put(
++      snapshotKey,
++      JSON.stringify({ at: Date.now(), body }),
++      { expirationTtl: STATS_SNAPSHOT_TTL_SECONDS }
++    );
++  } catch (e) { /* 快照是尽力而为，KV 不可用时不影响主流程 */ }
++}
++
+ async function handleStatsCached(request, env, ctx, handler, options) {
+   const url = new URL(request.url);
+-  const key = statsCacheKey(url);
+   const opts = options || {};
++  // 2026-12-20 P0-1：允许调用方指定共享缓存键（/api/health 与 /mentor-api/health 合并成一份）
++  const key = typeof opts.cacheKey === 'string' && opts.cacheKey ? opts.cacheKey : statsCacheKey(url);
++  const cacheRequest = () => new Request(key, { method: 'GET' });
+   const ttl = Number.isFinite(opts.ttl) && opts.ttl > 0 ? opts.ttl : STATS_CACHE_TTL;
+   const noStore = !!opts.noStore;
+   // 2026-12-17 v4：某些接口的「降级态」没有 error 键（如 status=degraded / db=circuit_open），
+   // 只靠 /"error":/ 判定会把降级态一起缓存住。这里允许调用方传谓词，命中即不入缓存。
+   const bypassWhen = typeof opts.bypassWhen === 'function' ? opts.bypassWhen : null;
++  const snapshotKey = typeof opts.snapshotKey === 'string' && opts.snapshotKey
++    ? opts.snapshotKey
++    : (typeof opts.snapshotPrefix === 'string' && opts.snapshotPrefix ? opts.snapshotPrefix + key : null);
++  const probeIntervalMs = Number(opts.probeIntervalMs) > 0 ? Number(opts.probeIntervalMs) : 0;
++  const snapshotOnError = !!opts.snapshotOnError;
+   const cachedHeaders = () => ({
+     'Content-Type': 'application/json;charset=UTF-8',
+     ...STATS_CORS_HEADERS,
+@@ -2067,10 +2146,15 @@ async function handleStatsCached(request, env, ctx, handler, options) {
+     try { cache0 = caches.default; } catch (e) { cache0 = null; }
+     if (cache0) {
+       try {
+-        const hit = await cache0.match(new Request(url.toString(), { method: 'GET' }));
++        const hit = await cache0.match(cacheRequest());
+         if (hit) stale = await hit.text();
+       } catch (e) { /* ignore */ }
+     }
++    if (!stale) {
++      // 边缘缓存被逐出时，KV 快照是第二道兜底（跨 isolate 有效）
++      const snap = await readSnapshot(env, snapshotKey);
++      if (snap) stale = snapshotDegradedBody(snap.body, snap.at);
++    }
+     const sourcesUnavailable = url.pathname === '/api/stats/sources' && !stale;
+     const body = stale || JSON.stringify(sourcesUnavailable ? {
+       available: false,
+@@ -2091,6 +2175,8 @@ async function handleStatsCached(request, env, ctx, handler, options) {
+       ...cachedHeaders(),
+       'X-Stats-Cache': stale ? 'STALE' : 'BUDGET-SKIP',
+       'X-D1-Budget-Used': String(budget.used),
++      // 2026-12-20 P0-1 v3：503 一律带 Retry-After（与三态之 B 同口径）
++      ...(sourcesUnavailable ? { 'Retry-After': String(STATS_UNAVAILABLE_RETRY_AFTER) } : {}),
+     } }));
+   }
+ 
+@@ -2106,7 +2192,7 @@ async function handleStatsCached(request, env, ctx, handler, options) {
+   try { cache = caches.default; } catch (e) { cache = null; }
+   if (cache) {
+     try {
+-      const hit = await cache.match(new Request(url.toString(), { method: 'GET' }));
++      const hit = await cache.match(cacheRequest());
+       if (hit) {
+         const body = await hit.text();
+         _statsMemo.set(key, { at: Date.now(), body });
+@@ -2115,18 +2201,83 @@ async function handleStatsCached(request, env, ctx, handler, options) {
+     } catch (e) { /* 缓存不可用则直连 D1 */ }
+   }
+ 
++  // ④ 探针频率闸门（KV，跨 isolate）：边缘缓存被逐出时，窗口内最多打 1 次 D1。
++  const snap = await readSnapshot(env, snapshotKey);
++  if (probeIntervalMs > 0 && snap && Date.now() - Number(snap.at || 0) < probeIntervalMs) {
++    const ageS = Math.max(0, Math.round((Date.now() - Number(snap.at || 0)) / 1000));
++    return applySecurityHeaders(new Response(snap.body, { status: 200, headers: {
++      ...cachedHeaders(),
++      'X-Stats-Cache': 'COALESCED',
++      'X-Health-Source': 'kv-snapshot',
++      'X-Snapshot-Age': String(ageS),
++      'X-D1-Budget-Used': String(budget.used),
++    } }));
++  }
++
+   const res = await handler(request, env);
+   const text = await res.clone().text();
+-  const isError = /"error"\s*:/.test(text) || /no database configured/.test(text) || !!(bypassWhen && bypassWhen(text));
++  // 2026-12-20 P0-1 v3：daily 的失败体不带 error 键，用 reason 兜住，避免被当成成功写入缓存
++  const isError = /"error"\s*:/.test(text) || /no database configured/.test(text)
++    || /"reason"\s*:\s*"d1_query_failed"/.test(text)
++    || /"degraded"\s*:\s*true/.test(text)
++    || !!(bypassWhen && bypassWhen(text));
+   if (!isError) {
+     _statsMemo.set(key, { at: Date.now(), body: text });
+     if (cache) {
+       try {
+         const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${ttl}` } });
+-        ctx.waitUntil(cache.put(new Request(url.toString(), { method: 'GET' }), put));
++        ctx.waitUntil(cache.put(cacheRequest(), put));
+       } catch (e) { /* ignore */ }
+     }
++    if (snapshotKey) ctx.waitUntil(writeSnapshot(env, snapshotKey, text));
++  }
++
++  // ⑤ D1 出错时的兜底（2026-12-20 P0-1 / v3 三态）
++  //   统一三态：
++  //     A. 有上一次成功快照 → 200 + X-Stats-Cache: SNAPSHOT + degraded:true + snapshot_age_s
++  //     B. 无快照且 D1 报错、且该端点声明了 unavailableStatus → 503 + Retry-After + 机器可读体
++  //     C. 其余（未声明 503 的端点）→ 保持原状态码，但响应体必须已去敏（见各 handler）
++  //   选择 B 而不是「保持 500」的理由见 REPORT §3.2.1：
++  //     500 让调用方以为是「服务器 bug」，会触发重试风暴；503 + Retry-After 表达「暂时不可用、
++  //     稍后重试」，与 /api/stats/sources 既有口径一致，且不会把失败渲染成 0/空数组。
++  if (isError && snapshotOnError && snap && snap.body) {
++    const degradedBody = snapshotDegradedBody(snap.body, snap.at);
++    if (degradedBody) {
++      return applySecurityHeaders(new Response(degradedBody, { status: 200, headers: {
++        ...cachedHeaders(),
++        'Cache-Control': 'no-cache, no-store, must-revalidate',
++        'X-Stats-Cache': 'SNAPSHOT',
++        'X-Snapshot-Age': String(Math.max(0, Math.round((Date.now() - Number(snap.at || 0)) / 1000))),
++        'X-D1-Budget-Used': String(budget.used),
++      } }));
++    }
++  }
++
++  // ⑤-b 无快照 + D1 报错 → 503 + Retry-After（三态之 B）
++  if (isError && opts.unavailableStatus === 503) {
++    const retryAfter = Number(opts.unavailableRetryAfter) > 0
++      ? Number(opts.unavailableRetryAfter)
++      : STATS_UNAVAILABLE_RETRY_AFTER;
++    // 两种机器可读体，二选一，都只给稳定枚举：
++    //   { available:false, reason }（sources 既有契约，保留 error 稳定码以兼容）
++    //   { ok:false, code }（pages / events / chats）
++    const payload = opts.unavailableKind === 'available'
++      ? {
++        available: false,
++        reason: 'd1_query_failed',
++        ...(opts.unavailableCode ? { error: opts.unavailableCode } : {}),
++        retry_after: retryAfter,
++      }
++      : { ok: false, code: opts.unavailableCode || 'd1_query_failed', retry_after: retryAfter };
++    return applySecurityHeaders(new Response(JSON.stringify(payload), { status: 503, headers: {
++      ...cachedHeaders(),
++      'Cache-Control': 'no-cache, no-store, must-revalidate',
++      'Retry-After': String(retryAfter),
++      'X-Stats-Cache': 'BYPASS',
++      'X-D1-Budget-Used': String(budget.used),
++    } }));
+   }
++
+   const out = new Response(text, { status: res.status, headers: res.headers });
+   out.headers.set('X-Stats-Cache', isError ? 'BYPASS' : 'MISS');
+   out.headers.set('X-D1-Budget-Used', String(budget.used));
+@@ -2484,8 +2635,9 @@ async function handleStats(request, env) {
+       return jsonResponse({
+         uv: null, total_users: null, pv: null, chats: null,
+         last_event_ts: null, updated: now,
+-        note: 'D1 query failed — 看 error 字段的真实原因（2026-11-05 起不再伪装成 no database configured）',
+-        error: e.message,
++        degraded: true, source: 'db_error',
++        note: 'D1 query failed — 数值为 null 表示「读不到」，不是 0',
++        error: 'd1_query_failed',
+       });
+     }
+   }
+@@ -2567,10 +2719,11 @@ async function handleChats(request, env, ctx) {
+       });
+     } catch (e) {
+       console.error('chats: DB query failed', e.message);
++      // 2026-12-20 P0-1 v3：去敏；上层改写为 503 + Retry-After，不把「读不到」渲染成 chats=0。
+       return jsonResponse({
+-        chats: 0, chats_today: 0, unique_chat_users: 0,
+-        last_chat_ts: null, recent: [], updated: now,
+-        source: 'db_error', error: e.message,
++        source: 'db_error',
++        note: 'D1 query failed — 数值不可用，不是 0',
++        error: 'd1_query_failed',
+       }, 500);
+     }
+   }
+@@ -2635,11 +2788,16 @@ async function handleStatsSummary(request, env) {
+       });
+     } catch (e) {
+       console.error('stats/summary: DB query failed', e.message);
++      // 2026-12-20 P0-1：不再用「200 + 全 0」表达失败。
++      // 全 0 会被看板当成「今天真的没流量」，正是 11-05 排查跑偏的同一个坑。
++      // 计数值改回 null（前端 `x || 0` 仍安全），并显式标 degraded，调用方能一眼区分。
+       return jsonResponse({
+-        total_users: 0, total_pageviews: 0, total_feedback: 0, feedback_rate_pct: 0,
++        total_users: null, total_pageviews: null, total_feedback: null, feedback_rate_pct: null,
+         per_product: [], updated: now,
+-        note: 'D1 query failed — 看 error 字段的真实原因（2026-11-05 起不再伪装成 no database configured）',
+-        error: e.message,
++        degraded: true,
++        source: 'db_error',
++        note: 'D1 query failed — 数值为 null 表示「读不到」，不是 0',
++        error: 'd1_query_failed',
+       });
+     }
+   }
+@@ -2848,7 +3006,9 @@ async function handleStatsSources(request, env) {
+     });
+   } catch (error) {
+     console.error('stats/sources: DB query failed', error.message);
+-    return jsonResponse({ available: false, error: 'stats_sources_query_failed', detail: error.message }, 503);
++    // 2026-12-20 P0-1 v3：去掉 detail（原样回显 D1_SQLERROR 文本），只留稳定码；
++    // Retry-After 由上层 handleStatsCached 统一加（三态之 B）。
++    return jsonResponse({ available: false, reason: 'd1_query_failed', error: 'stats_sources_query_failed' }, 503);
+   }
+ }
+ 
+@@ -2887,6 +3047,14 @@ async function handleStatsDaily(request, env) {
+       });
+     } catch (e) {
+       console.error('stats/daily: DB query failed', e.message);
++      // 2026-12-20 P0-1 v3：不再把异常吞成「no database configured」——
++      // 那会把「读不到」说成「没配库」，是 11-05 排查跑偏的同一类误导。
++      // 无快照时上层按「无快照 + 报错」处理（daily 未声明 503，保持 200 但显式 degraded）。
++      return jsonResponse({
++        daily: [], updated: now,
++        degraded: true, source: 'db_error', reason: 'd1_query_failed',
++        note: 'D1 query failed — 数值不可用，不是 0',
++      });
+     }
+   }
+   return jsonResponse({ daily: [], updated: now, note: 'no database configured' });
+@@ -2929,11 +3097,13 @@ async function handleStatsPages(request, env) {
+       // 看板上像「没有数据」，实际是「额度超限读不到」，排查方向直接跑偏。
+       // 改为如实回传 error 字段（与 /api/stats、/api/chats 的做法一致）。
+       console.error('stats/pages: DB query failed', e.message);
++      // 2026-12-20 P0-1 v3：不把 D1 错误串 / SQL / 表名回给公网。只留稳定码。
++      // 无快照时上层 handleStatsCached 会把它改写成 503 + Retry-After（三态之 B）。
+       return jsonResponse({
+         pages: [], days, product: product || null, updated: now,
+         source: 'db_error',
+-        note: 'D1 query failed — 看 error 字段的真实原因',
+-        error: e.message,
++        note: 'D1 query failed — 数值不可用，不是 0',
++        error: 'd1_query_failed',
+       }, 500);
+     }
+   }
+@@ -2966,11 +3136,12 @@ async function handleStatsEvents(request, env) {
+       // 2026-11-05：同 handleStatsPages —— 原来异常被吞成「no database configured」，
+       // 额度锁死时看板显示「无数据」而不是「读不到」，排查方向会被带偏。
+       console.error('stats/events: DB query failed', e.message);
++      // 2026-12-20 P0-1 v3：同 handleStatsPages —— 去敏，只留稳定码；上层改写为 503 + Retry-After。
+       return jsonResponse({
+         events: [], days, product: product || null, updated: now,
+         source: 'db_error',
+-        note: 'D1 query failed — 看 error 字段的真实原因',
+-        error: e.message,
++        note: 'D1 query failed — 数值不可用，不是 0',
++        error: 'd1_query_failed',
+       }, 500);
+     }
+   }
+@@ -3035,8 +3206,11 @@ async function handleStatsHealth(request, env) {
+       feedback_count: feedbackCount?.cnt || 0,
+     });
+   } catch (e) {
++    // 2026-12-20 P0-1：与上面 d1Probe.error 分支同口径 —— 对外只给稳定枚举，
++    // 原始异常只进日志。旧实现这里直接回 e.message，等于把 D1 内部错误串/表名回显给公网。
++    console.error('stats/health: DB query failed', (e && e.message) || e);
+     recordD1Failure();
+-    return jsonResponse({ ...base, status: 'degraded', db: 'error', db_connected: false, error: e.message });
++    return jsonResponse({ ...base, status: 'degraded', db: 'error', db_connected: false, error: 'd1_query_failed' });
+   }
+ }
+ 
+@@ -5636,9 +5810,25 @@ export default {
+       // 监控按分钟轮询时，单这一条就能占掉大量 rows read。
+       // 改为与统计接口同一套 120s 共享缓存 + 预算预扣；失败响应（error 字段）不缓存，
+       // 降级态（error_count/circuit_open/not_configured）也不缓存 —— 否则真故障最晚 2 分钟才暴露。
++      // 2026-12-20 P0-1：
++      //   ① 两条路由合并到同一个缓存键（原来各一份，同一份健康数据被探两次）；
++      //   ② 追加 KV 探针闸门（60s）：边缘缓存被逐出时也不会每次请求都直打 D1；
++      //   ③ 降级态不进快照、不进缓存，D1 真出错就如实返回 degraded。
++      //   ④ 只有「无 query 的生产轮询路径」才共享缓存键 + 启用闸门。
++      //      带 query（如 P2 并发用例的 ?c=1）视为显式要求独立探测：各建各的键、不合并、不过闸门，
++      //      否则缓存会把「ok」喂给本该报 degraded 的失败请求（P2 health 4/0 用例明确禁止）。
++      const healthQuery = [...url.searchParams.entries()]
++        .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
++        .map(([k, v]) => `${k}=${v}`)
++        .join('&');
++      const healthSharedKey = url.origin + HEALTH_CACHE_KEY_PATH + (healthQuery ? '?' + healthQuery : '');
++      const healthPlainProbe = url.search === '';
+       return handleStatsCached(request, env, ctx, handleStatsHealth, {
+-        ttl: 120,
++        ttl: HEALTH_CACHE_TTL_SECONDS,
+         noStore: true,
++        cacheKey: healthSharedKey,
++        snapshotKey: healthPlainProbe ? HEALTH_SNAPSHOT_KV_KEY : null,
++        probeIntervalMs: healthPlainProbe ? HEALTH_PROBE_MIN_INTERVAL_MS : 0,
+         bypassWhen: (body) => /"status"\s*:\s*"degraded"/.test(body)
+           || /"degraded"\s*:\s*true/.test(body)
+           || /"db"\s*:\s*"(circuit_open|not_configured|error)"/.test(body)
+@@ -5705,13 +5895,22 @@ export default {
+     }
+ 
+     // Stats（统计类接口走缓存层，避免高频轮询把 D1 免费额度打穿）
+-    if (path === '/api/stats') return handleStatsCached(request, env, ctx, handleStats);
+-    if (path === '/api/stats/summary') return handleStatsCached(request, env, ctx, handleStatsSummary);
+-    if (path === '/api/stats/daily') return handleStatsCached(request, env, ctx, handleStatsDaily);
++    // 2026-12-20 P0-1：统一挂「上一次成功快照」兜底 —— D1 读失败时回快照（标 degraded:true +
++    // snapshot_age_s），不再把「读不到」渲染成 500 / 全 0。快照键跟随归一化后的缓存键。
++    const STATS_SNAPSHOT_OPTS = { snapshotPrefix: STATS_SNAPSHOT_KV_PREFIX, snapshotOnError: true };
++    // 2026-12-20 P0-1 v3 三态：pages / events / chats 与 sources 同口径 ——
++    // 有快照 200+SNAPSHOT；无快照且 D1 报错统一 503 + Retry-After（不再 500、不再回显 D1 错误串）。
++    const STATS_503_OPTS = { ...STATS_SNAPSHOT_OPTS, unavailableStatus: 503 };
++    const STATS_503_AVAILABLE_OPTS = {
++      ...STATS_503_OPTS, unavailableKind: 'available', unavailableCode: 'stats_sources_query_failed',
++    };
++    if (path === '/api/stats') return handleStatsCached(request, env, ctx, handleStats, STATS_SNAPSHOT_OPTS);
++    if (path === '/api/stats/summary') return handleStatsCached(request, env, ctx, handleStatsSummary, STATS_SNAPSHOT_OPTS);
++    if (path === '/api/stats/daily') return handleStatsCached(request, env, ctx, handleStatsDaily, STATS_SNAPSHOT_OPTS);
+     if (path === '/api/stats/health') return handleStatsCached(request, env, ctx, handleStatsHealth);
+-    if (path === '/api/stats/pages') return handleStatsCached(request, env, ctx, handleStatsPages);
+-    if (path === '/api/stats/sources') return handleStatsCached(request, env, ctx, handleStatsSources);
+-    if (path === '/api/stats/events') return handleStatsCached(request, env, ctx, handleStatsEvents);
++    if (path === '/api/stats/pages') return handleStatsCached(request, env, ctx, handleStatsPages, STATS_503_OPTS);
++    if (path === '/api/stats/sources') return handleStatsCached(request, env, ctx, handleStatsSources, STATS_503_AVAILABLE_OPTS);
++    if (path === '/api/stats/events') return handleStatsCached(request, env, ctx, handleStatsEvents, STATS_503_OPTS);
+     if (path === '/api/mp-stats') return handleStatsCached(request, env, ctx, handleMpStats);
+ 
+ 
+@@ -5783,7 +5982,7 @@ export default {
+     // /api/chats — dedicated chat count endpoint (fix chats=0 root cause)
+     // 2026-12-17：此前唯一绕过统计缓存层与 D1 预算闸门的读接口（每次 4–5 条 events 查询），
+     // 与 /api/stats 同口径走 15 分钟缓存 + 预算预扣，堵住额度被单点打穿的缺口。
+-    if (path === '/api/chats') return handleStatsCached(request, env, ctx, handleChats);
++    if (path === '/api/chats') return handleStatsCached(request, env, ctx, handleChats, STATS_503_OPTS);
+ 
+     // V2.2 Issue #258 API 契约对齐（alias / 新增）
+     // GET /api/scene-cards — 读取 data/v3/scene_cards.json
+diff --git a/scripts/measure_d1_rows.mjs b/scripts/measure_d1_rows.mjs
+new file mode 100644
+index 0000000..a454133
+--- /dev/null
++++ b/scripts/measure_d1_rows.mjs
+@@ -0,0 +1,338 @@
++#!/usr/bin/env node
++/**
++ * P0-1 读/写放大实测：把同一批请求样本打到指定 _worker.js 上，输出每样本的
++ * rows_read / rows_written（本地 SQLite 实执行计数，口径见 tests/support/d1-rowcount.mjs）。
++ *
++ * 关键建模：
++ *   · 用「worker 实例池」模拟多个 isolate（每次 import 带不同 query 参数 = 独立模块状态），
++ *     caches.default 与 KV 是共享的 —— 与生产一致。
++ *   · 可关闭边缘缓存（--no-edge-cache）模拟缓存未命中/被逐出，这正是 KV 频率闸门要兜的场景。
++ *
++ * 用法：
++ *   node scripts/measure_d1_rows.mjs --worker _worker.js --label after
++ *   node scripts/measure_d1_rows.mjs --worker /tmp/base/_worker.js --label before --no-edge-cache
++ */
++import { readFile, copyFile, mkdtemp } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { pathToFileURL } from 'node:url';
++import { createCountingD1, createCacheStubs } from '../tests/support/d1-rowcount.mjs';
++
++const ROOT = path.resolve(import.meta.dirname, '..');
++// Worker 内部 console.* 会污染 stdout 的 JSON —— 实测期间静音，摘要统一走 process.stderr.write
++const realConsole = { log: console.log, warn: console.warn, error: console.error };
++console.log = () => {};
++console.warn = () => {};
++console.error = () => {};
++const argv = process.argv.slice(2);
++function arg(name, fallback) {
++  const i = argv.indexOf(`--${name}`);
++  return i >= 0 && argv[i + 1] ? argv[i + 1] : fallback;
++}
++const workerArg = arg('worker', path.join(ROOT, '_worker.js'));
++const label = arg('label', 'worker');
++const SEED_EVENTS = Number(arg('events', '25000'));
++const EDGE_CACHE = !argv.includes('--no-edge-cache');
++
++// ---------- 数据集：45 天、2.4 万事件 ----------
++function seedRows(n) {
++  const products = ['home', 'knowledge', 'workspace', 'entry', 'reports', 'mini-program'];
++  const types = ['pageview', 'pageview', 'pageview', 'pageview', 'scroll_depth', 'scroll_depth',
++    'click', 'chat', 'reply_submit'];
++  const nowMs = Date.UTC(2026, 11, 19, 12, 0, 0);
++  const rows = [];
++  for (let i = 0; i < n; i += 1) {
++    const ts = nowMs - Math.floor((i / n) * 45 * 86400_000);
++    rows.push({
++      uid: `u${i % 2400}`,
++      event_type: types[i % types.length],
++      page: `/${products[i % products.length]}/`,
++      product: products[i % products.length],
++      referrer: i % 7 === 0 ? 'https://www.baidu.com/s?wd=x' : '',
++      source: '{}',
++      data: types[i % types.length] === 'scroll_depth' ? '{"depth":75}' : '{}',
++      ts,
++      created_at: Math.floor(ts / 1000),
++    });
++  }
++  return rows;
++}
++
++const MIGRATIONS = ['001_create_events.sql', '004_create_stats_rollup.sql',
++  '007_add_events_query_indexes.sql', '010_add_events_dedupe_unique_index.sql'];
++
++let schemaSqlCache = null;
++async function schemaSql() {
++  if (schemaSqlCache) return schemaSqlCache;
++  schemaSqlCache = [];
++  for (const f of MIGRATIONS) schemaSqlCache.push(await readFile(path.join(ROOT, 'migrations', f), 'utf8'));
++  return schemaSqlCache;
++}
++
++async function buildDb() {
++  const counting = createCountingD1({ schemaSql: await schemaSql(), events: seedRows(SEED_EVENTS) });
++  const rebuild = await readFile(path.join(ROOT, 'migrations', '005_rebuild_stats_rollup.sql'), 'utf8');
++  counting.execScript(rebuild); // 物化层回填，统计接口切到物化路径（= 线上现状）
++  return counting;
++}
++
++// ---------- Worker 实例池（模拟多 isolate） ----------
++const tmp = await mkdtemp(path.join(tmpdir(), 'p01-measure-'));
++const workerPath = path.join(tmp, 'worker.mjs');
++await copyFile(workerArg, workerPath);
++
++let POOL = [];
++let poolCursor = 0;
++let instanceSeq = 0;
++async function loadPool(size = 12) {
++  POOL = [];
++  for (let i = 0; i < size; i += 1) {
++    // 每次用全新 query 参数 → ESM 视为新模块，等价于一个全新 isolate
++    instanceSeq += 1;
++    POOL.push((await import(pathToFileURL(workerPath).href + `?i=${instanceSeq}`)).default);
++  }
++}
++function nextWorker() {
++  const w = POOL[poolCursor % POOL.length];
++  poolCursor += 1;
++  return w;
++}
++
++let stubs = null;
++function installStubs() {
++  stubs = createCacheStubs();
++  if (!EDGE_CACHE) {
++    stubs.caches.default.match = async () => undefined;
++    stubs.caches.default.put = async () => undefined;
++  }
++  globalThis.caches = stubs.caches;
++  return stubs;
++}
++
++const ctx = { waitUntil: (p) => { if (p && p.catch) p.catch(() => {}); }, passThroughOnException() {} };
++const ASSETS = { fetch: async () => new Response('not found', { status: 404 }) };
++
++function makeEnv(counting, withKV = true) {
++  return { DB: counting.DB, ...(withKV ? { FEEDBACK_KV: stubs.KV } : {}), ASSETS };
++}
++
++let ipSeq = 0;
++function req(pathname, { method = 'GET', body, ip } = {}) {
++  ipSeq += 1;
++  return new Request(`https://fengsheng.tech${pathname}`, {
++    method,
++    headers: {
++      Host: 'fengsheng.tech',
++      Origin: 'https://fengsheng.tech',
++      'CF-Connecting-IP': ip || `203.0.113.${ipSeq % 250}`,
++      'User-Agent': 'Mozilla/5.0 (compatible; p01-measure)',
++      ...(body ? { 'Content-Type': 'application/json' } : {}),
++    },
++    ...(body ? { body } : {}),
++  });
++}
++
++function headersOf(res) {
++  return {
++    'X-Stats-Cache': res.headers.get('X-Stats-Cache'),
++    'X-Health-Source': res.headers.get('X-Health-Source'),
++    'X-D1-Budget-Used': res.headers.get('X-D1-Budget-Used'),
++    'Retry-After': res.headers.get('Retry-After'),
++    'Cache-Control': res.headers.get('Cache-Control'),
++  };
++}
++
++async function hit(worker, counting, pathname, opts) {
++  counting.reset();
++  const res = await worker.fetch(req(pathname, opts), makeEnv(counting), ctx);
++  const text = await res.text();
++  const snap = counting.snapshot();
++  return {
++    path: pathname, status: res.status,
++    rows_read: snap.rows_read, rows_written: snap.rows_written, statements: snap.statements,
++    headers: headersOf(res),
++    body: text.length > 800 ? text.slice(0, 800) + '…' : text,
++  };
++}
++
++async function sample(name, count, pathname, opts = {}) {
++  installStubs();
++  await loadPool();
++  const counting = await buildDb();
++  const out = [];
++  for (let i = 0; i < count; i += 1) {
++    const p = typeof pathname === 'function' ? pathname(i) : pathname;
++    out.push(await hit(nextWorker(), counting, p, { ...opts, ip: opts.ip || `198.51.100.${(i % 200) + 10}` }));
++  }
++  return {
++    name, count, requests: out,
++    total_rows_read: out.reduce((a, b) => a + b.rows_read, 0),
++    total_rows_written: out.reduce((a, b) => a + b.rows_written, 0),
++    total_statements: out.reduce((a, b) => a + b.statements, 0),
++    d1_probes: out.filter(r => r.rows_read > 0).length,
++  };
++}
++
++function pageLoadEvents(baseTs) {
++  return [
++    { type: 'pageview', uid: 'u-page-1', page: '/knowledge/', product: 'knowledge', ts: baseTs },
++    { type: 'scroll_depth', uid: 'u-page-1', page: '/knowledge/', product: 'knowledge', ts: baseTs + 800, data: { depth: 50 } },
++    { type: 'scroll_depth', uid: 'u-page-1', page: '/knowledge/', product: 'knowledge', ts: baseTs + 1600, data: { depth: 100 } },
++    { type: 'click', uid: 'u-page-1', page: '/knowledge/', product: 'knowledge', ts: baseTs + 2400, data: { target: 'cta' } },
++    { type: 'click', uid: 'u-page-1', page: '/knowledge/', product: 'knowledge', ts: baseTs + 3200, data: { target: 'footer' } },
++  ];
++}
++
++async function eventBatched() {
++  installStubs();
++  await loadPool(1);
++  const counting = await buildDb();
++  const events = pageLoadEvents(Date.now());
++  counting.reset();
++  const res = await nextWorker().fetch(
++    req('/api/event', { method: 'POST', body: JSON.stringify(events), ip: '198.51.100.201' }),
++    makeEnv(counting), ctx
++  );
++  const text = await res.text();
++  const snap = counting.snapshot();
++  return {
++    name: 'event_page_load_1req', requests: [{ path: '/api/event', method: 'POST', status: res.status, ...snap, body: text }],
++    events: events.length, total_rows_read: snap.rows_read, total_rows_written: snap.rows_written,
++    total_statements: snap.statements, d1_probes: 1,
++  };
++}
++
++async function eventSingles() {
++  installStubs();
++  await loadPool(1);
++  const counting = await buildDb();
++  const events = pageLoadEvents(Date.now());
++  const rows = [];
++  for (const e of events) {
++    counting.reset();
++    const res = await nextWorker().fetch(
++      req('/api/event', { method: 'POST', body: JSON.stringify(e), ip: '198.51.100.202' }),
++      makeEnv(counting), ctx
++    );
++    await res.text();
++    rows.push(counting.snapshot());
++  }
++  return {
++    name: 'event_page_load_5req', requests: rows.map(r => ({ ...r })), events: events.length,
++    total_rows_read: rows.reduce((a, b) => a + b.rows_read, 0),
++    total_rows_written: rows.reduce((a, b) => a + b.rows_written, 0),
++    total_statements: rows.reduce((a, b) => a + b.statements, 0),
++    d1_probes: rows.length,
++  };
++}
++
++// ---------- 降级样本：D1 报额度错误（独立实例，不受前序缓存污染） ----------
++async function degradedSample(name, pathname, withKV) {
++  installStubs();
++  await loadPool(1);
++  const counting = createCountingD1({ schemaSql: [], events: [] });
++  const throwing = {
++    prepare() {
++      throw new Error("D1_ERROR: Exceeded D1's free tier daily row read limit while running SELECT * FROM events");
++    },
++    async batch() {
++      throw new Error("D1_ERROR: Exceeded D1's free tier daily row read limit");
++    },
++  };
++  const env = { DB: throwing, ...(withKV ? { FEEDBACK_KV: stubs.KV } : {}), ASSETS };
++  const res = await nextWorker().fetch(req(pathname, { ip: '198.51.100.222' }), env, ctx);
++  const text = await res.text();
++  void counting;
++  return {
++    name, path: pathname, status: res.status, headers: headersOf(res), body: text,
++  };
++}
++
++// ---------- rollup 自吃行数（Python + 真 SQLite 逐语句实测） ----------
++async function rollupSample() {
++  const { execFileSync } = await import('node:child_process');
++  const out = execFileSync('python3', [
++    path.join(ROOT, 'scripts', 'measure_rollup_rows.py'), String(SEED_EVENTS), '--json',
++  ], { encoding: 'utf8' });
++  const r = JSON.parse(out);
++  return {
++    name: 'rollup_rebuild_and_verify',
++    events_rows: r.events_rows, events_indexes: r.events_indexes,
++    events_scans: r.rebuild.events_scans + r.verify.events_scans,
++    rebuild: r.rebuild, verify: r.verify,
++    total_rows_read: r.per_run_rows_read, total_rows_written: r.per_run_rows_written,
++  };
++}
++
++// ---------- 先成功（写快照）→ 再让 D1 报错（边缘缓存也失效）→ 看兜底实际返回 ----------
++async function snapshotFailoverSample(name, pathname) {
++  installStubs();
++  await loadPool(2);
++  const counting = await buildDb();
++  const okRes = await nextWorker().fetch(req(pathname, { ip: '198.51.100.231' }), makeEnv(counting), ctx);
++  const okBody = await okRes.text();
++  // 模拟边缘缓存被逐出：剩下只能靠 KV 快照
++  stubs.caches.default.match = async () => undefined;
++  stubs.caches.default.put = async () => undefined;
++  const throwing = {
++    prepare() {
++      throw new Error("D1_ERROR: Exceeded D1's free tier daily row read limit while running SELECT * FROM events");
++    },
++    async batch() { throw new Error("D1_ERROR: Exceeded D1's free tier daily row read limit"); },
++  };
++  const failRes = await nextWorker().fetch(
++    req(pathname, { ip: '198.51.100.232' }),
++    { DB: throwing, FEEDBACK_KV: stubs.KV, ASSETS }, ctx
++  );
++  const failBody = await failRes.text();
++  return {
++    name, path: pathname,
++    success: { status: okRes.status, headers: headersOf(okRes), body: okBody.length > 500 ? okBody.slice(0, 500) + '…' : okBody },
++    failure: { status: failRes.status, headers: headersOf(failRes), body: failBody },
++  };
++}
++
++const result = {
++  label, worker: workerArg, seeded_events: SEED_EVENTS, edge_cache: EDGE_CACHE,
++  index_count_events: (await buildDb()).indexCount('events'),
++  samples: [],
++};
++
++result.samples.push(await sample('health_10', 10, '/api/health', { ip: '198.51.100.10' }));
++result.samples.push(await sample('mentor_health_10', 10, '/mentor-api/health', { ip: '198.51.100.11' }));
++result.samples.push(await sample('health_both_20', 20, (i) => (i % 2 ? '/mentor-api/health' : '/api/health'), { ip: '198.51.100.12' }));
++result.samples.push(await sample('summary_probe_5', 5, (i) => `/api/stats/summary?_=17000000${i}`, { ip: '198.51.100.13' }));
++result.samples.push(await sample('pages_days7_probe_3', 3, (i) => `/api/stats/pages?days=7&_=1700000${i}`, { ip: '198.51.100.14' }));
++result.samples.push(await eventSingles());
++result.samples.push(await eventBatched());
++
++result.degraded = [];
++result.degraded.push(await degradedSample('health_degraded_kv', '/api/health', true));
++result.degraded.push(await degradedSample('health_degraded_nokv', '/api/health', false));
++result.degraded.push(await degradedSample('mentor_health_degraded', '/mentor-api/health', true));
++result.degraded.push(await degradedSample('summary_degraded', '/api/stats/summary', true));
++result.degraded.push(await degradedSample('pages_degraded', '/api/stats/pages?days=7', true));
++result.degraded.push(await degradedSample('sources_degraded', '/api/stats/sources?days=30', true));
++result.failover = [];
++result.failover.push(await snapshotFailoverSample('summary_failover', '/api/stats/summary'));
++result.failover.push(await snapshotFailoverSample('pages_failover', '/api/stats/pages?days=7'));
++result.failover.push(await snapshotFailoverSample('sources_failover', '/api/stats/sources?days=30'));
++result.rollup = await rollupSample();
++
++const p = (s) => process.stderr.write(s + '\n');
++p(`\n=== ${label} (edge_cache=${EDGE_CACHE}) ===  events rows=${SEED_EVENTS} indexes=${result.index_count_events}`);
++for (const s of result.samples) {
++  const per = s.requests.map(r => `${r.rows_read}r/${r.rows_written}w`).join(' ');
++  p(`${s.name.padEnd(24)} probes=${String(s.d1_probes).padStart(2)} read=${String(s.total_rows_read).padStart(7)} write=${String(s.total_rows_written).padStart(5)} stmt=${String(s.total_statements).padStart(3)}  [${per}]`);
++}
++for (const d of result.degraded) {
++  p(`degraded ${d.path.padEnd(26)} HTTP ${d.status} X-Stats-Cache=${d.headers['X-Stats-Cache']} X-Health-Source=${d.headers['X-Health-Source']} Retry-After=${d.headers['Retry-After']}`);
++  p(`         body: ${d.body.slice(0, 320)}`);
++}
++for (const f of result.failover || []) {
++  p(`failover ${f.path.padEnd(26)} 成功 HTTP ${f.success.status} -> 失败 HTTP ${f.failure.status} X-Stats-Cache=${f.failure.headers['X-Stats-Cache']}`);
++  p(`         body: ${f.failure.body.slice(0, 400)}`);
++}
++p(`rollup 005+006: read=${result.rollup.total_rows_read} write=${result.rollup.total_rows_written} events_scans=${result.rollup.events_scans}`);
++
++process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+diff --git a/scripts/measure_rollup_rows.py b/scripts/measure_rollup_rows.py
+new file mode 100644
+index 0000000..6b5d8fa
+--- /dev/null
++++ b/scripts/measure_rollup_rows.py
+@@ -0,0 +1,172 @@
++#!/usr/bin/env python3
++"""每日 rollup 自吃行数实测（Cloudflare D1 rows_read / rows_written 口径模拟）。
++
++做法：内存 SQLite 建真表 + 灌 2.5 万条 events，逐语句执行 005/006，
++用 EXPLAIN QUERY PLAN + 真实行数统计每条语句扫描的行数：
++
++  · SCAN  t            → 该表整表行数（全表扫描）
++  · SEARCH t USING ... → 相关子查询按「外层扫描行数 × 每次探测读 2 行」计；
++                         单点查找（如 WHERE id=1）计 1 行。
++  · rows_written       → 语句执行前后 changes() 差值 ×（1 + 该表索引数），
++                         与 D1 官方「写 1 行表数据 + 每个索引 1 行」的计费脚注一致。
++
++这不是 Cloudflare 账单，只用于「同一数据集、同一脚本」的改前/改后相对比较。
++
++用法：
++  python3 scripts/measure_rollup_rows.py            # 默认 25000 行
++  python3 scripts/measure_rollup_rows.py 25000 --json
++"""
++import json
++import os
++import re
++import sqlite3
++import sys
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++MIGRATIONS = os.path.join(ROOT, "migrations")
++
++PLAN_RE = re.compile(r"^(SCAN|SEARCH)\s+([A-Za-z_][\w]*)", re.IGNORECASE)
++
++
++def read_sql(name):
++    with open(os.path.join(MIGRATIONS, name), encoding="utf-8") as f:
++        return f.read()
++
++
++def split_statements(text):
++    """按 sqlite3.complete_statement 切句，正确保留 CREATE TRIGGER ... BEGIN ... END;"""
++    lines = []
++    for ln in text.splitlines():
++        if ln.strip().startswith("--"):
++            continue
++        pos = ln.find("--")
++        if pos >= 0:
++            ln = ln[:pos]
++        lines.append(ln)
++    out, buf = [], ""
++    for ln in lines:
++        buf += ln + "\n"
++        if sqlite3.complete_statement(buf):
++            stmt = buf.strip()
++            if stmt:
++                out.append(stmt)
++            buf = ""
++    if buf.strip():
++        out.append(buf.strip())
++    return out
++
++
++def table_rows(conn, table):
++    try:
++        return conn.execute("SELECT COUNT(*) FROM %s" % table).fetchone()[0]
++    except sqlite3.Error:
++        return 0
++
++
++def index_count(conn, table):
++    return int(conn.execute(
++        "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND tbl_name=?", (table,)
++    ).fetchone()[0])
++
++
++def ref_rows(conn, stmt):
++    """按「每引用一次表 = 一次整表扫描」统计（D1 对无日期过滤的大范围读即按此计）。
++
++    对 005/006 这类 `SELECT ... FROM events` 全量重算语句这是准确口径；
++    带等值条件的覆盖索引扫描（如 WHERE event_type='pageview'）实际命中行更少，
++    本口径给出的偏上界。改前/改后同口径，差值可信。
++    """
++    rows = 0
++    for table in re.findall(r"\b(?:FROM|JOIN)\s+([A-Za-z_][\w]*)", stmt, re.IGNORECASE):
++        if table.lower() in ("select", "where"):
++            continue
++        rows += table_rows(conn, table)
++    return rows
++
++
++def run_script(conn, text):
++    total = {"rows_read": 0, "rows_written": 0, "statements": 0, "events_scans": 0}
++    per_stmt = []
++    for stmt in split_statements(text):
++        read = ref_rows(conn, stmt)
++        scans = len(re.findall(r"\bFROM\s+events\b", stmt, re.IGNORECASE))
++        before_changes = conn.total_changes
++        conn.execute(stmt)
++        conn.commit()
++        changed = conn.total_changes - before_changes
++
++        target = re.match(
++            r"^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+([A-Za-z_][\w]*)",
++            stmt, re.IGNORECASE)
++        written = 0
++        if changed:
++            written = changed * (1 + index_count(conn, target.group(1))) if target else changed
++
++        total["rows_read"] += read
++        total["rows_written"] += written
++        total["statements"] += 1
++        total["events_scans"] += scans
++        per_stmt.append({
++            "sql": " ".join(stmt.split())[:78],
++            "events_scans": scans,
++            "rows_read": read,
++            "rows_written": written,
++        })
++    return total, per_stmt
++
++
++def main():
++    n = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 25000
++    as_json = "--json" in sys.argv
++
++    conn = sqlite3.connect(":memory:")
++    for name in ("001_create_events.sql", "004_create_stats_rollup.sql",
++                 "007_add_events_query_indexes.sql", "010_add_events_dedupe_unique_index.sql"):
++        conn.executescript(read_sql(name))
++
++    types = ["pageview"] * 4 + ["scroll_depth", "scroll_depth", "click", "chat", "reply_submit"]
++    products = ["home", "knowledge", "workspace", "entry", "reports", "mini-program"]
++    base_ms = 1797700000000
++    rows = []
++    for i in range(n):
++        ts = base_ms - int(i / n * 45 * 86400_000)
++        rows.append((
++            "u%d" % (i % 2400), types[i % len(types)], "/%s/" % products[i % len(products)],
++            products[i % len(products)], "{}", ts, ts // 1000,
++        ))
++    conn.executemany(
++        "INSERT INTO events (uid, event_type, page, product, data, ts, created_at) "
++        "VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
++    conn.commit()
++
++    rebuild_total, rebuild_stmts = run_script(conn, read_sql("005_rebuild_stats_rollup.sql"))
++    verify_total, verify_stmts = run_script(conn, read_sql("006_verify_stats_rollup.sql"))
++
++    result = {
++        "events_rows": table_rows(conn, "events"),
++        "events_indexes": index_count(conn, "events"),
++        "rebuild": rebuild_total,
++        "verify": verify_total,
++        "per_run_rows_read": rebuild_total["rows_read"] + verify_total["rows_read"],
++        "per_run_rows_written": rebuild_total["rows_written"] + verify_total["rows_written"],
++        "rebuild_statements": rebuild_stmts,
++        "verify_statements": verify_stmts,
++    }
++    if as_json:
++        print(json.dumps(result, ensure_ascii=False, indent=2))
++    else:
++        print("events rows=%d indexes=%d" % (result["events_rows"], result["events_indexes"]))
++        print("005 rebuild: read=%d write=%d stmts=%d" % (
++            rebuild_total["rows_read"], rebuild_total["rows_written"], rebuild_total["statements"]))
++        print("006 verify : read=%d write=%d stmts=%d" % (
++            verify_total["rows_read"], verify_total["rows_written"], verify_total["statements"]))
++        print("per run    : read=%d write=%d" % (
++            result["per_run_rows_read"], result["per_run_rows_written"]))
++        for s in rebuild_stmts:
++            print("   [005] r=%-7d w=%-4d %s" % (s["rows_read"], s["rows_written"], s["sql"]))
++        for s in verify_stmts:
++            print("   [006] r=%-7d w=%-4d %s" % (s["rows_read"], s["rows_written"], s["sql"]))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tests/d1-stop-bleeding.test.mjs b/tests/d1-stop-bleeding.test.mjs
+new file mode 100644
+index 0000000..9ebd5c8
+--- /dev/null
++++ b/tests/d1-stop-bleeding.test.mjs
+@@ -0,0 +1,334 @@
++/**
++ * P0-1「D1 读放大与降级」四项止血回归（2026-12-20）
++ * 运行: node --test tests/d1-stop-bleeding.test.mjs
++ *
++ * 覆盖：
++ *   1. /api/health 与 /mentor-api/health 合并成一份缓存 + KV 探针频率闸门；
++ *      D1 真异常如实返回 degraded（且不回显内部错误串）。
++ *   2. /api/stats/* ：噪声缓存参数不再各建一份缓存；D1 出错时回「上一次成功快照」
++ *      （标 degraded:true + snapshot_age_s），summary 不再用 200+全 0 表达失败。
++ *   3. /api/event ：数组批量落库的写放大显著低于逐条发送；
++ *      429 / 503 + Retry-After 语义不变（由既有 event-status / rate-limit 套件把守）。
++ *   4. 每日 rollup 降频为每周 + 保留 workflow_dispatch 按需触发。
++ *
++ * D1 用 tests/support/d1-rowcount.mjs（真 SQLite 执行 + rows_read/rows_written 计数），
++ * 不是「接口自报」也不是估算：同样的请求样本、同样的数据集，改前/改后的差值是实测量。
++ */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFile, copyFile, mkdtemp } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { pathToFileURL } from 'node:url';
++import { createCountingD1, createCacheStubs } from './support/d1-rowcount.mjs';
++
++const ROOT = path.resolve(import.meta.dirname, '..');
++const tmp = await mkdtemp(path.join(tmpdir(), 'fs-p01-'));
++const workerPath = path.join(tmp, 'worker.mjs');
++await copyFile(path.join(ROOT, '_worker.js'), workerPath);
++
++let seq = 0;
++async function newIsolate() {
++  seq += 1;
++  return (await import(pathToFileURL(workerPath).href + `?iso=${seq}`)).default;
++}
++
++const MIGRATIONS = ['001_create_events.sql', '004_create_stats_rollup.sql',
++  '007_add_events_query_indexes.sql', '010_add_events_dedupe_unique_index.sql'];
++let schema = null;
++async function buildDb(events = []) {
++  if (!schema) {
++    schema = [];
++    for (const f of MIGRATIONS) schema.push(await readFile(path.join(ROOT, 'migrations', f), 'utf8'));
++  }
++  const counting = createCountingD1({ schemaSql: schema, events });
++  return counting;
++}
++async function buildDbWithRollup(events = []) {
++  const counting = await buildDb(events);
++  counting.execScript(await readFile(path.join(ROOT, 'migrations', '005_rebuild_stats_rollup.sql'), 'utf8'));
++  return counting;
++}
++
++function seedRows(n) {
++  const products = ['home', 'knowledge', 'workspace'];
++  const ts0 = Date.UTC(2026, 11, 19, 6, 0, 0);
++  return Array.from({ length: n }, (_, i) => ({
++    uid: `s${i % 60}`, event_type: i % 3 === 0 ? 'scroll_depth' : 'pageview',
++    page: `/${products[i % 3]}/`, product: products[i % 3], source: '{}', data: '{}',
++    ts: ts0 - i * 60_000, created_at: Math.floor((ts0 - i * 60_000) / 1000),
++  }));
++}
++
++const ctx = { waitUntil: (p) => { if (p && p.catch) p.catch(() => {}); }, passThroughOnException() {} };
++const ASSETS = { fetch: async () => new Response('not found', { status: 404 }) };
++
++function request(pathname, { method = 'GET', body, ip = '198.51.100.7' } = {}) {
++  return new Request(`https://fengsheng.tech${pathname}`, {
++    method,
++    headers: {
++      Host: 'fengsheng.tech',
++      Origin: 'https://fengsheng.tech',
++      'CF-Connecting-IP': ip,
++      'User-Agent': 'Mozilla/5.0 (compatible; p01-test)',
++      ...(body ? { 'Content-Type': 'application/json' } : {}),
++    },
++    ...(body ? { body } : {}),
++  });
++}
++
++function installCaches(edgeEnabled = true) {
++  const stubs = createCacheStubs();
++  if (!edgeEnabled) {
++    stubs.caches.default.match = async () => undefined;
++    stubs.caches.default.put = async () => undefined;
++  }
++  globalThis.caches = stubs.caches;
++  return stubs;
++}
++
++// 统计「真的打到 D1 的健康探针次数」：只有 lastEvent 那条查询是探针独有的
++function probeCounter(counting) {
++  let probes = 0;
++  const db = {
++    prepare(sql) {
++      if (/ORDER BY ts DESC LIMIT 1/i.test(sql)) probes += 1;
++      return counting.DB.prepare(sql);
++    },
++    batch: (list) => counting.DB.batch(list),
++  };
++  return { db, probes: () => probes };
++}
++
++// ---------------------------------------------------------------- 1. health
++test('health：/api/health 与 /mentor-api/health 共用一份缓存（同一份数据只探 1 次）', async () => {
++  const stubs = installCaches(true);
++  const counting = await buildDbWithRollup(seedRows(300));
++  const counter = probeCounter(counting);
++  const env = { DB: counter.db, FEEDBACK_KV: stubs.KV, ASSETS };
++
++  const a = await newIsolate();
++  const b = await newIsolate();
++  const r1 = await a.fetch(request('/api/health', { ip: '198.51.100.31' }), env, ctx);
++  const r2 = await b.fetch(request('/mentor-api/health', { ip: '198.51.100.32' }), env, ctx);
++
++  assert.equal(r1.status, 200);
++  assert.equal(r2.status, 200);
++  assert.equal((await r1.json()).status, 'ok');
++  assert.equal((await r2.json()).status, 'ok');
++  assert.equal(counter.probes(), 1, '两条健康路由必须共用一次探针，实际 ' + counter.probes() + ' 次');
++});
++
++test('health：边缘缓存不可用时由 KV 频率闸门兜住，10 次请求只探 1 次 D1', async () => {
++  const stubs = installCaches(false); // 模拟边缘缓存未命中 / 被逐出
++  const counting = await buildDbWithRollup(seedRows(300));
++  const counter = probeCounter(counting);
++  const env = { DB: counter.db, FEEDBACK_KV: stubs.KV, ASSETS };
++
++  const cachesSeen = [];
++  for (let i = 0; i < 10; i += 1) {
++    const w = await newIsolate();
++    const res = await w.fetch(request('/api/health', { ip: `198.51.100.${100 + i}` }), env, ctx);
++    assert.equal(res.status, 200);
++    cachesSeen.push(res.headers.get('X-Stats-Cache'));
++  }
++
++  assert.equal(counter.probes(), 1, '60s 闸门内最多 1 次探针，实际 ' + counter.probes() + ' 次');
++  assert.equal(cachesSeen[0], 'MISS');
++  assert.deepEqual(cachesSeen.slice(1), Array(9).fill('COALESCED'), '后续请求应标注 COALESCED');
++});
++
++test('health：D1 真异常 → 如实 degraded，不吞成 ok，也不回显内部错误串', async () => {
++  installCaches(false);
++  const w = await newIsolate();
++  const throwing = {
++    prepare() { throw new Error("D1_ERROR: Exceeded D1's free tier daily row read limit (SELECT * FROM events)"); },
++    async batch() { throw new Error('D1_ERROR: daily row read limit'); },
++  };
++  const res = await w.fetch(request('/api/health', { ip: '198.51.100.41' }), { DB: throwing, ASSETS }, ctx);
++  const text = await res.text();
++  const body = JSON.parse(text);
++
++  assert.equal(res.status, 200, '健康检查用 200 + degraded 表达降级，不用 5xx 打断监控');
++  assert.equal(body.status, 'degraded');
++  assert.equal(body.db_connected, false);
++  assert.equal(body.error, 'd1_query_failed', '对外只给稳定枚举');
++  assert.doesNotMatch(text, /D1_ERROR|daily row read limit|SELECT/i, '不得回显内部错误串');
++});
++
++// ---------------------------------------------------------------- 2. stats
++test('stats：?_=时间戳 这类噪声参数不再各建一份缓存（避免被缓存击穿直打 D1）', async () => {
++  const stubs = installCaches(true);
++  const counting = await buildDbWithRollup(seedRows(400));
++  const env = { DB: counting.DB, FEEDBACK_KV: stubs.KV, ASSETS };
++
++  const w1 = await newIsolate();
++  const first = await w1.fetch(request('/api/stats/summary?_=1700000001', { ip: '198.51.100.51' }), env, ctx);
++  assert.equal(first.status, 200);
++  const readsAfterFirst = counting.snapshot().rows_read;
++  assert.ok(readsAfterFirst > 0, '首次请求应真的读库');
++
++  const w2 = await newIsolate();
++  const second = await w2.fetch(request('/api/stats/summary?_=1700000002', { ip: '198.51.100.52' }), env, ctx);
++  assert.equal(second.status, 200);
++  assert.equal(counting.snapshot().rows_read, readsAfterFirst, '第二次请求不应再读 D1');
++  assert.equal(second.headers.get('X-Stats-Cache'), 'HIT');
++});
++
++test('stats：D1 出错时回上一次成功快照（明确标 degraded，不是 200+全 0）', async () => {
++  const stubs = installCaches(false); // 边缘缓存不可用，只能靠 KV 快照
++  const counting = await buildDbWithRollup(seedRows(400));
++  const env = { DB: counting.DB, FEEDBACK_KV: stubs.KV, ASSETS };
++
++  const w1 = await newIsolate();
++  const ok = await w1.fetch(request('/api/stats/summary', { ip: '198.51.100.61' }), env, ctx);
++  const okBody = await ok.json();
++  assert.equal(ok.status, 200);
++  assert.ok(okBody.total_users > 0, '首次应拿到真实读数');
++
++  const throwing = {
++    prepare() { throw new Error("D1_ERROR: Exceeded D1's free tier daily row read limit"); },
++    async batch() { throw new Error('D1_ERROR: daily row read limit'); },
++  };
++  const w2 = await newIsolate();
++  const degraded = await w2.fetch(
++    request('/api/stats/summary', { ip: '198.51.100.62' }),
++    { DB: throwing, FEEDBACK_KV: stubs.KV, ASSETS }, ctx
++  );
++  const body = await degraded.json();
++
++  assert.equal(degraded.status, 200, '有快照时返回 200 + degraded，而不是 500');
++  assert.equal(degraded.headers.get('X-Stats-Cache'), 'SNAPSHOT');
++  assert.equal(body.degraded, true);
++  assert.equal(body.source, 'snapshot');
++  assert.equal(typeof body.snapshot_age_s, 'number');
++  assert.equal(body.total_users, okBody.total_users, '快照内容应是上一次成功读数');
++  assert.equal(body.error, undefined, '不得把内部错误串带进快照响应');
++  assert.equal(degraded.headers.get('Cache-Control'), 'no-cache, no-store, must-revalidate');
++});
++
++test('stats：没有快照时统一 503 + Retry-After（pages/sources 同口径，不放宽断言）', async () => {
++  installCaches(false);
++  const w = await newIsolate();
++  const throwing = {
++    prepare() { throw new Error('D1_ERROR: daily row read limit'); },
++    async batch() { throw new Error('D1_ERROR: daily row read limit'); },
++  };
++  const env = { DB: throwing, ASSETS };
++  const pages = await w.fetch(request('/api/stats/pages?days=7', { ip: '198.51.100.71' }), env, ctx);
++  assert.equal(pages.status, 503, '无快照可回时 pages 是 503（v3 三态之 C）');
++  assert.match(pages.headers.get('Retry-After') || '', /^\d+$/, 'pages 503 必须带 Retry-After');
++  assert.doesNotMatch(await pages.text(), /D1_ERROR|SELECT\s/, 'pages 不得回显 D1 错误串');
++
++  installCaches(false);
++  const w2 = await newIsolate();
++  const sources = await w2.fetch(request('/api/stats/sources?days=30', { ip: '198.51.100.72' }), env, ctx);
++  assert.equal(sources.status, 503, '无快照可回时 sources 仍是 503');
++  assert.match(sources.headers.get('Retry-After') || '', /^\d+$/, 'sources 503 必须带 Retry-After');
++  const sBody = await sources.json();
++  assert.equal(sBody.available, false);
++  assert.equal(sBody.error, 'stats_sources_query_failed');
++  assert.equal(sBody.detail, undefined, 'v3 起删除 detail（不再回显 D1 文本）');
++});
++
++test('stats：summary 读库失败不再伪装成「今天没流量」（0 → null + degraded）', async () => {
++  installCaches(false);
++  const w = await newIsolate();
++  const throwing = {
++    prepare() { throw new Error('D1_ERROR: daily row read limit'); },
++    async batch() { throw new Error('D1_ERROR: daily row read limit'); },
++  };
++  const res = await w.fetch(request('/api/stats/summary', { ip: '198.51.100.81' }), { DB: throwing, ASSETS }, ctx);
++  const body = await res.json();
++  assert.equal(res.status, 200);
++  assert.equal(body.total_users, null, '读不到必须是 null，不能是 0');
++  assert.equal(body.total_pageviews, null);
++  assert.equal(body.degraded, true);
++  assert.equal(body.source, 'db_error');
++});
++
++// ---------------------------------------------------------------- 3. event
++function pageLoadEvents(baseTs) {
++  return [
++    { type: 'pageview', uid: 'u-batch-1', page: '/knowledge/', product: 'knowledge', ts: baseTs },
++    { type: 'scroll_depth', uid: 'u-batch-1', page: '/knowledge/', product: 'knowledge', ts: baseTs + 700, data: { depth: 50 } },
++    { type: 'scroll_depth', uid: 'u-batch-1', page: '/knowledge/', product: 'knowledge', ts: baseTs + 1400, data: { depth: 100 } },
++    { type: 'click', uid: 'u-batch-1', page: '/knowledge/', product: 'knowledge', ts: baseTs + 2100, data: { target: 'cta' } },
++    { type: 'click', uid: 'u-batch-1', page: '/knowledge/', product: 'knowledge', ts: baseTs + 2800, data: { target: 'footer' } },
++  ];
++}
++
++test('event：同一页面 5 个事件批量落库，写放大明显低于逐条发送', async () => {
++  installCaches(false);
++  const events = pageLoadEvents(Date.now());
++
++  // A. 逐条发送（旧客户端行为）
++  const single = await buildDbWithRollup([]);
++  const wA = await newIsolate();
++  const singleStart = { ...single.counters };
++  for (const e of events) {
++    const res = await wA.fetch(
++      request('/api/event', { method: 'POST', body: JSON.stringify(e), ip: '198.51.100.91' }),
++      { DB: single.DB, ASSETS }, ctx
++    );
++    assert.equal(res.status, 200);
++  }
++  const singleWrites = single.counters.rows_written - singleStart.rows_written;
++
++  // B. 一次数组 POST（新 tracker 行为）
++  const batched = await buildDbWithRollup([]);
++  const wB = await newIsolate();
++  const batchedStart = { ...batched.counters };
++  const res = await wB.fetch(
++    request('/api/event', { method: 'POST', body: JSON.stringify(events), ip: '198.51.100.92' }),
++    { DB: batched.DB, ASSETS }, ctx
++  );
++  assert.equal(res.status, 200);
++  const body = await res.json();
++  assert.equal(body.stored, 5, '批量写入应全部落库');
++  const batchedWrites = batched.counters.rows_written - batchedStart.rows_written;
++
++  assert.ok(
++    batchedWrites < singleWrites,
++    `批量写 ${batchedWrites} 行应少于逐条 ${singleWrites} 行`
++  );
++  assert.ok(
++    batchedWrites <= Math.ceil(singleWrites * 0.85),
++    `批量应至少省 15% 写放大，实际 ${batchedWrites} vs ${singleWrites}`
++  );
++});
++
++test('event：批量里含非法事件时整条丢弃，不影响同批合法事件落库', async () => {
++  installCaches(false);
++  const counting = await buildDbWithRollup([]);
++  const w = await newIsolate();
++  const res = await w.fetch(
++    request('/api/event', {
++      method: 'POST',
++      ip: '198.51.100.95',
++      body: JSON.stringify([
++        { type: 'pageview', uid: 'u-ok', page: '/knowledge/', ts: 1800000000000 },
++        { type: 'pageview', uid: 'bad uid with spaces', page: '/knowledge/', ts: 1800000000001 },
++      ]),
++    }),
++    { DB: counting.DB, ASSETS }, ctx
++  );
++  const body = await res.json();
++  assert.equal(res.status, 200);
++  assert.equal(body.stored, 1);
++  assert.equal(body.skipped, 1);
++});
++
++// ---------------------------------------------------------------- 4. rollup
++test('rollup：定时任务降为每周一次，且保留 workflow_dispatch 按需触发', async () => {
++  const yml = await readFile(path.join(ROOT, '.github', 'workflows', 'd1-stats-rollup.yml'), 'utf8');
++  const cron = yml.match(/cron:\s*"([^"]+)"/);
++  assert.ok(cron, '应保留一个定时表达式');
++  const parts = cron[1].trim().split(/\s+/);
++  assert.equal(parts.length, 5, 'cron 应是 5 段：' + cron[1]);
++  const [min, hour, , , dow] = parts;
++  assert.match(min, /^\d+$/, '分钟应固定，避免整点叠加');
++  assert.match(hour, /^\d+$/, '小时应固定');
++  assert.equal(dow, '0', '应只在每周日跑（原来是每天 *）');
++  assert.match(yml, /workflow_dispatch:/, '必须保留按需手动触发');
++});
+diff --git a/tests/stats-three-state.test.mjs b/tests/stats-three-state.test.mjs
+new file mode 100644
+index 0000000..f3ba526
+--- /dev/null
++++ b/tests/stats-three-state.test.mjs
+@@ -0,0 +1,222 @@
++/**
++ * stats 三态矩阵回归（2026-12-20 P0-1 v3）
++ * 运行: node --test tests/stats-three-state.test.mjs
++ *
++ * 三态定义（读接口 /api/stats/{pages,events,sources}、/api/chats）：
++ *   A. D1 正常                  → 200 + 真实数据（本文件不重复覆盖，由既有套件把守）
++ *   B. D1 报错、有上一次快照      → 200 + X-Stats-Cache: SNAPSHOT + degraded:true + snapshot_age_s
++ *   C. D1 报错、无快照           → 503 + Retry-After + 机器可读体（不伪造数据、不回显 D1 错误串）
++ *
++ * 本文件锁定 B / C 两态，并且是「改回 500 或重新泄漏就必红」的闸门：
++ *   · status === 503 是硬断言（改回 500 立即红）
++ *   · Retry-After 必须存在且为正整数（删掉立即红）
++ *   · leak = false：响应体不得出现 D1_ERROR / SQL 关键字 / 表名 / detail 字段（重新泄漏立即红）
++ *   · 响应体只允许 {ok:false,code} 或 {available:false,reason} 两种机器可读形状
++ */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFile, copyFile, mkdtemp } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { pathToFileURL } from 'node:url';
++import { createCountingD1, createCacheStubs } from './support/d1-rowcount.mjs';
++
++const ROOT = path.resolve(import.meta.dirname, '..');
++const tmp = await mkdtemp(path.join(tmpdir(), 'fs-three-state-'));
++const workerPath = path.join(tmp, 'worker.mjs');
++await copyFile(path.join(ROOT, '_worker.js'), workerPath);
++
++let seq = 0;
++async function newIsolate() {
++  seq += 1;
++  return (await import(pathToFileURL(workerPath).href + `?i=${seq}`)).default;
++}
++
++const MIGRATIONS = ['001_create_events.sql', '004_create_stats_rollup.sql',
++  '007_add_events_query_indexes.sql', '010_add_events_dedupe_unique_index.sql'];
++let schema = null;
++async function buildDb(events = []) {
++  if (!schema) {
++    schema = [];
++    for (const f of MIGRATIONS) schema.push(await readFile(path.join(ROOT, 'migrations', f), 'utf8'));
++  }
++  const counting = createCountingD1({ schemaSql: schema, events });
++  counting.execScript(await readFile(path.join(ROOT, 'migrations', '005_rebuild_stats_rollup.sql'), 'utf8'));
++  return counting;
++}
++
++function seed(n = 40) {
++  const ts0 = Date.UTC(2026, 11, 19, 6, 0, 0);
++  return Array.from({ length: n }, (_, i) => ({
++    uid: `t${i % 10}`, event_type: i % 2 === 0 ? 'pageview' : 'chat',
++    page: '/knowledge/', product: 'knowledge', source: '{}', data: '{}',
++    ts: ts0 - i * 60_000, created_at: Math.floor((ts0 - i * 60_000) / 1000),
++  }));
++}
++
++const ctx = { waitUntil: (p) => { if (p && p.catch) p.catch(() => {}); }, passThroughOnException() {} };
++const ASSETS = { fetch: async () => new Response('not found', { status: 404 }) };
++
++function request(pathname, ip = '198.51.100.7') {
++  return new Request(`https://fengsheng.tech${pathname}`, {
++    headers: {
++      Host: 'fengsheng.tech',
++      Origin: 'https://fengsheng.tech',
++      'CF-Connecting-IP': ip,
++      'User-Agent': 'Mozilla/5.0 (compatible; three-state)',
++    },
++  });
++}
++
++function installCaches(edgeEnabled = true) {
++  const stubs = createCacheStubs();
++  if (!edgeEnabled) {
++    stubs.caches.default.match = async () => undefined;
++    stubs.caches.default.put = async () => undefined;
++  }
++  globalThis.caches = stubs.caches;
++  return stubs;
++}
++
++const BROKEN_D1 = {
++  prepare() {
++    throw new Error("D1_ERROR: Exceeded D1's free tier daily row read limit while running SELECT * FROM events");
++  },
++  async batch() {
++    throw new Error("D1_ERROR: Exceeded D1's free tier daily row read limit");
++  },
++};
++
++// 泄漏检测：D1 错误串 / SQL 关键字 / 表名 / 原始 detail 字段
++const LEAK_RE = /D1_ERROR|D1_SQLERROR|SELECT\s|INSERT\s|FROM\s+events|stats_uid|stats_totals|\bdetail\b|no such table|daily row read limit|String\(e\.message\)/i;
++
++function assertNoLeak(text) {
++  const leaked = LEAK_RE.test(text);
++  assert.equal(leaked, false, '响应体不得泄漏 D1 错误串/SQL/表名，实际: ' + text.slice(0, 240));
++}
++
++function assertRetryAfter(res) {
++  const raw = res.headers.get('Retry-After');
++  assert.ok(raw, '503 必须带 Retry-After');
++  assert.match(raw, /^\d+$/, 'Retry-After 必须是秒数，实际: ' + raw);
++  assert.ok(Number(raw) > 0, 'Retry-After 必须为正');
++}
++
++// --------------------------------------------------------------- C 态：无快照 + D1 报错
++const UNAVAILABLE_ENDPOINTS = [
++  { path: '/api/stats/pages?days=7', kind: 'ok', code: 'd1_query_failed' },
++  { path: '/api/stats/events?days=7', kind: 'ok', code: 'd1_query_failed' },
++  { path: '/api/chats', kind: 'ok', code: 'd1_query_failed' },
++  { path: '/api/stats/sources?days=30', kind: 'available', code: 'stats_sources_query_failed' },
++];
++
++for (const ep of UNAVAILABLE_ENDPOINTS) {
++  test(`C 态｜${ep.path}：无快照 + D1 报错 → 503 + Retry-After，不回显 D1 错误串`, async () => {
++    installCaches(false);
++    const w = await newIsolate();
++    const res = await w.fetch(request(ep.path, '198.51.100.11'), { DB: BROKEN_D1, ASSETS }, ctx);
++    const text = await res.text();
++    const body = JSON.parse(text);
++
++    assert.equal(res.status, 503, '必须是 503（改回 500 这条就会红）');
++    assertRetryAfter(res);
++    assertNoLeak(text);
++    assert.equal(res.headers.get('X-Stats-Cache'), 'BYPASS', '降级态不得被缓存');
++
++    if (ep.kind === 'available') {
++      assert.equal(body.available, false);
++      assert.equal(body.reason, 'd1_query_failed');
++      assert.equal(body.error, ep.code, '保留既有稳定码，但不带任何 D1 文本');
++      assert.equal(body.detail, undefined, 'detail 字段必须删除');
++      assert.equal(body.retry_after, 60);
++      // 只允许这四个键：任何额外字段（尤其 D1 文本）都会让这条红
++      assert.deepEqual(Object.keys(body).sort(), ['available', 'error', 'reason', 'retry_after']);
++    } else {
++      assert.equal(body.ok, false);
++      assert.equal(body.code, ep.code);
++      assert.equal(body.retry_after, 60);
++      assert.equal(body.pages, undefined, '不得用空数组伪造「没数据」');
++      assert.equal(body.chats, undefined, '不得用 0 伪造「没聊天」');
++      // 只允许这三个键
++      assert.deepEqual(Object.keys(body).sort(), ['code', 'ok', 'retry_after']);
++    }
++  });
++}
++
++// --------------------------------------------------------------- B 态：有快照
++for (const ep of UNAVAILABLE_ENDPOINTS) {
++  test(`B 态｜${ep.path}：有上一次成功快照 + D1 报错 → 200 SNAPSHOT + degraded，且不泄漏`, async () => {
++    const stubs = installCaches(false); // 边缘缓存不可用，只能靠 KV 快照
++    const counting = await buildDb(seed(40));
++    const env = { DB: counting.DB, FEEDBACK_KV: stubs.KV, ASSETS };
++
++    const w1 = await newIsolate();
++    const ok = await w1.fetch(request(ep.path, '198.51.100.21'), env, ctx);
++    assert.equal(ok.status, 200, '首次应成功');
++    const okText = await ok.text();
++    assertNoLeak(okText);
++
++    const w2 = await newIsolate();
++    const degraded = await w2.fetch(request(ep.path, '198.51.100.22'), { ...env, DB: BROKEN_D1 }, ctx);
++    const text = await degraded.text();
++    const body = JSON.parse(text);
++
++    assert.equal(degraded.status, 200, '有快照时回 200 + degraded，而不是 503');
++    assert.equal(degraded.headers.get('X-Stats-Cache'), 'SNAPSHOT');
++    assert.equal(body.degraded, true);
++    assert.equal(body.source, 'snapshot');
++    assert.equal(typeof body.snapshot_age_s, 'number');
++    assertNoLeak(text);
++    assert.equal(body.error, undefined, '快照体不得带 error 字段（哪怕只是稳定码）');
++    assert.equal(degraded.headers.get('Cache-Control'), 'no-cache, no-store, must-revalidate');
++  });
++}
++
++// --------------------------------------------------------------- 其余 stats 端点：去敏但不改状态码
++test('summary：无快照 + D1 报错 → 200 + degraded + null（不是 0），且不泄漏', async () => {
++  installCaches(false);
++  const w = await newIsolate();
++  const res = await w.fetch(request('/api/stats/summary', '198.51.100.31'), { DB: BROKEN_D1, ASSETS }, ctx);
++  const text = await res.text();
++  const body = JSON.parse(text);
++
++  assert.equal(res.status, 200, 'summary 用 200 + degraded 表达降级（看板主接口，不改状态码）');
++  assert.equal(body.degraded, true);
++  assert.equal(body.source, 'db_error');
++  assert.equal(body.total_users, null, '读不到必须是 null，不能是 0');
++  assertNoLeak(text);
++});
++
++test('daily：D1 报错不再伪装成「no database configured」，且不泄漏', async () => {
++  installCaches(false);
++  const w = await newIsolate();
++  const res = await w.fetch(request('/api/stats/daily?days=7', '198.51.100.32'), { DB: BROKEN_D1, ASSETS }, ctx);
++  const text = await res.text();
++  const body = JSON.parse(text);
++  assert.equal(body.degraded, true, 'daily 失败必须显式 degraded');
++  assert.equal(body.reason, 'd1_query_failed');
++  assert.doesNotMatch(text, /no database configured/i, '不得把「读不到」说成「没配库」');
++  assertNoLeak(text);
++});
++
++test('三态一致：503 的 Retry-After 与 200-SNAPSHOT 不互串（同一端点同一时刻只有一态）', async () => {
++  const stubs = installCaches(false);
++  const counting = await buildDb(seed(20));
++  const env = { DB: counting.DB, FEEDBACK_KV: stubs.KV, ASSETS };
++  const w1 = await newIsolate();
++  const ok = await w1.fetch(request('/api/stats/pages?days=7', '198.51.100.41'), env, ctx);
++  assert.equal(ok.status, 200);
++  assert.equal(ok.headers.get('Retry-After'), null, '成功响应不得带 Retry-After');
++
++  const w2 = await newIsolate();
++  const snap = await w2.fetch(request('/api/stats/pages?days=7', '198.51.100.42'), { ...env, DB: BROKEN_D1 }, ctx);
++  assert.equal(snap.status, 200);
++  assert.equal(snap.headers.get('Retry-After'), null, 'SNAPSHOT 态不得带 Retry-After');
++
++  // 另一条没有快照的端点：三态之 C
++  installCaches(false);
++  const w3 = await newIsolate();
++  const c = await w3.fetch(request('/api/stats/events?days=7', '198.51.100.43'), { DB: BROKEN_D1, ASSETS }, ctx);
++  assert.equal(c.status, 503);
++  assertRetryAfter(c);
++});
+diff --git a/tests/support/d1-rowcount.mjs b/tests/support/d1-rowcount.mjs
+new file mode 100644
+index 0000000..c411fa5
+--- /dev/null
++++ b/tests/support/d1-rowcount.mjs
+@@ -0,0 +1,223 @@
++/**
++ * 本地 D1 计数桩（P0-1 读/写放大实测与回归用）
++ *
++ * 口径说明（重要）：
++ *   · rows_written 按 Cloudflare D1 计费规则模拟：写 1 行表数据 + 每个被命中的索引各 1 行。
++ *     索引数从 sqlite_master 实读，不写死。
++ *   · rows_read 按「SQL 实际执行时扫描到的行数」统计：先用 EXPLAIN QUERY PLAN 取执行计划，
++ *     SCAN 计整表行数，SEARCH 用同一 WHERE 条件 COUNT 出真正命中的行数。
++ *   · 这不是 Cloudflare 账单。它只用于「同一请求样本、同一数据集」的改前/改后相对比较：
++ *     差值是真实的，绝对值只对本地这份数据集成立。
++ */
++import { DatabaseSync } from 'node:sqlite';
++
++const SCAN_TAIL_RE = /\b(GROUP BY|ORDER BY|LIMIT|WINDOW)\b/i;
++const READ_ACTION = 20; // SQLITE_READ
++
++function firstMatch(text, re) {
++  const m = text.match(re);
++  return m ? m[1] : null;
++}
++
++export function createCountingD1({ schemaSql = [], events = [] } = {}) {
++  const db = new DatabaseSync(':memory:');
++  for (const sql of schemaSql) db.exec(sql);
++
++  const counters = { rows_read: 0, rows_written: 0, statements: 0 };
++  const tableCache = new Map();
++  const indexCache = new Map();
++
++  function invalidate() { tableCache.clear(); }
++
++  function tableRows(table) {
++    if (tableCache.has(table)) return tableCache.get(table);
++    let n = 0;
++    try { n = Number(db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get().c) || 0; } catch { n = 0; }
++    tableCache.set(table, n);
++    return n;
++  }
++
++  function indexCount(table) {
++    if (indexCache.has(table)) return indexCache.get(table);
++    let n = 0;
++    try {
++      n = Number(db.prepare(
++        "SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'index' AND tbl_name = ?"
++      ).get(table).c) || 0;
++    } catch { n = 0; }
++    indexCache.set(table, n);
++    return n;
++  }
++
++  function planLines(sql) {
++    try {
++      return db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map(r => String(r.detail || ''));
++    } catch { return []; }
++  }
++
++  // SEARCH（走索引）时用同一 WHERE 条件算真实命中行数
++  function matchedRows(sql, params) {
++    const from = sql.match(/\bFROM\s+([A-Za-z_][\w]*)([\s\S]*)$/i);
++    if (!from) return null;
++    const table = from[1];
++    const tail = from[2];
++    if (/\bJOIN\b/i.test(tail)) return null;
++    const whereMatch = tail.match(/\bWHERE\b([\s\S]*)$/i);
++    if (!whereMatch) return tableRows(table);
++    let where = whereMatch[1];
++    const stop = where.search(SCAN_TAIL_RE);
++    if (stop >= 0) where = where.slice(0, stop);
++    const need = (where.match(/\?/g) || []).length;
++    try {
++      const row = db.prepare(`SELECT COUNT(*) AS c FROM ${table} WHERE ${where}`)
++        .get(...params.slice(0, need));
++      return Number(row.c) || 0;
++    } catch { return null; }
++  }
++
++  function readRowsFor(sql, params) {
++    let total = 0;
++    // ORDER BY 索引列 + LIMIT n：计划显示 SCAN USING INDEX，但实际只读 n 行
++    const limitMatch = sql.match(/\bORDER\s+BY\b[\s\S]*?\bLIMIT\s+(\d+)/i);
++    const limitRows = limitMatch ? Number(limitMatch[1]) : null;
++    for (const line of planLines(sql)) {
++      const m = line.match(/^(SCAN|SEARCH)\s+([A-Za-z_][\w]*)/i);
++      if (!m) continue;
++      const kind = m[1].toUpperCase();
++      const table = m[2];
++      if (table === 'sqlite_master') { total += 1; continue; }
++      const usesIndex = /\([^)]*[=<>]/.test(line) || /USING\s+\S*INDEX/i.test(line);
++      if (limitRows != null && /USING\s+\S*INDEX/i.test(line)) {
++        total += limitRows;
++      } else if (kind === 'SEARCH' && usesIndex) {
++        const n = matchedRows(sql, params);
++        total += n == null ? tableRows(table) : n;
++      } else {
++        total += tableRows(table);
++      }
++    }
++    return total;
++  }
++
++  function run(sql, params = []) {
++    const text = String(sql || '');
++    const isWrite = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(text);
++    counters.statements += 1;
++    if (isWrite) {
++      const before = { ...counters };
++      if (/^\s*DELETE\b/i.test(text)) counters.rows_read += readRowsFor(text, params);
++      const res = db.prepare(text).run(...params);
++      invalidate();
++      const changes = Number(res.changes) || 0;
++      const target = firstMatch(text, /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+([A-Za-z_][\w]*)/i);
++      counters.rows_written += changes * (1 + (target ? indexCount(target) : 0));
++      void before;
++      return { changes };
++    }
++    counters.rows_read += readRowsFor(text, params);
++    return { changes: 0 };
++  }
++
++  class Stmt {
++    constructor(sql, params) {
++      this.sql = sql;
++      this.params = params || [];
++    }
++    bind(...params) { return new Stmt(this.sql, params); }
++    async first() {
++      run(this.sql, this.params);
++      const row = db.prepare(this.sql).get(...this.params);
++      return row === undefined ? null : row;
++    }
++    async all() {
++      run(this.sql, this.params);
++      return { results: db.prepare(this.sql).all(...this.params) };
++    }
++    async run() {
++      const { changes } = run(this.sql, this.params);
++      return { success: true, meta: { changes } };
++    }
++  }
++
++  const DB = {
++    prepare(sql) { return new Stmt(sql); },
++    async batch(list) {
++      return list.map(s => {
++        const { changes } = run(s.sql, s.params || []);
++        return { success: true, meta: { changes } };
++      });
++    },
++  };
++
++  function seedEvents(rows) {
++    if (!rows.length) return;
++    const ins = db.prepare(
++      'INSERT INTO events (uid, event_type, url, page, product, title, referrer, utm_source, utm_medium, utm_campaign, ref, source, ua, screen, vp, locale, data, ts, created_at) ' +
++      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
++    );
++    db.exec('BEGIN');
++    for (const r of rows) {
++      ins.run(r.uid, r.event_type, r.url || '', r.page || '', r.product || '', r.title || '',
++        r.referrer || '', r.utm_source || '', r.utm_medium || '', r.utm_campaign || '',
++        r.ref || '', r.source || '{}', r.ua || '', r.screen || '', r.vp || '', r.locale || '',
++        r.data || '{}', r.ts, r.created_at);
++    }
++    db.exec('COMMIT');
++    invalidate();
++  }
++
++  if (events.length) seedEvents(events);
++
++  /**
++   * 执行多语句迁移脚本（005 这类），不计入请求级计数器 ——
++   * 迁移脚本的扫描行数由 scripts/measure_rollup_rows.py 用 SQLite authorizer 逐行实测。
++   */
++  function execScript(sqlText) {
++    const saved = { ...counters };
++    db.exec(sqlText); // node:sqlite exec 支持多语句（含 CREATE TRIGGER ... BEGIN ... END）
++    invalidate();
++    counters.rows_read = saved.rows_read;
++    counters.rows_written = saved.rows_written;
++    counters.statements = saved.statements;
++    return { ok: true };
++  }
++
++  return {
++    DB,
++    raw: db,
++    counters,
++    reset() { counters.rows_read = 0; counters.rows_written = 0; counters.statements = 0; },
++    snapshot() { return { ...counters }; },
++    exec(sql) { db.exec(sql); invalidate(); },
++    tableRows,
++    indexCount,
++    execScript,
++  };
++}
++
++/** 内存版 KV / caches（让缓存命中是真的命中） */
++export function createCacheStubs() {
++  const cacheStore = new Map();
++  const kvStore = new Map();
++  const stats = { cache_hit: 0, cache_put: 0, kv_get: 0, kv_put: 0 };
++  const caches = {
++    default: {
++      async match(req) {
++        const hit = cacheStore.get(req.url);
++        if (hit) { stats.cache_hit += 1; return hit.clone(); }
++        return undefined;
++      },
++      async put(req, res) {
++        stats.cache_put += 1;
++        cacheStore.set(req.url, res.clone());
++      },
++      async delete(req) { return cacheStore.delete(req.url); },
++    },
++  };
++  const KV = {
++    async get(key) { stats.kv_get += 1; return kvStore.has(key) ? kvStore.get(key) : null; },
++    async put(key, value) { stats.kv_put += 1; kvStore.set(key, value); },
++    async delete(key) { kvStore.delete(key); },
++  };
++  return { caches, KV, stats, cacheStore, kvStore };
++}
+diff --git a/tests/tracker-batch.test.js b/tests/tracker-batch.test.js
+new file mode 100644
+index 0000000..ce44bf3
+--- /dev/null
++++ b/tests/tracker-batch.test.js
+@@ -0,0 +1,186 @@
++/**
++ * 埋点聚合窗口回归（2026-12-20 P0-1）
++ * 运行: node --test tests/tracker-batch.test.mjs
++ *
++ * 背景：服务端写放大的源头是「一个事件一个 POST」。tracker 现在把 1.2s 窗口内的事件
++ * 合成 1 个数组 POST，服务端一轮批量落库 + 一轮物化层增量写。
++ * 本用例锁定三件事：
++ *   1. 窗口内的多次点击/滚动 → 1 次 POST（不是每次都发）
++ *   2. 跨窗口的事件 → 各自成批，不会无限攒着不发
++ *   3. 离开页面时 beacon 一次带走多条积压（不是只发最新 1 条）
++ */
++const { test } = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const vm = require('node:vm');
++
++const ROOT = path.resolve(__dirname, '..');
++const TRACKER_SRC = fs.readFileSync(path.join(ROOT, 'tracker.js'), 'utf8');
++
++function makeStorage() {
++  const data = new Map();
++  return {
++    getItem: (k) => (data.has(String(k)) ? data.get(String(k)) : null),
++    setItem: (k, v) => { data.set(String(k), String(v)); },
++    removeItem: (k) => { data.delete(String(k)); },
++  };
++}
++
++function bootTracker() {
++  const requests = [];
++  const beacons = [];
++  const timers = [];
++  const listeners = Object.create(null);
++  const localStorage = makeStorage();
++  const sessionStorage = makeStorage();
++  let clock = 1700000000000;
++  let timerId = 0;
++
++  function setTimeoutStub(fn, ms) {
++    timerId += 1;
++    timers.push({ id: timerId, fn, at: clock + (ms || 0) });
++    return timerId;
++  }
++  function clearTimeoutStub(id) {
++    const i = timers.findIndex((t) => t.id === id);
++    if (i >= 0) timers.splice(i, 1);
++  }
++  function runDue() {
++    let guard = 0;
++    while (timers.length && guard < 500) {
++      guard += 1;
++      timers.sort((a, b) => a.at - b.at);
++      if (timers[0].at > clock) return;
++      const t = timers.shift();
++      t.fn();
++    }
++  }
++  function advance(ms) {
++    clock += ms;
++    runDue();
++  }
++
++  function XMLHttpRequestStub() { this.status = 0; this.timeout = 0; }
++  XMLHttpRequestStub.prototype.open = function () {};
++  XMLHttpRequestStub.prototype.setRequestHeader = function () {};
++  XMLHttpRequestStub.prototype.getResponseHeader = function () { return null; };
++  XMLHttpRequestStub.prototype.send = function (body) {
++    const payload = JSON.parse(body);
++    requests.push({ body: payload, at: clock, ok: true });
++    this.status = 204;
++    if (this.onload) this.onload();
++  };
++
++  const documentStub = {
++    readyState: 'complete',
++    title: '知识底座 | 风声聚匠星云',
++    referrer: '',
++    body: { scrollHeight: 4000, offsetHeight: 4000, clientHeight: 900 },
++    documentElement: { scrollHeight: 4000, offsetHeight: 4000, clientHeight: 900 },
++    addEventListener(type, fn) { (listeners['document:' + type] = listeners['document:' + type] || []).push(fn); },
++    getElementById() { return null; },
++  };
++  const windowStub = {
++    location: { pathname: '/knowledge/', href: 'https://example.test/knowledge/', search: '' },
++    screen: { width: 1440, height: 900 },
++    innerWidth: 1440,
++    innerHeight: 900,
++    scrollY: 0,
++    pageYOffset: 0,
++    crypto: { getRandomValues(arr) { for (let i = 0; i < arr.length; i += 1) arr[i] = i + 1; } },
++    addEventListener(type, fn) { (listeners['window:' + type] = listeners['window:' + type] || []).push(fn); },
++  };
++
++  const context = vm.createContext({
++    window: windowStub,
++    document: documentStub,
++    navigator: {
++      onLine: true,
++      userAgent: 'node-test',
++      language: 'zh-CN',
++      sendBeacon(url, blob) {
++        beacons.push({ url, payload: JSON.parse(blob._text || '[]') });
++        return true;
++      },
++    },
++    localStorage,
++    sessionStorage,
++    XMLHttpRequest: XMLHttpRequestStub,
++    URLSearchParams,
++    Uint8Array,
++    Blob: function (parts) { this._text = parts && parts[0]; },
++    console,
++    JSON,
++    Math,
++    Date: { now: () => clock },
++    setTimeout: setTimeoutStub,
++    clearTimeout: clearTimeoutStub,
++  });
++  vm.runInContext(TRACKER_SRC, context, { filename: 'tracker.js' });
++
++  return {
++    window: windowStub,
++    requests,
++    beacons,
++    advance,
++    pending() {
++      const raw = localStorage.getItem('fs_pending_events');
++      return raw ? JSON.parse(raw) : [];
++    },
++    fire(event) {
++      (listeners['window:' + event] || []).forEach((fn) => fn());
++    },
++  };
++}
++
++test('窗口内的多次点击合成 1 次 POST（首屏 pageview 仍同步发出）', () => {
++  const tracker = bootTracker();
++  // init 是同步的：首屏 pageview 立刻发出，不受聚合窗口影响
++  assert.equal(tracker.requests.length, 1, '首屏 pageview 应同步发出');
++  assert.equal(tracker.requests[0].body[0].type, 'pageview');
++
++  tracker.advance(300);
++  tracker.window.fsTrack('click', { i: 1 });
++  tracker.advance(300);
++  tracker.window.fsTrack('click', { i: 2 });
++  tracker.advance(300);
++  tracker.window.fsTrack('click', { i: 3 });
++
++  // 窗口未到点：三个事件还在攒，一次请求都没多发
++  assert.equal(tracker.requests.length, 1, '聚合窗口内不应逐条发请求');
++
++  tracker.advance(1300);
++  assert.equal(tracker.requests.length, 2, '窗口到点只应发 1 次请求');
++  assert.equal(tracker.requests[1].body.length, 3, '3 个点击应合成 1 个数组 POST');
++  assert.deepEqual(tracker.requests[1].body.map((e) => e.data.i), [1, 2, 3]);
++  assert.equal(tracker.pending().length, 0, '发送成功后 pending 应清空');
++});
++
++test('跨窗口的事件各自成批，不会被无限攒着', () => {
++  const tracker = bootTracker();
++  tracker.advance(300);
++  tracker.window.fsTrack('click', { i: 1 });
++  tracker.advance(2000);
++  assert.equal(tracker.requests.length, 2, '第一个窗口到点应发 1 次');
++
++  tracker.advance(300);
++  tracker.window.fsTrack('click', { i: 2 });
++  tracker.advance(2000);
++  assert.equal(tracker.requests.length, 3, '第二个窗口到点应再发 1 次');
++  assert.equal(tracker.requests[2].body.length, 1);
++});
++
++test('离开页面时 beacon 一次带走多条积压（不是只发最新 1 条）', () => {
++  const tracker = bootTracker();
++  tracker.advance(300);
++  tracker.window.fsTrack('click', { i: 1 });
++  tracker.window.fsTrack('click', { i: 2 });
++  tracker.window.fsTrack('click', { i: 3 });
++  assert.equal(tracker.requests.length, 1, '窗口未到点时还没发');
++
++  tracker.fire('beforeunload');
++  assert.equal(tracker.beacons.length, 1, '离开页面应发 1 次 beacon');
++  assert.equal(tracker.beacons[0].payload.length, 3, 'beacon 应一次带走 3 条积压');
++  assert.equal(tracker.pending().length, 0, '已交给 beacon 的事件应从 pending 移除');
++});
+diff --git a/tests/tracker-dedup.test.js b/tests/tracker-dedup.test.js
+index 88c38b0..1fd7e32 100644
+--- a/tests/tracker-dedup.test.js
++++ b/tests/tracker-dedup.test.js
+@@ -43,8 +43,9 @@ function bootTracker(options) {
+   let clock = 1700000000000;
+ 
+   function setTimeoutStub(fn, ms) {
+-    timers.push({ fn: fn, at: clock + (ms || 0) });
+-    return timers.length;
++    const id = timers.length + 1;
++    timers.push({ id: id, fn: fn, at: clock + (ms || 0) });
++    return id;
+   }
+ 
+   function runTimers() {
+@@ -125,7 +126,13 @@ function bootTracker(options) {
+     JSON: JSON,
+     Math: Math,
+     Date: { now: function () { return clock; } },
+-    setTimeout: setTimeoutStub
++    setTimeout: setTimeoutStub,
++    // 2026-12-20：tracker 的聚合窗口会用 clearTimeout 取消已排的批量发送，
++    // 假 DOM 之前没提供这个全局，补齐（不放宽任何断言）。
++    clearTimeout: function (id) {
++      const index = timers.findIndex(function (t) { return t.id === id; });
++      if (index >= 0) timers.splice(index, 1);
++    }
+   });
+   vm.runInContext(TRACKER_SRC, context, { filename: 'tracker.js' });
+ 
+diff --git a/tracker.js b/tracker.js
+index 8174ff8..f1d1e59 100644
+--- a/tracker.js
++++ b/tracker.js
+@@ -133,6 +133,14 @@
+   var STORAGE_BACKOFF = 'fs_event_backoff_until';
+   var STORAGE_BACKOFF_KIND = 'fs_event_backoff_kind';
+ 
++  // 2026-12-20 P0-1（埋点聚合）：原来「一个事件一个 POST」，一个页面 5 个事件 = 5 次请求，
++  // 服务端每次都要跑一批物化层增量写（5~7 行），写放大 ≈ 5 倍。
++  // 改为 1.2s 窗口内聚合成 1 个数组 POST：同一批事件只维护一次物化层。
++  // 首屏 pageview 不受影响 —— init 里仍同步 flushPending()；窗口只影响后续点击/滚动。
++  var BATCH_WINDOW_MS = 1200;
++  var BATCH_MAX_EVENTS = 20;
++  var batchTimer = 0;
++
+   // 事件指纹 = uid + ts + type + data。入队判重与 flush 补发都用它，
+   // 保证同一条事件只发一次（历史缺陷：init 里 queue 与 flush 各发一次，同 ts/uid 的 pageview 双发）。
+   // data 必须参与指纹：同一毫秒内的 scroll_depth 只是 data.depth 不同，
+@@ -321,15 +329,32 @@
+       list = list.slice(list.length - 1);
+     }
+     setPending(list);
+-    if (Date.now() >= backoffUntil) {
+-      try {
+-        setTimeout(function () { trySend(takeSendable()); }, 0);
+-      } catch (e) {}
++    // 达到上限就立刻发，避免长停留页面把数组攒得过大（服务端单批语句数有上限）
++    if (list.length >= BATCH_MAX_EVENTS) {
++      flushPending();
++      return;
+     }
++    if (Date.now() >= backoffUntil) scheduleBatchFlush();
++  }
++
++  // 聚合窗口：窗口内的所有事件合成 1 个数组 POST
++  function scheduleBatchFlush() {
++    if (batchTimer) return;
++    batchTimer = setTimeout(function () {
++      batchTimer = 0;
++      flushPending();
++    }, BATCH_WINDOW_MS);
++  }
++
++  function clearBatchFlush() {
++    if (!batchTimer) return;
++    try { clearTimeout(batchTimer); } catch (e) {}
++    batchTimer = 0;
+   }
+ 
+   function flushPending() {
+     if (!navigator.onLine) return;
++    clearBatchFlush();
+     if (Date.now() < backoffUntil) return;
+     trySend(takeSendable());
+   }
+@@ -400,16 +425,18 @@
+       window.addEventListener('beforeunload', function () {
+         var pending = takeSendable();
+         if (!pending.length || !navigator.sendBeacon) return;
+-        // 只发最新 1 条：其余留在 pending 由下一页按退避规则补发。
+-        // 原实现把整个积压一次打出去并无条件清空，beacon 失败就真丢了。
+-        var evt = pending[pending.length - 1];
+-        var blob = new Blob([JSON.stringify([evt])], { type: 'application/json' });
++        // 2026-12-20 P0-1：原来只发最新 1 条，其余靠下一页补发（多一次请求、多一批物化写）。
++        // 现在把窗口内积压（最多 BATCH_MAX_EVENTS 条）合成 1 个数组 beacon 一次带走。
++        // beacon 返回 true 只代表「已交给浏览器发送」，因此只移除已交给 beacon 的那几条。
++        var batch = pending.slice(-BATCH_MAX_EVENTS);
++        var blob = new Blob([JSON.stringify(batch)], { type: 'application/json' });
+         if (navigator.sendBeacon(ENDPOINT, blob)) {
+-          var key = eventKey(evt);
++          var sentKeys = Object.create(null);
++          for (var i = 0; i < batch.length; i++) sentKeys[eventKey(batch[i])] = true;
+           var remaining = [];
+           var current = getPending();
+-          for (var i = 0; i < current.length; i++) {
+-            if (eventKey(current[i]) !== key) remaining.push(current[i]);
++          for (var j = 0; j < current.length; j++) {
++            if (!sentKeys[eventKey(current[j])]) remaining.push(current[j]);
+           }
+           setPending(remaining);
+         }
