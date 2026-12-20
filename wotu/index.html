@@ -710,6 +710,157 @@
       border: 1px solid var(--green-deep);
       font-weight: 600;
       letter-spacing: .04em;
+      transition: all .18s;
+    }
+    .signup-submit:hover:not(:disabled) {
+      background: var(--green-dark);
+      border-color: var(--gold);
+    }
+
+    /* ===== 报名 Modal（风声纸本文物风）===== */
+    #signup-form-wrap {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(23, 54, 36, .45);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      animation: wotu-fade-in .22s ease;
+    }
+    #signup-form-wrap.open { display: flex; }
+
+    @keyframes wotu-fade-in {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+    @keyframes wotu-modal-slide {
+      from { opacity: 0; transform: translateY(16px) scale(.98); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .signup-modal-card {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      box-shadow: 0 28px 64px rgba(23, 54, 36, .25), 0 2px 6px rgba(23, 54, 36, .12);
+      animation: wotu-modal-slide .28s cubic-bezier(.2,.8,.2,1);
+    }
+    .signup-modal-card::before {
+      content: "";
+      position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--green-deep) 0%, var(--gold) 100%);
+      border-radius: 4px 4px 0 0;
+    }
+
+    .signup-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 22px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .signup-modal-title {
+      font-family: "Songti SC", "STSong", Georgia, serif;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--green-deep);
+      margin: 0;
+      letter-spacing: .02em;
+    }
+    .signup-modal-title::after {
+      content: "";
+      display: block;
+      width: 28px; height: 2px;
+      margin-top: 8px;
+      background: linear-gradient(90deg, var(--gold), transparent);
+    }
+    .signup-modal-close {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      background: var(--wind-paper);
+      color: var(--ink-soft);
+      font-size: 18px;
+      line-height: 30px;
+      text-align: center;
+      cursor: pointer;
+      transition: all .18s;
+      font-family: inherit;
+    }
+    .signup-modal-close:hover {
+      border-color: var(--gold);
+      color: var(--green-deep);
+      background: #fff8ea;
+    }
+
+    /* modal 里的表单继承风声样式（覆盖 .final-cta 下的暗色）*/
+    #signup-form-wrap .signup-form {
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 20px 22px 22px;
+    }
+    #signup-form-wrap .signup-form label {
+      color: var(--green-deep);
+      font-weight: 500;
+      letter-spacing: .02em;
+    }
+    #signup-form-wrap .signup-form input,
+    #signup-form-wrap .signup-form select {
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      background: var(--cream);
+      color: var(--ink);
+      padding: 11px 13px;
+      font-size: 14px;
+    }
+    #signup-form-wrap .signup-form input::placeholder { color: var(--ink-soft); opacity: .7; }
+    #signup-form-wrap .signup-form input:focus,
+    #signup-form-wrap .signup-form select:focus {
+      outline: none;
+      border-color: var(--gold);
+      background: #fff8ea;
+    }
+    #signup-form-wrap .signup-submit {
+      width: 100%;
+      margin-top: 4px;
+      padding: 13px;
+      font-size: 15px;
+    }
+
+    /* 结果卡 */
+    #signup-form-wrap .signup-result {
+      padding: 32px 22px 28px;
+      text-align: center;
+    }
+    #signup-form-wrap .signup-result .success-icon { font-size: 48px; margin-bottom: 12px; }
+    #signup-form-wrap .signup-result h3 {
+      font-family: "Songti SC", "STSong", Georgia, serif;
+      font-size: 18px;
+      color: var(--green-deep);
+      margin-bottom: 8px;
+    }
+    #signup-form-wrap .signup-result p { color: var(--ink-soft); font-size: 13px; }
+    #signup-form-wrap .signup-result .signup-id {
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 14px;
+      background: var(--cream);
+      border: 1px dashed var(--gold);
+      border-radius: 2px;
+      color: var(--green-deep);
+      padding: 10px 18px;
+      display: inline-block;
+      margin-top: 14px;
+      letter-spacing: .05em;
     }
 
     /* ===== Footer ===== */
@@ -935,7 +1086,7 @@
   <h2>下一期实训营，等你</h2>
   <p id="final-cta-subtitle">30 天改变一个职业方向 · 官方认证 · 结业推工作</p>
   <button class="final-cta-btn" id="signup-toggle">🎯 立即报名</button>
-  <div id="signup-form-wrap" style="display:none"></div>
+  <div id="signup-form-wrap" aria-hidden="true"></div>
 </section>
 
 <footer>
@@ -1262,20 +1413,52 @@
     });
   }
 
-  // ===== 报名表单切换 =====
+  // ===== 报名 Modal 控制 =====
+  function openSignupModal() {
+    const wrap = document.getElementById('signup-form-wrap');
+    wrap.classList.add('open');
+    if (!wrap.dataset.init) {
+      wrap.innerHTML = buildSignupForm();
+      bindSignupForm();
+      wrap.dataset.init = '1';
+    }
+    document.body.style.overflow = 'hidden';
+    // focus 第一个 input
+    setTimeout(() => {
+      const first = wrap.querySelector('#signup-form input');
+      if (first) first.focus();
+    }, 100);
+  }
+
+  function closeSignupModal() {
+    const wrap = document.getElementById('signup-form-wrap');
+    wrap.classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
   document.getElementById('signup-toggle').addEventListener('click', function() {
     const wrap = document.getElementById('signup-form-wrap');
-    if (wrap.style.display === 'none') {
-      wrap.style.display = 'block';
-      if (!wrap.dataset.init) {
-        wrap.innerHTML = buildSignupForm();
-        bindSignupForm();
-        wrap.dataset.init = '1';
-      }
-      wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (wrap.classList.contains('open')) {
+      closeSignupModal();
     } else {
-      wrap.style.display = 'none';
+      openSignupModal();
     }
+  });
+
+  // ESC 关闭
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      const wrap = document.getElementById('signup-form-wrap');
+      if (wrap && wrap.classList.contains('open')) closeSignupModal();
+    }
+  });
+
+  // backdrop 点击关闭（不是点到 modal card 内部）
+  document.addEventListener('click', function(e) {
+    const wrap = document.getElementById('signup-form-wrap');
+    if (!wrap || !wrap.classList.contains('open')) return;
+    if (e.target === wrap) closeSignupModal();
+    if (e.target.classList.contains('signup-modal-close')) closeSignupModal();
   });
 
   function buildSignupForm() {
@@ -1286,22 +1469,28 @@
       return '<option value="' + j.id + '"' + selected + '>' + j.icon + ' ' + j.name + detail + '</option>';
     }).join('');
 
-    return '<form id="signup-form" class="signup-form">' +
-      '<label>姓名 *</label>' +
-      '<input name="name" required placeholder="请输入真实姓名">' +
-      '<label>手机号 *</label>' +
-      '<input name="phone" required type="tel" pattern="^1[3-9]\\d{9}$" placeholder="11 位手机号">' +
-      '<label>目标岗位 *</label>' +
-      '<select name="job" required>' +
-        jobOptions +
-      '</select>' +
-      '<label>所在城市 *</label>' +
-      '<input name="city" required placeholder="如：北京、上海、深圳">' +
-      '<label>毕业年份</label>' +
-      '<input name="grad_year" placeholder="如：2026">' +
-      '<button type="submit" class="signup-submit">🎯 提交报名</button>' +
-      '<p style="text-align:center;font-size:12px;margin-top:10px;opacity:.6;">提交后我们会在 48 小时内联系你</p>' +
-    '</form>';
+    return '<div class="signup-modal-card">' +
+      '<div class="signup-modal-head">' +
+        '<h3 class="signup-modal-title">报名沃土实训营</h3>' +
+        '<button type="button" class="signup-modal-close" aria-label="关闭">×</button>' +
+      '</div>' +
+      '<form id="signup-form" class="signup-form">' +
+        '<label>姓名 *</label>' +
+        '<input name="name" required placeholder="请输入真实姓名">' +
+        '<label>手机号 *</label>' +
+        '<input name="phone" required type="tel" pattern="^1[3-9]\\d{9}$" placeholder="11 位手机号">' +
+        '<label>目标岗位 *</label>' +
+        '<select name="job" required>' +
+          jobOptions +
+        '</select>' +
+        '<label>所在城市 *</label>' +
+        '<input name="city" required placeholder="如：北京、上海、深圳">' +
+        '<label>毕业年份</label>' +
+        '<input name="grad_year" placeholder="如：2026">' +
+        '<button type="submit" class="signup-submit">🎯 提交报名</button>' +
+        '<p style="text-align:center;font-size:12px;margin-top:10px;opacity:.6;">提交后我们会在 48 小时内联系你</p>' +
+      '</form>' +
+    '</div>';
   }
 
   function bindSignupForm() {
@@ -1361,24 +1550,35 @@
 
   function showSignupResult(success, msg, isMock) {
     const wrap = document.getElementById('signup-form-wrap');
+    const closeBtn = '<div class="signup-modal-head">' +
+        '<h3 class="signup-modal-title">' + (success ? '报名已提交' : '提交遇到问题') + '</h3>' +
+        '<button type="button" class="signup-modal-close" aria-label="关闭">×</button>' +
+      '</div>';
+    const closeAction = 'onclick="document.getElementById(\'signup-toggle\').click()"';
     if (success) {
       wrap.innerHTML =
-        '<div class="signup-result">' +
-          '<div class="success-icon">🎉</div>' +
-          '<h3>报名成功！</h3>' +
-          '<p>我们已收到你的报名，会在 48 小时内联系你</p>' +
-          '<div>报名编号</div>' +
-          '<div class="signup-id">' + msg + '</div>' +
-          (isMock ? '<p style="font-size:11px;opacity:.5;margin-top:12px;">（当前为本地记录，后端 API 上线后会自动同步）</p>' : '') +
-          '<button class="final-cta-btn" style="margin-top:20px;" onclick="document.getElementById(\'signup-toggle\').click()">关闭</button>' +
+        '<div class="signup-modal-card">' +
+          closeBtn +
+          '<div class="signup-result">' +
+            '<div class="success-icon">🎉</div>' +
+            '<h3>报名成功！</h3>' +
+            '<p>我们已收到你的报名，会在 48 小时内联系你</p>' +
+            '<div style="font-size:12px;color:var(--ink-soft);margin-top:14px;">报名编号</div>' +
+            '<div class="signup-id">' + msg + '</div>' +
+            (isMock ? '<p style="font-size:11px;opacity:.5;margin-top:12px;">（当前为本地记录，后端 API 上线后会自动同步）</p>' : '') +
+            '<button class="final-cta-btn" style="margin-top:20px;" ' + closeAction + '>关闭</button>' +
+          '</div>' +
         '</div>';
     } else {
       wrap.innerHTML =
-        '<div class="signup-result">' +
-          '<div class="success-icon" style="font-size:40px;">😅</div>' +
-          '<h3 style="font-size:18px;">提交遇到问题</h3>' +
-          '<p style="color:#fbbf24;">' + msg + '</p>' +
-          '<button class="final-cta-btn" style="margin-top:20px;background:#fff;color:#064e3b;" onclick="document.getElementById(\'signup-form\')?.reset() || location.reload()">重试</button>' +
+        '<div class="signup-modal-card">' +
+          closeBtn +
+          '<div class="signup-result">' +
+            '<div class="success-icon" style="font-size:40px;">😅</div>' +
+            '<h3 style="font-size:18px;">提交遇到问题</h3>' +
+            '<p style="color:#8a4a3a;">' + msg + '</p>' +
+            '<button class="final-cta-btn" style="margin-top:20px;background:#fff;color:#064e3b;" onclick="document.getElementById(\'signup-form\')?.reset() || location.reload()">重试</button>' +
+          '</div>' +
         '</div>';
     }
   }
