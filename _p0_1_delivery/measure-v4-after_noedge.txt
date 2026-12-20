@@ -1,0 +1,28 @@
+
+=== AFTER 无边缘缓存 (edge_cache=false) ===  events rows=25000 indexes=8
+health_10                probes= 1 read=    250 write=    0 stmt=  4  [250r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w]
+mentor_health_10         probes= 1 read=    250 write=    0 stmt=  4  [250r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w]
+health_both_20           probes= 1 read=    250 write=    0 stmt=  4  [250r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w]
+summary_probe_5          probes= 5 read=  12040 write=    0 stmt= 20  [2408r/0w 2408r/0w 2408r/0w 2408r/0w 2408r/0w]
+pages_days7_probe_3      probes= 3 read=  75000 write=    0 stmt=  3  [25000r/0w 25000r/0w 25000r/0w]
+event_page_load_5req     probes= 5 read=      0 write=   76 stmt= 26  [0r/20w 0r/14w 0r/14w 0r/14w 0r/14w]
+event_page_load_1req     probes= 1 read=      0 write=   56 stmt= 10  [0r/56w]
+degraded /api/health                HTTP 200 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=null
+         body: {"status":"degraded","db":"error","db_connected":false,"circuit_breaker":"closed","degraded_mode":false,"error_count":0,"updated":"2026-12-20T01:21:31.589Z","version":"v20261120-prod","error":"d1_query_failed"}
+degraded /api/health                HTTP 200 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=null
+         body: {"status":"degraded","db":"error","db_connected":false,"circuit_breaker":"closed","degraded_mode":false,"error_count":0,"updated":"2026-12-20T01:21:31.595Z","version":"v20261120-prod","error":"d1_query_failed"}
+degraded /mentor-api/health         HTTP 200 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=null
+         body: {"status":"degraded","db":"error","db_connected":false,"circuit_breaker":"closed","degraded_mode":false,"error_count":0,"updated":"2026-12-20T01:21:31.602Z","version":"v20261120-prod","error":"d1_query_failed"}
+degraded /api/stats/summary         HTTP 200 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=null
+         body: {"total_users":null,"total_pageviews":null,"total_feedback":null,"feedback_rate_pct":null,"per_product":[],"updated":"2026-12-20","degraded":true,"source":"db_error","note":"D1 query failed — 数值为 null 表示「读不到」，不是 0","error":"d1_query_failed"}
+degraded /api/stats/pages?days=7    HTTP 503 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=60
+         body: {"ok":false,"code":"d1_query_failed","retry_after":60}
+degraded /api/stats/sources?days=30 HTTP 503 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=60
+         body: {"available":false,"reason":"d1_query_failed","error":"stats_sources_query_failed","retry_after":60}
+failover /api/stats/summary         成功 HTTP 200 -> 失败 HTTP 200 X-Stats-Cache=SNAPSHOT
+         body: {"total_users":2400,"total_pageviews":11112,"total_feedback":2777,"feedback_rate_pct":115.71,"per_product":[{"product":"entry","users":400,"pageviews":2778,"feedback":0,"clicks":1389,"actions":0},{"product":"home","users":400,"pageviews":2778,"feedback":0,"clicks":1389,"actions":0},{"product":"knowledge","users":400,"pageviews":1389,"feedback":0,"clicks":0,"actions":0},{"product":"mini-program","u
+failover /api/stats/pages?days=7    成功 HTTP 200 -> 失败 HTTP 200 X-Stats-Cache=SNAPSHOT
+         body: {"pages":[{"page":"/entry/","pageviews":398,"uv":332,"clicks":199},{"page":"/home/","pageviews":398,"uv":333,"clicks":199},{"page":"/knowledge/","pageviews":199,"uv":199,"clicks":0},{"page":"/mini-program/","pageviews":199,"uv":199,"clicks":0},{"page":"/reports/","pageviews":199,"uv":199,"clicks":0},{"page":"/workspace/","pageviews":199,"uv":199,"clicks":0}],"days":7,"product":null,"updated":"2026
+failover /api/stats/sources?days=30 成功 HTTP 200 -> 失败 HTTP 200 X-Stats-Cache=SNAPSHOT
+         body: {"available":true,"window":{"days":30,"since":"2026-11-20T01:21:32.000Z","timezone":"UTC"},"updated":"2026-12-20T01:21:32.257Z","totals":{"uv":2400,"pv":7272,"clicks":1817},"web":{"uv":2000,"pv":6363,"clicks":1817,"scroll_events":2726},"mini_program":{"uv":400,"pv":909,"clicks":0,"scroll_events":909},"scroll":{"users":1200,"events":2726,"avg_max_depth":75},"sources":{"scope":"web_pageviews","by_pv
+rollup 005+006: read=699030 write=19216 events_scans=27
