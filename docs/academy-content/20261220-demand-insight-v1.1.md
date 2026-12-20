@@ -6,7 +6,7 @@
 > 素养红线：BK-S1-L1、BK-S1-L2、BK-S1-L3（3 条，准入门）
 > 课程包：**PK-BK-DIM2**（packName: DIM-2 需求洞察·学习包）← BK-01（购房资格与贷款能力核验）+ BK-02（需求三层拆解与决策链识别）
 > 课时：duration = { lessons: 24, quiz: 10, total: 34 }（每节 micro-lesson duration.minutes = 8）
-> 状态：待生哥验收。**未派工单。**
+> 状态：待生哥验收；工单 #541 已按评审修订并重开。
 
 ## 0. v1.1 改了什么（评审回应）
 
