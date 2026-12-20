@@ -449,7 +449,7 @@ window.FSJson = (function () {
     <p class="hero-sub">按岗位能力权重安排学习重点，在真实场景中反复练习，用岗位考核检验成长。<br><b>课程、练习与考试按真实记录进入画像</b>，未测维度不补 0。</p>
     <div class="hero-ctas">
       <a href="#academy-next-action" class="btn-primary">查看我的下一步</a>
-      <a href="/care-test/" class="btn-secondary">先测能力短板 · 约 <span id="heroTestMin">—</span> 分钟 / <span id="heroTestCount">—</span> 题</a>
+      <a href="/care-test/" class="btn-secondary">先测能力短板<span id="heroTestDuration" hidden> · 约 <span id="heroTestMin"></span> 分钟 / <span id="heroTestCount"></span> 题</span></a>
     </div>
     <div class="hero-trust">5 个服务领域 · 13 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考试题库</div>
   </div>
@@ -735,15 +735,35 @@ window.FSJson = (function () {
       window.TruthLoader.get().then(applyExamCount).catch(function () { /* 保留兜底值 */ });
     }
     _('tcSub',          function(e){ e.textContent = info.timeline_sub; });
-    // 测评时长与 care-test 同口径：每题 20 秒，题量读 data/quiz_loadable.json，不写第二处。
-    function applyTestDuration(data) {
-      if (!data || !data.files) return;
-      var file = CURRENT_DOMAIN === 'DECOR' ? 'quiz_decor.json' : 'quiz.json';
-      var n = data.files[file] && data.files[file].questions;
-      if (typeof n !== 'number' || n <= 0) return;
-      var minutes = Math.max(3, Math.round(n * 20 / 60));
+    // 测评时长与 care-test 同口径：每题 20 秒，题量读 data/quiz_loadable.json。
+    // 读取失败时交易域回退 60 分钟 / 180 题；没有同域静态值的领域隐藏时长，不露破折号。
+    var STATIC_TEST_DURATION = {
+      TRANSACTION: { minutes: 60, questions: 180 }
+    };
+    function hideTestDuration() {
+      var box = document.getElementById('heroTestDuration');
+      if (box) box.hidden = true;
+      _('heroTestMin', function(e){ e.textContent = ''; });
+      _('heroTestCount', function(e){ e.textContent = ''; });
+    }
+    function renderTestDuration(minutes, questions) {
+      if (!Number.isFinite(minutes) || !Number.isFinite(questions)) return false;
       _('heroTestMin', function(e){ e.textContent = minutes; });
-      _('heroTestCount', function(e){ e.textContent = n; });
+      _('heroTestCount', function(e){ e.textContent = questions; });
+      var box = document.getElementById('heroTestDuration');
+      if (box) box.hidden = false;
+      return true;
+    }
+    function applyTestDuration(data) {
+      var file = CURRENT_DOMAIN === 'DECOR' ? 'quiz_decor.json' : 'quiz.json';
+      var n = data && data.files && data.files[file] && data.files[file].questions;
+      if (typeof n === 'number' && n > 0) {
+        renderTestDuration(Math.max(3, Math.round(n * 20 / 60)), n);
+        return;
+      }
+      var fallback = STATIC_TEST_DURATION[CURRENT_DOMAIN];
+      if (fallback && renderTestDuration(fallback.minutes, fallback.questions)) return;
+      hideTestDuration();
     }
     if (window.__FS_QUIZ_LOADABLE) applyTestDuration(window.__FS_QUIZ_LOADABLE);
     else if (!window.__FS_QUIZ_LOADABLE_PROMISE) {

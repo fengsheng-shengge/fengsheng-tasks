@@ -84,6 +84,21 @@ export function courseIdForDim(dim) {
 }
 
 /**
+ * 实测未达标维度：先最低分，同分再按岗位权重，最后按维度编码稳定排序。
+ * 下一步与推荐卡共用这一口径，避免双弱项时各指一个方向。
+ */
+export function selectWeakMeasuredDimension(dimensions, hardScores) {
+  if (!Array.isArray(dimensions) || !hardScores) return null;
+  return dimensions
+    .filter((dim) => dim && hardScores[dim.dim] != null && hardScores[dim.dim] < 70)
+    .sort((a, b) => (
+      Number(hardScores[a.dim]) - Number(hardScores[b.dim])
+      || (Number(b.weight) || 0) - (Number(a.weight) || 0)
+      || String(a.dim).localeCompare(String(b.dim))
+    ))[0] || null;
+}
+
+/**
  * 首页唯一主下一步。只使用真实测评、章节、练习与考试状态；
  * 未测分数保持 null，不用 0 制造“薄弱项”。
  */
@@ -129,17 +144,21 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
   const order = role && role.dimensions && role.dimensions.length
     ? role.dimensions.map((dim) => dim.dim)
     : Object.keys(byDim);
-  const measuredWeak = order.find((dim) => hardScores && hardScores[dim] != null && hardScores[dim] < 70);
+  const weakCandidates = role && role.dimensions && role.dimensions.length
+    ? role.dimensions
+    : order.map((dim) => ({ dim, weight: 0 }));
+  const measuredWeak = selectWeakMeasuredDimension(weakCandidates, hardScores);
   if (measuredWeak) {
-    const courseId = courseIdForDim(measuredWeak);
+    const measuredWeakDim = measuredWeak.dim;
+    const courseId = courseIdForDim(measuredWeakDim);
     return {
-      kind: 'review', dim: measuredWeak,
-      title: `优先回补 ${dimLabel(measuredWeak)}`,
-      description: `当前实测 ${hardScores[measuredWeak]} 分；先复习对应章节，再练同维度场景或重考。`,
+      kind: 'review', dim: measuredWeakDim,
+      title: `优先回补 ${dimLabel(measuredWeakDim)}`,
+      description: `当前实测 ${hardScores[measuredWeakDim]} 分；先复习对应章节，再练同维度场景或重考。`,
       cta: '查看提升路径',
       href: courseId
-        ? withContext(`/academy/core-courses/learn/?id=${courseId}`, measuredWeak)
-        : withContext('/academy/core-courses/', measuredWeak),
+        ? withContext(`/academy/core-courses/learn/?id=${courseId}`, measuredWeakDim)
+        : withContext('/academy/core-courses/', measuredWeakDim),
     };
   }
 

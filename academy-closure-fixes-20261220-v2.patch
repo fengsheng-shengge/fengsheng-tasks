@@ -1,0 +1,211 @@
+diff --git a/academy/index.html b/academy/index.html
+index d7b200d..68d1191 100644
+--- a/academy/index.html
++++ b/academy/index.html
+@@ -449,7 +449,7 @@ window.FSJson = (function () {
+     <p class="hero-sub">按岗位能力权重安排学习重点，在真实场景中反复练习，用岗位考核检验成长。<br><b>课程、练习与考试按真实记录进入画像</b>，未测维度不补 0。</p>
+     <div class="hero-ctas">
+       <a href="#academy-next-action" class="btn-primary">查看我的下一步</a>
+-      <a href="/care-test/" class="btn-secondary">先测能力短板 · 约 <span id="heroTestMin">—</span> 分钟 / <span id="heroTestCount">—</span> 题</a>
++      <a href="/care-test/" class="btn-secondary">先测能力短板<span id="heroTestDuration" hidden> · 约 <span id="heroTestMin"></span> 分钟 / <span id="heroTestCount"></span> 题</span></a>
+     </div>
+     <div class="hero-trust">5 个服务领域 · 13 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考试题库</div>
+   </div>
+@@ -735,15 +735,35 @@ window.FSJson = (function () {
+       window.TruthLoader.get().then(applyExamCount).catch(function () { /* 保留兜底值 */ });
+     }
+     _('tcSub',          function(e){ e.textContent = info.timeline_sub; });
+-    // 测评时长与 care-test 同口径：每题 20 秒，题量读 data/quiz_loadable.json，不写第二处。
++    // 测评时长与 care-test 同口径：每题 20 秒，题量读 data/quiz_loadable.json。
++    // 读取失败时交易域回退 60 分钟 / 180 题；没有同域静态值的领域隐藏时长，不露破折号。
++    var STATIC_TEST_DURATION = {
++      TRANSACTION: { minutes: 60, questions: 180 }
++    };
++    function hideTestDuration() {
++      var box = document.getElementById('heroTestDuration');
++      if (box) box.hidden = true;
++      _('heroTestMin', function(e){ e.textContent = ''; });
++      _('heroTestCount', function(e){ e.textContent = ''; });
++    }
++    function renderTestDuration(minutes, questions) {
++      if (!Number.isFinite(minutes) || !Number.isFinite(questions)) return false;
++      _('heroTestMin', function(e){ e.textContent = minutes; });
++      _('heroTestCount', function(e){ e.textContent = questions; });
++      var box = document.getElementById('heroTestDuration');
++      if (box) box.hidden = false;
++      return true;
++    }
+     function applyTestDuration(data) {
+-      if (!data || !data.files) return;
+       var file = CURRENT_DOMAIN === 'DECOR' ? 'quiz_decor.json' : 'quiz.json';
+-      var n = data.files[file] && data.files[file].questions;
+-      if (typeof n !== 'number' || n <= 0) return;
+-      var minutes = Math.max(3, Math.round(n * 20 / 60));
+-      _('heroTestMin', function(e){ e.textContent = minutes; });
+-      _('heroTestCount', function(e){ e.textContent = n; });
++      var n = data && data.files && data.files[file] && data.files[file].questions;
++      if (typeof n === 'number' && n > 0) {
++        renderTestDuration(Math.max(3, Math.round(n * 20 / 60)), n);
++        return;
++      }
++      var fallback = STATIC_TEST_DURATION[CURRENT_DOMAIN];
++      if (fallback && renderTestDuration(fallback.minutes, fallback.questions)) return;
++      hideTestDuration();
+     }
+     if (window.__FS_QUIZ_LOADABLE) applyTestDuration(window.__FS_QUIZ_LOADABLE);
+     else if (!window.__FS_QUIZ_LOADABLE_PROMISE) {
+diff --git a/academy/role-entry.mjs b/academy/role-entry.mjs
+index 7426ff2..2b68784 100644
+--- a/academy/role-entry.mjs
++++ b/academy/role-entry.mjs
+@@ -3,7 +3,7 @@ import {
+   buildAcademyHref,
+   readPositionStorage,
+ } from '/academy/role-learning.mjs';
+-import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academy/role-paths.mjs';
++import { buildRolePaths, buildNextLearningAction, courseIdForDim, selectWeakMeasuredDimension } from '/academy/role-paths.mjs';
+ 
+ (function initAcademyRoleEntry() {
+   const root = document.getElementById('academy-next-action');
+@@ -104,16 +104,8 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
+ 
+   function renderRecommendations(p, state) {
+     const topDims = p ? p.dimensions.slice(0, 3) : [];
+-    // 有实测时优先最低的未达标维度；没有实测（或实测都达标）再回退岗位权重第一维。
+-    const weakMeasured = p
+-      ? p.dimensions
+-        .filter((dim) => state.hardScores[dim.dim] != null && state.hardScores[dim.dim] < 70)
+-        .sort((a, b) => (
+-          state.hardScores[a.dim] - state.hardScores[b.dim]
+-          || b.weight - a.weight
+-          || a.dim.localeCompare(b.dim)
+-        ))[0]
+-      : null;
++    // 与「我的下一步」共用同一弱项口径：先最低分，同分再按岗位权重。
++    const weakMeasured = p ? selectWeakMeasuredDimension(p.dimensions, state.hardScores) : null;
+     const focus = weakMeasured || topDims[0] || null;
+     const focusDim = focus && focus.dim;
+     const focusName = focus && focus.name;
+diff --git a/academy/role-paths.mjs b/academy/role-paths.mjs
+index 6cf94c2..e64a96f 100644
+--- a/academy/role-paths.mjs
++++ b/academy/role-paths.mjs
+@@ -83,6 +83,21 @@ export function courseIdForDim(dim) {
+   return match[1] === 'SOFT' ? 7 + number : number;
+ }
+ 
++/**
++ * 实测未达标维度：先最低分，同分再按岗位权重，最后按维度编码稳定排序。
++ * 下一步与推荐卡共用这一口径，避免双弱项时各指一个方向。
++ */
++export function selectWeakMeasuredDimension(dimensions, hardScores) {
++  if (!Array.isArray(dimensions) || !hardScores) return null;
++  return dimensions
++    .filter((dim) => dim && hardScores[dim.dim] != null && hardScores[dim.dim] < 70)
++    .sort((a, b) => (
++      Number(hardScores[a.dim]) - Number(hardScores[b.dim])
++      || (Number(b.weight) || 0) - (Number(a.weight) || 0)
++      || String(a.dim).localeCompare(String(b.dim))
++    ))[0] || null;
++}
++
+ /**
+  * 首页唯一主下一步。只使用真实测评、章节、练习与考试状态；
+  * 未测分数保持 null，不用 0 制造“薄弱项”。
+@@ -129,17 +144,21 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
+   const order = role && role.dimensions && role.dimensions.length
+     ? role.dimensions.map((dim) => dim.dim)
+     : Object.keys(byDim);
+-  const measuredWeak = order.find((dim) => hardScores && hardScores[dim] != null && hardScores[dim] < 70);
++  const weakCandidates = role && role.dimensions && role.dimensions.length
++    ? role.dimensions
++    : order.map((dim) => ({ dim, weight: 0 }));
++  const measuredWeak = selectWeakMeasuredDimension(weakCandidates, hardScores);
+   if (measuredWeak) {
+-    const courseId = courseIdForDim(measuredWeak);
++    const measuredWeakDim = measuredWeak.dim;
++    const courseId = courseIdForDim(measuredWeakDim);
+     return {
+-      kind: 'review', dim: measuredWeak,
+-      title: `优先回补 ${dimLabel(measuredWeak)}`,
+-      description: `当前实测 ${hardScores[measuredWeak]} 分；先复习对应章节，再练同维度场景或重考。`,
++      kind: 'review', dim: measuredWeakDim,
++      title: `优先回补 ${dimLabel(measuredWeakDim)}`,
++      description: `当前实测 ${hardScores[measuredWeakDim]} 分；先复习对应章节，再练同维度场景或重考。`,
+       cta: '查看提升路径',
+       href: courseId
+-        ? withContext(`/academy/core-courses/learn/?id=${courseId}`, measuredWeak)
+-        : withContext('/academy/core-courses/', measuredWeak),
++        ? withContext(`/academy/core-courses/learn/?id=${courseId}`, measuredWeakDim)
++        : withContext('/academy/core-courses/', measuredWeakDim),
+     };
+   }
+ 
+diff --git a/scripts/test_academy_role_paths.mjs b/scripts/test_academy_role_paths.mjs
+index d0949e3..5fc92c7 100644
+--- a/scripts/test_academy_role_paths.mjs
++++ b/scripts/test_academy_role_paths.mjs
+@@ -13,6 +13,7 @@ import {
+   buildRolePaths,
+   buildPracticeRecommendations,
+   buildNextLearningAction,
++  selectWeakMeasuredDimension,
+   sceneDim,
+   positionKey,
+ } from '../academy/role-paths.mjs';
+@@ -357,6 +358,37 @@ test('下一步弱项标题显示中文维度名，提升路径落到带 id 的
+   assert.match(exam.description, /带看谈判/);
+ });
+ 
++test('双弱项：下一步与推荐卡同口径，先最低分再按权重', () => {
++  const role = buildRolePaths(authority).find((p) => p.domain === 'TRANSACTION' && p.position_id === 'BROKER');
++  const hardScores = { 'DIM-2': 45, 'DIM-7': 30 };
++  const next = buildNextLearningAction({
++    domain: 'TRANSACTION', role, care: { dim_scores: {} }, hardScores,
++    summary: {
++      courses: { byDim: {} }, practice: { count: 1, sceneIds: ['price-haggle'] },
++      examDims: ['DIM-2', 'DIM-7'], hardExamDims: ['DIM-2', 'DIM-7']
++    }
++  });
++  assert.equal(next.kind, 'review');
++  assert.equal(next.dim, 'DIM-7', '数字化协同 30 分低于需求洞察 45 分，应优先回补');
++  assert.match(next.title, /数字化协同/);
++  assert.doesNotMatch(next.title, /需求洞察/);
++
++  const cardFocus = selectWeakMeasuredDimension(role.dimensions, hardScores);
++  assert.equal(cardFocus.dim, 'DIM-7');
++  assert.equal(cardFocus.name, '数字化协同', '推荐卡与下一步必须共用同一最低分维度');
++
++  const tie = selectWeakMeasuredDimension(role.dimensions, { 'DIM-2': 45, 'DIM-7': 45 });
++  assert.equal(tie.dim, 'DIM-2', '同分时按岗位权重，需求洞察 15% 高于数字化协同 5%');
++  assert.equal(selectWeakMeasuredDimension(role.dimensions, { 'DIM-2': 70, 'DIM-7': 80 }), null);
++});
++
++test('测评时长取不到时不露破折号：交易静态回退，其他域隐藏时长', () => {
++  assert.match(indexHtml, /id="heroTestDuration" hidden/);
++  assert.match(indexHtml, /TRANSACTION:\s*\{\s*minutes:\s*60,\s*questions:\s*180\s*\}/);
++  assert.doesNotMatch(indexHtml, /heroTestMin">—/);
++  assert.match(indexHtml, /hideTestDuration\(\)/);
++});
++
+ test('学院首页采用方案 C：首屏继续学习与推荐卡，不再重复长篇六步说明', () => {
+   assert.match(indexHtml, /id="academy-next-action"/);
+   assert.match(indexHtml, /id="academy-recommendation-grid"/);
+@@ -388,7 +420,7 @@ test('家装首页按权威五岗位加载任务课路径，下一步与推荐
+     const module = { exports: {} };
+     const exportNames = file === 'role-learning.mjs'
+       ? ['normalizePositionId', 'resolvePositionId', 'topWeightDims', 'rankCourses', 'buildAcademyHref', 'readPositionStorage']
+-      : ['ACADEMY_DOMAINS', 'EXAM_BANK_DOMAINS', 'positionKey', 'buildAcademyHref', 'buildRolePaths', 'buildNextLearningAction', 'courseIdForDim'];
++      : ['ACADEMY_DOMAINS', 'EXAM_BANK_DOMAINS', 'positionKey', 'buildAcademyHref', 'buildRolePaths', 'buildNextLearningAction', 'selectWeakMeasuredDimension', 'courseIdForDim'];
+     const fn = new Function('window', 'globalThis', 'URLSearchParams', 'buildSharedAcademyHref', source + '\nreturn { ' + exportNames.join(', ') + ' };');
+     const sharedHref = file === 'role-paths.mjs' ? modules.get('role-learning.mjs').buildAcademyHref : undefined;
+     Object.assign(module.exports, fn(mw, mw, mw.URLSearchParams, sharedHref));
+@@ -398,7 +430,7 @@ test('家装首页按权威五岗位加载任务课路径，下一步与推荐
+   const paths = modules.get('role-paths.mjs');
+   let entry = readFileSync(resolve(root, 'academy/role-entry.mjs'), 'utf8')
+     .replace(/^import[\s\S]*?from\s*'\/academy\/role-learning\.mjs';/m, `const { resolvePositionId, buildAcademyHref, readPositionStorage } = window.__learning;`)
+-    .replace(/^import[\s\S]*?from\s*'\/academy\/role-paths\.mjs';/m, `const { buildRolePaths, buildNextLearningAction, courseIdForDim } = window.__paths;`);
++    .replace(/^import[\s\S]*?from\s*'\/academy\/role-paths\.mjs';/m, `const { buildRolePaths, buildNextLearningAction, selectWeakMeasuredDimension, courseIdForDim } = window.__paths;`);
+   mw.__learning = learning;
+   mw.__paths = paths;
+   mw.eval(entry);

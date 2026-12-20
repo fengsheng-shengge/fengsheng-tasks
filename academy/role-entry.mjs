@@ -3,7 +3,7 @@ import {
   buildAcademyHref,
   readPositionStorage,
 } from '/academy/role-learning.mjs';
-import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academy/role-paths.mjs';
+import { buildRolePaths, buildNextLearningAction, courseIdForDim, selectWeakMeasuredDimension } from '/academy/role-paths.mjs';
 
 (function initAcademyRoleEntry() {
   const root = document.getElementById('academy-next-action');
@@ -104,16 +104,8 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
 
   function renderRecommendations(p, state) {
     const topDims = p ? p.dimensions.slice(0, 3) : [];
-    // 有实测时优先最低的未达标维度；没有实测（或实测都达标）再回退岗位权重第一维。
-    const weakMeasured = p
-      ? p.dimensions
-        .filter((dim) => state.hardScores[dim.dim] != null && state.hardScores[dim.dim] < 70)
-        .sort((a, b) => (
-          state.hardScores[a.dim] - state.hardScores[b.dim]
-          || b.weight - a.weight
-          || a.dim.localeCompare(b.dim)
-        ))[0]
-      : null;
+    // 与「我的下一步」共用同一弱项口径：先最低分，同分再按岗位权重。
+    const weakMeasured = p ? selectWeakMeasuredDimension(p.dimensions, state.hardScores) : null;
     const focus = weakMeasured || topDims[0] || null;
     const focusDim = focus && focus.dim;
     const focusName = focus && focus.name;

@@ -13,6 +13,7 @@ import {
   buildRolePaths,
   buildPracticeRecommendations,
   buildNextLearningAction,
+  selectWeakMeasuredDimension,
   sceneDim,
   positionKey,
 } from '../academy/role-paths.mjs';
@@ -357,6 +358,37 @@ test('下一步弱项标题显示中文维度名，提升路径落到带 id 的 
   assert.match(exam.description, /带看谈判/);
 });
 
+test('双弱项：下一步与推荐卡同口径，先最低分再按权重', () => {
+  const role = buildRolePaths(authority).find((p) => p.domain === 'TRANSACTION' && p.position_id === 'BROKER');
+  const hardScores = { 'DIM-2': 45, 'DIM-7': 30 };
+  const next = buildNextLearningAction({
+    domain: 'TRANSACTION', role, care: { dim_scores: {} }, hardScores,
+    summary: {
+      courses: { byDim: {} }, practice: { count: 1, sceneIds: ['price-haggle'] },
+      examDims: ['DIM-2', 'DIM-7'], hardExamDims: ['DIM-2', 'DIM-7']
+    }
+  });
+  assert.equal(next.kind, 'review');
+  assert.equal(next.dim, 'DIM-7', '数字化协同 30 分低于需求洞察 45 分，应优先回补');
+  assert.match(next.title, /数字化协同/);
+  assert.doesNotMatch(next.title, /需求洞察/);
+
+  const cardFocus = selectWeakMeasuredDimension(role.dimensions, hardScores);
+  assert.equal(cardFocus.dim, 'DIM-7');
+  assert.equal(cardFocus.name, '数字化协同', '推荐卡与下一步必须共用同一最低分维度');
+
+  const tie = selectWeakMeasuredDimension(role.dimensions, { 'DIM-2': 45, 'DIM-7': 45 });
+  assert.equal(tie.dim, 'DIM-2', '同分时按岗位权重，需求洞察 15% 高于数字化协同 5%');
+  assert.equal(selectWeakMeasuredDimension(role.dimensions, { 'DIM-2': 70, 'DIM-7': 80 }), null);
+});
+
+test('测评时长取不到时不露破折号：交易静态回退，其他域隐藏时长', () => {
+  assert.match(indexHtml, /id="heroTestDuration" hidden/);
+  assert.match(indexHtml, /TRANSACTION:\s*\{\s*minutes:\s*60,\s*questions:\s*180\s*\}/);
+  assert.doesNotMatch(indexHtml, /heroTestMin">—/);
+  assert.match(indexHtml, /hideTestDuration\(\)/);
+});
+
 test('学院首页采用方案 C：首屏继续学习与推荐卡，不再重复长篇六步说明', () => {
   assert.match(indexHtml, /id="academy-next-action"/);
   assert.match(indexHtml, /id="academy-recommendation-grid"/);
@@ -388,7 +420,7 @@ test('家装首页按权威五岗位加载任务课路径，下一步与推荐�
     const module = { exports: {} };
     const exportNames = file === 'role-learning.mjs'
       ? ['normalizePositionId', 'resolvePositionId', 'topWeightDims', 'rankCourses', 'buildAcademyHref', 'readPositionStorage']
-      : ['ACADEMY_DOMAINS', 'EXAM_BANK_DOMAINS', 'positionKey', 'buildAcademyHref', 'buildRolePaths', 'buildNextLearningAction', 'courseIdForDim'];
+      : ['ACADEMY_DOMAINS', 'EXAM_BANK_DOMAINS', 'positionKey', 'buildAcademyHref', 'buildRolePaths', 'buildNextLearningAction', 'selectWeakMeasuredDimension', 'courseIdForDim'];
     const fn = new Function('window', 'globalThis', 'URLSearchParams', 'buildSharedAcademyHref', source + '\nreturn { ' + exportNames.join(', ') + ' };');
     const sharedHref = file === 'role-paths.mjs' ? modules.get('role-learning.mjs').buildAcademyHref : undefined;
     Object.assign(module.exports, fn(mw, mw, mw.URLSearchParams, sharedHref));
@@ -398,7 +430,7 @@ test('家装首页按权威五岗位加载任务课路径，下一步与推荐�
   const paths = modules.get('role-paths.mjs');
   let entry = readFileSync(resolve(root, 'academy/role-entry.mjs'), 'utf8')
     .replace(/^import[\s\S]*?from\s*'\/academy\/role-learning\.mjs';/m, `const { resolvePositionId, buildAcademyHref, readPositionStorage } = window.__learning;`)
-    .replace(/^import[\s\S]*?from\s*'\/academy\/role-paths\.mjs';/m, `const { buildRolePaths, buildNextLearningAction, courseIdForDim } = window.__paths;`);
+    .replace(/^import[\s\S]*?from\s*'\/academy\/role-paths\.mjs';/m, `const { buildRolePaths, buildNextLearningAction, selectWeakMeasuredDimension, courseIdForDim } = window.__paths;`);
   mw.__learning = learning;
   mw.__paths = paths;
   mw.eval(entry);
