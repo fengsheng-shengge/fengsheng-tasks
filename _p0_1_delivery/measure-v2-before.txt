@@ -1,0 +1,28 @@
+
+=== BEFORE 改前(新基座 06c3a8bb) (edge_cache=true) ===  events rows=25000 indexes=8
+health_10                probes= 1 read=    272 write=    0 stmt=  4  [272r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w]
+mentor_health_10         probes= 1 read=    272 write=    0 stmt=  4  [272r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w]
+health_both_20           probes= 2 read=    544 write=    0 stmt=  8  [272r/0w 272r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w 0r/0w]
+summary_probe_5          probes= 5 read=  12040 write=    0 stmt= 20  [2408r/0w 2408r/0w 2408r/0w 2408r/0w 2408r/0w]
+pages_days7_probe_3      probes= 3 read=  75000 write=    0 stmt=  3  [25000r/0w 25000r/0w 25000r/0w]
+event_page_load_5req     probes= 5 read=      0 write=   76 stmt= 26  [0r/20w 0r/14w 0r/14w 0r/14w 0r/14w]
+event_page_load_1req     probes= 1 read=      0 write=   56 stmt= 10  [0r/56w]
+degraded /api/health                HTTP 200 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=null
+         body: {"status":"degraded","db":"error","db_connected":false,"circuit_breaker":"closed","degraded_mode":false,"error_count":0,"updated":"2026-12-20T00:24:04.889Z","version":"v20261120-prod","error":"d1_query_failed"}
+degraded /api/health                HTTP 200 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=null
+         body: {"status":"degraded","db":"error","db_connected":false,"circuit_breaker":"closed","degraded_mode":false,"error_count":0,"updated":"2026-12-20T00:24:04.898Z","version":"v20261120-prod","error":"d1_query_failed"}
+degraded /mentor-api/health         HTTP 200 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=null
+         body: {"status":"degraded","db":"error","db_connected":false,"circuit_breaker":"closed","degraded_mode":false,"error_count":0,"updated":"2026-12-20T00:24:04.907Z","version":"v20261120-prod","error":"d1_query_failed"}
+degraded /api/stats/summary         HTTP 200 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=null
+         body: {"total_users":0,"total_pageviews":0,"total_feedback":0,"feedback_rate_pct":0,"per_product":[],"updated":"2026-12-20","note":"D1 query failed — 看 error 字段的真实原因（2026-11-05 起不再伪装成 no database configured）","error":"D1_ERROR: Exceeded D1's free tier daily row read limit while running SELECT * FROM events"}
+degraded /api/stats/pages?days=7    HTTP 500 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=null
+         body: {"pages":[],"days":7,"product":null,"updated":"2026-12-20","source":"db_error","note":"D1 query failed — 看 error 字段的真实原因","error":"D1_ERROR: Exceeded D1's free tier daily row read limit while running SELECT * FROM events"}
+degraded /api/stats/sources?days=30 HTTP 503 X-Stats-Cache=BYPASS X-Health-Source=null Retry-After=null
+         body: {"available":false,"error":"stats_sources_query_failed","detail":"D1_ERROR: Exceeded D1's free tier daily row read limit while running SELECT * FROM events"}
+failover /api/stats/summary         成功 HTTP 200 -> 失败 HTTP 200 X-Stats-Cache=BYPASS
+         body: {"total_users":0,"total_pageviews":0,"total_feedback":0,"feedback_rate_pct":0,"per_product":[],"updated":"2026-12-20","note":"D1 query failed — 看 error 字段的真实原因（2026-11-05 起不再伪装成 no database configured）","error":"D1_ERROR: Exceeded D1's free tier daily row read limit while running SELECT * FROM events"}
+failover /api/stats/pages?days=7    成功 HTTP 200 -> 失败 HTTP 500 X-Stats-Cache=BYPASS
+         body: {"pages":[],"days":7,"product":null,"updated":"2026-12-20","source":"db_error","note":"D1 query failed — 看 error 字段的真实原因","error":"D1_ERROR: Exceeded D1's free tier daily row read limit while running SELECT * FROM events"}
+failover /api/stats/sources?days=30 成功 HTTP 200 -> 失败 HTTP 503 X-Stats-Cache=BYPASS
+         body: {"available":false,"error":"stats_sources_query_failed","detail":"D1_ERROR: Exceeded D1's free tier daily row read limit while running SELECT * FROM events"}
+rollup 005+006: read=699030 write=19216 events_scans=27
