@@ -321,6 +321,412 @@
     .final-cta-btn { font-size: 16px; padding: 14px 22px; }
     .section-title { font-size: 19px; }
   }
+
+  /* ============================================================
+     风声视觉升级层 — 纸本文物风（仅 screen，不影响 print）
+     不改动任何 font-* 以外的 DOM 结构
+     ============================================================ */
+  @media screen {
+
+    /* — 风声色板覆盖 — */
+    :root {
+      --green:        #3a5142;  /* 松绿 */
+      --green-deep:   #173624;  /* 深松绿 */
+      --green-dark:   #0f2618;  /* 墨绿 */
+      --cream:        #faf7ec;  /* 纸底 */
+      --ink:          #1e2e24;
+      --ink-soft:     #4a5850;
+      --line:         #d8d0c0;  /* 纸边线 */
+      --gold:         #a07d36;  /* 铜金 */
+      --blue:         #4a6a8a;
+      --blue-deep:    #2a4a6a;
+      --wind-paper:   #fffefa;
+      --wind-gold:    #c9a84c;
+    }
+
+    /* — 全局字体：风声 serif 风 — */
+    body {
+      font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
+      background: var(--cream);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ===== 顶栏 ===== */
+    .topbar {
+      background: var(--wind-paper);
+      border-bottom: 1px solid var(--line);
+      border-top: 2px solid var(--gold);
+      padding: 14px 24px;
+    }
+    .topbar-brand { color: #6a5a3a; }
+    .topbar-brand span {
+      color: var(--green-deep);
+      font-family: inherit;
+      font-weight: 700;
+    }
+    .topbar-back {
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--wind-paper);
+      color: var(--ink-soft);
+      transition: all .18s;
+    }
+    .topbar-back:hover {
+      border-color: var(--gold);
+      color: var(--green-deep);
+      background: #fff8ea;
+    }
+
+    /* ===== Hero ===== */
+    .hero {
+      background: var(--wind-paper);
+      color: var(--ink);
+      padding: 64px 24px 56px;
+      position: relative;
+      border-bottom: 1px solid var(--line);
+    }
+    .hero::before {
+      content: "";
+      position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--green-deep) 0 50%, var(--gold) 50% 100%);
+    }
+    .hero::after {
+      content: "";
+      position: absolute; bottom: -1px; left: 0; right: 0; height: 1px;
+      background: var(--gold);
+      opacity: .35;
+    }
+    .hero-badge {
+      background: transparent;
+      color: var(--gold);
+      border: 1px solid var(--gold);
+      border-radius: 2px;
+      padding: 3px 14px;
+      letter-spacing: .08em;
+      font-weight: 500;
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+    .hero h1 {
+      color: var(--green-deep);
+      font-weight: 700;
+      letter-spacing: .01em;
+      line-height: 1.35;
+    }
+    .hero-sub { color: var(--ink-soft); opacity: 1; }
+    .hero-meta span {
+      background: transparent;
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      color: var(--ink-soft);
+      padding: 3px 12px;
+    }
+    .hero-meta strong { color: var(--gold); }
+    .hero-cta {
+      background: var(--green-deep);
+      color: var(--wind-paper);
+      border-radius: 2px;
+      box-shadow: none;
+      font-weight: 600;
+      letter-spacing: .04em;
+      border: 1px solid var(--green-deep);
+      padding: 13px 34px;
+    }
+    .hero-cta:hover { background: var(--green-dark); border-color: var(--green-dark); }
+    .hero-cta-small {
+      color: var(--gold);
+      opacity: .9;
+      text-decoration: none;
+      border-bottom: 1px solid var(--gold);
+    }
+    .hero-cta-small:hover { color: var(--green-deep); border-bottom-color: var(--green-deep); }
+
+    /* ===== 岗位选择 tab ===== */
+    .job-tabs {
+      background: var(--wind-paper);
+      border-bottom: 1px solid var(--line);
+      padding: 14px 24px;
+    }
+    .job-tab {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      color: var(--ink-soft);
+      padding: 9px 18px;
+      font-weight: 500;
+      letter-spacing: .02em;
+    }
+    .job-tab.active {
+      background: var(--green-deep);
+      color: var(--wind-paper);
+      border-color: var(--green-deep);
+    }
+    .job-tab:hover:not(.active) {
+      border-color: var(--gold);
+      color: var(--green-deep);
+      background: #fff8ea;
+    }
+
+    /* ===== Day 七日岗位卡 ===== */
+    .day-list { gap: 10px; }
+    .day-card {
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--green-deep);
+      border-radius: 2px;
+      padding: 16px 18px;
+    }
+    .day-card[data-phase="skill"] { border-left-color: var(--blue); }
+    .day-card[data-phase="practice"] { border-left-color: var(--gold); }
+    .day-number { color: var(--gold); font-weight: 600; letter-spacing: .04em; }
+    .day-phase {
+      color: var(--gold);
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 1px;
+      font-size: 10px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .day-title { color: var(--green-deep); font-weight: 600; }
+    .day-deliverable { border-top-color: var(--line); color: var(--ink-soft); }
+    .assessment-box {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+    }
+    .assessment-box h3 { color: var(--green-deep); }
+    .assessment-item { border-top-color: var(--line); }
+    .assessment-name { color: var(--green-deep); }
+
+    /* ===== 通用 section ===== */
+    .section, .care-section { background: var(--cream); }
+    .section-title {
+      color: var(--green-deep);
+      font-weight: 700;
+      letter-spacing: .02em;
+      position: relative;
+      display: block;
+      padding-bottom: 10px;
+    }
+    .section-title::after {
+      content: "";
+      position: absolute;
+      bottom: 0; left: 50%;
+      transform: translateX(-50%);
+      width: 40px; height: 1px;
+      background: var(--gold);
+    }
+    .section-sub { color: var(--ink-soft); }
+
+    /* ===== Care 7 件事 ===== */
+    .care-card {
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      padding: 18px 16px;
+      transition: all .18s;
+      position: relative;
+    }
+    .care-card::before {
+      content: "";
+      position: absolute; top: 0; left: 0; width: 2px; height: 100%;
+      background: var(--gold);
+      opacity: 0;
+      transition: opacity .18s;
+    }
+    .care-card:hover { border-color: var(--gold); box-shadow: 0 1px 8px rgba(160,125,54,.12); }
+    .care-card:hover::before { opacity: 1; }
+    .care-num { color: var(--gold); font-weight: 500; letter-spacing: .02em; }
+    .care-card.highlight {
+      background: linear-gradient(135deg, #fffefa 0%, #f5f1e2 100%);
+      border-color: var(--gold);
+    }
+    .care-card.highlight::before { opacity: 1; }
+    .care-card.highlight .care-num { color: var(--green-deep); }
+
+    /* ===== 3 包实训 ===== */
+    .pkg-section { background: var(--wind-paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .pkg-card {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      padding: 20px;
+    }
+    .pkg-card::before { border-radius: 2px 0 0 2px; }
+    .pkg-card.pkg-cognitive::before { background: var(--blue); }
+    .pkg-card.pkg-skill::before { background: var(--gold); }
+    .pkg-card.pkg-practice::before { background: var(--green-deep); }
+    .pkg-name { color: var(--green-deep); font-weight: 600; }
+    .pkg-days {
+      color: var(--gold);
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-radius: 1px;
+      font-size: 11px;
+      padding: 2px 10px;
+    }
+    .pkg-deliverable {
+      background: var(--wind-paper);
+      border: 1px dashed var(--gold);
+      border-radius: 1px;
+    }
+    .pkg-task-list li { border-bottom-color: var(--line); color: var(--ink); }
+    .pkg-task-list li::before { background: var(--gold); width: 6px; height: 6px; }
+    .pkg-evidence { border-top-color: var(--line); color: var(--green-deep); }
+
+    /* ===== 实训不是培训 ===== */
+    .diff-item {
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      position: relative;
+      padding: 16px 18px;
+    }
+    .diff-item::before {
+      content: "";
+      position: absolute; top: 0; left: 0; width: 2px; height: 100%;
+      background: var(--green-deep);
+    }
+    .diff-num { color: var(--gold); font-weight: 500; }
+    .diff-title { color: var(--green-deep); font-weight: 600; }
+
+    /* ===== 认证后得到 ===== */
+    .ben-section { background: var(--wind-paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .benefit {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      padding: 14px 12px;
+    }
+    .benefit-emoji {
+      font-size: 22px;
+      filter: saturate(.85);
+    }
+    .benefit-title { color: var(--green-deep); }
+    .ben-guarantee {
+      background: linear-gradient(135deg, #fff8ea 0%, var(--wind-paper) 100%);
+      border: 1px solid var(--gold);
+      border-radius: 2px;
+      color: #6a5a3a;
+    }
+    .ben-guarantee strong { color: var(--gold); }
+
+    /* ===== 谁在带教 ===== */
+    .mentor-box {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      border-top: 3px solid var(--green-deep);
+    }
+    .mentor-icon { font-size: 32px; }
+    .mentor-text { color: var(--ink); }
+
+    /* ===== FAQ ===== */
+    .faq { border-top-color: var(--line); }
+    .faq-item { border-bottom-color: var(--line); }
+    .faq-q { color: var(--green-deep); font-weight: 500; letter-spacing: .01em; }
+    .faq-q::after { color: var(--gold); }
+    .faq-a { color: var(--ink-soft); }
+
+    /* ===== No-risk banner ===== */
+    .no-risk {
+      background: linear-gradient(135deg, var(--green-dark) 0%, #1a3a25 100%);
+      color: var(--wind-paper);
+      border-top: 1px solid var(--gold);
+      border-bottom: 1px solid var(--gold);
+      position: relative;
+    }
+    .no-risk::before, .no-risk::after {
+      content: "";
+      position: absolute; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--gold), transparent);
+      opacity: .4;
+    }
+    .no-risk::before { top: 0; }
+    .no-risk::after { bottom: 0; }
+    .no-risk-big { color: var(--gold); font-weight: 600; letter-spacing: .03em; }
+    .no-risk-sub { opacity: .75; }
+
+    /* ===== 底部 CTA ===== */
+    .final-cta {
+      background: var(--wind-paper);
+      color: var(--ink);
+      padding: 56px 24px 52px;
+      border-top: 3px solid var(--gold);
+      position: relative;
+    }
+    .final-cta::before {
+      content: "";
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--green-deep), var(--gold));
+    }
+    .final-cta h2 { color: var(--green-deep); font-weight: 700; }
+    .final-cta p { color: var(--ink-soft); opacity: 1; }
+    .final-cta-btn {
+      background: var(--green-deep);
+      color: var(--wind-paper);
+      border-radius: 2px;
+      box-shadow: none;
+      border: 1px solid var(--green-deep);
+      padding: 13px 34px;
+      font-weight: 600;
+      letter-spacing: .04em;
+      transition: all .18s;
+    }
+    .final-cta-btn:hover {
+      background: var(--green-dark);
+      border-color: var(--gold);
+    }
+
+    /* ===== 报名表单 ===== */
+    .signup-form {
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      padding: 22px;
+    }
+    .signup-form label { color: var(--green-deep); font-weight: 500; letter-spacing: .02em; }
+    .signup-form input, .signup-form select {
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      background: var(--cream);
+      color: var(--ink);
+    }
+    .signup-form input::placeholder { color: var(--ink-soft); opacity: .7; }
+    .signup-form select option { color: var(--ink); }
+    .signup-form input:focus, .signup-form select:focus {
+      outline: none;
+      border-color: var(--gold);
+      background: #fff8ea;
+    }
+    .signup-submit {
+      background: var(--green-deep);
+      color: var(--wind-paper);
+      border-radius: 2px;
+      box-shadow: none;
+      border: 1px solid var(--green-deep);
+      font-weight: 600;
+      letter-spacing: .04em;
+    }
+
+    /* ===== Footer ===== */
+    footer {
+      background: var(--cream);
+      border-top: 1px solid var(--line);
+      color: var(--ink-soft);
+    }
+    footer a { color: var(--gold); }
+    footer a:hover { color: var(--green-deep); }
+
+    /* ===== Loading / Error ===== */
+    .spinner { border-color: var(--line); border-top-color: var(--gold); }
+    .err-box { background: #fff5f2; border-color: #c9a84c; color: #8a4a3a; }
+
+  } /* ==== @media screen close ==== */
+
 </style>
 
 <!-- V2.2 移动端全局补丁 -->
