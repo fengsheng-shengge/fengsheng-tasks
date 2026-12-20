@@ -1,0 +1,18 @@
+events: DB write failed D1_ERROR: simulated batch failure
+events: write failed Unexpected token 'o', "not-json{{{" is not valid JSON
+events: wrote 1 event(s), duplicates 0, skipped 0, page-cleared 0
+目标: /tmp/a1/w-p02.mjs
+CASE	STATUS	Retry-After	X-RateLimit-Scope	BODY(截断)
+events DB 写入失败	503	30	(none)	{"ok":false,"stored":0,"skipped":0,"page_cleared":0,"error":"D1_ERROR: simulated batch failure"}
+events 空体	200	(none)	(none)	{"ok":true}
+events 非法 JSON	503	30	(none)	{"ok":false,"error":"Unexpected token 'o', \"not-json{{{\" is not valid JSON"}
+events 缺 type	200	(none)	(none)	{"ok":true,"stored":1,"duplicates":0,"skipped":0,"page_cleared":0}
+stats/health DB 抛错	200	(none)	(none)	{"status":"ok","db":"connected","db_connected":true,"circuit_breaker":"closed","degraded_mode":false,"error_count":0,"updated":"2026-12-20T00:04:34.83
+stats/health DB 正常	200	(none)	(none)	{"status":"ok","db":"connected","db_connected":true,"circuit_breaker":"closed","degraded_mode":false,"error_count":0,"updated":"2026-12-20T00:04:34.84
+/search 普通 UA 第 1 次	404	(none)	(none)	<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 · 页面不存在</t
+/search 普通 UA 第 120 次	404	(none)	(none)	<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 · 页面不存在</t
+/search 普通 UA 第 121 次	429	(none)	(none)	{"error":"请求过于频繁，请稍后再试"}
+/search 普通 UA 第 125 次	429	(none)	(none)	{"error":"请求过于频繁，请稍后再试"}
+/search 搜索 UA 第 300 次	429	(none)	(none)	{"error":"请求过于频繁，请稍后再试"}
+/search 搜索 UA 第 600 次	429	(none)	(none)	{"error":"请求过于频繁，请稍后再试"}
+/search 搜索 UA 第 601 次	429	(none)	(none)	{"error":"请求过于频繁，请稍后再试"}
