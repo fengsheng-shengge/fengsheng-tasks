@@ -1023,9 +1023,19 @@
       .report-field-pair.report-field-col-right,
       .report-field-compact.report-field-col-right { padding-left: 4mm; }
       .report-pending { font-size: 8pt; }
-      .report-footer { margin-top: 3.5mm; padding-top: 2mm; }
+      .report-footer { margin-top: 3.5mm; padding-top: 2mm; break-inside: avoid; }
       .report-footer > p { margin-top: 1.5mm; font-size: 6.5pt; line-height: 1.5; }
       a { color: inherit; text-decoration: none; }
+
+      /* —— 分页留白修复 ——
+         原始 CSS 里 .report-toc / .report-field 有 break-inside: avoid，
+         打印时这些卡片赶在页末会被整体推到下一页 → 上一页大片空白。
+         print 模式允许目录/字段在页间断开，只保留 section h2 后的防断。 */
+      .report-toc { break-inside: auto !important; }
+      .report-field { break-inside: auto !important; }
+      .report-section h2 { break-after: avoid; }
+      .report-comparison-head { break-after: avoid; }
+      .report-section-note { break-after: avoid; }
     }
 
     /* ================================================================
