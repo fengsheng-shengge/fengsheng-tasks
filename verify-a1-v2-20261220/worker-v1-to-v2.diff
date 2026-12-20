@@ -1,0 +1,84 @@
+diff --git a/_worker.js b/_worker.js
+index b9c05fb..67d45f6 100644
+--- a/_worker.js
++++ b/_worker.js
+@@ -809,8 +809,8 @@ let _d1ConsecutiveFailures = 0;
+ // 2026-12-17：最近一次被 safeD1* 吞掉的真实异常。
+ // 熔断要连续 5 次失败才打开，在此之前 safeD1First 会静默返回兜底值，
+ // 导致 /api/health 拿兜底值报 status:ok / db:connected（「health 撒谎」）。
+-// 这里把异常留在 isolate 内，供 health 判定降级态。
+-let _d1CaughtError = null;
++// 2026-12-20 P2：标记改为**请求作用域**——由调用方传 tracker 对象，handler 内各自持有，
++// 不再用 isolate 级共享变量（并发时 A 请求的异常会被 B 请求读到或清掉）。
+ const D1_CIRCUIT_THRESHOLD = 5;       // consecutive failures to trip
+ const D1_CIRCUIT_COOLDOWN_MS = 60_000; // 60s cooldown after trip
+ 
+@@ -831,7 +831,7 @@ function recordD1Success() {
+   }
+ }
+ 
+-async function safeD1Query(db, query, bindings = [], fallback = null) {
++async function safeD1Query(db, query, bindings = [], fallback = null, tracker = null) {
+   if (!db) return fallback;
+   if (_d1CircuitOpen) {
+     if (Date.now() < _d1CircuitOpenUntil) return fallback;
+@@ -844,13 +844,13 @@ async function safeD1Query(db, query, bindings = [], fallback = null) {
+     return result;
+   } catch (e) {
+     console.error('D1 query failed:', e.message, query.slice(0, 80));
+-    _d1CaughtError = String(e && e.message || e);
++    if (tracker) tracker.error = String(e && e.message || e);
+     recordD1Failure();
+     return fallback;
+   }
+ }
+ 
+-async function safeD1First(db, query, bindings = [], fallback = null) {
++async function safeD1First(db, query, bindings = [], fallback = null, tracker = null) {
+   if (!db) return fallback;
+   if (_d1CircuitOpen) {
+     if (Date.now() < _d1CircuitOpenUntil) return fallback;
+@@ -863,7 +863,7 @@ async function safeD1First(db, query, bindings = [], fallback = null) {
+     return result || fallback;
+   } catch (e) {
+     console.error('D1 first failed:', e.message, query.slice(0, 80));
+-    _d1CaughtError = String(e && e.message || e);
++    if (tracker) tracker.error = String(e && e.message || e);
+     recordD1Failure();
+     return fallback;
+   }
+@@ -2994,27 +2994,27 @@ async function handleStatsHealth(request, env) {
+   if (_d1CircuitOpen) {
+     return jsonResponse({ ...base, status: 'degraded', db: 'circuit_open', db_connected: false });
+   }
+-  // 本次请求内的探针结果以本次为准：先清掉上一次请求残留的异常标记。
+-  _d1CaughtError = null;
++  // 2026-12-20 P2：探针异常用**本次请求**的 tracker 收集，不再读写 isolate 级共享标记。
++  const d1Probe = { error: null };
+   try {
+-    const lastEvent = await safeD1First(env.DB, "SELECT ts, event_type, product FROM events ORDER BY ts DESC LIMIT 1");
+-    const count24h = await safeD1First(env.DB, "SELECT COUNT(*) as cnt FROM events WHERE created_at >= unixepoch('now', '-1 days')", [], { cnt: 0 });
++    const lastEvent = await safeD1First(env.DB, "SELECT ts, event_type, product FROM events ORDER BY ts DESC LIMIT 1", [], null, d1Probe);
++    const count24h = await safeD1First(env.DB, "SELECT COUNT(*) as cnt FROM events WHERE created_at >= unixepoch('now', '-1 days')", [], { cnt: 0 }, d1Probe);
+     let totalEvents, feedbackCount;
+     if (await isRollupReady(env)) {
+       // ---- 物化路径：读取量 1 行 ----
+-      const t = await safeD1First(env.DB, "SELECT events, feedback FROM stats_totals WHERE id = 1", [], { events: 0, feedback: 0 });
++      const t = await safeD1First(env.DB, "SELECT events, feedback FROM stats_totals WHERE id = 1", [], { events: 0, feedback: 0 }, d1Probe);
+       totalEvents = { cnt: t?.events || 0 };
+       feedbackCount = { cnt: t?.feedback || 0 };
+     } else {
+       // ---- 未回填就绪：单次全表扫描（旧实现是 1 次全表扫 + 1 次全表扫）----
+-      const agg = await safeD1First(env.DB, "SELECT COUNT(*) AS total, SUM(CASE WHEN event_type='reply_submit' THEN 1 ELSE 0 END) AS fb FROM events", [], { total: 0, fb: 0 });
++      const agg = await safeD1First(env.DB, "SELECT COUNT(*) AS total, SUM(CASE WHEN event_type='reply_submit' THEN 1 ELSE 0 END) AS fb FROM events", [], { total: 0, fb: 0 }, d1Probe);
+       totalEvents = { cnt: agg?.total || 0 };
+       feedbackCount = { cnt: agg?.fb || 0 };
+     }
+     // 2026-12-17：safeD1First 会把异常吞成兜底值，兜底值看起来和「空数据」一样，
+     // 熔断要连续 5 次失败才打开，所以这里必须显式检查本次是否捕获过异常，
+     // 否则 DB 已在报错、health 仍报 status:ok / db:connected（且会进 120s 缓存）。
+-    if (_d1CaughtError) {
++    if (d1Probe.error) {
+       return jsonResponse({
+         ...base,
+         status: 'degraded',
