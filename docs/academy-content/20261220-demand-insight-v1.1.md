@@ -374,5 +374,7 @@
 | 伦理 | [NAR 2026 Code of Ethics](https://www.nar.realtor/about-nar/governing-documents/code-of-ethics/2026-code-of-ethics-standards-of-practice) | — |
 | 信任驱动 | [KCI 论文](https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId=ART003324587) | assurance β=.295 / reliability β=.241（摘要） |
 
+> **访问日期：以下链接均于 2026-12-20 访问。属地：除注明外为中国大陆；政策/数据截止日按原文发布日期，地方政策以当地最新为准。**
+> 来源分级（手册 §4）：一手法规/政府文件/国标 > 行业协会 > 头部媒体 > 自媒体；本课不进自媒体「依据位」。
 > 已删：全国消协「2025 年投诉情况分析」（讲家装，不用于经纪人）；保留给 DECOR 内容用。
 > 已核：中房学 2026 考纲、2025 征求意见稿两篇官网页面均真实存在；另有 2026-07-23 中房学年会 150 家机构十项自律承诺（住建部网站）。
