@@ -43,8 +43,9 @@ function bootTracker(options) {
   let clock = 1700000000000;
 
   function setTimeoutStub(fn, ms) {
-    timers.push({ fn: fn, at: clock + (ms || 0) });
-    return timers.length;
+    const id = timers.length + 1;
+    timers.push({ id: id, fn: fn, at: clock + (ms || 0) });
+    return id;
   }
 
   function runTimers() {
@@ -125,7 +126,13 @@ function bootTracker(options) {
     JSON: JSON,
     Math: Math,
     Date: { now: function () { return clock; } },
-    setTimeout: setTimeoutStub
+    setTimeout: setTimeoutStub,
+    // 2026-12-20：tracker 的聚合窗口会用 clearTimeout 取消已排的批量发送，
+    // 假 DOM 之前没提供这个全局，补齐（不放宽任何断言）。
+    clearTimeout: function (id) {
+      const index = timers.findIndex(function (t) { return t.id === id; });
+      if (index >= 0) timers.splice(index, 1);
+    }
   });
   vm.runInContext(TRACKER_SRC, context, { filename: 'tracker.js' });
 

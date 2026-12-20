@@ -1,0 +1,130 @@
+{
+  "events_rows": 25000,
+  "events_indexes": 8,
+  "rebuild": {
+    "rows_read": 225000,
+    "rows_written": 19215,
+    "statements": 14,
+    "events_scans": 9
+  },
+  "verify": {
+    "rows_read": 474030,
+    "rows_written": 1,
+    "statements": 4,
+    "events_scans": 18
+  },
+  "per_run_rows_read": 699030,
+  "per_run_rows_written": 19216,
+  "rebuild_statements": [
+    {
+      "sql": "DROP TRIGGER IF EXISTS trg_stats_users;",
+      "events_scans": 0,
+      "rows_read": 0,
+      "rows_written": 0
+    },
+    {
+      "sql": "DROP TRIGGER IF EXISTS trg_stats_pv_users;",
+      "events_scans": 0,
+      "rows_read": 0,
+      "rows_written": 0
+    },
+    {
+      "sql": "DELETE FROM stats_uid_prod WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.ui",
+      "events_scans": 1,
+      "rows_read": 25000,
+      "rows_written": 0
+    },
+    {
+      "sql": "DELETE FROM stats_uid_prod_pv WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e",
+      "events_scans": 1,
+      "rows_read": 25000,
+      "rows_written": 0
+    },
+    {
+      "sql": "DELETE FROM stats_uid WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.uid = s",
+      "events_scans": 1,
+      "rows_read": 25000,
+      "rows_written": 0
+    },
+    {
+      "sql": "DELETE FROM stats_product WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.pro",
+      "events_scans": 1,
+      "rows_read": 25000,
+      "rows_written": 0
+    },
+    {
+      "sql": "INSERT OR IGNORE INTO stats_uid_prod (uid, product) SELECT DISTINCT uid, produ",
+      "events_scans": 1,
+      "rows_read": 25000,
+      "rows_written": 7200
+    },
+    {
+      "sql": "INSERT OR IGNORE INTO stats_uid_prod_pv (uid, product) SELECT DISTINCT uid, pr",
+      "events_scans": 1,
+      "rows_read": 25000,
+      "rows_written": 7200
+    },
+    {
+      "sql": "INSERT OR REPLACE INTO stats_product (product, users, pv_users, pv, chats, fee",
+      "events_scans": 1,
+      "rows_read": 25000,
+      "rows_written": 12
+    },
+    {
+      "sql": "INSERT OR REPLACE INTO stats_totals (id, pv, chats, feedback, clicks, events) ",
+      "events_scans": 1,
+      "rows_read": 25000,
+      "rows_written": 1
+    },
+    {
+      "sql": "INSERT OR REPLACE INTO stats_uid (uid, pv, chat) SELECT uid, MAX(CASE WHEN eve",
+      "events_scans": 1,
+      "rows_read": 25000,
+      "rows_written": 4800
+    },
+    {
+      "sql": "CREATE TRIGGER IF NOT EXISTS trg_stats_users AFTER INSERT ON stats_uid_prod BE",
+      "events_scans": 0,
+      "rows_read": 0,
+      "rows_written": 0
+    },
+    {
+      "sql": "CREATE TRIGGER IF NOT EXISTS trg_stats_pv_users AFTER INSERT ON stats_uid_prod",
+      "events_scans": 0,
+      "rows_read": 0,
+      "rows_written": 0
+    },
+    {
+      "sql": "INSERT OR REPLACE INTO stats_meta (key, value) VALUES ('rollup_ready', datetim",
+      "events_scans": 0,
+      "rows_read": 0,
+      "rows_written": 2
+    }
+  ],
+  "verify_statements": [
+    {
+      "sql": "SELECT (SELECT events FROM stats_totals WHERE id=1) AS events_total, (SELECT p",
+      "events_scans": 6,
+      "rows_read": 162012,
+      "rows_written": 0
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS stats_verify ( ok INTEGER NOT NULL CHECK (ok = 1) )",
+      "events_scans": 0,
+      "rows_read": 0,
+      "rows_written": 0
+    },
+    {
+      "sql": "DELETE FROM stats_verify;",
+      "events_scans": 0,
+      "rows_read": 0,
+      "rows_written": 0
+    },
+    {
+      "sql": "INSERT INTO stats_verify (ok) SELECT CASE WHEN (SELECT events FROM stats_total",
+      "events_scans": 12,
+      "rows_read": 312018,
+      "rows_written": 1
+    }
+  ]
+}

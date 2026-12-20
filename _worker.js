@@ -2027,9 +2027,38 @@ async function handleEvent(request, env) {
 const STATS_CACHE_TTL = 900; // 秒（15 分钟：288 次/天会打穿 500 万行额度，96 次/天安全）
 const _statsMemo = new Map(); // key → { at, body }
 
+// 2026-12-20 P0-1：缓存键不认「纯噪声参数」。
+// 原来 key = pathname + 完整 query，于是任何调用方加一个 ?_=时间戳 就能绕过 15 分钟缓存，
+// 每次都直打 D1（truth-loader 之类前端脚本正是 ?_=Date.now() 的写法）。
+// 这里只剔除确实不影响输出的噪声参数；?days= / ?product= 这类业务参数照常参与分键，
+// ?probe= / ?reconcile= 这类「显式要求回源」的参数也照常参与分键（对账闸门依赖它拿实时值）。
+const STATS_CACHE_NOISE_PARAMS = new Set(['_', '_t', '_ts', 'ts', 'cb', 'nocache', 'cachebust']);
 function statsCacheKey(url) {
-  return url.origin + url.pathname + '?' + url.search;
+  const params = [...url.searchParams.entries()]
+    .filter(([k]) => !STATS_CACHE_NOISE_PARAMS.has(k.toLowerCase()))
+    .sort((a, b) => (a[0] === b[0] ? (a[1] < b[1] ? -1 : 1) : (a[0] < b[0] ? -1 : 1)));
+  const qs = params.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+  return url.origin + url.pathname + (qs ? '?' + qs : '');
 }
+
+// ============================================================
+//  /api/health 与 /mentor-api/health 的缓存 + 频率闸门（2026-12-20 P0-1）
+// ------------------------------------------------------------
+//  两条路由此前各自一个缓存键：同一份健康数据被探两次，监控同时打两条就翻倍。
+//  这里合并成「一个共享键 + 一道 KV 探针闸门」：
+//    ① 共享边缘缓存（120s）：两条路由命中同一份；
+//    ② KV 探针闸门（60s）：边缘缓存被逐出/不可用时，60 秒内最多打 1 次 D1，
+//       其余请求拿 KV 里上一次成功快照，响应头标 X-Stats-Cache: COALESCED。
+//    ③ 降级态永不入缓存、永不进快照 —— D1 真出错就必须如实报 degraded。
+// ============================================================
+const HEALTH_CACHE_TTL_SECONDS = 120;
+const HEALTH_PROBE_MIN_INTERVAL_MS = 60_000;
+const HEALTH_CACHE_KEY_PATH = '/__p0_1_shared__/api/health';
+const HEALTH_SNAPSHOT_KV_KEY = 'health_probe_snapshot_v1';
+
+// 统计接口「上一次成功响应」快照（KV，跨 isolate、可跨边缘缓存逐出）
+const STATS_SNAPSHOT_KV_PREFIX = 'stats_snapshot_v1:';
+const STATS_SNAPSHOT_TTL_SECONDS = 7 * 24 * 3600;
 
 // 所有 stats 缓存快路径都需要 CORS 头（因为没走 jsonResponse）
 const STATS_CORS_HEADERS = {
@@ -2037,15 +2066,62 @@ const STATS_CORS_HEADERS = {
   'Vary': 'Origin',
 };
 
+// 把上一次成功响应改写成「明确的降级快照」——绝不让调用方把它当成实时值或 0。
+function snapshotDegradedBody(rawBody, at) {
+  let obj;
+  try { obj = JSON.parse(rawBody); } catch { return null; }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  delete obj.error;
+  delete obj.detail;
+  return JSON.stringify({
+    ...obj,
+    degraded: true,
+    source: 'snapshot',
+    reason: 'd1_query_failed',
+    snapshot_age_s: Math.max(0, Math.round((Date.now() - Number(at || 0)) / 1000)),
+    note: 'D1 读取失败：本响应是上一次成功快照，不是实时值，也不是 0。',
+  });
+}
+
+async function readSnapshot(env, snapshotKey) {
+  if (!snapshotKey || !env || !env.FEEDBACK_KV) return null;
+  try {
+    const raw = await env.FEEDBACK_KV.get(snapshotKey);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    return obj && obj.body ? obj : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function writeSnapshot(env, snapshotKey, body) {
+  if (!snapshotKey || !env || !env.FEEDBACK_KV) return;
+  try {
+    await env.FEEDBACK_KV.put(
+      snapshotKey,
+      JSON.stringify({ at: Date.now(), body }),
+      { expirationTtl: STATS_SNAPSHOT_TTL_SECONDS }
+    );
+  } catch (e) { /* 快照是尽力而为，KV 不可用时不影响主流程 */ }
+}
+
 async function handleStatsCached(request, env, ctx, handler, options) {
   const url = new URL(request.url);
-  const key = statsCacheKey(url);
   const opts = options || {};
+  // 2026-12-20 P0-1：允许调用方指定共享缓存键（/api/health 与 /mentor-api/health 合并成一份）
+  const key = typeof opts.cacheKey === 'string' && opts.cacheKey ? opts.cacheKey : statsCacheKey(url);
+  const cacheRequest = () => new Request(key, { method: 'GET' });
   const ttl = Number.isFinite(opts.ttl) && opts.ttl > 0 ? opts.ttl : STATS_CACHE_TTL;
   const noStore = !!opts.noStore;
   // 2026-12-17 v4：某些接口的「降级态」没有 error 键（如 status=degraded / db=circuit_open），
   // 只靠 /"error":/ 判定会把降级态一起缓存住。这里允许调用方传谓词，命中即不入缓存。
   const bypassWhen = typeof opts.bypassWhen === 'function' ? opts.bypassWhen : null;
+  const snapshotKey = typeof opts.snapshotKey === 'string' && opts.snapshotKey
+    ? opts.snapshotKey
+    : (typeof opts.snapshotPrefix === 'string' && opts.snapshotPrefix ? opts.snapshotPrefix + key : null);
+  const probeIntervalMs = Number(opts.probeIntervalMs) > 0 ? Number(opts.probeIntervalMs) : 0;
+  const snapshotOnError = !!opts.snapshotOnError;
   const cachedHeaders = () => ({
     'Content-Type': 'application/json;charset=UTF-8',
     ...STATS_CORS_HEADERS,
@@ -2067,9 +2143,14 @@ async function handleStatsCached(request, env, ctx, handler, options) {
     try { cache0 = caches.default; } catch (e) { cache0 = null; }
     if (cache0) {
       try {
-        const hit = await cache0.match(new Request(url.toString(), { method: 'GET' }));
+        const hit = await cache0.match(cacheRequest());
         if (hit) stale = await hit.text();
       } catch (e) { /* ignore */ }
+    }
+    if (!stale) {
+      // 边缘缓存被逐出时，KV 快照是第二道兜底（跨 isolate 有效）
+      const snap = await readSnapshot(env, snapshotKey);
+      if (snap) stale = snapshotDegradedBody(snap.body, snap.at);
     }
     const sourcesUnavailable = url.pathname === '/api/stats/sources' && !stale;
     const body = stale || JSON.stringify(sourcesUnavailable ? {
@@ -2106,13 +2187,26 @@ async function handleStatsCached(request, env, ctx, handler, options) {
   try { cache = caches.default; } catch (e) { cache = null; }
   if (cache) {
     try {
-      const hit = await cache.match(new Request(url.toString(), { method: 'GET' }));
+      const hit = await cache.match(cacheRequest());
       if (hit) {
         const body = await hit.text();
         _statsMemo.set(key, { at: Date.now(), body });
         return applySecurityHeaders(new Response(body, { status: 200, headers: { ...cachedHeaders(), 'X-Stats-Cache': 'HIT', 'X-D1-Budget-Used': String(budget.used) } }));
       }
     } catch (e) { /* 缓存不可用则直连 D1 */ }
+  }
+
+  // ④ 探针频率闸门（KV，跨 isolate）：边缘缓存被逐出时，窗口内最多打 1 次 D1。
+  const snap = await readSnapshot(env, snapshotKey);
+  if (probeIntervalMs > 0 && snap && Date.now() - Number(snap.at || 0) < probeIntervalMs) {
+    const ageS = Math.max(0, Math.round((Date.now() - Number(snap.at || 0)) / 1000));
+    return applySecurityHeaders(new Response(snap.body, { status: 200, headers: {
+      ...cachedHeaders(),
+      'X-Stats-Cache': 'COALESCED',
+      'X-Health-Source': 'kv-snapshot',
+      'X-Snapshot-Age': String(ageS),
+      'X-D1-Budget-Used': String(budget.used),
+    } }));
   }
 
   const res = await handler(request, env);
@@ -2123,10 +2217,29 @@ async function handleStatsCached(request, env, ctx, handler, options) {
     if (cache) {
       try {
         const put = new Response(text, { status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Cache-Control': `public, max-age=${ttl}` } });
-        ctx.waitUntil(cache.put(new Request(url.toString(), { method: 'GET' }), put));
+        ctx.waitUntil(cache.put(cacheRequest(), put));
       } catch (e) { /* ignore */ }
     }
+    if (snapshotKey) ctx.waitUntil(writeSnapshot(env, snapshotKey, text));
   }
+
+  // ⑤ D1 出错时的兜底（2026-12-20 P0-1）
+  //   现状：pages/chats 回 500、sources 回 503、summary 回 200 + 全 0，看板把「读不到」当「没流量」。
+  //   改为：有上一次成功快照就返回快照 + degraded:true + snapshot_age_s（明确不是实时值）；
+  //   没有快照才保持原来的错误响应（状态码语义不变，既有断言不放宽）。
+  if (isError && snapshotOnError && snap && snap.body) {
+    const degradedBody = snapshotDegradedBody(snap.body, snap.at);
+    if (degradedBody) {
+      return applySecurityHeaders(new Response(degradedBody, { status: 200, headers: {
+        ...cachedHeaders(),
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'X-Stats-Cache': 'SNAPSHOT',
+        'X-Snapshot-Age': String(Math.max(0, Math.round((Date.now() - Number(snap.at || 0)) / 1000))),
+        'X-D1-Budget-Used': String(budget.used),
+      } }));
+    }
+  }
+
   const out = new Response(text, { status: res.status, headers: res.headers });
   out.headers.set('X-Stats-Cache', isError ? 'BYPASS' : 'MISS');
   out.headers.set('X-D1-Budget-Used', String(budget.used));
@@ -2635,10 +2748,15 @@ async function handleStatsSummary(request, env) {
       });
     } catch (e) {
       console.error('stats/summary: DB query failed', e.message);
+      // 2026-12-20 P0-1：不再用「200 + 全 0」表达失败。
+      // 全 0 会被看板当成「今天真的没流量」，正是 11-05 排查跑偏的同一个坑。
+      // 计数值改回 null（前端 `x || 0` 仍安全），并显式标 degraded，调用方能一眼区分。
       return jsonResponse({
-        total_users: 0, total_pageviews: 0, total_feedback: 0, feedback_rate_pct: 0,
+        total_users: null, total_pageviews: null, total_feedback: null, feedback_rate_pct: null,
         per_product: [], updated: now,
-        note: 'D1 query failed — 看 error 字段的真实原因（2026-11-05 起不再伪装成 no database configured）',
+        degraded: true,
+        source: 'db_error',
+        note: 'D1 query failed — 数值为 null 表示「读不到」，不是 0',
         error: e.message,
       });
     }
@@ -3035,8 +3153,11 @@ async function handleStatsHealth(request, env) {
       feedback_count: feedbackCount?.cnt || 0,
     });
   } catch (e) {
+    // 2026-12-20 P0-1：与上面 _d1CaughtError 分支同口径 —— 对外只给稳定枚举，
+    // 原始异常只进日志。旧实现这里直接回 e.message，等于把 D1 内部错误串/表名回显给公网。
+    console.error('stats/health: DB query failed', (e && e.message) || e);
     recordD1Failure();
-    return jsonResponse({ ...base, status: 'degraded', db: 'error', db_connected: false, error: e.message });
+    return jsonResponse({ ...base, status: 'degraded', db: 'error', db_connected: false, error: 'd1_query_failed' });
   }
 }
 
@@ -5636,9 +5757,16 @@ export default {
       // 监控按分钟轮询时，单这一条就能占掉大量 rows read。
       // 改为与统计接口同一套 120s 共享缓存 + 预算预扣；失败响应（error 字段）不缓存，
       // 降级态（error_count/circuit_open/not_configured）也不缓存 —— 否则真故障最晚 2 分钟才暴露。
+      // 2026-12-20 P0-1：
+      //   ① 两条路由合并到同一个缓存键（原来各一份，同一份健康数据被探两次）；
+      //   ② 追加 KV 探针闸门（60s）：边缘缓存被逐出时也不会每次请求都直打 D1；
+      //   ③ 降级态不进快照、不进缓存，D1 真出错就如实返回 degraded。
       return handleStatsCached(request, env, ctx, handleStatsHealth, {
-        ttl: 120,
+        ttl: HEALTH_CACHE_TTL_SECONDS,
         noStore: true,
+        cacheKey: url.origin + HEALTH_CACHE_KEY_PATH,
+        snapshotKey: HEALTH_SNAPSHOT_KV_KEY,
+        probeIntervalMs: HEALTH_PROBE_MIN_INTERVAL_MS,
         bypassWhen: (body) => /"status"\s*:\s*"degraded"/.test(body)
           || /"degraded"\s*:\s*true/.test(body)
           || /"db"\s*:\s*"(circuit_open|not_configured|error)"/.test(body)
@@ -5705,13 +5833,16 @@ export default {
     }
 
     // Stats（统计类接口走缓存层，避免高频轮询把 D1 免费额度打穿）
-    if (path === '/api/stats') return handleStatsCached(request, env, ctx, handleStats);
-    if (path === '/api/stats/summary') return handleStatsCached(request, env, ctx, handleStatsSummary);
-    if (path === '/api/stats/daily') return handleStatsCached(request, env, ctx, handleStatsDaily);
+    // 2026-12-20 P0-1：统一挂「上一次成功快照」兜底 —— D1 读失败时回快照（标 degraded:true +
+    // snapshot_age_s），不再把「读不到」渲染成 500 / 全 0。快照键跟随归一化后的缓存键。
+    const STATS_SNAPSHOT_OPTS = { snapshotPrefix: STATS_SNAPSHOT_KV_PREFIX, snapshotOnError: true };
+    if (path === '/api/stats') return handleStatsCached(request, env, ctx, handleStats, STATS_SNAPSHOT_OPTS);
+    if (path === '/api/stats/summary') return handleStatsCached(request, env, ctx, handleStatsSummary, STATS_SNAPSHOT_OPTS);
+    if (path === '/api/stats/daily') return handleStatsCached(request, env, ctx, handleStatsDaily, STATS_SNAPSHOT_OPTS);
     if (path === '/api/stats/health') return handleStatsCached(request, env, ctx, handleStatsHealth);
-    if (path === '/api/stats/pages') return handleStatsCached(request, env, ctx, handleStatsPages);
-    if (path === '/api/stats/sources') return handleStatsCached(request, env, ctx, handleStatsSources);
-    if (path === '/api/stats/events') return handleStatsCached(request, env, ctx, handleStatsEvents);
+    if (path === '/api/stats/pages') return handleStatsCached(request, env, ctx, handleStatsPages, STATS_SNAPSHOT_OPTS);
+    if (path === '/api/stats/sources') return handleStatsCached(request, env, ctx, handleStatsSources, STATS_SNAPSHOT_OPTS);
+    if (path === '/api/stats/events') return handleStatsCached(request, env, ctx, handleStatsEvents, STATS_SNAPSHOT_OPTS);
     if (path === '/api/mp-stats') return handleStatsCached(request, env, ctx, handleMpStats);
 
 
@@ -5783,7 +5914,7 @@ export default {
     // /api/chats — dedicated chat count endpoint (fix chats=0 root cause)
     // 2026-12-17：此前唯一绕过统计缓存层与 D1 预算闸门的读接口（每次 4–5 条 events 查询），
     // 与 /api/stats 同口径走 15 分钟缓存 + 预算预扣，堵住额度被单点打穿的缺口。
-    if (path === '/api/chats') return handleStatsCached(request, env, ctx, handleChats);
+    if (path === '/api/chats') return handleStatsCached(request, env, ctx, handleChats, STATS_SNAPSHOT_OPTS);
 
     // V2.2 Issue #258 API 契约对齐（alias / 新增）
     // GET /api/scene-cards — 读取 data/v3/scene_cards.json

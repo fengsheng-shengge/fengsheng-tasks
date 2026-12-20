@@ -133,6 +133,14 @@
   var STORAGE_BACKOFF = 'fs_event_backoff_until';
   var STORAGE_BACKOFF_KIND = 'fs_event_backoff_kind';
 
+  // 2026-12-20 P0-1（埋点聚合）：原来「一个事件一个 POST」，一个页面 5 个事件 = 5 次请求，
+  // 服务端每次都要跑一批物化层增量写（5~7 行），写放大 ≈ 5 倍。
+  // 改为 1.2s 窗口内聚合成 1 个数组 POST：同一批事件只维护一次物化层。
+  // 首屏 pageview 不受影响 —— init 里仍同步 flushPending()；窗口只影响后续点击/滚动。
+  var BATCH_WINDOW_MS = 1200;
+  var BATCH_MAX_EVENTS = 20;
+  var batchTimer = 0;
+
   // 事件指纹 = uid + ts + type + data。入队判重与 flush 补发都用它，
   // 保证同一条事件只发一次（历史缺陷：init 里 queue 与 flush 各发一次，同 ts/uid 的 pageview 双发）。
   // data 必须参与指纹：同一毫秒内的 scroll_depth 只是 data.depth 不同，
@@ -321,15 +329,32 @@
       list = list.slice(list.length - 1);
     }
     setPending(list);
-    if (Date.now() >= backoffUntil) {
-      try {
-        setTimeout(function () { trySend(takeSendable()); }, 0);
-      } catch (e) {}
+    // 达到上限就立刻发，避免长停留页面把数组攒得过大（服务端单批语句数有上限）
+    if (list.length >= BATCH_MAX_EVENTS) {
+      flushPending();
+      return;
     }
+    if (Date.now() >= backoffUntil) scheduleBatchFlush();
+  }
+
+  // 聚合窗口：窗口内的所有事件合成 1 个数组 POST
+  function scheduleBatchFlush() {
+    if (batchTimer) return;
+    batchTimer = setTimeout(function () {
+      batchTimer = 0;
+      flushPending();
+    }, BATCH_WINDOW_MS);
+  }
+
+  function clearBatchFlush() {
+    if (!batchTimer) return;
+    try { clearTimeout(batchTimer); } catch (e) {}
+    batchTimer = 0;
   }
 
   function flushPending() {
     if (!navigator.onLine) return;
+    clearBatchFlush();
     if (Date.now() < backoffUntil) return;
     trySend(takeSendable());
   }
@@ -400,16 +425,18 @@
       window.addEventListener('beforeunload', function () {
         var pending = takeSendable();
         if (!pending.length || !navigator.sendBeacon) return;
-        // 只发最新 1 条：其余留在 pending 由下一页按退避规则补发。
-        // 原实现把整个积压一次打出去并无条件清空，beacon 失败就真丢了。
-        var evt = pending[pending.length - 1];
-        var blob = new Blob([JSON.stringify([evt])], { type: 'application/json' });
+        // 2026-12-20 P0-1：原来只发最新 1 条，其余靠下一页补发（多一次请求、多一批物化写）。
+        // 现在把窗口内积压（最多 BATCH_MAX_EVENTS 条）合成 1 个数组 beacon 一次带走。
+        // beacon 返回 true 只代表「已交给浏览器发送」，因此只移除已交给 beacon 的那几条。
+        var batch = pending.slice(-BATCH_MAX_EVENTS);
+        var blob = new Blob([JSON.stringify(batch)], { type: 'application/json' });
         if (navigator.sendBeacon(ENDPOINT, blob)) {
-          var key = eventKey(evt);
+          var sentKeys = Object.create(null);
+          for (var i = 0; i < batch.length; i++) sentKeys[eventKey(batch[i])] = true;
           var remaining = [];
           var current = getPending();
-          for (var i = 0; i < current.length; i++) {
-            if (eventKey(current[i]) !== key) remaining.push(current[i]);
+          for (var j = 0; j < current.length; j++) {
+            if (!sentKeys[eventKey(current[j])]) remaining.push(current[j]);
           }
           setPending(remaining);
         }

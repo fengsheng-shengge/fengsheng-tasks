@@ -301,7 +301,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           # 视口/交互测试用 CDP 直连，Node 22 才有稳定内置 WebSocket（Node 20 需 --experimental-websocket）。
+          # P0-1 的 D1 计数桩用 node:sqlite（Node 22.5+ 内置），因此这一步也必须在它之前。
           node-version: '22'
+
+      - name: D1 读放大与降级止血回归（P0-1）
+        run: |
+          # 2026-12-20 P0-1：health 共用缓存 + 频率闸门、stats 快照兜底、event 批量写放大、
+          # rollup 降频静态断言。D1 用本地 SQLite 计数桩（tests/support/d1-rowcount.mjs）。
+          # 零第三方依赖，但依赖 node:sqlite → 必须排在 Setup Node 22 之后；缺了直接失败，不 skip 假绿。
+          set -eo pipefail
+          node -e 'const [maj, min] = process.versions.node.split(".").map(Number); if (!(maj > 22 || (maj === 22 && min >= 5))) { console.error("::error::P0-1 计数桩依赖 node:sqlite，需要 Node>=22.5，当前 " + process.version); process.exit(1); } console.log("node " + process.version + " ok");'
+          node --check tests/d1-stop-bleeding.test.mjs
+          node --test tests/d1-stop-bleeding.test.mjs 2>&1 | tee d1-stop-bleeding.log
+          node --check tests/tracker-batch.test.js
+          node --test tests/tracker-batch.test.js 2>&1 | tee tracker-batch.log
+          echo "D1_STOP_BLEEDING_DONE"
 
       - name: /wotu/ 路由与移动端回归（query 保留 / 302 no-store / 顶栏四档 / job 归一 / 三入口）
         run: |
