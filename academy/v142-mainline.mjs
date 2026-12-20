@@ -39,6 +39,15 @@ if (topsEl) {
 
   function paint() {
     const ctx = context();
+    document.querySelectorAll('a[href^="/academy/dimensions/"]').forEach(function (a) {
+      const u = new URL(a.getAttribute('href'), location.origin);
+      u.searchParams.set('domain', ctx.domain);
+      if (ctx.code) u.searchParams.set('position', ctx.code); else if (ctx.raw) u.searchParams.set('position', ctx.raw);
+      const lr = new URLSearchParams(location.search).get('learnRole');
+      if (lr) u.searchParams.set('learnRole', lr); else u.searchParams.delete('learnRole');
+      const next = u.pathname + u.search + u.hash;
+      if (a.getAttribute('href') !== next) a.setAttribute('href', next);
+    });
     const pos = ctx.code ? getPosition(dataset, ctx.domain, ctx.code) : null;
     if (pos) {
       const set = getDimensionSet(dataset, ctx.domain);
