@@ -954,7 +954,8 @@
 
     @media print {
       @page { size: A4; margin: 14mm 12mm 16mm; }
-      html, body { width: auto; max-width: none; background: #fff !important; color: #222; font-size: 9pt; }
+      /* 清除 screen 模式的 min-height / max-height 固定值 — 否则 body 撑成 100vh 导致页末空白 */
+      html, body { width: auto; max-width: none; min-height: 0 !important; max-height: none !important; background: #fff !important; color: #222; font-size: 9pt; }
       body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .topbar, .page-intro, .stage-return-link, .fs-stage-context, .draft-manager, #editor-view, .preview-toolbar, .demo-library, .demo-case-switcher, .no-print, .noscript { display: none !important; }
       .shell { width: auto; max-width: none; margin: 0; padding: 0; }
