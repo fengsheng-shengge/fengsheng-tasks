@@ -401,6 +401,8 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
   <h1 class="pg-h"> 能力画像 · 综合评价</h1>
   <p class="pg-sub">不止答题——五源合成评价体系：<b>知识掌握度 + 场景应对力 + 案例分析力 + 服务伦理 + 持续学习</b>。
   <br>交易服务按人社部房地产经纪专业人员级别映射（协理 / 经纪人 / 高级经纪人）；家装 / 特殊居住 / 资产 / 后市场使用行业通用层级（非人社职业资格映射）。3 年登记复核周期，时间维度复核轨迹。</p>
+  <!-- 共享域（CRF/AFT/SPC）画像尚未迁移到 v1.4.2 新维度，顶部显式声明口径，避免旧 DIM 名冒充新维度。 -->
+  <div id="academy-dim-legacy-notice" style="display:none;margin:0 0 16px;padding:10px 14px;background:#fdf9ef;border:1px solid #e8d9b0;border-radius:8px;font-size:12px;line-height:1.7;color:#6b5a2e"></div>
 
   <!--  评价体系设计依据 -->
   <details class="design-basis" style="margin-bottom:20px">
@@ -632,6 +634,15 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 var __pp = new URLSearchParams(location.search);
 var CURRENT_DOMAIN = ['TRANSACTION','ASSET','DECOR','AFTER','SPECIAL'].indexOf(__pp.get('domain')) >= 0
   ? __pp.get('domain') : 'TRANSACTION';
+
+// 共享域仍用 DIM-1..7 旧口径渲染；显式声明，避免旧 DIM 名被当成 v1.4.2 的 CRF/AFT/SPC 新维度。
+(function(){
+  var notice = document.getElementById('academy-dim-legacy-notice');
+  if (!notice) return;
+  var shared = ['DECOR','AFTER','SPECIAL'].indexOf(CURRENT_DOMAIN) >= 0;
+  notice.textContent = shared ? '本页仍按旧七维口径展示，v1.4.2 新维度画像待迁移' : '';
+  notice.style.display = shared ? 'block' : 'none';
+})();
 
 // ========== 维度定义（新架构：从 DOMAIN_CONFIG 统一读取 ==========
 var _cfg = window.DOMAIN_CONFIG || {};

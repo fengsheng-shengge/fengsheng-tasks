@@ -60,3 +60,31 @@ test('真实 0 分位于圆心，缺失维度不产生数据点；不足三维�
   assert.notEqual(Number(zero.getAttribute('r')), 12, '0 分不得被最小半径伪造成非零成绩');
   assert.match(svg.textContent, /实测 2\/7 维/);
 });
+
+test('共享域画像顶部声明旧七维口径，交易/资产不显示提示', (t) => {
+  const start = html.indexOf('// 共享域仍用 DIM-1..7 旧口径渲染');
+  const end = html.indexOf('})();', start) + '})();'.length;
+  assert.ok(start >= 0 && end > start, '画像页应包含共享域口径提示脚本');
+  const noticeScript = html.slice(start, end);
+
+  const render = (domain) => {
+    const dom = new JSDOM('<!doctype html><div id="academy-dim-legacy-notice"></div>', {
+      url: `https://fengsheng.tech/academy/profile/?domain=${domain}`,
+      runScripts: 'outside-only',
+    });
+    t.after(() => dom.window.close());
+    dom.window.eval(`var CURRENT_DOMAIN = ${JSON.stringify(domain)};\n${noticeScript}`);
+    return dom.window.document.getElementById('academy-dim-legacy-notice');
+  };
+
+  ['DECOR', 'AFTER', 'SPECIAL'].forEach((domain) => {
+    const notice = render(domain);
+    assert.equal(notice.textContent, '本页仍按旧七维口径展示，v1.4.2 新维度画像待迁移', domain);
+    assert.equal(notice.style.display, 'block', domain);
+  });
+  ['TRANSACTION', 'ASSET'].forEach((domain) => {
+    const notice = render(domain);
+    assert.equal(notice.textContent, '', domain);
+    assert.equal(notice.style.display, 'none', domain);
+  });
+});

@@ -9,10 +9,15 @@ import { JSDOM } from 'jsdom';
 import {
   ACADEMY_DOMAINS,
   EXAM_BANK_DOMAINS,
+  SHARED_DIMENSION_DOMAINS,
+  SHARED_DIMENSION_PREFIX,
   buildAcademyHref,
   buildRolePaths,
   buildPracticeRecommendations,
   buildNextLearningAction,
+  buildSharedDomainCards,
+  buildSharedDomainNextAction,
+  isSharedDimensionDomain,
   sceneDim,
   positionKey,
 } from '../academy/role-paths.mjs';
@@ -20,6 +25,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const authority = JSON.parse(readFileSync(resolve(root, 'data/v3/dimensions_multi.json'), 'utf8'));
+const dataset = JSON.parse(readFileSync(resolve(root, 'data/academy-v1.4.2.json'), 'utf8'));
 const require = createRequire(import.meta.url);
 
 function syntheticAuthority(positions, domain = 'ASSET') {
@@ -333,6 +339,142 @@ test('方案 C 下一步：已学优先练岗位 TOP 维度，已练未考则优
   assert.equal(weak.dim, 'DIM-3');
 });
 
+const OLD_DIM_NAME = /需求洞察|交易履约|专业方案|带看谈判|获客触达|售后复购|数字化协同/;
+const SHARED_REPS = [
+  { domain: 'DECOR', positionId: 'DESIGNER', prefix: 'CRF', focus: '需求转译', learnRole: 'DESIGNER' },
+  { domain: 'AFTER', positionId: 'REPAIR', prefix: 'AFT', focus: '诊断与手艺' },
+  { domain: 'SPECIAL', positionId: 'ELDER', prefix: 'SPC', focus: '对象评估' },
+];
+
+function sharedRole(rep) {
+  return buildRolePaths(authority).find((p) => p.domain === rep.domain && p.position_id === rep.positionId);
+}
+
+function assertNoLegacyDim(actual, label) {
+  assert.doesNotMatch(String(actual), /DIM-\d/, `${label} 不得出现 DIM 编码`);
+  assert.doesNotMatch(String(actual), OLD_DIM_NAME, `${label} 不得出现旧七维名`);
+  assert.doesNotMatch(String(actual), /[?&]dim=/, `${label} 链接不得带 dim 参数`);
+}
+
+test('共享域常量：DECOR/AFTER/SPECIAL 显式降级，DIM 域不受影响', () => {
+  assert.deepEqual(SHARED_DIMENSION_DOMAINS, ['DECOR', 'AFTER', 'SPECIAL']);
+  assert.deepEqual(SHARED_DIMENSION_PREFIX, { DECOR: 'CRF', AFTER: 'AFT', SPECIAL: 'SPC' });
+  SHARED_DIMENSION_DOMAINS.forEach((domain) => assert.equal(isSharedDimensionDomain(domain), true));
+  ['TRANSACTION', 'ASSET'].forEach((domain) => assert.equal(isSharedDimensionDomain(domain), false));
+  assert.equal(isSharedDimensionDomain('after'), true);
+  assert.equal(isSharedDimensionDomain(''), false);
+});
+
+test('共享域三张卡：只写域级共享内容，不带 dim，保留 domain/position/learnRole', () => {
+  for (const rep of SHARED_REPS) {
+    const role = sharedRole(rep);
+    assert.ok(role, rep.domain + ' 代表岗位应存在');
+    const cards = buildSharedDomainCards({
+      domain: rep.domain, positionId: role.position_id, learnRole: rep.learnRole, practiceCount: 2,
+    });
+    assert.deepEqual(cards.map((c) => c.kind), ['course', 'practice', 'exam'], rep.domain);
+    assert.deepEqual(cards.map((c) => c.title), ['本领域共享核心课', '本领域共享练习', '本领域岗位综合卷']);
+    assert.deepEqual(cards.map((c) => c.tag), ['本领域共享核心课', '本领域共享练习', '本领域岗位综合卷']);
+    cards.forEach((card) => {
+      assertNoLegacyDim([card.tag, card.title, card.description, card.meta, card.cta].join(' '), rep.domain + ' 卡片文案');
+      assert.match(card.description, new RegExp(`暂未按 ${rep.prefix} 新维度拆分，内容为本领域共享`));
+      assert.match(card.href, new RegExp(`[?&]domain=${rep.domain}`));
+      assert.match(card.href, new RegExp(`[?&]position=${role.position_id}`));
+      assertNoLegacyDim(card.href, rep.domain + ' 卡片链接');
+    });
+    if (rep.learnRole) {
+      cards.forEach((card) => assert.match(card.href, new RegExp(`learnRole=${rep.learnRole}`)));
+    }
+    assert.equal(cards[1].meta, '当前领域已练 2 个场景');
+  }
+});
+
+test('共享域下一步：旧七维分数不当短板，有记录继续，无记录从岗位重点维度开始', () => {
+  for (const rep of SHARED_REPS) {
+    const role = sharedRole(rep);
+    const base = { domain: rep.domain, role, focusDimName: rep.focus, learnRole: rep.learnRole };
+
+    const start = buildSharedDomainNextAction({
+      ...base,
+      summary: { courses: { byDim: {} }, practice: { count: 0 }, examDims: [] },
+      // 即使本地有旧七维测评分数，共享域也不把它当新维度短板。
+      care: { dim_scores: { 需求洞察: 40, 交易履约: 35 } },
+      hardScores: { 'DIM-2': 40, 'DIM-5': 35 },
+    });
+    assert.equal(start.kind, 'course');
+    assert.equal(start.title, `从岗位重点维度『${rep.focus}』开始`);
+    assert.match(start.description, new RegExp(`暂未按 ${rep.prefix} 新维度拆分，内容为本领域共享`));
+    assertNoLegacyDim([start.title, start.description, start.cta].join(' '), rep.domain + ' 起手下一步');
+    assertNoLegacyDim(start.href, rep.domain + ' 起手链接');
+    assert.match(start.href, /\/academy\/core-courses\//);
+    assert.match(start.href, new RegExp(`[?&]domain=${rep.domain}`));
+
+    const continuing = buildSharedDomainNextAction({
+      ...base,
+      summary: {
+        courses: { byDim: { 'DIM-3': { completed: false, chaptersDone: 2, totalChapters: 5 } } },
+        practice: { count: 0 }, examDims: [],
+      },
+    });
+    assert.equal(continuing.kind, 'course');
+    assert.equal(continuing.title, '继续学习本领域共享核心课');
+    assert.match(continuing.href, /id=3/);
+    assert.match(continuing.href, /chapter=2/);
+    assertNoLegacyDim([continuing.title, continuing.description, continuing.href].join(' '), rep.domain + ' 续学');
+
+    const practiceNext = buildSharedDomainNextAction({
+      ...base,
+      summary: {
+        courses: { byDim: { 'DIM-3': { completed: true, chaptersDone: 5, totalChapters: 5 } } },
+        practice: { count: 0 }, examDims: [],
+      },
+    });
+    assert.equal(practiceNext.kind, 'practice');
+    assertNoLegacyDim([practiceNext.title, practiceNext.description, practiceNext.href].join(' '), rep.domain + ' 练习');
+
+    const examNext = buildSharedDomainNextAction({
+      ...base,
+      summary: { courses: { byDim: {} }, practice: { count: 1, sceneIds: ['x'] }, examDims: [] },
+    });
+    assert.equal(examNext.kind, 'exam');
+    assert.match(examNext.href, /\/academy\/exam\//);
+    assertNoLegacyDim([examNext.title, examNext.description, examNext.href].join(' '), rep.domain + ' 考核');
+
+    const profileNext = buildSharedDomainNextAction({
+      ...base,
+      summary: { courses: { byDim: {} }, practice: { count: 1 }, examDims: ['DIM-3'] },
+    });
+    assert.equal(profileNext.kind, 'profile');
+    assert.match(profileNext.description, /旧七维口径展示，v1\.4\.2 新维度画像待迁移/);
+    assertNoLegacyDim([profileNext.title, profileNext.description, profileNext.href].join(' '), rep.domain + ' 画像');
+  }
+
+  // 无 v1.4.2 维度名时降级为不带维度名的起手文案，仍不得回退到 DIM 编码。
+  const fallback = buildSharedDomainNextAction({
+    domain: 'AFTER', role: sharedRole(SHARED_REPS[1]), summary: { courses: { byDim: {} }, practice: { count: 0 }, examDims: [] },
+  });
+  assert.equal(fallback.title, '从岗位重点维度开始');
+  assertNoLegacyDim([fallback.title, fallback.description, fallback.href].join(' '), '无维度名兜底');
+});
+
+test('维度域不降级：TRANSACTION/ASSET 保留 DIM 编码、与新维度同码同名', () => {
+  const dimNames = new Map(
+    dataset.dimensionSets.find((s) => s.prefix === 'DIM').dimensions.map((d) => [d.code, d.name]),
+  );
+  for (const key of ['TRANSACTION:BROKER', 'ASSET:PM']) {
+    const role = buildRolePaths(authority).find((p) => p.key === key);
+    assert.equal(isSharedDimensionDomain(role.domain), false);
+    role.dimensions.forEach((dim) => assert.equal(dim.name, dimNames.get(dim.dim), `${key} ${dim.dim} 名称应与 v1.4.2 一致`));
+    const weak = buildNextLearningAction({
+      domain: role.domain, role, care: { dim_scores: {} }, hardScores: { 'DIM-5': 60 },
+      summary: { courses: { byDim: {} }, practice: { count: 1 }, examDims: ['DIM-5'] },
+    });
+    assert.equal(weak.kind, 'review', key + ' 实测短板逻辑保持');
+    assert.match(weak.title, /DIM-5/);
+    assert.match(weak.href, /dim=DIM-5/);
+  }
+});
+
 test('学院首页采用方案 C：首屏继续学习与推荐卡，不再重复长篇六步说明', () => {
   assert.match(indexHtml, /id="academy-next-action"/);
   assert.match(indexHtml, /id="academy-recommendation-grid"/);
@@ -340,22 +482,29 @@ test('学院首页采用方案 C：首屏继续学习与推荐卡，不再重复
   assert.match(indexHtml, /我的学习记录|学习记录/);
 });
 
-test('家装首页真实加载九类学习路径，下一步与推荐使用岗位任务课，切换岗位同步上下文', async (t) => {
+function bootRoleEntry(url, t, options = {}) {
   const ids = ['academy-next-action', 'academy-role-buttons', 'academy-role-name', 'academy-role-hint',
     'academy-role-tops', 'academy-role-actions', 'academy-role-coverage', 'academy-role-course-link',
     'next-action-title', 'academy-next-description', 'academy-next-cta', 'academy-next-kicker',
     'academy-recommendation-grid', 'mode-learn', 'mode-practice', 'mode-exam'];
   const moduleDom = new JSDOM('<!doctype html><body>' + ids.map((id) => `<div id="${id}"></div>`).join('') + '</body>', {
-    url: 'https://fengsheng.tech/academy/?domain=DECOR&position=DESIGNER',
-    runScripts: 'outside-only', pretendToBeVisual: true
+    url, runScripts: 'outside-only', pretendToBeVisual: true
   });
   t.after(() => moduleDom.window.close());
   const mw = moduleDom.window;
   mw.LearningRecords = require('../academy/learning-records.js');
   mw.ExamResultsStore = require('../academy/exam-results.js');
-  mw.DecorCatalog = require('../academy/decor-catalog.js');
-  mw.DecorLearning = require('../academy/decor-learning.js');
-  mw.fetch = async () => ({ ok: true, json: async () => authority });
+  if (options.decorCatalog !== false) {
+    mw.DecorCatalog = require('../academy/decor-catalog.js');
+    mw.DecorLearning = require('../academy/decor-learning.js');
+  }
+  mw.fetch = async (input) => ({
+    ok: true,
+    json: async () => (String(input).includes('academy-v1.4.2')
+      ? (options.dataset === undefined ? dataset : options.dataset)
+      : authority),
+  });
+  Object.entries(options.storage || {}).forEach(([key, value]) => mw.localStorage.setItem(key, value));
   const modules = new Map();
   for (const file of ['role-learning.mjs', 'role-paths.mjs']) {
     const source = readFileSync(resolve(root, 'academy', file), 'utf8')
@@ -364,21 +513,32 @@ test('家装首页真实加载九类学习路径，下一步与推荐使用岗�
     const module = { exports: {} };
     const exportNames = file === 'role-learning.mjs'
       ? ['normalizePositionId', 'resolvePositionId', 'topWeightDims', 'rankCourses', 'buildAcademyHref', 'readPositionStorage']
-      : ['ACADEMY_DOMAINS', 'EXAM_BANK_DOMAINS', 'positionKey', 'buildAcademyHref', 'buildRolePaths', 'buildNextLearningAction', 'courseIdForDim'];
+      : ['ACADEMY_DOMAINS', 'EXAM_BANK_DOMAINS', 'SHARED_DIMENSION_DOMAINS', 'SHARED_DIMENSION_PREFIX',
+        'positionKey', 'buildAcademyHref', 'buildRolePaths', 'buildNextLearningAction', 'courseIdForDim',
+        'isSharedDimensionDomain', 'buildSharedDomainCards', 'buildSharedDomainNextAction'];
     const fn = new Function('window', 'globalThis', 'URLSearchParams', 'buildSharedAcademyHref', source + '\nreturn { ' + exportNames.join(', ') + ' };');
     const sharedHref = file === 'role-paths.mjs' ? modules.get('role-learning.mjs').buildAcademyHref : undefined;
     Object.assign(module.exports, fn(mw, mw, mw.URLSearchParams, sharedHref));
     modules.set(file, module.exports);
   }
-  const learning = modules.get('role-learning.mjs');
-  const paths = modules.get('role-paths.mjs');
-  let entry = readFileSync(resolve(root, 'academy/role-entry.mjs'), 'utf8')
+  const modelExports = ['getDimensionSet', 'getDomainPositions', 'getPosition', 'positionDimensionCards',
+    'caveatText', 'legacyDecorLearnRoleCode', 'legacyPositionCode'];
+  const modelSource = readFileSync(resolve(root, 'academy/dimension-model.mjs'), 'utf8').replace(/^export\s+/gm, '');
+  const modelFn = new Function(modelSource + '\nreturn { ' + modelExports.join(', ') + ' };');
+  const entry = readFileSync(resolve(root, 'academy/role-entry.mjs'), 'utf8')
     .replace(/^import[\s\S]*?from\s*'\/academy\/role-learning\.mjs';/m, `const { resolvePositionId, buildAcademyHref, readPositionStorage } = window.__learning;`)
-    .replace(/^import[\s\S]*?from\s*'\/academy\/role-paths\.mjs';/m, `const { buildRolePaths, buildNextLearningAction, courseIdForDim } = window.__paths;`);
-  mw.__learning = learning;
-  mw.__paths = paths;
+    .replace(/^import[\s\S]*?from\s*'\/academy\/role-paths\.mjs';/m, `const { buildRolePaths, buildNextLearningAction, courseIdForDim, isSharedDimensionDomain, buildSharedDomainCards, buildSharedDomainNextAction } = window.__paths;`)
+    .replace(/^import[\s\S]*?from\s*'\/academy\/dimension-model\.mjs';/m, `const { getPosition, positionDimensionCards, legacyPositionCode, legacyDecorLearnRoleCode } = window.__model;`);
+  mw.__learning = modules.get('role-learning.mjs');
+  mw.__paths = modules.get('role-paths.mjs');
+  mw.__model = modelFn();
   mw.eval(entry);
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  return new Promise((resolve) => setTimeout(() => resolve(moduleDom), 0));
+}
+
+test('家装首页真实加载九类学习路径，下一步与推荐使用岗位任务课，切换岗位同步上下文', async (t) => {
+  const moduleDom = await bootRoleEntry('https://fengsheng.tech/academy/?domain=DECOR&position=DESIGNER', t);
+  const mw = moduleDom.window;
 
   assert.equal(mw.document.getElementById('academy-role-name').textContent, '室内设计师');
   assert.match(mw.document.getElementById('next-action-title').textContent, /量房|户型/);
@@ -395,6 +555,98 @@ test('家装首页真实加载九类学习路径，下一步与推荐使用岗�
   assert.match(mw.document.getElementById('academy-next-cta').getAttribute('href'), /position=QA_INSPECTOR/);
   assert.match(mw.document.querySelector('[data-learning-kind="practice"]').getAttribute('href'), /position=QA_INSPECTOR/);
   assert.match(mw.document.querySelector('[data-learning-kind="exam"]').textContent, /通用家装考核/);
+});
+
+test('后市场首页：共享域卡片与下一步不出现 DIM 编码或旧七维名', async (t) => {
+  const dom = await bootRoleEntry('https://fengsheng.tech/academy/?domain=AFTER&position=REPAIR', t);
+  const d = dom.window.document;
+  assert.equal(d.getElementById('academy-role-name').textContent, '维修师傅');
+  assert.equal(d.getElementById('next-action-title').textContent, '从岗位重点维度『诊断与手艺』开始');
+  const cta = d.getElementById('academy-next-cta').getAttribute('href');
+  assert.match(cta, /[?&]domain=AFTER/);
+  assert.match(cta, /[?&]position=REPAIR/);
+  assert.doesNotMatch(cta, /[?&]dim=/);
+  const cards = [...d.querySelectorAll('.learning-card')];
+  assert.equal(cards.length, 3);
+  assert.deepEqual(cards.map((c) => c.getAttribute('data-learning-kind')), ['course', 'practice', 'exam']);
+  assert.match(cards[0].textContent, /本领域共享核心课/);
+  assert.match(cards[1].textContent, /本领域共享练习/);
+  assert.match(cards[2].textContent, /本领域岗位综合卷/);
+  const visible = [
+    ...cards.map((c) => c.textContent + ' ' + c.getAttribute('href')),
+    d.getElementById('next-action-title').textContent,
+    d.getElementById('academy-next-description').textContent,
+    cta,
+  ].join(' ');
+  assert.doesNotMatch(visible, /DIM-\d/);
+  assert.doesNotMatch(visible, /需求洞察|交易履约|专业方案|带看谈判/);
+  assert.match(visible, /暂未按 AFT 新维度拆分，内容为本领域共享/);
+  cards.forEach((card) => {
+    assert.match(card.getAttribute('href'), /[?&]domain=AFTER/);
+    assert.match(card.getAttribute('href'), /[?&]position=REPAIR/);
+    assert.doesNotMatch(card.getAttribute('href'), /[?&]dim=/);
+  });
+
+  // 有学习记录时继续共享课，仍不带 dim、不出现 DIM 编码。
+  const continuingDom = await bootRoleEntry('https://fengsheng.tech/academy/?domain=AFTER&position=REPAIR', t, {
+    storage: { fs_course_progress: JSON.stringify({ 'DIM-3': [0, 1] }) },
+  });
+  const cd = continuingDom.window.document;
+  assert.equal(cd.getElementById('next-action-title').textContent, '继续学习本领域共享核心课');
+  const continueHref = cd.getElementById('academy-next-cta').getAttribute('href');
+  assert.match(continueHref, /id=3/);
+  assert.match(continueHref, /chapter=2/);
+  assert.doesNotMatch(continueHref, /[?&]dim=/);
+  assert.doesNotMatch(cd.getElementById('academy-next-description').textContent, /DIM-\d/);
+});
+
+test('特殊居住首页：共享域不硬映射旧 DIM，起手用 SPC 新维度名', async (t) => {
+  const dom = await bootRoleEntry('https://fengsheng.tech/academy/?domain=SPECIAL&position=ELDER', t);
+  const d = dom.window.document;
+  assert.equal(d.getElementById('academy-role-name').textContent, '适老顾问');
+  assert.equal(d.getElementById('next-action-title').textContent, '从岗位重点维度『对象评估』开始');
+  assert.match(d.getElementById('academy-next-description').textContent, /暂未按 SPC 新维度拆分，内容为本领域共享/);
+  const visible = [...d.querySelectorAll('.learning-card')].map((c) => c.textContent + ' ' + c.getAttribute('href')).join(' ')
+    + ' ' + d.getElementById('next-action-title').textContent
+    + ' ' + d.getElementById('academy-next-description').textContent;
+  assert.doesNotMatch(visible, /DIM-\d/);
+  assert.doesNotMatch(visible, /需求洞察|交易履约|专业方案|带看谈判/);
+});
+
+test('家装无任务课目录时降级为共享域卡片，并保留 learnRole 上下文', async (t) => {
+  const dom = await bootRoleEntry(
+    'https://fengsheng.tech/academy/?domain=DECOR&position=DESIGNER&learnRole=DESIGNER', t,
+    { decorCatalog: false },
+  );
+  const d = dom.window.document;
+  assert.equal(d.getElementById('next-action-title').textContent, '从岗位重点维度『需求转译』开始');
+  const cards = [...d.querySelectorAll('.learning-card')];
+  assert.equal(cards.length, 3);
+  assert.match(cards[0].textContent, /本领域共享核心课/);
+  const visible = cards.map((c) => c.textContent + ' ' + c.getAttribute('href')).join(' ');
+  assert.doesNotMatch(visible, /DIM-\d/);
+  assert.match(visible, /暂未按 CRF 新维度拆分，内容为本领域共享/);
+  cards.forEach((card) => assert.match(card.getAttribute('href'), /learnRole=DESIGNER/));
+});
+
+test('交易/资产首页仍按 DIM 维度级推荐，不被共享域降级影响', async (t) => {
+  const dom = await bootRoleEntry('https://fengsheng.tech/academy/?domain=TRANSACTION&position=BROKER', t);
+  const d = dom.window.document;
+  assert.equal(d.getElementById('academy-role-name').textContent, '买卖经纪人');
+  const cards = [...d.querySelectorAll('.learning-card')];
+  assert.equal(cards.length, 3);
+  assert.match(cards[0].textContent, /专业方案 · 先学核心方法/);
+  assert.doesNotMatch(cards.map((c) => c.textContent).join(' '), /本领域共享/);
+  assert.match(d.getElementById('academy-role-tops').textContent, /专业方案/);
+
+  const assetDom = await bootRoleEntry('https://fengsheng.tech/academy/?domain=ASSET&position=PM', t);
+  const ad = assetDom.window.document;
+  assert.equal(ad.getElementById('academy-role-name').textContent, '资管经理');
+  const assetCards = [...ad.querySelectorAll('.learning-card')];
+  assert.equal(assetCards.length, 3);
+  assert.match(assetCards[0].textContent, /专业方案 · 先学核心方法/);
+  assert.match(assetCards[0].getAttribute('href'), /dim=DIM-3/);
+  assert.doesNotMatch(assetCards.map((c) => c.textContent).join(' '), /本领域共享/);
 });
 
 test('页面接入共享岗位路径，而不是继续只列三个领域', () => {

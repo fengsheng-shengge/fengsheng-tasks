@@ -83,6 +83,127 @@ export function courseIdForDim(dim) {
   return match[1] === 'SOFT' ? 7 + number : number;
 }
 
+// v1.4.2 的 DECOR / AFTER / SPECIAL 使用 CRF / AFT / SPC 新维度，和线上 DIM-1..7 引擎不同源。
+// 这里显式按「域级共享」降级：不做新维度→旧 DIM 硬映射，也不把旧七维分数当新维度短板。
+export const SHARED_DIMENSION_DOMAINS = Object.freeze(['DECOR', 'AFTER', 'SPECIAL']);
+export const SHARED_DIMENSION_PREFIX = Object.freeze({ DECOR: 'CRF', AFTER: 'AFT', SPECIAL: 'SPC' });
+
+export function isSharedDimensionDomain(domain) {
+  return SHARED_DIMENSION_DOMAINS.includes(String(domain || '').toUpperCase());
+}
+
+function sharedContextHref(path, domain, positionId, learnRole) {
+  const href = buildAcademyHref(path, domain, positionId);
+  if (!learnRole || String(domain || '').toUpperCase() !== 'DECOR') return href;
+  return href + (href.includes('?') ? '&' : '?') + 'learnRole=' + encodeURIComponent(learnRole);
+}
+
+function sharedCaveat(domain) {
+  const prefix = SHARED_DIMENSION_PREFIX[String(domain || '').toUpperCase()] || '';
+  return prefix
+    ? `暂未按 ${prefix} 新维度拆分，内容为本领域共享`
+    : '暂未按新维度拆分，内容为本领域共享';
+}
+
+/**
+ * 共享域（DECOR / AFTER / SPECIAL）的三张卡：只描述域级共享内容，
+ * 不写具体新维度名、链接不带 dim，保留 domain / position / learnRole 上下文。
+ */
+export function buildSharedDomainCards({ domain, positionId, learnRole, practiceCount = 0 } = {}) {
+  const caveat = sharedCaveat(domain);
+  const href = (path) => sharedContextHref(path, domain, positionId, learnRole);
+  return [
+    {
+      kind: 'course', mark: '学', english: 'COURSE', tag: '本领域共享核心课',
+      title: '本领域共享核心课',
+      description: `${caveat}；先按岗位重点维度学通用方法。`,
+      meta: '章节进度保存在本机',
+      href: href('/academy/core-courses/'), cta: '去学习',
+    },
+    {
+      kind: 'practice', mark: '练', english: 'PRACTICE', tag: '本领域共享练习',
+      title: '本领域共享练习',
+      description: `${caveat}；完成选择、反馈并复盘。`,
+      meta: `当前领域已练 ${Number(practiceCount) || 0} 个场景`,
+      href: href('/academy/practice/'), cta: '去练习',
+    },
+    {
+      kind: 'exam', mark: '考', english: 'EXAM', tag: '本领域岗位综合卷',
+      title: '本领域岗位综合卷',
+      description: `${caveat}；使用本领域共享题库，成绩回写当前领域画像。`,
+      meta: '未测维度不按 0 分计入岗位匹配',
+      href: href('/academy/exam/'), cta: '去考核',
+    },
+  ];
+}
+
+/**
+ * 共享域的唯一主下一步。旧 fs_care_profile 七维分数不参与短板判断；
+ * 有学习记录就按记录继续，否则从岗位重点维度（v1.4.2 新维度名）进入共享课程，
+ * 全程不声称维度专属、不出现 DIM 编码。
+ */
+export function buildSharedDomainNextAction({ domain, role, summary, focusDimName, learnRole } = {}) {
+  const safeSummary = summary || {};
+  const byDim = (safeSummary.courses && safeSummary.courses.byDim) || {};
+  const practice = safeSummary.practice || { count: 0 };
+  const examDims = safeSummary.examDims || [];
+  const position = role && role.position_id;
+  const caveat = sharedCaveat(domain);
+  const href = (path) => sharedContextHref(path, domain, position, learnRole);
+  const isDimKey = (dim) => /^(DIM|SOFT)-\d+$/.test(dim);
+
+  const inProgress = Object.keys(byDim)
+    .filter(isDimKey)
+    .map((dim) => ({ dim, ...byDim[dim] }))
+    .find((course) => !course.completed && course.chaptersDone > 0 && course.chaptersDone < course.totalChapters);
+  const courseId = inProgress && courseIdForDim(inProgress.dim);
+  if (inProgress && courseId) {
+    const nextChapter = inProgress.chaptersDone + 1;
+    return {
+      kind: 'course',
+      title: '继续学习本领域共享核心课',
+      description: `已完成 ${inProgress.chaptersDone}/${inProgress.totalChapters} 章，从第 ${nextChapter} 章接着学；课程内容为本领域共享。`,
+      cta: `继续第 ${nextChapter} 章`,
+      href: href(`/academy/core-courses/learn/?id=${courseId}`) + '&chapter=' + inProgress.chaptersDone,
+    };
+  }
+
+  const hasCompletedCourse = Object.keys(byDim).some((dim) => isDimKey(dim) && byDim[dim] && byDim[dim].completed);
+  if (hasCompletedCourse && !(Number(practice.count) > 0)) {
+    return {
+      kind: 'practice',
+      title: '在本领域共享练习中练判断',
+      description: `课程已学完；练习${caveat}，完成一次有选择、有复盘的练习。`,
+      cta: '去练共享场景', href: href('/academy/practice/'),
+    };
+  }
+
+  if (Number(practice.count) > 0 && !examDims.length) {
+    return {
+      kind: 'exam',
+      title: '用岗位综合卷检验学习成果',
+      description: '使用本领域共享题库；未测维度不会按 0 分计入岗位匹配。',
+      cta: '去考岗位综合卷', href: href('/academy/exam/'),
+    };
+  }
+
+  if (examDims.length) {
+    return {
+      kind: 'profile',
+      title: '查看你的能力画像与岗位匹配',
+      description: '课程、练习和考试已记录；画像当前仍按旧七维口径展示，v1.4.2 新维度画像待迁移。',
+      cta: '查看能力画像', href: href('/academy/profile/'),
+    };
+  }
+
+  return {
+    kind: 'course',
+    title: focusDimName ? `从岗位重点维度『${focusDimName}』开始` : '从岗位重点维度开始',
+    description: `先学本领域共享核心课，${caveat}。`,
+    cta: '去学共享课程', href: href('/academy/core-courses/'),
+  };
+}
+
 /**
  * 首页唯一主下一步。只使用真实测评、章节、练习与考试状态；
  * 未测分数保持 null，不用 0 制造“薄弱项”。

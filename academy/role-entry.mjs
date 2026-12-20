@@ -3,7 +3,13 @@ import {
   buildAcademyHref,
   readPositionStorage,
 } from '/academy/role-learning.mjs';
-import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academy/role-paths.mjs';
+import {
+  buildRolePaths, buildNextLearningAction, courseIdForDim,
+  isSharedDimensionDomain, buildSharedDomainCards, buildSharedDomainNextAction,
+} from '/academy/role-paths.mjs';
+import {
+  getPosition, positionDimensionCards, legacyPositionCode, legacyDecorLearnRoleCode,
+} from '/academy/dimension-model.mjs';
 
 (function initAcademyRoleEntry() {
   const root = document.getElementById('academy-next-action');
@@ -33,6 +39,8 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
   let positionMap = {};
   let selected = '';
   let currentLearnRole = '';
+  // v1.4.2 岗位与维度名（共享域下一步的「岗位重点维度」文案只从这里取）。
+  let academyDataset = null;
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
@@ -222,8 +230,55 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     return true;
   }
 
+  function cardMarkup(card) {
+    return '<a class="learning-card" data-learning-kind="' + card.kind + '" href="' + esc(card.href) + '">' +
+      '<div class="learning-card-cover ' + card.kind + '"><span>' + card.mark + '</span><small>' + card.english + '</small></div>' +
+      '<div class="learning-card-body"><span class="learning-card-tag">' + esc(card.tag) + '</span>' +
+      '<h4>' + esc(card.title) + '</h4><p>' + esc(card.description) + '</p>' +
+      '<div class="learning-card-meta"><span>' + esc(card.meta) + '</span><span>' + esc(card.cta) + ' ›</span></div></div>' +
+    '</a>';
+  }
+
+  function currentLearnRoleId() {
+    return currentLearnRole || params.get('learnRole') || '';
+  }
+
+  // v1.4.2 岗位重点维度 = 该岗位已收录做法条数最多的维度；共享域只借它做「起点」文案。
+  function sharedFocusDimName(p) {
+    if (!academyDataset || !p) return '';
+    const code = legacyDecorLearnRoleCode(currentLearnRoleId())
+      || legacyPositionCode(domain, p.position_id);
+    const position = code ? getPosition(academyDataset, domain, code) : null;
+    if (!position) return '';
+    const cards = positionDimensionCards(academyDataset, position);
+    return cards.length ? cards[0].name : '';
+  }
+
+  // DECOR / AFTER / SPECIAL 显式走域级共享：卡片与下一步都不出现 DIM 编码或旧七维名。
+  function renderSharedDomainPlan(p, state) {
+    const learnRole = currentLearnRoleId();
+    const action = buildSharedDomainNextAction({
+      domain, role: p, summary: state.summary, focusDimName: sharedFocusDimName(p), learnRole,
+    });
+    nextKicker.textContent = p ? `我的下一步 · ${p.position_name}` : '我的下一步';
+    nextTitle.textContent = action.title;
+    nextDescription.textContent = action.description;
+    nextCta.textContent = action.cta + ' →';
+    nextCta.setAttribute('href', action.href);
+    recommendationGrid.innerHTML = buildSharedDomainCards({
+      domain,
+      positionId: p ? p.position_id : selected,
+      learnRole,
+      practiceCount: state.summary.practice.count,
+    }).map(cardMarkup).join('');
+  }
+
   function renderNextAction(p, state) {
     if (renderDecorLearningPath(p)) return;
+    if (isSharedDimensionDomain(domain)) {
+      renderSharedDomainPlan(p, state);
+      return;
+    }
     const action = buildNextLearningAction({ domain, role: p, summary: state.summary, care: state.care, hardScores: state.hardScores });
     nextKicker.textContent = p ? `我的下一步 · ${p.position_name}` : '我的下一步';
     nextTitle.textContent = action.title;
@@ -245,7 +300,11 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
       return;
     }
     renderNextAction(p, state);
-    if (allCourses) allCourses.setAttribute('href', buildAcademyHref('/academy/core-courses/', domain, selected));
+    if (allCourses) {
+      const allHref = buildAcademyHref('/academy/core-courses/', domain, selected);
+      const learnRole = domain === 'DECOR' ? currentLearnRoleId() : '';
+      allCourses.setAttribute('href', learnRole ? allHref + '&learnRole=' + encodeURIComponent(learnRole) : allHref);
+    }
     ['learn', 'practice', 'exam'].forEach((kind) => {
       const card = document.getElementById('mode-' + kind);
       if (card) card.setAttribute('href', buildAcademyHref('/academy/' + (kind === 'learn' ? 'core-courses' : kind) + '/', domain, selected));
@@ -308,9 +367,15 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     track('academy_role_entry_select', { domain, position: selected });
   }
 
-  fetch('/data/v3/dimensions_multi.json')
-    .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then((dm) => {
+  Promise.all([
+    fetch('/data/v3/dimensions_multi.json').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }),
+    // 共享域的岗位重点维度名以 v1.4.2 为唯一来源；读取失败时降级为不带维度名的文案。
+    fetch('/data/academy-v1.4.2.json', { cache: 'no-cache' })
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .catch(() => null),
+  ])
+    .then(([dm, academy]) => {
+      academyDataset = academy && Array.isArray(academy.dimensionSets) ? academy : null;
       const allPaths = buildRolePaths(dm);
       if (!allPaths.some((p) => p.domain === domain)) domain = 'TRANSACTION';
       positions = allPaths.filter((p) => p.domain === domain);
