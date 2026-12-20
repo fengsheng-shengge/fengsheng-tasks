@@ -2264,11 +2264,12 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
     var academyDomain = window.CURRENT_DOMAIN
       || new URLSearchParams(window.location.search).get('domain')
       || 'TRANSACTION';
-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
-      ? 'summary.exam_special_questions'
-      : academyDomain === 'DECOR'
-        ? 'summary.exam_decor_questions'
-        : 'summary.exam_transaction_max_questions';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
+      ? 'summary.exam_decor_questions'
+      : (academyDomain === 'SPECIAL' && truth.summary
+        && typeof truth.summary.exam_special_questions === 'number'
+        ? 'summary.exam_special_questions'
+        : 'summary.exam_transaction_max_questions');
     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
     });

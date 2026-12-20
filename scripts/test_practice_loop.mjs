@@ -207,7 +207,7 @@ test('未测维度不进入弱项和伦理均分，避免被当成 0 分', () =>
   assert.ok(ethics.every(e => e.score == null || e.score > 0));
 });
 
-test('六环「练」读 journal+legacy 合并：journal-only 的新练习也点亮', async () => {
+test('六环「练」与 academySummary 同源：journal-only 的新练习也点亮', async () => {
   const progress = await import('../academy/practice/practice-progress.mjs');
   assert.equal(progress.hasAnyPracticeProgress(null, {}), false, '无任何记录不点亮');
   const journalOnly = JSON.stringify({
@@ -224,12 +224,10 @@ test('六环「练」读 journal+legacy 合并：journal-only 的新练习也点
   );
   assert.equal(progress.hasAnyPracticeProgress('{bad json', {}), false, '坏数据安全回退');
 
-  // 页面接线：六环标记在 legacy 判断之上叠加 journal 合并结果并重绘
-  assert.match(academyHtml, /practice-progress\.mjs/);
-  assert.match(academyHtml, /hasAnyPracticeProgress/);
-  assert.match(academyHtml, /progress\.PRACTICE_JOURNAL_KEY/);
+  // 页面接线：六环直接复用 academySummary 的当前领域 journal+legacy 合并结果。
+  assert.match(academyHtml, /summary\.practice\.count > 0/);
   assert.match(academyHtml, /applyLoopDone\(\);/);
-  assert.match(academyHtml, /localStorage\.getItem\('fs_practice_done'\)/, '旧完成标记兜底保留');
+  assert.doesNotMatch(academyHtml, /hasAnyPracticeProgress/, '六环不再用任意域点亮，避免跨域误标');
 });
 
 test('画像复核轨迹覆盖 journal-only 练习记录（不再只遍历旧完成标记）', async () => {

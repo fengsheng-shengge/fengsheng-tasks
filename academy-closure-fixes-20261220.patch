@@ -1,0 +1,846 @@
+diff --git a/academy/exam/index.html b/academy/exam/index.html
+index 4de2c7b..2b3767a 100644
+--- a/academy/exam/index.html
++++ b/academy/exam/index.html
+@@ -2264,11 +2264,12 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : (academyDomain === 'SPECIAL' && truth.summary
++        && typeof truth.summary.exam_special_questions === 'number'
++        ? 'summary.exam_special_questions'
++        : 'summary.exam_transaction_max_questions');
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+diff --git a/academy/index.html b/academy/index.html
+index eda441b..d7b200d 100644
+--- a/academy/index.html
++++ b/academy/index.html
+@@ -25,7 +25,9 @@ button,select{font:inherit}
+ .fs-top-avatar{width:30px;height:30px;background:#faf5ea;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px}
+ 
+ /* 🆕 领域切换器 */
+-.domain-switcher{display:flex;align-items:center;gap:6px;font-size:12px;background:#f0ece2;border-radius:20px;padding:3px;margin-right:8px}
++.domain-switcher-wrap{display:flex;align-items:center;min-width:0;position:relative}
++.domain-switcher{display:flex;align-items:center;gap:6px;font-size:12px;background:#f0ece2;border-radius:20px;padding:3px;margin-right:8px;min-width:0}
++.ds-scroll-hint{display:none}
+ .ds-label{color:#999;padding-right:4px}
+ .ds-tab{padding:5px 12px;border-radius:16px;cursor:pointer;font-weight:500;color:#666;transition:all .18s;white-space:nowrap}
+ .ds-tab.active{background:#fff;color:#1a3d24;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+@@ -265,7 +267,7 @@ button,select{font:inherit}
+ @media(max-width:640px){.learning-center{padding:0 16px}.next-action-card{padding:22px 19px}.next-action-main h2{font-size:22px}.next-action-actions{flex-direction:column}.next-action-primary,.next-action-secondary{width:100%}.learning-section-head h3{font-size:18px}.learning-card{display:block}.learning-card-cover{height:104px;min-height:0;border-right:0;border-bottom:1px solid var(--fs-line)}.learning-card p{min-height:0}}
+ @media(max-width:1100px){.plan-grid{grid-template-columns:repeat(2,1fr)}.fs-top-city{display:none}.academy-hero{gap:32px}.academy-hero h1{font-size:40px}}
+ @media(max-width:900px){.fs-top-links{display:none}.academy-hero{grid-template-columns:1fr;padding-top:40px}.academy-hero h1{font-size:38px}.academy-hero-media img{aspect-ratio:16/10}.academy-modes{grid-template-columns:1fr}.mode-card{display:grid;grid-template-columns:220px 1fr}.mode-card img{height:100%;aspect-ratio:auto;border-right:1px solid var(--fs-line);border-bottom:0}.loop-strip{flex-wrap:wrap}.loop-step{flex:1 0 33%}.loop-step:nth-child(3){border-right:none}.loop-step:nth-child(-n+3){border-bottom:1px solid var(--fs-line)}}
+-@media(max-width:640px){.fs-top-nav{padding:10px 16px}.domain-switcher{width:100%;overflow-x:auto}.ds-tab{flex:0 0 auto}.academy-hero{padding:34px 20px 30px;gap:26px}.academy-hero h1{font-size:34px}.hero-ctas{flex-direction:column;align-items:stretch}.hero-ctas .btn-primary,.hero-ctas .btn-secondary{text-align:center}.loop,.timeline,.plans,.link-section,.actions{padding-left:16px;padding-right:16px}.academy-modes{padding:0 16px}.mode-card{display:block}.mode-card img{height:auto;aspect-ratio:16/9;border-right:0;border-bottom:1px solid var(--fs-line)}.plan-grid{grid-template-columns:1fr}.timeline-card,.timeline-card[style]{padding:18px}.tc-step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px 12px}.tc-step .tc-body{grid-column:2;min-width:0}.tc-step .tc-go,.tc-step .tc-go[style]{grid-column:1/-1;width:100%!important;max-width:100%!important;margin:0!important;text-align:center;box-sizing:border-box}.academy-hero-media img{aspect-ratio:4/3;object-position:50% 45%}}
++@media(max-width:640px){.fs-top-nav{padding:10px 16px}.fs-top-actions{flex:1 1 100%;width:100%;min-width:0;gap:8px}.domain-switcher-wrap{flex:1 1 auto;min-width:0;width:auto}.domain-switcher{flex:1 1 auto;width:auto;min-width:0;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;padding-right:20px}.domain-switcher::-webkit-scrollbar{display:none}.ds-scroll-hint{display:flex;position:absolute;right:0;top:0;bottom:0;width:24px;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:var(--fs-green);background:linear-gradient(90deg,rgba(247,244,239,0),var(--fs-paper) 58%);pointer-events:none;transition:opacity .15s}.domain-switcher-wrap.at-end .ds-scroll-hint{opacity:0}.ds-tab{flex:0 0 auto}.academy-hero{padding:34px 20px 30px;gap:26px}.academy-hero h1{font-size:34px}.hero-ctas{flex-direction:column;align-items:stretch}.hero-ctas .btn-primary,.hero-ctas .btn-secondary{text-align:center}.loop,.timeline,.plans,.link-section,.actions{padding-left:16px;padding-right:16px}.academy-modes{padding:0 16px}.mode-card{display:block}.mode-card img{height:auto;aspect-ratio:16/9;border-right:0;border-bottom:1px solid var(--fs-line)}.plan-grid{grid-template-columns:1fr}.timeline-card,.timeline-card[style]{padding:18px}.tc-step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px 12px}.tc-step .tc-body{grid-column:2;min-width:0}.tc-step .tc-go,.tc-step .tc-go[style]{grid-column:1/-1;width:100%!important;max-width:100%!important;margin:0!important;text-align:center;box-sizing:border-box}.academy-hero-media img{aspect-ratio:4/3;object-position:50% 45%}}
+ @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+ /* P2 触控目标：390px 下主要可点元素 ≥44×44（WCAG 2.5.5 AAA 目标尺寸 / Apple HIG 44pt） */
+ @media(max-width:640px){
+@@ -423,13 +425,16 @@ window.FSJson = (function () {
+   </div>
+   <div class="fs-top-actions">
+     <!-- 🆕 领域切换器：家装服务 vs 交易服务 -->
+-    <div class="domain-switcher" id="domain-switcher">
+-      <span class="ds-label">服务领域</span>
+-      <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr">交易服务</a>
+-      <a class="ds-tab ds-asset" href="?domain=ASSET" data-domain="ASSET" onclick="return switchDomain('ASSET')" id="ds-asset">资产运营</a>
+-      <a class="ds-tab ds-decor" href="?domain=DECOR" data-domain="DECOR" onclick="return switchDomain('DECOR')" id="ds-decor">家装服务</a>
+-      <a class="ds-tab ds-after" href="?domain=AFTER" data-domain="AFTER" onclick="return switchDomain('AFTER')" id="ds-after">后市场</a>
+-      <a class="ds-tab ds-special" href="?domain=SPECIAL" data-domain="SPECIAL" onclick="return switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
++    <div class="domain-switcher-wrap">
++      <div class="domain-switcher" id="domain-switcher">
++        <span class="ds-label">服务领域</span>
++        <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr">交易服务</a>
++        <a class="ds-tab ds-asset" href="?domain=ASSET" data-domain="ASSET" onclick="return switchDomain('ASSET')" id="ds-asset">资产运营</a>
++        <a class="ds-tab ds-decor" href="?domain=DECOR" data-domain="DECOR" onclick="return switchDomain('DECOR')" id="ds-decor">家装服务</a>
++        <a class="ds-tab ds-after" href="?domain=AFTER" data-domain="AFTER" onclick="return switchDomain('AFTER')" id="ds-after">后市场</a>
++        <a class="ds-tab ds-special" href="?domain=SPECIAL" data-domain="SPECIAL" onclick="return switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
++      </div>
++      <span class="ds-scroll-hint" aria-hidden="true">›</span>
+     </div>
+     <span class="fs-top-city">全国</span>
+     <a class="fs-top-avatar" href="/workspace/" aria-label="进入工作台">席</a>
+@@ -444,7 +449,7 @@ window.FSJson = (function () {
+     <p class="hero-sub">按岗位能力权重安排学习重点，在真实场景中反复练习，用岗位考核检验成长。<br><b>课程、练习与考试按真实记录进入画像</b>，未测维度不补 0。</p>
+     <div class="hero-ctas">
+       <a href="#academy-next-action" class="btn-primary">查看我的下一步</a>
+-      <a href="/care-test/" class="btn-secondary">先测能力短板 · <span id="heroTestMin">20</span> 分钟</a>
++      <a href="/care-test/" class="btn-secondary">先测能力短板 · 约 <span id="heroTestMin">—</span> 分钟 / <span id="heroTestCount">—</span> 题</a>
+     </div>
+     <div class="hero-trust">5 个服务领域 · 13 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考试题库</div>
+   </div>
+@@ -609,8 +614,6 @@ window.FSJson = (function () {
+       match: !!(care || summary.examDims.length > 0),
+     };
+ 
+-    var practice = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
+-
+     function applyLoopDone(){
+       document.querySelectorAll('.loop-step').forEach(function(step){
+         var loop = step.getAttribute('data-loop');
+@@ -630,18 +633,6 @@ window.FSJson = (function () {
+       });
+     }
+     applyLoopDone();
+-
+-    // D6：练习改为分域 journal 存储后，六环「练」不能只认全局 fs_practice_done，
+-    // 否则 journal-only 的新练习永远不点亮。改用 journal + legacy 合并口径（任意域有完成即算）。
+-    try {
+-      import('/academy/practice/practice-progress.mjs').then(function(progress){
+-        if (isDone.practice) return;
+-        var journalRaw = localStorage.getItem(progress.PRACTICE_JOURNAL_KEY);
+-        if (!progress.hasAnyPracticeProgress(journalRaw, practice)) return;
+-        isDone.practice = true;
+-        applyLoopDone();
+-      }).catch(function(){ /* 模块不可用时保留 legacy 判断 */ });
+-    } catch(e) {}
+   } catch(e) {}
+ })();
+ </script>
+@@ -653,35 +644,35 @@ window.FSJson = (function () {
+   var DEFAULT_DOMAIN = 'TRANSACTION';
+   var DOMAIN_LABELS = {
+     ASSET: {
+-      label: '资产运营', dims: 7, scenes: 18, exam_qs: 180, role: '资管经理·租赁管家',
++      label: '资产运营',
+       timeline_sub: '资管经理与租赁管家按岗位权重，从需求、方案、履约等短板切入',
+       courses_desc: '暂用通用交易课程，按资产运营岗位权重排序；本页尚未接入资产运营专属课程。',
+       scene_desc: '暂用通用交易场景做沟通与判断练习，非资产运营岗位专属场景。',
+       exam_desc: '暂用通用交易题库，按资产运营岗位权重组卷；非岗位专属题库。'
+     },
+     AFTER: {
+-      label: '后市场服务', dims: 7, scenes: 18, exam_qs: 180, role: '维修师傅·家政保洁',
++      label: '后市场服务',
+       timeline_sub: '维修师傅与家政保洁按岗位权重，从履约、方案与服务维度切入',
+       courses_desc: '暂用通用交易课程，按后市场岗位权重排序；本页尚未接入维修、保洁专属课程。',
+       scene_desc: '暂用通用交易场景做服务沟通练习，非维修或保洁岗位专属场景。',
+       exam_desc: '暂用通用交易题库，按后市场岗位权重组卷；非岗位专属题库。'
+     },
+     TRANSACTION: {
+-      label: '交易服务', dims: 7, scenes: 18, exam_qs: 120, role: '经纪人',
++      label: '交易服务',
+       timeline_sub: '新经纪人按下方顺序走一遍，老经纪人从任意步切入均可',
+       courses_desc: '获客触达 / 需求洞察 / 专业方案 / 带看谈判 / 交易履约 / 售后复购 / 数字化协同。测出短板补哪门。',
+       scene_desc: '模拟交易场景的真实对话——买家压价怎么回、独家委托怎么签、异议怎么拆。练完给评分和话术复盘。',
+       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
+     },
+     DECOR: {
+-      label: '家装服务', dims: 7, scenes: 6, exam_qs: 35, role: '设计师·工长·项目经理',
++      label: '家装服务',
+       timeline_sub: '设计师/工长/项目经理按下方顺序走一遍，从短板维度切入',
+       courses_desc: '品牌获客 / 住户画像 / 全案设计 / 方案呈现 / 施工交底 / 交付兑现 / 数字化工具。测出短板补哪门。',
+       scene_desc: '模拟家装场景的真实对话——报价比隔壁贵 2 万怎么回、承重墙能不能砸怎么说、软装硬装先后怎么排。练完给评分和话术复盘。',
+       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
+     },
+     SPECIAL: {
+-      label: '特殊居住', dims: 7, scenes: 4, exam_qs: 30, role: '适老顾问·旅居顾问·商业地产',
++      label: '特殊居住',
+       timeline_sub: '适老顾问/旅居顾问按下方顺序走一遍，从短板维度切入',
+       courses_desc: '获客触达 / 需求洞察（老人身体评估/旅居动机识别） / 专业方案（适老化改造/旅居目的地匹配） / 带看谈判 / 交易履约（合规风控） / 售后复购 / 数字化协同。测出短板补哪门。',
+       scene_desc: '模拟特殊居住场景的真实对话——老人身体评估有哪些维度怎么聊、家属意见不一致怎么协调、适老化改造方案怎么报价。练完给评分和话术复盘。',
+@@ -720,38 +711,90 @@ window.FSJson = (function () {
+     var info = DOMAIN_LABELS[CURRENT_DOMAIN];
+     var h1 = document.querySelector('.academy-hero h1');
+     if(h1) h1.innerHTML = '持续学习，<br>把服务做专业。';
+-    // hero-trust 只更新题库数量，不重建首屏说明和岗位数量。
++    // timeline & plans：domain 相关的说明文案动态替换；数字统一来自 truth / 题库清单 / 练习目录。
++    var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
++    function examPathFor(truth) {
++      if (CURRENT_DOMAIN === 'DECOR') return 'summary.exam_decor_questions';
++      // 104 合入后 truth 会提供特殊居住独立题量；未合入前与交易共用题库，读交易上限。
++      if (CURRENT_DOMAIN === 'SPECIAL' && truth && truth.summary
++          && typeof truth.summary.exam_special_questions === 'number') {
++        return 'summary.exam_special_questions';
++      }
++      return 'summary.exam_transaction_max_questions';
++    }
++    function applyExamCount(truth) {
++      var examPath = examPathFor(truth);
++      var val = examPath.split('.').reduce(function (o, k) { return o && o[k]; }, truth);
++      if (typeof val !== 'number') return;
++      _('academyQuizCount', function(e){ e.textContent = val.toLocaleString('en-US'); });
++      _('academyQuizCount2', function(e){ e.textContent = val.toLocaleString('en-US'); });
++      _('academyQuizBig', function(e){ e.innerHTML = val.toLocaleString('en-US') + '<small>道</small>'; });
++      _('academyQuizTotal', function(e){ e.textContent = val.toLocaleString('en-US'); });
++    }
+     if (window.TruthLoader && typeof window.TruthLoader.get === 'function') {
+-      window.TruthLoader.get().then(function (truth) {
+-        var path = CURRENT_DOMAIN === 'DECOR'
+-          ? 'summary.exam_decor_questions'
+-          : CURRENT_DOMAIN === 'SPECIAL'
+-          ? 'summary.exam_special_questions'
+-          : 'summary.exam_transaction_max_questions';
+-        var val = path.split('.').reduce(function (o, k) { return o && o[k]; }, truth);
+-        var countEl = document.getElementById('academyQuizCount');
+-        if (countEl && typeof val === 'number') {
+-          countEl.textContent = val.toLocaleString('en-US');
+-        }
+-      }).catch(function () { /* 保留兜底值 */ });
++      window.TruthLoader.get().then(applyExamCount).catch(function () { /* 保留兜底值 */ });
+     }
+-    // timeline & plans：domain 相关的硬编码动态替换
+-    var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
+     _('tcSub',          function(e){ e.textContent = info.timeline_sub; });
+-    _('tcSceneCount',   function(e){ e.textContent = info.scenes; });
+-    _('heroTestMin',    function(e){ e.textContent = info.test_min || 20; });
+-    _('academyQuizCount2', function(e){ e.textContent = info.exam_qs; });
+-    _('pcSceneCount',   function(e){ e.innerHTML = info.scenes + '<small>个</small>'; });
++    // 测评时长与 care-test 同口径：每题 20 秒，题量读 data/quiz_loadable.json，不写第二处。
++    function applyTestDuration(data) {
++      if (!data || !data.files) return;
++      var file = CURRENT_DOMAIN === 'DECOR' ? 'quiz_decor.json' : 'quiz.json';
++      var n = data.files[file] && data.files[file].questions;
++      if (typeof n !== 'number' || n <= 0) return;
++      var minutes = Math.max(3, Math.round(n * 20 / 60));
++      _('heroTestMin', function(e){ e.textContent = minutes; });
++      _('heroTestCount', function(e){ e.textContent = n; });
++    }
++    if (window.__FS_QUIZ_LOADABLE) applyTestDuration(window.__FS_QUIZ_LOADABLE);
++    else if (!window.__FS_QUIZ_LOADABLE_PROMISE) {
++      window.__FS_QUIZ_LOADABLE_PROMISE = fetch('/data/quiz_loadable.json')
++        .then(function(r){ return r.ok ? r.json() : null; })
++        .then(function(data){ window.__FS_QUIZ_LOADABLE = data; return data; })
++        .catch(function(){ return null; });
++      window.__FS_QUIZ_LOADABLE_PROMISE.then(applyTestDuration);
++    } else {
++      window.__FS_QUIZ_LOADABLE_PROMISE.then(applyTestDuration);
++    }
++    // 场景数读练习目录单源；特殊居住不再写死 4。
++    var applySceneCounts = function(catalog) {
++      var rows = catalog && catalog[CURRENT_DOMAIN];
++      if (!rows || !rows.length) return;
++      _('tcSceneCount', function(e){ e.textContent = rows.length; });
++      _('pcSceneCount', function(e){ e.innerHTML = rows.length + '<small>个</small>'; });
++    };
++    if (window.__FS_PRACTICE_CATALOG) applySceneCounts(window.__FS_PRACTICE_CATALOG);
++    else if (!window.__FS_PRACTICE_CATALOG_PROMISE) {
++      window.__FS_PRACTICE_CATALOG_PROMISE = import('/academy/practice/practice-scene-catalog.mjs')
++        .then(function(mod){ window.__FS_PRACTICE_CATALOG = mod.PRACTICE_SCENE_CATALOG; return mod.PRACTICE_SCENE_CATALOG; })
++        .catch(function(){ return null; });
++      window.__FS_PRACTICE_CATALOG_PROMISE.then(applySceneCounts);
++    } else {
++      window.__FS_PRACTICE_CATALOG_PROMISE.then(applySceneCounts);
++    }
+     _('pcCoursesDesc',  function(e){ e.textContent = info.courses_desc; });
+     _('pcSceneDesc',    function(e){ e.textContent = info.scene_desc; });
+-    _('academyQuizBig', function(e){ e.innerHTML = info.exam_qs + '<small>道</small>'; });
+-    _('academyQuizTotal', function(e){ e.textContent = info.exam_qs; });
+   };
+   applyDomain();
+   // DOMContentLoaded 再跑一次——plans/link-box 等靠后 DOM 可能还没解析
+   if (document.readyState === 'loading') {
+     document.addEventListener('DOMContentLoaded', applyDomain);
+   }
++  // 390/375 顶部领域切换条：可横向滚动时给出右侧渐隐箭头，滚到末尾自动隐藏。
++  function updateDomainScrollHint(){
++    var wrap = document.querySelector('.domain-switcher-wrap');
++    var scroller = document.getElementById('domain-switcher');
++    if (!wrap || !scroller) return;
++    var scrollable = scroller.scrollWidth > scroller.clientWidth + 2;
++    var atEnd = !scrollable || scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2;
++    wrap.classList.toggle('at-end', atEnd);
++  }
++  var domainScroller = document.getElementById('domain-switcher');
++  if (domainScroller) {
++    domainScroller.addEventListener('scroll', updateDomainScrollHint, { passive: true });
++    window.addEventListener('resize', updateDomainScrollHint);
++    updateDomainScrollHint();
++    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', updateDomainScrollHint);
++  }
+ })();
+ </script>
+ 
+@@ -1116,11 +1159,12 @@ window.FSJson = (function () {
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : (academyDomain === 'SPECIAL' && truth.summary
++        && typeof truth.summary.exam_special_questions === 'number'
++        ? 'summary.exam_special_questions'
++        : 'summary.exam_transaction_max_questions');
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+diff --git a/academy/learning-records.js b/academy/learning-records.js
+index 44e5047..4b96553 100644
+--- a/academy/learning-records.js
++++ b/academy/learning-records.js
+@@ -12,6 +12,10 @@
+     'SOFT-1': 5, 'SOFT-2': 5, 'SOFT-3': 5, 'SOFT-4': 5, 'SOFT-5': 5
+   };
+ 
++  // 与 academy/practice/practice-progress.mjs 共用同一份练习日志口径。
++  var PRACTICE_JOURNAL_KEY = 'fs_practice_journal_v1';
++  var PRACTICE_DOMAINS = ['TRANSACTION', 'ASSET', 'DECOR', 'AFTER', 'SPECIAL'];
++
+   function objectValue(value) {
+     return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+   }
+@@ -139,27 +143,93 @@
+     return record;
+   }
+ 
+-  function practiceSummary(done, domain, sceneDomains) {
++  function normalizePracticeDomain(value) {
++    var text = String(value == null ? '' : value).trim().toUpperCase();
++    return PRACTICE_DOMAINS.indexOf(text) >= 0 ? text : 'TRANSACTION';
++  }
++
++  function readPracticeJournal(raw) {
++    if (!raw) return { version: 1, domains: {} };
++    try {
++      var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
++      if (!parsed || parsed.version !== 1 || !parsed.domains || typeof parsed.domains !== 'object') {
++        return { version: 1, domains: {} };
++      }
++      return parsed;
++    } catch (e) {
++      return { version: 1, domains: {} };
++    }
++  }
++
++  function explicitPracticeDomain(record) {
++    if (!record || typeof record !== 'object') return '';
++    var raw = record.domain || record.sceneDomain || record.scene_domain;
++    return typeof raw === 'string' && raw.trim() ? normalizePracticeDomain(raw) : '';
++  }
++
++  // 与 practice-journal.mjs 的 legacyPracticeDoneDomain 一致：
++  // 显式 domain 优先；无域信息时只按场景 id 前缀判定，不把一条旧记录广播到多个域。
++  function legacyPracticeDomain(sceneId, record) {
++    var explicit = explicitPracticeDomain(record);
++    if (explicit) return explicit;
++    return /^decor-/.test(String(sceneId || '')) ? 'DECOR' : 'TRANSACTION';
++  }
++
++  function practiceSummary(done, domain, sceneDomains, journalRaw) {
++    var ids = {};
++    var journal = readPracticeJournal(journalRaw);
++    var domainKey = domain ? normalizePracticeDomain(domain) : '';
++
++    if (domainKey) {
++      var scenes = objectValue(journal.domains[domainKey]);
++      Object.keys(scenes).forEach(function (id) {
++        if (scenes[id] && typeof scenes[id] === 'object') ids[id] = true;
++      });
++    } else {
++      Object.keys(objectValue(journal.domains)).forEach(function (key) {
++        var scenes = objectValue(journal.domains[key]);
++        Object.keys(scenes).forEach(function (id) {
++          if (scenes[id] && typeof scenes[id] === 'object') ids[id] = true;
++        });
++      });
++    }
++
+     var all = objectValue(done);
+-    var ids = Object.keys(all).filter(function (id) {
++    Object.keys(all).forEach(function (id) {
+       var record = all[id];
+-      if (record == null || record === false) return false;
+-      if (record && typeof record === 'object' && record.completed === false) return false;
+-      var recordDomain = record && typeof record === 'object' ? record.domain : '';
+-      if (domain) {
+-        if (recordDomain) return recordDomain === domain;
+-        var mapped = sceneDomains && sceneDomains[id];
+-        // 明确属于其他领域的旧场景不得计入；未知旧记录不跨域猜测。
+-        return mapped === domain;
++      if (record == null || record === false) return;
++      if (record && typeof record === 'object' && record.completed === false) return;
++      if (!domainKey) {
++        ids[id] = true;
++        return;
+       }
+-      return true;
++      var recordDomain = explicitPracticeDomain(record);
++      if (recordDomain) {
++        if (recordDomain === domainKey) ids[id] = true;
++        return;
++      }
++      var mapped = sceneDomains && Object.prototype.hasOwnProperty.call(sceneDomains, id)
++        ? sceneDomains[id]
++        : null;
++      if (mapped != null && mapped !== '') {
++        if (normalizePracticeDomain(mapped) === domainKey) ids[id] = true;
++        return;
++      }
++      if (legacyPracticeDomain(id, record) === domainKey) ids[id] = true;
+     });
+-    return { count: ids.length, sceneIds: ids };
++
++    var sceneIds = Object.keys(ids);
++    return { count: sceneIds.length, sceneIds: sceneIds };
+   }
+ 
+   function academySummary(storage, domain, examSelector, sceneDomains) {
+     var courses = courseSummary(readJSON(storage, 'fs_course_progress', {}));
+-    var practice = practiceSummary(readJSON(storage, 'fs_practice_done', {}), domain, sceneDomains);
++    var practice = practiceSummary(
++      readJSON(storage, 'fs_practice_done', {}),
++      domain,
++      sceneDomains,
++      readJSON(storage, PRACTICE_JOURNAL_KEY, null)
++    );
+     var allExams = objectValue(readJSON(storage, 'fs_exam_results', {}));
+     var exams = examSelector ? examSelector(allExams, domain) : allExams;
+     var examDims = Object.keys(exams).filter(function (key) {
+@@ -182,6 +252,7 @@
+ 
+   return {
+     COURSE_CHAPTER_TOTALS: COURSE_CHAPTER_TOTALS,
++    PRACTICE_JOURNAL_KEY: PRACTICE_JOURNAL_KEY,
+     readJSON: readJSON,
+     writeJSON: writeJSON,
+     completedChapters: completedChapters,
+diff --git a/academy/practice/index.html b/academy/practice/index.html
+index dc28e10..9b3b486 100644
+--- a/academy/practice/index.html
++++ b/academy/practice/index.html
+@@ -1268,6 +1268,24 @@ function sceneDim(sceneStr) {
+   return m ? m[1] : null;
+ }
+ 
++// 维度显示名统一读 dimensions_multi.json（经 role-paths 注入的 POSITION_NAMES），
++// 不在场景卡里另维护一套「透明报价/全案设计」名称。
++function practiceDimName(dim) {
++  if (!dim) return '';
++  if (PRACTICE_ROLE && PRACTICE_ROLE.names && PRACTICE_ROLE.names[dim]) return PRACTICE_ROLE.names[dim];
++  for (var i = 0; i < PRACTICE_POSITION_LIST.length; i++) {
++    var names = PRACTICE_POSITION_LIST[i].names || {};
++    if (names[dim]) return names[dim];
++  }
++  return '';
++}
++
++function practiceSceneLabel(scene) {
++  var dim = sceneDim(scene && scene.scene);
++  var name = practiceDimName(dim);
++  return dim && name ? dim + ' ' + name : String((scene && scene.scene) || '');
++}
++
+ function sortPracticeScenes(list, isSoft) {
+   var hasRole = !isSoft && !!CURRENT_JOB_PRACTICE && !!POSITION_WEIGHTS[CURRENT_JOB_PRACTICE];
+   if (practiceRoleLearning) {
+@@ -1382,7 +1400,7 @@ function practiceRecommendationsHtml() {
+         var weight = PRACTICE_ROLE.weights[scene.recommendedDim] || 0;
+         var dimName = PRACTICE_ROLE.names[scene.recommendedDim] || scene.recommendedDim;
+         return '<button type="button" class="practice-rec-item" data-practice-scene="' + practiceEsc(scene.id) + '">' +
+-          '<span class="practice-rec-scene">' + practiceEsc(scene.scene) + '</span>' +
++          '<span class="practice-rec-scene">' + practiceEsc(practiceSceneLabel(scene)) + '</span>' +
+           '<span class="practice-rec-name">' + practiceEsc(scene.name) + '</span>' +
+           '<span class="practice-rec-meta">' + practiceEsc(dimName) + ' · 岗位权重 ' + Math.round(weight * 100) + '%</span>' +
+           '<span class="practice-rec-cta">进入练习 →</span>' +
+@@ -1504,7 +1522,7 @@ function render() {
+           '<div class="p-emoji">' + s.icon + '</div>' +
+           (badge ? '<span style="font-size:10px;background:' + badgeBg + ';color:var(--fs-paper);padding:2px 8px;border-radius:8px;font-weight:700">' + badge + '</span>' : '') +
+           '</div>' +
+-          '<div class="p-scene">' + s.scene + '</div>' +
++          '<div class="p-scene">' + practiceEsc(practiceSceneLabel(s)) + '</div>' +
+           '<div class="p-name">' + s.name + '</div>' +
+           '<div class="p-desc">' + s.desc + '</div>' +
+           (pScore != null ? '<div style="font-size:10px;color:' + (isWeak ? 'var(--fs-clay)' : 'var(--fs-muted)') + ';margin-top:2px">📊 画像分 ' + pScore + '</div>' : '') +
+@@ -1523,7 +1541,7 @@ function render() {
+           '<div class="p-emoji">' + s.icon + '</div>' +
+           (badge ? '<span style="font-size:10px;background:' + badgeBg + ';color:var(--fs-paper);padding:2px 8px;border-radius:8px;font-weight:700">' + badge + '</span>' : '') +
+           '</div>' +
+-          '<div class="p-scene">' + s.scene + '</div>' +
++          '<div class="p-scene">' + practiceEsc(practiceSceneLabel(s)) + '</div>' +
+           '<div class="p-name">' + s.name + '</div>' +
+           '<div class="p-desc">' + s.desc + '</div>' +
+           (pScore != null ? '<div style="font-size:10px;color:' + (isWeak ? 'var(--fs-clay)' : 'var(--fs-muted)') + ';margin-top:2px">📊 画像分 ' + pScore + '</div>' : '') +
+@@ -1537,7 +1555,7 @@ function render() {
+     var turns = scene.turns;
+ 
+     html += '<div class="pg"><h2 class="pg-h">' + scene.icon + ' ' + scene.name + '</h2>' +
+-      '<p class="pg-sub">' + scene.scene + ' · ' + scene.intro + '</p>' +
++      '<p class="pg-sub">' + practiceEsc(practiceSceneLabel(scene)) + ' · ' + scene.intro + '</p>' +
+       practiceFallbackNoticeHtml() + '</div>';
+     html += stageBackBar;
+ 
+diff --git a/academy/profile/index.html b/academy/profile/index.html
+index 3e08b7e..52410de 100644
+--- a/academy/profile/index.html
++++ b/academy/profile/index.html
+@@ -1713,7 +1713,7 @@ function renderHeader(fs, lv, d) {
+       '<div class="ph-score-num">' + (fs.overall != null ? fs.overall : '—') + '</div>' +
+       '<div class="ph-score-label">加权综合分</div>' +
+       '<div class="ph-review ' + reviewClass + '">' + reviewText + '</div>' +
+-      '<div style="font-size:10px;opacity:.7;margin-top:4px">学时 ' + fs.ce_hours + 'h / 90h</div>' +
++      '<div style="font-size:10px;opacity:.7;margin-top:4px">' + (fs.ce_hours != null ? '学时 ' + fs.ce_hours + 'h / 90h' : '继续教育学时待登记') + '</div>' +
+     '</div>' +
+   '</div>';
+   root.innerHTML = html;
+diff --git a/academy/role-entry.mjs b/academy/role-entry.mjs
+index 1fa2de2..7426ff2 100644
+--- a/academy/role-entry.mjs
++++ b/academy/role-entry.mjs
+@@ -64,15 +64,6 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
+   }
+ 
+   function renderButtons() {
+-    if (domain === 'DECOR' && window.DecorCatalog) {
+-      buttons.innerHTML = window.DecorCatalog.DECOR_ROLES.map((role) =>
+-        '<button type="button" class="role-chip' + (role.id === currentLearnRole ? ' active' : '') + '" aria-pressed="' + (role.id === currentLearnRole) + '" data-decor-learn-role="' + role.id + '">' + esc(role.name) + '</button>'
+-      ).join('');
+-      buttons.querySelectorAll('[data-decor-learn-role]').forEach((btn) => {
+-        btn.addEventListener('click', () => selectDecorLearnRole(btn.getAttribute('data-decor-learn-role')));
+-      });
+-      return;
+-    }
+     buttons.innerHTML = positions.map((p) => {
+       const pid = esc(p.position_id);
+       return '<button type="button" class="role-chip' + (pid === selected ? ' active' : '') + '" aria-pressed="' + (pid === selected) + '" data-academy-position="' + pid + '">' + esc(p.position_name) + '</button>';
+@@ -113,7 +104,19 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
+ 
+   function renderRecommendations(p, state) {
+     const topDims = p ? p.dimensions.slice(0, 3) : [];
+-    const focusDim = topDims[0] && topDims[0].dim;
++    // 有实测时优先最低的未达标维度；没有实测（或实测都达标）再回退岗位权重第一维。
++    const weakMeasured = p
++      ? p.dimensions
++        .filter((dim) => state.hardScores[dim.dim] != null && state.hardScores[dim.dim] < 70)
++        .sort((a, b) => (
++          state.hardScores[a.dim] - state.hardScores[b.dim]
++          || b.weight - a.weight
++          || a.dim.localeCompare(b.dim)
++        ))[0]
++      : null;
++    const focus = weakMeasured || topDims[0] || null;
++    const focusDim = focus && focus.dim;
++    const focusName = focus && focus.name;
+     const course = focusDim && state.summary.courses.byDim[focusDim];
+     const exam = focusDim && state.examResults[focusDim];
+     const courseId = courseIdForDim(focusDim);
+@@ -127,7 +130,7 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
+     const cards = [
+       {
+         kind: 'course', mark: '学', english: 'COURSE', tag: '岗位重点课',
+-        title: focusDim ? `${topDims[0].name} · 先学核心方法` : '按岗位权重学重点',
++        title: focusDim ? `${focusName} · 先学核心方法` : '按岗位权重学重点',
+         description: course
+           ? (course.completed ? '该维度章节已完成，可复习或继续提升其他维度。' : `已完成 ${course.chaptersDone}/${course.totalChapters} 章，从下一章继续。`)
+           : (window.FS_ACADEMY_COUNTS
+@@ -139,14 +142,14 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
+       },
+       {
+         kind: 'practice', mark: '练', english: 'PRACTICE', tag: '同维度场景',
+-        title: focusDim ? `练习「${topDims[0].name}」真实场景` : '在真实服务场景中练判断',
++        title: focusDim ? `练习「${focusName}」真实场景` : '在真实服务场景中练判断',
+         description: '完成选择、获得反馈并复盘；重玩会增加完成次数，但不会虚增场景覆盖数。',
+         meta: `当前领域已练 ${state.summary.practice.count} 个场景`,
+         href: practiceHref, cta: '去练习',
+       },
+       {
+         kind: 'exam', mark: '考', english: 'EXAM', tag: '单维检验 / 岗位综合卷',
+-        title: focusDim ? `检验「${topDims[0].name}」` : '用考核检验学习成果',
++        title: focusDim ? `检验「${focusName}」` : '用考核检验学习成果',
+         description: exam && exam.pct != null ? `当前维度最佳/最近记录 ${exam.pct} 分；可重考刷新。` : '按岗位权重抽题，真实成绩回写当前领域画像。',
+         meta: `本域已有 ${state.summary.hardExamCount || 0}/7 个硬技能维度成绩`,
+         href: examHref, cta: exam && exam.pct != null ? '再次考核' : '去考核',
+@@ -167,17 +170,22 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
+     const learning = window.DecorLearning;
+     if (domain !== 'DECOR' || !catalog || !learning) return false;
+     let roleId = currentLearnRole || params.get('learnRole') || '';
+-    if (!catalog.getRole(roleId)) {
++    const roleMatchesPosition = (id) => {
++      const candidate = catalog.getRole(id);
++      return !!(candidate && (!selected || candidate.position === selected));
++    };
++    if (!roleMatchesPosition(roleId)) {
+       let storedRole = '';
+       try { storedRole = localStorage.getItem('fs_decor_learn_role') || ''; } catch (e) {}
+-      if (catalog.getRole(storedRole)) roleId = storedRole;
++      if (roleMatchesPosition(storedRole)) roleId = storedRole;
+     }
+-    if (!catalog.getRole(roleId)) {
++    if (!roleMatchesPosition(roleId)) {
+       const byPosition = catalog.DECOR_ROLES.find((role) => role.position === selected);
+       roleId = byPosition ? byPosition.id : 'DESIGNER';
+     }
+     currentLearnRole = roleId;
+     const role = catalog.getRole(roleId);
++    const displayName = (p && p.position_name) || role.name;
+     // 家装五岗位均已进权威表；目录 roleId 与 position 一一对应，权重类逻辑照常读取权威权重。
+     if (role.position) selected = role.position;
+     const courses = catalog.coursesForRole(roleId);
+@@ -185,7 +193,7 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
+     const progress = learning.roleProgress(localStorage, roleId);
+     const nextHref = learning.courseHref(nextCourse);
+ 
+-    nextKicker.textContent = '我的下一步 · ' + role.name;
++    nextKicker.textContent = '我的下一步 · ' + displayName;
+     nextTitle.textContent = nextCourse.title;
+     nextDescription.textContent = nextCourse.summary;
+     nextCta.textContent = progress.completedEntries > 0 ? '继续任务课 →' : '开始任务课 →';
+@@ -205,15 +213,18 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
+     ).join('');
+ 
+     function stateCount() {
+-      try {
+-        const done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
+-        return Object.keys(done).filter((id) => done[id] && done[id].domain === 'DECOR').length;
+-      } catch (e) { return 0; }
++      if (!window.LearningRecords) return 0;
++      const summary = window.LearningRecords.academySummary(
++        localStorage,
++        'DECOR',
++        window.ExamResultsStore ? window.ExamResultsStore.selectForDomain : null,
++      );
++      return summary.practice.count;
+     }
+ 
+     if (allCourses) allCourses.setAttribute('href', '/academy/core-courses/?domain=DECOR&learnRole=' + encodeURIComponent(roleId));
+-    nameEl.textContent = role.name;
+-    hint.textContent = '这里是岗位任务学习路径；下方七维权重仅用于原有测评、考核与匹配，不代表九类学习身份已有各自权威权重。';
++    nameEl.textContent = displayName;
++    hint.textContent = '这里是岗位任务学习路径；下方七维权重仅用于原有测评、考核与匹配，岗位名称与维度名称统一读取权威配置。';
+     topsEl.innerHTML = '';
+     coverage.textContent = `本路径 ${courses.length} 门任务课，引用真实家装知识条目；未建专属题库的课程不生成“课程已通过”承诺。`;
+     actions.innerHTML = '<a href="' + esc(nextHref) + '" class="tc-go" style="text-decoration:none">继续任务课 →</a>' +
+@@ -288,17 +299,6 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
+     }
+   }
+ 
+-  function selectDecorLearnRole(roleId) {
+-    const role = window.DecorCatalog && window.DecorCatalog.getRole(roleId);
+-    if (!role) return;
+-    currentLearnRole = roleId;
+-    selected = positionMap[role.position] ? role.position : selected;
+-    params.set('learnRole', roleId);
+-    try { localStorage.setItem('fs_decor_learn_role', roleId); } catch (e) {}
+-    persistUrl();
+-    render();
+-  }
+-
+   function selectPosition(pid) {
+     if (!positionMap[pid]) return;
+     selected = pid;
+diff --git a/academy/role-paths.mjs b/academy/role-paths.mjs
+index d53e1f5..6cf94c2 100644
+--- a/academy/role-paths.mjs
++++ b/academy/role-paths.mjs
+@@ -94,6 +94,7 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
+   const practice = safeSummary.practice || { count: 0, sceneIds: [] };
+   const examDims = new Set(safeSummary.examDims || []);
+   const position = role && role.position_id;
++  const dimLabel = (dim) => (role && role.names && role.names[dim]) || dim;
+   const withContext = (path, dim) => {
+     const href = buildAcademyHref(path, domain || (role && role.domain), position);
+     return href + (dim ? `${href.includes('?') ? '&' : '?'}dim=${encodeURIComponent(dim)}` : '');
+@@ -103,7 +104,7 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
+     return {
+       kind: 'test',
+       title: '先测出你的能力起点',
+-      description: '约 20 分钟，生成硬技能 7 维与软技能 5 维结果，再按岗位权重安排下一步。',
++      description: '按当前题库生成硬技能 7 维与软技能 5 维结果，再按岗位权重安排下一步。',
+       cta: '开始能力测评',
+       href: buildAcademyHref('/care-test/', domain || (role && role.domain), position),
+     };
+@@ -119,7 +120,7 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
+       `&chapter=${inProgress.chaptersDone}`;
+     return {
+       kind: 'course', dim: inProgress.dim,
+-      title: `继续学习 ${inProgress.dim}`,
++      title: `继续学习 ${dimLabel(inProgress.dim)}`,
+       description: `已完成 ${inProgress.chaptersDone}/${inProgress.totalChapters} 章，从第 ${inProgress.chaptersDone + 1} 章接着学。`,
+       cta: `继续第 ${inProgress.chaptersDone + 1} 章`, href,
+     };
+@@ -130,11 +131,15 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
+     : Object.keys(byDim);
+   const measuredWeak = order.find((dim) => hardScores && hardScores[dim] != null && hardScores[dim] < 70);
+   if (measuredWeak) {
++    const courseId = courseIdForDim(measuredWeak);
+     return {
+       kind: 'review', dim: measuredWeak,
+-      title: `优先回补 ${measuredWeak}`,
++      title: `优先回补 ${dimLabel(measuredWeak)}`,
+       description: `当前实测 ${hardScores[measuredWeak]} 分；先复习对应章节，再练同维度场景或重考。`,
+-      cta: '查看提升路径', href: withContext('/academy/core-courses/', measuredWeak),
++      cta: '查看提升路径',
++      href: courseId
++        ? withContext(`/academy/core-courses/learn/?id=${courseId}`, measuredWeak)
++        : withContext('/academy/core-courses/', measuredWeak),
+     };
+   }
+ 
+@@ -142,7 +147,7 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
+   if ((!practice.count || practice.count === 0) && learnedDim) {
+     return {
+       kind: 'practice', dim: learnedDim,
+-      title: `把 ${learnedDim} 知识练成分寸`,
++      title: `把 ${dimLabel(learnedDim)} 知识练成分寸`,
+       description: '进入同领域、同维度的真实服务场景，完成一次有选择、有复盘的练习。',
+       cta: '去练推荐场景', href: withContext('/academy/practice/', learnedDim),
+     };
+@@ -153,7 +158,7 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
+     return {
+       kind: 'exam', dim: untestedDim,
+       title: practice.count ? '用一次考核检验学习成果' : '从岗位重点维度开始考核',
+-      description: `优先检验 ${untestedDim}；未测维度不会按 0 分计入岗位匹配。`,
++      description: `优先检验 ${dimLabel(untestedDim)}；未测维度不会按 0 分计入岗位匹配。`,
+       cta: '去考这个维度', href: withContext('/academy/exam/', untestedDim),
+     };
+   }
+diff --git a/home-design/index.html b/home-design/index.html
+index 06d7647..2ded9c8 100644
+--- a/home-design/index.html
++++ b/home-design/index.html
+@@ -1742,8 +1742,10 @@ function renderDecorGrowth() {
+ 
+   var practiceDone = {};
+   try { practiceDone = JSON.parse(localStorage.getItem('fs_practice_done') || '{}') || {}; } catch (e) {}
++  var practiceJournal = null;
++  try { practiceJournal = localStorage.getItem('fs_practice_journal_v1'); } catch (e) {}
+   var practiceCount = window.LearningRecords
+-    ? window.LearningRecords.practiceSummary(practiceDone, 'DECOR').count
++    ? window.LearningRecords.practiceSummary(practiceDone, 'DECOR', null, practiceJournal).count
+     : 0;
+   var examResults = {};
+   try { examResults = JSON.parse(localStorage.getItem('fs_exam_results') || '{}') || {}; } catch (e) {}
+diff --git a/scripts/test_academy_role_paths.mjs b/scripts/test_academy_role_paths.mjs
+index a7aed99..d0949e3 100644
+--- a/scripts/test_academy_role_paths.mjs
++++ b/scripts/test_academy_role_paths.mjs
+@@ -333,6 +333,30 @@ test('方案 C 下一步：已学优先练岗位 TOP 维度，已练未考则优
+   assert.equal(weak.dim, 'DIM-3');
+ });
+ 
++test('下一步弱项标题显示中文维度名，提升路径落到带 id 的 learn 页', () => {
++  const role = buildRolePaths(authority).find((p) => p.domain === 'DECOR' && p.position_id === 'DESIGNER');
++  const weak = buildNextLearningAction({ domain: 'DECOR', role, care: { dim_scores: {} },
++    hardScores: { 'DIM-3': 61 }, summary: {
++      courses: { byDim: {} }, practice: { count: 1, sceneIds: ['decor-quote-expensive'] },
++      examDims: ['DIM-3'], hardExamDims: ['DIM-3']
++    } });
++  assert.equal(weak.kind, 'review');
++  assert.equal(weak.dim, 'DIM-3');
++  assert.match(weak.title, /全案设计/);
++  assert.doesNotMatch(weak.title, /DIM-3/);
++  assert.match(weak.href, /^\/academy\/core-courses\/learn\/\?id=3&/);
++  assert.match(weak.href, /dim=DIM-3/);
++  assert.doesNotMatch(weak.href, /core-courses\/\?domain=DECOR&position=DESIGNER&dim=DIM-3$/);
++
++  const exam = buildNextLearningAction({ domain: 'TRANSACTION', role: buildRolePaths(authority).find((p) => p.domain === 'TRANSACTION' && p.position_id === 'BROKER'), care: { total: 70 }, summary: {
++    courses: { byDim: {} }, practice: { count: 1, sceneIds: ['price-haggle'] },
++    examDims: ['DIM-1', 'DIM-2', 'DIM-3'], hardExamDims: ['DIM-1', 'DIM-2', 'DIM-3']
++  } });
++  assert.equal(exam.kind, 'exam');
++  assert.doesNotMatch(exam.description, /DIM-4/);
++  assert.match(exam.description, /带看谈判/);
++});
++
+ test('学院首页采用方案 C：首屏继续学习与推荐卡，不再重复长篇六步说明', () => {
+   assert.match(indexHtml, /id="academy-next-action"/);
+   assert.match(indexHtml, /id="academy-recommendation-grid"/);
+@@ -340,7 +364,7 @@ test('学院首页采用方案 C：首屏继续学习与推荐卡，不再重复
+   assert.match(indexHtml, /我的学习记录|学习记录/);
+ });
+ 
+-test('家装首页真实加载九类学习路径，下一步与推荐使用岗位任务课，切换岗位同步上下文', async (t) => {
++test('家装首页按权威五岗位加载任务课路径，下一步与推荐使用岗位任务课，切换岗位同步上下文', async (t) => {
+   const ids = ['academy-next-action', 'academy-role-buttons', 'academy-role-name', 'academy-role-hint',
+     'academy-role-tops', 'academy-role-actions', 'academy-role-coverage', 'academy-role-course-link',
+     'next-action-title', 'academy-next-description', 'academy-next-cta', 'academy-next-kicker',
+@@ -385,10 +409,11 @@ test('家装首页真实加载九类学习路径，下一步与推荐使用岗
+   assert.match(mw.document.getElementById('academy-next-cta').getAttribute('href'), /course=decor-designer/);
+   assert.match(mw.location.search, /learnRole=DESIGNER/);
+   assert.equal(mw.document.querySelectorAll('.learning-card').length, 3);
+-  assert.equal(mw.document.querySelectorAll('[data-decor-learn-role]').length, 9);
+-  assert.equal(mw.document.querySelector('[data-decor-learn-role="DESIGNER"]').getAttribute('aria-pressed'), 'true');
+-  mw.document.querySelector('[data-decor-learn-role="QA_INSPECTOR"]').click();
+-  assert.equal(mw.document.getElementById('academy-role-name').textContent, '装修质检监理');
++  // 岗位按钮统一读 dimensions_multi.json 的 5 个岗位，不再另列 9 个学习身份。
++  assert.equal(mw.document.querySelectorAll('[data-academy-position]').length, 5);
++  assert.equal(mw.document.querySelector('[data-academy-position="DESIGNER"]').getAttribute('aria-pressed'), 'true');
++  mw.document.querySelector('[data-academy-position="QA_INSPECTOR"]').click();
++  assert.equal(mw.document.getElementById('academy-role-name').textContent, '质检监理');
+   assert.match(mw.location.search, /learnRole=QA_INSPECTOR/);
+   assert.match(mw.document.getElementById('academy-next-cta').getAttribute('href'), /learnRole=QA_INSPECTOR/);
+   // 质检监理不再半映射到 PM_DECOR，统一使用目录 roleId QA_INSPECTOR。
+diff --git a/scripts/test_learning_records.mjs b/scripts/test_learning_records.mjs
+index 942fd1f..a61fc35 100644
+--- a/scripts/test_learning_records.mjs
++++ b/scripts/test_learning_records.mjs
+@@ -50,8 +50,37 @@ test('练习完成记录保留领域岗位，旧无领域记录不跨域计入',
+   assert.equal(records.practiceSummary(done, 'TRANSACTION').count, 0);
+ 
+   const withLegacy = { ...done, old_scene: { timestamp: '2026-01-01' } };
+-  assert.equal(records.practiceSummary(withLegacy, 'TRANSACTION').count, 0);
+-  assert.equal(records.practiceSummary(withLegacy, 'TRANSACTION', { old_scene: 'TRANSACTION' }).count, 1);
++  // 无域旧记录按场景 id 前缀归位到单一域（不跨域广播）：old_scene 归 TRANSACTION。
++  assert.equal(records.practiceSummary(withLegacy, 'TRANSACTION').count, 1);
++  assert.equal(records.practiceSummary(withLegacy, 'AFTER').count, 1, '已带域记录仍只计 AFTER');
++  assert.equal(records.practiceSummary(withLegacy, 'DECOR').count, 0);
++  assert.equal(records.practiceSummary(withLegacy, 'TRANSACTION', { old_scene: 'AFTER' }).count, 0, '显式场景域映射优先于前缀推断');
++});
++
++test('练习进度 journal + legacy 合并，分域归位且不跨域广播', () => {
++  const ls = storage();
++  const journal = {
++    version: 1,
++    domains: {
++      TRANSACTION: {
++        'price-haggle': { dim: 'DIM-4', attempts: 1, lastScore: 80, bestScore: 80, lastPracticedAt: '2026-12-16T00:00:00.000Z' },
++      },
++      DECOR: {
++        'decor-waterproof': { dim: 'DIM-5', attempts: 2, lastScore: 90, bestScore: 90, lastPracticedAt: '2026-12-16T01:00:00.000Z' },
++      },
++    },
++  };
++  ls.setItem('fs_practice_journal_v1', JSON.stringify(journal));
++  ls.setItem('fs_practice_done', JSON.stringify({
++    'contract-signing': { domain: 'TRANSACTION', score: 70 },
++    'decor-old': { timestamp: '2026-12-10T00:00:00.000Z' },
++    'decor-other': { domain: 'TRANSACTION', score: 60 },
++  }));
++  const tx = records.practiceSummary(JSON.parse(ls.getItem('fs_practice_done')), 'TRANSACTION', null, ls.getItem('fs_practice_journal_v1'));
++  assert.deepEqual(tx.sceneIds.sort(), ['contract-signing', 'decor-other', 'price-haggle'].sort());
++  const decor = records.academySummary(ls, 'DECOR').practice;
++  assert.deepEqual(decor.sceneIds.sort(), ['decor-old', 'decor-waterproof'].sort(), 'DECOR 只计本域 journal 与前缀归位的旧记录');
++  assert.equal(records.practiceSummary(null, 'ASSET', null, ls.getItem('fs_practice_journal_v1')).count, 0, 'ASSET 不被交易/家装记录广播');
+ });
+ 
+ test('练习逐题明细随最近快照和逐次记录保存，旧记录没有明细时保持缺省', () => {
+diff --git a/scripts/test_practice_loop.mjs b/scripts/test_practice_loop.mjs
+index 45dfdaf..8662378 100644
+--- a/scripts/test_practice_loop.mjs
++++ b/scripts/test_practice_loop.mjs
+@@ -207,7 +207,7 @@ test('未测维度不进入弱项和伦理均分，避免被当成 0 分', () =>
+   assert.ok(ethics.every(e => e.score == null || e.score > 0));
+ });
+ 
+-test('六环「练」读 journal+legacy 合并：journal-only 的新练习也点亮', async () => {
++test('六环「练」与 academySummary 同源：journal-only 的新练习也点亮', async () => {
+   const progress = await import('../academy/practice/practice-progress.mjs');
+   assert.equal(progress.hasAnyPracticeProgress(null, {}), false, '无任何记录不点亮');
+   const journalOnly = JSON.stringify({
+@@ -224,12 +224,10 @@ test('六环「练」读 journal+legacy 合并：journal-only 的新练习也点
+   );
+   assert.equal(progress.hasAnyPracticeProgress('{bad json', {}), false, '坏数据安全回退');
+ 
+-  // 页面接线：六环标记在 legacy 判断之上叠加 journal 合并结果并重绘
+-  assert.match(academyHtml, /practice-progress\.mjs/);
+-  assert.match(academyHtml, /hasAnyPracticeProgress/);
+-  assert.match(academyHtml, /progress\.PRACTICE_JOURNAL_KEY/);
++  // 页面接线：六环直接复用 academySummary 的当前领域 journal+legacy 合并结果。
++  assert.match(academyHtml, /summary\.practice\.count > 0/);
+   assert.match(academyHtml, /applyLoopDone\(\);/);
+-  assert.match(academyHtml, /localStorage\.getItem\('fs_practice_done'\)/, '旧完成标记兜底保留');
++  assert.doesNotMatch(academyHtml, /hasAnyPracticeProgress/, '六环不再用任意域点亮，避免跨域误标');
+ });
+ 
+ test('画像复核轨迹覆盖 journal-only 练习记录（不再只遍历旧完成标记）', async () => {

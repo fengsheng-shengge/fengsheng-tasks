@@ -64,15 +64,6 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
   }
 
   function renderButtons() {
-    if (domain === 'DECOR' && window.DecorCatalog) {
-      buttons.innerHTML = window.DecorCatalog.DECOR_ROLES.map((role) =>
-        '<button type="button" class="role-chip' + (role.id === currentLearnRole ? ' active' : '') + '" aria-pressed="' + (role.id === currentLearnRole) + '" data-decor-learn-role="' + role.id + '">' + esc(role.name) + '</button>'
-      ).join('');
-      buttons.querySelectorAll('[data-decor-learn-role]').forEach((btn) => {
-        btn.addEventListener('click', () => selectDecorLearnRole(btn.getAttribute('data-decor-learn-role')));
-      });
-      return;
-    }
     buttons.innerHTML = positions.map((p) => {
       const pid = esc(p.position_id);
       return '<button type="button" class="role-chip' + (pid === selected ? ' active' : '') + '" aria-pressed="' + (pid === selected) + '" data-academy-position="' + pid + '">' + esc(p.position_name) + '</button>';
@@ -113,7 +104,19 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
 
   function renderRecommendations(p, state) {
     const topDims = p ? p.dimensions.slice(0, 3) : [];
-    const focusDim = topDims[0] && topDims[0].dim;
+    // 有实测时优先最低的未达标维度；没有实测（或实测都达标）再回退岗位权重第一维。
+    const weakMeasured = p
+      ? p.dimensions
+        .filter((dim) => state.hardScores[dim.dim] != null && state.hardScores[dim.dim] < 70)
+        .sort((a, b) => (
+          state.hardScores[a.dim] - state.hardScores[b.dim]
+          || b.weight - a.weight
+          || a.dim.localeCompare(b.dim)
+        ))[0]
+      : null;
+    const focus = weakMeasured || topDims[0] || null;
+    const focusDim = focus && focus.dim;
+    const focusName = focus && focus.name;
     const course = focusDim && state.summary.courses.byDim[focusDim];
     const exam = focusDim && state.examResults[focusDim];
     const courseId = courseIdForDim(focusDim);
@@ -127,7 +130,7 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     const cards = [
       {
         kind: 'course', mark: '学', english: 'COURSE', tag: '岗位重点课',
-        title: focusDim ? `${topDims[0].name} · 先学核心方法` : '按岗位权重学重点',
+        title: focusDim ? `${focusName} · 先学核心方法` : '按岗位权重学重点',
         description: course
           ? (course.completed ? '该维度章节已完成，可复习或继续提升其他维度。' : `已完成 ${course.chaptersDone}/${course.totalChapters} 章，从下一章继续。`)
           : (window.FS_ACADEMY_COUNTS
@@ -139,14 +142,14 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
       },
       {
         kind: 'practice', mark: '练', english: 'PRACTICE', tag: '同维度场景',
-        title: focusDim ? `练习「${topDims[0].name}」真实场景` : '在真实服务场景中练判断',
+        title: focusDim ? `练习「${focusName}」真实场景` : '在真实服务场景中练判断',
         description: '完成选择、获得反馈并复盘；重玩会增加完成次数，但不会虚增场景覆盖数。',
         meta: `当前领域已练 ${state.summary.practice.count} 个场景`,
         href: practiceHref, cta: '去练习',
       },
       {
         kind: 'exam', mark: '考', english: 'EXAM', tag: '单维检验 / 岗位综合卷',
-        title: focusDim ? `检验「${topDims[0].name}」` : '用考核检验学习成果',
+        title: focusDim ? `检验「${focusName}」` : '用考核检验学习成果',
         description: exam && exam.pct != null ? `当前维度最佳/最近记录 ${exam.pct} 分；可重考刷新。` : '按岗位权重抽题，真实成绩回写当前领域画像。',
         meta: `本域已有 ${state.summary.hardExamCount || 0}/7 个硬技能维度成绩`,
         href: examHref, cta: exam && exam.pct != null ? '再次考核' : '去考核',
@@ -167,17 +170,22 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     const learning = window.DecorLearning;
     if (domain !== 'DECOR' || !catalog || !learning) return false;
     let roleId = currentLearnRole || params.get('learnRole') || '';
-    if (!catalog.getRole(roleId)) {
+    const roleMatchesPosition = (id) => {
+      const candidate = catalog.getRole(id);
+      return !!(candidate && (!selected || candidate.position === selected));
+    };
+    if (!roleMatchesPosition(roleId)) {
       let storedRole = '';
       try { storedRole = localStorage.getItem('fs_decor_learn_role') || ''; } catch (e) {}
-      if (catalog.getRole(storedRole)) roleId = storedRole;
+      if (roleMatchesPosition(storedRole)) roleId = storedRole;
     }
-    if (!catalog.getRole(roleId)) {
+    if (!roleMatchesPosition(roleId)) {
       const byPosition = catalog.DECOR_ROLES.find((role) => role.position === selected);
       roleId = byPosition ? byPosition.id : 'DESIGNER';
     }
     currentLearnRole = roleId;
     const role = catalog.getRole(roleId);
+    const displayName = (p && p.position_name) || role.name;
     // 家装五岗位均已进权威表；目录 roleId 与 position 一一对应，权重类逻辑照常读取权威权重。
     if (role.position) selected = role.position;
     const courses = catalog.coursesForRole(roleId);
@@ -185,7 +193,7 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     const progress = learning.roleProgress(localStorage, roleId);
     const nextHref = learning.courseHref(nextCourse);
 
-    nextKicker.textContent = '我的下一步 · ' + role.name;
+    nextKicker.textContent = '我的下一步 · ' + displayName;
     nextTitle.textContent = nextCourse.title;
     nextDescription.textContent = nextCourse.summary;
     nextCta.textContent = progress.completedEntries > 0 ? '继续任务课 →' : '开始任务课 →';
@@ -205,15 +213,18 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     ).join('');
 
     function stateCount() {
-      try {
-        const done = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-        return Object.keys(done).filter((id) => done[id] && done[id].domain === 'DECOR').length;
-      } catch (e) { return 0; }
+      if (!window.LearningRecords) return 0;
+      const summary = window.LearningRecords.academySummary(
+        localStorage,
+        'DECOR',
+        window.ExamResultsStore ? window.ExamResultsStore.selectForDomain : null,
+      );
+      return summary.practice.count;
     }
 
     if (allCourses) allCourses.setAttribute('href', '/academy/core-courses/?domain=DECOR&learnRole=' + encodeURIComponent(roleId));
-    nameEl.textContent = role.name;
-    hint.textContent = '这里是岗位任务学习路径；下方七维权重仅用于原有测评、考核与匹配，不代表九类学习身份已有各自权威权重。';
+    nameEl.textContent = displayName;
+    hint.textContent = '这里是岗位任务学习路径；下方七维权重仅用于原有测评、考核与匹配，岗位名称与维度名称统一读取权威配置。';
     topsEl.innerHTML = '';
     coverage.textContent = `本路径 ${courses.length} 门任务课，引用真实家装知识条目；未建专属题库的课程不生成“课程已通过”承诺。`;
     actions.innerHTML = '<a href="' + esc(nextHref) + '" class="tc-go" style="text-decoration:none">继续任务课 →</a>' +
@@ -286,17 +297,6 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     if (window.AcademyContext) {
       window.AcademyContext.syncLinks(document, { domain, position: selected });
     }
-  }
-
-  function selectDecorLearnRole(roleId) {
-    const role = window.DecorCatalog && window.DecorCatalog.getRole(roleId);
-    if (!role) return;
-    currentLearnRole = roleId;
-    selected = positionMap[role.position] ? role.position : selected;
-    params.set('learnRole', roleId);
-    try { localStorage.setItem('fs_decor_learn_role', roleId); } catch (e) {}
-    persistUrl();
-    render();
   }
 
   function selectPosition(pid) {

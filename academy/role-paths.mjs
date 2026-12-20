@@ -94,6 +94,7 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
   const practice = safeSummary.practice || { count: 0, sceneIds: [] };
   const examDims = new Set(safeSummary.examDims || []);
   const position = role && role.position_id;
+  const dimLabel = (dim) => (role && role.names && role.names[dim]) || dim;
   const withContext = (path, dim) => {
     const href = buildAcademyHref(path, domain || (role && role.domain), position);
     return href + (dim ? `${href.includes('?') ? '&' : '?'}dim=${encodeURIComponent(dim)}` : '');
@@ -103,7 +104,7 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
     return {
       kind: 'test',
       title: '先测出你的能力起点',
-      description: '约 20 分钟，生成硬技能 7 维与软技能 5 维结果，再按岗位权重安排下一步。',
+      description: '按当前题库生成硬技能 7 维与软技能 5 维结果，再按岗位权重安排下一步。',
       cta: '开始能力测评',
       href: buildAcademyHref('/care-test/', domain || (role && role.domain), position),
     };
@@ -119,7 +120,7 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
       `&chapter=${inProgress.chaptersDone}`;
     return {
       kind: 'course', dim: inProgress.dim,
-      title: `继续学习 ${inProgress.dim}`,
+      title: `继续学习 ${dimLabel(inProgress.dim)}`,
       description: `已完成 ${inProgress.chaptersDone}/${inProgress.totalChapters} 章，从第 ${inProgress.chaptersDone + 1} 章接着学。`,
       cta: `继续第 ${inProgress.chaptersDone + 1} 章`, href,
     };
@@ -130,11 +131,15 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
     : Object.keys(byDim);
   const measuredWeak = order.find((dim) => hardScores && hardScores[dim] != null && hardScores[dim] < 70);
   if (measuredWeak) {
+    const courseId = courseIdForDim(measuredWeak);
     return {
       kind: 'review', dim: measuredWeak,
-      title: `优先回补 ${measuredWeak}`,
+      title: `优先回补 ${dimLabel(measuredWeak)}`,
       description: `当前实测 ${hardScores[measuredWeak]} 分；先复习对应章节，再练同维度场景或重考。`,
-      cta: '查看提升路径', href: withContext('/academy/core-courses/', measuredWeak),
+      cta: '查看提升路径',
+      href: courseId
+        ? withContext(`/academy/core-courses/learn/?id=${courseId}`, measuredWeak)
+        : withContext('/academy/core-courses/', measuredWeak),
     };
   }
 
@@ -142,7 +147,7 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
   if ((!practice.count || practice.count === 0) && learnedDim) {
     return {
       kind: 'practice', dim: learnedDim,
-      title: `把 ${learnedDim} 知识练成分寸`,
+      title: `把 ${dimLabel(learnedDim)} 知识练成分寸`,
       description: '进入同领域、同维度的真实服务场景，完成一次有选择、有复盘的练习。',
       cta: '去练推荐场景', href: withContext('/academy/practice/', learnedDim),
     };
@@ -153,7 +158,7 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
     return {
       kind: 'exam', dim: untestedDim,
       title: practice.count ? '用一次考核检验学习成果' : '从岗位重点维度开始考核',
-      description: `优先检验 ${untestedDim}；未测维度不会按 0 分计入岗位匹配。`,
+      description: `优先检验 ${dimLabel(untestedDim)}；未测维度不会按 0 分计入岗位匹配。`,
       cta: '去考这个维度', href: withContext('/academy/exam/', untestedDim),
     };
   }

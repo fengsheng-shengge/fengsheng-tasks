@@ -12,6 +12,10 @@
     'SOFT-1': 5, 'SOFT-2': 5, 'SOFT-3': 5, 'SOFT-4': 5, 'SOFT-5': 5
   };
 
+  // 与 academy/practice/practice-progress.mjs 共用同一份练习日志口径。
+  var PRACTICE_JOURNAL_KEY = 'fs_practice_journal_v1';
+  var PRACTICE_DOMAINS = ['TRANSACTION', 'ASSET', 'DECOR', 'AFTER', 'SPECIAL'];
+
   function objectValue(value) {
     return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   }
@@ -139,27 +143,93 @@
     return record;
   }
 
-  function practiceSummary(done, domain, sceneDomains) {
-    var all = objectValue(done);
-    var ids = Object.keys(all).filter(function (id) {
-      var record = all[id];
-      if (record == null || record === false) return false;
-      if (record && typeof record === 'object' && record.completed === false) return false;
-      var recordDomain = record && typeof record === 'object' ? record.domain : '';
-      if (domain) {
-        if (recordDomain) return recordDomain === domain;
-        var mapped = sceneDomains && sceneDomains[id];
-        // 明确属于其他领域的旧场景不得计入；未知旧记录不跨域猜测。
-        return mapped === domain;
+  function normalizePracticeDomain(value) {
+    var text = String(value == null ? '' : value).trim().toUpperCase();
+    return PRACTICE_DOMAINS.indexOf(text) >= 0 ? text : 'TRANSACTION';
+  }
+
+  function readPracticeJournal(raw) {
+    if (!raw) return { version: 1, domains: {} };
+    try {
+      var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!parsed || parsed.version !== 1 || !parsed.domains || typeof parsed.domains !== 'object') {
+        return { version: 1, domains: {} };
       }
-      return true;
+      return parsed;
+    } catch (e) {
+      return { version: 1, domains: {} };
+    }
+  }
+
+  function explicitPracticeDomain(record) {
+    if (!record || typeof record !== 'object') return '';
+    var raw = record.domain || record.sceneDomain || record.scene_domain;
+    return typeof raw === 'string' && raw.trim() ? normalizePracticeDomain(raw) : '';
+  }
+
+  // 与 practice-journal.mjs 的 legacyPracticeDoneDomain 一致：
+  // 显式 domain 优先；无域信息时只按场景 id 前缀判定，不把一条旧记录广播到多个域。
+  function legacyPracticeDomain(sceneId, record) {
+    var explicit = explicitPracticeDomain(record);
+    if (explicit) return explicit;
+    return /^decor-/.test(String(sceneId || '')) ? 'DECOR' : 'TRANSACTION';
+  }
+
+  function practiceSummary(done, domain, sceneDomains, journalRaw) {
+    var ids = {};
+    var journal = readPracticeJournal(journalRaw);
+    var domainKey = domain ? normalizePracticeDomain(domain) : '';
+
+    if (domainKey) {
+      var scenes = objectValue(journal.domains[domainKey]);
+      Object.keys(scenes).forEach(function (id) {
+        if (scenes[id] && typeof scenes[id] === 'object') ids[id] = true;
+      });
+    } else {
+      Object.keys(objectValue(journal.domains)).forEach(function (key) {
+        var scenes = objectValue(journal.domains[key]);
+        Object.keys(scenes).forEach(function (id) {
+          if (scenes[id] && typeof scenes[id] === 'object') ids[id] = true;
+        });
+      });
+    }
+
+    var all = objectValue(done);
+    Object.keys(all).forEach(function (id) {
+      var record = all[id];
+      if (record == null || record === false) return;
+      if (record && typeof record === 'object' && record.completed === false) return;
+      if (!domainKey) {
+        ids[id] = true;
+        return;
+      }
+      var recordDomain = explicitPracticeDomain(record);
+      if (recordDomain) {
+        if (recordDomain === domainKey) ids[id] = true;
+        return;
+      }
+      var mapped = sceneDomains && Object.prototype.hasOwnProperty.call(sceneDomains, id)
+        ? sceneDomains[id]
+        : null;
+      if (mapped != null && mapped !== '') {
+        if (normalizePracticeDomain(mapped) === domainKey) ids[id] = true;
+        return;
+      }
+      if (legacyPracticeDomain(id, record) === domainKey) ids[id] = true;
     });
-    return { count: ids.length, sceneIds: ids };
+
+    var sceneIds = Object.keys(ids);
+    return { count: sceneIds.length, sceneIds: sceneIds };
   }
 
   function academySummary(storage, domain, examSelector, sceneDomains) {
     var courses = courseSummary(readJSON(storage, 'fs_course_progress', {}));
-    var practice = practiceSummary(readJSON(storage, 'fs_practice_done', {}), domain, sceneDomains);
+    var practice = practiceSummary(
+      readJSON(storage, 'fs_practice_done', {}),
+      domain,
+      sceneDomains,
+      readJSON(storage, PRACTICE_JOURNAL_KEY, null)
+    );
     var allExams = objectValue(readJSON(storage, 'fs_exam_results', {}));
     var exams = examSelector ? examSelector(allExams, domain) : allExams;
     var examDims = Object.keys(exams).filter(function (key) {
@@ -182,6 +252,7 @@
 
   return {
     COURSE_CHAPTER_TOTALS: COURSE_CHAPTER_TOTALS,
+    PRACTICE_JOURNAL_KEY: PRACTICE_JOURNAL_KEY,
     readJSON: readJSON,
     writeJSON: writeJSON,
     completedChapters: completedChapters,

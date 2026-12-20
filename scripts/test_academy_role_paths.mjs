@@ -333,6 +333,30 @@ test('方案 C 下一步：已学优先练岗位 TOP 维度，已练未考则优
   assert.equal(weak.dim, 'DIM-3');
 });
 
+test('下一步弱项标题显示中文维度名，提升路径落到带 id 的 learn 页', () => {
+  const role = buildRolePaths(authority).find((p) => p.domain === 'DECOR' && p.position_id === 'DESIGNER');
+  const weak = buildNextLearningAction({ domain: 'DECOR', role, care: { dim_scores: {} },
+    hardScores: { 'DIM-3': 61 }, summary: {
+      courses: { byDim: {} }, practice: { count: 1, sceneIds: ['decor-quote-expensive'] },
+      examDims: ['DIM-3'], hardExamDims: ['DIM-3']
+    } });
+  assert.equal(weak.kind, 'review');
+  assert.equal(weak.dim, 'DIM-3');
+  assert.match(weak.title, /全案设计/);
+  assert.doesNotMatch(weak.title, /DIM-3/);
+  assert.match(weak.href, /^\/academy\/core-courses\/learn\/\?id=3&/);
+  assert.match(weak.href, /dim=DIM-3/);
+  assert.doesNotMatch(weak.href, /core-courses\/\?domain=DECOR&position=DESIGNER&dim=DIM-3$/);
+
+  const exam = buildNextLearningAction({ domain: 'TRANSACTION', role: buildRolePaths(authority).find((p) => p.domain === 'TRANSACTION' && p.position_id === 'BROKER'), care: { total: 70 }, summary: {
+    courses: { byDim: {} }, practice: { count: 1, sceneIds: ['price-haggle'] },
+    examDims: ['DIM-1', 'DIM-2', 'DIM-3'], hardExamDims: ['DIM-1', 'DIM-2', 'DIM-3']
+  } });
+  assert.equal(exam.kind, 'exam');
+  assert.doesNotMatch(exam.description, /DIM-4/);
+  assert.match(exam.description, /带看谈判/);
+});
+
 test('学院首页采用方案 C：首屏继续学习与推荐卡，不再重复长篇六步说明', () => {
   assert.match(indexHtml, /id="academy-next-action"/);
   assert.match(indexHtml, /id="academy-recommendation-grid"/);
@@ -340,7 +364,7 @@ test('学院首页采用方案 C：首屏继续学习与推荐卡，不再重复
   assert.match(indexHtml, /我的学习记录|学习记录/);
 });
 
-test('家装首页真实加载九类学习路径，下一步与推荐使用岗位任务课，切换岗位同步上下文', async (t) => {
+test('家装首页按权威五岗位加载任务课路径，下一步与推荐使用岗位任务课，切换岗位同步上下文', async (t) => {
   const ids = ['academy-next-action', 'academy-role-buttons', 'academy-role-name', 'academy-role-hint',
     'academy-role-tops', 'academy-role-actions', 'academy-role-coverage', 'academy-role-course-link',
     'next-action-title', 'academy-next-description', 'academy-next-cta', 'academy-next-kicker',
@@ -385,10 +409,11 @@ test('家装首页真实加载九类学习路径，下一步与推荐使用岗�
   assert.match(mw.document.getElementById('academy-next-cta').getAttribute('href'), /course=decor-designer/);
   assert.match(mw.location.search, /learnRole=DESIGNER/);
   assert.equal(mw.document.querySelectorAll('.learning-card').length, 3);
-  assert.equal(mw.document.querySelectorAll('[data-decor-learn-role]').length, 9);
-  assert.equal(mw.document.querySelector('[data-decor-learn-role="DESIGNER"]').getAttribute('aria-pressed'), 'true');
-  mw.document.querySelector('[data-decor-learn-role="QA_INSPECTOR"]').click();
-  assert.equal(mw.document.getElementById('academy-role-name').textContent, '装修质检监理');
+  // 岗位按钮统一读 dimensions_multi.json 的 5 个岗位，不再另列 9 个学习身份。
+  assert.equal(mw.document.querySelectorAll('[data-academy-position]').length, 5);
+  assert.equal(mw.document.querySelector('[data-academy-position="DESIGNER"]').getAttribute('aria-pressed'), 'true');
+  mw.document.querySelector('[data-academy-position="QA_INSPECTOR"]').click();
+  assert.equal(mw.document.getElementById('academy-role-name').textContent, '质检监理');
   assert.match(mw.location.search, /learnRole=QA_INSPECTOR/);
   assert.match(mw.document.getElementById('academy-next-cta').getAttribute('href'), /learnRole=QA_INSPECTOR/);
   // 质检监理不再半映射到 PM_DECOR，统一使用目录 roleId QA_INSPECTOR。

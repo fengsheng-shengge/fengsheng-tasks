@@ -1268,6 +1268,24 @@ function sceneDim(sceneStr) {
   return m ? m[1] : null;
 }
 
+// 维度显示名统一读 dimensions_multi.json（经 role-paths 注入的 POSITION_NAMES），
+// 不在场景卡里另维护一套「透明报价/全案设计」名称。
+function practiceDimName(dim) {
+  if (!dim) return '';
+  if (PRACTICE_ROLE && PRACTICE_ROLE.names && PRACTICE_ROLE.names[dim]) return PRACTICE_ROLE.names[dim];
+  for (var i = 0; i < PRACTICE_POSITION_LIST.length; i++) {
+    var names = PRACTICE_POSITION_LIST[i].names || {};
+    if (names[dim]) return names[dim];
+  }
+  return '';
+}
+
+function practiceSceneLabel(scene) {
+  var dim = sceneDim(scene && scene.scene);
+  var name = practiceDimName(dim);
+  return dim && name ? dim + ' ' + name : String((scene && scene.scene) || '');
+}
+
 function sortPracticeScenes(list, isSoft) {
   var hasRole = !isSoft && !!CURRENT_JOB_PRACTICE && !!POSITION_WEIGHTS[CURRENT_JOB_PRACTICE];
   if (practiceRoleLearning) {
@@ -1382,7 +1400,7 @@ function practiceRecommendationsHtml() {
         var weight = PRACTICE_ROLE.weights[scene.recommendedDim] || 0;
         var dimName = PRACTICE_ROLE.names[scene.recommendedDim] || scene.recommendedDim;
         return '<button type="button" class="practice-rec-item" data-practice-scene="' + practiceEsc(scene.id) + '">' +
-          '<span class="practice-rec-scene">' + practiceEsc(scene.scene) + '</span>' +
+          '<span class="practice-rec-scene">' + practiceEsc(practiceSceneLabel(scene)) + '</span>' +
           '<span class="practice-rec-name">' + practiceEsc(scene.name) + '</span>' +
           '<span class="practice-rec-meta">' + practiceEsc(dimName) + ' · 岗位权重 ' + Math.round(weight * 100) + '%</span>' +
           '<span class="practice-rec-cta">进入练习 →</span>' +
@@ -1504,7 +1522,7 @@ function render() {
           '<div class="p-emoji">' + s.icon + '</div>' +
           (badge ? '<span style="font-size:10px;background:' + badgeBg + ';color:var(--fs-paper);padding:2px 8px;border-radius:8px;font-weight:700">' + badge + '</span>' : '') +
           '</div>' +
-          '<div class="p-scene">' + s.scene + '</div>' +
+          '<div class="p-scene">' + practiceEsc(practiceSceneLabel(s)) + '</div>' +
           '<div class="p-name">' + s.name + '</div>' +
           '<div class="p-desc">' + s.desc + '</div>' +
           (pScore != null ? '<div style="font-size:10px;color:' + (isWeak ? 'var(--fs-clay)' : 'var(--fs-muted)') + ';margin-top:2px">📊 画像分 ' + pScore + '</div>' : '') +
@@ -1523,7 +1541,7 @@ function render() {
           '<div class="p-emoji">' + s.icon + '</div>' +
           (badge ? '<span style="font-size:10px;background:' + badgeBg + ';color:var(--fs-paper);padding:2px 8px;border-radius:8px;font-weight:700">' + badge + '</span>' : '') +
           '</div>' +
-          '<div class="p-scene">' + s.scene + '</div>' +
+          '<div class="p-scene">' + practiceEsc(practiceSceneLabel(s)) + '</div>' +
           '<div class="p-name">' + s.name + '</div>' +
           '<div class="p-desc">' + s.desc + '</div>' +
           (pScore != null ? '<div style="font-size:10px;color:' + (isWeak ? 'var(--fs-clay)' : 'var(--fs-muted)') + ';margin-top:2px">📊 画像分 ' + pScore + '</div>' : '') +
@@ -1537,7 +1555,7 @@ function render() {
     var turns = scene.turns;
 
     html += '<div class="pg"><h2 class="pg-h">' + scene.icon + ' ' + scene.name + '</h2>' +
-      '<p class="pg-sub">' + scene.scene + ' · ' + scene.intro + '</p>' +
+      '<p class="pg-sub">' + practiceEsc(practiceSceneLabel(scene)) + ' · ' + scene.intro + '</p>' +
       practiceFallbackNoticeHtml() + '</div>';
     html += stageBackBar;
 

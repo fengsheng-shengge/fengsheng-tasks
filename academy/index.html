@@ -25,7 +25,9 @@ button,select{font:inherit}
 .fs-top-avatar{width:30px;height:30px;background:#faf5ea;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px}
 
 /* 🆕 领域切换器 */
-.domain-switcher{display:flex;align-items:center;gap:6px;font-size:12px;background:#f0ece2;border-radius:20px;padding:3px;margin-right:8px}
+.domain-switcher-wrap{display:flex;align-items:center;min-width:0;position:relative}
+.domain-switcher{display:flex;align-items:center;gap:6px;font-size:12px;background:#f0ece2;border-radius:20px;padding:3px;margin-right:8px;min-width:0}
+.ds-scroll-hint{display:none}
 .ds-label{color:#999;padding-right:4px}
 .ds-tab{padding:5px 12px;border-radius:16px;cursor:pointer;font-weight:500;color:#666;transition:all .18s;white-space:nowrap}
 .ds-tab.active{background:#fff;color:#1a3d24;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.08)}
@@ -265,7 +267,7 @@ button,select{font:inherit}
 @media(max-width:640px){.learning-center{padding:0 16px}.next-action-card{padding:22px 19px}.next-action-main h2{font-size:22px}.next-action-actions{flex-direction:column}.next-action-primary,.next-action-secondary{width:100%}.learning-section-head h3{font-size:18px}.learning-card{display:block}.learning-card-cover{height:104px;min-height:0;border-right:0;border-bottom:1px solid var(--fs-line)}.learning-card p{min-height:0}}
 @media(max-width:1100px){.plan-grid{grid-template-columns:repeat(2,1fr)}.fs-top-city{display:none}.academy-hero{gap:32px}.academy-hero h1{font-size:40px}}
 @media(max-width:900px){.fs-top-links{display:none}.academy-hero{grid-template-columns:1fr;padding-top:40px}.academy-hero h1{font-size:38px}.academy-hero-media img{aspect-ratio:16/10}.academy-modes{grid-template-columns:1fr}.mode-card{display:grid;grid-template-columns:220px 1fr}.mode-card img{height:100%;aspect-ratio:auto;border-right:1px solid var(--fs-line);border-bottom:0}.loop-strip{flex-wrap:wrap}.loop-step{flex:1 0 33%}.loop-step:nth-child(3){border-right:none}.loop-step:nth-child(-n+3){border-bottom:1px solid var(--fs-line)}}
-@media(max-width:640px){.fs-top-nav{padding:10px 16px}.domain-switcher{width:100%;overflow-x:auto}.ds-tab{flex:0 0 auto}.academy-hero{padding:34px 20px 30px;gap:26px}.academy-hero h1{font-size:34px}.hero-ctas{flex-direction:column;align-items:stretch}.hero-ctas .btn-primary,.hero-ctas .btn-secondary{text-align:center}.loop,.timeline,.plans,.link-section,.actions{padding-left:16px;padding-right:16px}.academy-modes{padding:0 16px}.mode-card{display:block}.mode-card img{height:auto;aspect-ratio:16/9;border-right:0;border-bottom:1px solid var(--fs-line)}.plan-grid{grid-template-columns:1fr}.timeline-card,.timeline-card[style]{padding:18px}.tc-step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px 12px}.tc-step .tc-body{grid-column:2;min-width:0}.tc-step .tc-go,.tc-step .tc-go[style]{grid-column:1/-1;width:100%!important;max-width:100%!important;margin:0!important;text-align:center;box-sizing:border-box}.academy-hero-media img{aspect-ratio:4/3;object-position:50% 45%}}
+@media(max-width:640px){.fs-top-nav{padding:10px 16px}.fs-top-actions{flex:1 1 100%;width:100%;min-width:0;gap:8px}.domain-switcher-wrap{flex:1 1 auto;min-width:0;width:auto}.domain-switcher{flex:1 1 auto;width:auto;min-width:0;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;padding-right:20px}.domain-switcher::-webkit-scrollbar{display:none}.ds-scroll-hint{display:flex;position:absolute;right:0;top:0;bottom:0;width:24px;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:var(--fs-green);background:linear-gradient(90deg,rgba(247,244,239,0),var(--fs-paper) 58%);pointer-events:none;transition:opacity .15s}.domain-switcher-wrap.at-end .ds-scroll-hint{opacity:0}.ds-tab{flex:0 0 auto}.academy-hero{padding:34px 20px 30px;gap:26px}.academy-hero h1{font-size:34px}.hero-ctas{flex-direction:column;align-items:stretch}.hero-ctas .btn-primary,.hero-ctas .btn-secondary{text-align:center}.loop,.timeline,.plans,.link-section,.actions{padding-left:16px;padding-right:16px}.academy-modes{padding:0 16px}.mode-card{display:block}.mode-card img{height:auto;aspect-ratio:16/9;border-right:0;border-bottom:1px solid var(--fs-line)}.plan-grid{grid-template-columns:1fr}.timeline-card,.timeline-card[style]{padding:18px}.tc-step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px 12px}.tc-step .tc-body{grid-column:2;min-width:0}.tc-step .tc-go,.tc-step .tc-go[style]{grid-column:1/-1;width:100%!important;max-width:100%!important;margin:0!important;text-align:center;box-sizing:border-box}.academy-hero-media img{aspect-ratio:4/3;object-position:50% 45%}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 /* P2 触控目标：390px 下主要可点元素 ≥44×44（WCAG 2.5.5 AAA 目标尺寸 / Apple HIG 44pt） */
 @media(max-width:640px){
@@ -423,13 +425,16 @@ window.FSJson = (function () {
   </div>
   <div class="fs-top-actions">
     <!-- 🆕 领域切换器：家装服务 vs 交易服务 -->
-    <div class="domain-switcher" id="domain-switcher">
-      <span class="ds-label">服务领域</span>
-      <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr">交易服务</a>
-      <a class="ds-tab ds-asset" href="?domain=ASSET" data-domain="ASSET" onclick="return switchDomain('ASSET')" id="ds-asset">资产运营</a>
-      <a class="ds-tab ds-decor" href="?domain=DECOR" data-domain="DECOR" onclick="return switchDomain('DECOR')" id="ds-decor">家装服务</a>
-      <a class="ds-tab ds-after" href="?domain=AFTER" data-domain="AFTER" onclick="return switchDomain('AFTER')" id="ds-after">后市场</a>
-      <a class="ds-tab ds-special" href="?domain=SPECIAL" data-domain="SPECIAL" onclick="return switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
+    <div class="domain-switcher-wrap">
+      <div class="domain-switcher" id="domain-switcher">
+        <span class="ds-label">服务领域</span>
+        <a class="ds-tab ds-tr active" href="?domain=TRANSACTION" data-domain="TRANSACTION" onclick="return switchDomain('TRANSACTION')" id="ds-tr">交易服务</a>
+        <a class="ds-tab ds-asset" href="?domain=ASSET" data-domain="ASSET" onclick="return switchDomain('ASSET')" id="ds-asset">资产运营</a>
+        <a class="ds-tab ds-decor" href="?domain=DECOR" data-domain="DECOR" onclick="return switchDomain('DECOR')" id="ds-decor">家装服务</a>
+        <a class="ds-tab ds-after" href="?domain=AFTER" data-domain="AFTER" onclick="return switchDomain('AFTER')" id="ds-after">后市场</a>
+        <a class="ds-tab ds-special" href="?domain=SPECIAL" data-domain="SPECIAL" onclick="return switchDomain('SPECIAL')" id="ds-special">特殊居住</a>
+      </div>
+      <span class="ds-scroll-hint" aria-hidden="true">›</span>
     </div>
     <span class="fs-top-city">全国</span>
     <a class="fs-top-avatar" href="/workspace/" aria-label="进入工作台">席</a>
@@ -444,7 +449,7 @@ window.FSJson = (function () {
     <p class="hero-sub">按岗位能力权重安排学习重点，在真实场景中反复练习，用岗位考核检验成长。<br><b>课程、练习与考试按真实记录进入画像</b>，未测维度不补 0。</p>
     <div class="hero-ctas">
       <a href="#academy-next-action" class="btn-primary">查看我的下一步</a>
-      <a href="/care-test/" class="btn-secondary">先测能力短板 · <span id="heroTestMin">20</span> 分钟</a>
+      <a href="/care-test/" class="btn-secondary">先测能力短板 · 约 <span id="heroTestMin">—</span> 分钟 / <span id="heroTestCount">—</span> 题</a>
     </div>
     <div class="hero-trust">5 个服务领域 · 13 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考试题库</div>
   </div>
@@ -609,8 +614,6 @@ window.FSJson = (function () {
       match: !!(care || summary.examDims.length > 0),
     };
 
-    var practice = JSON.parse(localStorage.getItem('fs_practice_done') || '{}');
-
     function applyLoopDone(){
       document.querySelectorAll('.loop-step').forEach(function(step){
         var loop = step.getAttribute('data-loop');
@@ -630,18 +633,6 @@ window.FSJson = (function () {
       });
     }
     applyLoopDone();
-
-    // D6：练习改为分域 journal 存储后，六环「练」不能只认全局 fs_practice_done，
-    // 否则 journal-only 的新练习永远不点亮。改用 journal + legacy 合并口径（任意域有完成即算）。
-    try {
-      import('/academy/practice/practice-progress.mjs').then(function(progress){
-        if (isDone.practice) return;
-        var journalRaw = localStorage.getItem(progress.PRACTICE_JOURNAL_KEY);
-        if (!progress.hasAnyPracticeProgress(journalRaw, practice)) return;
-        isDone.practice = true;
-        applyLoopDone();
-      }).catch(function(){ /* 模块不可用时保留 legacy 判断 */ });
-    } catch(e) {}
   } catch(e) {}
 })();
 </script>
@@ -653,35 +644,35 @@ window.FSJson = (function () {
   var DEFAULT_DOMAIN = 'TRANSACTION';
   var DOMAIN_LABELS = {
     ASSET: {
-      label: '资产运营', dims: 7, scenes: 18, exam_qs: 180, role: '资管经理·租赁管家',
+      label: '资产运营',
       timeline_sub: '资管经理与租赁管家按岗位权重，从需求、方案、履约等短板切入',
       courses_desc: '暂用通用交易课程，按资产运营岗位权重排序；本页尚未接入资产运营专属课程。',
       scene_desc: '暂用通用交易场景做沟通与判断练习，非资产运营岗位专属场景。',
       exam_desc: '暂用通用交易题库，按资产运营岗位权重组卷；非岗位专属题库。'
     },
     AFTER: {
-      label: '后市场服务', dims: 7, scenes: 18, exam_qs: 180, role: '维修师傅·家政保洁',
+      label: '后市场服务',
       timeline_sub: '维修师傅与家政保洁按岗位权重，从履约、方案与服务维度切入',
       courses_desc: '暂用通用交易课程，按后市场岗位权重排序；本页尚未接入维修、保洁专属课程。',
       scene_desc: '暂用通用交易场景做服务沟通练习，非维修或保洁岗位专属场景。',
       exam_desc: '暂用通用交易题库，按后市场岗位权重组卷；非岗位专属题库。'
     },
     TRANSACTION: {
-      label: '交易服务', dims: 7, scenes: 18, exam_qs: 120, role: '经纪人',
+      label: '交易服务',
       timeline_sub: '新经纪人按下方顺序走一遍，老经纪人从任意步切入均可',
       courses_desc: '获客触达 / 需求洞察 / 专业方案 / 带看谈判 / 交易履约 / 售后复购 / 数字化协同。测出短板补哪门。',
       scene_desc: '模拟交易场景的真实对话——买家压价怎么回、独家委托怎么签、异议怎么拆。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     },
     DECOR: {
-      label: '家装服务', dims: 7, scenes: 6, exam_qs: 35, role: '设计师·工长·项目经理',
+      label: '家装服务',
       timeline_sub: '设计师/工长/项目经理按下方顺序走一遍，从短板维度切入',
       courses_desc: '品牌获客 / 住户画像 / 全案设计 / 方案呈现 / 施工交底 / 交付兑现 / 数字化工具。测出短板补哪门。',
       scene_desc: '模拟家装场景的真实对话——报价比隔壁贵 2 万怎么回、承重墙能不能砸怎么说、软装硬装先后怎么排。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     },
     SPECIAL: {
-      label: '特殊居住', dims: 7, scenes: 4, exam_qs: 30, role: '适老顾问·旅居顾问·商业地产',
+      label: '特殊居住',
       timeline_sub: '适老顾问/旅居顾问按下方顺序走一遍，从短板维度切入',
       courses_desc: '获客触达 / 需求洞察（老人身体评估/旅居动机识别） / 专业方案（适老化改造/旅居目的地匹配） / 带看谈判 / 交易履约（合规风控） / 售后复购 / 数字化协同。测出短板补哪门。',
       scene_desc: '模拟特殊居住场景的真实对话——老人身体评估有哪些维度怎么聊、家属意见不一致怎么协调、适老化改造方案怎么报价。练完给评分和话术复盘。',
@@ -720,37 +711,89 @@ window.FSJson = (function () {
     var info = DOMAIN_LABELS[CURRENT_DOMAIN];
     var h1 = document.querySelector('.academy-hero h1');
     if(h1) h1.innerHTML = '持续学习，<br>把服务做专业。';
-    // hero-trust 只更新题库数量，不重建首屏说明和岗位数量。
-    if (window.TruthLoader && typeof window.TruthLoader.get === 'function') {
-      window.TruthLoader.get().then(function (truth) {
-        var path = CURRENT_DOMAIN === 'DECOR'
-          ? 'summary.exam_decor_questions'
-          : CURRENT_DOMAIN === 'SPECIAL'
-          ? 'summary.exam_special_questions'
-          : 'summary.exam_transaction_max_questions';
-        var val = path.split('.').reduce(function (o, k) { return o && o[k]; }, truth);
-        var countEl = document.getElementById('academyQuizCount');
-        if (countEl && typeof val === 'number') {
-          countEl.textContent = val.toLocaleString('en-US');
-        }
-      }).catch(function () { /* 保留兜底值 */ });
-    }
-    // timeline & plans：domain 相关的硬编码动态替换
+    // timeline & plans：domain 相关的说明文案动态替换；数字统一来自 truth / 题库清单 / 练习目录。
     var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
+    function examPathFor(truth) {
+      if (CURRENT_DOMAIN === 'DECOR') return 'summary.exam_decor_questions';
+      // 104 合入后 truth 会提供特殊居住独立题量；未合入前与交易共用题库，读交易上限。
+      if (CURRENT_DOMAIN === 'SPECIAL' && truth && truth.summary
+          && typeof truth.summary.exam_special_questions === 'number') {
+        return 'summary.exam_special_questions';
+      }
+      return 'summary.exam_transaction_max_questions';
+    }
+    function applyExamCount(truth) {
+      var examPath = examPathFor(truth);
+      var val = examPath.split('.').reduce(function (o, k) { return o && o[k]; }, truth);
+      if (typeof val !== 'number') return;
+      _('academyQuizCount', function(e){ e.textContent = val.toLocaleString('en-US'); });
+      _('academyQuizCount2', function(e){ e.textContent = val.toLocaleString('en-US'); });
+      _('academyQuizBig', function(e){ e.innerHTML = val.toLocaleString('en-US') + '<small>道</small>'; });
+      _('academyQuizTotal', function(e){ e.textContent = val.toLocaleString('en-US'); });
+    }
+    if (window.TruthLoader && typeof window.TruthLoader.get === 'function') {
+      window.TruthLoader.get().then(applyExamCount).catch(function () { /* 保留兜底值 */ });
+    }
     _('tcSub',          function(e){ e.textContent = info.timeline_sub; });
-    _('tcSceneCount',   function(e){ e.textContent = info.scenes; });
-    _('heroTestMin',    function(e){ e.textContent = info.test_min || 20; });
-    _('academyQuizCount2', function(e){ e.textContent = info.exam_qs; });
-    _('pcSceneCount',   function(e){ e.innerHTML = info.scenes + '<small>个</small>'; });
+    // 测评时长与 care-test 同口径：每题 20 秒，题量读 data/quiz_loadable.json，不写第二处。
+    function applyTestDuration(data) {
+      if (!data || !data.files) return;
+      var file = CURRENT_DOMAIN === 'DECOR' ? 'quiz_decor.json' : 'quiz.json';
+      var n = data.files[file] && data.files[file].questions;
+      if (typeof n !== 'number' || n <= 0) return;
+      var minutes = Math.max(3, Math.round(n * 20 / 60));
+      _('heroTestMin', function(e){ e.textContent = minutes; });
+      _('heroTestCount', function(e){ e.textContent = n; });
+    }
+    if (window.__FS_QUIZ_LOADABLE) applyTestDuration(window.__FS_QUIZ_LOADABLE);
+    else if (!window.__FS_QUIZ_LOADABLE_PROMISE) {
+      window.__FS_QUIZ_LOADABLE_PROMISE = fetch('/data/quiz_loadable.json')
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(data){ window.__FS_QUIZ_LOADABLE = data; return data; })
+        .catch(function(){ return null; });
+      window.__FS_QUIZ_LOADABLE_PROMISE.then(applyTestDuration);
+    } else {
+      window.__FS_QUIZ_LOADABLE_PROMISE.then(applyTestDuration);
+    }
+    // 场景数读练习目录单源；特殊居住不再写死 4。
+    var applySceneCounts = function(catalog) {
+      var rows = catalog && catalog[CURRENT_DOMAIN];
+      if (!rows || !rows.length) return;
+      _('tcSceneCount', function(e){ e.textContent = rows.length; });
+      _('pcSceneCount', function(e){ e.innerHTML = rows.length + '<small>个</small>'; });
+    };
+    if (window.__FS_PRACTICE_CATALOG) applySceneCounts(window.__FS_PRACTICE_CATALOG);
+    else if (!window.__FS_PRACTICE_CATALOG_PROMISE) {
+      window.__FS_PRACTICE_CATALOG_PROMISE = import('/academy/practice/practice-scene-catalog.mjs')
+        .then(function(mod){ window.__FS_PRACTICE_CATALOG = mod.PRACTICE_SCENE_CATALOG; return mod.PRACTICE_SCENE_CATALOG; })
+        .catch(function(){ return null; });
+      window.__FS_PRACTICE_CATALOG_PROMISE.then(applySceneCounts);
+    } else {
+      window.__FS_PRACTICE_CATALOG_PROMISE.then(applySceneCounts);
+    }
     _('pcCoursesDesc',  function(e){ e.textContent = info.courses_desc; });
     _('pcSceneDesc',    function(e){ e.textContent = info.scene_desc; });
-    _('academyQuizBig', function(e){ e.innerHTML = info.exam_qs + '<small>道</small>'; });
-    _('academyQuizTotal', function(e){ e.textContent = info.exam_qs; });
   };
   applyDomain();
   // DOMContentLoaded 再跑一次——plans/link-box 等靠后 DOM 可能还没解析
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', applyDomain);
+  }
+  // 390/375 顶部领域切换条：可横向滚动时给出右侧渐隐箭头，滚到末尾自动隐藏。
+  function updateDomainScrollHint(){
+    var wrap = document.querySelector('.domain-switcher-wrap');
+    var scroller = document.getElementById('domain-switcher');
+    if (!wrap || !scroller) return;
+    var scrollable = scroller.scrollWidth > scroller.clientWidth + 2;
+    var atEnd = !scrollable || scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2;
+    wrap.classList.toggle('at-end', atEnd);
+  }
+  var domainScroller = document.getElementById('domain-switcher');
+  if (domainScroller) {
+    domainScroller.addEventListener('scroll', updateDomainScrollHint, { passive: true });
+    window.addEventListener('resize', updateDomainScrollHint);
+    updateDomainScrollHint();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', updateDomainScrollHint);
   }
 })();
 </script>
@@ -1116,11 +1159,12 @@ window.FSJson = (function () {
     var academyDomain = window.CURRENT_DOMAIN
       || new URLSearchParams(window.location.search).get('domain')
       || 'TRANSACTION';
-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
-      ? 'summary.exam_special_questions'
-      : academyDomain === 'DECOR'
-        ? 'summary.exam_decor_questions'
-        : 'summary.exam_transaction_max_questions';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
+      ? 'summary.exam_decor_questions'
+      : (academyDomain === 'SPECIAL' && truth.summary
+        && typeof truth.summary.exam_special_questions === 'number'
+        ? 'summary.exam_special_questions'
+        : 'summary.exam_transaction_max_questions');
     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
     });

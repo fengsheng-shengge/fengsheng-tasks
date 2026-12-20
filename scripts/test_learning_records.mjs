@@ -50,8 +50,37 @@ test('练习完成记录保留领域岗位，旧无领域记录不跨域计入',
   assert.equal(records.practiceSummary(done, 'TRANSACTION').count, 0);
 
   const withLegacy = { ...done, old_scene: { timestamp: '2026-01-01' } };
-  assert.equal(records.practiceSummary(withLegacy, 'TRANSACTION').count, 0);
-  assert.equal(records.practiceSummary(withLegacy, 'TRANSACTION', { old_scene: 'TRANSACTION' }).count, 1);
+  // 无域旧记录按场景 id 前缀归位到单一域（不跨域广播）：old_scene 归 TRANSACTION。
+  assert.equal(records.practiceSummary(withLegacy, 'TRANSACTION').count, 1);
+  assert.equal(records.practiceSummary(withLegacy, 'AFTER').count, 1, '已带域记录仍只计 AFTER');
+  assert.equal(records.practiceSummary(withLegacy, 'DECOR').count, 0);
+  assert.equal(records.practiceSummary(withLegacy, 'TRANSACTION', { old_scene: 'AFTER' }).count, 0, '显式场景域映射优先于前缀推断');
+});
+
+test('练习进度 journal + legacy 合并，分域归位且不跨域广播', () => {
+  const ls = storage();
+  const journal = {
+    version: 1,
+    domains: {
+      TRANSACTION: {
+        'price-haggle': { dim: 'DIM-4', attempts: 1, lastScore: 80, bestScore: 80, lastPracticedAt: '2026-12-16T00:00:00.000Z' },
+      },
+      DECOR: {
+        'decor-waterproof': { dim: 'DIM-5', attempts: 2, lastScore: 90, bestScore: 90, lastPracticedAt: '2026-12-16T01:00:00.000Z' },
+      },
+    },
+  };
+  ls.setItem('fs_practice_journal_v1', JSON.stringify(journal));
+  ls.setItem('fs_practice_done', JSON.stringify({
+    'contract-signing': { domain: 'TRANSACTION', score: 70 },
+    'decor-old': { timestamp: '2026-12-10T00:00:00.000Z' },
+    'decor-other': { domain: 'TRANSACTION', score: 60 },
+  }));
+  const tx = records.practiceSummary(JSON.parse(ls.getItem('fs_practice_done')), 'TRANSACTION', null, ls.getItem('fs_practice_journal_v1'));
+  assert.deepEqual(tx.sceneIds.sort(), ['contract-signing', 'decor-other', 'price-haggle'].sort());
+  const decor = records.academySummary(ls, 'DECOR').practice;
+  assert.deepEqual(decor.sceneIds.sort(), ['decor-old', 'decor-waterproof'].sort(), 'DECOR 只计本域 journal 与前缀归位的旧记录');
+  assert.equal(records.practiceSummary(null, 'ASSET', null, ls.getItem('fs_practice_journal_v1')).count, 0, 'ASSET 不被交易/家装记录广播');
 });
 
 test('练习逐题明细随最近快照和逐次记录保存，旧记录没有明细时保持缺省', () => {

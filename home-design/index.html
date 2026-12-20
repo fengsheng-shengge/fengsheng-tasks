@@ -1742,8 +1742,10 @@ function renderDecorGrowth() {
 
   var practiceDone = {};
   try { practiceDone = JSON.parse(localStorage.getItem('fs_practice_done') || '{}') || {}; } catch (e) {}
+  var practiceJournal = null;
+  try { practiceJournal = localStorage.getItem('fs_practice_journal_v1'); } catch (e) {}
   var practiceCount = window.LearningRecords
-    ? window.LearningRecords.practiceSummary(practiceDone, 'DECOR').count
+    ? window.LearningRecords.practiceSummary(practiceDone, 'DECOR', null, practiceJournal).count
     : 0;
   var examResults = {};
   try { examResults = JSON.parse(localStorage.getItem('fs_exam_results') || '{}') || {}; } catch (e) {}
