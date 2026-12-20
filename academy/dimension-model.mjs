@@ -7,6 +7,35 @@ export const DATASET_PATH = '/data/academy-v1.4.2.json';
 
 export const DOMAIN_CODES = Object.freeze(['TRANSACTION', 'ASSET', 'DECOR', 'AFTER', 'SPECIAL']);
 
+// 旧线上的 position_id → v1.4.2 岗位 code。家装旧码只能按 learnRole 细分（见 LEGACY_DECOR_LEARN_ROLE）。
+export const LEGACY_POSITION_ALIASES = Object.freeze({
+  TRANSACTION: { BROKER: 'BK', NEW_HOME: 'NH', LEASE: 'LS' },
+  ASSET: { PM: 'AM', LANDLORD: 'AL' },
+  DECOR: { DESIGNER: 'DC-DS', PM_DECOR: 'DC-PM', FOREMAN: 'DC-FM', QA_INSPECTOR: 'DC-QA' },
+  AFTER: { REPAIR: 'RP', CLEANER: 'CL' },
+  SPECIAL: { ELDER: 'ED', TRAVEL: 'TV', COMMERCIAL: 'CM' },
+});
+
+// 旧家装九类学习身份（DecorCatalog role id）→ v1.4.2 岗位 code。
+export const LEGACY_DECOR_LEARN_ROLE = Object.freeze({
+  DESIGNER: 'DC-DS', PM_DECOR: 'DC-PM', FOREMAN: 'DC-FM', ELECTRICIAN: 'DC-E',
+  TILER: 'DC-T', CARPENTER: 'DC-C', PAINTER: 'DC-P', WATERPROOF: 'DC-W', QA_INSPECTOR: 'DC-QA',
+});
+
+// 旧安装师傅（定制家具 / 厨卫安装）在 v1.4.2 没有对应岗位，不能硬猜；显式返回未映射。
+export const UNMAPPED_LEGACY_POSITIONS = Object.freeze({ DECOR: Object.freeze(['CRAFTSMAN']) });
+
+export function legacyPositionCode(domainCode, rawPosition) {
+  const raw = String(rawPosition || '').trim().toUpperCase();
+  if (!raw) return '';
+  const map = LEGACY_POSITION_ALIASES[domainCode] || {};
+  return map[raw] || '';
+}
+
+export function legacyDecorLearnRoleCode(learnRole) {
+  return LEGACY_DECOR_LEARN_ROLE[String(learnRole || '').trim().toUpperCase()] || '';
+}
+
 export function getDimensionSet(dataset, domainCode) {
   const set = (dataset.dimensionSets || []).find((s) => (s.domains || []).includes(domainCode));
   if (!set) throw new Error('没有找到领域 ' + domainCode + ' 的维度集');
