@@ -34,7 +34,7 @@
 
 ## 来源（初稿，待§4核）
 
-- [《房地产经纪管理办法》](https://www.gov.cn/zhengce/2022-01/25/content_5711966.htm) 第25条：不得隐瞒真真实的房屋交易信息 / 不得虚假宣传。
+- [《房地产经纪管理办法》](https://www.gov.cn/zhengce/2022-01/25/content_5711966.htm) 第25条：不得隐瞒真实的房屋交易信息；不得以隐瞒、欺诈等不正当手段招揽业务。
 - [法院案例报道：500万买「次顶层」变顶层，中介该负责吗？](https://finance.sina.cn/2025-08-04/detail-infiuqeh8898511.d.html?vt=4)（2025-08-04）：影响购房判断的重要信息应如实报告，不能以客户没问为由不报。
 - [NAR：买家卖家最想要什么](https://www.nar.realtor/news/real-estate-news/sales-marketing/what-buyers-sellers-want-most-from-real-estate-agents)（2024 报告解读）。
 - [NAR 2026 Code of Ethics](https://www.nar.realtor/about-nar/governing-documents/code-of-ethics/2026-code-of-ethics-standards-of-practice)（外部参考，不作为中国法规依据）。
