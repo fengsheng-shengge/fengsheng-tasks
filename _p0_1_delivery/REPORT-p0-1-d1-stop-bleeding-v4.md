@@ -4,7 +4,7 @@
 - 仓库：`fengsheng-tasks`
 - 性质：**代码止血 + 增量补丁 + 本地实测**。未部署、未推送、未改 `data/`、`domains/`、`migrations/`。
 - 基座：**`900b596` + P0-2 + A1-v2**（`_worker.js` = `06c3a8bb…ab97`），与 v3 相同，未换基座。
-- 版本沿革：v3 修 B1/B2 通过复验 → **v4 追加 §9「503 体消费方审计」**（新增 1 个回归用例 + CI 挂载，运行时零改动）。
+- 版本沿革：v3 修 B1/B2 通过复验 → **v4 追加 §9「503 体消费方审计」**（新增 1 个回归用例 + `ci.yml` **4 行**挂载，运行时零改动）。
 
 ---
 
@@ -36,7 +36,7 @@
 ## 2. 与 P2 的两处重叠（延续 v2 的处理，未回退）
 
 1. **`d1Probe` 请求作用域**：完整保留（声明 1 + 传参 4 + 判定 1，共 6 处）；本补丁只改最外层 `catch` 的对外文案，不引入任何 isolate 级标记；P2 的 20 并发交错用例 4/0 全绿。
-2. **`ci.yml`**：P2 的四个测试（L264–282，`SEARCH_UA_DONE` 段）逐行未动；我的 P0-1 段落独立在 `Setup Node 22` 之后，本版只在其内部追加 `stats-three-state.test.mjs` 一行，不改 P2 任何内容。
+2. **`ci.yml`**：P2 的四个测试（L264–282，`SEARCH_UA_DONE` 段）逐行未动；我的 P0-1 步骤（打补丁后 L317–334）独立在 `Setup Node 22` 之后，v3 在其内部追加 `stats-three-state.test.mjs` 两行，v4 再追加 `stats-consumer-guards` **4 行（L330–333：2 行注释 + `node --check` + `node --test`）**，不改 P2 任何内容。
 
 ---
 
@@ -145,7 +145,7 @@ Cache-Control: no-cache, no-store, must-revalidate
 | `stats-sources` | **7/0**（`available:false` + `error:"stats_sources_query_failed"` 保留，`detail` 已删） |
 | **新增** `stats-three-state` | **11/0** |
 | P0-1 `d1-stop-bleeding` | **10/0** |
-| **新增** `stats-consumer-guards` | **5/0**（503 体消费方守卫，见 §9） |
+| **新增** `stats-consumer-guards` | **5/0**（性质：1 仓库扫描 + 4 源码正则；运行时行为由 `stats-three-state` 11/0 覆盖，见 §9.3） |
 | P0-1 `tracker-batch` | **3/0** |
 | 冒烟 `smoke_test_worker.mjs` | ✅ |
 | 契约 `check_data_contract.py` | ✅ |
@@ -173,7 +173,7 @@ Cache-Control: no-cache, no-store, must-revalidate
 | :--- | :--- | :--- |
 | `_worker.js` | +227 / −28 | 共享健康缓存键 + KV 闸门 / 快照兜底 / **三态 503+Retry-After** / **失败体全量去敏** |
 | `tracker.js` | +38 / −11 | 1.2s 聚合窗口 + beacon 批量 |
-| `.github/workflows/ci.yml` | +20 / −0 | P0-1 回归步骤（含三态矩阵 + 消费方守卫），排在 `Setup Node 22` 之后 |
+| `.github/workflows/ci.yml` | +20 / −0 | P0-1 回归步骤（L317–334，排在 `Setup Node 22` 之后）；v4 的 `stats-consumer-guards` 挂载为 **4 行：L330–331 注释 + L332 `node --check` + L333 `node --test`** |
 | `.github/workflows/d1-stats-rollup.yml` | +14 / −10 | cron 每天 → 每周日，保留 `workflow_dispatch` |
 | `tests/tracker-dedup.test.js` | +10 / −3 | 补 `clearTimeout` 桩 + timer id（未改断言） |
 | `tests/d1-stop-bleeding.test.mjs` | +334 / 0 | 新增：四项止血回归（10 用例，pages 断言已随三态更新为 503） |
@@ -186,7 +186,7 @@ Cache-Control: no-cache, no-store, must-revalidate
 
 证据：`measure-v4-{before,before_noedge,after,after_noedge}.{json,txt}`、`rollup-rows-v4.json`、`tests-v4.log`。
 
-> **运行时零改动**：v4 相对 v3 只多了一个测试文件 + `ci.yml` 两行；`_worker.js` / `tracker.js` 字节未变（sha 同 v3）。
+> **运行时零改动**：v4 相对 v3 只多了一个测试文件 + `ci.yml` **4 行**挂载（`.github/workflows/ci.yml` L330–333：2 行注释 + `node --check` + `node --test`），`_worker.js` / `tracker.js` 字节未变（sha 同 v3）。
 
 ---
 
@@ -209,6 +209,7 @@ Cache-Control: no-cache, no-store, must-revalidate
 | F4 | `/api/mp-stats` 的 `error: e.message` 去敏 | 本次只处理 stats 读接口；mp-stats 仍会在微信 API 异常时回显 `errmsg` |
 | F5 | `/api/stats/sources` 的 `error`/`reason` 双字段收敛 | 本包保留 `error:"stats_sources_query_failed"` 兼容既有调用方，下个破坏性窗口再合并为单字段 |
 | F6 | 010 迁移线上核验 | 需 Cloudflare 凭据，按 12-19 清单 §5.3 三条命令执行并回填状态 |
+| F7 | `scripts/verify_roster_numbers.py:46` 的期望状态码改 503 | 该脚本仍把 `/api/stats/events` 的失败期望写成 `500`，与本次三态口径冲突；**不在 CI**（手工/定时脚本），故未塞进本包，单独开单更新并复核其输出判定 |
 
 ---
 
@@ -260,15 +261,22 @@ grep -rn "XMLHttpRequest" --include=*.js --include=*.html . | grep -i stats   # 
 
 ### 9.3 把结论变成回归闸门（新增 `tests/stats-consumer-guards.test.js`，5 用例）
 
-1. **端点消费白名单**：扫描站内 `.html/.js/.mjs/.vue/.wxml/.ts`，凡出现 `pages|events|chats` 三端点且不在 `ALLOWLIST` 内 → **直接红**，报错文案要求「先加 `res.ok`/数组兜底再登记」。这样未来谁新增一个裸 `data.pages.length`，PR 阶段就会红。
-2. `dashboard/traffic-sources.js` 必须保留 `if (!response.ok || data.available === false)`、`renderError(`、`Array.isArray(sources.by_pv) ? … : []`。
-3. `management/index.html` 必须保留 `d.daily || []` 与 `today = days[days.length-1] || {}`。
-4. `assets/truth-loader.js` 不得出现 `/api/stats`（保持不变式：它只读 truth.json）。
-5. **503 体不得出现 `pages:`/`events:`/`chats:` 字段**，且必须带 `Retry-After`（守住「不伪造空数组」这一设计本身）。
+**这 5 条用例的性质要分清：1 条是仓库扫描，4 条是源码正则断言 —— 它们守的是「消费方写法不退化」，不是运行时行为。**
+端点的运行时行为（status / `Retry-After` / 响应体形状）由 `tests/stats-three-state.test.mjs`（11/0）覆盖，两侧分工明确。
+
+| # | 用例 | 类型 | 锁什么 |
+| :--- | :--- | :--- | :--- |
+| 1 | 端点消费白名单 | **仓库文件扫描**（读全站 `.html/.js/.mjs/.vue/.wxml/.ts` + `ALLOWLIST`） | 除白名单外不得出现 `/api/stats/pages\|events` / `/api/chats`；新增裸读会红，报错文案要求「先加 `res.ok`/数组兜底再登记」 |
+| 2 | `traffic-sources.js` 守卫 | **源码正则** | 必须保留 `if (!response.ok \|\| data.available === false)`、`renderError(`、`Array.isArray(sources.by_pv) ? … : []` |
+| 3 | `management/index.html` 兜底 | **源码正则** | 必须保留 `d.daily \|\| []` 与 `today = days[days.length-1] \|\| {}` |
+| 4 | `truth-loader.js` 不变量 | **源码正则** | 不得出现 `/api/stats`（它只读 truth.json） |
+| 5 | 503 体形状 | **源码正则**（读 `_worker.js` 里不可用响应体的构造片段） | 不得出现 `pages:`/`events:`/`chats:` 字段，且必须带 `Retry-After` |
+
+> 为什么用源码正则而不是起 worker 打请求：这 5 条要防的是「有人把守卫删了 / 又加了个裸读」，属于**代码形态**回归；真起 worker 断言 status/`Retry-After`/`leak=false` 的是 `stats-three-state`（11 条，见 §3.3）。两套测试互补，不重复。
 
 负向验证（闸门真的会红）：
-- 新增一个 `zz-probe.html` 写 `fetch('/api/stats/pages').then(r=>r.json()).then(d=>console.log(d.pages.length))` → **1 红**；
-- 把 `traffic-sources.js` 的 `!response.ok || data.available === false` 删掉 → **1 红**；
+- 新增一个 `zz-probe.html` 写 `fetch('/api/stats/pages').then(r=>r.json()).then(d=>console.log(d.pages.length))` → **用例 1 红**；
+- 把 `traffic-sources.js` 的 `!response.ok || data.available === false` 删掉 → **用例 2 红**；
 - 恢复后 **5/0**。
 
 ### 9.4 运维侧注意事项
