@@ -5377,6 +5377,17 @@ export default {
           // V2: 同时处理 for="username" (label)
           html = html.replace(/(name|id|for)\s*=\s*["']username["']/gi, '$1="user_id"');
           html = html.replace(/getElementById\(\s*["']username["']\s*\)/gi, "getElementById('user_id')");
+          // 导航栏注入退出登录按钮（仅 dashboard 等已登录页面，login/register 不加）
+          if (/^\/wotu-sys\/dashboard(\/|$)/.test(path)) {
+            html = html.replace(
+              /(\s*)<!-- 风声分隔装饰 -->/,
+              `$1    <a href="/wotu-sys/logout" class="logout-btn px-3 py-1.5 text-xs rounded border border-white/30 hover:bg-white/10 hover:border-white/60 transition flex items-center gap-1.5 self-center">
+$1        <i class="fas fa-right-from-bracket text-[#c9a84c]"></i>
+$1        <span>退出</span>
+$1    </a>
+$1    <!-- 风声分隔装饰 -->`
+            );
+          }
           const sc = respHeaders.get('Set-Cookie');
           if (sc) respHeaders.set('Set-Cookie', sc.replace(/Path=\/(?!wotu-sys)/g, 'Path=/wotu-sys'));
           respHeaders.delete('Content-Length');
