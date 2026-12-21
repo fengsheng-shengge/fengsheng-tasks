@@ -75,7 +75,8 @@ function examWindow(t, domain = 'DECOR', storage = {}) {
     'loadResults', 'loadDomainResults', 'loadHistory', 'saveResults', 'gradeOf',
     'buildExamCard', 'showHistoryPanel', 'showExamHistoryDetail', 'escapeExamHistoryText',
     'buildWrongSnapshot', 'startExam', 'closeExam', 'retakeExam',
-    'renderQuestion', 'submitExam', 'buildExamResultLinks'
+    'renderQuestion', 'submitExam', 'buildExamResultLinks',
+    'saveExamDraft', 'clearExamDraft', 'hideExamDraftPrompt'
   ]));
   w.renderQuestion = () => {};
   w.__renderCount = () => rendered;
