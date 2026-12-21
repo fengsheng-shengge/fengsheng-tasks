@@ -5287,26 +5287,26 @@ export default {
     }
 
     // WOTU-SYS: 沃土 Flask 学员系统（Issue #544）
-    // fengsheng.tech/wotu-sys/* → Worker fetch 代理到 Flask Origin
+    // fengsheng.tech/wotu-sys/* → Worker fetch 代理到 flask.fengsheng.tech
+    // 用 flask.fengsheng.tech 域名让 nginx 正确路由 + Cloudflare 处理
     if (path.startsWith('/wotu-sys')) {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://81.70.181.118').replace(/\/$/, '');
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const upstreamUrl = upstream + flaskPath + (url.search || '');
 
+      // 构建 proxy headers — 去掉 Cloudflare 注入的 + 让 Worker 自己带 Host (由 URL 自动处理)
       const proxyHeaders = new Headers(request.headers);
-      proxyHeaders.delete('host');
+      proxyHeaders.delete('host');  // Worker fetch 会自动从 URL 取 Host
       proxyHeaders.delete('cf-connecting-ip');
       proxyHeaders.delete('cf-ray');
       proxyHeaders.delete('server');
       proxyHeaders.delete('x-proxied-by');
 
-      // 先读 body（ReadableStream 不能直接复用）
+      // 先读 body（ReadableStream 不能复用，POST body 必须先取）
       let body = null;
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         try { body = await request.arrayBuffer(); } catch(e) { body = null; }
       }
-
-      console.log('[wotu-sys]', request.method, upstreamUrl, 'bodyLen:', body ? body.byteLength : 0);
 
       try {
         const flaskResp = await fetch(upstreamUrl, {
@@ -5320,11 +5320,7 @@ export default {
         const respHeaders = new Headers(flaskResp.headers);
         const contentType = respHeaders.get('Content-Type') || '';
 
-        console.log('[wotu-sys] upstream →', flaskResp.status, contentType,
-          'loc:', respHeaders.get('Location'),
-          'cookie:', respHeaders.get('Set-Cookie') ? 'yes' : 'no');
-
-        // Flask redirect → 重写 Location
+        // Flask redirect → 重写 Location 头
         const location = respHeaders.get('Location');
         if (location) {
           let newLoc = location.replace(/^https?:\/\/(flask\.fengsheng\.tech|81\.70\.181\.118)(:\d+)?/, '');
@@ -5332,10 +5328,9 @@ export default {
             newLoc = '/wotu-sys' + newLoc;
           }
           respHeaders.set('Location', newLoc);
-          console.log('[wotu-sys] rewrite redirect:', location, '→', newLoc);
         }
 
-        // HTML → 重写绝对路径
+        // HTML → 重写绝对路径 URL + Cookie Path
         if (contentType.includes('text/html')) {
           let html = await flaskResp.text();
           html = html.replace(
@@ -5351,8 +5346,8 @@ export default {
 
         return new Response(flaskResp.body, { status: flaskResp.status, headers: respHeaders });
       } catch (err) {
-        console.error('[wotu-sys] ERROR:', err.message, err.stack?.split('\n').slice(0,3).join('\n'), 'upstream:', upstreamUrl);
-        return new Response('沃土学员系统暂时不可用，请稍后重试\n' + err.message, {
+        console.error('[wotu-sys] fetch error:', err.message, 'upstream:', upstreamUrl);
+        return new Response('沃土学员系统暂时不可用\n' + err.message, {
           status: 502,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' }
         });
