@@ -96,8 +96,14 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
     const rawPosition = (params.get("position") || params.get("role") || "").trim().toUpperCase();
     let positionCode = "";
     let legacyNotice = "";
-    if (!rawPosition) {
+    let positionHint = "";
+    if (!positions.length) {
+      // 空域防护：原逻辑直接取 positions[0].code，空列表会抛错导致整页只剩加载失败。
+      legacyNotice = "当前领域暂无可选岗位，请返回学习中心选择其他领域。";
+    } else if (!rawPosition) {
       positionCode = positions[0].code;
+      // 未带 position 时不再静默选中：明确告知默认值并提供切换路径。
+      positionHint = `未指定岗位，已默认展示「${positions[0].name}」；可在上方岗位按钮切换。`;
     } else if (positions.some((p) => p.code === rawPosition)) {
       positionCode = rawPosition;
     } else {
@@ -123,19 +129,22 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
       `<a class="chip${positionCode && p.code === positionCode ? " active" : ""}" href="${linkHref(domain, p.code)}">${esc(p.name)}</a>`
     ).join("");
     $("position-title").textContent = position.name;
-    $("position-meta").textContent = `${position.domain} · ${position.stages.length} 个阶段 · ${position.dimensionProfile.active.length} 个有效维度 · 共 ${position.dimensionProfile.competencyCount} 条能力项`;
+    const metaText = `${position.domain} · ${position.stages.length} 个阶段 · ${position.dimensionProfile.active.length} 个有效维度 · 共 ${position.dimensionProfile.competencyCount} 条能力项`;
+    $("position-meta").textContent = positionHint ? `${positionHint} ${metaText}` : metaText;
 
     $("legacy-notice").hidden = !legacyNotice;
     $("legacy-notice").textContent = legacyNotice;
     const cards = positionDimensionCards(dataset, position);
-    $("dimension-grid").innerHTML = cards.map((d) =>
-      `<article class="dimcard" data-dim="${esc(d.code)}">` +
-      `<div class="code">${esc(d.code)}</div><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p>` +
-      `<div class="count">${esc(d.label)}</div><div class="caveat">${esc(caveatText(dataset))}</div></article>`
-    ).join("");
+    $("dimension-grid").innerHTML = !positions.length
+      ? '<article class="dimcard"><h3>暂无可选岗位</h3><p>请返回 <a href="/academy/">学习成长中心</a> 选择其他服务领域，或在下方按领域切换。</p></article>'
+      : cards.map((d) =>
+        `<article class="dimcard" data-dim="${esc(d.code)}">` +
+        `<div class="code">${esc(d.code)}</div><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p>` +
+        `<div class="count">${esc(d.label)}</div><div class="caveat">${esc(caveatText(dataset))}</div></article>`
+      ).join("");
     const missing = position.dimensionProfile.missing.length;
-    $("hidden-note").textContent = missing ? `另有 ${missing} 个维度暂无做法，不在本网格展示。` : "该岗位的维度已全部有做法。";
-    if (!positionCode) { $("position-title").textContent = "请选择一个岗位"; $("position-meta").textContent = ""; $("hidden-note").textContent = ""; }
+    $("hidden-note").textContent = !positions.length ? "" : (missing ? `另有 ${missing} 个维度暂无做法，不在本网格展示。` : "该岗位的维度已全部有做法。");
+    if (!positionCode) { $("position-title").textContent = positions.length ? "请选择一个岗位" : "暂无可选岗位"; $("position-meta").textContent = positionHint; $("hidden-note").textContent = ""; }
 
     const soft = softDrawableView(dataset);
     $("soft-row").innerHTML = soft.drawable.map((d) =>

@@ -1,0 +1,407 @@
+diff --git a/academy/dimensions/index.html b/academy/dimensions/index.html
+index d9a1ade..b05ee8a 100644
+--- a/academy/dimensions/index.html
++++ b/academy/dimensions/index.html
+@@ -96,8 +96,14 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
+     const rawPosition = (params.get("position") || params.get("role") || "").trim().toUpperCase();
+     let positionCode = "";
+     let legacyNotice = "";
+-    if (!rawPosition) {
++    let positionHint = "";
++    if (!positions.length) {
++      // 空域防护：原逻辑直接取 positions[0].code，空列表会抛错导致整页只剩加载失败。
++      legacyNotice = "当前领域暂无可选岗位，请返回学习中心选择其他领域。";
++    } else if (!rawPosition) {
+       positionCode = positions[0].code;
++      // 未带 position 时不再静默选中：明确告知默认值并提供切换路径。
++      positionHint = `未指定岗位，已默认展示「${positions[0].name}」；可在上方岗位按钮切换。`;
+     } else if (positions.some((p) => p.code === rawPosition)) {
+       positionCode = rawPosition;
+     } else {
+@@ -123,19 +129,22 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
+       `<a class="chip${positionCode && p.code === positionCode ? " active" : ""}" href="${linkHref(domain, p.code)}">${esc(p.name)}</a>`
+     ).join("");
+     $("position-title").textContent = position.name;
+-    $("position-meta").textContent = `${position.domain} · ${position.stages.length} 个阶段 · ${position.dimensionProfile.active.length} 个有效维度 · 共 ${position.dimensionProfile.competencyCount} 条能力项`;
++    const metaText = `${position.domain} · ${position.stages.length} 个阶段 · ${position.dimensionProfile.active.length} 个有效维度 · 共 ${position.dimensionProfile.competencyCount} 条能力项`;
++    $("position-meta").textContent = positionHint ? `${positionHint} ${metaText}` : metaText;
+ 
+     $("legacy-notice").hidden = !legacyNotice;
+     $("legacy-notice").textContent = legacyNotice;
+     const cards = positionDimensionCards(dataset, position);
+-    $("dimension-grid").innerHTML = cards.map((d) =>
+-      `<article class="dimcard" data-dim="${esc(d.code)}">` +
+-      `<div class="code">${esc(d.code)}</div><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p>` +
+-      `<div class="count">${esc(d.label)}</div><div class="caveat">${esc(caveatText(dataset))}</div></article>`
+-    ).join("");
++    $("dimension-grid").innerHTML = !positions.length
++      ? '<article class="dimcard"><h3>暂无可选岗位</h3><p>请返回 <a href="/academy/">学习成长中心</a> 选择其他服务领域，或在下方按领域切换。</p></article>'
++      : cards.map((d) =>
++        `<article class="dimcard" data-dim="${esc(d.code)}">` +
++        `<div class="code">${esc(d.code)}</div><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p>` +
++        `<div class="count">${esc(d.label)}</div><div class="caveat">${esc(caveatText(dataset))}</div></article>`
++      ).join("");
+     const missing = position.dimensionProfile.missing.length;
+-    $("hidden-note").textContent = missing ? `另有 ${missing} 个维度暂无做法，不在本网格展示。` : "该岗位的维度已全部有做法。";
+-    if (!positionCode) { $("position-title").textContent = "请选择一个岗位"; $("position-meta").textContent = ""; $("hidden-note").textContent = ""; }
++    $("hidden-note").textContent = !positions.length ? "" : (missing ? `另有 ${missing} 个维度暂无做法，不在本网格展示。` : "该岗位的维度已全部有做法。");
++    if (!positionCode) { $("position-title").textContent = positions.length ? "请选择一个岗位" : "暂无可选岗位"; $("position-meta").textContent = positionHint; $("hidden-note").textContent = ""; }
+ 
+     const soft = softDrawableView(dataset);
+     $("soft-row").innerHTML = soft.drawable.map((d) =>
+diff --git a/academy/index.html b/academy/index.html
+index c506956..df98849 100644
+--- a/academy/index.html
++++ b/academy/index.html
+@@ -437,6 +437,7 @@ window.FSJson = (function () {
+ </nav>
+ 
+ <!-- ====== Hero + 主 CTA ====== -->
++<noscript><div style="max-width:1136px;margin:12px auto 0;padding:10px 14px;background:#fdf3e8;border:1px solid #e8c9a8;border-radius:8px;font-size:13px;line-height:1.7;color:#7a4a22">学习数据与岗位按钮需要脚本加载。未启用脚本时，可直接进入 <a href="/academy/core-courses/">核心课程</a>、<a href="/academy/dimensions/">按域查看岗位维度</a> 或 <a href="/academy/profile/">能力画像</a>；未指定岗位时先按服务领域选择岗位。</div></noscript>
+ <header class="academy-hero">
+   <div class="academy-hero-copy">
+     <div class="hero-badge">测 · 学 · 练 · 考 · 评</div>
+@@ -446,7 +447,7 @@ window.FSJson = (function () {
+       <a href="#academy-next-action" class="btn-primary">查看我的下一步</a>
+       <a href="/care-test/" class="btn-secondary">先测能力短板 · <span id="heroTestMin">20</span> 分钟</a>
+     </div>
+-    <div class="hero-trust">5 个服务领域 · <span id="heroPositionCombos">15</span> 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考试题库</div>
++    <div class="hero-trust">5 个服务领域 · <span id="heroPositionCombos">19</span> 个领域岗位组合 · 分域能力维度 + 跨域素养维度 · <span id="academyQuizCount">240</span> 道考试题库</div>
+   </div>
+   <figure>
+     <div class="academy-hero-media">
+@@ -476,14 +477,14 @@ window.FSJson = (function () {
+         </div>
+         <a id="academy-role-course-link" href="/academy/core-courses/">全部课程 ›</a>
+       </div>
+-      <div id="academy-role-buttons" role="group" aria-label="选择学习岗位"><span style="font-size:12px;color:#999">岗位加载中…</span></div>
++      <div id="academy-role-buttons" role="group" aria-label="选择学习岗位"><span style="font-size:12px;color:#999">岗位加载中…若未显示，<a href="/academy/dimensions/">按域查看岗位与能力维度</a>，先确定岗位再回来。</span></div>
+     </div>
+   </div>
+   <div id="academy-role-tops" hidden></div>
+   <div class="role-data-note" id="academy-role-coverage" aria-live="polite"></div>
+   <div id="academy-role-actions" hidden></div>
+   <!-- 计数单独成行：推荐卡由 role-entry.mjs 重绘，这条不参与重绘，避免「12 门 / 58 章」被覆盖后不可见。 -->
+-  <p id="academy-course-counts" style="margin:12px 0 0;font-size:12.5px;color:#77736a;line-height:1.7">通用核心课 <span data-fs-count="core_courses">—</span> 门 · <span data-fs-count="core_chapters">—</span> 章；章节进度按本机记录统计，课程按岗位做法条数排序，不代表岗位专属课程。</p>
++  <p id="academy-course-counts" style="margin:12px 0 0;font-size:12.5px;color:#77736a;line-height:1.7">通用核心课 <span data-fs-count="core_courses">…</span> 门 · <span data-fs-count="core_chapters">…</span> 章；章节进度按本机记录统计，课程按岗位做法条数排序，不代表岗位专属课程。</p>
+ 
+   <div class="learning-section-head">
+     <div>
+@@ -495,7 +496,7 @@ window.FSJson = (function () {
+   <div class="learning-card-grid" id="academy-recommendation-grid">
+     <a class="learning-card" href="/academy/core-courses/">
+       <div class="learning-card-cover course"><span>学</span><small>COURSE</small></div>
+-      <div class="learning-card-body"><span class="learning-card-tag">核心课程</span><h4>按岗位维度学重点</h4><p><span data-fs-count="core_courses">—</span> 门通用课 · <span data-fs-count="core_chapters">—</span> 章</p><div class="learning-card-meta"><span>章节进度以本机记录为准</span><span>去学习 ›</span></div></div>
++      <div class="learning-card-body"><span class="learning-card-tag">核心课程</span><h4>按岗位维度学重点</h4><p><span data-fs-count="core_courses">…</span> 门通用课 · <span data-fs-count="core_chapters">…</span> 章</p><div class="learning-card-meta"><span>章节进度以本机记录为准</span><span>去学习 ›</span></div></div>
+     </a>
+     <a class="learning-card" href="/academy/practice/">
+       <div class="learning-card-cover practice"><span>练</span><small>PRACTICE</small></div>
+@@ -757,11 +758,11 @@ window.FSJson = (function () {
+ 
+ <div class="plans">
+   <div class="plans-title">学习体系</div>
+-  <div class="plans-sub">按 <span data-fs-count="hard_dims">—</span> 个能力维度组织，与测评画像一一对应</div>
++  <div class="plans-sub">按 <span data-fs-count="hard_dims">…</span> 个能力维度组织，与测评画像一一对应</div>
+   <div class="plan-grid">
+     <a class="plan-card" href="/academy/core-courses/">
+       <div class="pc-icon">COURSES</div>
+-      <div class="pc-count"><span data-fs-count="core_courses">—</span><small>门</small></div>
++      <div class="pc-count"><span data-fs-count="core_courses">…</span><small>门</small></div>
+       <div class="pc-name">核心课</div>
+       <div class="pc-desc" id="pcCoursesDesc">获客触达 / 需求洞察 / 专业方案 / 带看谈判 / 交易履约 / 售后复购 / 数字化协同。测出短板补哪门。</div>
+       <span class="pc-tag">开放中</span>
+@@ -782,10 +783,10 @@ window.FSJson = (function () {
+     </a>
+     <a class="plan-card" href="/academy/ext-courses/">
+       <div class="pc-icon">EXTERNAL</div>
+-      <div class="pc-count"><span data-fs-count="ext_courses">—</span><small>门</small></div>
++      <div class="pc-count"><span data-fs-count="ext_courses">…</span><small>门</small></div>
+       <div class="pc-name">外部推荐课</div>
+       <div class="pc-desc">站外优质课程按维度精选——本站不重复造课，只做筛选和匹配。</div>
+-      <div class="pc-note" data-fs-ext-empty hidden>暂无外部推荐课</div>
++      <div class="pc-note" data-fs-ext-empty>暂无外部推荐课</div>
+       <span class="pc-tag">开放中</span>
+     </a>
+   </div>
+@@ -1255,27 +1256,24 @@ window.FSJson = (function () {
+ })();
+ </script>
+ <script>
+-/* 首屏「领域岗位组合数」：运行时统计 data/v3/dimensions_multi.json 中每个 domain 的 positions 合计，
+-   页面里的 15 是读取失败时的兜底值（权威表当前为 3+2+5+2+3=15），读到后由脚本覆盖，不写第二处数字。 */
++/* 首屏「领域岗位组合数」：与 v1.4.2 主线同一数据源 data/academy-v1.4.2.json，
++   页面里的 19 是读取失败时的兜底值（该表 positions 当前为 19 个），读到后由脚本覆盖。
++   2026-12-21：原读 data/v3/dimensions_multi.json（15 个）会把 v142 已渲染的 19 覆盖回 15，
++   造成同站 19/15 两处口径；旧表只保留给 role-paths 的存量逻辑，不再驱动首屏数量。 */
+ (function () {
+   var comboEl = document.getElementById('heroPositionCombos');
+   if (!comboEl) return;
+-  var MULTI_URL = '/data/v3/dimensions_multi.json';
++  var DATASET_URL = '/data/academy-v1.4.2.json';
+   var req = (window.FSJson && typeof window.FSJson.get === 'function')
+-    ? window.FSJson.get(MULTI_URL)
+-    : fetch(MULTI_URL, { cache: 'no-cache' }).then(function (res) {
++    ? window.FSJson.get(DATASET_URL)
++    : fetch(DATASET_URL, { cache: 'no-cache' }).then(function (res) {
+       if (!res.ok) throw new Error('HTTP ' + res.status);
+       return res.json();
+     });
+   req.then(function (data) {
+-    var domains = data && data.domains;
+-    if (!domains || typeof domains !== 'object') return;
+-    var total = 0;
+-    Object.keys(domains).forEach(function (key) {
+-      var positions = domains[key] && domains[key].positions;
+-      if (Array.isArray(positions)) total += positions.length;
+-    });
+-    if (total > 0) comboEl.textContent = String(total);
++    var positions = data && data.positions;
++    if (!Array.isArray(positions) || !positions.length) return;
++    comboEl.textContent = String(positions.length);
+   }).catch(function () { /* 读取失败保留兜底值 */ });
+ })();
+ </script>
+diff --git a/index.html b/index.html
+index f97bbd8..a0bf30a 100644
+--- a/index.html
++++ b/index.html
+@@ -428,7 +428,7 @@ html.light {
+             敢点开看依据
+           </h2>
+           <p class="text-muted-foreground leading-relaxed">
+-            现在就给你看三条——每一条都带源、带时效 · 底座 <span class="text-primary font-semibold" id="homeEntriesCount" data-truth="summary.entries_total" data-format="int">6,413</span>+ 条 · 持续核验中
++            现在就给你看三条——每一条都带源、带时效 · 底座 <span class="text-primary font-semibold" id="homeEntriesCount" data-truth="summary.entries_total" data-format="int">6,427</span>+ 条 · 持续核验中
+           </p>
+         </div>
+         <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+@@ -501,7 +501,7 @@ html.light {
+               <i data-lucide="book-open" class="w-5 h-5 text-primary"></i>
+             </div>
+             <h3 class="font-semibold text-foreground mb-1.5">知识底座</h3>
+-            <p class="text-sm text-muted-foreground leading-relaxed"><span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条，税费政策秒出答案</p>
++            <p class="text-sm text-muted-foreground leading-relaxed"><span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条，税费政策秒出答案</p>
+           </div>
+           <div class="rounded-xl border border-border bg-card p-5 hover:shadow-[0_8px_24px_-12px_rgba(26,61,36,0.15)] transition-all hover:-translate-y-0.5">
+             <div class="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center mb-3">
+@@ -522,7 +522,7 @@ html.light {
+               <i data-lucide="bar-chart-3" class="w-5 h-5 text-primary"></i>
+             </div>
+             <h3 class="font-semibold text-foreground mb-1.5">学习成长</h3>
+-            <p class="text-sm text-muted-foreground leading-relaxed">测短板 · 学补门 · 练场景 · 考过线 · 评画像</p>
++            <p class="text-sm text-muted-foreground leading-relaxed">测短板 · 学补缺 · 练场景 · 考过线 · 评画像</p>
+           </a>
+           <div class="rounded-xl border border-border bg-card p-5 hover:shadow-[0_8px_24px_-12px_rgba(26,61,36,0.15)] transition-all hover:-translate-y-0.5">
+             <div class="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center mb-3">
+diff --git a/tests/academy-fallback-sync.test.js b/tests/academy-fallback-sync.test.js
+new file mode 100644
+index 0000000..6d1d851
+--- /dev/null
++++ b/tests/academy-fallback-sync.test.js
+@@ -0,0 +1,90 @@
++/**
++ * 学习成长口径兜底同步断言（2026-12-21 周检补丁）
++ * ============================================================================
++ * 背景：页面数字在脚本加载前依赖静态兜底。12-21 周检发现三处兜底与实际数据源不一致：
++ *   1. 首页 data-truth 兜底 6,413，truth.json 已是 6,427；
++ *   2. 学习成长首屏岗位组合数静态兜底 15，v1.4.2 数据源已是 19，
++ *      且后置脚本读旧表 data/v3/dimensions_multi.json 会把 19 覆盖回 15；
++ *   3. 无脚本/弱网首访时首屏大量「—」占位，观感等同空态。
++ * 本文件把「兜底值 == 数据源」固化成断言，后续任一侧漂移即红。
++ * 只读 data/，零第三方依赖；不接入 ci.yml（不新增 job / check 名）。
++ *
++ * 运行：node --test tests/academy-fallback-sync.test.js
++ * ============================================================================
++ */
++'use strict';
++
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++
++const ROOT = path.resolve(__dirname, '..');
++const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
++
++const truth = JSON.parse(read('data/truth.json'));
++const academyData = JSON.parse(read('data/academy-v1.4.2.json'));
++const homeHtml = read('index.html');
++const academyHtml = read('academy/index.html');
++const dimensionsHtml = read('academy/dimensions/index.html');
++
++const ENTRIES_TOTAL = truth.summary.entries_total;
++const ENTRIES_LABEL = ENTRIES_TOTAL.toLocaleString('en-US');
++const POSITIONS_TOTAL = academyData.positions.length;
++
++// ---------- 首页词条口径 ----------
++test(`首页 data-truth 兜底等于 truth.json（${ENTRIES_LABEL}）`, () => {
++  // 只看可见 HTML：truth-loader 的用法注释（<script> 内）保留 6,413 示例，不参与展示口径。
++  const visible = homeHtml.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
++  const fallbacks = [...visible.matchAll(/data-truth="summary\.entries_total"[^>]*>([\d,]+)</g)].map((m) => m[1]);
++  assert.ok(fallbacks.length >= 2, `首页 entries_total 兜底点应至少 2 处，实际 ${fallbacks.length}`);
++  fallbacks.forEach((v) => {
++    assert.strictEqual(v, ENTRIES_LABEL, `首页 entries_total 兜底为 ${v}，truth.json 为 ${ENTRIES_LABEL}`);
++  });
++});
++
++test('首页不再出现历史口径 6,413 的可见兜底', () => {
++  const body = homeHtml.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
++  assert.ok(!/>6,413</.test(body), '首页可见正文仍有 6,413 兜底');
++});
++
++test('首页「学补缺」文案正确，不再出现「学补门」', () => {
++  assert.ok(homeHtml.includes('学补缺'), '首页缺少「学补缺」文案');
++  assert.ok(!homeHtml.includes('学补门'), '首页仍有错别字「学补门」');
++});
++
++// ---------- 学习成长岗位组合数 ----------
++test(`学习成长首屏岗位组合兜底等于 v1.4.2 positions（${POSITIONS_TOTAL}）`, () => {
++  const m = academyHtml.match(/<span id="heroPositionCombos">(\d+)<\/span>/);
++  assert.ok(m, '未找到 #heroPositionCombos 静态兜底');
++  assert.strictEqual(Number(m[1]), POSITIONS_TOTAL,
++    `#heroPositionCombos 兜底为 ${m[1]}，data/academy-v1.4.2.json positions 为 ${POSITIONS_TOTAL}`);
++});
++
++test('首屏岗位组合数运行时读 v1.4.2 表，不再被旧 15 个岗位的表覆盖', () => {
++  assert.ok(academyHtml.includes("'/data/academy-v1.4.2.json'"),
++    '首屏组合数脚本未指向 data/academy-v1.4.2.json');
++  assert.ok(!/heroPositionCombos[\s\S]{0,800}dimensions_multi\.json/.test(academyHtml),
++    '首屏组合数仍引用 data/v3/dimensions_multi.json（15 个岗位，会覆盖 19）');
++});
++
++// ---------- 无脚本/弱网首访空态 ----------
++test('学习成长首屏不再用「—」做计数占位，并提供显式空态引导', () => {
++  const countSpans = [...academyHtml.matchAll(/<span data-fs-count="([^"]+)">([^<]*)<\/span>/g)];
++  assert.ok(countSpans.length > 0, '未找到 data-fs-count 计数位');
++  countSpans.forEach(([, key, fallback]) => {
++    assert.notStrictEqual(fallback.trim(), '—', `data-fs-count="${key}" 仍以「—」占位`);
++  });
++  assert.ok(academyHtml.includes('<noscript>'), '缺少 <noscript> 空态引导');
++  assert.ok(academyHtml.includes('/academy/dimensions/'), '<noscript> 引导未给出岗位维度入口');
++});
++
++// ---------- 维度页无 position 引导 ----------
++test('维度页未带 position 时明确提示默认岗位，并带空列表防护', () => {
++  assert.ok(dimensionsHtml.includes('未指定岗位，已默认展示'),
++    '维度页缺少「未指定岗位」的显式提示');
++  assert.ok(/if \(!positions\.length\)/.test(dimensionsHtml),
++    '维度页缺少 positions 空列表防护（原逻辑会因 positions[0] 抛错整页失败）');
++  assert.ok(dimensionsHtml.includes('暂无可选岗位'),
++    '维度页空列表时缺少明确空态文案');
++});
+diff --git a/tests/academy-route-coverage.test.js b/tests/academy-route-coverage.test.js
+new file mode 100644
+index 0000000..455632d
+--- /dev/null
++++ b/tests/academy-route-coverage.test.js
+@@ -0,0 +1,92 @@
++/**
++ * 学习成长路由覆盖断言（2026-12-21 周检补丁）
++ * ============================================================================
++ * 背景：12-21 周检发现 /academy/dimensions/ 已在 main（页面 + sitemap），
++ * 但 _worker.js 的 KNOWN_ROUTES 未登记，生产 404。
++ * 该两条路由（dimensions / pack）由 #541 端侧 PR 统一登记，本补丁不重复加路由，
++ * 但测试要覆盖：合并 #541 后，带/不带尾斜杠都必须 200，未知路径仍 404。
++ *
++ * 本文件在路由尚未登记时只输出诊断并跳过行为断言（避免与 #541 合入顺序冲突）；
++ * #541 合并后自动转为强制断言。
++ * 只读仓库，零第三方依赖；不接入 ci.yml（不新增 job / check 名）。
++ *
++ * 运行：node --test tests/academy-route-coverage.test.js
++ * ============================================================================
++ */
++'use strict';
++
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const os = require('node:os');
++const { copyFile, mkdtemp, readFile } = require('node:fs/promises');
++const { pathToFileURL } = require('node:url');
++
++const ROOT = path.resolve(__dirname, '..');
++const workerSrc = fs.readFileSync(path.join(ROOT, '_worker.js'), 'utf8');
++
++function readKnownRoutes() {
++  const m = workerSrc.match(/const KNOWN_ROUTES = new Set\(\[([\s\S]*?)\]\);/);
++  assert.ok(m, '_worker.js 未找到 KNOWN_ROUTES 白名单');
++  return new Set([...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]));
++}
++const KNOWN = readKnownRoutes();
++const PENDING = ['/academy/dimensions', '/academy/dimensions/', '/academy/pack', '/academy/pack/'];
++
++test('academy 目录页路由登记：磁盘上每个 index.html 都应在 KNOWN_ROUTES', () => {
++  const academyDir = path.join(ROOT, 'academy');
++  const dirs = fs.readdirSync(academyDir, { withFileTypes: true })
++    .filter((d) => d.isDirectory() && fs.existsSync(path.join(academyDir, d.name, 'index.html')))
++    .map((d) => '/academy/' + d.name);
++  const missing = dirs.filter((p) => !KNOWN.has(p) && !KNOWN.has(p + '/'));
++  const unexpected = missing.filter((p) => !PENDING.includes(p) && !PENDING.includes(p + '/'));
++  assert.deepStrictEqual(unexpected, [],
++    `以下 academy 目录页未登记路由且不在 #541 待合入清单：${unexpected.join(', ')}`);
++});
++
++test('/academy/dimensions 与 /academy/pack 双变体 200、未知路径 404（合并 #541 后强制）', async (t) => {
++  const missing = PENDING.filter((p) => !KNOWN.has(p));
++  if (missing.length) {
++    t.diagnostic(`路由尚未出现在当前 main：${missing.join(', ')}。由 #541 端侧 PR 登记；本断言在合并后自动生效。`);
++    return;
++  }
++  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'fs-academy-route-'));
++  const workerPath = path.join(tmpDir, 'worker.mjs');
++  await copyFile(path.join(ROOT, '_worker.js'), workerPath);
++  const worker = (await import(pathToFileURL(workerPath).href)).default;
++
++  globalThis.caches = {
++    default: { match: async () => null, put: async () => undefined, delete: async () => false },
++  };
++  const homeHtml = await readFile(path.join(ROOT, 'index.html'));
++  const dimensionsHtml = await readFile(path.join(ROOT, 'academy/dimensions/index.html'));
++  const packHtml = await readFile(path.join(ROOT, 'academy/pack/index.html')).catch(() => dimensionsHtml);
++
++  // 模拟 Pages：已登记目录页带/不带尾斜杠都直接返回该目录 index.html；
++  // 未知路径回根 index.html（触发 Worker 的 SPA 软 404 判定）。
++  const env = {
++    ASSETS: {
++      fetch: async (req) => {
++        const p = new URL(req.url).pathname.replace(/\/$/, '');
++        if (p === '/academy/dimensions') return new Response(dimensionsHtml, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
++        if (p === '/academy/pack') return new Response(packHtml, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
++        return new Response(homeHtml, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
++      },
++    },
++  };
++  const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
++  const call = async (pathname) => {
++    const req = new Request(`https://fengsheng.tech${pathname}`, {
++      headers: { Host: 'fengsheng.tech', Origin: 'https://fengsheng.tech', 'User-Agent': 'Mozilla/5.0' },
++    });
++    return worker.fetch(req, env, ctx);
++  };
++
++  for (const p of ['/academy/dimensions/', '/academy/dimensions', '/academy/pack/', '/academy/pack']) {
++    const res = await call(p);
++    assert.strictEqual(res.status, 200, `GET ${p} 应为 200，实际 ${res.status}`);
++  }
++  const unknown = await call('/academy/__route_not_registered__/');
++  assert.strictEqual(unknown.status, 404, `未知路径应仍为 404，实际 ${unknown.status}`);
++});
+diff --git a/tests/fixtures/arch-contract-baseline.json b/tests/fixtures/arch-contract-baseline.json
+index e80f628..88e4821 100644
+--- a/tests/fixtures/arch-contract-baseline.json
++++ b/tests/fixtures/arch-contract-baseline.json
+@@ -44,11 +44,11 @@
+     },
+     {
+       "file": "academy/index.html",
+-      "line": 449,
+-      "snippet": "5 个服务领域 · 15 个领",
++      "line": 450,
++      "snippet": "5 个服务领域 · 19 个领",
+       "number": 5,
+       "unit": "个",
+-      "reason": "服务领域数量口径（data/v3/dimensions_multi.json 恒为 5 个 domain）；紧随其后的岗位组合数已改为运行时读取权威表（#heroPositionCombos），不再登记",
++      "reason": "服务领域数量口径（data/v3/dimensions_multi.json 恒为 5 个 domain）；紧随其后的岗位组合数由 #heroPositionCombos 运行时读 data/academy-v1.4.2.json（当前 19），本行只登记 5 个领域",
+       "owner": "小扣子",
+       "status": "registered"
+     },
