@@ -1317,7 +1317,7 @@ async function handleWotuSignup(request, env) {
       // 走 http:// + redirect: manual（绕过 CF HTTP→HTTPS 重定向丢 POST body）
       const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       if (upstream) {
-        const flaskResp = await fetch(upstream + '/api/register-json', {
+        let flaskResp = await fetch(upstream + '/api/register-json', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({ name, phone, job, city, school: '', grad_year: gradYear }),
