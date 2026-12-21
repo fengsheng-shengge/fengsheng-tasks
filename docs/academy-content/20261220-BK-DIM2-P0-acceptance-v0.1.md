@@ -6,8 +6,8 @@
 
 ## 输入件
 
-- 内容：`docs/academy-content/20261220-demand-insight-v1.1.md`（stable）
-- 结构化：`docs/academy-content/20261220-BK-DIM2-demand-insight-v1.1.content.json`
+- 内容：`docs/academy-content/20261220-BK-DIM2-demand-insight-v1.1.md`（M2 已合入 docs，a30b6b9）
+- 结构化：`docs/academy-content/20261220-BK-DIM2-demand-insight-v1.1.json`
 - 校验闸：`node scripts/verify_bk_dim2_content.mjs` → `PASS (10 items, 3 gates, 3 objectives)`
 - 内容对象：3 条能力项 + 3 条红线：BK-S1-1/BK-S1-2/BK-S1-3 + BK-S1-L1/L2/L3；课号 BK-01/BK-02；packId PK-BK-DIM2
 

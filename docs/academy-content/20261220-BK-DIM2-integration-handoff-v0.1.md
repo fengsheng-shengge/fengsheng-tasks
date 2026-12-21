@@ -4,8 +4,8 @@
 
 ## 输入
 
-- 内容 JSON：`docs/academy-content/20261220-BK-DIM2-demand-insight-v1.1.content.json`
-- 内容原文：`docs/academy-content/20261220-demand-insight-v1.1.md`
+- 内容 JSON：`docs/academy-content/20261220-BK-DIM2-demand-insight-v1.1.json`
+- 内容原文：`docs/academy-content/20261220-BK-DIM2-demand-insight-v1.1.md`
 - 校验：`node scripts/verify_bk_dim2_content.mjs` → PASS
 - 冻结数据：`data/academy-v1.4.2.json`（只读，不改）
 
