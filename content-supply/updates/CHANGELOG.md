@@ -2,6 +2,9 @@
 
 > 格式：日期 | 变更内容 | 版本/md5 | 拍板人 | 群通知凭证
 
+## 2026-12-21（2）
+- **A 级四项口径收紧（v1.3.9）+ 权威池补链 P0 启动**（生哥复核三偏差后拍板）：legalRef 6107 有值含 http 0、四项齐备 0、CASE 内 caseRef 34/878；A 级=source_url 已核验可达+authority official/court/data+lastVerified 90 天+caveat 非空（derived 不进 A）；首页双标签"已核验依据/可核验依据"，A=0 期间不宣称"每句话敢点开看依据"；lastVerified 刷新规则=仅真实核验动作可刷；判例"判项可核说理不可核"；P0 权威池 2607 补 URL（民法典 764 主力，映射搜索验证中）→P1 CASE 补 caseRef→P2 caveat→P3 二手房签约线专项 | batch1(82条)降级 B 级参考清单留痕；batch2 映射搜索验证进行中 | 生哥拍板 | #553 呈现规格更新
+
 ## 2026-12-21
 - **循证分级呈现规则 v1.3.8 + A 级池首批上架**（生哥 12-21 拍板"可以的"）：DICTIONARY v1.3.8 登记 evidence_grade 推导字段（A/B/C 三级不落库零迁移）；A 级池 82 条（101 候选全量 HTTP 验证，19 失效标待复验换源）——首页循证窗仅轮换 A 级，词条页"看依据"按分级渲染 | preview evidence_grade_batch1_20261221.json md5 027a90f9 | 小眼镜 | 呈现端实现待小扣子（issue 工单）
 
