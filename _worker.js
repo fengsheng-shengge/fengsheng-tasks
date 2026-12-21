@@ -5957,6 +5957,8 @@ export default {
         '/academy/profile', '/academy/profile/',
         '/academy/match', '/academy/match/',
         '/academy/ext-courses', '/academy/ext-courses/',
+        '/academy/dimensions', '/academy/dimensions/',
+        '/academy/pack', '/academy/pack/',
         '/design-prototype', '/design-prototype/',
         // 设计原型 v2.1（受门禁目录，已登录需能直达，避免 404 空页）
         '/design-prototype-v2.1', '/design-prototype-v2.1/',
