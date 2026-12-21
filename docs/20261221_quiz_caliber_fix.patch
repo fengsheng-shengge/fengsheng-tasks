@@ -1,0 +1,1938 @@
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 5d09123..116a30f 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -90,6 +90,7 @@ jobs:
+           node scripts/test_report_drafts.js
+           node scripts/test_atlas_progressive_loading.js
+           node scripts/test_truth_loader_inline.js
++          node --test scripts/test_quiz_numbers.mjs
+           node scripts/gen_academy_counts.mjs --check
+           node scripts/gen_decor_stages.mjs --check
+           python3 -m unittest scripts.test_knowledge_city_visibility
+diff --git a/about/index.html b/about/index.html
+index d48e8a4..25b5bc3 100644
+--- a/about/index.html
++++ b/about/index.html
+@@ -190,7 +190,7 @@ li { font-size: 15px; color: #555; margin-bottom: 6px; }
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -306,7 +306,8 @@ li { font-size: 15px; color: #555; margin-bottom: 6px; }
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -318,18 +319,16 @@ li { font-size: 15px; color: #555; margin-bottom: 6px; }
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -343,8 +342,6 @@ li { font-size: 15px; color: #555; margin-bottom: 6px; }
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -352,7 +349,7 @@ li { font-size: 15px; color: #555; margin-bottom: 6px; }
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/academy/exam/index.html b/academy/exam/index.html
+index 687e15a..85fb539 100644
+--- a/academy/exam/index.html
++++ b/academy/exam/index.html
+@@ -4,9 +4,9 @@
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>岗位考核 · 学习成长 | 风声聚匠星云</title>
+-<meta name="description" content="岗位考核 · 交易服务 12 维 × 10 题、家装服务 7 维 × 5 题 · 每次从该维备选池随机抽题 · 过 80 分拿维度认证 · 分数回写到能力画像">
++<meta name="description" content="岗位考核 · 交易服务 12 维 × 10 题、家装服务 12 维 × 5 题 · 每次从该维备选池随机抽题 · 过 80 分拿维度认证 · 分数回写到能力画像">
+ <meta property="og:title" content="岗位考核 · 学习成长 | 风声聚匠星云">
+-<meta property="og:description" content="交易 12 维 × 10 题 / 家装 7 维 × 5 题 · 从备选池随机抽题 · 过 80 分才回写能力画像">
++<meta property="og:description" content="交易 12 维 × 10 题 / 家装 12 维 × 5 题 · 从备选池随机抽题 · 过 80 分才回写能力画像">
+ <meta property="og:type" content="website">
+ <link rel="icon" href="/favicon.png" type="image/png">
+ <style>
+@@ -143,7 +143,7 @@ a{text-decoration:none;color:inherit}
+ 
+   <link rel="canonical" href="https://fengsheng.tech/academy/exam/">
+   <meta property="og:title" content="岗位考核 · 维度认证 | 风声聚匠星云">
+-  <meta property="og:description" content="经纪人岗位考核 · 180 题统一题库动态抽取 · 按买家/卖家/租客/业主/投资客角色差异化出题 · 过 80 分拿维度认证">
++  <meta property="og:description" content="经纪人岗位考核 · 240 道考核备选题（12 维 × 20）动态抽取 · 按买家/卖家/租客/业主/投资客角色差异化出题 · 过 80 分拿维度认证">
+   <meta property="og:image" content="https://fengsheng.tech/og-image.png">
+   <meta property="og:url" content="https://fengsheng.tech/academy/exam/">
+   <meta property="og:type" content="website">
+@@ -151,14 +151,14 @@ a{text-decoration:none;color:inherit}
+   <meta property="og:locale" content="zh_CN">
+   <meta name="twitter:card" content="summary_large_image">
+   <meta name="twitter:title" content="岗位考核 · 维度认证 | 风声聚匠星云">
+-  <meta name="twitter:description" content="经纪人岗位考核 · 180 题统一题库动态抽取 · 按买家/卖家/租客/业主/投资客角色差异化出题 · 过 80 分拿维度认证">
++  <meta name="twitter:description" content="经纪人岗位考核 · 240 道考核备选题（12 维 × 20）动态抽取 · 按买家/卖家/租客/业主/投资客角色差异化出题 · 过 80 分拿维度认证">
+   <meta name="twitter:image" content="https://fengsheng.tech/og-image.png">
+   <script type="application/ld+json">
+   {
+     "@context":"https://schema.org",
+     "@type":"WebPage",
+     "name":"岗位考核 · 维度认证 | 风声聚匠星云",
+-    "description":"经纪人岗位考核 · 180 题统一题库动态抽取 · 按买家/卖家/租客/业主/投资客角色差异化出题 · 过 80 分拿维度认证",
++    "description":"经纪人岗位考核 · 240 道考核备选题（12 维 × 20）动态抽取 · 按买家/卖家/租客/业主/投资客角色差异化出题 · 过 80 分拿维度认证",
+     "url":"https://fengsheng.tech/academy/exam/",
+     "inLanguage":"zh-CN",
+     "isPartOf":{
+@@ -316,7 +316,7 @@ window.__fsExamPositionsJson = fetch('/data/v3/dimensions_multi.json', { priorit
+ <div class="pg">
+   <!-- P2：本页此前无 h1，仅有 h2，标题层级从「岗位考核」直接跃到正文；原 h2 就地升为 h1，视觉不变、不重复 -->
+   <h1 class="pg-h">岗位考核</h1>
+-  <p class="pg-sub">12 维度 · 硬技能 7 维 + 软技能 5 维 · <b>每次开考从该维备选池随机抽题（交易每维 10 题、家装每维 5 题）</b>（题库合并后每维约 20 题备选）· 按买家/卖家/租客/业主/投资客差异化出题 · 选项自动打乱 · 过 80 分才回写到 <a href="/academy/profile/" style="color:#3d5a3e;font-weight:600">能力画像</a></p>
++  <p class="pg-sub">12 维度 · 硬技能 7 维 + 软技能 5 维 · <b>每次开考从该维备选池随机抽题（交易每维 10 题、家装每维 5 题）</b>（交易每维 20 题备选；家装每维 10 题备选）· 按买家/卖家/租客/业主/投资客差异化出题 · 选项自动打乱 · 过 80 分才回写到 <a href="/academy/profile/" style="color:#3d5a3e;font-weight:600">能力画像</a></p>
+ 
+   <!-- ========== 为什么要考 / 考完能干啥 / 有啥帮助 ========== -->
+   <div style="background:#f7f4ef;border:1px solid #e8e4d9;border-radius:8px;padding:14px 16px;margin:12px 0">
+@@ -1277,7 +1277,7 @@ async function startRolePaper() {
+ // ===== 统一题库抽取引擎 =====
+ // 从 /data/v3/quiz.json（180 题）按维度拉题，和硬编码题库合并
+ //   硬编码：精选题，每题都有知识底座 src 标注
+-//   qbank：扩充题，总量 180 题（12 维 × 15）
++//   交易域扩充源：/data/v3/quiz.json（单文件 180 题，12 维 × 15；每维最多补 10 题进考核池）
+ // 缓存策略：localStorage['fs_qbank_cache'] + 版本号校验
+ var QBANK_URL = '/data/v3/quiz.json';
+ var QBANK_CACHE_KEY = 'fs_qbank_cache';
+@@ -1391,7 +1391,7 @@ function bootstrapQbank() {
+       var totalQs = Object.values(EXAM_DB).reduce(function(s,d){ return s + d.total; }, 0);
+       var sub = document.querySelector('.pg-sub');
+       if (sub) {
+-        sub.textContent = '（共 ' + totalQs + ' 题 · 每次开考从每维 10 题备选池随机抽 5 题 · 选项自动打乱 · 分数回写到能力画像）';
++        sub.textContent = '（共 ' + totalQs + ' 题 · 每次开考从每维 20 题备选池随机抽 10 题 · 选项自动打乱 · 分数回写到能力画像）';
+       }
+       updateExamBankNotice();
+       renderGrid();
+@@ -2462,7 +2462,7 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -2578,7 +2578,8 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -2590,18 +2591,16 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -2615,8 +2614,6 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -2624,7 +2621,7 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/academy/index.html b/academy/index.html
+index c506956..34c3e9f 100644
+--- a/academy/index.html
++++ b/academy/index.html
+@@ -446,7 +446,7 @@ window.FSJson = (function () {
+       <a href="#academy-next-action" class="btn-primary">查看我的下一步</a>
+       <a href="/care-test/" class="btn-secondary">先测能力短板 · <span id="heroTestMin">20</span> 分钟</a>
+     </div>
+-    <div class="hero-trust">5 个服务领域 · <span id="heroPositionCombos">15</span> 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考试题库</div>
++    <div class="hero-trust">5 个服务领域 · <span id="heroPositionCombos">15</span> 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考核备选</div>
+   </div>
+   <figure>
+     <div class="academy-hero-media">
+@@ -653,35 +653,35 @@ window.FSJson = (function () {
+   var DEFAULT_DOMAIN = 'TRANSACTION';
+   var DOMAIN_LABELS = {
+     ASSET: {
+-      label: '资产运营', dims: 7, scenes: 18, exam_qs: 180, role: '资管经理·租赁管家',
++      label: '资产运营', dims: 7, scenes: 18, exam_pool: 240, exam_single: '单次 10–120 题', role: '资管经理·租赁管家',
+       timeline_sub: '资管经理与租赁管家按岗位维度，从需求、方案、履约等短板切入',
+       courses_desc: '暂用通用交易课程，按资产运营岗位维度排序；本页尚未接入资产运营专属课程。',
+       scene_desc: '暂用通用交易场景做沟通与判断练习，非资产运营岗位专属场景。',
+       exam_desc: '暂用通用交易题库，按资产运营岗位维度组卷；非岗位专属题库。'
+     },
+     AFTER: {
+-      label: '后市场服务', dims: 7, scenes: 18, exam_qs: 180, role: '维修师傅·家政保洁',
++      label: '后市场服务', dims: 7, scenes: 18, exam_pool: 240, exam_single: '单次 10–120 题', role: '维修师傅·家政保洁',
+       timeline_sub: '维修师傅与家政保洁按岗位维度，从履约、方案与服务维度切入',
+       courses_desc: '暂用通用交易课程，按后市场岗位维度排序；本页尚未接入维修、保洁专属课程。',
+       scene_desc: '暂用通用交易场景做服务沟通练习，非维修或保洁岗位专属场景。',
+       exam_desc: '暂用通用交易题库，按后市场岗位维度组卷；非岗位专属题库。'
+     },
+     TRANSACTION: {
+-      label: '交易服务', dims: 7, scenes: 18, exam_qs: 120, role: '经纪人',
++      label: '交易服务', dims: 7, scenes: 18, exam_pool: 240, exam_single: '单次 10–120 题', role: '经纪人',
+       timeline_sub: '新经纪人按下方顺序走一遍，老经纪人从任意步切入均可',
+       courses_desc: '获客触达 / 需求洞察 / 专业方案 / 带看谈判 / 交易履约 / 售后复购 / 数字化协同。测出短板补哪门。',
+       scene_desc: '模拟交易场景的真实对话——买家压价怎么回、独家委托怎么签、异议怎么拆。练完给评分和话术复盘。',
+       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
+     },
+     DECOR: {
+-      label: '家装服务', dims: 7, scenes: 6, exam_qs: 35, role: '设计师·工长·项目经理',
++      label: '家装服务', dims: 7, scenes: 6, exam_pool: 120, exam_single: '单次 60 题', role: '设计师·工长·项目经理',
+       timeline_sub: '设计师/工长/项目经理按下方顺序走一遍，从短板维度切入',
+       courses_desc: '品牌获客 / 住户画像 / 全案设计 / 方案呈现 / 施工交底 / 交付兑现 / 数字化工具。测出短板补哪门。',
+       scene_desc: '模拟家装场景的真实对话——报价比隔壁贵 2 万怎么回、承重墙能不能砸怎么说、软装硬装先后怎么排。练完给评分和话术复盘。',
+       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
+     },
+     SPECIAL: {
+-      label: '特殊居住', dims: 7, scenes: 4, exam_qs: 30, role: '适老顾问·旅居顾问·商业地产',
++      label: '特殊居住', dims: 7, scenes: 4, exam_pool: 240, exam_single: '单次 10–120 题', role: '适老顾问·旅居顾问·商业地产',
+       timeline_sub: '适老顾问/旅居顾问按下方顺序走一遍，从短板维度切入',
+       courses_desc: '获客触达 / 需求洞察（老人身体评估/旅居动机识别） / 专业方案（适老化改造/旅居目的地匹配） / 带看谈判 / 交易履约（合规风控） / 售后复购 / 数字化协同。测出短板补哪门。',
+       scene_desc: '模拟特殊居住场景的真实对话——老人身体评估有哪些维度怎么聊、家属意见不一致怎么协调、适老化改造方案怎么报价。练完给评分和话术复盘。',
+@@ -720,32 +720,35 @@ window.FSJson = (function () {
+     var info = DOMAIN_LABELS[CURRENT_DOMAIN];
+     var h1 = document.querySelector('.academy-hero h1');
+     if(h1) h1.innerHTML = '持续学习，<br>把服务做专业。';
+-    // hero-trust 只更新题库数量，不重建首屏说明和岗位数量。
++    var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
++    // 题量口径：exam_pool = 考核备选池；exam_single = 单次组卷范围（不是题库量）
++    function applyExamPool(val){
++      if (typeof val !== 'number') return;
++      var pool = val.toLocaleString('en-US');
++      _('academyQuizCount', function(e){ e.textContent = pool; });
++      _('academyQuizCount2', function(e){ e.textContent = pool; });
++      _('academyQuizBig', function(e){ e.innerHTML = pool + '<small>道备选</small>'; });
++      _('academyQuizTotal', function(e){ e.textContent = pool; });
++    }
++    applyExamPool(info.exam_pool);
++    _('academyQuizSingle', function(e){ e.textContent = info.exam_single; });
++    // 数字以 truth.json 为准；truth 不可用时保留 DOMAIN_LABELS 的兜底值。
+     if (window.TruthLoader && typeof window.TruthLoader.get === 'function') {
+       window.TruthLoader.get().then(function (truth) {
+         var path = CURRENT_DOMAIN === 'DECOR'
+           ? 'summary.exam_decor_questions'
+-          : CURRENT_DOMAIN === 'SPECIAL'
+-          ? 'summary.exam_special_questions'
+           : 'summary.exam_transaction_max_questions';
+         var val = path.split('.').reduce(function (o, k) { return o && o[k]; }, truth);
+-        var countEl = document.getElementById('academyQuizCount');
+-        if (countEl && typeof val === 'number') {
+-          countEl.textContent = val.toLocaleString('en-US');
+-        }
++        applyExamPool(val);
+       }).catch(function () { /* 保留兜底值 */ });
+     }
+     // timeline & plans：domain 相关的硬编码动态替换
+-    var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
+     _('tcSub',          function(e){ e.textContent = info.timeline_sub; });
+     _('tcSceneCount',   function(e){ e.textContent = info.scenes; });
+     _('heroTestMin',    function(e){ e.textContent = info.test_min || 20; });
+-    _('academyQuizCount2', function(e){ e.textContent = info.exam_qs; });
+     _('pcSceneCount',   function(e){ e.innerHTML = info.scenes + '<small>个</small>'; });
+     _('pcCoursesDesc',  function(e){ e.textContent = info.courses_desc; });
+     _('pcSceneDesc',    function(e){ e.textContent = info.scene_desc; });
+-    _('academyQuizBig', function(e){ e.innerHTML = info.exam_qs + '<small>道</small>'; });
+-    _('academyQuizTotal', function(e){ e.textContent = info.exam_qs; });
+   };
+   applyDomain();
+   // DOMContentLoaded 再跑一次——plans/link-box 等靠后 DOM 可能还没解析
+@@ -775,9 +778,9 @@ window.FSJson = (function () {
+     </a>
+     <a class="plan-card" href="/academy/exam/">
+       <div class="pc-icon">ASSESSMENT</div>
+-      <div class="pc-count" id="academyQuizBig">240<small>道</small></div>
++      <div class="pc-count" id="academyQuizBig">240<small>道备选</small></div>
+       <div class="pc-name">考核题库</div>
+-      <div class="pc-desc">学完练完再考——从 <span id="academyQuizTotal">240</span> 道题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。</div>
++      <div class="pc-desc">学完练完再考——考核备选 <span id="academyQuizTotal">240</span> 道 · <span id="academyQuizSingle">单次 10–120 题</span>，按岗位/维度抽题，过线进阶，不过回炉。分数计入能力画像。</div>
+       <span class="pc-tag">开放中</span>
+     </a>
+     <a class="plan-card" href="/academy/ext-courses/">
+@@ -791,34 +794,10 @@ window.FSJson = (function () {
+   </div>
+ </div>
+ 
+-<!-- ====== 题库全景 + 7 岗位一键抽题（动态渲染自 truth.json） ====== -->
+-<div id="quizExplorer" style="display:none;max-width:1136px;margin:0 auto 32px;padding:24px;border-radius:8px;background:#fff;border:1px solid #e8e4d9">
+-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+-    <div>
+-      <div style="font-size:18px;font-weight:700;color:#1a1a1a">题库全景 · <span id="qeTotal" style="color:#3d5a3e">215</span> 道</div>
+-      <div id="qeSub" style="font-size:12.5px;color:#555;margin-top:3px">2 个题库 · <span id="qeDomains">0</span> 个业务域 · <span id="qeRoles">0</span> 个角色标签</div>
+-    </div>
+-    <a href="/knowledge/quiz/" style="background:#3d5a3e;color:#fff;padding:9px 18px;border-radius:8px;font-weight:600;text-decoration:none;font-size:13px">进入动态题库 →</a>
+-  </div>
+-
+-  <!-- 岗位分布条 -->
+-  <div style="margin-bottom:16px">
+-    <div style="font-size:12px;font-weight:600;color:#555;margin-bottom:8px">角色题次分布（按 consumer 标签聚合；同题可计入多个标签，非去重题数）</div>
+-    <div id="qeRoleBars" style="display:flex;flex-direction:column;gap:6px"></div>
+-  </div>
+-
+-  <!-- TOP 业务域 -->
+-  <div style="margin-bottom:16px">
+-    <div style="font-size:12px;font-weight:600;color:#555;margin-bottom:8px">高频业务域 TOP 5</div>
+-    <div id="qeDomainChips" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+-  </div>
+-
+-  <!-- 岗位一键抽题 -->
+-  <div style="border-top:1px solid #e8e4d9;padding-top:14px">
+-    <div style="font-size:12px;font-weight:600;color:#555;margin-bottom:10px">各角色通用自测入口（不同于上方“学练考”的岗位综合考核；题次不代表去重题数）</div>
+-    <div id="qeRoleBtns" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px"></div>
+-  </div>
+-</div>
++<!-- 题库结构口径统一放知识库页，学习中心只保留考试备选池一个主语 -->
++<p class="quiz-caliber-link" style="max-width:1136px;margin:0 auto 28px;padding:0 24px;font-size:12.5px;color:#77736a;line-height:1.8">
++  想问题库是怎么构成的？<a href="/knowledge/quiz/" style="color:#3d5a3e;font-weight:600;text-decoration:none">看题库结构与去重口径 →</a>
++</p>
+ 
+ <div class="link-section">
+   <div class="link-box">
+@@ -870,95 +849,6 @@ window.FSJson = (function () {
+   <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
+ </footer>
+ 
+-<!-- 🆕 题库全景动态渲染（fetch truth.json） -->
+-<script>
+-(function(){
+-  var ROLE_LABELS = [
+-    { key:'BROKER',     label:'经纪人' },
+-    { key:'LEASE',      label:'租赁' },
+-    { key:'ELDER',      label:'适老' },
+-    { key:'TRAVEL',     label:'旅居' },
+-    { key:'COMMERCIAL', label:'商办' },
+-    { key:'NEW_HOME',   label:'新房' },
+-    { key:'DESIGNER',   label:'家装' },
+-  ];
+-  var ROLE_CONSUMER_MAP = {
+-    'BROKER':['buyer','seller','renter','landlord'],
+-    'LEASE':['landlord','renter'],
+-    'ELDER':['elder','family'],
+-    'TRAVEL':['traveler','elder','family'],
+-    'COMMERCIAL':['enterprise','landlord'],
+-    'NEW_HOME':['buyer','landlord','renter','seller'],
+-    'DESIGNER':['designer','pm_decor','craftsman','buyer','renter'],
+-  };
+-
+-  // 同 URL 在途单飞：与页尾 truth-loader 共用一次请求（此前每页各拉 2 次）
+-  ((window.FSJson && typeof window.FSJson.get === 'function')
+-    ? window.FSJson.get('/data/truth.json')
+-    : fetch('/data/truth.json?_=' + Date.now()).then(function(r){ return r.ok ? r.json() : null; }))
+-    .then(function(t){
+-      if(!t || !t.quiz) return;
+-      var total = t.summary.quiz_total_questions;
+-      var files = t.summary.quiz_files_count;
+-      var roles_dist = t.quiz.roles_distribution || {};
+-      var domains_dist = t.quiz.domains_distribution || {};
+-
+-      // 1. 顶部数字
+-      document.getElementById('qeTotal').textContent = total.toLocaleString();
+-      document.getElementById('qeDomains').textContent = Object.keys(domains_dist).length;
+-      document.getElementById('qeRoles').textContent = Object.keys(roles_dist).length;
+-      document.getElementById('qeSub').textContent = files + ' 个题库 · ' + Object.keys(domains_dist).length + ' 个业务域 · ' + Object.keys(roles_dist).length + ' 个角色标签';
+-
+-      // 2. 角色题次分布条：同一题可命中多个 consumer 标签，不能跨标签相加为去重题数。
+-      var barsEl = document.getElementById('qeRoleBars');
+-      var maxBar = 0;
+-      var barData = [];
+-      ROLE_LABELS.forEach(function(r){
+-        var sum = 0;
+-        (ROLE_CONSUMER_MAP[r.key] || []).forEach(function(cr){ sum += roles_dist[cr] || 0; });
+-        barData.push({ label: r.label, count: sum });
+-        if(sum > maxBar) maxBar = sum;
+-      });
+-      barData.sort(function(a,b){ return b.count - a.count; });
+-      barsEl.innerHTML = barData.map(function(b){
+-        var pct = maxBar ? b.count / maxBar * 100 : 0;
+-        return '<div style="display:flex;align-items:center;gap:10px">' +
+-               '<span style="width:4px;height:14px;background:#3d5a3e;flex-shrink:0"></span>' +
+-               '<span style="width:42px;font-size:12px;font-weight:700;color:#444">' + b.label + '</span>' +
+-               '<div style="flex:1;height:8px;background:rgba(0,0,0,.06);border-radius:4px;overflow:hidden">' +
+-               '<div style="width:' + pct + '%;height:100%;background:#3d5a3e;border-radius:0"></div></div>' +
+-               '<span style="font-size:11px;color:#666;width:72px;text-align:right">' + b.count.toLocaleString() + ' 题次</span>' +
+-               '</div>';
+-      }).join('');
+-
+-      // 3. TOP 5 业务域 chips
+-      var domEl = document.getElementById('qeDomainChips');
+-      var top5 = Object.keys(domains_dist).sort(function(a,b){ return domains_dist[b]-domains_dist[a]; }).slice(0,5);
+-      domEl.innerHTML = top5.map(function(d){
+-        var dPct = total ? Math.round(domains_dist[d]/total*100) : 0;
+-        return '<span style="padding:5px 12px;border-radius:8px;background:#f7f4ef;border:1px solid #e8e4d9;font-size:12px;color:#555">' +
+-               d + ' <b style="color:#3d5a3e">' + domains_dist[d].toLocaleString() + '</b> <span style="color:#555">' + dPct + '%</span></span>';
+-      }).join('');
+-
+-      // 4. 角色通用自测按钮；consumer 计数为题次而非去重题库容量。
+-      var btnsEl = document.getElementById('qeRoleBtns');
+-      btnsEl.innerHTML = ROLE_LABELS.map(function(r){
+-        var sum = 0;
+-        (ROLE_CONSUMER_MAP[r.key] || []).forEach(function(cr){ sum += roles_dist[cr] || 0; });
+-        var href = '/knowledge/quiz/?role=' + r.key + '&count=20';
+-        return '<a href="' + href + '" style="display:block;padding:12px;border-radius:8px;background:#f7f4ef;border:1px solid #e8e4d9;text-decoration:none;color:#555;font-size:12.5px;font-weight:500" onmouseover="this.style.borderColor=\'#3d5a3e\'" onmouseout="this.style.borderColor=\'#e8e4d9\'">' +
+-               '<div style="font-weight:600;color:#3d5a3e">' + r.label + '抽20题</div>' +
+-               '<div style="font-size:10.5px;color:#555;margin-top:3px">' + sum.toLocaleString() + ' 题次</div>' +
+-               '</a>';
+-      }).join('');
+-
+-      // 显示模块
+-      var exp = document.getElementById('quizExplorer');
+-      if(exp) exp.style.display = 'block';
+-    })
+-    .catch(function(){});
+-})();
+-</script>
+ <script src="/academy/decor-catalog.js"></script>
+ <script src="/academy/decor-learning.js"></script>
+ <script type="module" src="/academy/role-entry.mjs"></script>
+@@ -983,7 +873,7 @@ window.FSJson = (function () {
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -1099,7 +989,8 @@ window.FSJson = (function () {
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -1111,18 +1002,16 @@ window.FSJson = (function () {
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -1136,8 +1025,6 @@ window.FSJson = (function () {
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -1145,7 +1032,7 @@ window.FSJson = (function () {
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/agent-academy/index.html b/agent-academy/index.html
+index 51bb98f..d9b07ec 100644
+--- a/agent-academy/index.html
++++ b/agent-academy/index.html
+@@ -499,7 +499,7 @@ a{color:var(--p);text-decoration:none}
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -615,7 +615,8 @@ a{color:var(--p);text-decoration:none}
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -627,18 +628,16 @@ a{color:var(--p);text-decoration:none}
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -652,8 +651,6 @@ a{color:var(--p);text-decoration:none}
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -661,7 +658,7 @@ a{color:var(--p);text-decoration:none}
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/assets/truth-loader.js b/assets/truth-loader.js
+index 7fdba95..303e755 100644
+--- a/assets/truth-loader.js
++++ b/assets/truth-loader.js
+@@ -8,7 +8,7 @@
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -124,7 +124,8 @@
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -136,18 +137,16 @@
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -161,8 +160,6 @@
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -170,7 +167,7 @@
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/care-test/index.html b/care-test/index.html
+index 5f18b76..b253d1b 100644
+--- a/care-test/index.html
++++ b/care-test/index.html
+@@ -725,7 +725,7 @@ var DOMAIN_CONFIGS = {
+ // 默认：交易域
+ var CURRENT_DOMAIN = 'TRANSACTION';
+ var SELECTED_DOMAINS = ['TRANSACTION'];  // 本次参与出题的领域（多域相加，全选才等于题库合计）
+-var SELF_TEST_TOTAL = 215;               // care-test 自测题库合计（交易 180 + 家装 35），只作题库总量
++var SELF_TEST_TOTAL = 215;               // care-test 自测题库合计 fallback（交易 180 + 家装 35）；启动后以 truth.json 为准
+ var REQUESTED_DOMAIN = 'TRANSACTION';
+ var DOMAIN_TEST_SUPPORTED = false;
+ var DOMAIN_EXPERIENCE_ONLY = false;
+@@ -926,6 +926,13 @@ function convertQuiz(rawQuestions){
+ 
+ // 启动：先解析 URL domain 参数 → 选题库 → 加载
+ (function boot(){
++  // 自测题库总量以 truth.json 为准；只影响文案，不影响选题与判分。
++  if (window.TruthLoader && typeof window.TruthLoader.get === 'function') {
++    window.TruthLoader.get().then(function(t){
++      var n = t && t.summary && t.summary.self_test_total;
++      if (typeof n === 'number' && n > 0) SELF_TEST_TOTAL = n;
++    }).catch(function(){ /* 保留 215 fallback */ });
++  }
+   var params = new URLSearchParams(window.location.search);
+   var domainParam = (params.get('domain') || 'TRANSACTION').toUpperCase();
+   // 跨域合计：?domains=TRANSACTION,DECOR（care-test 自测全选才是题库合计）；单域仍走原路径
+@@ -2493,7 +2500,7 @@ window.addEventListener('beforeunload', function() {
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -2609,7 +2616,8 @@ window.addEventListener('beforeunload', function() {
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -2621,18 +2629,16 @@ window.addEventListener('beforeunload', function() {
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -2646,8 +2652,6 @@ window.addEventListener('beforeunload', function() {
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -2655,7 +2659,7 @@ window.addEventListener('beforeunload', function() {
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/data/truth.json b/data/truth.json
+index c564dec..46601bf 100644
+--- a/data/truth.json
++++ b/data/truth.json
+@@ -434,7 +434,9 @@
+   "exam": {
+     "transaction_core_questions": 120,
+     "transaction_max_questions": 240,
++    "transaction_per_paper_questions": 120,
+     "decor_questions": 120,
++    "decor_per_paper_questions": 60,
+     "cap": 240,
+     "transaction_dimensions": {
+       "DIM-1": 10,
+@@ -464,7 +466,7 @@
+       "SOFT-4": 10,
+       "SOFT-5": 10
+     },
+-    "note": "core=页面内嵌精选；max=cap=合并 qbank 后理论上限（按题干去重后可能略低）"
++    "note": "max=cap=考核备选池（每维硬编码 + 最多 10 道 qbank 扩充，去重后可能略低）；*_per_paper_questions=单次组卷题数"
+   },
+   "scene_cards": {
+     "total": 0,
+@@ -684,13 +686,15 @@
+     "knowledge_quiz_unique": 15176,
+     "exam_transaction_core_questions": 120,
+     "exam_transaction_max_questions": 240,
++    "exam_transaction_per_paper_questions": 120,
+     "exam_decor_questions": 120,
++    "exam_decor_per_paper_questions": 60,
+     "scene_cards_total": 0,
+     "word_count_estimate": 3085933,
+     "per_entry_avg_chars": 480
+   },
+   "meta": {
+-    "generated_at": "2026-12-19",
++    "generated_at": "2026-12-21",
+     "generator": "scripts/build_truth.py",
+     "version": 1
+   }
+diff --git a/dictionary/index.html b/dictionary/index.html
+index 59bab3e..5167dca 100644
+--- a/dictionary/index.html
++++ b/dictionary/index.html
+@@ -1258,7 +1258,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -1374,7 +1374,8 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -1386,18 +1387,16 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -1411,8 +1410,6 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -1420,7 +1417,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/index.html b/index.html
+index f97bbd8..d803e3c 100644
+--- a/index.html
++++ b/index.html
+@@ -819,7 +819,7 @@ html.light {
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -935,7 +935,8 @@ html.light {
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -947,18 +948,16 @@ html.light {
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -972,8 +971,6 @@ html.light {
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -981,7 +978,7 @@ html.light {
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/knowledge/atlas/index.html b/knowledge/atlas/index.html
+index b3237d9..4846373 100644
+--- a/knowledge/atlas/index.html
++++ b/knowledge/atlas/index.html
+@@ -3508,9 +3508,8 @@ async function loadEvidenceStats(){
+         bar('authBarData','data',mx,a);
+         bar('authBarDerived','derived',mx,a);
+         console.log('✅ authority 统计已从 truth.json 校正:', total,'条 · authority',JSON.stringify(a));
+-        // B 口径：题库速览只展示 40,491（题库文件合计）；215 只用于 care-test 自测
++        // B 口径：题库速览只展示 40,491（题库文件合计）；215（care-test 自测）由 truth-loader 统一写入 #quizHowNum
+         set('quizStatNum',(truth.summary.quiz_files_total||0).toLocaleString());
+-        set('quizHowNum',(truth.summary.self_test_total||0).toLocaleString());
+         // 工程规模数字（从 truth.summary 统一口径覆盖）
+         set('kbWordCount',Math.round((truth.summary.word_count_estimate||0)/10000));
+         set('kbAvgChars',truth.summary.per_entry_avg_chars||'?');
+@@ -3591,7 +3590,7 @@ loadEvidenceStats(); // 证据统计接口驱动（authority 分布/治理指标
+         html += chip('题库文件合计 ' + (s.knowledge_quiz_total||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+         html += chip('唯一题干 ' + (s.knowledge_quiz_unique||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+         html += chip('care-test 自测 ' + (s.self_test_total||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+-        html += chip('考核上限 ' + (s.exam_cap||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
++        html += chip('考核备选 ' + (s.exam_cap||0).toLocaleString(), '#1a3d24', 'rgba(26,61,36,.08)');
+         calEl.innerHTML = html;
+       }
+       var overview = document.getElementById('quizOverview');
+@@ -3759,7 +3758,7 @@ function locateDomain(domainCode){
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -3875,7 +3874,8 @@ function locateDomain(domainCode){
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -3887,18 +3887,16 @@ function locateDomain(domainCode){
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -3912,8 +3910,6 @@ function locateDomain(domainCode){
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -3921,7 +3917,7 @@ function locateDomain(domainCode){
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/knowledge/index.html b/knowledge/index.html
+index 1a877ef..59af9e4 100644
+--- a/knowledge/index.html
++++ b/knowledge/index.html
+@@ -255,7 +255,7 @@
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -371,7 +371,8 @@
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -383,18 +384,16 @@
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -408,8 +407,6 @@
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -417,7 +414,7 @@
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/knowledge/quiz/index.html b/knowledge/quiz/index.html
+index 5d4d884..a9782b8 100644
+--- a/knowledge/quiz/index.html
++++ b/knowledge/quiz/index.html
+@@ -258,7 +258,7 @@ body{font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei
+   <div class="head">
+     <div class="tag"><span style="display:inline-block;width:6px;height:6px;background:var(--p);border-radius:50%"></span> 掌握度自测</div>
+     <h1>知识库 · 按业务模块测评</h1>
+-    <p><b data-truth="summary.quiz_files_count">16</b> 个题库 · <b data-truth="summary.quiz_files_total" data-format="int">40,491</b> 题（题库文件合计）；去重后 <b data-truth="summary.quiz_unique_total" data-format="int">15,176</b> 道唯一题干。错题可一键反查词条温习。</p>
++    <p><b data-truth="summary.quiz_files_count">16</b> 个题库文件 · <b data-truth="summary.quiz_files_total" data-format="int">40,491</b> 条题目记录（跨岗位重复计入）；去重后 <b data-truth="summary.quiz_unique_total" data-format="int">15,176</b> 道唯一题干。以上为题库文件技术口径，不是单次测题量。错题可一键反查词条温习。</p>
+   </div>
+ 
+   <!-- 头部统计 -->
+@@ -1247,7 +1247,7 @@ function finish(){
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -1363,7 +1363,8 @@ function finish(){
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -1375,18 +1376,16 @@ function finish(){
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -1400,8 +1399,6 @@ function finish(){
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -1409,7 +1406,7 @@ function finish(){
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/scene/index.html b/scene/index.html
+index b791629..8f9948a 100644
+--- a/scene/index.html
++++ b/scene/index.html
+@@ -905,7 +905,7 @@ function escapeHtml(str) {
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -1021,7 +1021,8 @@ function escapeHtml(str) {
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -1033,18 +1034,16 @@ function escapeHtml(str) {
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -1058,8 +1057,6 @@ function escapeHtml(str) {
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -1067,7 +1064,7 @@ function escapeHtml(str) {
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/scripts/build_truth.py b/scripts/build_truth.py
+index 990e16d..54472d6 100644
+--- a/scripts/build_truth.py
++++ b/scripts/build_truth.py
+@@ -12,7 +12,7 @@ data/quiz_loadable.json — 题库五条可加载判定明细（T11 阶段 0）
+   quiz_files_total  40,491  内部，题库文件行数合计（PR-4′ 不变式 I-1）
+   quiz_unique_total 15,176  内部，唯一题干（与 audit_quiz_duplicates.py 同源）
+   self_test_total      215  外部，页面自测（care-test 实际消费的题库）
+-  exam_cap             240  外部，页面考核（academy/exam 单次组卷上限）
++  exam_cap             240  外部，页面考核备选池（academy/exam 可抽题总量，非单次组卷）
+ 页面/meta/og/JSON-LD 只允许出现 215 / 240。
+ 
+ 由 scripts/build_truth.py 自动生成。
+@@ -369,6 +369,17 @@ def build_exam_metrics(base=BASE):
+     transaction_dims = _extract_js_object_literal(html, 'EXAM_DB') or {}
+     decor_dims = _extract_js_object_literal(html, 'EXAM_DB_DECOR') or {}
+     core = sum(transaction_dims.values())
++    # 单次组卷题数（不是题库量）：默认每维 10 题；DECOR 分支把它改为 5 题。
++    q_per_dim = 10
++    m = re.search(r'var\s+EXAM_Q_PER_DIM\s*=\s*(\d+)', html)
++    if m:
++        q_per_dim = int(m.group(1))
++    decor_q_per_dim = 5
++    m = re.search(r"EXAM_Q_PER_DIM\s*=\s*(\d+);\s*//\s*DECOR", html)
++    if m:
++        decor_q_per_dim = int(m.group(1))
++    transaction_per_paper = len(transaction_dims) * q_per_dim
++    decor_per_paper = len(decor_dims) * decor_q_per_dim
+     # getMergedExamDB(capPerDim=20)：每维硬编码 10 + 最多 10 道 qbank 扩充。
+     # 用真实自测 qbank 各维可用题数计算理论上限，避免再次写死。
+     qbank_path = os.path.join(base, 'data', 'v3', 'quiz.json')
+@@ -387,11 +398,13 @@ def build_exam_metrics(base=BASE):
+     return {
+         'transaction_core_questions': core,
+         'transaction_max_questions': max_total,
++        'transaction_per_paper_questions': transaction_per_paper,
+         'decor_questions': sum(decor_dims.values()),
++        'decor_per_paper_questions': decor_per_paper,
+         'cap': max_total,
+         'transaction_dimensions': transaction_dims,
+         'decor_dimensions': decor_dims,
+-        'note': 'core=页面内嵌精选；max=cap=合并 qbank 后理论上限（按题干去重后可能略低）',
++        'note': 'max=cap=考核备选池（每维硬编码 + 最多 10 道 qbank 扩充，去重后可能略低）；*_per_paper_questions=单次组卷题数',
+     }
+ 
+ 
+@@ -551,7 +564,9 @@ def build_truth_with_loadable(probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
+         'knowledge_quiz_unique': truth['quiz']['knowledge_quiz_unique'],
+         'exam_transaction_core_questions': truth['exam']['transaction_core_questions'],
+         'exam_transaction_max_questions': truth['exam']['transaction_max_questions'],
++        'exam_transaction_per_paper_questions': truth['exam']['transaction_per_paper_questions'],
+         'exam_decor_questions': truth['exam']['decor_questions'],
++        'exam_decor_per_paper_questions': truth['exam']['decor_per_paper_questions'],
+         'scene_cards_total': truth['scene_cards']['total'],
+         'word_count_estimate': truth['entries']['word_count_estimate'],
+         'per_entry_avg_chars': truth['entries']['word_count_estimate'] // max(len(entries), 1),
+@@ -653,6 +668,8 @@ def main(argv=None):
+             'exam': {
+                 'cap': truth['exam']['cap'],
+                 'transaction_max_questions': truth['exam']['transaction_max_questions'],
++                'transaction_per_paper_questions': truth['exam']['transaction_per_paper_questions'],
++                'decor_per_paper_questions': truth['exam']['decor_per_paper_questions'],
+             },
+         }, ensure_ascii=False))
+         for warning in loadable['summary']['warnings']:
+diff --git a/scripts/check-truth.mjs b/scripts/check-truth.mjs
+index 3ef934c..c821e8e 100644
+--- a/scripts/check-truth.mjs
++++ b/scripts/check-truth.mjs
+@@ -7,20 +7,21 @@
+  *   学院考核上限又是 240。三个数字混用造成口径事故。本闸门把四口径钉死：
+  *     quiz_files_total   40,491  内部（题库文件行数合计，PR-4′ 不变式 I-1）
+  *     quiz_unique_total  15,176  内部（唯一题干，与 audit_quiz_duplicates.py 同源）
+- *     self_test_total       215  外部（页面自测，只允许页面渲染这个数）
+- *     exam_cap              240  外部（页面考核，只允许页面渲染这个数）
++ *     self_test_total       215  外部（care-test 自测题库：交易 180 / 家装 35）
++ *     exam_cap              240  外部（考核备选池，不是单次组卷；单次见 *_per_paper_questions）
+  *
+  * 五条不变量：
+  *   I-1 Σ=40,491                每个题库文件行数求和必须等于 40,491
+  *   I-2 自测 ≤ 文件合计          self_test_total ≤ quiz_files_total
+- *   I-3 考核两处一致             exam.cap == summary.exam_cap == transaction_max_questions == 240
++ *   I-3 考核两处一致             exam.cap == summary.exam_cap == transaction_max_questions == 240；
++ *                               单次组卷 transaction=120 / decor=60（与备选池分开）
+  *   I-4 derived/court 不回退     derived ≥ 2,790 且 court ≥ 862
+  *   I-5 四值与脚本一次跑出一致    build_truth.py 与 audit_quiz_duplicates.py 各跑一次，
+  *                               结果必须与 truth.json / quiz_loadable.json 完全一致，
+  *                               否则报「去重三轴漂移」并失败。
+  *
+- * 另：五页（knowledge/quiz、atlas、workspace、academy/exam、care-test）不得出现
+- *     40,491 / 15,176（含 meta、og、JSON-LD 与正文）。
++ * 另：六页（knowledge/quiz、atlas、workspace、academy、academy/exam、care-test）不得出现
++ *     40,491 / 15,176 裸数，也不得出现 78,262 / 80,972（consumer 题次）。
+  *
+  * 运行：node scripts/check-truth.mjs
+  * 退出码：0 通过；1 有漂移/违规
+@@ -44,20 +45,29 @@ const PAGES = [
+   'knowledge/quiz/index.html',
+   'knowledge/atlas/index.html',
+   'workspace/index.html',
++  'academy/index.html',
+   'academy/exam/index.html',
+   'care-test/index.html',
+ ];
+ 
+ // B 口径：题量数字必须带限定词；裸数一律判失败
+ const CALIBER_QUALIFIERS = {
+-  '40,491': ['题库文件合计'], '40491': ['题库文件合计'],
++  '40,491': ['题库文件合计', '条题目记录'], '40491': ['题库文件合计', '条题目记录'],
+   '15,176': ['唯一题干'], '15176': ['唯一题干'],
+-  '215': ['care-test 自测'],
+-  '240': ['考核上限'],
++  '215': ['care-test 自测', '自测题库'],
++  '240': ['考核备选', '道备选'],
+ };
+ 
+ // 已下线的派生题量：任何页面都不应再出现（没有定义就不上页面）
+-const OFFLINE_DERIVED = ['29,171', '29171', '25,513', '25513', '5,710', '5710'];
++const OFFLINE_DERIVED = [
++  '29,171', '29171', '25,513', '25513', '5,710', '5710',
++  '78,262', '78262', '80,972', '80972',   // consumer 标签题次，不是题数
++];
++
++// 已下线文案：防止换皮回流
++const BANNED_PHRASES = [
++  '题库全景', '角色题次', '180 题统一题库', '7 维 × 5 题',
++];
+ const NUMBER_RE = new RegExp(
+   `(?<![\\d.,])(${Object.keys(CALIBER_QUALIFIERS)
+     .sort((a, b) => b.length - a.length)
+@@ -69,6 +79,8 @@ const EXPECTED = {
+   quiz_unique_total: 15176,
+   self_test_total: 215,
+   exam_cap: 240,
++  transaction_per_paper: 120,
++  decor_per_paper: 60,
+ };
+ 
+ // I-4 权威来源底线
+@@ -136,9 +148,12 @@ function blankPreservingLines(html, re) {
+   return html.replace(re, (m) => m.replace(/[^\n]/g, ' '));
+ }
+ 
+-/** 待扫描文本：去掉 HTML 注释、JS/CSS 块注释、SVG（viewBox 的 240 不是题量）。 */
++/** 待扫描文本：去掉 HTML 注释、JS/CSS 块注释、SVG、可执行 script（保留 JSON-LD）。
++ *  可执行 script 里是运行时配置/拼串，不是用户可见文案；运行时数字由 test_quiz_numbers 断言。 */
+ function scannableText(html) {
+   let text = blankPreservingLines(html, /<!--[\s\S]*?-->/g);
++  text = blankPreservingLines(text,
++    /<script\b(?![^>]*type=["']application\/ld\+json["'])[^>]*>[\s\S]*?<\/script>/gi);
+   text = blankPreservingLines(text, /\/\*[\s\S]*?\*\//g);
+   text = blankPreservingLines(text, /<svg\b[\s\S]*?<\/svg>/gi);
+   return text;
+@@ -154,7 +169,8 @@ function scanPage(page) {
+     fail(`页面不存在：${page}`);
+     return;
+   }
+-  const text = scannableText(fs.readFileSync(file, 'utf-8'));
++  const raw = fs.readFileSync(file, 'utf-8');
++  const text = scannableText(raw);
+ 
+   // 1) 每个题量数字必须带口径限定词（±80 字上下文）
+   NUMBER_RE.lastIndex = 0;
+@@ -176,13 +192,15 @@ function scanPage(page) {
+ 
+   // 3) atlas 题库速览：四个口径限定词齐全；不出现未定义占比/派生数
+   if (page === 'knowledge/atlas/index.html') {
+-    const required = ['题库文件合计', '唯一题干', 'care-test 自测', '考核上限'];
++    // 可见文案只需覆盖静态两处；「唯一题干 / 考核备选」由 qoCalibers 运行时渲染，下面单独校验。
++    const required = ['题库文件合计', 'care-test 自测'];
+     for (const label of required) {
+       if (!text.includes(label)) fail(`atlas 缺少口径限定词：${label}`);
+     }
+-    const start = text.indexOf("getElementById('qoCalibers')");
+-    const end = start >= 0 ? text.indexOf('catch(function(){});', start) : -1;
+-    const chunk = start >= 0 ? text.slice(start, end > 0 ? end : start + 6000) : '';
++    // 渲染逻辑在可执行 script 里（已被 scannableText 剔除），这里用原文切片。
++    const start = raw.indexOf("getElementById('qoCalibers')");
++    const end = start >= 0 ? raw.indexOf('catch(function(){});', start) : -1;
++    const chunk = start >= 0 ? raw.slice(start, end > 0 ? end : start + 6000) : '';
+     if (!chunk) {
+       fail('atlas 未找到题库速览渲染逻辑（qoCalibers）');
+     } else {
+@@ -198,11 +216,16 @@ function scanPage(page) {
+     }
+   }
+ 
+-  // 4) 已下线派生数：五页均不得出现
++  // 4) 已下线派生数：六页均不得出现
+   for (const num of OFFLINE_DERIVED) {
+     const re = new RegExp(`(?<![\\d.,])${num.replace(/[.,]/g, '[.,]?')}(?![\\d.,]|px)`);
+     if (re.test(text)) fail(`${page} 出现已下线派生题量 ${num}（没有定义，不得上页面）`);
+   }
++
++  // 5) 已下线文案：防止换皮回流
++  for (const phrase of BANNED_PHRASES) {
++    if (text.includes(phrase)) fail(`${page} 出现已下线文案「${phrase}」`);
++  }
+ }
+ 
+ function main() {
+@@ -291,6 +314,18 @@ function main() {
+     'build_truth 单次运行': fresh && fresh.exam && fresh.exam.cap,
+   }, EXPECTED.exam_cap, 'I-3 exam_cap');
+ 
++  // ── I-3b：单次组卷与备选池分开（交易 120 / 家装 60）─────────
++  checkAllEqual({
++    'truth.exam.transaction_per_paper_questions': truth.exam && truth.exam.transaction_per_paper_questions,
++    'truth.summary.exam_transaction_per_paper_questions': summary.exam_transaction_per_paper_questions,
++    'build_truth 单次运行': fresh && fresh.exam && fresh.exam.transaction_per_paper_questions,
++  }, EXPECTED.transaction_per_paper, 'I-3b transaction_per_paper');
++  checkAllEqual({
++    'truth.exam.decor_per_paper_questions': truth.exam && truth.exam.decor_per_paper_questions,
++    'truth.summary.exam_decor_per_paper_questions': summary.exam_decor_per_paper_questions,
++    'build_truth 单次运行': fresh && fresh.exam && fresh.exam.decor_per_paper_questions,
++  }, EXPECTED.decor_per_paper, 'I-3b decor_per_paper');
++
+   // ── B 口径字段契约：knowledge_quiz_total / unique（显式 number，不被 undefined 过滤）──
+   const bCalibers = [
+     ['truth.quiz.knowledge_quiz_total', truth.quiz && truth.quiz.knowledge_quiz_total, EXPECTED.quiz_files_total],
+@@ -387,8 +422,8 @@ function printTable({ filesTotalSources, audit, truth, loadableSummary }) {
+   console.log('\n[四口径]');
+   console.log(`  quiz_files_total   : ${truth.summary.quiz_files_total}  (内部，PR-4′)`);
+   console.log(`  quiz_unique_total  : ${truth.summary.quiz_unique_total}  (内部，唯一题干)`);
+-  console.log(`  self_test_total    : ${truth.summary.self_test_total}  (页面自测)`);
+-  console.log(`  exam_cap           : ${truth.summary.exam_cap}  (页面考核)`);
++  console.log(`  self_test_total    : ${truth.summary.self_test_total}  (care-test 自测)`);
++  console.log(`  exam_cap           : ${truth.summary.exam_cap}  (考核备选池)`);
+   console.log(`  knowledge_quiz_total : ${truth.summary.knowledge_quiz_total}  (题库文件合计，T13 题库全景)`);
+   console.log(`  knowledge_quiz_unique: ${truth.summary.knowledge_quiz_unique}  (唯一题干)`);
+   console.log('\n[I-1 行数来源]');
+@@ -419,7 +454,7 @@ function finish() {
+     process.exitCode = 1;
+     return;
+   }
+-  console.log('✅ 四口径一致，五条不变量通过，五页无内部口径泄漏');
++  console.log('✅ 四口径一致，五条不变量通过，六页无内部口径泄漏');
+   process.exitCode = 0;
+ }
+ 
+diff --git a/scripts/inline_truth_loader.js b/scripts/inline_truth_loader.js
+index 2386a52..9ded191 100644
+--- a/scripts/inline_truth_loader.js
++++ b/scripts/inline_truth_loader.js
+@@ -12,7 +12,7 @@
+  *   "</script" 转义为 "<\\/script"，保证脚本完整。
+  *
+  * 用法:
+- *   node scripts/inline_truth_loader.js           # 写入/更新 13 个页面
++ *   node scripts/inline_truth_loader.js           # 写入/更新 14 个页面
+  *   node scripts/inline_truth_loader.js --check   # 只检查是否有漂移，不写文件
+  *
+  * 程序化使用（测试用）:
+@@ -36,6 +36,7 @@ const PAGES = [
+   'toolkit/index.html',
+   'knowledge/index.html',
+   'knowledge/quiz/index.html',
++  'knowledge/atlas/index.html',
+   'academy/index.html',
+   'academy/exam/index.html',
+   'agent-academy/index.html',
+diff --git a/scripts/test_quiz_numbers.mjs b/scripts/test_quiz_numbers.mjs
+new file mode 100644
+index 0000000..38e93d7
+--- /dev/null
++++ b/scripts/test_quiz_numbers.mjs
+@@ -0,0 +1,99 @@
++#!/usr/bin/env node
++/**
++ * test_quiz_numbers.mjs — 题量口径静态回归（不写死数字，全部现读 data/）
++ *
++ * 校验收口后的页面文案与已下线口径：
++ *   - 学习中心只保留“考核备选 240/120 道”，不得出现 40,491 / 78,262 / 题库全景
++ *   - 考核页家装 12 维、240 备选，不得出现 180 题统一题库 / 7 维 × 5 题
++ *   - 工作台叫“岗位题库（含通用题）”，不再叫“可练”
++ *   - care-test 215 绑定 truth；atlas 的 quizHowNum 只有 truth-loader 一个写入者
++ *   - 知识库页 40,491 与 15,176 并列，并标注技术口径
++ *
++ * 运行：node --test scripts/test_quiz_numbers.mjs
++ */
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const BASE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
++const read = (rel) => fs.readFileSync(path.join(BASE, rel), 'utf-8');
++const truth = JSON.parse(read('data/truth.json'));
++const loadable = JSON.parse(read('data/quiz_loadable.json'));
++
++test('truth 四口径与单次组卷字段自洽', () => {
++  assert.equal(truth.summary.quiz_files_total, 40491);
++  assert.equal(truth.summary.quiz_unique_total, 15176);
++  assert.equal(truth.summary.self_test_total, 215);
++  assert.equal(truth.summary.exam_cap, 240);
++  assert.equal(truth.exam.transaction_per_paper_questions, 120);
++  assert.equal(truth.exam.decor_per_paper_questions, 60);
++  assert.equal(truth.summary.exam_transaction_per_paper_questions, 120);
++  assert.equal(truth.summary.exam_decor_per_paper_questions, 60);
++});
++
++test('学习中心：只保留考核备选池，题库全景/角色题次已下线', () => {
++  const html = read('academy/index.html');
++  assert.match(html, /id="academyQuizBig"/);
++  assert.match(html, /道备选/);
++  assert.match(html, /考核备选/);
++  assert.match(html, /单次 10–120 题/);
++  assert.doesNotMatch(html, /quizExplorer|题库全景|角色题次|道考试题库/);
++  assert.doesNotMatch(html, /40,491/);
++  assert.doesNotMatch(html, /78,262|80,972/);
++});
++
++test('考核页：家装 12 维、240 备选，180/7 维旧口径已清除', () => {
++  const html = read('academy/exam/index.html');
++  assert.match(html, /240 道考核备选题/);
++  assert.match(html, /家装 12 维 × 5 题/);
++  assert.match(html, /每维 20 题备选池随机抽 10 题/);
++  assert.doesNotMatch(html, /180 题统一题库/);
++  assert.doesNotMatch(html, /7 维 × 5 题/);
++});
++
++test('工作台：岗位题库（含通用题），不再用“可练”把池当单次题量', () => {
++  const html = read('workspace/index.html');
++  assert.match(html, /当前岗位题库/);
++  assert.match(html, /含通用题/);
++  assert.doesNotMatch(html, /当前岗位可练/);
++  // 数字必须来自 quiz_loadable.json 的两个文件求和，而不是新硬编码
++  const broker = loadable.files['quiz_generated.json'].questions
++    + loadable.files['quiz_highorder_broker.json'].questions;
++  assert.equal(broker, 14401);
++  assert.match(html, /ROLE_QUIZ_MAP/);
++  assert.match(html, /quiz_loadable\.json/);
++});
++
++test('care-test：215 以 truth 为准，静态只作 fallback', () => {
++  const html = read('care-test/index.html');
++  assert.match(html, /SELF_TEST_TOTAL = 215/);
++  assert.match(html, /summary\.self_test_total/);
++  assert.match(html, /自测题库/);
++});
++
++test('atlas：#quizHowNum 只有一个写入者（truth-loader → self_test_total）', () => {
++  const html = read('knowledge/atlas/index.html');
++  assert.doesNotMatch(html, /set\('quizHowNum'/);
++  assert.match(html, /'quizHowNum':\s*'summary\.self_test_total'/);
++  assert.match(html, /care-test 自测/);
++});
++
++test('知识库页：40,491 与 15,176 并列且标技术口径', () => {
++  const html = read('knowledge/quiz/index.html');
++  assert.match(html, /40,491/);
++  assert.match(html, /15,176/);
++  assert.match(html, /题库文件技术口径/);
++  assert.match(html, /跨岗位重复计入/);
++});
++
++test('六页均不再出现 consumer 题次 78,262 / 80,972', () => {
++  const pages = [
++    'academy/index.html', 'academy/exam/index.html', 'workspace/index.html',
++    'care-test/index.html', 'knowledge/quiz/index.html', 'knowledge/atlas/index.html',
++  ];
++  for (const page of pages) {
++    assert.doesNotMatch(read(page), /78,262|80,972/, `${page} 仍含 consumer 题次`);
++  }
++});
+diff --git a/scripts/test_truth_loader.js b/scripts/test_truth_loader.js
+index 3a3dd2b..d1f47f4 100644
+--- a/scripts/test_truth_loader.js
++++ b/scripts/test_truth_loader.js
+@@ -131,7 +131,7 @@ const LEGACY_MAP_FROM_SOURCE = {
+   'dictDomainStatNum':    'summary.domains_count',
+   'quizStatNum':          'summary.quiz_total_questions',
+   'quizStatModules':      'quiz.files_count',
+-  'quizHowNum':           'summary.quiz_total_questions',
++  'quizHowNum':           'summary.self_test_total',
+   'heroEntryCount':       'summary.entries_total',
+   'heroDomainCount':      'summary.domains_count',
+   'kbMetricEntries':      'summary.entries_total',
+@@ -143,7 +143,6 @@ const LEGACY_MAP_FROM_SOURCE = {
+   'academyQuizCount2':    'summary.exam_transaction_max_questions',
+   'academyQuizBig':       'summary.exam_transaction_max_questions',
+   'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-  'qeTotal':              'summary.quiz_total_questions',
+   'kbEntryCountLabel':    'summary.entries_total',
+ };
+ 
+diff --git a/scripts/test_truth_loader_inline.js b/scripts/test_truth_loader_inline.js
+index 9e1cf4a..8c6d5fd 100644
+--- a/scripts/test_truth_loader_inline.js
++++ b/scripts/test_truth_loader_inline.js
+@@ -4,13 +4,13 @@
+  * ============================================================================
+  * 背景（本次事故）:
+  *   Trae 预览代理会屏蔽外部 <script src="/assets/truth-loader.js">，因此把
+- *   loader 源码内联进 13 个产品页面。第一次内联时，源码 JSDoc 注释里的
++ *   loader 源码内联进 14 个产品页面。第一次内联时，源码 JSDoc 注释里的
+  *   "</script>" 被 HTML 解析器当作脚本结束标签，导致 IIFE 被截断、后半段
+  *   JS 以裸文本渲染。旧的 test_e2e_hard_refresh.js 会先删除全部 <script>
+  *   再 eval 外部源码，恰好绕过了真实 HTML 里的内联代码，无法发现该问题。
+  *
+  * 本测试专门覆盖"内联产物本身"：
+- *   L0 环境前置：node / jsdom / truth.json / loader 源码 / 13 页存在
++ *   L0 环境前置：node / jsdom / truth.json / loader 源码 / 14 页存在
+  *   L1 源码安全：loader 源码不含未转义的 </script>（HTML script 闭合陷阱）
+  *   L2 页面契约：每页恰有一个内联块、与源文件逐字一致、无外部引用残留、
+  *                badge 存在、内联块是 HTML 解析器眼中最后一个完整 script
+@@ -52,6 +52,7 @@ const PAGES = [
+   'toolkit/index.html',
+   'knowledge/index.html',
+   'knowledge/quiz/index.html',
++  'knowledge/atlas/index.html',
+   'academy/index.html',
+   'academy/exam/index.html',
+   'agent-academy/index.html',
+@@ -213,7 +214,7 @@ test('IIFE 完整：以 (function 开头、})(); 结尾', () => {
+ // ============================================================================
+ // L2 每个页面的内联产物契约
+ // ============================================================================
+-suite('L2 页面内联块契约（13 页）');
++suite('L2 页面内联块契约（14 页）');
+ 
+ const pageHtmlCache = new Map();
+ 
+@@ -380,9 +381,11 @@ for (const rel of PAGES) {
+         'academyQuizTotal'];
+       const expected = examIds.includes(legacyEl.id)
+         ? Number(truth.summary.exam_transaction_max_questions).toLocaleString('en-US')
+-        : (legacyEl.id === 'quizStatNum' || legacyEl.id === 'quizHowNum'
++        : (legacyEl.id === 'quizStatNum'
+           ? Number(truth.summary.quiz_total_questions).toLocaleString('en-US')
+-          : expectedEntries);
++          : (legacyEl.id === 'quizHowNum'
++            ? Number(truth.summary.self_test_total).toLocaleString('en-US')
++            : expectedEntries));
+       const txt = legacyEl.textContent.trim();
+       assert(txt.startsWith(expected),
+         `legacy #${legacyEl.id} 应为 ${expected} 开头（实际 "${txt}"）`);
+@@ -391,6 +394,22 @@ for (const rel of PAGES) {
+       const big = window.document.getElementById('academyQuizBig');
+       assert(big && big.querySelector('small'),
+         'academyQuizBig 的「道」单位节点必须保留，不能被 textContent 覆盖');
++      const pool = Number(truth.summary.exam_transaction_max_questions).toLocaleString('en-US');
++      assert(big.textContent.trim().startsWith(pool),
++        `academyQuizBig 应显示考核备选池 ${pool}（实际 "${big.textContent.trim()}"）`);
++      const planText = (window.document.querySelector('.plan-grid') || {}).textContent || '';
++      assert(!/40,491|78,262/.test(planText),
++        `学习中心不得展示题库文件合计/角色题次（实际 "${planText.slice(0, 120)}"）`);
++      assert(!window.document.getElementById('quizExplorer'),
++        '题库全景面板必须已下线');
++    }
++
++    if (rel === 'knowledge/atlas/index.html') {
++      const how = window.document.getElementById('quizHowNum');
++      const selfTest = Number(truth.summary.self_test_total).toLocaleString('en-US');
++      assert(how, 'atlas 缺少 #quizHowNum');
++      assert(how.textContent.trim() === selfTest,
++        `atlas #quizHowNum 应为 care-test 自测 ${selfTest}（实际 "${how.textContent.trim()}"）`);
+     }
+ 
+     // 对首页额外断言关键数值
+@@ -518,10 +537,12 @@ window.TruthLoader = { ok: true };
+ test('extractInlineBlock 对缺失标记返回 null（防止"零断言通过"）', () => {
+   assertEq(extractInlineBlock('<html><body>no loader</body></html>'), null, '缺失标记应返回 null');
+ });
++const TRANSACTION_POOL = Number(truth.summary.exam_transaction_max_questions).toLocaleString('en-US');
++const DECOR_POOL = Number(truth.summary.exam_decor_questions).toLocaleString('en-US');
+ for (const testCase of [
+-  { domain: 'TRANSACTION', expected: '240' },
+-  { domain: 'DECOR', expected: '120' },
+-  { domain: 'SPECIAL', expected: '30' },
++  { domain: 'TRANSACTION', expected: TRANSACTION_POOL },
++  { domain: 'DECOR', expected: DECOR_POOL },
++  { domain: 'SPECIAL', expected: TRANSACTION_POOL },
+ ]) {
+   await testAsync(`学院 loader 在无全局领域变量时正确处理 ${testCase.domain}`, async () => {
+     const html = fs.readFileSync(path.join(BASE, 'academy/index.html'), 'utf-8');
+@@ -535,7 +556,7 @@ for (const testCase of [
+     captureUnhandledRejections(window, errors);
+     window.fetch = makeFetchPolyfill();
+     const initialCount = window.document.getElementById('academyQuizCount');
+-    if (testCase.domain === 'SPECIAL') initialCount.textContent = '30';
++    assert(initialCount, '缺少 academyQuizCount 元素');
+     window.eval(code);
+     await new Promise(resolve => setTimeout(resolve, 120));
+     const count = window.document.getElementById('academyQuizCount');
+diff --git a/toolkit/index.html b/toolkit/index.html
+index 2f0df97..1472b6a 100644
+--- a/toolkit/index.html
++++ b/toolkit/index.html
+@@ -250,7 +250,7 @@ footer{text-align:center;padding:28px 16px 32px;font-size:12px;color:var(--muted
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -366,7 +366,8 @@ footer{text-align:center;padding:28px 16px 32px;font-size:12px;color:var(--muted
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -378,18 +379,16 @@ footer{text-align:center;padding:28px 16px 32px;font-size:12px;color:var(--muted
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -403,8 +402,6 @@ footer{text-align:center;padding:28px 16px 32px;font-size:12px;color:var(--muted
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -412,7 +409,7 @@ footer{text-align:center;padding:28px 16px 32px;font-size:12px;color:var(--muted
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/workspace/index.html b/workspace/index.html
+index 56cfef9..2f902a6 100644
+--- a/workspace/index.html
++++ b/workspace/index.html
+@@ -1974,7 +1974,7 @@ window.FSJson = (function () {
+     <!-- ===== 🆕 价值引导区（经纪人打开 5 秒看懂） ===== -->
+     <div class="value-intro" id="value-intro">
+       <h1 class="vi-title">这个站就干一件事：<span class="vi-highlight">你陪客户到哪一步了？点一下，我告诉你下一步该干啥</span></h1>
+-      <p class="vi-sub">不用背话术，不用瞎摸索。选阶段 → 看 3 个引导问题 → 模拟客户练一把 → 5 分钟小测（当前岗位可练 <span id="ws-quiz-count">—</span> 题）</p>
++      <p class="vi-sub">不用背话术，不用瞎摸索。选阶段 → 看 3 个引导问题 → 模拟客户练一把 → 5 分钟小测（当前岗位题库 <span id="ws-quiz-count">—</span> 道，含通用题；本次抽 5 题）</p>
+       <div class="vi-actions">
+         <a class="vi-btn vi-btn-primary" href="/care-test/">🎯 5 分钟出你的「丢单预警」</a>
+         <span class="vi-or">或</span>
+@@ -3115,7 +3115,7 @@ window.FSJson = (function () {
+     // 🆕 2.6 动态题库加载（基础 + 高阶，按岗位自动选文件）
+     var quizCache = {}; // { role: { base: quizData, highorder: quizData } }
+     var ROLE_QUIZ_MAP = {
+-      // 基础题库（11474 题自动生成）
++      // 基础题库（quiz_generated 11,474 题是通用生成题全集；其他岗位基础文件均为其子集）
+       "BROKER":     { base: "quiz_generated.json",   high: "quiz_highorder_broker.json" },
+       "LEASE":      { base: "quiz_lease.json",       high: "quiz_highorder_lease.json" },
+       "ELDER":      { base: "quiz_elder.json",       high: "quiz_highorder_elder.json" },
+@@ -3137,7 +3137,7 @@ window.FSJson = (function () {
+     }
+     function quizCount(d) { return d && Array.isArray(d.questions) ? d.questions.length : 0; }
+     // 岗位题量摘要：来自 data/quiz_loadable.json（约 8KB，构建期生成的真实题量）。
+-    // 首屏只读这份摘要，"当前岗位可练 X 题"不必为此拉 12.5MB 全量题库。
++    // 首屏只读这份摘要，"当前岗位题库 X 题"不必为此拉 12.5MB 全量题库。
+     var quizCounts = {};          // role -> 题量（基础 + 高阶）
+     var quizCountsPromise = null;
+     function loadQuizCounts() {
+@@ -3158,7 +3158,7 @@ window.FSJson = (function () {
+         .catch(function(){ return quizCounts; });
+       return quizCountsPromise;
+     }
+-    // 刷新「当前岗位可练 X 题」：题库就绪/岗位切换后都走这里，避免只写一次
++    // 刷新「当前岗位题库 X 题」：题库就绪/岗位切换后都走这里，避免只写一次
+     function refreshPositionQuizCount(role){
+       var q = quizCache[role];
+       var n = q ? (quizCount(q.base) + quizCount(q.high)) : quizCounts[role];
+@@ -4154,13 +4154,13 @@ window.FSJson = (function () {
+           if(t && t.summary && t.summary.entries_total){
+             var lbl = document.getElementById("kbEntryCountLabel");
+             if(lbl) lbl.textContent = t.summary.entries_total.toLocaleString() + "条专业词条";
+-            // B 口径：只显示「当前岗位可练 X 题」（运行时按岗位题库算），不出现全局题库总量。
++            // B 口径：只显示「当前岗位题库 X 题」（运行时按岗位题库算），不出现全局题库总量。
+             // 题量读 quiz_loadable.json 摘要即可；首屏不为此拉全量题库（12.5MB）
+             var quizJob = (typeof loadQuizCounts === "function")
+               ? loadQuizCounts()
+               : Promise.resolve(null);
+             return quizJob.then(function(){
+-              // 题量摘要到位后：刷新「当前岗位可练 X 题」与成长条文案
++              // 题量摘要到位后：刷新「当前岗位题库 X 题」与成长条文案
+               refreshPositionQuizCount(role);
+             });
+           } else {
+@@ -4343,7 +4343,7 @@ window.FSJson = (function () {
+       currentPosition = pid;  // ← 同步全局，Evidence 区能取到正确岗位
+       // 页内切岗位后「练」入口必须跟着换（此前只在 renderDomain 里回填，切岗位会停在旧值）
+       if(typeof syncPracticeEntry === "function") syncPracticeEntry(pid);
+-      // 岗位切换后按新岗位题量摘要刷新「当前岗位可练 X 题」（不触发全量题库下载）
++      // 岗位切换后按新岗位题量摘要刷新「当前岗位题库 X 题」（不触发全量题库下载）
+       if(typeof loadQuizCounts === "function"){
+         loadQuizCounts().then(function(){ refreshPositionQuizCount(pid); }).catch(function(){});
+       }
+@@ -5886,7 +5886,7 @@ window.FSJson = (function () {
+ 
+     // 渲染路径（哪些步骤完成了）
+     const pathEl = document.getElementById('gb-path');
+-    // B 口径：微测步骤只显示「当前岗位可练 X 题」，运行时按当前岗位题库计算
++    // B 口径：微测步骤只显示「当前岗位题库 X 题」，运行时按当前岗位题库计算
+     const positionQuiz = quizCache[currentPosition] || quizCache['BROKER'];
+     const positionQuizTotal = positionQuiz
+       ? (quizCount(positionQuiz.base) + quizCount(positionQuiz.high))
+@@ -5895,7 +5895,7 @@ window.FSJson = (function () {
+       { done: hasTest,              label: '✅ 测评',           next: !hasTest,            link: '/care-test/', sub: '完成能力测评知道短板' },
+       { done: sceneCount > 0,       label: '🤖 练场景',         next: hasTest && sceneCount === 0, link: '/ai-advisor/', sub: '模拟客户练 SOP' },
+       { done: courseCount > 0,      label: '📖 学知识',         next: hasTest && sceneCount > 0 && courseCount === 0, link: '/knowledge/', sub: '按阶段补知识底座' },
+-      { done: examCount > 0,        label: '🎯 过微测',         next: false,               link: '/knowledge/quiz/', sub: positionQuizTotal ? ('当前岗位可练 ' + positionQuizTotal.toLocaleString() + ' 题') : '每阶段 5 分钟小测' },
++      { done: examCount > 0,        label: '🎯 过微测',         next: false,               link: '/knowledge/quiz/', sub: positionQuizTotal ? ('当前岗位题库 ' + positionQuizTotal.toLocaleString() + ' 道（含通用题）') : '每阶段 5 分钟小测' },
+     ];
+     let pathHTML = '';
+     steps.forEach((s, i) => {
+@@ -6345,7 +6345,7 @@ window.FSJson = (function () {
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -6461,7 +6461,8 @@ window.FSJson = (function () {
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -6473,18 +6474,16 @@ window.FSJson = (function () {
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -6498,8 +6497,6 @@ window.FSJson = (function () {
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -6507,7 +6504,7 @@ window.FSJson = (function () {
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
+diff --git a/wotu/index.html b/wotu/index.html
+index 226d4f5..687cc6d 100644
+--- a/wotu/index.html
++++ b/wotu/index.html
+@@ -1623,7 +1623,7 @@
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
++ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+  *
+  *   ② 在 </body> 前引用一次本脚本：
+@@ -1739,7 +1739,8 @@
+       'dictDomainStatNum':    'summary.domains_count',
+       'quizStatNum':          'summary.quiz_total_questions',
+       'quizStatModules':      'quiz.files_count',
+-      'quizHowNum':           'summary.quiz_total_questions',
++      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
++      'quizHowNum':           'summary.self_test_total',
+       'heroEntryCount':       'summary.entries_total',
+       'heroDomainCount':      'summary.domains_count',
+       'kbMetricEntries':      'summary.entries_total',
+@@ -1751,18 +1752,16 @@
+       'academyQuizCount2':    'summary.exam_transaction_max_questions',
+       'academyQuizBig':       'summary.exam_transaction_max_questions',
+       'academyQuizTotal':     'summary.exam_transaction_max_questions',
+-      'qeTotal':              'summary.quiz_total_questions',
+       'kbEntryCountLabel':    'summary.entries_total',
+     };
+ 
++    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+     var academyDomain = window.CURRENT_DOMAIN
+       || new URLSearchParams(window.location.search).get('domain')
+       || 'TRANSACTION';
+-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
+-      ? 'summary.exam_special_questions'
+-      : academyDomain === 'DECOR'
+-        ? 'summary.exam_decor_questions'
+-        : 'summary.exam_transaction_max_questions';
++    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
++      ? 'summary.exam_decor_questions'
++      : 'summary.exam_transaction_max_questions';
+     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
+       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
+     });
+@@ -1776,8 +1775,6 @@
+ 
+       var path = LEGACY_MAP[id];
+       var val = getTruthAtPath(truth, path);
+-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
+-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
+       if (val !== undefined) {
+         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
+         var INTEGER_IDS = [
+@@ -1785,7 +1782,7 @@
+           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
+           'guideEntryCount', 'guideDomainCount',
+           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
+-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
++          'academyQuizTotal', 'kbEntryCountLabel'
+         ];
+         if (INTEGER_IDS.indexOf(id) !== -1) {
+           var fmt = el.getAttribute('data-truth-format') || 'int';
