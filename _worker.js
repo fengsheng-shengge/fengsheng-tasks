@@ -5292,16 +5292,14 @@ export default {
 
     // WOTU-SYS: 沃土 Flask 学员系统（Issue #544）
     // fengsheng.tech/wotu-sys/* → Worker fetch 代理
-    // 域名 + resolveOverrides 保持正确 Host header + 绕过 CF 中间层
-    // redirect: manual 处理 CF HTTP→HTTPS 302（保持 POST body）
+    // 关键: redirect: 'manual' 防止 Worker follow CF HTTP→HTTPS 302 丢 POST body
     if (path.startsWith('/wotu-sys')) {
-      // 用 flask 域名 → Worker 自动设正确 Host header
       const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const upstreamUrl = upstream + flaskPath + (url.search || '');
 
       const proxyHeaders = new Headers(request.headers);
-      proxyHeaders.delete('host');  // Worker 自动从 URL 设 Host: flask.fengsheng.tech
+      proxyHeaders.delete('host');
       proxyHeaders.delete('cf-connecting-ip');
       proxyHeaders.delete('cf-ray');
       proxyHeaders.delete('server');
@@ -5314,62 +5312,31 @@ export default {
       }
 
       try {
-        // resolveOverrides: 绕过 CF 直接连 Origin IP
-        // redirect: manual: 自己处理 CF HTTP→HTTPS 302（保持 POST）
+        // redirect: manual — 关键！防止 Worker 自动 follow CF HTTP→HTTPS 302 时丢 POST body
         let flaskResp = await fetch(upstreamUrl, {
           method: request.method,
           headers: proxyHeaders,
           body: body,
           redirect: 'manual',
-          cf: {
-            connectTimeout: 10,
-            resolveOverrides: { 'flask.fengsheng.tech': '81.70.181.118' }
-          },
+          cf: { connectTimeout: 10 },
         });
 
-        // Debug: 返回原始 upstream 响应看看 resolveOverrides 有没有生效
-        const dct = flaskResp.headers.get('content-type') || '';
-        const dserver = flaskResp.headers.get('server') || '';
-        const dloc = flaskResp.headers.get('Location') || '';
-        const dsetcookie = flaskResp.headers.get('Set-Cookie') ? 'yes' : 'no';
-
-        if (request.method === 'POST') {
-          const dbody = await flaskResp.text();
-          const dhtml = `
-<pre style="background:#1e2e24;color:#faf7ec;padding:1rem;font-family:monospace;white-space:pre-wrap">
-[wotu-sys DEBUG POST]
-upstream: ${upstreamUrl}
-upstream_status: ${flaskResp.status}
-server_header: ${dserver}
-content-type: ${dct}
-location: ${dloc || '(none)'}
-set-cookie: ${dsetcookie}
-content_length: ${dbody.length}
-first_500: ${dbody.substring(0, 500)}
-</pre>`;
-          return new Response(dhtml, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-        }
-
-        // resolveOverrides 让 Worker 直接连 Origin IP，完全绕过 CF 层。所以 CF 的 HTTP→HTTPS 重定向 **不会发生**！因为请求根本不经过 CF！
-
-        // 手动处理 redirect（保持 POST 方法和 body）
+        // 手动处理 redirect
         let redirectCount = 0;
         while (flaskResp.status >= 300 && flaskResp.status < 400 && redirectCount < 3) {
           const loc = flaskResp.headers.get('Location');
           if (!loc) break;
-          // POST 必须保持 body（规范 302 默认变 GET，但我们要保持 POST）
-          const keepPost = request.method !== 'GET';
-          // resolveOverrides 连 Origin，用 HTTP 避免证书不匹配
-          let nextUrl = loc.replace(/^https:\/\//, 'http://');
+          // CF 的 HTTP→HTTPS 302: 保持 POST 方法 + body
+          // Flask 的 302 /dashboard: 这是登录成功后的跳转，用 GET
+          const isCFHttp2Https = /^https?:\/\/.*flask\.fengsheng\.tech/.test(loc);
+          const keepPost = request.method !== 'GET' && isCFHttp2Https;
+          let nextUrl = loc;
           flaskResp = await fetch(nextUrl, {
             method: keepPost ? request.method : 'GET',
             headers: proxyHeaders,
             body: keepPost ? body : null,
             redirect: 'manual',
-            cf: {
-              connectTimeout: 10,
-              resolveOverrides: { 'flask.fengsheng.tech': '81.70.181.118' }
-            },
+            cf: { connectTimeout: 10 },
           });
           redirectCount++;
         }
