@@ -1314,13 +1314,17 @@ async function handleWotuSignup(request, env) {
     // ── Issue #544: 报名成功后自动在 Flask 学员系统创建账号（异步，失败不阻塞 signup）───
     let flaskAccount = null;
     try {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || 'https://flask.fengsheng.tech').replace(/\/$/, '');
+      // 走 http + resolveOverrides 到 Origin（绕 CF 避免 POST body 丢）
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       if (upstream) {
         const flaskResp = await fetch(upstream + '/api/register-json', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({ name, phone, job, city, school: '', grad_year: gradYear }),
-          cf: { connectTimeout: 8 },
+          cf: {
+            connectTimeout: 8,
+            resolveOverrides: { 'flask.fengsheng.tech': '81.70.181.118' }
+          },
         });
         if (flaskResp.ok) {
           const fd = await flaskResp.json();
@@ -5287,9 +5291,11 @@ export default {
     }
 
     // WOTU-SYS: 沃土 Flask 学员系统（Issue #544）
-    // fengsheng.tech/wotu-sys/* → Worker fetch 代理到 flask.fengsheng.tech
+    // fengsheng.tech/wotu-sys/* → Worker fetch 代理
+    // 用 resolveOverrides 绕过 Cloudflare 层，避免 HTTP→HTTPS 重定向丢 POST body
     if (path.startsWith('/wotu-sys')) {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || 'https://flask.fengsheng.tech').replace(/\/$/, '');
+      // 走 http + resolveOverrides 到 Origin IP（绕过 CF 层）
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const upstreamUrl = upstream + flaskPath + (url.search || '');
 
@@ -5300,50 +5306,30 @@ export default {
       proxyHeaders.delete('server');
       proxyHeaders.delete('x-proxied-by');
 
-      // 先读 body
+      // 先读 body（ReadableStream 不能复用）
       let body = null;
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         try { body = await request.arrayBuffer(); } catch(e) { body = null; }
       }
 
       try {
+        // resolveOverrides: 让 Worker fetch flask 域名但直接连 Origin IP
+        // 这样 URL 保持域名 → 自动带正确 Host header，但绕过 Cloudflare 中间层
         const flaskResp = await fetch(upstreamUrl, {
           method: request.method,
           headers: proxyHeaders,
           body: body,
           redirect: 'follow',
-          cf: { connectTimeout: 10 },
+          cf: {
+            connectTimeout: 10,
+            resolveOverrides: {
+              'flask.fengsheng.tech': '81.70.181.118'
+            }
+          },
         });
 
         const respHeaders = new Headers(flaskResp.headers);
         const contentType = respHeaders.get('Content-Type') || '';
-
-        // 临时: 返回原始 upstream 状态给 debug
-        if (flaskResp.status !== 200 || request.method === 'POST') {
-          const loc = respHeaders.get('Location') || '(none)';
-          const sc = respHeaders.get('Set-Cookie') ? 'yes' : 'no';
-          const bodyText = await flaskResp.text();
-          const hasLoginError = bodyText.includes('账号或密码错误');
-          const hasDashboard = bodyText.includes('dashboard') || bodyText.includes('学员');
-          // 只对非 HTML 或 POST 返回 debug，GET HTML 正常返回
-          if (request.method !== 'GET') {
-            const debugHtml = `
-<pre style="background:#1e2e24;color:#faf7ec;padding:1rem;font-family:monospace">
-[wotu-sys DEBUG]
-method: ${request.method}
-upstream: ${upstreamUrl}
-upstream_status: ${flaskResp.status}
-upstream_content-type: ${contentType}
-upstream_location: ${loc}
-upstream_set-cookie: ${sc}
-has_login_error: ${hasLoginError}
-has_dashboard_content: ${hasDashboard}
-body_length: ${bodyText.length}
-body_preview: ${bodyText.substring(0, 200)}
-</pre>`;
-            return new Response(debugHtml, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-          }
-        }
 
         // Flask redirect → 重写 Location
         const location = respHeaders.get('Location');
