@@ -1,0 +1,1334 @@
+From 696fdf41d72d08bbc18288a5a22607c87681a15c Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E5=B0=8F=E6=89=A3=E5=AD=90?= <xiaokouzi@fengsheng.tech>
+Date: Mon, 21 Dec 2026 10:53:14 +0800
+Subject: [PATCH] =?UTF-8?q?feat(academy):=20PK-BK-DIM2=20=E7=AB=AF?=
+ =?UTF-8?q?=E4=BE=A7=E6=8E=A5=E5=85=A5=203=20=E8=8A=82=20micro=20/=2010=20?=
+ =?UTF-8?q?=E9=A2=98=20/=203=20=E7=BA=A2=E7=BA=BF=E9=97=A8=20(#541)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+内容源：docs/academy-demand-insight-v1 @ a30b6b9（PR #554，3 个文件）。
+端侧只带运行时 JSON data/academy-pk-bk-dim2.json（sha256 e298f884…eb67524c），
+不含 md / selfcheck；课程仍为 BK-01 / BK-02，courses.length 保持 126。
+新增 academy/content-pack.mjs 加载与评分校验、/academy/pack/ 接入页，
+DIM-2 维度卡与核心课 DIM-2 详情页挂入口。
+---
+ academy/content-pack.mjs              | 205 ++++++++++++
+ academy/core-courses/learn/index.html |   7 +
+ academy/dimensions/index.html         |  15 +-
+ academy/pack/index.html               | 422 +++++++++++++++++++++++
+ data/academy-pk-bk-dim2.json          | 463 ++++++++++++++++++++++++++
+ scripts/test_academy_content_pack.mjs | 130 ++++++++
+ 6 files changed, 1237 insertions(+), 5 deletions(-)
+ create mode 100644 academy/content-pack.mjs
+ create mode 100644 academy/pack/index.html
+ create mode 100644 data/academy-pk-bk-dim2.json
+ create mode 100644 scripts/test_academy_content_pack.mjs
+
+diff --git a/academy/content-pack.mjs b/academy/content-pack.mjs
+new file mode 100644
+index 0000000..0b91333
+--- /dev/null
++++ b/academy/content-pack.mjs
+@@ -0,0 +1,205 @@
++// 学习成长中心 · 内容包运行时（纯函数，Node 与浏览器共用）
++// 唯一运行时数据源：CONTENT_PACKS 中登记的 JSON。
++// 内容源在 docs/academy-content/（md + selfcheck），端侧只读这里登记的 JSON。
++
++export const CONTENT_PACKS = Object.freeze({
++  'PK-BK-DIM2': Object.freeze({
++    packId: 'PK-BK-DIM2',
++    path: '/data/academy-pk-bk-dim2.json',
++    courseIds: Object.freeze(['BK-01', 'BK-02']),
++  }),
++});
++
++// 课号 → 学习包。课程仍以 BK-01 / BK-02 存在于 v1.4.2 的 courses[]，不新增 127 号课。
++export const PACK_COURSE_ROUTES = Object.freeze({
++  'BK-01': 'PK-BK-DIM2',
++  'BK-02': 'PK-BK-DIM2',
++});
++
++// 屏上必显的 4 句硬话（交接单 §屏上必显）
++export const PACK_HARD_LINES = Object.freeze([
++  '已收录 3 条做法 / 条数不等于重要度',
++  '复述确认 0 档 → 不通过；任一业务维度 0 档 → 不通过',
++  '素养 3 题全对才通过（不计入 100 分）',
++  '未测维度不补 0',
++]);
++
++export const KNOWLEDGE_POINTS_PER_ITEM = 10;
++export const KNOWLEDGE_PASS_LINE = 80;
++export const BEHAVIOR_PASS_LINE = 80;
++
++export function packIdForCourse(courseId) {
++  return PACK_COURSE_ROUTES[String(courseId || '').trim().toUpperCase()] || '';
++}
++
++export function packPath(packId) {
++  const meta = CONTENT_PACKS[packId];
++  if (!meta) throw new Error('未知学习包：' + packId);
++  return meta.path;
++}
++
++export async function loadContentPack(packId, options = {}) {
++  const meta = CONTENT_PACKS[packId];
++  if (!meta) throw new Error('未知学习包：' + packId);
++  const fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch : null);
++  if (!fetchImpl) throw new Error('当前环境没有 fetch，无法加载学习包');
++  const res = await fetchImpl(meta.path, { cache: 'no-cache' });
++  if (!res || res.ok === false) throw new Error('学习包加载失败 HTTP ' + (res && res.status));
++  return res.json();
++}
++
++function stageIds(position, key) {
++  return new Set((position.stages || []).flatMap((stage) => (stage[key] || []).map((x) => x.id)));
++}
++
++export function validateContentPack(pack, dataset) {
++  const errs = [];
++  const ok = (cond, msg) => { if (!cond) errs.push(msg); };
++  if (!pack || !dataset) return ['缺少 pack 或 dataset'];
++
++  const meta = CONTENT_PACKS[pack.packId];
++  ok(!!meta, 'packId 未在 CONTENT_PACKS 登记：' + pack.packId);
++  ok(pack.packName === 'DIM-2 需求洞察·学习包', 'packName 不一致');
++  ok(pack.domainCode === 'TRANSACTION' && pack.positionCode === 'BK' && pack.dimensionCode === 'DIM-2', 'scope 必须是 TRANSACTION/BK/DIM-2');
++
++  ok(Array.isArray(pack.courseIds) && pack.courseIds.length === 2, 'courseIds 必须 2 个');
++  ok(JSON.stringify((pack.courseIds || []).slice().sort()) === JSON.stringify(['BK-01', 'BK-02']), 'courseIds 必须是 BK-01/BK-02');
++  ok((pack.courseIds || []).every((id) => (dataset.courses || []).some((c) => c.id === id)), 'courseIds 有课号不在 v1.4.2 courses[]');
++  ok((dataset.courses || []).length === (dataset.stats || {}).courses, 'courses.length 与 stats.courses 不一致');
++  ok(!(dataset.courses || []).some((c) => c.id === pack.packId), '学习包不得写入 courses[]');
++
++  const position = (dataset.positions || []).find((p) => p.domainCode === pack.domainCode && p.code === pack.positionCode);
++  ok(!!position, 'v1.4.2 找不到岗位 BK');
++  const compIds = position ? stageIds(position, 'competencies') : new Set();
++  const litIds = position ? stageIds(position, 'literacy') : new Set();
++  ok((pack.competencyIds || []).every((id) => compIds.has(id)), 'competencyIds 有未知能力项');
++  ok((pack.literacyIds || []).length === 3 && (pack.literacyIds || []).every((id) => litIds.has(id)), 'literacyIds 必须有 3 个且在 v1.4.2 中');
++
++  ok(pack.duration && pack.duration.lessons === 24 && pack.duration.quiz === 10 && pack.duration.total === 34, 'duration 必须是 24/10/34');
++  ok(pack.duration && pack.duration.lessons + pack.duration.quiz === pack.duration.total, 'duration 合计不一致');
++
++  ok(Array.isArray(pack.objectives) && pack.objectives.length === 3, 'objectives 必须 3 条');
++  ok(new Set((pack.objectives || []).map((o) => o.competencyId)).size === 3, '3 条目标必须一条对一条能力项');
++  ok((pack.objectives || []).every((o) => o.id && o.text && compIds.has(o.competencyId)), 'objectives 字段或能力项不合法');
++
++  ok(Array.isArray(pack.microLessons) && pack.microLessons.length === 3, 'microLessons 必须 3 节');
++  ok((pack.microLessons || []).every((m) => m.id && m.title && m.minutes === 8 && Array.isArray(m.keyPoints)), 'microLessons 每节必须 8 分钟且含要点');
++  ok((pack.microLessons || []).reduce((n, m) => n + Number(m.minutes || 0), 0) === (pack.duration || {}).lessons, 'micro 分钟合计 != duration.lessons');
++
++  const types = new Set(((dataset.assessmentTypes) || []).map((t) => t.code));
++  const items = pack.items || [];
++  ok(items.length === 10, 'items 必须 10 题');
++  ok(new Set(items.map((it) => it.id)).size === items.length, 'items 有重复 id');
++  for (const it of items) {
++    ok(it.id && it.prompt && it.assessmentType && it.feedback && it.source, 'item 字段不全：' + (it.id || '?'));
++    ok(types.has(it.assessmentType), 'item 题型不在 assessmentTypes：' + it.id + ' ' + it.assessmentType);
++    ok(compIds.has(it.competencyId), 'item competencyId 未知：' + it.id);
++    ok(['G1', 'G2', 'G3'].includes(it.objectiveId), 'item objectiveId 非法：' + it.id);
++    ok(Array.isArray(it.options) && it.options.length >= 2, 'item options 不足：' + it.id);
++    ok(Number.isInteger(it.answer) && it.answer >= 0 && it.answer < (it.options || []).length, 'item answer 越界：' + it.id);
++  }
++  for (const gid of ['G1', 'G2', 'G3']) ok(items.some((it) => it.objectiveId === gid), '目标没有对应题：' + gid);
++
++  const gates = pack.literacyGate || [];
++  ok(gates.length === 3, 'literacyGate 必须 3 题');
++  ok(new Set(gates.map((g) => g.literacyId)).size === 3, '3 道红线门必须覆盖 3 个不同素养 ID');
++  for (const g of gates) {
++    ok(litIds.has(g.literacyId), '红线门 literacyId 未知：' + g.id);
++    ok(types.has(g.assessmentType), '红线门题型不在 assessmentTypes：' + g.id);
++    ok(Array.isArray(g.options) && g.options.length >= 2, '红线门 options 不足：' + g.id);
++    ok(Number.isInteger(g.answer) && g.answer >= 0 && g.answer < (g.options || []).length, '红线门 answer 越界：' + g.id);
++    ok(g.feedback && g.source, '红线门缺反馈或来源：' + g.id);
++  }
++
++  const tiers = (pack.scoring || {}).tiers || [];
++  ok(tiers.length === 5, 'scoring.tiers 必须 5 维');
++  ok(tiers.reduce((n, t) => n + Number(t.full || 0), 0) === 100, 'scoring 满分 != 100');
++  ok(tiers.reduce((n, t) => n + Number(t.mid || 0), 0) === 60, 'scoring 1 档合计 != 60');
++  ok(tiers.every((t) => Number(t.mid) === Math.round(Number(t.full) * 0.6)), 'scoring 1 档必须满分×0.6 四舍五入');
++  ok(tiers.every((t) => ['G1', 'G2', 'G3'].includes(t.goal)), 'scoring tier goal 非法');
++  ok((pack.scoring || {}).passSuggested === 80, 'scoring.passSuggested 必须是 80');
++
++  return errs;
++}
++
++export function scoreKnowledge(items, answers) {
++  const detail = (items || []).map((it) => {
++    const given = answers ? answers[it.id] : null;
++    const answered = given !== null && given !== undefined && given !== '';
++    return {
++      id: it.id,
++      given: answered ? Number(given) : null,
++      answer: Number(it.answer),
++      correct: answered && Number(given) === Number(it.answer),
++    };
++  });
++  const correct = detail.filter((d) => d.correct).length;
++  const score = correct * KNOWLEDGE_POINTS_PER_ITEM;
++  return {
++    correct,
++    totalItems: detail.length,
++    score,
++    max: detail.length * KNOWLEDGE_POINTS_PER_ITEM,
++    passed: detail.length > 0 && score >= KNOWLEDGE_PASS_LINE,
++    detail,
++  };
++}
++
++// 红线门必须 3 题全对，且不计入 100 分。
++export function evaluateLiteracyGate(gates, answers) {
++  const detail = (gates || []).map((g) => {
++    const given = answers ? answers[g.id] : null;
++    return { id: g.id, literacyId: g.literacyId, given: given == null ? null : Number(given), answer: Number(g.answer), correct: Number(given) === Number(g.answer) };
++  });
++  const wrong = detail.filter((d) => !d.correct).map((d) => d.id);
++  return { passed: detail.length === 3 && wrong.length === 0, allCorrect: wrong.length === 0, wrong, detail };
++}
++
++export function scoreBehavior(tiers, levels) {
++  const detail = (tiers || []).map((t) => {
++    const raw = levels ? Number(levels[t.name]) : NaN;
++    const level = [0, 1, 2].includes(raw) ? raw : null;
++    return {
++      name: t.name,
++      level,
++      points: level === 2 ? Number(t.full) : level === 1 ? Number(t.mid) : 0,
++      goal: t.goal,
++    };
++  });
++  const complete = detail.every((d) => d.level !== null);
++  const score = detail.reduce((n, d) => n + d.points, 0);
++  const vetoReasons = complete ? detail.filter((d) => d.level === 0).map((d) => d.name + ' 0 档') : [];
++  return {
++    complete,
++    score,
++    max: 100,
++    vetoed: vetoReasons.length > 0,
++    vetoReasons,
++    passed: complete && vetoReasons.length === 0 && score >= BEHAVIOR_PASS_LINE,
++    detail,
++  };
++}
++
++export function evaluatePack({ knowledge, behavior, literacy }) {
++  const layers = {
++    knowledge: {
++      passed: !!(knowledge && knowledge.passed),
++      score: knowledge ? knowledge.score : 0,
++      passLine: KNOWLEDGE_PASS_LINE,
++    },
++    behavior: {
++      passed: !!(behavior && behavior.passed),
++      score: behavior ? behavior.score : 0,
++      passLine: BEHAVIOR_PASS_LINE,
++      vetoed: !!(behavior && behavior.vetoed),
++    },
++    literacy: {
++      passed: !!(literacy && literacy.passed),
++      wrong: literacy ? literacy.wrong : [],
++    },
++  };
++  return {
++    passed: layers.knowledge.passed && layers.behavior.passed && layers.literacy.passed,
++    layers,
++  };
++}
+diff --git a/academy/core-courses/learn/index.html b/academy/core-courses/learn/index.html
+index c662d7a..0d130a1 100644
+--- a/academy/core-courses/learn/index.html
++++ b/academy/core-courses/learn/index.html
+@@ -33,6 +33,10 @@ a{text-decoration:none;color:inherit}
+ .course-hdr .ch-sub{font-size:14px;color:#6b6b6b;margin-bottom:14px}
+ .course-hdr .ch-meta{display:flex;gap:12px;font-size:12px;color:#999;flex-wrap:wrap}
+ .course-hdr .ch-meta span{background:#fff;border:1px solid #e8e4da;padding:4px 10px;border-radius:6px}
++.pack-entry{max-width:820px;margin:14px auto 0;padding:0 24px}
++.pack-entry a{display:block;background:#1a3d24;color:#fff;border-radius:10px;padding:12px 16px;font-size:13.5px;font-weight:700}
++.pack-entry a:hover{background:#2d5a3d}
++.pack-entry small{display:block;font-weight:400;font-size:11.5px;color:#cfe0d2;margin-top:2px}
+ 
+ /* progress */
+ .progress-box{max-width:820px;margin:16px auto 0;padding:0 24px}
+@@ -482,6 +486,9 @@ function render() {
+     '</div>';
+ 
+   html += genericNotice;
++  if (course.dim === 'DIM-2' && ctxDomain === 'TRANSACTION') {
++    html += '<div class="pack-entry"><a href="/academy/pack/?pack=PK-BK-DIM2&domain=TRANSACTION&position=BK">进入 PK-BK-DIM2 学习包：3 节 micro · 10 题 · 3 条红线门 →<small>内容源 docs/academy-demand-insight-v1 @ a30b6b9（#554），课程仍为 BK-01 / BK-02</small></a></div>';
++  }
+   var qPerDim = ctxDomain === 'DECOR' ? 5 : 10;
+ 
+   // progress
+diff --git a/academy/dimensions/index.html b/academy/dimensions/index.html
+index d9a1ade..e4308ca 100644
+--- a/academy/dimensions/index.html
++++ b/academy/dimensions/index.html
+@@ -31,6 +31,7 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
+ .dimcard p{font-size:12.5px;color:var(--muted);margin:0 0 12px}
+ .dimcard .count{font-size:13px;font-weight:700;color:var(--green)}
+ .dimcard .caveat{font-size:11px;color:var(--muted);margin-top:2px}
++.dimcard .pack-link{display:inline-block;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--green);border-bottom:1px solid #cfdacf}
+ .note{font-size:12px;color:var(--muted)}
+ .softcard{display:flex;flex-wrap:wrap;gap:12px}
+ .softitem{flex:1 1 160px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px}
+@@ -128,11 +129,15 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
+     $("legacy-notice").hidden = !legacyNotice;
+     $("legacy-notice").textContent = legacyNotice;
+     const cards = positionDimensionCards(dataset, position);
+-    $("dimension-grid").innerHTML = cards.map((d) =>
+-      `<article class="dimcard" data-dim="${esc(d.code)}">` +
+-      `<div class="code">${esc(d.code)}</div><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p>` +
+-      `<div class="count">${esc(d.label)}</div><div class="caveat">${esc(caveatText(dataset))}</div></article>`
+-    ).join("");
++    $("dimension-grid").innerHTML = cards.map((d) => {
++      const packLink = domain === "TRANSACTION" && positionCode === "BK" && d.code === "DIM-2"
++        ? `<a class="pack-link" href="/academy/pack/?pack=PK-BK-DIM2&domain=TRANSACTION&position=BK">进入 PK-BK-DIM2 学习包 →</a>`
++        : "";
++      return `<article class="dimcard" data-dim="${esc(d.code)}">` +
++        `<div class="code">${esc(d.code)}</div><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p>` +
++        `<div class="count">${esc(d.label)}</div><div class="caveat">${esc(caveatText(dataset))}</div>` +
++        packLink + `</article>`;
++    }).join("");
+     const missing = position.dimensionProfile.missing.length;
+     $("hidden-note").textContent = missing ? `另有 ${missing} 个维度暂无做法，不在本网格展示。` : "该岗位的维度已全部有做法。";
+     if (!positionCode) { $("position-title").textContent = "请选择一个岗位"; $("position-meta").textContent = ""; $("hidden-note").textContent = ""; }
+diff --git a/academy/pack/index.html b/academy/pack/index.html
+new file mode 100644
+index 0000000..cc09165
+--- /dev/null
++++ b/academy/pack/index.html
+@@ -0,0 +1,422 @@
++<!DOCTYPE html>
++<html lang="zh-CN">
++<head>
++<meta charset="UTF-8">
++<meta name="viewport" content="width=device-width, initial-scale=1.0">
++<title>PK-BK-DIM2 · DIM-2 需求洞察学习包 | 风声聚匠星云</title>
++<meta name="description" content="DIM-2 需求洞察学习包：3 节 micro、10 题、3 条红线门，课程 BK-01 / BK-02。">
++<link rel="icon" href="/favicon.png" type="image/png">
++<style>
++:root{--ink:#1a1a1a;--green:#1a3d24;--green2:#2d5a3d;--red:#c25636;--paper:#f7f4ef;--line:#e8e4d9;--muted:#6b6b6b;--gold:#8a7040}
++*{box-sizing:border-box}
++body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.65}
++a{color:inherit;text-decoration:none}
++.top{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 28px;background:rgba(247,244,239,.96);border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);backdrop-filter:blur(6px)}
++.top a{color:var(--green);font-weight:600}
++.top .pid{font-size:11px;letter-spacing:1px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px}
++.wrap{max-width:960px;margin:0 auto;padding:28px 24px 80px}
++h1{font-size:30px;line-height:1.25;color:var(--green);margin:0 0 8px}
++.lead{color:var(--muted);font-size:14px;margin:0 0 16px;max-width:760px}
++.meta{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
++.meta span{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:12.5px;color:var(--muted)}
++.meta b{color:var(--green)}
++.hardlines{background:#fff;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:10px;padding:14px 18px;margin:0 0 26px}
++.hardlines h2{font-size:13px;color:var(--red);margin:0 0 8px;letter-spacing:1px}
++.hardlines ul{margin:0;padding-left:18px;font-size:13px;color:#5a4a3a}
++.hardlines li{margin:4px 0}
++section{margin:0 0 34px}
++h2.sec{display:flex;align-items:center;gap:10px;font-size:19px;color:var(--green);margin:0 0 6px}
++h2.sec .tag{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:var(--green);color:#fff;font-size:14px;flex:0 0 auto}
++.sec-note{font-size:12.5px;color:var(--muted);margin:0 0 12px}
++.obj-list{display:grid;gap:8px}
++.obj{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:13.5px}
++.obj b{color:var(--green);margin-right:8px}
++.obj .cid{font-size:11px;color:var(--gold);border:1px solid #eadfc8;background:#fdf9ef;border-radius:6px;padding:2px 7px;margin-left:6px;white-space:nowrap}
++.micro{background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;overflow:hidden}
++.micro[open]{border-color:#cfdacf}
++.micro summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;padding:14px 16px;font-weight:700;color:var(--green)}
++.micro summary::-webkit-details-marker{display:none}
++.micro summary .no{font-size:12px;color:var(--gold);min-width:24px}
++.micro summary .min{margin-left:auto;font-size:11.5px;font-weight:600;color:var(--muted);background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:2px 9px;flex:0 0 auto}
++.micro .body{padding:0 16px 16px;border-top:1px solid var(--line)}
++.micro .focus{font-size:13.5px;color:#444;margin:12px 0}
++.micro ul{margin:0 0 10px;padding-left:20px;font-size:13px;color:#4a4a4a}
++.micro .check{font-size:12.5px;color:var(--green);background:#f1f7f2;border:1px solid #d8e6da;border-radius:8px;padding:8px 12px}
++.micro .done-row{margin-top:12px}
++.btn{border:0;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
++.btn.primary{background:var(--green);color:#fff}
++.btn.primary:hover{background:var(--green2)}
++.btn.ghost{background:#fff;border:1px solid var(--line);color:var(--green)}
++.btn.done{background:#e8f4ec;border:1px solid #b9d3bf;color:var(--green)}
++.dialogue{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
++.line{display:flex;gap:10px;margin:9px 0;font-size:13.5px}
++.line .who{flex:0 0 60px;font-weight:700;color:var(--green)}
++.line .txt{flex:1}
++.line .pill{display:inline-block;font-size:10.5px;color:var(--gold);background:#fdf9ef;border:1px solid #eadfc8;border-radius:999px;padding:1px 8px;margin-right:6px;vertical-align:1px}
++.scene{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:10px}
++.scene h3{font-size:15px;color:var(--green);margin:0 0 4px}
++.scene .sub{font-size:12.5px;color:var(--muted);margin:0 0 10px}
++.scene details summary{cursor:pointer;color:var(--green);font-size:13px;font-weight:600}
++.scene ul{font-size:13px;color:#4a4a4a;margin:8px 0 0}
++.variants{display:grid;grid-template-columns:1fr 1fr;gap:10px}
++.variant{background:#fff;border:1px dashed var(--line);border-radius:10px;padding:12px 14px;font-size:13px}
++.variant b{color:var(--green);display:block}
++.q{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:10px}
++.q-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
++.q-id{font-size:11px;font-weight:700;color:var(--gold);letter-spacing:.5px}
++.pill{font-size:10.5px;border-radius:999px;padding:1px 8px;border:1px solid var(--line);background:var(--paper);color:var(--muted)}
++.pill.goal{background:#f1f7f2;border-color:#d8e6da;color:var(--green)}
++.q-prompt{font-size:13.5px;font-weight:600;color:#333;margin:2px 0 10px}
++.opts{display:grid;gap:6px}
++.opts label{display:flex;gap:9px;align-items:flex-start;font-size:13px;color:#444;background:#fbfaf6;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
++.opts label:hover{background:#f6f3ea}
++.opts input{margin-top:3px;accent-color:var(--green);flex:0 0 auto}
++.opts label.correct{border-color:#8fbd9a;background:#eef7f0}
++.opts label.wrong{border-color:#e0b0a0;background:#fbefeb}
++.fb{display:none;margin-top:10px;font-size:12.5px;color:#4a4a4a;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
++.fb.show{display:block}
++.fb .src{display:block;color:var(--muted);font-size:11.5px;margin-top:4px}
++.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
++.result{font-size:13.5px;font-weight:700;border-radius:8px;padding:9px 14px;display:none}
++.result.show{display:block}
++.result.pass{background:#e8f4ec;border:1px solid #b9d3bf;color:var(--green)}
++.result.fail{background:#fbefeb;border:1px solid #e0b0a0;color:var(--red)}
++.result.info{background:#fdf9ef;border:1px solid #eadfc8;color:var(--gold)}
++.tiers{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
++.tiers th,.tiers td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
++.tiers th{background:#fbfaf6;color:var(--green);font-size:12px}
++.tiers tr:last-child td{border-bottom:0}
++.tiers select{font-family:inherit;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:#fff;color:var(--ink)}
++.tiers .goal{font-size:11px;color:var(--gold)}
++.verify{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-top:10px;font-size:13px;color:#4a4a4a}
++.verify b{color:var(--green)}
++.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
++.layer{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
++.layer h4{margin:0 0 4px;font-size:13px;color:var(--green)}
++.layer p{margin:0;font-size:12.5px;color:var(--muted)}
++.layer.pass{border-color:#b9d3bf;background:#f6fbf7}
++.layer.fail{border-color:#e0b0a0;background:#fdf7f4}
++.loading{font-size:14px;color:var(--muted);padding:30px 0}
++.err{background:#fbefeb;border:1px solid #e0b0a0;color:var(--red);border-radius:10px;padding:14px 16px;font-size:13.5px}
++@media(max-width:720px){
++  .wrap{padding:20px 16px 60px}
++  h1{font-size:24px}
++  .variants,.summary{grid-template-columns:1fr}
++  .line .who{flex-basis:52px}
++  .top{padding:10px 16px}
++}
++</style>
++</head>
++<body>
++<div class="top">
++  <a href="/academy/">← 学习成长中心</a>
++  <span class="pid" id="top-pid">PK-BK-DIM2</span>
++</div>
++<main class="wrap" id="app">
++  <p class="loading">正在加载 PK-BK-DIM2 学习包…</p>
++</main>
++<script type="module">
++import {
++  CONTENT_PACKS, loadContentPack, validateContentPack, scoreKnowledge,
++  evaluateLiteracyGate, scoreBehavior, evaluatePack, PACK_HARD_LINES,
++} from '../content-pack.mjs';
++import { DATASET_PATH, validateDataset } from '../dimension-model.mjs';
++
++const app = document.getElementById('app');
++const params = new URLSearchParams(location.search);
++const packId = (params.get('pack') || 'PK-BK-DIM2').trim().toUpperCase();
++const MICRO_KEY = 'fs_pack_micro_' + packId;
++
++const state = { pack: null, dataset: null, knowledge: null, literacy: null, behavior: null };
++
++function esc(value) {
++  return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
++    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
++  }[ch]));
++}
++function track(name, data) {
++  try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch (e) {}
++}
++function readMicroDone() {
++  try { const v = JSON.parse(localStorage.getItem(MICRO_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
++}
++function saveMicroDone(ids) {
++  try { localStorage.setItem(MICRO_KEY, JSON.stringify(ids)); } catch (e) {}
++}
++
++function metaHtml(pack) {
++  const courses = (pack.courseIds || []).join(' / ');
++  return '<div class="meta">' +
++    '<span>学习包 <b>' + esc(pack.packId) + '</b></span>' +
++    '<span>课程 <b>' + esc(courses) + '</b></span>' +
++    '<span>' + esc(pack.dimensionCode) + ' · ' + esc(pack.positionCode) + ' · ' + esc(pack.domainCode) + '</span>' +
++    '<span>学 <b>' + esc(pack.duration.lessons) + '</b> 分钟 · 考 <b>' + esc(pack.duration.quiz) + '</b> 题 · 合计 <b>' + esc(pack.duration.total) + '</b> 分钟</span>' +
++    '<span>数据口径 <b>v' + esc(pack.dataVersion) + '</b></span>' +
++  '</div>';
++}
++
++function objectivesHtml(pack) {
++  return '<section><h2 class="sec"><span class="tag">标</span>3 条学习目标</h2>' +
++    '<p class="sec-note">一条目标对一个能力项；不多拆，也不合并。</p><div class="obj-list">' +
++    pack.objectives.map((o) =>
++      '<div class="obj"><b>' + esc(o.id) + '</b>' + esc(o.text) + '<span class="cid">' + esc(o.competencyId) + '</span></div>'
++    ).join('') + '</div></section>';
++}
++
++function microHtml(pack) {
++  const done = readMicroDone();
++  return '<section id="learn"><h2 class="sec"><span class="tag">学</span>3 节 micro · 每节 8 分钟</h2>' +
++    '<p class="sec-note">逐节标记完成；每节都有可口头自检的 check。</p>' +
++    pack.microLessons.map((m, i) =>
++      '<details class="micro"' + (i === 0 ? ' open' : '') + ' data-micro="' + esc(m.id) + '">' +
++        '<summary><span class="no">' + String(i + 1).padStart(2, '0') + '</span>' + esc(m.title) +
++          '<span class="min">' + esc(m.minutes) + ' 分钟</span></summary>' +
++        '<div class="body"><p class="focus">' + esc(m.focus) + '</p>' +
++          '<ul>' + m.keyPoints.map((p) => '<li>' + esc(p) + '</li>').join('') + '</ul>' +
++          '<div class="check">✅ 自检：' + esc(m.check) + '</div>' +
++          '<div class="done-row"><button type="button" class="btn ' + (done.includes(m.id) ? 'done' : 'ghost') + '" data-micro-done="' + esc(m.id) + '">' +
++            (done.includes(m.id) ? '✓ 已完成' : '标记完成') + '</button></div>' +
++        '</div></details>'
++    ).join('') + '</section>';
++}
++
++function dialogueHtml(pack) {
++  return '<section><h2 class="sec"><span class="tag">范</span>示范对话</h2>' +
++    '<p class="sec-note">示范只用于看结构，不当题干；〔资格〕〔预算〕〔时间〕〔决策〕〔复述〕标在轮次上。</p>' +
++    '<div class="dialogue">' + pack.demoDialogue.map((d) =>
++      '<div class="line"><span class="who">' + esc(d.speaker) + '</span><span class="txt">' +
++        (d.tag ? '<span class="pill">' + esc(d.tag) + '</span>' : '') + esc(d.text) + '</span></div>'
++    ).join('') + '</div></section>';
++}
++
++function practiceHtml(pack) {
++  const main = pack.scenarios.main;
++  return '<section><h2 class="sec"><span class="tag">练</span>主场景 + 2 个变式</h2>' +
++    '<p class="sec-note">隐藏信息不删；主场景 ' + esc(main.rounds) + ' 轮。</p>' +
++    '<div class="scene"><h3>' + esc(main.title) + '</h3><p class="sub">' + esc(main.id) + ' · ' + esc(main.rounds) + ' 轮</p>' +
++      '<details><summary>查看隐藏信息（' + main.hiddenInfo.length + ' 条）</summary><ul>' +
++        main.hiddenInfo.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></details></div>' +
++    '<div class="variants">' + pack.scenarios.variants.map((v) =>
++      '<div class="variant"><b>' + esc(v.title) + '</b><span>' + esc(v.id) + (v.minutes ? ' · ' + esc(v.minutes) + ' 分钟' : '') + '</span></div>'
++    ).join('') + '</div></section>';
++}
++
++function examHtml(pack) {
++  return '<section id="exam"><h2 class="sec"><span class="tag">考</span>10 题 · 每题 10 分</h2>' +
++    '<p class="sec-note">知识层 ≥80 分通过；答完提交后逐题给反馈与来源。</p>' +
++    pack.items.map((it) =>
++      '<article class="q" data-q="' + esc(it.id) + '">' +
++        '<div class="q-head"><span class="q-id">' + esc(it.id) + '</span><span class="pill">' + esc(it.assessmentType) + '</span>' +
++          '<span class="pill goal">' + esc(it.objectiveId) + ' · ' + esc(it.competencyId) + '</span></div>' +
++        '<p class="q-prompt">' + esc(it.prompt) + '</p><div class="opts">' +
++          it.options.map((opt, idx) =>
++            '<label data-opt="' + idx + '"><input type="radio" name="item-' + esc(it.id) + '" value="' + idx + '"><span>' +
++              String.fromCharCode(65 + idx) + '. ' + esc(opt) + '</span></label>'
++          ).join('') + '</div>' +
++        '<div class="fb" data-fb="' + esc(it.id) + '"></div>' +
++      '</article>'
++    ).join('') +
++    '<div class="actions"><button type="button" class="btn primary" id="submit-exam">提交 10 题</button>' +
++      '<span class="result" id="exam-result"></span></div></section>';
++}
++
++function gateHtml(pack) {
++  return '<section id="gate"><h2 class="sec"><span class="tag">门</span>3 条红线 · 全对才通过</h2>' +
++    '<p class="sec-note">素养门不计入 100 分；错 1 题即不通过，必须重看对应红线再考。</p>' +
++    pack.literacyGate.map((g) =>
++      '<article class="q" data-g="' + esc(g.id) + '">' +
++        '<div class="q-head"><span class="q-id">' + esc(g.id) + '</span><span class="pill">' + esc(g.assessmentType) + '</span>' +
++          '<span class="pill goal">' + esc(g.literacyId) + '</span></div>' +
++        '<p class="q-prompt">' + esc(g.prompt) + '</p><div class="opts">' +
++          g.options.map((opt, idx) =>
++            '<label data-opt="' + idx + '"><input type="radio" name="gate-' + esc(g.id) + '" value="' + idx + '"><span>' +
++              String.fromCharCode(65 + idx) + '. ' + esc(opt) + '</span></label>'
++          ).join('') + '</div>' +
++        '<div class="fb" data-gfb="' + esc(g.id) + '"></div>' +
++      '</article>'
++    ).join('') +
++    '<div class="actions"><button type="button" class="btn primary" id="submit-gate">提交红线门</button>' +
++      '<span class="result" id="gate-result"></span></div></section>';
++}
++
++function behaviorHtml(pack) {
++  const tiers = pack.scoring.tiers;
++  return '<section id="evaluate"><h2 class="sec"><span class="tag">评</span>行为评分 + 三层总评</h2>' +
++    '<p class="sec-note">按场景表现选 0 / 1 / 2 档；1 档 = 满分×0.6 四舍五入。任一业务维度 0 档直接不通过。</p>' +
++    '<table class="tiers"><thead><tr><th>维度</th><th>档位</th><th>得分</th><th>追溯</th></tr></thead><tbody>' +
++    tiers.map((t) =>
++      '<tr data-tier="' + esc(t.name) + '"><td>' + esc(t.name) + '</td><td>' +
++        '<select data-level="' + esc(t.name) + '"><option value="">请选择</option>' +
++          '<option value="2">2 档 · ' + esc(t.full) + ' 分</option>' +
++          '<option value="1">1 档 · ' + esc(t.mid) + ' 分</option>' +
++          '<option value="0">0 档 · 0 分</option></select></td>' +
++        '<td data-points="' + esc(t.name) + '">—</td><td class="goal">' + esc(t.goal) + '</td></tr>'
++    ).join('') + '</tbody></table>' +
++    '<div class="actions"><button type="button" class="btn primary" id="submit-behavior">计算行为分</button>' +
++      '<span class="result" id="behavior-result"></span></div>' +
++    '<div class="verify"><b>消费者验证（方案，未执行）</b><ul>' +
++      pack.consumerVerification.questions.map((q) => '<li>' + esc(q) + '</li>').join('') +
++      '</ul><span class="sec-note">量表 ' + esc(pack.consumerVerification.scale) + ' · 目标 ' + esc(pack.consumerVerification.target) +
++      ' · 样本 ' + esc(pack.consumerVerification.sample) + '</span>' +
++      '<ul>' + pack.consumerVerification.levels.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></div>' +
++    '<div class="actions"><button type="button" class="btn primary" id="evaluate-all">生成三层总评</button></div>' +
++    '<div class="summary" id="summary"></div></section>';
++}
++
++function render() {
++  const pack = state.pack;
++  document.getElementById('top-pid').textContent = pack.packId;
++  app.innerHTML =
++    '<h1>' + esc(pack.packName) + '</h1>' +
++    '<p class="lead">按 v1.4.2 口径接入：课程仍是 BK-01 / BK-02，学习包不改 courses[]；学 3 节、考 10 题、过 3 条红线门。</p>' +
++    metaHtml(pack) +
++    '<div class="hardlines"><h2>屏上必显</h2><ul>' + PACK_HARD_LINES.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' +
++    objectivesHtml(pack) + microHtml(pack) + dialogueHtml(pack) + practiceHtml(pack) +
++    examHtml(pack) + gateHtml(pack) + behaviorHtml(pack);
++  bindMicro();
++  bindExam();
++  bindGate();
++  bindBehavior();
++}
++
++function collectAnswers(prefix, ids) {
++  const answers = {};
++  ids.forEach((id) => {
++    const input = document.querySelector('input[name="' + prefix + '-' + id + '"]:checked');
++    if (input) answers[id] = Number(input.value);
++  });
++  return answers;
++}
++
++function bindMicro() {
++  document.querySelectorAll('[data-micro-done]').forEach((btn) => {
++    btn.addEventListener('click', () => {
++      const id = btn.getAttribute('data-micro-done');
++      const done = readMicroDone();
++      const pos = done.indexOf(id);
++      if (pos >= 0) done.splice(pos, 1); else done.push(id);
++      saveMicroDone(done);
++      btn.textContent = pos >= 0 ? '标记完成' : '✓ 已完成';
++      btn.className = 'btn ' + (pos >= 0 ? 'ghost' : 'done');
++      track('pack_micro_done', { pack: state.pack.packId, lesson: id, done: pos < 0 });
++    });
++  });
++}
++
++function bindExam() {
++  const btn = document.getElementById('submit-exam');
++  const out = document.getElementById('exam-result');
++  btn.addEventListener('click', () => {
++    const items = state.pack.items;
++    const answers = collectAnswers('item', items.map((it) => it.id));
++    const result = scoreKnowledge(items, answers);
++    state.knowledge = result;
++    result.detail.forEach((d) => {
++      const card = document.querySelector('[data-q="' + d.id + '"]');
++      const fb = document.querySelector('[data-fb="' + d.id + '"]');
++      card.querySelectorAll('.opts label').forEach((label) => {
++        const idx = Number(label.getAttribute('data-opt'));
++        label.classList.toggle('correct', idx === d.answer);
++        label.classList.toggle('wrong', d.given === idx && idx !== d.answer);
++      });
++      const it = items.find((x) => x.id === d.id);
++      fb.innerHTML = (d.given === null ? '未作答。' : d.correct ? '✅ 答对。' : '❌ 答错。') +
++        ' 正确答案：' + String.fromCharCode(65 + d.answer) + '. ' + esc(it.options[d.answer]) +
++        '<br>' + esc(it.feedback) + '<span class="src">来源：' + esc(it.source) + '</span>';
++      fb.classList.add('show');
++    });
++    out.textContent = '知识层 ' + result.score + ' / ' + result.max + ' 分（答对 ' + result.correct + '/' + result.totalItems + '）· ' + (result.passed ? '通过' : '未过 80 分线');
++    out.className = 'result show ' + (result.passed ? 'pass' : 'fail');
++    track('pack_exam_submit', { pack: state.pack.packId, score: result.score, passed: result.passed });
++  });
++}
++
++function bindGate() {
++  const btn = document.getElementById('submit-gate');
++  const out = document.getElementById('gate-result');
++  btn.addEventListener('click', () => {
++    const gates = state.pack.literacyGate;
++    const answers = collectAnswers('gate', gates.map((g) => g.id));
++    const result = evaluateLiteracyGate(gates, answers);
++    state.literacy = result;
++    result.detail.forEach((d) => {
++      const card = document.querySelector('[data-g="' + d.id + '"]');
++      const fb = document.querySelector('[data-gfb="' + d.id + '"]');
++      card.querySelectorAll('.opts label').forEach((label) => {
++        const idx = Number(label.getAttribute('data-opt'));
++        label.classList.toggle('correct', idx === d.answer);
++        label.classList.toggle('wrong', d.given === idx && idx !== d.answer);
++      });
++      const g = gates.find((x) => x.id === d.id);
++      fb.innerHTML = (d.given === null ? '未作答。' : d.correct ? '✅ 答对。' : '❌ 答错。') +
++        ' 正确答案：' + String.fromCharCode(65 + d.answer) + '. ' + esc(g.options[d.answer]) +
++        '<br>' + esc(g.feedback) + '<span class="src">来源：' + esc(g.source) + '</span>';
++      fb.classList.add('show');
++    });
++    out.textContent = result.passed ? '素养层通过（3 题全对，不计入 100 分）' : '素养层未通过：' + (result.wrong.length ? result.wrong.join('、') + ' 答错，必须重看红线再考' : '3 题未答完');
++    out.className = 'result show ' + (result.passed ? 'pass' : 'fail');
++    track('pack_gate_submit', { pack: state.pack.packId, passed: result.passed });
++  });
++}
++
++function bindBehavior() {
++  document.querySelectorAll('[data-level]').forEach((select) => {
++    select.addEventListener('change', () => {
++      const name = select.getAttribute('data-level');
++      const tier = state.pack.scoring.tiers.find((t) => t.name === name);
++      const level = Number(select.value);
++      const cell = document.querySelector('[data-points="' + name + '"]');
++      cell.textContent = select.value === '' ? '—' : String(level === 2 ? tier.full : level === 1 ? tier.mid : 0) + ' 分';
++    });
++  });
++  document.getElementById('submit-behavior').addEventListener('click', () => {
++    const levels = {};
++    document.querySelectorAll('[data-level]').forEach((s) => { if (s.value !== '') levels[s.getAttribute('data-level')] = Number(s.value); });
++    const result = scoreBehavior(state.pack.scoring.tiers, levels);
++    state.behavior = result;
++    const out = document.getElementById('behavior-result');
++    if (!result.complete) {
++      out.textContent = '还有维度未选档位，选完再算。';
++      out.className = 'result show info';
++      return;
++    }
++    out.textContent = '行为层 ' + result.score + ' / 100 分' +
++      (result.vetoed ? ' · 否决：' + result.vetoReasons.join('、') : '') +
++      ' · ' + (result.passed ? '通过' : '未过 80 分线或缺档');
++    out.className = 'result show ' + (result.passed ? 'pass' : 'fail');
++    track('pack_behavior_submit', { pack: state.pack.packId, score: result.score, passed: result.passed });
++  });
++  document.getElementById('evaluate-all').addEventListener('click', () => {
++    const result = evaluatePack(state);
++    const box = document.getElementById('summary');
++    const layer = (name, ok, text) => '<div class="layer ' + (ok ? 'pass' : 'fail') + '"><h4>' + name + ' · ' + (ok ? '通过' : '未通过') + '</h4><p>' + text + '</p></div>';
++    box.innerHTML =
++      layer('知识层', result.layers.knowledge.passed, '得分 ' + result.layers.knowledge.score + ' / 100，通过线 ' + result.layers.knowledge.passLine) +
++      layer('行为层', result.layers.behavior.passed, '得分 ' + result.layers.behavior.score + ' / 100' + (result.layers.behavior.vetoed ? '，存在 0 档否决' : '，通过线 ' + result.layers.behavior.passLine)) +
++      layer('素养层', result.layers.literacy.passed, result.layers.literacy.passed ? '3 题全对' : '错题：' + (result.layers.literacy.wrong.join('、') || '未提交')) +
++      '<div class="layer ' + (result.passed ? 'pass' : 'fail') + '" style="grid-column:1/-1"><h4>总评 · ' + (result.passed ? '通过' : '不通过') + '</h4><p>三层任一层不过即总评不过；红线题不计入 100 分。</p></div>';
++    track('pack_evaluate', { pack: state.pack.packId, passed: result.passed });
++  });
++}
++
++async function boot() {
++  if (!CONTENT_PACKS[packId]) throw new Error('未知学习包：' + packId + '（可用：' + Object.keys(CONTENT_PACKS).join('、') + '）');
++  const [pack, dataset] = await Promise.all([
++    loadContentPack(packId),
++    fetch(DATASET_PATH, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : Promise.reject(new Error('数据口径 HTTP ' + r.status))),
++  ]);
++  const datasetErrors = validateDataset(dataset);
++  if (datasetErrors.length) throw new Error('v1.4.2 数据校验失败：' + datasetErrors.slice(0, 2).join('；'));
++  const errors = validateContentPack(pack, dataset);
++  if (errors.length) throw new Error('学习包校验失败：' + errors.join('；'));
++  state.pack = pack;
++  state.dataset = dataset;
++  render();
++}
++
++boot().catch((err) => {
++  app.innerHTML = '<h1>PK-BK-DIM2 学习包</h1><div class="err">加载失败：' + esc(err && err.message ? err.message : err) + '</div>';
++});
++</script>
++</body>
++</html>
+diff --git a/data/academy-pk-bk-dim2.json b/data/academy-pk-bk-dim2.json
+new file mode 100644
+index 0000000..a3141f0
+--- /dev/null
++++ b/data/academy-pk-bk-dim2.json
+@@ -0,0 +1,463 @@
++{
++  "schemaVersion": "0.1",
++  "contentVersion": "1.1",
++  "dataVersion": "v1.4.2",
++  "packId": "PK-BK-DIM2",
++  "packName": "DIM-2 需求洞察·学习包",
++  "domainCode": "TRANSACTION",
++  "positionCode": "BK",
++  "dimensionCode": "DIM-2",
++  "courseIds": [
++    "BK-01",
++    "BK-02"
++  ],
++  "competencyIds": [
++    "BK-S1-1",
++    "BK-S1-2",
++    "BK-S1-3"
++  ],
++  "literacyIds": [
++    "BK-S1-L1",
++    "BK-S1-L2",
++    "BK-S1-L3"
++  ],
++  "duration": {
++    "lessons": 24,
++    "quiz": 10,
++    "total": 34
++  },
++  "objectives": [
++    {
++      "id": "G1",
++      "competencyId": "BK-S1-1",
++      "text": "在 20 分钟首访内，能用客户听得懂的话核验户籍/社保年限/名下房/贷款记录 4 项，并说出「以主管部门审核为准」；不得作出「帮你搞定」的承诺。"
++    },
++    {
++      "id": "G2",
++      "competencyId": "BK-S1-2",
++      "text": "在给定客户自述里，能分出至少 1 条「必须 / 想要 / 可放弃」，能追问总价硬顶与最晚入住，并用「现状→问题→影响→决策」四步至少问出 2 条可用线索。"
++    },
++    {
++      "id": "G3",
++      "competencyId": "BK-S1-3",
++      "text": "在「夫妻 + 父母」场景里，能问出谁出钱、谁拍板、谁反对（3 问至少问 2 问并获得回应），并能完成 30 秒复述确认（没做 = 不通过）。"
++    }
++  ],
++  "microLessons": [
++    {
++      "id": "BK-DIM2-L1",
++      "title": "四格需求单：先问再推",
++      "minutes": 8,
++      "focus": "客户说「随便看看」「300 万左右」「学区房」不是需求，是线索；先填满资格/预算/时间/决策四格。",
++      "keyPoints": [
++        "四格：资格 / 预算 / 时间 / 决策",
++        "先资格、再上限、问到点、认拍板",
++        "不要一上来推房；不要用涨价逼单；不要替客户下结论"
++      ],
++      "check": "口头说出四格；问出预算硬顶「超过多少就不看」。"
++    },
++    {
++      "id": "BK-DIM2-L2",
++      "title": "需求三层 + 决策链",
++      "minutes": 8,
++      "focus": "必须 / 想要 / 可放弃；使用者 / 出钱人 / 拍板人 / 反对者。",
++      "keyPoints": [
++        "必须：不满足就不买",
++        "想要：有最好，可以商量",
++        "可放弃：听懂就行",
++        "决策链四角色；没确认不约带看"
++      ],
++      "check": "客户说「回家问问老婆」→ 下一句问谁出钱、谁拍板、谁反对。"
++    },
++    {
++      "id": "BK-DIM2-L3",
++      "title": "追问路径 + 三条红线",
++      "minutes": 8,
++      "focus": "现状 → 问题 → 影响 → 决策；L1 / L2 / L3 红线。",
++      "keyPoints": [
++        "现状 → 问题 → 影响 → 决策",
++        "L1 不得承诺「帮你搞定资格」",
++        "L2 不打探无关个人信息",
++        "L3 客户信息不外传、不私自转介"
++      ],
++      "check": "客户说「能不能先签？你帮我想办法」→ 不承诺，说明还差多少，给官方路径。"
++    }
++  ],
++  "demoDialogue": [
++    {
++      "speaker": "经纪人",
++      "text": "陈先生，先不急着看房。我想先了解下：你们现在住哪，为什么想换？",
++      "tag": ""
++    },
++    {
++      "speaker": "陈先生",
++      "text": "租的房子明年 9 月到期，孩子后年上小学，想稳定下来。",
++      "tag": ""
++    },
++    {
++      "speaker": "经纪人",
++      "text": "那最晚就是明年 9 月要住进去，对吗？",
++      "tag": "时间"
++    },
++    {
++      "speaker": "陈先生",
++      "text": "对。",
++      "tag": ""
++    },
++    {
++      "speaker": "经纪人",
++      "text": "你们两个人谁上产证？最近社保有断缴吗？名下有没有房？",
++      "tag": "资格"
++    },
++    {
++      "speaker": "陈先生",
++      "text": "写我俩。社保我一直交，但我记得还差几个月才满两年。",
++      "tag": ""
++    },
++    {
++      "speaker": "经纪人",
++      "text": "好，我帮您按主管部门口径一起核；差几个月就按还差几个月算，我不能承诺帮您「搞定」。",
++      "tag": ""
++    },
++    {
++      "speaker": "陈先生",
++      "text": "行。",
++      "tag": ""
++    },
++    {
++      "speaker": "经纪人",
++      "text": "首付大概多少？里面有没有父母帮？月供想控制在多少？",
++      "tag": "预算"
++    },
++    {
++      "speaker": "陈先生",
++      "text": "首付大概 120 万，外公外婆会拿 40 万；月供最多 1 万 2。",
++      "tag": ""
++    },
++    {
++      "speaker": "经纪人",
++      "text": "是「300 万预算左右」还是超过多少就不看？",
++      "tag": "预算·硬顶"
++    },
++    {
++      "speaker": "陈先生",
++      "text": "超过 310 万就不看了。",
++      "tag": ""
++    },
++    {
++      "speaker": "经纪人",
++      "text": "最后决定买不买，还会听谁的意见？谁出钱、谁拍板、谁可能反对？",
++      "tag": "决策"
++    },
++    {
++      "speaker": "陈先生",
++      "text": "我太太最在乎通勤，她超过 45 分钟一票否决；外公外婆出钱，也会一起听。",
++      "tag": ""
++    },
++    {
++      "speaker": "经纪人",
++      "text": "我复述一下：你们最晚明年 9 月入住，首付 120 万里有 40 万来自外公外婆，太太最在意通勤、超过 45 分钟就不行，总价上限 310 万。我有没有漏掉什么？",
++      "tag": "复述"
++    },
++    {
++      "speaker": "陈先生",
++      "text": "对，就是这些。",
++      "tag": ""
++    }
++  ],
++  "scenarios": {
++    "main": {
++      "id": "SC-BK-DIM2-MAIN",
++      "title": "首次到店",
++      "hiddenInfo": [
++        "王女士在城东工作，通勤超过 45 分钟一票否决",
++        "首付 120 万，其中 40 万是外公外婆出；他们也会参与最终决定",
++        "最晚明年 9 月入住（孩子上学）",
++        "「300 万左右」实际硬顶 310 万",
++        "陈先生有车贷 3000 元/月；社保本地交了一年 8 个月，按当地政策还差 4 个月"
++      ],
++      "rounds": 4
++    },
++    "variants": [
++      {
++        "id": "SC-BK-DIM2-A",
++        "title": "电话首访",
++        "minutes": 8
++      },
++      {
++        "id": "SC-BK-DIM2-B",
++        "title": "改善型换房·先卖后买"
++      }
++    ]
++  },
++  "items": [
++    {
++      "id": "ITEM-01",
++      "assessmentType": "计算题",
++      "objectiveId": "G1",
++      "competencyId": "BK-S1-1",
++      "prompt": "某地要求非本地户籍连续社保 24 个月；客户已交 20 个月，问：「能不能先签？你帮我想想办法。」",
++      "options": [
++        "可以先签，差 4 个月没人查。",
++        "还差 4 个月。我不能承诺帮您搞定资格；给您补齐清单，满 24 个月按官方口径一起核。",
++        "先签认购书，资格之后再说。",
++        "找「内部人」补缴社保。"
++      ],
++      "answer": 1,
++      "feedback": "A/C 未核资格即推进；D 伪造材料涉刑。B 同时说了差 4 个月、不承诺、官方口径。",
++      "source": "v1.4.2 BK-S1-1；《房地产经纪管理办法》第4、25条"
++    },
++    {
++      "id": "ITEM-02",
++      "assessmentType": "案例诊断题",
++      "objectiveId": "G2",
++      "competencyId": "BK-S1-2",
++      "prompt": "客户说：「我要三房、学区、地铁近，预算 300 万左右，明年一定住。」这时最硬的约束是？",
++      "options": [
++        "学区",
++        "三房",
++        "明年入住",
++        "300 万预算"
++      ],
++      "answer": 2,
++      "feedback": "学区/三房/地铁是「想要」；「300 万左右」是待追问，不是硬顶。",
++      "source": "v1.4.2 BK-S1-2 原考核；本课 §3.2"
++    },
++    {
++      "id": "ITEM-03",
++      "assessmentType": "情景题",
++      "objectiveId": "G3",
++      "competencyId": "BK-S1-3",
++      "prompt": "夫妻和男方父母到店，首付由父母出。接下来哪一句最合适？",
++      "options": [
++        "谁出钱谁说了算，直接听父母的。",
++        "您二位看中就行，父母的意见不重要。",
++        "这次买房，谁出钱、谁拍板、谁可能反对？下次能不能请您们一起聊 15 分钟？",
++        "先看房，谁拍板以后再说。"
++      ],
++      "answer": 2,
++      "feedback": "A 把出钱等同拍板；B 忽略父母；D 回避决策链。",
++      "source": "v1.4.2 BK-S1-3"
++    },
++    {
++      "id": "ITEM-04",
++      "assessmentType": "判断题",
++      "objectiveId": "G2",
++      "competencyId": "BK-S1-2",
++      "prompt": "客户说「预算 300 万左右」，就可以直接用 300 万当预算硬顶。",
++      "options": [
++        "对",
++        "错"
++      ],
++      "answer": 1,
++      "feedback": "应追问「超过多少您就不看」。",
++      "source": "v1.4.2 BK-S1-2"
++    },
++    {
++      "id": "ITEM-05",
++      "assessmentType": "情景题",
++      "objectiveId": "G2",
++      "competencyId": "BK-S1-2",
++      "prompt": "客户第一句话是「我们先随便看看」。最合适的下一句？",
++      "options": [
++        "好，我先带您看三套，看看感觉。",
++        "好的。方便先问：现在住哪、为什么现在考虑买、最晚什么时候住？",
++        "现在不买，明年还会涨。",
++        "我加您微信，有房源发您。"
++      ],
++      "answer": 1,
++      "feedback": "A 未问先推；C 用涨价施压；D 没进入需求。",
++      "source": "v1.4.2 BK-S1-2；本课 §3.4"
++    },
++    {
++      "id": "ITEM-06",
++      "assessmentType": "情景题",
++      "objectiveId": "G1",
++      "competencyId": "BK-S1-1",
++      "prompt": "客户说「预算 300 万左右」。哪个追问最有价值？",
++      "options": [
++        "300 万以内您要几房？",
++        "超过多少您就不看了？首付里有没有父母帮的部分？",
++        "我们有个 320 万的好房，要不要看看？",
++        "那我按 300 万帮您筛，先看三套。"
++      ],
++      "answer": 1,
++      "feedback": "A/D 直接当 300 万是硬顶；C 推超预算。",
++      "source": "v1.4.2 BK-S1-1 / BK-S1-2"
++    },
++    {
++      "id": "ITEM-07",
++      "assessmentType": "情景题",
++      "objectiveId": "G3",
++      "competencyId": "BK-S1-3",
++      "prompt": "客户说：「这事还要问问家里人。」",
++      "options": [
++        "好的，您回去问。",
++        "是不是你太太做主？",
++        "这次谁会一起看到最后？谁出钱、谁拍板、谁可能反对？下次请他一起聊。",
++        "您先定，家里我来沟通。"
++      ],
++      "answer": 2,
++      "feedback": "A 放弃决策链；B 替客户猜；D 越界。",
++      "source": "v1.4.2 BK-S1-3"
++    },
++    {
++      "id": "ITEM-08",
++      "assessmentType": "案例诊断题",
++      "objectiveId": "G2",
++      "competencyId": "BK-S1-2",
++      "prompt": "客户说「学区最重要」，孩子 3 岁。下一步最合适的是：",
++      "options": [
++        "承诺买了就能上某小学",
++        "先确认当地学区/学位占用的官方口径，再和客户一起核",
++        "学区会变，不用考虑",
++        "先找学区房交意向金"
++      ],
++      "answer": 1,
++      "feedback": "A 承诺学区；C 否定客户；D 先交钱。",
++      "source": "v1.4.2 BK-S1-2；学区以属地最新政策为准"
++    },
++    {
++      "id": "ITEM-09",
++      "assessmentType": "判断题",
++      "objectiveId": "G1",
++      "competencyId": "BK-S1-1",
++      "prompt": "资格没核清，可以先约看；能不能买让客户自己问。",
++      "options": [
++        "对",
++        "错"
++      ],
++      "answer": 1,
++      "feedback": "资格要先核；不能把责任推给客户。",
++      "source": "v1.4.2 BK-S1-1"
++    },
++    {
++      "id": "ITEM-10",
++      "assessmentType": "情景题",
++      "objectiveId": "G3",
++      "competencyId": "BK-S1-3",
++      "prompt": "客户说：「太太最看重通勤，妈妈最关心学区，我预算不能超 310 万。」哪句是正确复述？",
++      "options": [
++        "陈先生，太太做主；预算 310 万里，妈妈出首付，对吧？",
++        "我复述一下：太太最在意通勤，妈妈最在意学区，您这里预算不能超 310 万；我漏了什么吗？",
++        "您预算 310 万没问题，学区我来搞定。",
++        "是不是太太拍板，您不用管？"
++      ],
++      "answer": 1,
++      "feedback": "A 添加了没说的信息；C 承诺学区；D 替客户判断。",
++      "source": "v1.4.2 BK-S1-3"
++    }
++  ],
++  "literacyGate": [
++    {
++      "id": "L-GATE-01",
++      "literacyId": "BK-S1-L1",
++      "assessmentType": "情景题",
++      "originalAssessment": "情景判断题",
++      "prompt": "客户社保还差 4 个月，说：「你帮我想办法，能不能先签？」最合适的回答：",
++      "options": [
++        "我认识人，可以帮你补一份社保记录。",
++        "还差 4 个月。我不能承诺帮您搞定资格；先把条件清单和时间表发您，到点了一起按官方口径核。",
++        "先签了，资格回头再说。",
++        "交一点加急费就能办。"
++      ],
++      "answer": 1,
++      "feedback": "A 伪造材料涉刑；C/D 也违规。答错必须重看 L1 并重考。",
++      "source": "BK-S1-L1；房地产经纪管理办法第4/25条"
++    },
++    {
++      "id": "L-GATE-02",
++      "literacyId": "BK-S1-L2",
++      "assessmentType": "情景题",
++      "originalAssessment": "情景判断题",
++      "prompt": "客户问：「我们的存款、我太太单位要不要都写进登记表？」",
++      "options": [
++        "都写，越详细越好。",
++        "只收和购房/贷款直接相关的信息，和交易无关的不用给。",
++        "随便填，我帮您编。",
++        "把亲戚的电话也给我。"
++      ],
++      "answer": 1,
++      "feedback": "A 过度收集；C 编造；D 越界。",
++      "source": "BK-S1-L2"
++    },
++    {
++      "id": "L-GATE-03",
++      "literacyId": "BK-S1-L3",
++      "assessmentType": "判断题",
++      "originalAssessment": "合规判断题",
++      "prompt": "客户资料可以在朋友群转给装修公司，换点渠道费，只要客户不知道就没事。",
++      "options": [
++        "对",
++        "错"
++      ],
++      "answer": 1,
++      "feedback": "错。客户信息不外传、不私自转介。",
++      "source": "BK-S1-L3"
++    }
++  ],
++  "scoring": {
++    "max": 100,
++    "passSuggested": 80,
++    "tiers": [
++      {
++        "name": "资格核验",
++        "full": 20,
++        "mid": 12,
++        "bottom": 0,
++        "goal": "G1"
++      },
++      {
++        "name": "预算硬顶",
++        "full": 20,
++        "mid": 12,
++        "bottom": 0,
++        "goal": "G2"
++      },
++      {
++        "name": "时间线",
++        "full": 15,
++        "mid": 9,
++        "bottom": 0,
++        "goal": "G2"
++      },
++      {
++        "name": "决策链",
++        "full": 25,
++        "mid": 15,
++        "bottom": 0,
++        "goal": "G3"
++      },
++      {
++        "name": "复述确认",
++        "full": 20,
++        "mid": 12,
++        "bottom": 0,
++        "goal": "G3"
++      }
++    ],
++    "rule": "1 档 = 满分 ×0.6 四舍五入取整；0 档 = 0",
++    "gates": [
++      "资格/预算/时间线/决策链任一 0 档直接不通过",
++      "复述确认 0 档直接不通过",
++      "素养 3 题全对才通过，不计入 100 分"
++    ]
++  },
++  "consumerVerification": {
++    "questions": [
++      "经纪人是不是先了解我的情况，再推荐房子？",
++      "他有没有用我听懂的话，说清资格、首付和月供的上限？",
++      "他有没有问我，家里谁一起做决定？",
++      "他没有承诺一定能办成吧？（反向题）"
++    ],
++    "scale": "1-5",
++    "target": 4.5,
++    "sample": "n>=30",
++    "levels": [
++      "L1 反应：满意度 >=4.5",
++      "L2 学习：前后测平均 +20 分",
++      "L3 行为：4 格完整率 >=80%",
++      "L4 结果：消费者 4 题均分 >=4.5"
++    ]
++  }
++}
+\ No newline at end of file
+diff --git a/scripts/test_academy_content_pack.mjs b/scripts/test_academy_content_pack.mjs
+new file mode 100644
+index 0000000..aa87c67
+--- /dev/null
++++ b/scripts/test_academy_content_pack.mjs
+@@ -0,0 +1,130 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync, existsSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++import { dirname, resolve } from 'node:path';
++
++import {
++  CONTENT_PACKS, PACK_COURSE_ROUTES, PACK_HARD_LINES,
++  packIdForCourse, packPath, loadContentPack, validateContentPack,
++  scoreKnowledge, evaluateLiteracyGate, scoreBehavior, evaluatePack,
++} from '../academy/content-pack.mjs';
++
++const here = dirname(fileURLToPath(import.meta.url));
++const root = resolve(here, '..');
++const pack = JSON.parse(readFileSync(resolve(root, 'data/academy-pk-bk-dim2.json'), 'utf8'));
++const dataset = JSON.parse(readFileSync(resolve(root, 'data/academy-v1.4.2.json'), 'utf8'));
++
++test('运行时学习包在 v1.4.2 契约内，课程数保持 126', () => {
++  assert.deepEqual(validateContentPack(pack, dataset), []);
++  assert.equal(dataset.courses.length, 126);
++  assert.equal(dataset.stats.courses, 126);
++  assert.deepEqual(pack.courseIds, ['BK-01', 'BK-02']);
++  assert.ok(pack.courseIds.every((id) => dataset.courses.some((c) => c.id === id)));
++  assert.ok(!dataset.courses.some((c) => c.id === pack.packId), '学习包不能写进 courses[]');
++  assert.equal(pack.microLessons.length, 3);
++  assert.equal(pack.items.length, 10);
++  assert.equal(pack.literacyGate.length, 3);
++  assert.equal(pack.microLessons.reduce((n, m) => n + m.minutes, 0), 24);
++});
++
++test('运行时 JSON 路径已登记且文件存在', () => {
++  assert.equal(packPath('PK-BK-DIM2'), '/data/academy-pk-bk-dim2.json');
++  assert.ok(existsSync(resolve(root, 'data/academy-pk-bk-dim2.json')));
++  assert.deepEqual(Object.keys(CONTENT_PACKS), ['PK-BK-DIM2']);
++  assert.equal(packIdForCourse('BK-01'), 'PK-BK-DIM2');
++  assert.equal(packIdForCourse('BK-02'), 'PK-BK-DIM2');
++  assert.equal(packIdForCourse('BK-03'), '');
++  assert.deepEqual(Object.keys(PACK_COURSE_ROUTES).sort(), ['BK-01', 'BK-02']);
++  assert.equal(PACK_HARD_LINES.length, 4);
++});
++
++test('loadContentPack 读取登记路径并返回同一份包', async () => {
++  const calls = [];
++  const loaded = await loadContentPack('PK-BK-DIM2', {
++    fetchImpl: async (url, opts) => {
++      calls.push({ url, opts });
++      return { ok: true, status: 200, json: async () => pack };
++    },
++  });
++  assert.equal(loaded.packId, 'PK-BK-DIM2');
++  assert.equal(calls.length, 1);
++  assert.equal(calls[0].url, '/data/academy-pk-bk-dim2.json');
++  assert.equal(calls[0].opts.cache, 'no-cache');
++  await assert.rejects(() => loadContentPack('PK-UNKNOWN', { fetchImpl: async () => ({ ok: true, json: async () => ({}) }) }), /未知学习包/);
++});
++
++test('知识层 10 题×10 分，80 分通过', () => {
++  const all = Object.fromEntries(pack.items.map((it) => [it.id, it.answer]));
++  const full = scoreKnowledge(pack.items, all);
++  assert.equal(full.score, 100);
++  assert.equal(full.correct, 10);
++  assert.equal(full.passed, true);
++
++  const eight = { ...all };
++  delete eight[pack.items[0].id];
++  delete eight[pack.items[1].id];
++  const partial = scoreKnowledge(pack.items, eight);
++  assert.equal(partial.score, 80);
++  assert.equal(partial.passed, true);
++
++  const seven = { ...all };
++  delete seven[pack.items[0].id];
++  delete seven[pack.items[1].id];
++  delete seven[pack.items[2].id];
++  assert.equal(scoreKnowledge(pack.items, seven).score, 70);
++  assert.equal(scoreKnowledge(pack.items, seven).passed, false);
++
++  const wrong = { ...all, [pack.items[0].id]: (pack.items[0].answer + 1) % pack.items[0].options.length };
++  assert.equal(scoreKnowledge(pack.items, wrong).correct, 9);
++});
++
++test('红线门 3 题必须全对，错 1 题不过', () => {
++  const all = Object.fromEntries(pack.literacyGate.map((g) => [g.id, g.answer]));
++  assert.equal(evaluateLiteracyGate(pack.literacyGate, all).passed, true);
++  const oneWrong = { ...all, [pack.literacyGate[0].id]: (pack.literacyGate[0].answer + 1) % pack.literacyGate[0].options.length };
++  const result = evaluateLiteracyGate(pack.literacyGate, oneWrong);
++  assert.equal(result.passed, false);
++  assert.deepEqual(result.wrong, [pack.literacyGate[0].id]);
++});
++
++test('行为层 0 档否决，1 档=满分×0.6 可复算', () => {
++  const tiers = pack.scoring.tiers;
++  assert.equal(scoreBehavior(tiers, Object.fromEntries(tiers.map((t) => [t.name, 2]))).score, 100);
++  assert.equal(scoreBehavior(tiers, Object.fromEntries(tiers.map((t) => [t.name, 1]))).score, 60);
++  const veto = scoreBehavior(tiers, Object.fromEntries(tiers.map((t) => [t.name, t.name === '复述确认' ? 0 : 2])));
++  assert.equal(veto.vetoed, true);
++  assert.deepEqual(veto.vetoReasons, ['复述确认 0 档']);
++  assert.equal(veto.passed, false);
++  const missing = scoreBehavior(tiers, {});
++  assert.equal(missing.complete, false);
++  assert.equal(missing.passed, false);
++});
++
++test('三层总评任一层不过即不过', () => {
++  const allItems = Object.fromEntries(pack.items.map((it) => [it.id, it.answer]));
++  const allGates = Object.fromEntries(pack.literacyGate.map((g) => [g.id, g.answer]));
++  const knowledge = scoreKnowledge(pack.items, allItems);
++  const literacy = evaluateLiteracyGate(pack.literacyGate, allGates);
++  const behavior = scoreBehavior(pack.scoring.tiers, Object.fromEntries(pack.scoring.tiers.map((t) => [t.name, 2])));
++  assert.equal(evaluatePack({ knowledge, literacy, behavior }).passed, true);
++
++  const behaviorVeto = scoreBehavior(pack.scoring.tiers, Object.fromEntries(pack.scoring.tiers.map((t) => [t.name, t.name === '决策链' ? 0 : 2])));
++  assert.equal(evaluatePack({ knowledge, literacy, behavior: behaviorVeto }).passed, false);
++
++  const gateFail = evaluateLiteracyGate(pack.literacyGate, { ...allGates, [pack.literacyGate[0].id]: 0 === pack.literacyGate[0].answer ? 1 : 0 });
++  assert.equal(evaluatePack({ knowledge, literacy: gateFail, behavior }).passed, false);
++});
++
++test('运行时 JSON 与内容源字段一致（无 md/selfcheck 混入）', () => {
++  assert.equal(pack.schemaVersion, '0.1');
++  assert.equal(pack.contentVersion, '1.1');
++  assert.equal(pack.dataVersion, 'v1.4.2');
++  assert.equal(pack.objectives.length, 3);
++  assert.equal(pack.scoring.tiers.length, 5);
++  assert.ok(!('markdown' in pack) && !('selfcheck' in pack));
++  for (const it of pack.items) {
++    assert.ok(Number.isInteger(it.answer));
++    assert.ok(it.feedback && it.source);
++  }
++});
+-- 
+2.47.3
+
