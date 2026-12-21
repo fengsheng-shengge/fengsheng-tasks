@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}沃土计划{% endblock %} · 校园实训</title>
+    <meta name="description" content="沃土计划 · 校园实训人才评价交付系统：测、学、练、考、评一体化。">
+    <meta name="theme-color" content="#1e6e5e">
+    <meta property="og:title" content="沃土计划 · 校园实训">
+    <meta property="og:description" content="测学练考评 · 人才评价交付系统">
+    <meta property="og:type" content="website">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700;900&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%233a5142'/%3E%3Ctext x='16' y='23' font-size='17' text-anchor='middle' fill='%23c9a84c' font-family='Noto Serif SC,serif'%3E%E6%B2%83%3C/text%3E%3C/svg%3E">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
+    <style>
+        /* ===== 风声纸本文物风 VI ===== */
+        :root{
+            --w-green:      #3a5142;  /* 松绿 */
+            --w-green-deep: #173624;  /* 深松绿 */
+            --w-green-dark: #0f2618;  /* 墨绿 */
+            --w-orange:     #a07d36;  /* 铜金 */
+            --w-gold:       #c9a84c;  /* 淡金 */
+            --w-bg:         #faf7ec;  /* 纸底 */
+            --w-card:       #fffefa;  /* 纸白 */
+            --w-ink:        #1e2e24;  /* 墨绿黑 */
+            --w-muted:      #4a5850;  /* 灰绿 */
+            --w-line:       #d8d0c0;  /* 纸边线 */
+            --w-line-deep:  #b8ad95;  /* 深纸边 */
+            --w-red:        #8b2c2c;  /* 朱砂 */
+        }
+        html{scroll-behavior:smooth}
+        body{
+            font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+            background:var(--w-bg);
+            background-image:
+                radial-gradient(circle at 20% 10%, rgba(58,81,66,.03) 0%, transparent 40%),
+                radial-gradient(circle at 80% 90%, rgba(160,125,54,.04) 0%, transparent 40%);
+            color:var(--w-ink);
+            -webkit-font-smoothing:antialiased;
+            letter-spacing:.02em;
+        }
+        h1,h2,h3,h4,h5,.serif{font-family:"Noto Serif SC","Source Han Serif SC",serif;letter-spacing:.04em}
+
+        /* 风声文物徽章 */
+        .wind-seal{
+            display:inline-flex;align-items:center;gap:.4rem;
+            padding:.15rem .8rem;border-radius:.25rem;
+            background:var(--w-green);color:var(--w-gold);
+            font-family:"Noto Serif SC",serif;font-size:.7rem;letter-spacing:.2em;
+            border:1px solid rgba(201,168,76,.4);
+        }
+        .wind-divider{
+            display:flex;align-items:center;gap:.8rem;
+            color:var(--w-line-deep);font-family:"Noto Serif SC",serif;font-size:.7rem;letter-spacing:.3em;
+        }
+        .wind-divider::before,.wind-divider::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--w-line-deep),transparent)}
+
+        /* 导航 */
+        .grad{
+            background:linear-gradient(135deg,#3a5142 0%,#173624 100%);
+            position:relative;overflow:hidden;
+        }
+        .grad::before{
+            content:"";position:absolute;inset:0;
+            background-image:
+                radial-gradient(circle at 30% 0%, rgba(201,168,76,.15) 0%, transparent 50%),
+                radial-gradient(circle at 70% 100%, rgba(58,81,66,.3) 0%, transparent 40%);
+            pointer-events:none;
+        }
+        .grad-orange{background:linear-gradient(135deg,var(--w-orange),#c9a84c)}
+
+        /* 卡片：纸边风 */
+        .card{
+            background:var(--w-card);
+            border-radius:.5rem;
+            border:1px solid var(--w-line);
+            box-shadow:0 1px 0 rgba(15,38,24,.03),0 4px 16px rgba(23,54,36,.04);
+            position:relative;
+        }
+        .card::before{
+            content:"";position:absolute;top:0;left:0;right:0;height:2px;
+            background:linear-gradient(90deg,transparent,var(--w-gold),transparent);
+            opacity:.5;border-radius:.5rem .5rem 0 0;
+        }
+        .card-hover{transition:transform .2s,box-shadow .2s,border-color .2s}
+        .card-hover:hover{transform:translateY(-2px);border-color:var(--w-gold);box-shadow:0 8px 24px rgba(23,54,36,.08)}
+
+        /* 按钮/标签 */
+        .chip{display:inline-flex;align-items:center;border-radius:.25rem;padding:.2rem .7rem;font-size:.7rem;font-weight:500;border:1px solid var(--w-line)}
+
+        .no-scrollbar::-webkit-scrollbar{display:none} .no-scrollbar{scrollbar-width:none}
+
+        /* 通知 */
+        .flash{padding:.9rem 1.1rem;border-radius:.25rem;margin-bottom:.9rem;font-size:.8rem;border-left:3px solid}
+        .flash-success{background:rgba(23,54,36,.06);color:var(--w-green-deep);border-color:var(--w-green)}
+        .flash-error{background:rgba(139,44,44,.06);color:var(--w-red);border-color:var(--w-red)}
+
+        /* 表格 */
+        table.wind-table{border-collapse:collapse;width:100%}
+        table.wind-table th{font-family:"Noto Serif SC",serif;text-align:left;padding:.75rem 1rem;font-size:.75rem;color:var(--w-muted);letter-spacing:.15em;border-bottom:2px solid var(--w-line)}
+        table.wind-table td{padding:.75rem 1rem;border-bottom:1px solid var(--w-line);font-size:.85rem}
+        table.wind-table tr:hover td{background:rgba(58,81,66,.03)}
+
+        /* 按钮 */
+        .wind-btn{
+            display:inline-flex;align-items:center;gap:.4rem;
+            padding:.5rem 1.2rem;border-radius:.25rem;
+            background:var(--w-green);color:var(--w-gold);
+            font-family:"Noto Serif SC",serif;font-weight:500;letter-spacing:.1em;
+            border:1px solid rgba(201,168,76,.3);
+            transition:all .2s;cursor:pointer;text-decoration:none;
+        }
+        .wind-btn:hover{background:var(--w-green-deep);border-color:var(--w-gold);transform:translateY(-1px)}
+        .wind-btn-outline{
+            display:inline-flex;align-items:center;gap:.4rem;
+            padding:.5rem 1.2rem;border-radius:.25rem;
+            background:transparent;color:var(--w-green);
+            font-family:"Noto Serif SC",serif;font-weight:500;letter-spacing:.1em;
+            border:1px solid var(--w-line-deep);
+            transition:all .2s;cursor:pointer;text-decoration:none;
+        }
+        .wind-btn-outline:hover{border-color:var(--w-green);color:var(--w-green-deep)}
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+    <nav class="grad text-white shadow sticky top-0 z-40 border-b border-[#c9a84c]/20">
+        <div class="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-3 relative">
+            <a href="/" class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded bg-white/10 flex items-center justify-center border border-[#c9a84c]/30">
+                    <i class="fas fa-seedling text-[#c9a84c]"></i>
+                </span>
+                <div class="leading-tight">
+                    <div class="font-bold tracking-[.2em] font-serif text-sm">沃土计划</div>
+                    <div class="text-[10px] tracking-[.3em] text-[#c9a84c]/80 -mt-0.5">WO TU · 校园实训</div>
+                </div>
+            </a>
+            {% if cur and cur.username %}
+            <div class="flex items-center gap-3 text-[13px] relative z-10">
+                {% set role_name = {'pm':'项目管理','teacher':'班主任','coach':'助教','expert':'专家','student':'学员'}.get(cur.role, cur.role) %}
+                <span class="hidden sm:inline wind-seal !text-[#c9a84c] !bg-transparent">{{ role_name }}</span>
+                <span class="font-medium">{{ cur.name }}</span>
+                <a href="/logout" class="bg-white/10 hover:bg-white/20 rounded px-3 py-1.5 transition border border-white/20 text-[#c9a84c]/90 hover:text-[#c9a84c]"><i class="fas fa-right-from-bracket mr-1"></i>退出</a>
+            </div>
+            {% endif %}
+        </div>
+        <!-- 风声分隔装饰 -->
+        <div class="h-[2px] w-full bg-gradient-to-r from-transparent via-[#c9a84c]/40 to-transparent"></div>
+    </nav>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="max-w-7xl mx-auto px-4 mt-4">
+            {% for cat, m in messages %}
+            <div class="flash flash-{{ cat }}">{{ m }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% endwith %}
+
+    <main class="flex-1 w-full max-w-7xl mx-auto px-4 py-6">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="mt-8">
+        <div class="max-w-7xl mx-auto px-4 py-6">
+            <div class="wind-divider mb-4">
+                <span>◆</span>
+                <span>测 · 学 · 练 · 考 · 评</span>
+                <span>◆</span>
+            </div>
+            <div class="flex flex-wrap justify-between items-center gap-2 text-[12px]" style="color:var(--w-muted)">
+                <span class="font-serif tracking-[.15em]">沃土计划 · 贝壳校园实训人才评价交付系统</span>
+                <span>© {{ current_year }} · WO TU</span>
+            </div>
+        </div>
+        <!-- 底部文物纹 -->
+        <div class="h-[3px] w-full bg-gradient-to-r from-transparent via-[#c9a84c]/50 to-transparent"></div>
+        <div class="h-2 w-full" style="background:linear-gradient(180deg,var(--w-green-deep),var(--w-green-dark))"></div>
+    </footer>
+</body>
+</html>
