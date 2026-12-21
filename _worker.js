@@ -5321,17 +5321,18 @@ export default {
           cf: { connectTimeout: 10 },
         });
 
-        // 手动处理 redirect
+        // 手动处理 CF HTTP→HTTPS 302（保持 POST body）
+        // Flask 自己的 302（/dashboard 等）直接透传给浏览器（Set-Cookie 不能丢）
         let redirectCount = 0;
         while (flaskResp.status >= 300 && flaskResp.status < 400 && redirectCount < 3) {
           const loc = flaskResp.headers.get('Location');
           if (!loc) break;
-          // CF 的 HTTP→HTTPS 302: 保持 POST 方法 + body
-          // Flask 的 302 /dashboard: 登录成功后跳转，用 GET
-          const isCFHttp2Https = /^https?:\/\/.*flask\.fengsheng\.tech/.test(loc);
-          const keepPost = request.method !== 'GET' && isCFHttp2Https;
-          // 补全相对路径 → 基于 upstreamUrl 解析
-          let nextUrl = new URL(loc, upstreamUrl).href;
+          // 只跟进 CF 的绝对 URL 重定向（http → https）
+          // Flask 的相对路径 /dashboard 等让浏览器自己处理（cookie 才能保存）
+          const isCFRedirect = /^https?:\/\/.*flask\.fengsheng\.tech/.test(loc);
+          if (!isCFRedirect) break;  // Flask 自己的重定向，跳出循环
+          const keepPost = request.method !== 'GET';
+          const nextUrl = loc;  // 绝对 URL 直接用
           flaskResp = await fetch(nextUrl, {
             method: keepPost ? request.method : 'GET',
             headers: proxyHeaders,
