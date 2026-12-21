@@ -5288,21 +5288,19 @@ export default {
 
     // WOTU-SYS: 沃土 Flask 学员系统（Issue #544）
     // fengsheng.tech/wotu-sys/* → Worker fetch 代理到 flask.fengsheng.tech
-    // 用 flask.fengsheng.tech 域名让 nginx 正确路由 + Cloudflare 处理
     if (path.startsWith('/wotu-sys')) {
       const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const upstreamUrl = upstream + flaskPath + (url.search || '');
 
-      // 构建 proxy headers — 去掉 Cloudflare 注入的 + 让 Worker 自己带 Host (由 URL 自动处理)
       const proxyHeaders = new Headers(request.headers);
-      proxyHeaders.delete('host');  // Worker fetch 会自动从 URL 取 Host
+      proxyHeaders.delete('host');
       proxyHeaders.delete('cf-connecting-ip');
       proxyHeaders.delete('cf-ray');
       proxyHeaders.delete('server');
       proxyHeaders.delete('x-proxied-by');
 
-      // 先读 body（ReadableStream 不能复用，POST body 必须先取）
+      // 先读 body
       let body = null;
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         try { body = await request.arrayBuffer(); } catch(e) { body = null; }
@@ -5320,7 +5318,34 @@ export default {
         const respHeaders = new Headers(flaskResp.headers);
         const contentType = respHeaders.get('Content-Type') || '';
 
-        // Flask redirect → 重写 Location 头
+        // 临时: 返回原始 upstream 状态给 debug
+        if (flaskResp.status !== 200 || request.method === 'POST') {
+          const loc = respHeaders.get('Location') || '(none)';
+          const sc = respHeaders.get('Set-Cookie') ? 'yes' : 'no';
+          const bodyText = await flaskResp.text();
+          const hasLoginError = bodyText.includes('账号或密码错误');
+          const hasDashboard = bodyText.includes('dashboard') || bodyText.includes('学员');
+          // 只对非 HTML 或 POST 返回 debug，GET HTML 正常返回
+          if (request.method !== 'GET') {
+            const debugHtml = `
+<pre style="background:#1e2e24;color:#faf7ec;padding:1rem;font-family:monospace">
+[wotu-sys DEBUG]
+method: ${request.method}
+upstream: ${upstreamUrl}
+upstream_status: ${flaskResp.status}
+upstream_content-type: ${contentType}
+upstream_location: ${loc}
+upstream_set-cookie: ${sc}
+has_login_error: ${hasLoginError}
+has_dashboard_content: ${hasDashboard}
+body_length: ${bodyText.length}
+body_preview: ${bodyText.substring(0, 200)}
+</pre>`;
+            return new Response(debugHtml, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+          }
+        }
+
+        // Flask redirect → 重写 Location
         const location = respHeaders.get('Location');
         if (location) {
           let newLoc = location.replace(/^https?:\/\/(flask\.fengsheng\.tech|81\.70\.181\.118)(:\d+)?/, '');
