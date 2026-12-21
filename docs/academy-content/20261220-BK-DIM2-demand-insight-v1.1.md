@@ -5,7 +5,7 @@
 > 能力项：BK-S1-1、BK-S1-2、BK-S1-3（3 条）
 > 素养红线：BK-S1-L1、BK-S1-L2、BK-S1-L3（3 条，准入门）
 > 课程包：**PK-BK-DIM2**（packName: DIM-2 需求洞察·学习包）← BK-01（购房资格与贷款能力核验）+ BK-02（需求三层拆解与决策链识别）
-> 课时：包级 duration = { lessons: 24, quiz: 10, total: 34 }；每节取结构化版本的顶层 `minutes: 8`（工单 `duration.minutes` 措辞待确认，见自检表 §5.1）
+> 课时：包级 duration = { lessons: 24, quiz: 10, total: 34 }；每节取结构化版本顶层 `minutes: 8`（已收口，见自检表 §5.1）
 > 结构化版本：`docs/academy-content/20261220-BK-DIM2-demand-insight-v1.1.json`
 > 自检表：`docs/academy-content/20261220-BK-DIM2-demand-insight-v1.1-selfcheck.md`
 > 状态：M2 交付待验收；不改 `data/`、不改前端、不新增课号。
@@ -14,7 +14,7 @@
 
 1. **补素养**：BK-S1-L1 / L2 / L3 三条红线纳入课程包，设「红线确认」3 题，**错 1 题即不通过**。
 2. **不动 126 门口径**：不合并课号；新增学习包 `packId: PK-BK-DIM2`，保留 `BK-01`、`BK-02` 两个课号与全部引用。
-3. **补 duration**：v1.5 schema 建议新增可选字段 `duration`；本包 `{lessons:24,quiz:10,total:34}`。每节时长写在结构化版本的顶层 `minutes: 8`，不新增 `duration` 下未定义字段（工单 `duration.minutes` 措辞待确认）。无 duration 不显示时长、不显示 0。本设计不动现有数字。
+3. **补 duration**：v1.5 schema 建议新增可选字段 `duration`；本包 `{lessons:24,quiz:10,total:34}`。每节时长写在结构化版本的顶层 `minutes: 8`，不新增 `duration` 下未定义字段（已收口）。无 duration 不显示时长、不显示 0。本设计不动现有数字。
 4. **复述确认设为必答 + 四格 0 档即不过**：复述 0 档或资格/预算/时间线/决策链任一 0 档，直接不通过，不看总分。
 5. **下一门只做 S3 带看**（BK-05 的 2 条 BK-S3-1/BK-S3-2）；S4 议价（BK-06）另开一门，不按 DIM-4 全维合并。
 6. **来源修正**：不再用「全国消协 2025 年投诉分析 · 家装」给经纪人背书；改引中介服务类调查 + 北京住建委假房源执法案例。中房学两篇有出处的来源保留并标注「征求意见稿/非生效标准」。

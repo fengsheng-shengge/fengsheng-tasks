@@ -71,7 +71,7 @@ cmp docs/academy-content/20261220-BK-DIM2-demand-insight-v1.1.json \
 
 - 结构化版本 3 节均为 `minutes: 8`，合计 24；包级 `duration: {lessons:24, quiz:10, total:34}`。
 - 校验闸 `verify_bk_dim2_content.mjs` 校验的是 `microLessons[].minutes === 8`，按 `duration.minutes` 读会取空。
-- **待确认**：工单原文「每节 micro-lesson 带 `duration.minutes = 8`」与现有字段名不一致。本交付不新增 `duration` 下未定义字段；建议工单措辞或 v1.5 schema 注一行对齐，确认前以本文件口径为准。
+- **已收口**：本节以结构化顶层 `minutes: 8` 为准；工单字面的 `duration.minutes` 作废，不再新增 `duration` 下未定义字段。
 
 ### 5.2 对齐矩阵：ITEM-10 只归 G3
 
@@ -115,7 +115,7 @@ cmp docs/academy-content/20261220-BK-DIM2-demand-insight-v1.1.json \
 
 ## 8. 待确认与未解
 
-1. 工单 `duration.minutes` 与顶层 `minutes` 的措辞对齐（见 §5.1）。
+1. ~~工单 `duration.minutes` 与顶层 `minutes` 的措辞对齐~~ 已收口：以顶层 `minutes: 8` 为准（见 §5.1）。
 2. 是否需要在 v1.5 schema 增加 options 级 `optionFeedback`（见 §5.3）。
 3. v1.4.3 冻结基线未逐字段复核，本单只依赖 BK-S1-1/2/3 与 L1–L3 的 ID 与文本。
 4. 地方政策（社保年限、限购、学区/学位）不写死城市数值，以属地最新口径为准。
