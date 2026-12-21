@@ -1314,7 +1314,7 @@ async function handleWotuSignup(request, env) {
     // ── Issue #544: 报名成功后自动在 Flask 学员系统创建账号（异步，失败不阻塞 signup）───
     let flaskAccount = null;
     try {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || '').replace(/\/$/, '');
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'https://flask.fengsheng.tech').replace(/\/$/, '');
       if (upstream) {
         const flaskResp = await fetch(upstream + '/api/register-json', {
           method: 'POST',
@@ -5287,10 +5287,10 @@ export default {
     }
 
     // WOTU-SYS: 沃土 Flask 学员系统代理（Issue #544）
-    // fengsheng.tech/wotu-sys/* → 代理到 Flask 公网实例（cloudflared tunnel 或自建）
-    // 需在 Cloudflare Worker env 配置 WOTU_FLASK_UPSTREAM=https://xxxx.trycloudflare.com
+    // fengsheng.tech/wotu-sys/* → 302 redirect 到 Flask 公网实例
+    // 优先读 env.WOTU_FLASK_UPSTREAM，默认 https://flask.fengsheng.tech
     if (path.startsWith('/wotu-sys')) {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || '').replace(/\/$/, '');
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'https://flask.fengsheng.tech').replace(/\/$/, '');
       if (!upstream) {
         return new Response('沃土学员系统暂未上线，请稍后再试', {
           status: 503, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' }
