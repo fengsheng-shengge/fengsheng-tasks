@@ -486,8 +486,11 @@ function render() {
     '</div>';
 
   html += genericNotice;
-  if (course.dim === 'DIM-2' && ctxDomain === 'TRANSACTION') {
-    html += '<div class="pack-entry"><a href="/academy/pack/?pack=PK-BK-DIM2&domain=TRANSACTION&position=BK">进入 PK-BK-DIM2 学习包：3 节 micro · 10 题 · 3 条红线门 →<small>内容源 docs/academy-demand-insight-v1 @ a30b6b9（#554），课程仍为 BK-01 / BK-02</small></a></div>';
+  // PK-BK-DIM2 是 BK 专属包：只对 BROKER（或 v1.4.2 BK 码）显示，
+  // 不命中 NH-01 / LS-03 等共用 DIM-2 课程页。
+  var _rawPackPosition = (ctxParams.get('position') || ctxParams.get('role') || '').toUpperCase();
+  if (course.dim === 'DIM-2' && ctxDomain === 'TRANSACTION' && (ctxPosition === 'BROKER' || _rawPackPosition === 'BK')) {
+    html += '<div class="pack-entry"><a href="/academy/pack/?pack=PK-BK-DIM2&domain=TRANSACTION&position=BK">进入 PK-BK-DIM2 学习包：测 5 题 · 3 节 micro · 练 4 轮 · 10 题 · 3 条红线门 →<small>内容源 docs/academy-demand-insight-v1 @ a30b6b9（#554），课程仍为 BK-01 / BK-02</small></a></div>';
   }
   var qPerDim = ctxDomain === 'DECOR' ? 5 : 10;
 

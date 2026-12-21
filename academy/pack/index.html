@@ -73,6 +73,9 @@ h2.sec .tag{display:inline-flex;align-items:center;justify-content:center;width:
 .opts input{margin-top:3px;accent-color:var(--green);flex:0 0 auto}
 .opts label.correct{border-color:#8fbd9a;background:#eef7f0}
 .opts label.wrong{border-color:#e0b0a0;background:#fbefeb}
+.opts .opt-fb{display:block;margin-top:3px;font-size:11.5px;font-weight:400;color:var(--muted)}
+.recap-check{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#444;margin-top:10px}
+.recap-check input{margin-top:3px;accent-color:var(--green)}
 .fb{display:none;margin-top:10px;font-size:12.5px;color:#4a4a4a;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
 .fb.show{display:block}
 .fb .src{display:block;color:var(--muted);font-size:11.5px;margin-top:4px}
@@ -90,6 +93,21 @@ h2.sec .tag{display:inline-flex;align-items:center;justify-content:center;width:
 .tiers .goal{font-size:11px;color:var(--gold)}
 .verify{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-top:10px;font-size:13px;color:#4a4a4a}
 .verify b{color:var(--green)}
+.diag-current{background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--muted);margin:0 0 12px}
+.diag-current b{color:var(--green)}
+.diag-next{margin-top:10px}
+.diag-next a{display:inline-block;background:var(--green);color:#fff;border-radius:8px;padding:9px 16px;font-size:13px;font-weight:700}
+.anchors{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 12px}
+.anchors summary{cursor:pointer;color:var(--green);font-size:13px;font-weight:700}
+.anchors table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12px}
+.anchors th,.anchors td{text-align:left;vertical-align:top;padding:7px 8px;border-top:1px solid var(--line)}
+.anchors th{color:var(--green);background:#fbfaf6}
+.anchors td.lv{color:var(--gold);font-weight:700;white-space:nowrap}
+.ledger{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;font-size:13px}
+.ledger b{color:var(--green)}
+.ledger .untested{color:var(--muted)}
+.next-step{background:#f1f7f2;border:1px solid #d8e6da;border-radius:10px;padding:12px 14px;font-size:13.5px;font-weight:700;color:var(--green);margin-top:10px}
+.next-step a{text-decoration:underline}
 .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
 .layer{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .layer h4{margin:0 0 4px;font-size:13px;color:var(--green)}
@@ -115,10 +133,13 @@ h2.sec .tag{display:inline-flex;align-items:center;justify-content:center;width:
 <main class="wrap" id="app">
   <p class="loading">正在加载 PK-BK-DIM2 学习包…</p>
 </main>
+<script src="/js/academy-ledger.js"></script>
 <script type="module">
 import {
-  CONTENT_PACKS, loadContentPack, validateContentPack, scoreKnowledge,
-  evaluateLiteracyGate, scoreBehavior, evaluatePack, PACK_HARD_LINES,
+  CONTENT_PACKS, loadContentPack, loadPackSupplements, validateContentPack, validateSupplements,
+  scoreKnowledge, scoreDiagnostic, evaluateLiteracyGate, scoreBehavior, evaluatePack,
+  buildDiagnosticCareUpdate, readDiagnosticScore, buildExamWriteback, formatDim2Record, buildNextStep,
+  buildPracticeJournalUpdate, BEHAVIOR_ANCHORS, PACK_HARD_LINES,
 } from '../content-pack.mjs';
 import { DATASET_PATH, validateDataset } from '../dimension-model.mjs';
 
@@ -127,7 +148,7 @@ const params = new URLSearchParams(location.search);
 const packId = (params.get('pack') || 'PK-BK-DIM2').trim().toUpperCase();
 const MICRO_KEY = 'fs_pack_micro_' + packId;
 
-const state = { pack: null, dataset: null, knowledge: null, literacy: null, behavior: null };
+const state = { pack: null, dataset: null, diagnostic: null, practice: null, knowledge: null, literacy: null, behavior: null, diagnosticResult: null };
 
 function esc(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
@@ -150,8 +171,8 @@ function metaHtml(pack) {
     '<span>学习包 <b>' + esc(pack.packId) + '</b></span>' +
     '<span>课程 <b>' + esc(courses) + '</b></span>' +
     '<span>' + esc(pack.dimensionCode) + ' · ' + esc(pack.positionCode) + ' · ' + esc(pack.domainCode) + '</span>' +
-    '<span>学 <b>' + esc(pack.duration.lessons) + '</b> 分钟 · 考 <b>' + esc(pack.duration.quiz) + '</b> 题 · 合计 <b>' + esc(pack.duration.total) + '</b> 分钟</span>' +
-    '<span>数据口径 <b>v' + esc(pack.dataVersion) + '</b></span>' +
+    '<span>测 <b>5</b> 题 · 学 <b>' + esc(pack.duration.lessons) + '</b> 分钟 · 练 <b>4</b> 轮 · 考 <b>' + esc(pack.items.length) + '</b> 题 · 合计 <b>' + esc(pack.duration.total) + '</b> 分钟</span>' +
+    '<span>数据口径 <b>' + esc(pack.dataVersion) + '</b></span>' +
   '</div>';
 }
 
@@ -161,6 +182,30 @@ function objectivesHtml(pack) {
     pack.objectives.map((o) =>
       '<div class="obj"><b>' + esc(o.id) + '</b>' + esc(o.text) + '<span class="cid">' + esc(o.competencyId) + '</span></div>'
     ).join('') + '</div></section>';
+}
+
+function diagnosticHtml(diagnostic) {
+  let previous = null;
+  try { previous = readDiagnosticScore(JSON.parse(localStorage.getItem('fs_care_profile') || 'null')); } catch (e) {}
+  return '<section id="diagnostic"><h2 class="sec"><span class="tag">测</span>5 题诊断 · 先摸 DIM-2 起点</h2>' +
+    '<p class="sec-note">进入学习包前先测一次：每题 20 分，<b>不计合格线</b>；结果只写 DIM-2，未测维度不补 0。</p>' +
+    '<div class="diag-current">上次 DIM-2 起点分：<b>' + (previous == null ? '暂无（未测，不按 0 分算）' : previous + ' / 100') + '</b></div>' +
+    diagnostic.questions.map((q) =>
+      '<article class="q" data-dq="' + esc(q.id) + '">' +
+        '<div class="q-head"><span class="q-id">' + esc(q.id) + '</span><span class="pill">' + esc(q.assessmentType) + '</span>' +
+          '<span class="pill goal">' + esc(q.objectiveId) + ' · ' + esc(q.competencyId) + '</span></div>' +
+        '<p class="q-prompt">' + esc(q.prompt) + '</p><div class="opts">' +
+          q.options.map((opt, idx) =>
+            '<label data-opt="' + idx + '"><input type="radio" name="diag-' + esc(q.id) + '" value="' + idx + '"><span>' +
+              String.fromCharCode(65 + idx) + '. ' + esc(opt) + '</span></label>'
+          ).join('') + '</div>' +
+        '<div class="fb" data-dfb="' + esc(q.id) + '"></div>' +
+      '</article>'
+    ).join('') +
+    '<div class="actions"><button type="button" class="btn primary" id="submit-diagnostic">提交诊断</button>' +
+      '<span class="result" id="diagnostic-result"></span></div>' +
+    '<div class="diag-next" id="diagnostic-next" hidden><a class="btn primary" href="#learn">诊断完成 · 去学 3 节 micro →</a></div>' +
+  '</section>';
 }
 
 function microHtml(pack) {
@@ -189,15 +234,38 @@ function dialogueHtml(pack) {
     ).join('') + '</div></section>';
 }
 
-function practiceHtml(pack) {
-  const main = pack.scenarios.main;
-  return '<section><h2 class="sec"><span class="tag">练</span>主场景 + 2 个变式</h2>' +
-    '<p class="sec-note">隐藏信息不删；主场景 ' + esc(main.rounds) + ' 轮。</p>' +
-    '<div class="scene"><h3>' + esc(main.title) + '</h3><p class="sub">' + esc(main.id) + ' · ' + esc(main.rounds) + ' 轮</p>' +
+function practiceHtml(practice) {
+  const main = practice.main;
+  const rounds = main.rounds || [];
+  return '<section id="practice"><h2 class="sec"><span class="tag">练</span>主场景 ' + esc(rounds.length) + ' 轮 + 2 个变式</h2>' +
+    '<p class="sec-note">隐藏信息不删；前三轮选最合适的一句，第四轮复述确认必答。</p>' +
+    '<div class="scene"><h3>' + esc(main.title) + '</h3><p class="sub">' + esc(main.id) + ' · ' + esc(main.intro) + '</p>' +
       '<details><summary>查看隐藏信息（' + main.hiddenInfo.length + ' 条）</summary><ul>' +
         main.hiddenInfo.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></details></div>' +
-    '<div class="variants">' + pack.scenarios.variants.map((v) =>
-      '<div class="variant"><b>' + esc(v.title) + '</b><span>' + esc(v.id) + (v.minutes ? ' · ' + esc(v.minutes) + ' 分钟' : '') + '</span></div>'
+    rounds.map((r) => {
+      if (!Array.isArray(r.options)) {
+        return '<article class="q practice-round" data-round="' + esc(r.id) + '">' +
+          '<div class="q-head"><span class="q-id">' + esc(r.id) + '</span><span class="pill">' + esc(r.type || '复述确认') + '</span>' +
+            (r.required ? '<span class="pill goal">必答</span>' : '') + '</div>' +
+          '<p class="q-prompt">' + esc(r.prompt) + '</p><p class="sec-note">' + esc(r.question) + '</p>' +
+          '<button type="button" class="btn ghost" data-recap-show="1">显示答案句</button>' +
+          '<div class="fb" data-recap-answer="' + esc(r.id) + '"><b>答案句：</b>' + esc(r.modelAnswer) + '<span class="src">' + esc(r.rule) + '</span></div>' +
+          '<label class="recap-check"><input type="checkbox" id="recap-confirm"> 我已按答案句复述，并得到客户确认或纠正</label>' +
+        '</article>';
+      }
+      return '<article class="q practice-round" data-round="' + esc(r.id) + '">' +
+        '<div class="q-head"><span class="q-id">' + esc(r.id) + '</span><span class="pill">场景轮次</span></div>' +
+        '<p class="q-prompt">' + esc(r.prompt) + '</p><p class="sec-note">' + esc(r.question) + '</p><div class="opts">' +
+        r.options.map((o) =>
+          '<label data-opt="' + esc(o.key) + '"><input type="radio" name="round-' + esc(r.id) + '" value="' + esc(o.key) + '">' +
+            '<span>' + esc(o.key) + '. ' + esc(o.text) + '<small class="opt-fb" data-ofb="' + esc(r.id) + '-' + esc(o.key) + '" hidden></small></span></label>'
+        ).join('') + '</div><div class="fb" data-rfb="' + esc(r.id) + '"></div></article>';
+    }).join('') +
+    '<div class="actions"><button type="button" class="btn primary" id="submit-practice">提交练习</button>' +
+      '<span class="result" id="practice-result"></span></div>' +
+    '<div class="variants">' + practice.variants.map((v) =>
+      '<div class="variant"><b>' + esc(v.title) + '</b><p class="sec-note">' + esc(v.prompt) + '</p><ul>' +
+        v.questions.map((q) => '<li>' + esc(q) + '</li>').join('') + '</ul></div>'
     ).join('') + '</div></section>';
 }
 
@@ -243,6 +311,15 @@ function behaviorHtml(pack) {
   const tiers = pack.scoring.tiers;
   return '<section id="evaluate"><h2 class="sec"><span class="tag">评</span>行为评分 + 三层总评</h2>' +
     '<p class="sec-note">按场景表现选 0 / 1 / 2 档；1 档 = 满分×0.6 四舍五入。任一业务维度 0 档直接不通过。</p>' +
+    '<details class="anchors"><summary>查看 0 / 1 / 2 行为锚点</summary><table><thead><tr><th>维度</th><th>3 档锚点</th></tr></thead><tbody>' +
+    tiers.map((t) => {
+      const anchor = BEHAVIOR_ANCHORS[t.name] || {};
+      return '<tr><td>' + esc(t.name) + '</td><td>' +
+        '<div><span class="lv">2 档</span> ' + esc(anchor[2] || '—') + '</div>' +
+        '<div><span class="lv">1 档</span> ' + esc(anchor[1] || '—') + '</div>' +
+        '<div><span class="lv">0 档</span> ' + esc(anchor[0] || '—') + '</div></td></tr>';
+    }).join('') + '</tbody></table></details>' +
+    '<div class="ledger" id="dim2-ledger">' + ledgerStatusHtml() + '</div>' +
     '<table class="tiers"><thead><tr><th>维度</th><th>档位</th><th>得分</th><th>追溯</th></tr></thead><tbody>' +
     tiers.map((t) =>
       '<tr data-tier="' + esc(t.name) + '"><td>' + esc(t.name) + '</td><td>' +
@@ -260,7 +337,27 @@ function behaviorHtml(pack) {
       ' · 样本 ' + esc(pack.consumerVerification.sample) + '</span>' +
       '<ul>' + pack.consumerVerification.levels.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></div>' +
     '<div class="actions"><button type="button" class="btn primary" id="evaluate-all">生成三层总评</button></div>' +
-    '<div class="summary" id="summary"></div></section>';
+    '<div class="summary" id="summary"></div>' +
+    '<div class="next-step" id="next-step" hidden></div></section>';
+}
+
+function ledgerStatusHtml() {
+  let record = null;
+  try {
+    if (window.AcademyLedger && typeof window.AcademyLedger.snapshot === 'function') {
+      const snap = window.AcademyLedger.snapshot({ domain: 'TRANSACTION' });
+      record = snap && snap.exams ? snap.exams['DIM-2'] : null;
+    }
+  } catch (e) { record = null; }
+  const view = formatDim2Record(record);
+  return '<b>DIM-2 画像</b>：' + (view.tested
+    ? esc(view.text) + '<span class="src">来源：AcademyLedger.snapshot().exams[\'DIM-2\']</span>'
+    : '<span class="untested">' + esc(view.text) + '；三层全过才写回，不写其他维度。</span>');
+}
+
+function refreshLedgerStatus() {
+  const el = document.getElementById('dim2-ledger');
+  if (el) el.innerHTML = ledgerStatusHtml();
 }
 
 function render() {
@@ -268,12 +365,14 @@ function render() {
   document.getElementById('top-pid').textContent = pack.packId;
   app.innerHTML =
     '<h1>' + esc(pack.packName) + '</h1>' +
-    '<p class="lead">按 v1.4.2 口径接入：课程仍是 BK-01 / BK-02，学习包不改 courses[]；学 3 节、考 10 题、过 3 条红线门。</p>' +
+    '<p class="lead">按 v1.4.2 口径接入：课程仍是 BK-01 / BK-02，学习包不改 courses[]；测 5 题、学 3 节、练 4 轮、考 10 题、过 3 条红线门。</p>' +
     metaHtml(pack) +
     '<div class="hardlines"><h2>屏上必显</h2><ul>' + PACK_HARD_LINES.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' +
-    objectivesHtml(pack) + microHtml(pack) + dialogueHtml(pack) + practiceHtml(pack) +
-    examHtml(pack) + gateHtml(pack) + behaviorHtml(pack);
+    objectivesHtml(pack) + diagnosticHtml(state.diagnostic) + microHtml(pack) + dialogueHtml(pack) +
+    practiceHtml(state.practice) + examHtml(pack) + gateHtml(pack) + behaviorHtml(pack);
+  bindDiagnostic();
   bindMicro();
+  bindPractice();
   bindExam();
   bindGate();
   bindBehavior();
@@ -300,6 +399,89 @@ function bindMicro() {
       btn.className = 'btn ' + (pos >= 0 ? 'ghost' : 'done');
       track('pack_micro_done', { pack: state.pack.packId, lesson: id, done: pos < 0 });
     });
+  });
+}
+
+function bindDiagnostic() {
+  const btn = document.getElementById('submit-diagnostic');
+  const out = document.getElementById('diagnostic-result');
+  btn.addEventListener('click', () => {
+    const questions = state.diagnostic.questions;
+    const answers = collectAnswers('diag', questions.map((q) => q.id));
+    const result = scoreDiagnostic(state.diagnostic, answers);
+    state.diagnosticResult = result;
+    result.detail.forEach((d) => {
+      const card = document.querySelector('[data-dq="' + d.id + '"]');
+      const fb = document.querySelector('[data-dfb="' + d.id + '"]');
+      card.querySelectorAll('.opts label').forEach((label) => {
+        const idx = Number(label.getAttribute('data-opt'));
+        label.classList.toggle('correct', idx === d.answer);
+        label.classList.toggle('wrong', d.given === idx && idx !== d.answer);
+      });
+      const q = questions.find((x) => x.id === d.id);
+      fb.innerHTML = (d.given === null ? '未作答。' : d.correct ? '✅ 答对。' : '❌ 答错。') +
+        ' 正确答案：' + String.fromCharCode(65 + d.answer) + '. ' + esc(q.options[d.answer]) +
+        '<br>' + esc(q.feedback) + '<span class="src">来源：' + esc(q.source) + '</span>';
+      fb.classList.add('show');
+    });
+    // 写回只碰 DIM-2：保留 fs_care_profile 其他键，不补未测维度 0。
+    let care = null;
+    try { care = JSON.parse(localStorage.getItem('fs_care_profile') || 'null'); } catch (e) { care = null; }
+    const nextCare = buildDiagnosticCareUpdate(care, result.score);
+    try { localStorage.setItem('fs_care_profile', JSON.stringify(nextCare)); } catch (e) {}
+    out.textContent = 'DIM-2 起点分 ' + result.score + ' / 100（答对 ' + result.correct + '/' + result.total + '）· 不计合格线 · 只写 DIM-2';
+    out.className = 'result show info';
+    document.getElementById('diagnostic-next').hidden = false;
+    track('pack_diagnostic_submit', { pack: state.pack.packId, score: result.score });
+  });
+}
+
+function bindPractice() {
+  document.querySelectorAll('[data-recap-show]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const answer = document.querySelector('[data-recap-answer]');
+      if (answer) answer.classList.add('show');
+    });
+  });
+  const out = document.getElementById('practice-result');
+  document.getElementById('submit-practice').addEventListener('click', () => {
+    const rounds = state.practice.main.rounds.filter((r) => Array.isArray(r.options));
+    let correct = 0;
+    rounds.forEach((r) => {
+      const chosen = document.querySelector('input[name="round-' + r.id + '"]:checked');
+      const given = chosen ? chosen.value : null;
+      if (given === r.correct) correct += 1;
+      const card = document.querySelector('[data-round="' + r.id + '"]');
+      card.querySelectorAll('.opts label').forEach((label) => {
+        const key = label.getAttribute('data-opt');
+        label.classList.toggle('correct', key === r.correct);
+        label.classList.toggle('wrong', key === given && key !== r.correct);
+      });
+      card.querySelectorAll('[data-ofb^="' + r.id + '-"]').forEach((el) => {
+        const key = el.getAttribute('data-ofb').slice(r.id.length + 1);
+        const option = r.options.find((o) => o.key === key);
+        el.textContent = option ? option.feedback : '';
+        el.hidden = false;
+      });
+      const fb = card.querySelector('[data-rfb]');
+      const answer = r.options.find((o) => o.key === r.correct);
+      fb.innerHTML = '<b>正确项：' + esc(r.correct) + '. ' + esc(answer ? answer.text : '') + '</b>';
+      fb.classList.add('show');
+    });
+    const recap = document.getElementById('recap-confirm');
+    const recapOk = !!(recap && recap.checked);
+    // 练记录走现有 fs_practice_journal_v1，只写 TRANSACTION，不写别的域。
+    const practiceScore = recapOk ? Math.round(correct / rounds.length * 100) : 0;
+    let journal = null;
+    try { journal = JSON.parse(localStorage.getItem('fs_practice_journal_v1') || 'null'); } catch (e) { journal = null; }
+    try {
+      localStorage.setItem('fs_practice_journal_v1', JSON.stringify(buildPracticeJournalUpdate(journal, {
+        score: practiceScore, ts: new Date().toISOString(),
+      })));
+    } catch (e) {}
+    out.textContent = '练习 ' + correct + '/' + rounds.length + ' 轮正确；复述确认 ' + (recapOk ? '已完成' : '未完成（0 档，直接不通过）') + ' · 已记入 DIM-2';
+    out.className = 'result show ' + (correct === rounds.length && recapOk ? 'pass' : 'fail');
+    track('pack_practice_submit', { pack: state.pack.packId, correct, recapOk });
   });
 }
 
@@ -390,27 +572,53 @@ function bindBehavior() {
     const result = evaluatePack(state);
     const box = document.getElementById('summary');
     const layer = (name, ok, text) => '<div class="layer ' + (ok ? 'pass' : 'fail') + '"><h4>' + name + ' · ' + (ok ? '通过' : '未通过') + '</h4><p>' + text + '</p></div>';
+    let writeText = '未写入：三层未全过，不写 DIM-2 画像。';
+    if (result.passed && state.knowledge) {
+      const payload = buildExamWriteback({
+        passed: true,
+        knowledgeScore: state.knowledge.score,
+        positionId: 'BK',
+        id: 'pk-bk-dim2-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+        ts: new Date().toISOString(),
+      });
+      try {
+        if (window.AcademyLedger && typeof window.AcademyLedger.record === 'function') {
+          window.AcademyLedger.record(payload);
+          writeText = '已写入 DIM-2：pct = 知识层 ' + payload.pct + '，domain=TRANSACTION，mode=PK-BK-DIM2。';
+          refreshLedgerStatus();
+        }
+      } catch (e) { writeText = '写回失败：' + (e && e.message ? e.message : e); }
+    }
     box.innerHTML =
       layer('知识层', result.layers.knowledge.passed, '得分 ' + result.layers.knowledge.score + ' / 100，通过线 ' + result.layers.knowledge.passLine) +
       layer('行为层', result.layers.behavior.passed, '得分 ' + result.layers.behavior.score + ' / 100' + (result.layers.behavior.vetoed ? '，存在 0 档否决' : '，通过线 ' + result.layers.behavior.passLine)) +
       layer('素养层', result.layers.literacy.passed, result.layers.literacy.passed ? '3 题全对' : '错题：' + (result.layers.literacy.wrong.join('、') || '未提交')) +
-      '<div class="layer ' + (result.passed ? 'pass' : 'fail') + '" style="grid-column:1/-1"><h4>总评 · ' + (result.passed ? '通过' : '不通过') + '</h4><p>三层任一层不过即总评不过；红线题不计入 100 分。</p></div>';
+      '<div class="layer ' + (result.passed ? 'pass' : 'fail') + '" style="grid-column:1/-1"><h4>总评 · ' + (result.passed ? '通过' : '不通过') + '</h4><p>' + esc(writeText) + '；红线题不计入 100 分。</p></div>';
+    const step = buildNextStep(state);
+    const next = document.getElementById('next-step');
+    next.hidden = false;
+    next.innerHTML = '下一步：<a href="' + esc(step.href) + '">' + esc(step.label) + '</a>';
     track('pack_evaluate', { pack: state.pack.packId, passed: result.passed });
   });
 }
 
 async function boot() {
   if (!CONTENT_PACKS[packId]) throw new Error('未知学习包：' + packId + '（可用：' + Object.keys(CONTENT_PACKS).join('、') + '）');
-  const [pack, dataset] = await Promise.all([
+  const [pack, dataset, supplements] = await Promise.all([
     loadContentPack(packId),
     fetch(DATASET_PATH, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : Promise.reject(new Error('数据口径 HTTP ' + r.status))),
+    loadPackSupplements(packId),
   ]);
   const datasetErrors = validateDataset(dataset);
   if (datasetErrors.length) throw new Error('v1.4.2 数据校验失败：' + datasetErrors.slice(0, 2).join('；'));
   const errors = validateContentPack(pack, dataset);
   if (errors.length) throw new Error('学习包校验失败：' + errors.join('；'));
+  const supplementErrors = validateSupplements(supplements.diagnostic, supplements.practice, dataset, pack);
+  if (supplementErrors.length) throw new Error('测 / 练补充内容校验失败：' + supplementErrors.join('；'));
   state.pack = pack;
   state.dataset = dataset;
+  state.diagnostic = supplements.diagnostic;
+  state.practice = supplements.practice;
   render();
 }
 

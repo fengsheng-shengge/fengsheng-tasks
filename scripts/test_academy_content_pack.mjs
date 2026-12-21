@@ -3,17 +3,23 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { createRequire } from 'node:module';
 
 import {
-  CONTENT_PACKS, PACK_COURSE_ROUTES, PACK_HARD_LINES,
-  packIdForCourse, packPath, loadContentPack, validateContentPack,
-  scoreKnowledge, evaluateLiteracyGate, scoreBehavior, evaluatePack,
+  CONTENT_PACKS, PACK_COURSE_ROUTES, PACK_HARD_LINES, BEHAVIOR_ANCHORS,
+  packIdForCourse, packPath, loadContentPack, loadPackSupplements,
+  validateContentPack, validateSupplements, scoreKnowledge, scoreDiagnostic,
+  evaluateLiteracyGate, scoreBehavior, evaluatePack,
+  buildDiagnosticCareUpdate, readDiagnosticScore, buildExamWriteback,
+  formatDim2Record, buildNextStep, buildPracticeJournalUpdate,
 } from '../academy/content-pack.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const pack = JSON.parse(readFileSync(resolve(root, 'data/academy-pk-bk-dim2.json'), 'utf8'));
 const dataset = JSON.parse(readFileSync(resolve(root, 'data/academy-v1.4.2.json'), 'utf8'));
+const diagnostic = JSON.parse(readFileSync(resolve(root, 'data/academy-pk-bk-dim2-diagnostic.json'), 'utf8'));
+const practice = JSON.parse(readFileSync(resolve(root, 'data/academy-pk-bk-dim2-practice-extension.json'), 'utf8'));
 
 test('运行时学习包在 v1.4.2 契约内，课程数保持 126', () => {
   assert.deepEqual(validateContentPack(pack, dataset), []);
@@ -127,4 +133,102 @@ test('运行时 JSON 与内容源字段一致（无 md/selfcheck 混入）', () 
     assert.ok(Number.isInteger(it.answer));
     assert.ok(it.feedback && it.source);
   }
+});
+
+test('测：5 题诊断只写 DIM-2，不计合格线，未测不补 0', () => {
+  assert.deepEqual(validateSupplements(diagnostic, practice, dataset, pack), []);
+  assert.equal(diagnostic.questions.length, 5);
+  assert.equal(diagnostic.scoring.passLine, null);
+  const all = Object.fromEntries(diagnostic.questions.map((q) => [q.id, q.answer]));
+  const full = scoreDiagnostic(diagnostic, all);
+  assert.equal(full.score, 100);
+  assert.equal(full.max, 100);
+  assert.equal(full.correct, 5);
+  const partial = scoreDiagnostic(diagnostic, { ...all, [diagnostic.questions[0].id]: (diagnostic.questions[0].answer + 1) % diagnostic.questions[0].options.length });
+  assert.equal(partial.score, 80);
+
+  const before = { domain: 'TRANSACTION', dim_scores: { 'DIM-1': 66 } };
+  const after = buildDiagnosticCareUpdate(before, 80);
+  assert.equal(after.dim_scores['DIM-2'], 80);
+  assert.equal(after.dim_scores['DIM-1'], 66);
+  assert.equal(after.dim_scores['DIM-3'], undefined, '未测维度不能补 0');
+  assert.equal(readDiagnosticScore(after), 80);
+  assert.equal(readDiagnosticScore({ dim_scores: {} }), null);
+});
+
+test('练：主场景 4 轮含选项/正确项/逐项反馈/答案句，2 个变式', () => {
+  const rounds = practice.main.rounds;
+  assert.equal(rounds.length, 4);
+  assert.equal(rounds.filter((r) => Array.isArray(r.options)).length, 3);
+  for (const round of rounds.filter((r) => Array.isArray(r.options))) {
+    assert.equal(round.options.length, 4);
+    assert.ok(round.options.some((o) => o.key === round.correct));
+    assert.ok(round.options.every((o) => o.feedback));
+  }
+  const recap = rounds.find((r) => r.required === true);
+  assert.ok(recap.modelAnswer && recap.rule);
+  assert.equal(practice.variants.length, 2);
+  assert.ok(practice.variants.every((v) => v.prompt && v.questions.length > 0));
+
+  const journal = buildPracticeJournalUpdate({ domains: { DECOR: { x: { attempts: 1 } } } }, { score: 100, ts: '2026-12-21T00:00:00.000Z' });
+  assert.equal(journal.domains.TRANSACTION['PK-BK-DIM2-PRACTICE'].lastScore, 100);
+  assert.equal(journal.domains.TRANSACTION['PK-BK-DIM2-PRACTICE'].attempts, 1);
+  assert.ok(journal.domains.DECOR.x, '不得碰其他域');
+  const again = buildPracticeJournalUpdate(journal, { score: 60, ts: '2026-12-21T01:00:00.000Z' });
+  assert.equal(again.domains.TRANSACTION['PK-BK-DIM2-PRACTICE'].attempts, 2);
+  assert.equal(again.domains.TRANSACTION['PK-BK-DIM2-PRACTICE'].bestScore, 100);
+});
+
+test('考→评：三层全过才写 DIM-2，pct=知识层 score；未测显示未测', () => {
+  assert.equal(buildExamWriteback({ passed: false, knowledgeScore: 100 }), null);
+  const payload = buildExamWriteback({ passed: true, knowledgeScore: 90, id: 'x', ts: '2026-12-21T00:00:00.000Z' });
+  assert.deepEqual(payload, {
+    domain: 'TRANSACTION', dim: 'DIM-2', pct: 90, score: 90, total: 100,
+    mode: 'PK-BK-DIM2', positionId: 'BK', id: 'x', ts: '2026-12-21T00:00:00.000Z',
+  });
+  assert.deepEqual(formatDim2Record(null), { tested: false, text: '未测（不补 0）' });
+  assert.equal(formatDim2Record({ best: 90, last: 80, lastTs: '2026-12-21T00:00:00.000Z' }).tested, true);
+});
+
+test('评：行为锚点 5 维齐全，下一步按最短板给', () => {
+  for (const tier of pack.scoring.tiers) {
+    for (const level of [2, 1, 0]) assert.ok(BEHAVIOR_ANCHORS[tier.name][level], tier.name + ' 缺 ' + level + ' 档锚点');
+  }
+  assert.equal(buildNextStep({ knowledge: { passed: false }, behavior: {}, literacy: {} }).href, '#exam');
+  assert.equal(buildNextStep({ knowledge: { passed: true }, behavior: { passed: false }, literacy: {} }).href, '#practice');
+  assert.equal(buildNextStep({ knowledge: { passed: true }, behavior: { passed: true }, literacy: { passed: false } }).href, '#gate');
+  assert.equal(buildNextStep({ knowledge: { passed: true }, behavior: { passed: true }, literacy: { passed: true } }).href, '#learn');
+});
+
+test('loadPackSupplements 读取测 / 练登记路径', async () => {
+  const calls = [];
+  const loaded = await loadPackSupplements('PK-BK-DIM2', {
+    fetchImpl: async (url) => {
+      calls.push(url);
+      return { ok: true, status: 200, json: async () => (url.includes('diagnostic') ? diagnostic : practice) };
+    },
+  });
+  assert.equal(loaded.diagnostic.questions.length, 5);
+  assert.equal(loaded.practice.main.rounds.length, 4);
+  assert.deepEqual(calls.sort(), ['/data/academy-pk-bk-dim2-diagnostic.json', '/data/academy-pk-bk-dim2-practice-extension.json']);
+});
+
+test('AcademyLedger.record 写入后 snapshot().exams["DIM-2"] 可读，未写其他维度', () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => { store.set(key, String(value)); },
+    removeItem: (key) => { store.delete(key); },
+  };
+  const require = createRequire(import.meta.url);
+  const Ledger = require('../js/academy-ledger.js');
+  const payload = buildExamWriteback({ passed: true, knowledgeScore: 90, id: 'test-1', ts: '2026-12-21T00:00:00.000Z' });
+  Ledger.record(payload);
+  const snap = Ledger.snapshot({ domain: 'TRANSACTION' });
+  assert.equal(snap.exams['DIM-2'].pct, 90);
+  assert.equal(snap.exams['DIM-2'].last, 90);
+  assert.deepEqual(Object.keys(snap.exams), ['DIM-2'], '只写 DIM-2');
+  const afterReload = Ledger.snapshot({ domain: 'TRANSACTION' });
+  assert.equal(afterReload.exams['DIM-2'].best, 90, '刷新后仍在');
+  delete globalThis.localStorage;
 });
