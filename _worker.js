@@ -1314,18 +1314,28 @@ async function handleWotuSignup(request, env) {
     // ── Issue #544: 报名成功后自动在 Flask 学员系统创建账号（异步，失败不阻塞 signup）───
     let flaskAccount = null;
     try {
-      // 走 http + resolveOverrides 到 Origin（绕 CF 避免 POST body 丢）
+      // 走 http:// + redirect: manual（绕过 CF HTTP→HTTPS 重定向丢 POST body）
       const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       if (upstream) {
         const flaskResp = await fetch(upstream + '/api/register-json', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({ name, phone, job, city, school: '', grad_year: gradYear }),
-          cf: {
-            connectTimeout: 8,
-            resolveOverrides: { 'flask.fengsheng.tech': '81.70.181.118' }
-          },
+          redirect: 'manual',
+          cf: { connectTimeout: 8 },
         });
+        // 如果 CF 返回 HTTP→HTTPS 302，手动跟进（保持 POST）
+        const loc = flaskResp.headers.get('Location');
+        if (loc && /^https?:\/\/.*flask\.fengsheng\.tech/.test(loc)) {
+          const finalResp = await fetch(loc, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ name, phone, job, city, school: '', grad_year: gradYear }),
+            redirect: 'manual',
+            cf: { connectTimeout: 8 },
+          });
+          flaskResp = finalResp;
+        }
         if (flaskResp.ok) {
           const fd = await flaskResp.json();
           if (fd.ok) {
