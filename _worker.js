@@ -1314,7 +1314,7 @@ async function handleWotuSignup(request, env) {
     // ── Issue #544: 报名成功后自动在 Flask 学员系统创建账号（异步，失败不阻塞 signup）───
     let flaskAccount = null;
     try {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://81.70.181.118').replace(/\/$/, '');
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       if (upstream) {
         const flaskResp = await fetch(upstream + '/api/register-json', {
           method: 'POST',
@@ -5290,7 +5290,7 @@ export default {
     // fengsheng.tech/wotu-sys/* → 代理到 Flask 公网实例（cloudflared tunnel 或自建）
     // 需在 Cloudflare Worker env 配置 WOTU_FLASK_UPSTREAM=https://xxxx.trycloudflare.com
     if (path.startsWith('/wotu-sys')) {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://81.70.181.118').replace(/\/$/, '');
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       // /wotu-sys → 301 → /wotu-sys/
       if (path === '/wotu-sys') return Response.redirect('/wotu-sys/', 301);
       // 路径映射：/wotu-sys/login → /login，/wotu-sys/dashboard → /dashboard
