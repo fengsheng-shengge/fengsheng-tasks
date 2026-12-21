@@ -5287,9 +5287,9 @@ export default {
     }
 
     // WOTU-SYS: 沃土 Flask 学员系统（Issue #544）
-    // fengsheng.tech/wotu-sys/* → Worker fetch 代理到 Flask Origin
+    // fengsheng.tech/wotu-sys/* → Worker fetch 代理到 flask.fengsheng.tech
     if (path.startsWith('/wotu-sys')) {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://81.70.181.118').replace(/\/$/, '');
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const upstreamUrl = upstream + flaskPath + (url.search || '');
 
@@ -5300,13 +5300,11 @@ export default {
       proxyHeaders.delete('server');
       proxyHeaders.delete('x-proxied-by');
 
-      // 先读 body（ReadableStream 不能直接复用）
+      // 先读 body
       let body = null;
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         try { body = await request.arrayBuffer(); } catch(e) { body = null; }
       }
-
-      console.log('[wotu-sys]', request.method, upstreamUrl, 'bodyLen:', body ? body.byteLength : 0);
 
       try {
         const flaskResp = await fetch(upstreamUrl, {
@@ -5320,9 +5318,32 @@ export default {
         const respHeaders = new Headers(flaskResp.headers);
         const contentType = respHeaders.get('Content-Type') || '';
 
-        console.log('[wotu-sys] upstream →', flaskResp.status, contentType,
-          'loc:', respHeaders.get('Location'),
-          'cookie:', respHeaders.get('Set-Cookie') ? 'yes' : 'no');
+        // 临时: 返回原始 upstream 状态给 debug
+        if (flaskResp.status !== 200 || request.method === 'POST') {
+          const loc = respHeaders.get('Location') || '(none)';
+          const sc = respHeaders.get('Set-Cookie') ? 'yes' : 'no';
+          const bodyText = await flaskResp.text();
+          const hasLoginError = bodyText.includes('账号或密码错误');
+          const hasDashboard = bodyText.includes('dashboard') || bodyText.includes('学员');
+          // 只对非 HTML 或 POST 返回 debug，GET HTML 正常返回
+          if (request.method !== 'GET') {
+            const debugHtml = `
+<pre style="background:#1e2e24;color:#faf7ec;padding:1rem;font-family:monospace">
+[wotu-sys DEBUG]
+method: ${request.method}
+upstream: ${upstreamUrl}
+upstream_status: ${flaskResp.status}
+upstream_content-type: ${contentType}
+upstream_location: ${loc}
+upstream_set-cookie: ${sc}
+has_login_error: ${hasLoginError}
+has_dashboard_content: ${hasDashboard}
+body_length: ${bodyText.length}
+body_preview: ${bodyText.substring(0, 200)}
+</pre>`;
+            return new Response(debugHtml, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+          }
+        }
 
         // Flask redirect → 重写 Location
         const location = respHeaders.get('Location');
@@ -5332,10 +5353,9 @@ export default {
             newLoc = '/wotu-sys' + newLoc;
           }
           respHeaders.set('Location', newLoc);
-          console.log('[wotu-sys] rewrite redirect:', location, '→', newLoc);
         }
 
-        // HTML → 重写绝对路径
+        // HTML → 重写绝对路径 URL + Cookie Path
         if (contentType.includes('text/html')) {
           let html = await flaskResp.text();
           html = html.replace(
@@ -5351,8 +5371,8 @@ export default {
 
         return new Response(flaskResp.body, { status: flaskResp.status, headers: respHeaders });
       } catch (err) {
-        console.error('[wotu-sys] ERROR:', err.message, err.stack?.split('\n').slice(0,3).join('\n'), 'upstream:', upstreamUrl);
-        return new Response('沃土学员系统暂时不可用，请稍后重试\n' + err.message, {
+        console.error('[wotu-sys] fetch error:', err.message, 'upstream:', upstreamUrl);
+        return new Response('沃土学员系统暂时不可用\n' + err.message, {
           status: 502,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' }
         });
