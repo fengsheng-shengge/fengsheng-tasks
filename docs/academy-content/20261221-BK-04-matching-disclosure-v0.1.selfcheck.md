@@ -1,4 +1,4 @@
-# BK-04 匹配逻辑说清与硬伤披露 · 自检表 v1.0
+# BK-04 匹配逻辑说清与硬伤披露 · 自检表 v0.1
 
 日期：2026-12-21 · 小迪子 · 状态：待小包子审设计
 
@@ -57,3 +57,22 @@
 1. BK-S2 的 3 条素养与 BK-03 共用同一个 gate，是否认可。
 2. 「已交定金后」情境中，「按合同与法律给下一步」的边界（公司流程/法务）是否需再写细。
 3. 定金/订金是否以「约定 + 司法认定」表述，本稿没有写死「一定退/一定不退」。
+
+
+## 7. 目标 → 教学 / 练习 / 考核
+
+| 目标 | 教学 | 练习 | 考核（题号） |
+| --- | --- | --- | --- |
+| G2 | BK04-M1 | SC-BK04-B / 五套候选 | ITEM-01 / 02 / 03 / 09 |
+| G3 | BK04-M2 / M3 | SC-BK04-A / SC-BK04-HARD / SC-BK04-HARD-GARBAGE | ITEM-04 / 05 / 06 / 07 / 08 / 10 |
+
+## 8. 复现命令与结果
+
+```
+node -e "const p=require('./docs/academy-content/20261221-BK-04-matching-disclosure-v0.1.content.json'); console.log(p.items.length,p.literacyGate.length,p.scoring.tiers.reduce((a,t)=>a+t.full,0),p.items.every(i=>i.anchors&&i.anchors.zero&&i.anchors.one&&i.anchors.two),p.softProbes.length)"
+```
+
+结果：`10 3 100 true 0`（PASS）
+
+- 底座命中：v1.4.3 的 BK-S2-2 / BK-S2-3 + 三条 S2 素养；补搜 0 条未回流。
+- softProbes=[]；SOFT-3 由 BK-S2-3 按 G3 计，不重复新增。
