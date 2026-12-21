@@ -1311,7 +1311,33 @@ async function handleWotuSignup(request, env) {
       console.log('[WOTU SIGNUP] (not persisted, logging):', JSON.stringify(record));
     }
 
-    return jsonResponse({ ok: true, signupId, persisted });
+    // ── Issue #544: 报名成功后自动在 Flask 学员系统创建账号（异步，失败不阻塞 signup）───
+    let flaskAccount = null;
+    try {
+      const upstream = (env.WOTU_FLASK_UPSTREAM || '').replace(/\/$/, '');
+      if (upstream) {
+        const flaskResp = await fetch(upstream + '/api/register-json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ name, phone, job, city, school: '', grad_year: gradYear }),
+          cf: { connectTimeout: 8 },
+        });
+        if (flaskResp.ok) {
+          const fd = await flaskResp.json();
+          if (fd.ok) {
+            flaskAccount = { user_id: fd.user_id, password: fd.password, note: fd.note };
+            console.log('[WOTU SIGNUP] Flask account created:', fd.user_id);
+          }
+        } else {
+          console.warn('[WOTU SIGNUP] Flask register failed HTTP', flaskResp.status);
+        }
+      }
+    } catch (err) {
+      console.warn('[WOTU SIGNUP] Flask register skipped:', err.message);
+      // Flask 挂了不影响 signup 主流程
+    }
+
+    return jsonResponse({ ok: true, signupId, persisted, flask_account: flaskAccount });
   } catch (e) {
     console.error('WotuSignup error:', e);
     return jsonResponse({ ok: false, error: '服务繁忙，请稍后重试' }, 500);
@@ -5258,6 +5284,52 @@ export default {
       const wotuQuery = url.searchParams.toString();
       const wotuTarget = '/wotu/?job=' + wotuJob + (wotuQuery ? '&' + wotuQuery : '');
       return Response.redirect('https://fengsheng.tech' + wotuTarget, 301);
+    }
+
+    // WOTU-SYS: 沃土 Flask 学员系统代理（Issue #544）
+    // fengsheng.tech/wotu-sys/* → 代理到 Flask 公网实例（cloudflared tunnel 或自建）
+    // 需在 Cloudflare Worker env 配置 WOTU_FLASK_UPSTREAM=https://xxxx.trycloudflare.com
+    if (path.startsWith('/wotu-sys')) {
+      const upstream = (env.WOTU_FLASK_UPSTREAM || '').replace(/\/$/, '');
+      if (!upstream) {
+        return new Response('沃土学员系统暂未上线，请稍后再试', {
+          status: 503, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' }
+        });
+      }
+      // /wotu-sys → 301 → /wotu-sys/
+      if (path === '/wotu-sys') return Response.redirect('/wotu-sys/', 301);
+      // 路径映射：/wotu-sys/login → /login，/wotu-sys/dashboard → /dashboard
+      const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
+      const upstreamUrl = upstream + flaskPath + (url.search || '');
+      // 构造转发请求（透传 method, body, 大部分 headers，去掉 host 让 upstream 正确识别）
+      const proxyHeaders = new Headers(request.headers);
+      proxyHeaders.delete('host');
+      proxyHeaders.delete('cf-connecting-ip');
+      const proxyReq = new Request(upstreamUrl, {
+        method: request.method,
+        headers: proxyHeaders,
+        body: request.body,
+        redirect: 'follow',
+      });
+      try {
+        const upstreamResp = await fetch(proxyReq, { cf: { connectTimeout: 10, cfTcpKeepAlive: true } });
+        // 透传响应（状态码 + headers + body），cache-control 设 no-store 避免 Worker 缓存 Flask session 页面
+        const respHeaders = new Headers(upstreamResp.headers);
+        respHeaders.delete('content-encoding');
+        respHeaders.delete('transfer-encoding');
+        respHeaders.set('Cache-Control', 'no-store');
+        respHeaders.set('X-Wotu-Sys', 'proxied');
+        return new Response(upstreamResp.body, {
+          status: upstreamResp.status,
+          statusText: upstreamResp.statusText,
+          headers: respHeaders,
+        });
+      } catch (e) {
+        console.error('[wotu-sys] proxy error:', e.message);
+        return new Response('学员系统连接失败：' + e.message, {
+          status: 502, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' }
+        });
+      }
     }
 
 
