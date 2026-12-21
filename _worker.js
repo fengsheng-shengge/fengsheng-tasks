@@ -5287,15 +5287,74 @@ export default {
     }
 
     // WOTU-SYS: 沃土 Flask 学员系统（Issue #544）
-    // fengsheng.tech/wotu-sys/* → 302 redirect 到 flask.fengsheng.tech/*
-    // 注：Worker fetch 不能连同 zone DNS-only 子域名（error 1003），改浏览器直连
+    // fengsheng.tech/wotu-sys/* → Worker fetch 代理到 flask.fengsheng.tech/*
+    // 用 Worker 代理而不是 302 redirect，绕过 flask.fengsheng.tech SSL 证书不匹配问题
     if (path.startsWith('/wotu-sys')) {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || 'https://flask.fengsheng.tech').replace(/\/$/, '');
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       // 路径映射：/wotu-sys/login → flask.fengsheng.tech/login
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
-      const redirectUrl = upstream + flaskPath + (url.search || '');
-      console.log('[wotu-sys] redirect →', redirectUrl);
-      return Response.redirect(redirectUrl, 302);
+      const upstreamUrl = upstream + flaskPath + (url.search || '');
+
+      const proxyHeaders = new Headers(request.headers);
+      proxyHeaders.delete('host');
+      proxyHeaders.delete('cf-connecting-ip');
+      proxyHeaders.set('Host', 'flask.fengsheng.tech');
+      proxyHeaders.set('X-Forwarded-Host', 'fengsheng.tech');
+      proxyHeaders.set('X-Forwarded-Proto', 'https');
+
+      const proxyReq = new Request(upstreamUrl, {
+        method: request.method,
+        headers: proxyHeaders,
+        body: request.body,
+        redirect: 'follow',
+        cf: { connectTimeout: 10 },
+      });
+
+      try {
+        const flaskResp = await fetch(proxyReq);
+        const respHeaders = new Headers(flaskResp.headers);
+
+        // Flask 返回的 redirect → 重写 Location 头
+        const location = respHeaders.get('Location');
+        if (location) {
+          let newLoc = location;
+          newLoc = newLoc.replace(/^https?:\/\/flask\.fengsheng\.tech/, '');
+          if (newLoc.startsWith('/') && !newLoc.startsWith('/wotu-sys')) {
+            newLoc = '/wotu-sys' + newLoc;
+          }
+          respHeaders.set('Location', newLoc);
+          console.log('[wotu-sys] rewrite redirect:', location, '→', newLoc);
+        }
+
+        // HTML 响应 → 重写页面内的绝对路径 URL
+        const contentType = respHeaders.get('Content-Type') || '';
+        if (contentType.includes('text/html')) {
+          let html = await flaskResp.text();
+          // action="/xxx" href="/xxx" src="/xxx" → /wotu-sys/xxx
+          html = html.replace(
+            /((?:action|href|src|formaction)\s*=\s*["'])(\/(?!\/|wotu-sys)(?:[^"']*))(["'])/gi,
+            '$1/wotu-sys$2$3'
+          );
+          // Cookie Path=/ → Path=/wotu-sys
+          const setCookie = respHeaders.get('Set-Cookie');
+          if (setCookie) {
+            respHeaders.set('Set-Cookie',
+              setCookie.replace(/Path=\/(?!wotu-sys)/g, 'Path=/wotu-sys'));
+          }
+          respHeaders.delete('Content-Length');
+          respHeaders.delete('content-length');
+          return new Response(html, { status: flaskResp.status, headers: respHeaders });
+        }
+
+        // 非 HTML：直接透传
+        return new Response(flaskResp.body, { status: flaskResp.status, headers: respHeaders });
+      } catch (err) {
+        console.error('[wotu-sys] proxy error:', err);
+        return new Response('沃土学员系统暂时不可用，请稍后重试', {
+          status: 502,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+        });
+      }
     }
 
 
