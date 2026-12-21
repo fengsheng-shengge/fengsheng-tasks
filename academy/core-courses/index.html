@@ -80,6 +80,9 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 .card .c-desc{font-size:12.5px;color:var(--fs-muted);line-height:1.7;margin-bottom:10px}
 .card .c-meta{display:flex;gap:10px;font-size:11px;color:var(--fs-muted);flex-wrap:wrap}
 .card .c-meta span{background:var(--fs-line);padding:2px 8px;border-radius:8px}
+/* LS11-103：家装旧维度课标记；与 c-dim 同一行，窄屏自动换行，不改卡片高度与栅格 */
+.card.card-legacy{border-left:3px solid var(--fs-clay)}
+.card .c-legacy-flag{display:inline-block;margin-left:6px;margin-bottom:8px;padding:2px 8px;border-radius:8px;background:#fdf3e8;border:1px solid #e8c9a8;color:#8a4b1f;font-size:10px;font-weight:700;line-height:1.6;vertical-align:1px}
 .card .c-cta{margin-top:12px;font-size:12px;font-weight:600;color:var(--fs-green)}
 
 /* empty / skeleton */
@@ -765,6 +768,12 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
       if (nameEl) nameEl.textContent = content.name;
       if (descEl) descEl.textContent = content.desc;
     });
+    // LS11-103：旧维度课标记只属于 DECOR；切到其他领域先清理，避免残留串域
+    hardCards.forEach(({ card }) => {
+      card.classList.remove('card-legacy');
+      const staleFlag = card.querySelector('.c-legacy-flag');
+      if (staleFlag && staleFlag.parentNode) staleFlag.parentNode.removeChild(staleFlag);
+    });
     if (domain !== 'DECOR') {
       // SPECIAL / ASSET / AFTER 当前复用交易课：逐卡标注“通用课”，避免被当成岗位专属课表
       if (domain !== 'TRANSACTION') {
@@ -784,6 +793,16 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
       if (dimEl) dimEl.textContent = dim + ' ' + decorNames[index];
       if (nameEl) nameEl.textContent = decorNames[index];
       if (descEl && decorDescs[index]) descEl.textContent = decorDescs[index];
+      // 7 门家装硬技能课正文仍是交易 DIM-1~7 旧维度内容：可见标注 + 读屏可读
+      card.classList.add('card-legacy');
+      if (dimEl && !card.querySelector('.c-legacy-flag')) {
+        const flag = document.createElement('span');
+        flag.className = 'c-legacy-flag';
+        flag.setAttribute('role', 'note');
+        flag.setAttribute('aria-label', '旧维度课，待重写：本课正文仍为交易服务旧维度内容，仅作过渡学习');
+        flag.textContent = '旧维度课 · 待重写';
+        dimEl.insertAdjacentElement('afterend', flag);
+      }
     });
   }
 
