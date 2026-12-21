@@ -5287,11 +5287,12 @@ export default {
     }
 
     // WOTU-SYS: 沃土 Flask 学员系统（Issue #544）
-    // fengsheng.tech/wotu-sys/* → Worker fetch 代理到 flask.fengsheng.tech/*
-    // 用 Worker 代理而不是 302 redirect，绕过 flask.fengsheng.tech SSL 证书不匹配问题
+    // fengsheng.tech/wotu-sys/* → Worker fetch 代理到 Flask Origin
+    // 用 Origin IP 绕过 Cloudflare SSL 证书不匹配 + POST 转发问题
     if (path.startsWith('/wotu-sys')) {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
-      // 路径映射：/wotu-sys/login → flask.fengsheng.tech/login
+      // 默认直接走 Origin IP，避免 Cloudflare 层的 redirect 或 cert 问题
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://81.70.181.118').replace(/\/$/, '');
+      // 路径映射：/wotu-sys/login → Origin/login
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const upstreamUrl = upstream + flaskPath + (url.search || '');
 
@@ -5301,6 +5302,7 @@ export default {
       proxyHeaders.set('Host', 'flask.fengsheng.tech');
       proxyHeaders.set('X-Forwarded-Host', 'fengsheng.tech');
       proxyHeaders.set('X-Forwarded-Proto', 'https');
+      proxyHeaders.set('X-Forwarded-Prefix', '/wotu-sys');
 
       const proxyReq = new Request(upstreamUrl, {
         method: request.method,
@@ -5318,7 +5320,8 @@ export default {
         const location = respHeaders.get('Location');
         if (location) {
           let newLoc = location;
-          newLoc = newLoc.replace(/^https?:\/\/flask\.fengsheng\.tech/, '');
+          // 去掉 flask.fengsheng.tech 或 IP:port 前缀
+          newLoc = newLoc.replace(/^https?:\/\/(flask\.fengsheng\.tech|81\.70\.181\.118)(:\d+)?/, '');
           if (newLoc.startsWith('/') && !newLoc.startsWith('/wotu-sys')) {
             newLoc = '/wotu-sys' + newLoc;
           }
@@ -5349,7 +5352,7 @@ export default {
         // 非 HTML：直接透传
         return new Response(flaskResp.body, { status: flaskResp.status, headers: respHeaders });
       } catch (err) {
-        console.error('[wotu-sys] proxy error:', err);
+        console.error('[wotu-sys] proxy error:', err, 'upstream:', upstreamUrl);
         return new Response('沃土学员系统暂时不可用，请稍后重试', {
           status: 502,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' }
