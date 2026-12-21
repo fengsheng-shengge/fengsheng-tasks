@@ -5299,15 +5299,23 @@ export default {
       const proxyHeaders = new Headers(request.headers);
       proxyHeaders.delete('host');
       proxyHeaders.delete('cf-connecting-ip');
-      proxyHeaders.set('Host', 'flask.fengsheng.tech');
+      proxyHeaders.delete('cf-ray');
+      proxyHeaders.delete('server');
+      proxyHeaders.delete('x-proxied-by');
       proxyHeaders.set('X-Forwarded-Host', 'fengsheng.tech');
       proxyHeaders.set('X-Forwarded-Proto', 'https');
       proxyHeaders.set('X-Forwarded-Prefix', '/wotu-sys');
 
+      // 先读 body（POST body 需要先读取再重建，ReadableStream 不能直接复用）
+      let body = null;
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        try { body = await request.arrayBuffer(); } catch(e) { body = null; }
+      }
+
       const proxyReq = new Request(upstreamUrl, {
         method: request.method,
         headers: proxyHeaders,
-        body: request.body,
+        body: body,
         redirect: 'follow',
         cf: { connectTimeout: 10 },
       });
