@@ -2,6 +2,9 @@
 
 > 格式：日期 | 变更内容 | 版本/md5 | 拍板人 | 群通知凭证
 
+## 2026-12-21
+- **循证分级呈现规则 v1.3.8 + A 级池首批上架**（生哥 12-21 拍板"可以的"）：DICTIONARY v1.3.8 登记 evidence_grade 推导字段（A/B/C 三级不落库零迁移）；A 级池 82 条（101 候选全量 HTTP 验证，19 失效标待复验换源）——首页循证窗仅轮换 A 级，词条页"看依据"按分级渲染 | preview evidence_grade_batch1_20261221.json md5 027a90f9 | 小眼镜 | 呈现端实现待小扣子（issue 工单）
+
 ## 2026-12-17（2）
 - **首批 stats 上架（周更承诺恢复）**：stats_first_20261217.json——6427 条(5673c959/c90c324a)基线指标：ola 覆盖 100%（补齐工程收官）、source_url 1.6%(103/6427)、trust_level none 97%、lastVerified 77% 停在 2026-07 批量（失真待治理）、entryType 24 类分布 | preview md5 144b684fa8cc87a56ad88ea366489a71 | 小眼镜 | stats 字段口径待确认后转正 data/stats/（字典三步）
 - **五关自动检测 v3 适配欠账显性化**：five_gates_check.py v1.0 为 v2 字段口径（sayIt/gapPoint/evidenceIds/moment/redLinePass），对 v3 entries 全 0 误判；v3 映射（ola↔sayIt 已认账，gapPoint/evidenceIds/moment/redLinePass 无定义）未经 DICTIONARY 登记，不硬算第一指标；工单另开，映射口径需小酒窝儿/生哥确认 | — | 小眼镜 | issue 待建
