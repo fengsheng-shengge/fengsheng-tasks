@@ -11,10 +11,10 @@
 
 ## 2. 覆盖与题型
 
-- 能力项：2 条（BK-S2-2 DIM-3；BK-S2-3 SOFT-3）；目标 G2/G3，一条对一条。**G3 = BK-S2-3（SOFT-3），不并入知识题。**
+- 能力项：2 条（BK-S2-2 DIM-3；BK-S2-3 SOFT-3）；目标 G1/G2，一条对一条。**G2 = BK-S2-3（SOFT-3），不并入知识题。**
 - 题量：10 题 × 10 分 = 100；≥80 分建议通过。
 - 题型：情景题 4 / 判断题 4 / 案例诊断题 2 = 10。
-- 素养 gate：3 题（S2-L1/L2/L3，与 BK-03 共用），全对才通过，不计入 100 分。
+- 素养 gate：2 题（S2-L1/L3，本课红线），全对才通过，不计入 100 分。
 - **已交定金硬情境**：ITEM-06（已交定金后才发现楼下是垃圾中转站）/ 07 / 08 / 10 + SC-BK04-HARD（卫生间渗水）+ SC-BK04-HARD-GARBAGE（垃圾中转站）。
 - **每题 0/1/2 锚点**：md §6 每题下三行（0/1/2）与 content.json items[].anchors 一致。
 - **学完能做什么**：3 节 micro 每节已标（content.json microLessons[].canDo）。
@@ -38,7 +38,7 @@
 
 - 补「已交定金后发现问题」硬情境：ITEM-06（垃圾中转站，第一句先说事实）/07/08/10 + SC-BK04-HARD / SC-BK04-HARD-GARBAGE。
 - 只做 BK-04 的 BK-S2-2 / BK-S2-3；不混 BK-03 的 BK-S2-1。
-- 素养 S2-L1/L2/L3 与 BK-03 共用，不重复计 capability。
+- 素养 S2-L1 / S2-L3 属本课（2 条）；S2-L2 属 BK-03，不在本包重复。
 - 962 换《民法典》官方全文（T0），不用最高检解读。
 
 ## 5. 来源与 §4 六条
@@ -54,7 +54,7 @@
 
 ## 6. 待确认
 
-1. BK-S2 的 3 条素养与 BK-03 共用同一个 gate，是否认可。
+1. 已按设计关裁定：本课只挂 BK-S2-L1/L3 两条，不凑 3 题。
 2. 「已交定金后」情境中，「按合同与法律给下一步」的边界（公司流程/法务）是否需再写细。
 3. 定金/订金是否以「约定 + 司法认定」表述，本稿没有写死「一定退/一定不退」。
 
@@ -63,8 +63,8 @@
 
 | 目标 | 教学 | 练习 | 考核（题号） |
 | --- | --- | --- | --- |
-| G2 | BK04-M1 | SC-BK04-B / 五套候选 | ITEM-01 / 02 / 03 / 09 |
-| G3 | BK04-M2 / M3 | SC-BK04-A / SC-BK04-HARD / SC-BK04-HARD-GARBAGE | ITEM-04 / 05 / 06 / 07 / 08 / 10 |
+| G1 | BK04-M1 | SC-BK04-B / 五套候选 | ITEM-01 / 02 / 03 / 09 |
+| G2 | BK04-M2 / M3 | SC-BK04-A / SC-BK04-HARD / SC-BK04-HARD-GARBAGE | ITEM-04 / 05 / 06 / 07 / 08 / 10 |
 
 ## 8. 复现命令与结果
 
@@ -72,7 +72,7 @@
 node -e "const p=require('./docs/academy-content/20261221-BK-04-matching-disclosure-v0.1.content.json'); console.log(p.items.length,p.literacyGate.length,p.scoring.tiers.reduce((a,t)=>a+t.full,0),p.items.every(i=>i.anchors&&i.anchors.zero&&i.anchors.one&&i.anchors.two),p.softProbes.length)"
 ```
 
-结果：`10 3 100 true 0`（PASS）
+结果：`10 2 100 true 0`（PASS）
 
-- 底座命中：v1.4.3 的 BK-S2-2 / BK-S2-3 + 三条 S2 素养；补搜 0 条未回流。
-- softProbes=[]；SOFT-3 由 BK-S2-3 按 G3 计，不重复新增。
+- 底座命中：v1.4.3 的 BK-S2-2 / BK-S2-3 + BK-S2-L1/L3（2 条）；补搜 0 条未回流。
+- softProbes=[]；SOFT-3 由 BK-S2-3 按 G2 计，不重复新增。
