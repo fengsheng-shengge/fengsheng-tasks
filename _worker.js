@@ -5289,7 +5289,7 @@ export default {
     // WOTU-SYS: 沃土 Flask 学员系统（Issue #544）
     // fengsheng.tech/wotu-sys/* → Worker fetch 代理到 flask.fengsheng.tech
     if (path.startsWith('/wotu-sys')) {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'https://flask.fengsheng.tech').replace(/\/$/, '');
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const upstreamUrl = upstream + flaskPath + (url.search || '');
 
