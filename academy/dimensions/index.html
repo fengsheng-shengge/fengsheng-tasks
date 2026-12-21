@@ -31,6 +31,7 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
 .dimcard p{font-size:12.5px;color:var(--muted);margin:0 0 12px}
 .dimcard .count{font-size:13px;font-weight:700;color:var(--green)}
 .dimcard .caveat{font-size:11px;color:var(--muted);margin-top:2px}
+.dimcard .pack-link{display:inline-block;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--green);border-bottom:1px solid #cfdacf}
 .note{font-size:12px;color:var(--muted)}
 .softcard{display:flex;flex-wrap:wrap;gap:12px}
 .softitem{flex:1 1 160px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px}
@@ -128,11 +129,15 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
     $("legacy-notice").hidden = !legacyNotice;
     $("legacy-notice").textContent = legacyNotice;
     const cards = positionDimensionCards(dataset, position);
-    $("dimension-grid").innerHTML = cards.map((d) =>
-      `<article class="dimcard" data-dim="${esc(d.code)}">` +
-      `<div class="code">${esc(d.code)}</div><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p>` +
-      `<div class="count">${esc(d.label)}</div><div class="caveat">${esc(caveatText(dataset))}</div></article>`
-    ).join("");
+    $("dimension-grid").innerHTML = cards.map((d) => {
+      const packLink = domain === "TRANSACTION" && positionCode === "BK" && d.code === "DIM-2"
+        ? `<a class="pack-link" href="/academy/pack/?pack=PK-BK-DIM2&domain=TRANSACTION&position=BK">进入 PK-BK-DIM2 学习包 →</a>`
+        : "";
+      return `<article class="dimcard" data-dim="${esc(d.code)}">` +
+        `<div class="code">${esc(d.code)}</div><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p>` +
+        `<div class="count">${esc(d.label)}</div><div class="caveat">${esc(caveatText(dataset))}</div>` +
+        packLink + `</article>`;
+    }).join("");
     const missing = position.dimensionProfile.missing.length;
     $("hidden-note").textContent = missing ? `另有 ${missing} 个维度暂无做法，不在本网格展示。` : "该岗位的维度已全部有做法。";
     if (!positionCode) { $("position-title").textContent = "请选择一个岗位"; $("position-meta").textContent = ""; $("hidden-note").textContent = ""; }
