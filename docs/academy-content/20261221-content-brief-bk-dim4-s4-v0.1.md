@@ -42,7 +42,7 @@
 ## 来源（初稿，待 §4 核）
 
 - [《房地产经纪管理办法》](https://www.gov.cn/zhengce/2022-01/25/content_5711966.htm) 第25条（二）不得对交易当事人隐瞒真实的房屋交易信息、低价收进高价卖（租）出房屋赚取差价；（三）不得以隐瞒、欺诈等不正当手段招揽业务。
-- [《民法典》第962条 · 最高检以案释法](https://www.spp.gov.cn/spp/ssmfdyflvdtpgz/202010/t20201026_483105.shtml)：中介人如实报告义务。
+- [《民法典》第962条 · 国家法律法规数据库《中华人民共和国民法典》全文（T0）](https://flk.npc.gov.cn/detail?title=%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E6%B0%91%E6%B3%95%E5%85%B8&id=ff808081729d1efe01729d50b5c500bf)：中介人如实报告义务。
 - [NAR：Presenting and Negotiating Multiple Offers](https://www.nar.realtor/code-of-ethics-and-arbitration-manual/part-4-appendix-ix-presenting-and-negotiating-multiple-offers)（参考：多方报价的透明处理）。
 - 备注：NAR 是境外行业参考，不作中国法规依据；不引用家装消协投诉。
 
