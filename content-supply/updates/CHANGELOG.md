@@ -2,6 +2,10 @@
 
 > 格式：日期 | 变更内容 | 版本/md5 | 拍板人 | 群通知凭证
 
+## 2026-12-21（3）
+- **A级池 batch2 preview 上架（P0 补链首批产出）**：evidence_grade_batch2_20261221.json——权威法源 URL 映射 9/9 部全 HTTP 验证通过（民法典=人大公报 PDF 全文版 14.7万字提取验证；公积金条例=司法部法规库 2026-08 三修订现行版），覆盖 515 条（LAW 263/CASE 241/POL 5/STD 6，全部 caveat 非空+池条件复查 0 违规）——补链后按 v1.3.9 四项口径即为 A 级候选（lastVerified 随真实核验日 2026-12-21 刷新） | preview md5 见文件 | 小眼镜（P0 专项）| 待生哥过目后转 #553 小扣子
+- **batch1(82条) 处置**：按 v1.3.9 口径降级为 B 级参考清单，preview 留痕不删 | — | 小眼镜 | —
+
 ## 2026-12-21（2）
 - **A 级四项口径收紧（v1.3.9）+ 权威池补链 P0 启动**（生哥复核三偏差后拍板）：legalRef 6107 有值含 http 0、四项齐备 0、CASE 内 caseRef 34/878；A 级=source_url 已核验可达+authority official/court/data+lastVerified 90 天+caveat 非空（derived 不进 A）；首页双标签"已核验依据/可核验依据"，A=0 期间不宣称"每句话敢点开看依据"；lastVerified 刷新规则=仅真实核验动作可刷；判例"判项可核说理不可核"；P0 权威池 2607 补 URL（民法典 764 主力，映射搜索验证中）→P1 CASE 补 caseRef→P2 caveat→P3 二手房签约线专项 | batch1(82条)降级 B 级参考清单留痕；batch2 映射搜索验证进行中 | 生哥拍板 | #553 呈现规格更新
 
