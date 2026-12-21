@@ -5366,13 +5366,16 @@ export default {
           respHeaders.set('Location', newLoc);
         }
 
-        // HTML → 重写绝对路径 URL + Cookie Path
+        // HTML → 重写绝对路径 URL + Cookie Path + 表单字段名
         if (contentType.includes('text/html')) {
           let html = await flaskResp.text();
           html = html.replace(
             /((?:action|href|src|formaction)\s*=\s*["'])(\/(?!\/|wotu-sys)(?:[^"']*))(["'])/gi,
             '$1/wotu-sys$2$3'
           );
+          // 关键: 表单字段名 username → user_id (Flask 后端期望 user_id)
+          html = html.replace(/(name|id)\s*=\s*["']username["']/gi, '$1="user_id"');
+          html = html.replace(/getElementById\(\s*["']username["']\s*\)/gi, "getElementById('user_id')");
           const sc = respHeaders.get('Set-Cookie');
           if (sc) respHeaders.set('Set-Cookie', sc.replace(/Path=\/(?!wotu-sys)/g, 'Path=/wotu-sys'));
           respHeaders.delete('Content-Length');
