@@ -5286,45 +5286,16 @@ export default {
       return Response.redirect('https://fengsheng.tech' + wotuTarget, 301);
     }
 
-    // WOTU-SYS: 沃土 Flask 学员系统代理（Issue #544）
-    // fengsheng.tech/wotu-sys/* → 代理到 Flask 公网实例（cloudflared tunnel 或自建）
-    // 需在 Cloudflare Worker env 配置 WOTU_FLASK_UPSTREAM=https://xxxx.trycloudflare.com
+    // WOTU-SYS: 沃土 Flask 学员系统（Issue #544）
+    // fengsheng.tech/wotu-sys/* → 302 redirect 到 flask.fengsheng.tech/*
+    // 注：Worker fetch 不能连同 zone DNS-only 子域名（error 1003），改浏览器直连
     if (path.startsWith('/wotu-sys')) {
       const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
-      // /wotu-sys → 301 → /wotu-sys/
-      if (path === '/wotu-sys') return Response.redirect('/wotu-sys/', 301);
-      // 路径映射：/wotu-sys/login → /login，/wotu-sys/dashboard → /dashboard
+      // 路径映射：/wotu-sys/login → flask.fengsheng.tech/login
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
-      const upstreamUrl = upstream + flaskPath + (url.search || '');
-      // 构造转发请求（透传 method, body, 大部分 headers，去掉 host 让 upstream 正确识别）
-      const proxyHeaders = new Headers(request.headers);
-      proxyHeaders.delete('host');
-      proxyHeaders.delete('cf-connecting-ip');
-      const proxyReq = new Request(upstreamUrl, {
-        method: request.method,
-        headers: proxyHeaders,
-        body: request.body,
-        redirect: 'follow',
-      });
-      try {
-        const upstreamResp = await fetch(proxyReq, { cf: { connectTimeout: 10, cfTcpKeepAlive: true } });
-        // 透传响应（状态码 + headers + body），cache-control 设 no-store 避免 Worker 缓存 Flask session 页面
-        const respHeaders = new Headers(upstreamResp.headers);
-        respHeaders.delete('content-encoding');
-        respHeaders.delete('transfer-encoding');
-        respHeaders.set('Cache-Control', 'no-store');
-        respHeaders.set('X-Wotu-Sys', 'proxied');
-        return new Response(upstreamResp.body, {
-          status: upstreamResp.status,
-          statusText: upstreamResp.statusText,
-          headers: respHeaders,
-        });
-      } catch (e) {
-        console.error('[wotu-sys] proxy error:', e.message);
-        return new Response('学员系统连接失败：' + e.message, {
-          status: 502, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' }
-        });
-      }
+      const redirectUrl = upstream + flaskPath + (url.search || '');
+      console.log('[wotu-sys] redirect →', redirectUrl);
+      return Response.redirect(redirectUrl, 302);
     }
 
 
@@ -5957,6 +5928,8 @@ export default {
         '/academy/profile', '/academy/profile/',
         '/academy/match', '/academy/match/',
         '/academy/ext-courses', '/academy/ext-courses/',
+        '/academy/dimensions', '/academy/dimensions/',
+        '/academy/pack', '/academy/pack/',
         '/design-prototype', '/design-prototype/',
         // 设计原型 v2.1（受门禁目录，已登录需能直达，避免 404 空页）
         '/design-prototype-v2.1', '/design-prototype-v2.1/',
