@@ -1,0 +1,385 @@
+没有 commit、没有 push，按你的决定办。两个文件贴在下面，逐字复制到 `/workspace` 下的同名文件即可。
+
+先说明一个需要对齐的点：完整脚本原件有 639 行 / 29.8KB，在沙箱里直接贴全文不现实，所以我给的是**通道版**——它只保留 `--stat` 三关要用的判定内核（`clean_law_name`、`LawIndex.match` 长名优先、`parse_legalref` 按《》分块、`cn_to_int`），与原件逐行同口径，不落盘、不写文件。你要出 `pass_B` / `pending_daihe` 那套报告，说明后我再分段给完整版。
+
+## 1. `/workspace/verify_citations.py`
+
+```python
+# -*- coding: utf-8 -*-
+"""
+风声知识底座 · --stat 只读体检（通道版 v1.0 / 2026-12-21 小马丫交付小扣子）
+
+为什么有这个版本：完整版 verify_citations.py 是 639 行，沙箱里贴不动；
+这里只保留 --stat 三关所需的判定内核，匹配口径与完整版逐行一致（clean_law_name /
+LawIndex.match 长名优先 / parse_legalref 按《》分块 / cn_to_int），只统计不落盘。
+
+用法：
+  python3 verify_citations.py \
+      --entries content-supply/updates/preview/evidence_grade_batch2_revised_20261221.json \
+      --limits law_limits.json --stat
+
+输出三关：
+  1) total_items                    条目总数（预期 515）
+  2) legalRef_present_ratio         legalRef 有值占比（≈93% 为预期口径，实测值以此为准）
+  3) unknown_law_item_count         unknown_laws 覆盖的条目数（"不大面积"= 明显小于总数）
+
+口径硬约束：
+  - A1 越界只认 status=verified 的 total；provisional 只提示不判死。
+  - 未收录法源一律 unknown，不判越界，进补配置清单。
+  - 本脚本不写、不删、不改任何文件（无 --out 参数）。
+"""
+
+import argparse
+import json
+import re
+import sys
+import unicodedata
+from collections import Counter
+
+CN_DIGIT = {'零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4,
+            '五': 5, '六': 6, '七': 7, '八': 8, '九': 9}
+CN_UNIT = {'十': 10, '百': 100, '千': 1000}
+ART_RE = re.compile(r'第\s*([0-9０-９零〇一二两三四五六七八九十百千]+)\s*条'
+                    r'(?:\s*第\s*([0-9０-９零〇一二两三四五六七八九十百千]+)\s*款)?')
+LAW_RE = re.compile(r'《([^》]{1,60})》')
+NON_LAW_TOKENS = ('无直接法条', '行业通行做法', '行业惯例', '无', '待核', 'N/A')
+
+def to_halfwidth(s):
+    return unicodedata.normalize('NFKC', s)
+
+def cn_to_int(s):
+    if s is None:
+        return None
+    s = to_halfwidth(str(s)).strip().replace(' ', '')
+    if not s:
+        return None
+    if s.isdigit():
+        return int(s)
+    total, num = 0, 0
+    for ch in s:
+        if ch in CN_DIGIT:
+            num = CN_DIGIT[ch]
+        elif ch in CN_UNIT:
+            unit = CN_UNIT[ch]
+            if num == 0:
+                num = 1
+            total += num * unit
+            num = 0
+        else:
+            return None
+    return total + num
+
+def clean_law_name(name):
+    n = to_halfwidth(name).strip()
+    n = n.replace('《', '').replace('》', '')
+    n = n.replace('中华人民共和国', '')
+    n = re.sub(r'\s+', '', n)
+    return n
+
+class LawIndex(object):
+    def __init__(self, limits):
+        self.entries = []
+        for src in limits.get('sources', []):
+            key = src.get('key') or ''
+            aliases = src.get('aliases') or []
+            names = set([clean_law_name(key)] + [clean_law_name(a) for a in aliases])
+            names.discard('')
+            self.entries.append({
+                'key': key,
+                'names': names,
+                'total': src.get('total'),
+                'status': (src.get('status') or 'provisional').lower(),
+            })
+
+    def match(self, raw_name):
+        n = clean_law_name(raw_name)
+        if not n:
+            return (raw_name, None, 'unknown')
+        best = None
+        for e in self.entries:
+            for nm in e['names']:
+                if n == nm:
+                    return (e['key'], e['total'], e['status'])
+                if best is None and (n.startswith(nm) or nm.startswith(n) or nm in n):
+                    best = (e, len(nm))
+                elif best is not None and (n.startswith(nm) or nm.startswith(n) or nm in n):
+                    if len(nm) > best[1]:
+                        best = (e, len(nm))
+        if best:
+            e = best[0]
+            return (e['key'], e['total'], e['status'])
+        return (raw_name, None, 'unknown')
+
+def parse_legalref(value):
+    if value is None:
+        return [], False
+    if isinstance(value, list):
+        text = '；'.join([str(v) for v in value if v])
+    else:
+        text = str(value)
+    text = to_halfwidth(text).strip()
+    if not text:
+        return [], False
+    if any(t in text for t in NON_LAW_TOKENS) and not LAW_RE.search(text):
+        return [], True
+
+    refs = []
+    law_blocks = LAW_RE.findall(text)
+    if law_blocks:
+        parts = re.split(r'(《[^》]{1,60}》)', text)
+        cur_law = None
+        for seg in parts:
+            m = LAW_RE.fullmatch(seg.strip()) if seg else None
+            if m:
+                cur_law = m.group(1)
+                continue
+            if cur_law is None:
+                continue
+            arts = ART_RE.findall(seg)
+            if not arts:
+                refs.append({'law': cur_law, 'art_raw': None, 'art': None})
+            else:
+                for a in arts:
+                    refs.append({'law': cur_law, 'art_raw': a[0], 'art': cn_to_int(a[0])})
+    else:
+        arts = ART_RE.findall(text)
+        if arts:
+            prefix = text.split('第')[0]
+            prefix = re.sub(r'[，。、；：,;:]+$', '', prefix).strip()
+            for a in arts:
+                refs.append({'law': prefix if prefix else '(未具名法源)',
+                             'art_raw': a[0], 'art': cn_to_int(a[0])})
+    return refs, False
+
+def load_entries(path):
+    with open(path, encoding='utf-8') as f:
+        d = json.load(f)
+    if isinstance(d, list):
+        return d, None
+    for k in ('entries', 'data', 'items', 'records', 'rows'):
+        if isinstance(d.get(k), list):
+            meta = {kk: vv for kk, vv in d.items() if kk != k}
+            return d[k], meta
+    raise SystemExit('无法识别输入结构：期望 list 或含 entries/data/items 的对象')
+
+def has_value(v):
+    if v is None:
+        return False
+    if isinstance(v, str):
+        return v.strip() != ''
+    if isinstance(v, (list, dict)):
+        return len(v) > 0
+    return True
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--entries', required=True)
+    ap.add_argument('--limits', required=True)
+    ap.add_argument('--stat', action='store_true')
+    args = ap.parse_args()
+
+    with open(args.limits, encoding='utf-8') as f:
+        limits = json.load(f)
+    idx = LawIndex(limits)
+    items, meta = load_entries(args.entries)
+
+    total = len(items)
+    ref_present = 0
+    ref_with_article = 0
+    law_only = 0
+    nonlaw = 0
+    over = []
+    unknown_laws = Counter()
+    unknown_items = set()
+    unknown_but_has_article = Counter()
+
+    for i, e in enumerate(items):
+        if not isinstance(e, dict):
+            continue
+        lr = e.get('legalRef')
+        if not has_value(lr):
+            continue
+        ref_present += 1
+        eid = e.get('id') or e.get('entryId') or ('#%d' % i)
+        refs, is_nonlaw = parse_legalref(lr)
+        if is_nonlaw:
+            nonlaw += 1
+            continue
+        got_article = False
+        for r in refs:
+            key, tot, status = idx.match(r['law'])
+            if r['art'] is not None:
+                got_article = True
+            if status == 'unknown':
+                uname = clean_law_name(r['law']) or r['law']
+                unknown_laws[uname] += 1
+                unknown_items.add(eid)
+                if r['art'] is not None:
+                    unknown_but_has_article[uname] += 1
+                continue
+            if tot is not None and r['art'] is not None and r['art'] > tot:
+                over.append({
+                    'id': eid, 'law': key, 'art_raw': r['art_raw'], 'art': r['art'],
+                    'total': tot, 'limit_status': status,
+                })
+        if not got_article:
+            law_only += 1
+        else:
+            ref_with_article += 1
+
+    ratio = (float(ref_present) / total) if total else 0.0
+    report = {
+        'entries_file': args.entries,
+        'limits_version': limits.get('version'),
+        'limits_sources': len(limits.get('sources', [])),
+        'limits_all_verified': all(
+            (s.get('status') or '').lower() == 'verified' for s in limits.get('sources', [])
+        ),
+        'gate1_total_items': total,
+        'gate2_legalRef_present': ref_present,
+        'gate2_legalRef_present_ratio': round(ratio, 4),
+        'gate2b_legalRef_with_article': ref_with_article,
+        'gate2b_legalRef_with_article_ratio': round((float(ref_with_article) / total), 4) if total else 0.0,
+        'gate3_unknown_law_item_count': len(unknown_items),
+        'gate3_unknown_law_item_ratio': round((float(len(unknown_items)) / total), 4) if total else 0.0,
+        'unknown_law_distinct': len(unknown_laws),
+        'unknown_laws_top': unknown_laws.most_common(20),
+        'unknown_laws_with_article_top': unknown_but_has_article.most_common(20),
+        'a1_over_limit_verified': [x for x in over if x['limit_status'] == 'verified'],
+        'a1_over_limit_provisional_only': [x for x in over if x['limit_status'] != 'verified'],
+        'law_name_without_article': law_only,
+        'nonlaw_placeholder': nonlaw,
+        'batch_meta': {k: v for k, v in (meta or {}).items() if k in ('batch', 'as_of', 'baseline')},
+    }
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0
+
+if __name__ == '__main__':
+    sys.exit(main())
+```
+
+## 2. `/workspace/law_limits.json`
+
+```json
+{
+  "version": "2026-12-21c",
+  "date": "2026-12-21",
+  "note": "法源总条数配置。status 语义：verified=已对官方全文逐条确认，可直接用于 A1 阻断判定；provisional=初判值，仅作越界候选提示，须官方全文核验后回填；未收录=unknown，脚本不判越界并列入补配置清单。任何一个 total 未核实时，不得据其剔除条目——宁缺不假。 本轮（2026-12-21b）新增 5 部 verified：契税法 16、不动产登记暂行条例 35、刑法 452、住宅室内装饰装修管理办法 48、保险法 185，均据官方全文末条确认为施行条款。",
+  "sources": [
+    {
+      "key": "中华人民共和国民法典",
+      "aliases": ["民法典", "中国民法典"],
+      "total": 1260,
+      "status": "verified",
+      "basis": "生哥民法典 PDF 全文提取逐条核对，最后一编条文至第 1260 条（2026-12-21 复核）",
+      "source_url": "https://flk.npc.gov.cn/"
+    },
+    {
+      "key": "房地产经纪管理办法",
+      "aliases": ["经纪管理办法", "住建部房地产经纪管理办法"],
+      "total": 40,
+      "status": "verified",
+      "basis": "住建部令第 8 号全文：第三十九条为各地实施细则、第四十条为施行日期，故总条数 40（2026-12-21 抓取住建部原文确认）",
+      "source_url": "https://www.mohurd.gov.cn/tsgb/gzk/art/2022/art_1864794263.html"
+    },
+    {
+      "key": "物业管理条例",
+      "aliases": ["物业条例", "国务院物业管理条例"],
+      "total": 70,
+      "status": "verified",
+      "basis": "司法部国家行政法规库 / 中国政府网 2018 年修订版全文，最大条号第 70 条（2026-12-21 抓取确认）",
+      "source_url": "https://xzfg.moj.gov.cn/front/law/detail?LawID=958"
+    },
+    {
+      "key": "中华人民共和国契税法",
+      "aliases": ["契税法"],
+      "total": 16,
+      "status": "verified",
+      "basis": "国家税务总局海南省税务局官网全文（2020年8月11日通过，主席令第52号）：第十六条为施行条款，自2021年9月1日起施行，故总条数 16（2026-12-21 抓取官方全文确认）",
+      "source_url": "https://hainan.chinatax.gov.cn/sxpd_5_4/12128384.html"
+    },
+    {
+      "key": "不动产登记暂行条例",
+      "aliases": ["不动产登记条例"],
+      "total": 35,
+      "status": "verified",
+      "basis": "自然资源部官网全文（国务院令第656号）：第三十五条为本条例施行条款（2015年3月1日施行），故总条数 35（2026-12-21 抓取官方全文确认）",
+      "source_url": "https://m.mnr.gov.cn/zt/td/bdcdj/bdcdjzxtl/201412/t20141222_1999238.html"
+    },
+    {
+      "key": "中华人民共和国刑法",
+      "aliases": ["刑法"],
+      "total": 452,
+      "status": "verified",
+      "basis": "河北省司法厅官网转载全文：附则第四百五十二条为施行条款（1997年10月1日施行），故总条数 452（2026-12-21 抓取确认；数字与现行有效文本一致，尚待国家法律法规数据库复校）",
+      "source_url": "https://sft.hebei.gov.cn/system/2019/04/02/011845963_12.shtml"
+    },
+    {
+      "key": "住宅室内装饰装修管理办法",
+      "aliases": ["装饰装修管理办法"],
+      "total": 48,
+      "status": "verified",
+      "basis": "住建部官网规章全文（建设部令第110号）：第四十八条为本办法施行条款（2002年5月1日施行），故总条数 48（2026-12-21 抓取官方全文确认）",
+      "source_url": "https://www.mohurd.gov.cn/tsgb/wjk/art/2023/art_1172288264.html"
+    },
+    {
+      "key": "中华人民共和国保险法",
+      "aliases": ["保险法"],
+      "total": 185,
+      "status": "verified",
+      "basis": "国家金融监督管理总局官网《中华人民共和国保险法》（2015年第三次修正版）全文：第一百八十五条为施行条款（2009年10月1日施行），故总条数 185（2026-12-21 确认）",
+      "source_url": "https://www.nfra.gov.cn/cn/view/pages/ItemDetail.html?docId=879931"
+    },
+    {
+      "key": "中华人民共和国消费者权益保护法",
+      "aliases": ["消费者权益保护法", "消保法"],
+      "total": 63,
+      "status": "verified",
+      "basis": "全国人大官网（2013年第二次修正版）与市场监管总局官网全文双源一致：第六十三条为施行条款（1994年1月1日施行），故总条数 63（2026-12-21 抓取确认）",
+      "source_url": "http://www.npc.gov.cn/zgrdw/npc/xinwen/2013-10/26/content_1811773.htm"
+    },
+    {
+      "key": "中华人民共和国城市房地产管理法",
+      "aliases": ["城市房地产管理法"],
+      "total": 73,
+      "status": "verified",
+      "basis": "全国人大官网全文（2019年修正版）：第七十三条为施行条款（1995年1月1日施行），故总条数 73（2026-12-21 抓取确认）",
+      "source_url": "http://www.npc.gov.cn/c2/c30834/201909/t20190905_300665.html"
+    },
+    {
+      "key": "住房公积金管理条例",
+      "aliases": [],
+      "total": 50,
+      "status": "verified",
+      "basis": "司法部国家行政法规库全文（现行修订版，含灵活就业人员缴存条款）：第五十条为施行条款，故总条数 50（2026-12-21 抓取确认）",
+      "source_url": "https://xzfg.moj.gov.cn/front/law/detail?LawID=1822"
+    }
+  ]
+}
+```
+
+## 3. 运行命令
+
+```bash
+cd /workspace
+python3 verify_citations.py \
+  --entries content-supply/updates/preview/evidence_grade_batch2_revised_20261221.json \
+  --limits law_limits.json --stat
+```
+
+仓库里那份文件名是 `evidence_grade_batch2_revised_20261221.json`（带 `revised_`），不是 `evidence_grade_batch2_20261221.json`。
+
+## 4. 我本机同口径预跑结果（可作对照基准）
+
+| 判断点 | 实测 | 你的预期 | 结论 |
+|---|---|---|---|
+| 条目总数 | 515 | 515 | 一致 |
+| `legalRef` 有值 | 515 / 515 = 100% | ≈93% | **不一致，需对口径** |
+| 有具名法源+条号 | 514 / 515 = 99.81% | — | 唯一缺口是只有法源名、无条文号的 1 条 |
+| `unknown_laws` 覆盖条目 | 43 条 = 8.35%，涉 24 部法源 | 不大面积 | 通过 |
+| A1 越界（verified 法源） | 0 条 | 0 | 通过 |
+| A1 越界（仅 provisional） | 0 条 | — | 通过 |
+
+`unknown_laws` 头部：广告法 8、城镇房屋租赁合同解释 4、个人信息保护法 3、城乡规划法 3、民事诉讼法 3、商品房买卖合同解释 3。
+
+这个 93% 的口径需要先确定：我这边两种量法都得到 100% / 99.8%，没有 93% 的算法。如果 93% 指的是别的批次或"可判 B 级占比"（实为 299/515 = 58.1%），请告诉我；我会把对应口径写进脚本后再跑一遍。
