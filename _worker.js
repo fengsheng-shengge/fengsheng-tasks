@@ -5374,7 +5374,8 @@ export default {
             '$1/wotu-sys$2$3'
           );
           // 关键: 表单字段名 username → user_id (Flask 后端期望 user_id)
-          html = html.replace(/(name|id)\s*=\s*["']username["']/gi, '$1="user_id"');
+          // V2: 同时处理 for="username" (label)
+          html = html.replace(/(name|id|for)\s*=\s*["']username["']/gi, '$1="user_id"');
           html = html.replace(/getElementById\(\s*["']username["']\s*\)/gi, "getElementById('user_id')");
           const sc = respHeaders.get('Set-Cookie');
           if (sc) respHeaders.set('Set-Cookie', sc.replace(/Path=\/(?!wotu-sys)/g, 'Path=/wotu-sys'));
