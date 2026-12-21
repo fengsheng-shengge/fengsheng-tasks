@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>风声聚匠星云 · 沃土实训营</title>
-<meta name="description" content="0 基础入行房产服务，30 天从校园到上岗。风声聚匠星云 · 预备经纪人实训营">
+<meta name="description" content="0 基础入行房产服务，7 天从校园到上岗。风声聚匠星云 · 预备经纪人实训营">
 <link rel="canonical" href="https://fengsheng.tech/wotu/">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -321,6 +321,563 @@
     .final-cta-btn { font-size: 16px; padding: 14px 22px; }
     .section-title { font-size: 19px; }
   }
+
+  /* ============================================================
+     风声视觉升级层 — 纸本文物风（仅 screen，不影响 print）
+     不改动任何 font-* 以外的 DOM 结构
+     ============================================================ */
+  @media screen {
+
+    /* — 风声色板覆盖 — */
+    :root {
+      --green:        #3a5142;  /* 松绿 */
+      --green-deep:   #173624;  /* 深松绿 */
+      --green-dark:   #0f2618;  /* 墨绿 */
+      --cream:        #faf7ec;  /* 纸底 */
+      --ink:          #1e2e24;
+      --ink-soft:     #4a5850;
+      --line:         #d8d0c0;  /* 纸边线 */
+      --gold:         #a07d36;  /* 铜金 */
+      --blue:         #4a6a8a;
+      --blue-deep:    #2a4a6a;
+      --wind-paper:   #fffefa;
+      --wind-gold:    #c9a84c;
+    }
+
+    /* — 全局字体：风声 serif 风 — */
+    body {
+      font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
+      background: var(--cream);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ===== 顶栏 ===== */
+    .topbar {
+      background: var(--wind-paper);
+      border-bottom: 1px solid var(--line);
+      border-top: 2px solid var(--gold);
+      padding: 14px 24px;
+    }
+    .topbar-brand { color: #6a5a3a; }
+    .topbar-brand span {
+      color: var(--green-deep);
+      font-family: inherit;
+      font-weight: 700;
+    }
+    .topbar-back {
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--wind-paper);
+      color: var(--ink-soft);
+      transition: all .18s;
+    }
+    .topbar-back:hover {
+      border-color: var(--gold);
+      color: var(--green-deep);
+      background: #fff8ea;
+    }
+
+    /* ===== Hero ===== */
+    .hero {
+      background: var(--wind-paper);
+      color: var(--ink);
+      padding: 64px 24px 56px;
+      position: relative;
+      border-bottom: 1px solid var(--line);
+    }
+    .hero::before {
+      content: "";
+      position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--green-deep) 0 50%, var(--gold) 50% 100%);
+    }
+    .hero::after {
+      content: "";
+      position: absolute; bottom: -1px; left: 0; right: 0; height: 1px;
+      background: var(--gold);
+      opacity: .35;
+    }
+    .hero-badge {
+      background: transparent;
+      color: var(--gold);
+      border: 1px solid var(--gold);
+      border-radius: 2px;
+      padding: 3px 14px;
+      letter-spacing: .08em;
+      font-weight: 500;
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+    .hero h1 {
+      color: var(--green-deep);
+      font-weight: 700;
+      letter-spacing: .01em;
+      line-height: 1.35;
+    }
+    .hero-sub { color: var(--ink-soft); opacity: 1; }
+    .hero-meta span {
+      background: transparent;
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      color: var(--ink-soft);
+      padding: 3px 12px;
+    }
+    .hero-meta strong { color: var(--gold); }
+    .hero-cta {
+      background: var(--green-deep);
+      color: var(--wind-paper);
+      border-radius: 2px;
+      box-shadow: none;
+      font-weight: 600;
+      letter-spacing: .04em;
+      border: 1px solid var(--green-deep);
+      padding: 13px 34px;
+    }
+    .hero-cta:hover { background: var(--green-dark); border-color: var(--green-dark); }
+    .hero-cta-small {
+      color: var(--gold);
+      opacity: .9;
+      text-decoration: none;
+      border-bottom: 1px solid var(--gold);
+    }
+    .hero-cta-small:hover { color: var(--green-deep); border-bottom-color: var(--green-deep); }
+
+    /* ===== 岗位选择 tab ===== */
+    .job-tabs {
+      background: var(--wind-paper);
+      border-bottom: 1px solid var(--line);
+      padding: 14px 24px;
+    }
+    .job-tab {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      color: var(--ink-soft);
+      padding: 9px 18px;
+      font-weight: 500;
+      letter-spacing: .02em;
+    }
+    .job-tab.active {
+      background: var(--green-deep);
+      color: var(--wind-paper);
+      border-color: var(--green-deep);
+    }
+    .job-tab:hover:not(.active) {
+      border-color: var(--gold);
+      color: var(--green-deep);
+      background: #fff8ea;
+    }
+
+    /* ===== Day 七日岗位卡 ===== */
+    .day-list { gap: 10px; }
+    .day-card {
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--green-deep);
+      border-radius: 2px;
+      padding: 16px 18px;
+    }
+    .day-card[data-phase="skill"] { border-left-color: var(--blue); }
+    .day-card[data-phase="practice"] { border-left-color: var(--gold); }
+    .day-number { color: var(--gold); font-weight: 600; letter-spacing: .04em; }
+    .day-phase {
+      color: var(--gold);
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 1px;
+      font-size: 10px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .day-title { color: var(--green-deep); font-weight: 600; }
+    .day-deliverable { border-top-color: var(--line); color: var(--ink-soft); }
+    .assessment-box {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+    }
+    .assessment-box h3 { color: var(--green-deep); }
+    .assessment-item { border-top-color: var(--line); }
+    .assessment-name { color: var(--green-deep); }
+
+    /* ===== 通用 section ===== */
+    .section, .care-section { background: var(--cream); }
+    .section-title {
+      color: var(--green-deep);
+      font-weight: 700;
+      letter-spacing: .02em;
+      position: relative;
+      display: block;
+      padding-bottom: 10px;
+    }
+    .section-title::after {
+      content: "";
+      position: absolute;
+      bottom: 0; left: 50%;
+      transform: translateX(-50%);
+      width: 40px; height: 1px;
+      background: var(--gold);
+    }
+    .section-sub { color: var(--ink-soft); }
+
+    /* ===== Care 7 件事 ===== */
+    .care-card {
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      padding: 18px 16px;
+      transition: all .18s;
+      position: relative;
+    }
+    .care-card::before {
+      content: "";
+      position: absolute; top: 0; left: 0; width: 2px; height: 100%;
+      background: var(--gold);
+      opacity: 0;
+      transition: opacity .18s;
+    }
+    .care-card:hover { border-color: var(--gold); box-shadow: 0 1px 8px rgba(160,125,54,.12); }
+    .care-card:hover::before { opacity: 1; }
+    .care-num { color: var(--gold); font-weight: 500; letter-spacing: .02em; }
+    .care-card.highlight {
+      background: linear-gradient(135deg, #fffefa 0%, #f5f1e2 100%);
+      border-color: var(--gold);
+    }
+    .care-card.highlight::before { opacity: 1; }
+    .care-card.highlight .care-num { color: var(--green-deep); }
+
+    /* ===== 3 包实训 ===== */
+    .pkg-section { background: var(--wind-paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .pkg-card {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      padding: 20px;
+    }
+    .pkg-card::before { border-radius: 2px 0 0 2px; }
+    .pkg-card.pkg-cognitive::before { background: var(--blue); }
+    .pkg-card.pkg-skill::before { background: var(--gold); }
+    .pkg-card.pkg-practice::before { background: var(--green-deep); }
+    .pkg-name { color: var(--green-deep); font-weight: 600; }
+    .pkg-days {
+      color: var(--gold);
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-radius: 1px;
+      font-size: 11px;
+      padding: 2px 10px;
+    }
+    .pkg-deliverable {
+      background: var(--wind-paper);
+      border: 1px dashed var(--gold);
+      border-radius: 1px;
+    }
+    .pkg-task-list li { border-bottom-color: var(--line); color: var(--ink); }
+    .pkg-task-list li::before { background: var(--gold); width: 6px; height: 6px; }
+    .pkg-evidence { border-top-color: var(--line); color: var(--green-deep); }
+
+    /* ===== 实训不是培训 ===== */
+    .diff-item {
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      position: relative;
+      padding: 16px 18px;
+    }
+    .diff-item::before {
+      content: "";
+      position: absolute; top: 0; left: 0; width: 2px; height: 100%;
+      background: var(--green-deep);
+    }
+    .diff-num { color: var(--gold); font-weight: 500; }
+    .diff-title { color: var(--green-deep); font-weight: 600; }
+
+    /* ===== 认证后得到 ===== */
+    .ben-section { background: var(--wind-paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .benefit {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      padding: 14px 12px;
+    }
+    .benefit-emoji {
+      font-size: 22px;
+      filter: saturate(.85);
+    }
+    .benefit-title { color: var(--green-deep); }
+    .ben-guarantee {
+      background: linear-gradient(135deg, #fff8ea 0%, var(--wind-paper) 100%);
+      border: 1px solid var(--gold);
+      border-radius: 2px;
+      color: #6a5a3a;
+    }
+    .ben-guarantee strong { color: var(--gold); }
+
+    /* ===== 谁在带教 ===== */
+    .mentor-box {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      border-top: 3px solid var(--green-deep);
+    }
+    .mentor-icon { font-size: 32px; }
+    .mentor-text { color: var(--ink); }
+
+    /* ===== FAQ ===== */
+    .faq { border-top-color: var(--line); }
+    .faq-item { border-bottom-color: var(--line); }
+    .faq-q { color: var(--green-deep); font-weight: 500; letter-spacing: .01em; }
+    .faq-q::after { color: var(--gold); }
+    .faq-a { color: var(--ink-soft); }
+
+    /* ===== No-risk banner ===== */
+    .no-risk {
+      background: linear-gradient(135deg, var(--green-dark) 0%, #1a3a25 100%);
+      color: var(--wind-paper);
+      border-top: 1px solid var(--gold);
+      border-bottom: 1px solid var(--gold);
+      position: relative;
+    }
+    .no-risk::before, .no-risk::after {
+      content: "";
+      position: absolute; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--gold), transparent);
+      opacity: .4;
+    }
+    .no-risk::before { top: 0; }
+    .no-risk::after { bottom: 0; }
+    .no-risk-big { color: var(--gold); font-weight: 600; letter-spacing: .03em; }
+    .no-risk-sub { opacity: .75; }
+
+    /* ===== 底部 CTA ===== */
+    .final-cta {
+      background: var(--wind-paper);
+      color: var(--ink);
+      padding: 56px 24px 52px;
+      border-top: 3px solid var(--gold);
+      position: relative;
+    }
+    .final-cta::before {
+      content: "";
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--green-deep), var(--gold));
+    }
+    .final-cta h2 { color: var(--green-deep); font-weight: 700; }
+    .final-cta p { color: var(--ink-soft); opacity: 1; }
+    .final-cta-btn {
+      background: var(--green-deep);
+      color: var(--wind-paper);
+      border-radius: 2px;
+      box-shadow: none;
+      border: 1px solid var(--green-deep);
+      padding: 13px 34px;
+      font-weight: 600;
+      letter-spacing: .04em;
+      transition: all .18s;
+    }
+    .final-cta-btn:hover {
+      background: var(--green-dark);
+      border-color: var(--gold);
+    }
+
+    /* ===== 报名表单 ===== */
+    .signup-form {
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      padding: 22px;
+    }
+    .signup-form label { color: var(--green-deep); font-weight: 500; letter-spacing: .02em; }
+    .signup-form input, .signup-form select {
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      background: var(--cream);
+      color: var(--ink);
+    }
+    .signup-form input::placeholder { color: var(--ink-soft); opacity: .7; }
+    .signup-form select option { color: var(--ink); }
+    .signup-form input:focus, .signup-form select:focus {
+      outline: none;
+      border-color: var(--gold);
+      background: #fff8ea;
+    }
+    .signup-submit {
+      background: var(--green-deep);
+      color: var(--wind-paper);
+      border-radius: 2px;
+      box-shadow: none;
+      border: 1px solid var(--green-deep);
+      font-weight: 600;
+      letter-spacing: .04em;
+      transition: all .18s;
+    }
+    .signup-submit:hover:not(:disabled) {
+      background: var(--green-dark);
+      border-color: var(--gold);
+    }
+
+    /* ===== 报名 Modal（风声纸本文物风）===== */
+    #signup-form-wrap {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(23, 54, 36, .45);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      animation: wotu-fade-in .22s ease;
+    }
+    #signup-form-wrap.open { display: flex; }
+
+    @keyframes wotu-fade-in {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+    @keyframes wotu-modal-slide {
+      from { opacity: 0; transform: translateY(16px) scale(.98); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .signup-modal-card {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--wind-paper);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      box-shadow: 0 28px 64px rgba(23, 54, 36, .25), 0 2px 6px rgba(23, 54, 36, .12);
+      animation: wotu-modal-slide .28s cubic-bezier(.2,.8,.2,1);
+    }
+    .signup-modal-card::before {
+      content: "";
+      position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--green-deep) 0%, var(--gold) 100%);
+      border-radius: 4px 4px 0 0;
+    }
+
+    .signup-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 22px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .signup-modal-title {
+      font-family: "Songti SC", "STSong", Georgia, serif;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--green-deep);
+      margin: 0;
+      letter-spacing: .02em;
+    }
+    .signup-modal-title::after {
+      content: "";
+      display: block;
+      width: 28px; height: 2px;
+      margin-top: 8px;
+      background: linear-gradient(90deg, var(--gold), transparent);
+    }
+    .signup-modal-close {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      background: var(--wind-paper);
+      color: var(--ink-soft);
+      font-size: 18px;
+      line-height: 30px;
+      text-align: center;
+      cursor: pointer;
+      transition: all .18s;
+      font-family: inherit;
+    }
+    .signup-modal-close:hover {
+      border-color: var(--gold);
+      color: var(--green-deep);
+      background: #fff8ea;
+    }
+
+    /* modal 里的表单继承风声样式（覆盖 .final-cta 下的暗色）*/
+    #signup-form-wrap .signup-form {
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 20px 22px 22px;
+    }
+    #signup-form-wrap .signup-form label {
+      color: var(--green-deep);
+      font-weight: 500;
+      letter-spacing: .02em;
+    }
+    #signup-form-wrap .signup-form input,
+    #signup-form-wrap .signup-form select {
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      background: var(--cream);
+      color: var(--ink);
+      padding: 11px 13px;
+      font-size: 14px;
+    }
+    #signup-form-wrap .signup-form input::placeholder { color: var(--ink-soft); opacity: .7; }
+    #signup-form-wrap .signup-form input:focus,
+    #signup-form-wrap .signup-form select:focus {
+      outline: none;
+      border-color: var(--gold);
+      background: #fff8ea;
+    }
+    #signup-form-wrap .signup-submit {
+      width: 100%;
+      margin-top: 4px;
+      padding: 13px;
+      font-size: 15px;
+    }
+
+    /* 结果卡 */
+    #signup-form-wrap .signup-result {
+      padding: 32px 22px 28px;
+      text-align: center;
+    }
+    #signup-form-wrap .signup-result .success-icon { font-size: 48px; margin-bottom: 12px; }
+    #signup-form-wrap .signup-result h3 {
+      font-family: "Songti SC", "STSong", Georgia, serif;
+      font-size: 18px;
+      color: var(--green-deep);
+      margin-bottom: 8px;
+    }
+    #signup-form-wrap .signup-result p { color: var(--ink-soft); font-size: 13px; }
+    #signup-form-wrap .signup-result .signup-id {
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 14px;
+      background: var(--cream);
+      border: 1px dashed var(--gold);
+      border-radius: 2px;
+      color: var(--green-deep);
+      padding: 10px 18px;
+      display: inline-block;
+      margin-top: 14px;
+      letter-spacing: .05em;
+    }
+
+    /* ===== Footer ===== */
+    footer {
+      background: var(--cream);
+      border-top: 1px solid var(--line);
+      color: var(--ink-soft);
+    }
+    footer a { color: var(--gold); }
+    footer a:hover { color: var(--green-deep); }
+
+    /* ===== Loading / Error ===== */
+    .spinner { border-color: var(--line); border-top-color: var(--gold); }
+    .err-box { background: #fff5f2; border-color: #c9a84c; color: #8a4a3a; }
+
+  } /* ==== @media screen close ==== */
+
 </style>
 
 <!-- V2.2 移动端全局补丁 -->
@@ -426,7 +983,7 @@
 <!-- 毕业前最关心的 7 件事 — 核心升级板块（静态，通用） -->
 <section class="care-section" id="care-section">
   <h2 class="section-title">毕业第一份工作，你最关心的 7 件事</h2>
-  <p class="section-sub">30 天实训 · 3 个月带教 · 都在这里讲清楚</p>
+  <p class="section-sub">7 天实训 · 3 个月带教 · 都在这里讲清楚</p>
   <div class="care-grid">
     <div class="care-card">
       <div class="care-num">01</div>
@@ -436,7 +993,7 @@
     <div class="care-card">
       <div class="care-num">02</div>
       <div class="care-title">有考核标准，有晋升通道</div>
-      <div class="care-desc">30 天集训 + 结业考核 → 合格进入岗位推荐。薪资方案面谈沟通，按能力和城市差异化定价</div>
+      <div class="care-desc">7 天集训 + 结业考核 → 合格进入岗位推荐。薪资方案面谈沟通，按能力和城市差异化定价</div>
     </div>
     <div class="care-card highlight">
       <div class="care-num">03</div>
@@ -456,7 +1013,7 @@
     <div class="care-card">
       <div class="care-num">06</div>
       <div class="care-title">先实训，再决定要不要干</div>
-      <div class="care-desc">30 天免费实训，全真实场景练一遍。觉得不合适随时走，零损失</div>
+      <div class="care-desc">7 天免费实训，全真实场景练一遍。觉得不合适随时走，零损失</div>
     </div>
     <div class="care-card" style="grid-column: span 2;">
       <div class="care-num">07</div>
@@ -514,7 +1071,7 @@
 
 <!-- 降低决策门槛 banner（静态） -->
 <section class="no-risk" id="no-risk-section">
-  <div class="no-risk-big">✅ 先参加 30 天实训，不合适随时走</div>
+  <div class="no-risk-big">✅ 先参加 7 天实训，不合适随时走</div>
   <div class="no-risk-sub">风声总部组织 · 试点招募中 · 0 基础也能报</div>
 </section>
 
@@ -527,13 +1084,18 @@
 <!-- 最终 CTA + 报名表单（JS 填充） -->
 <section class="final-cta" id="final-cta">
   <h2>下一期实训营，等你</h2>
-  <p id="final-cta-subtitle">30 天改变一个职业方向 · 官方认证 · 结业推工作</p>
+  <p id="final-cta-subtitle">7 天改变一个职业方向 · 官方认证 · 结业推工作</p>
   <button class="final-cta-btn" id="signup-toggle">🎯 立即报名</button>
-  <div id="signup-form-wrap" style="display:none"></div>
+  <a href="/wotu-sys/login" class="final-cta-small-link" id="wotu-login-link" style="display:inline-block;margin-top:14px;font-size:13px;color:var(--gold);text-decoration:none;border-bottom:1px solid var(--gold);">已有账号？进入学员系统 →</a>
+  <div id="signup-form-wrap" aria-hidden="true"></div>
 </section>
 
 <footer>
   <div>© 2026 fengsheng.tech · <span data-truth-badge></span></div>
+  <div>
+    <a href="/wotu-sys/login">沃土实训营 · 学员系统</a> ·
+    <a href="/wotu-sys/register">新学员注册</a>
+  </div>
   <div>
     <a href="https://beian.miit.gov.cn" target="_blank" rel="noopener">京ICP备2026044043号-2</a>
     <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
@@ -616,7 +1178,7 @@
     });
     document.getElementById('final-cta-subtitle').textContent = isV2
       ? '7 天入职前训练 · 日程与考核公开 · 具体安排以当期通知为准'
-      : '30 天改变一个职业方向 · 官方认证 · 结业推工作';
+      : '7 天改变一个职业方向 · 官方认证 · 结业推工作';
   }
 
   // ===== 岗位选择 tab =====
@@ -657,7 +1219,7 @@
           '<span>🎯 7 天日程</span><span>📝 3 项阶段考核</span><span>🤝 小组带教反馈</span>' +
         '</div>' +
         '<button class="hero-cta" onclick="document.getElementById(\'signup-toggle\').click()">咨询当期安排</button>' +
-        '<a href="/wotu/?job=broker" class="hero-cta-small">查看 30 天买卖经纪人实训 →</a>';
+        '<a href="/wotu/?job=broker" class="hero-cta-small">查看 7 天买卖经纪人实训 →</a>';
       return;
     }
 
@@ -686,7 +1248,7 @@
     link.href = 'https://fengsheng.tech' + path;
   }
 
-  // ===== 30 天三包 / v2.1 七天日程 =====
+  // ===== 7 天岗位训练 / v2.1 七天日程 =====
   function renderPackages() {
     const job = packsData.jobs[currentJobId];
     const section = document.getElementById('pkg-section');
@@ -856,20 +1418,52 @@
     });
   }
 
-  // ===== 报名表单切换 =====
+  // ===== 报名 Modal 控制 =====
+  function openSignupModal() {
+    const wrap = document.getElementById('signup-form-wrap');
+    wrap.classList.add('open');
+    if (!wrap.dataset.init) {
+      wrap.innerHTML = buildSignupForm();
+      bindSignupForm();
+      wrap.dataset.init = '1';
+    }
+    document.body.style.overflow = 'hidden';
+    // focus 第一个 input
+    setTimeout(() => {
+      const first = wrap.querySelector('#signup-form input');
+      if (first) first.focus();
+    }, 100);
+  }
+
+  function closeSignupModal() {
+    const wrap = document.getElementById('signup-form-wrap');
+    wrap.classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
   document.getElementById('signup-toggle').addEventListener('click', function() {
     const wrap = document.getElementById('signup-form-wrap');
-    if (wrap.style.display === 'none') {
-      wrap.style.display = 'block';
-      if (!wrap.dataset.init) {
-        wrap.innerHTML = buildSignupForm();
-        bindSignupForm();
-        wrap.dataset.init = '1';
-      }
-      wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (wrap.classList.contains('open')) {
+      closeSignupModal();
     } else {
-      wrap.style.display = 'none';
+      openSignupModal();
     }
+  });
+
+  // ESC 关闭
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      const wrap = document.getElementById('signup-form-wrap');
+      if (wrap && wrap.classList.contains('open')) closeSignupModal();
+    }
+  });
+
+  // backdrop 点击关闭（不是点到 modal card 内部）
+  document.addEventListener('click', function(e) {
+    const wrap = document.getElementById('signup-form-wrap');
+    if (!wrap || !wrap.classList.contains('open')) return;
+    if (e.target === wrap) closeSignupModal();
+    if (e.target.classList.contains('signup-modal-close')) closeSignupModal();
   });
 
   function buildSignupForm() {
@@ -880,22 +1474,28 @@
       return '<option value="' + j.id + '"' + selected + '>' + j.icon + ' ' + j.name + detail + '</option>';
     }).join('');
 
-    return '<form id="signup-form" class="signup-form">' +
-      '<label>姓名 *</label>' +
-      '<input name="name" required placeholder="请输入真实姓名">' +
-      '<label>手机号 *</label>' +
-      '<input name="phone" required type="tel" pattern="^1[3-9]\\d{9}$" placeholder="11 位手机号">' +
-      '<label>目标岗位 *</label>' +
-      '<select name="job" required>' +
-        jobOptions +
-      '</select>' +
-      '<label>所在城市 *</label>' +
-      '<input name="city" required placeholder="如：北京、上海、深圳">' +
-      '<label>毕业年份</label>' +
-      '<input name="grad_year" placeholder="如：2026">' +
-      '<button type="submit" class="signup-submit">🎯 提交报名</button>' +
-      '<p style="text-align:center;font-size:12px;margin-top:10px;opacity:.6;">提交后我们会在 48 小时内联系你</p>' +
-    '</form>';
+    return '<div class="signup-modal-card">' +
+      '<div class="signup-modal-head">' +
+        '<h3 class="signup-modal-title">报名沃土实训营</h3>' +
+        '<button type="button" class="signup-modal-close" aria-label="关闭">×</button>' +
+      '</div>' +
+      '<form id="signup-form" class="signup-form">' +
+        '<label>姓名 *</label>' +
+        '<input name="name" required placeholder="请输入真实姓名">' +
+        '<label>手机号 *</label>' +
+        '<input name="phone" required type="tel" pattern="^1[3-9]\\d{9}$" placeholder="11 位手机号">' +
+        '<label>目标岗位 *</label>' +
+        '<select name="job" required>' +
+          jobOptions +
+        '</select>' +
+        '<label>所在城市 *</label>' +
+        '<input name="city" required placeholder="如：北京、上海、深圳">' +
+        '<label>毕业年份</label>' +
+        '<input name="grad_year" placeholder="如：2026">' +
+        '<button type="submit" class="signup-submit">🎯 提交报名</button>' +
+        '<p style="text-align:center;font-size:12px;margin-top:10px;opacity:.6;">提交后我们会在 48 小时内联系你</p>' +
+      '</form>' +
+    '</div>';
   }
 
   function bindSignupForm() {
@@ -928,7 +1528,7 @@
         if (result.ok) {
           // V2.2 七事件埋点: wotu_apply（后端校验通过）
           fsTrackSafe('wotu_apply', { job: data.job || currentJobId, job_name: (packsData.jobs[currentJobId] || {}).name || '', name_len: (data.name || '').length, has_phone: !!(data.phone), city: data.city || '', grad_year: data.grad_year || '', signup_id: result.signupId || '', source: 'api' });
-          showSignupResult(true, result.signupId);
+          showSignupResult(true, result.signupId, false, result.flask_account);
         } else {
           showSignupResult(false, result.error || '提交失败，请稍后重试');
           btn.disabled = false;
@@ -953,26 +1553,49 @@
     });
   }
 
-  function showSignupResult(success, msg, isMock) {
+  function showSignupResult(success, msg, isMock, flaskAccount) {
     const wrap = document.getElementById('signup-form-wrap');
+    const closeBtn = '<div class="signup-modal-head">' +
+        '<h3 class="signup-modal-title">' + (success ? '报名已提交' : '提交遇到问题') + '</h3>' +
+        '<button type="button" class="signup-modal-close" aria-label="关闭">×</button>' +
+      '</div>';
+    const closeAction = 'onclick="document.getElementById(\'signup-toggle\').click()"';
+    // 如果 Flask 自动创建了学员账号，在弹窗里显示方便用户直接登录
+    let flaskInfo = '';
+    if (success && flaskAccount && flaskAccount.user_id) {
+      flaskInfo = '<div style="margin-top:16px;padding:14px;background:var(--cream);border:1px solid var(--gold);border-radius:8px;text-align:left;">' +
+        '<div style="font-size:12px;color:var(--green-deep);font-weight:700;margin-bottom:8px;">🔐 学员账号已自动生成</div>' +
+        '<div style="font-size:13px;color:var(--ink);font-family:monospace;">账号：<b style="color:var(--green-deep);">' + flaskAccount.user_id + '</b></div>' +
+        '<div style="font-size:13px;color:var(--ink);font-family:monospace;margin-top:4px;">密码：<b style="color:var(--green-deep);">' + flaskAccount.password + '</b></div>' +
+        '<div style="font-size:11px;color:var(--ink-soft);margin-top:8px;">请用此账号登录学员系统后尽快修改密码</div>' +
+      '</div>';
+    }
     if (success) {
       wrap.innerHTML =
-        '<div class="signup-result">' +
-          '<div class="success-icon">🎉</div>' +
-          '<h3>报名成功！</h3>' +
-          '<p>我们已收到你的报名，会在 48 小时内联系你</p>' +
-          '<div>报名编号</div>' +
-          '<div class="signup-id">' + msg + '</div>' +
-          (isMock ? '<p style="font-size:11px;opacity:.5;margin-top:12px;">（当前为本地记录，后端 API 上线后会自动同步）</p>' : '') +
-          '<button class="final-cta-btn" style="margin-top:20px;" onclick="document.getElementById(\'signup-toggle\').click()">关闭</button>' +
+        '<div class="signup-modal-card">' +
+          closeBtn +
+          '<div class="signup-result">' +
+            '<div class="success-icon">🎉</div>' +
+            '<h3>报名成功！</h3>' +
+            '<p>我们已收到你的报名，会在 48 小时内联系你<br>现在可以进入学员系统查看课表</p>' +
+            '<div style="font-size:12px;color:var(--ink-soft);margin-top:14px;">报名编号</div>' +
+            '<div class="signup-id">' + msg + '</div>' +
+            flaskInfo +
+            (isMock ? '<p style="font-size:11px;opacity:.5;margin-top:12px;">（当前为本地记录，后端 API 上线后会自动同步）</p>' : '') +
+            '<a href="/wotu-sys/login" class="final-cta-btn" style="display:inline-block;margin-top:20px;text-decoration:none;">🚀 立即进入学员系统</a>' +
+            '<button class="final-cta-btn" style="margin-top:12px;background:transparent;color:var(--ink-soft);border:1px solid var(--line);" ' + closeAction + '>稍后再说</button>' +
+          '</div>' +
         '</div>';
     } else {
       wrap.innerHTML =
-        '<div class="signup-result">' +
-          '<div class="success-icon" style="font-size:40px;">😅</div>' +
-          '<h3 style="font-size:18px;">提交遇到问题</h3>' +
-          '<p style="color:#fbbf24;">' + msg + '</p>' +
-          '<button class="final-cta-btn" style="margin-top:20px;background:#fff;color:#064e3b;" onclick="document.getElementById(\'signup-form\')?.reset() || location.reload()">重试</button>' +
+        '<div class="signup-modal-card">' +
+          closeBtn +
+          '<div class="signup-result">' +
+            '<div class="success-icon" style="font-size:40px;">😅</div>' +
+            '<h3 style="font-size:18px;">提交遇到问题</h3>' +
+            '<p style="color:#8a4a3a;">' + msg + '</p>' +
+            '<button class="final-cta-btn" style="margin-top:20px;background:#fff;color:#064e3b;" onclick="document.getElementById(\'signup-form\')?.reset() || location.reload()">重试</button>' +
+          '</div>' +
         '</div>';
     }
   }
