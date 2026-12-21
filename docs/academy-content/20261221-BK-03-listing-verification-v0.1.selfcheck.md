@@ -1,4 +1,4 @@
-# BK-03 房源核验六查 · 自检表 v1.0
+# BK-03 房源核验六查 · 自检表 v0.1
 
 日期：2026-12-21 · 小迪子 · 状态：待小包子审设计
 
@@ -55,3 +55,21 @@
 1. BK-S2 的 3 条素养在 BK-03/BK-04 是否共用一个 gate（本稿按「共用」写）。
 2. 课程时长按 3 节 × 8 分钟 + quiz 10 分钟 = 34 分钟，是否认可（本课没有 4 节特批）。
 3. 「带押过户」是否写进 micro 2 的一句话提示（本稿只写“按属地政策”，未写具体流程）。
+
+
+## 7. 目标 → 教学 / 练习 / 考核
+
+| 目标 | 教学 | 练习 | 考核（题号） |
+| --- | --- | --- | --- |
+| G1 | BK03-M1 / M2 / M3 | SC-BK03-MAIN + 2 个变式 | ITEM-01 … ITEM-10 |
+
+## 8. 复现命令与结果
+
+```
+node -e "const p=require('./docs/academy-content/20261221-BK-03-listing-verification-v0.1.content.json'); console.log(p.items.length,p.literacyGate.length,p.scoring.tiers.reduce((a,t)=>a+t.full,0),p.items.every(i=>i.anchors&&i.anchors.zero&&i.anchors.one&&i.anchors.two),p.softProbes.length)"
+```
+
+结果：`10 3 100 true 1`（PASS）
+
+- 底座命中：v1.4.3 的 BK-S2-1 + 三条 S2 素养；补搜 0 条未回流。
+- SOFT 探针：1 题 `PROBE-SOFT5-BK03-01`（SOFT-5，20/12/0）；同维 <3 题只显示「—（1/3）」。
