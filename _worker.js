@@ -5327,10 +5327,11 @@ export default {
           const loc = flaskResp.headers.get('Location');
           if (!loc) break;
           // CF 的 HTTP→HTTPS 302: 保持 POST 方法 + body
-          // Flask 的 302 /dashboard: 这是登录成功后的跳转，用 GET
+          // Flask 的 302 /dashboard: 登录成功后跳转，用 GET
           const isCFHttp2Https = /^https?:\/\/.*flask\.fengsheng\.tech/.test(loc);
           const keepPost = request.method !== 'GET' && isCFHttp2Https;
-          let nextUrl = loc;
+          // 补全相对路径 → 基于 upstreamUrl 解析
+          let nextUrl = new URL(loc, upstreamUrl).href;
           flaskResp = await fetch(nextUrl, {
             method: keepPost ? request.method : 'GET',
             headers: proxyHeaders,
