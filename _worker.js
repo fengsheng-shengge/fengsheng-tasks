@@ -1314,7 +1314,7 @@ async function handleWotuSignup(request, env) {
     // ── Issue #544: 报名成功后自动在 Flask 学员系统创建账号（异步，失败不阻塞 signup）───
     let flaskAccount = null;
     try {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'https://flask.fengsheng.tech').replace(/\/$/, '');
       if (upstream) {
         const flaskResp = await fetch(upstream + '/api/register-json', {
           method: 'POST',
@@ -5290,7 +5290,7 @@ export default {
     // fengsheng.tech/wotu-sys/* → 302 redirect 到 flask.fengsheng.tech/*
     // 注：Worker fetch 不能连同 zone DNS-only 子域名（error 1003），改浏览器直连
     if (path.startsWith('/wotu-sys')) {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'https://flask.fengsheng.tech').replace(/\/$/, '');
       // 路径映射：/wotu-sys/login → flask.fengsheng.tech/login
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const redirectUrl = upstream + flaskPath + (url.search || '');
