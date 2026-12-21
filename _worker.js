@@ -5327,6 +5327,31 @@ export default {
           },
         });
 
+        // Debug: 返回原始 upstream 响应看看 resolveOverrides 有没有生效
+        const dct = flaskResp.headers.get('content-type') || '';
+        const dserver = flaskResp.headers.get('server') || '';
+        const dloc = flaskResp.headers.get('Location') || '';
+        const dsetcookie = flaskResp.headers.get('Set-Cookie') ? 'yes' : 'no';
+
+        if (request.method === 'POST') {
+          const dbody = await flaskResp.text();
+          const dhtml = `
+<pre style="background:#1e2e24;color:#faf7ec;padding:1rem;font-family:monospace;white-space:pre-wrap">
+[wotu-sys DEBUG POST]
+upstream: ${upstreamUrl}
+upstream_status: ${flaskResp.status}
+server_header: ${dserver}
+content-type: ${dct}
+location: ${dloc || '(none)'}
+set-cookie: ${dsetcookie}
+content_length: ${dbody.length}
+first_500: ${dbody.substring(0, 500)}
+</pre>`;
+          return new Response(dhtml, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+
+        // resolveOverrides 让 Worker 直接连 Origin IP，完全绕过 CF 层。所以 CF 的 HTTP→HTTPS 重定向 **不会发生**！因为请求根本不经过 CF！
+
         // 手动处理 redirect（保持 POST 方法和 body）
         let redirectCount = 0;
         while (flaskResp.status >= 300 && flaskResp.status < 400 && redirectCount < 3) {
