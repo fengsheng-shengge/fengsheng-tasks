@@ -214,7 +214,7 @@ test('考核页 saveResults 真跑：≥80 / <80 / 缺考 / 岗位卷分维只�
   const ExamResultsStore = require('../academy/exam-results.js');
   const context = {
     console, JSON, Object, Date, Math, isFinite,
-    localStorage, CURRENT_DOMAIN: 'DECOR',
+    localStorage, CURRENT_DOMAIN: 'TRANSACTION',
     window: null,
   };
   context.window = context;
@@ -229,33 +229,43 @@ test('考核页 saveResults 真跑：≥80 / <80 / 缺考 / 岗位卷分维只�
   context.loadHistory = function () {
     try { return JSON.parse(localStorage.getItem('fs_exam_history') || '[]'); } catch (e) { return []; }
   };
+  // LS11-103：考核页的旧维度判定在页面内定义；本用例在 TRANSACTION 域验台账机制，先放行
+  context.isLegacyExamDim = function () { return false; };
   vm.createContext(context);
   vm.runInContext(ledgerSource, context);
   vm.runInContext(examHtml.slice(start, end), context);
 
   // 缺考：没有任何提交
-  assert.equal(context.AcademyLedger.snapshot({ domain: 'DECOR' }).domainExamCount, 0);
+  assert.equal(context.AcademyLedger.snapshot({ domain: 'TRANSACTION' }).domainExamCount, 0);
 
   // <80：批次 2 之前不会写画像，现在必须写
-  context.saveResults('DIM-3', 11, 20, [], { mode: 'dim_exam', domain: 'DECOR' }, { ledgerId: 'e1' });
-  let snap = context.AcademyLedger.snapshot({ domain: 'DECOR' });
+  context.saveResults('DIM-3', 11, 20, [], { mode: 'dim_exam', domain: 'TRANSACTION' }, { ledgerId: 'e1' });
+  let snap = context.AcademyLedger.snapshot({ domain: 'TRANSACTION' });
   assert.equal(snap.exams['DIM-3'].pct, 55, '<80 写入台账');
   assert.equal(snap.exams['DIM-3'].weak, true);
-  assert.equal(context.loadDomainResults('DECOR')['DIM-3'].pct, 55, '<80 也写入旧键（页面读取路径）');
+  assert.equal(context.loadDomainResults('TRANSACTION')['DIM-3'].pct, 55, '<80 也写入旧键（页面读取路径）');
 
   // ≥80：刷新最好成绩
-  context.saveResults('DIM-4', 17, 20, [], { mode: 'dim_exam', domain: 'DECOR' }, { ledgerId: 'e2' });
-  snap = context.AcademyLedger.snapshot({ domain: 'DECOR' });
+  context.saveResults('DIM-4', 17, 20, [], { mode: 'dim_exam', domain: 'TRANSACTION' }, { ledgerId: 'e2' });
+  snap = context.AcademyLedger.snapshot({ domain: 'TRANSACTION' });
   assert.equal(snap.exams['DIM-4'].pct, 85);
   assert.equal(snap.domainExamCount, 2);
 
   // 岗位卷分维 keepBest：40 分不覆盖专项卷 85 分，但台账仍留痕
-  context.saveResults('DIM-4', 8, 20, [], { mode: 'role_paper_dim', domain: 'DECOR' }, { skipHistory: true, keepBest: true, ledgerId: 'e3' });
-  snap = context.AcademyLedger.snapshot({ domain: 'DECOR' });
+  context.saveResults('DIM-4', 8, 20, [], { mode: 'role_paper_dim', domain: 'TRANSACTION' }, { skipHistory: true, keepBest: true, ledgerId: 'e3' });
+  snap = context.AcademyLedger.snapshot({ domain: 'TRANSACTION' });
   assert.equal(snap.exams['DIM-4'].pct, 85, '岗位卷低分不压低专项卷最好成绩');
   assert.equal(snap.exams['DIM-4'].last, 40, '台账仍记录最近一次失手');
-  assert.equal(context.loadDomainResults('DECOR')['DIM-4'].pct, 85, '旧键不被岗位卷低分覆盖');
+  assert.equal(context.loadDomainResults('TRANSACTION')['DIM-4'].pct, 85, '旧键不被岗位卷低分覆盖');
   assert.equal(snap.exams['DIM-4'].count, 2, '两次作答各记一次');
+
+  // LS11-103：家装旧维度题（DIM-1~7 标 legacy）只练习不计分，不得落台账
+  context.isLegacyExamDim = function (dim, domain) {
+    return (domain || context.CURRENT_DOMAIN) === 'DECOR' && /^DIM-[1-7]$/.test(dim);
+  };
+  const beforeLegacy = context.AcademyLedger.snapshot({ domain: 'DECOR' }).domainExamCount;
+  context.saveResults('DIM-3', 11, 20, [], { mode: 'dim_exam', domain: 'DECOR' }, { ledgerId: 'legacy-1' });
+  assert.equal(context.AcademyLedger.snapshot({ domain: 'DECOR' }).domainExamCount, beforeLegacy, '家装旧维度题不回写台账');
 });
 
 test('旧键五种形态全部迁移：数字 / 无域记录 / 带域记录 / by_domain / best+pct', () => {
@@ -298,7 +308,7 @@ test('端到端：一次提交（saveResults + Person 同 ledgerId 与时间戳�
   const ExamResultsStore = require('../academy/exam-results.js');
   const context = {
     console, JSON, Object, Date, Math, isFinite,
-    localStorage, CURRENT_DOMAIN: 'DECOR',
+    localStorage, CURRENT_DOMAIN: 'TRANSACTION',
     window: null,
   };
   context.window = context;
@@ -313,6 +323,8 @@ test('端到端：一次提交（saveResults + Person 同 ledgerId 与时间戳�
   context.loadHistory = function () {
     try { return JSON.parse(localStorage.getItem('fs_exam_history') || '[]'); } catch (e) { return []; }
   };
+  // LS11-103：本用例验「一次提交只记一次」的台账机制，在非旧维度域（TRANSACTION）执行
+  context.isLegacyExamDim = function () { return false; };
   vm.createContext(context);
   vm.runInContext(ledgerSource, context);
   vm.runInContext(personSource, context);
@@ -321,21 +333,21 @@ test('端到端：一次提交（saveResults + Person 同 ledgerId 与时间戳�
   // 复刻考核页提交顺序：先 saveResults，再 Person.submitExam，两者共用 attemptId 与 attemptTs
   const attemptTs = '2026-12-16T08:00:00.000Z';
   const attemptId = 'exam_e2e_1';
-  context.saveResults('DIM-3', 17, 20, [], { mode: 'dim_exam', domain: 'DECOR' }, { ledgerId: attemptId, timestamp: attemptTs });
+  context.saveResults('DIM-3', 17, 20, [], { mode: 'dim_exam', domain: 'TRANSACTION' }, { ledgerId: attemptId, timestamp: attemptTs });
   const p = new context.Person();
-  p.submitExam('DIM-3', 85, { domain: 'DECOR', mode: 'dim_exam', ts: attemptTs, ledgerId: attemptId });
+  p.submitExam('DIM-3', 85, { domain: 'TRANSACTION', mode: 'dim_exam', ts: attemptTs, ledgerId: attemptId });
 
-  const snap = context.AcademyLedger.snapshot({ domain: 'DECOR' });
+  const snap = context.AcademyLedger.snapshot({ domain: 'TRANSACTION' });
   assert.equal(snap.exams['DIM-3'].count, 1, '一次提交在台账只记 1 次');
   assert.equal(snap.exams['DIM-3'].best, 85);
   assert.equal(snap.exams['DIM-3'].attempts, 1);
 
   // 再读一次会触发旧键回扫（ts+pct 去重），仍应保持 1
-  const again = context.AcademyLedger.snapshot({ domain: 'DECOR' });
+  const again = context.AcademyLedger.snapshot({ domain: 'TRANSACTION' });
   assert.equal(again.exams['DIM-3'].count, 1, '旧键回扫不额外计次');
-  assert.equal(context.loadDomainResults('DECOR')['DIM-3'].timestamp, attemptTs, '旧键与台账同一时间戳');
+  assert.equal(context.loadDomainResults('TRANSACTION')['DIM-3'].timestamp, attemptTs, '旧键与台账同一时间戳');
   const rawLedger = JSON.parse(localStorage.getItem(context.AcademyLedger.LEDGER_KEY));
-  const attempts = rawLedger.exams.DECOR['DIM-3'].attempts;
+  const attempts = rawLedger.exams.TRANSACTION['DIM-3'].attempts;
   assert.equal(attempts.length, 1, '台账里只留一条作答');
   assert.equal(attempts[0].ts, attemptTs, '台账作答使用提交时间戳，不再各生成一份');
   assert.equal(attempts[0].id, attemptId, '同一次提交保留同一 ledgerId');
