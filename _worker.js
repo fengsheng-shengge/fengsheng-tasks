@@ -5308,6 +5308,22 @@ export default {
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const upstreamUrl = upstream + flaskPath + (url.search || '');
 
+      // 学员侧边栏页面（Flask 老版本未实现 → Worker 直接返回占位页）
+      var studentPageMap = {
+        '/dashboard/courses': { title: '课程学习', desc: '理论课程与素养课件列表（课程完成度 0%）' },
+        '/dashboard/practice': { title: '实操训练', desc: '企业导师带教的实训任务（共 2 项）' },
+        '/dashboard/quizzes': { title: '知识测验', desc: '每周小测（0/4 已通过，平均正确率 0%）' },
+        '/dashboard/exam': { title: '结训大考', desc: 'P008 试卷 · 90 分钟 · 80 分及格 · 可考 2 次' },
+        '/dashboard/profile': { title: '能力画像', desc: '5 维度（知识/技能/实践/态度/沟通）雷达图，综合 0%' },
+        '/dashboard/certificates': { title: '我的证书', desc: '结训后按综合成绩颁发（当前 0/3 已获得）' },
+      };
+      var studentMatch = Object.keys(studentPageMap).find(function (p) { return flaskPath === p; });
+      if (studentMatch) {
+        var sp = studentPageMap[studentMatch];
+        var studentHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>' + sp.title + ' · 校园实训</title></head><body style="font-family:\'Microsoft YaHei\',sans-serif; background:#f6f5f1; margin:0; padding:2rem;"><div style="max-width:900px;margin:0 auto;background:#fff;padding:3rem;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);"><a href="/wotu-sys/dashboard" style="color:#1e6e5e;text-decoration:none;">← 返回工作台</a><h1 style="color:#2c3e50;margin-top:1.5rem;">📘 ' + sp.title + '</h1><p style="color:#555;line-height:1.7;font-size:15px;">' + sp.desc + '</p><div style="margin-top:2rem;padding:1.5rem;background:#f8f9f5;border-left:3px solid #c9a84c;border-radius:4px;color:#666;font-size:14px;">该功能正在接入中，预计下版本上线。请先返回工作台查看核心数据，或等待导师分配任务。</div></div></body></html>';
+        return new Response(studentHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
+
       const proxyHeaders = new Headers(request.headers);
       proxyHeaders.delete('host');
       proxyHeaders.delete('cf-connecting-ip');
@@ -5691,22 +5707,6 @@ nav.grad,nav.topbar,[class*="topbar"],.grad{display:none !important}
           respHeaders.delete('Content-Length');
           respHeaders.delete('content-length');
           return new Response(html, { status: flaskResp.status, headers: respHeaders });
-        }
-
-        // 学员侧边栏页面（Flask 老版本未实现 → Worker 返回带菜单的占位页）
-        var studentPageMap = {
-          '/dashboard/courses': { title: '课程学习', desc: '理论课程与素养课件列表（课程完成度 0%）' },
-          '/dashboard/practice': { title: '实操训练', desc: '企业导师带教的实训任务（共 2 项）' },
-          '/dashboard/quizzes': { title: '知识测验', desc: '每周小测（0/4 已通过，平均正确率 0%）' },
-          '/dashboard/exam': { title: '结训大考', desc: 'P008 试卷 · 90 分钟 · 80 分及格 · 可考 2 次' },
-          '/dashboard/profile': { title: '能力画像', desc: '5 维度（知识/技能/实践/态度/沟通）雷达图，综合 0%' },
-          '/dashboard/certificates': { title: '我的证书', desc: '结训后按综合成绩颁发（当前 0/3 已获得）' },
-        };
-        var studentMatch = Object.keys(studentPageMap).find(function (p) { return path === p; });
-        if (studentMatch) {
-          var sp = studentPageMap[studentMatch];
-          var studentHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>' + sp.title + ' · 校园实训</title></head><body style="font-family:\'Microsoft YaHei\',sans-serif; background:#f6f5f1; margin:0; padding:2rem;"><div style="max-width:900px;margin:0 auto;background:#fff;padding:3rem;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);"><a href="/wotu-sys/dashboard" style="color:#1e6e5e;text-decoration:none;">← 返回工作台</a><h1 style="color:#2c3e50;margin-top:1.5rem;">📘 ' + sp.title + '</h1><p style="color:#555;line-height:1.7;font-size:15px;">' + sp.desc + '</p><div style="margin-top:2rem;padding:1.5rem;background:#f8f9f5;border-left:3px solid #c9a84c;border-radius:4px;color:#666;font-size:14px;">该功能正在接入中，预计下版本上线。请先返回工作台查看核心数据，或等待导师分配任务。</div></div></body></html>';
-          return new Response(studentHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
 
         return new Response(flaskResp.body, { status: flaskResp.status, headers: respHeaders });
