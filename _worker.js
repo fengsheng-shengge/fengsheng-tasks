@@ -6235,16 +6235,21 @@ table th,table.wind-table th,table.data th{
   border-bottom:2px solid #1a3d24 !important;
 }
 table tbody tr{transition:background .12s}
-table tbody tr:hover td{background:rgba(30,110,94,.06) !important}
+table tbody tr:hover td{background:rgba(26,61,36,.05) !important}
 table tbody tr:last-child td{border-bottom:none !important}
 
-/* 卡片（V6：冷色现代风） */
+/* 卡片（风声 VI 色板） */
 .card,.stat-card,.flash{
   border-radius:10px !important;
-  border:1px solid #e3e6e0 !important;
-  box-shadow:0 2px 8px rgba(15,38,24,.06) !important;
+  border:1px solid #E5E1D6 !important;
+  box-shadow:0 2px 8px rgba(26,61,36,.06) !important;
   background:#fff !important;
 }
+.card-padded,.card{padding:20px 24px !important;}
+/* 网格布局（修复 grid-2 未生效） */
+.grid-2{display:grid !important;grid-template-columns:1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;}
+.grid-3{display:grid !important;grid-template-columns:1fr 1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;}
+@media(max-width:768px){.grid-2,.grid-3{grid-template-columns:1fr !important;}}
 </style>`;
           if (path.startsWith('/wotu-sys')) {
             html = html.replace('</head>', globalTypeCSS + '</head>');
