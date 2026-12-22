@@ -5661,10 +5661,10 @@ export default {
             standard: 'L1 能复述3个核心方法 | L2 产出新客开拓SOP | L3 独立使用客户解码器 | L4 30天内提交真实案例',
           },
           materials: [
-            { type: '课件', name: '400电话五步走标准流程.pptx', size: '2.4 MB' },
-            { type: '大纲', name: '第1周课程大纲_新客开拓.md', size: '12 KB' },
-            { type: '实训', name: '实训任务_站外获客五秘诀实操.docx', size: '18 KB' },
-            { type: 'SOP', name: '新客开拓SOP模板_含AI话术库.docx', size: '32 KB' },
+            { type: '课件', name: '400电话五步走标准流程.pptx', size: '2.4 MB' , content: '<b>第一步：主动外呼</b>：名单筛选 → 话术准备 → 批量触达。避免没有筛选就乱打电话。<br><b>第二步：需求确认</b>：了解预算/地段/时间/特殊需求。避免一上来就推房。<br><b>第三步：匹配推荐</b>：基于需求 → 筛选房源 → 精准推送。避免推自己不熟的房子。<br><b>第四步：邀约带看</b>：确认时间 → 发地址 → 提醒准备。避免只约不来。<br><b>第五步：跟进维护</b>：未成交客户的持续沟通。避免成交就不管了。'},
+            { type: '大纲', name: '第1周课程大纲_新客开拓.md', size: '12 KB' , content: '<b>课程目标</b>：掌握新客开拓三大方法：400五步走、站外获客五秘诀、房源传递四步走。<br><b>教学环节</b>：<br>1. 想明白时刻：你的时间应该花在判断上，不是搜索上<br>2. 方法论讲解：三大方法详解 + 碳基硅基分工<br>3. 实操演练：用客户解码器完成新客开拓全流程<br>4. 产品衔接：客户解码器 fengsheng.tech/decoder<br>5. 验收标准：L1-L4 四级考核'},
+            { type: '实训', name: '实训任务_站外获客五秘诀实操.docx', size: '18 KB' , content: '<b>任务目标</b>：独立完成 5 种站外获客渠道的实操演练。<br><b>实操步骤</b>：<br>1. 社区深耕：选择 1 个目标社区，整理周边配套清单<br>2. 异业合作：联系 1 家便利店/理发店，建立联盟<br>3. 内容输出：写 1 篇租房攻略，发布到小红书<br>4. 老客转介绍：向 3 个老客户请求转介绍<br>5. 线上投放：制作 1 条抖音短视频<br><b>交付物</b>：每种渠道的实操记录 + 效果数据。'},
+            { type: 'SOP', name: '新客开拓SOP模板_含AI话术库.docx', size: '32 KB' , content: '<b>标准流程</b>：客户画像输入 → 需求解码 → 房源匹配 → 推荐话术 → 跟进计划<br><b>AI 话术库</b>：<br>开场话术：您好，我是XX区域的租赁顾问，看到您在关注XX小区<br>需求挖掘：您预算范围是多少？对地段有什么要求？<br>推荐话术：根据您的需求，我推荐这套房源，它的亮点是……<br>跟进话术：上次带您看的房子，您考虑得怎么样？'},
           ] },
         { week: '第2周', theme: '带看成交全链路标准化', ability: '成交转化力', method: '带看三备三核 · 好斡旋奇妙等式 · 二次带看三步走 · 商机转委托三步法 · 房源匹配三途径 · 房屋介绍四必做', product: '带看报告', deliverable: '带看标准化手册（含AI报告模板）', status: '未开始',
           outline: {
@@ -5679,10 +5679,10 @@ export default {
             standard: 'L1 能复述6个方法论 | L2 产出带看标准化手册 | L3 独立使用带看报告 | L4 30天内提交带看成交案例',
           },
           materials: [
-            { type: '课件', name: '带看三备三核方法论.pptx', size: '3.1 MB' },
-            { type: '大纲', name: '第2周课程大纲_带看成交.md', size: '14 KB' },
-            { type: '实训', name: '实训任务_二次带看三步走演练.docx', size: '22 KB' },
-            { type: 'SOP', name: '带看标准化手册_含AI报告模板.docx', size: '45 KB' },
+            { type: '课件', name: '带看三备三核方法论.pptx', size: '3.1 MB' , content: '<b>带看前准备</b>：<br>① 备房源：熟悉房屋所有细节、提前拍照/视频<br>② 备客户：了解客户预算/偏好/决策人<br>③ 备话术：准备3个亮点+2个抗性应对<br><b>带看中核验</b>：<br>① 核需求：客户最在意什么<br>② 核匹配：这套房能满足多少需求<br>③ 核顾虑：客户犹豫的核心是什么'},
+            { type: '大纲', name: '第2周课程大纲_带看成交.md', size: '14 KB' , content: '<b>课程目标</b>：掌握带看全链路 6 个方法论。<br><b>教学环节</b>：<br>1. 想明白时刻：带看不是带人看房，是读人<br>2. 方法论讲解：6 个方法论详解<br>3. 实操演练：两人一组模拟带看<br>4. 产品衔接：带看报告 fengsheng.tech/report<br>5. 验收标准：L1-L4 四级考核'},
+            { type: '实训', name: '实训任务_二次带看三步走演练.docx', size: '22 KB' , content: '<b>任务目标</b>：掌握客户第一次没成交时的二次带看促成方法。<br><b>演练步骤</b>：<br>1. 分析原因：问客户您看完之后最顾虑什么<br>2. 优化方案：针对顾虑找替代方案或补充信息<br>3. 重新邀约：带着新方案再次邀约<br><b>评分标准</b>：需求了解 30% + 房屋介绍 30% + 抗性应对 20% + 成交推动 20%'},
+            { type: 'SOP', name: '带看标准化手册_含AI报告模板.docx', size: '45 KB' , content: '<b>带看流程</b>：带看前准备清单 → 带看执行 → 带看复盘报告<br><b>AI 带看报告模板</b>：<br>带看信息：客户姓名/房源地址/带看时间<br>客户需求：预算/地段/户型/特殊要求<br>带看记录：客户关注点/抗性点/意向表达<br>跟进建议：下一步行动/话术建议/时间节点'},
           ] },
         { week: '第3周', theme: '老客维护与二出留存', ability: '老客维护力 + 定向去化力', method: '老客维护五步法 · 二出招租五步法 · 以出定收两聚焦两把控 · 推广四步 · 整备五项', product: '六维品质测评', deliverable: '老客运营SOP（含AI提醒系统）', status: '未开始',
           outline: {
@@ -5697,10 +5697,10 @@ export default {
             standard: 'L1 能复述老客维护核心方法 | L2 产出老客运营SOP | L3 独立使用六维品质测评 | L4 30天内提交老客运营案例',
           },
           materials: [
-            { type: '课件', name: '老客维护五步法.pptx', size: '2.8 MB' },
-            { type: '大纲', name: '第3周课程大纲_老客维护.md', size: '13 KB' },
-            { type: '实训', name: '实训任务_二出招租五步法实操.docx', size: '20 KB' },
-            { type: 'SOP', name: '老客运营SOP_含AI提醒系统.docx', size: '38 KB' },
+            { type: '课件', name: '老客维护五步法.pptx', size: '2.8 MB' , content: '<b>第一步：定期触达</b>（每月1次）：发有价值的信息<br><b>第二步：需求预判</b>（每季度1次）：问最近有什么变化吗<br><b>第三步：超值服务</b>（按需）：帮客户解决问题<br><b>第四步：关系深化</b>（每半年1次）：请客户吃饭/送小礼品<br><b>第五步：价值转化</b>（适时）：问有没有朋友要租房'},
+            { type: '大纲', name: '第3周课程大纲_老客维护.md', size: '13 KB' , content: '<b>课程目标</b>：掌握老客维护与二出留存方法。<br><b>教学环节</b>：<br>1. 想明白时刻：老客不是维护出来的，是经营出来的<br>2. 方法论讲解：5 个方法论详解<br>3. 实操演练：用六维品质测评完成老客分层<br>4. 产品衔接：六维品质测评 fengsheng.tech/quality<br>5. 验收标准：L1-L4 四级考核'},
+            { type: '实训', name: '实训任务_二出招租五步法实操.docx', size: '20 KB' , content: '<b>任务目标</b>：掌握客户退租后快速完成二次出租的方法。<br><b>实操步骤</b>：<br>1. 提前预警：到期前30天主动问续租意向<br>2. 精准匹配：到期前20天基于老客特点推荐房源<br>3. 快速带看：到期前10天安排紧凑带看，2-3天锁定意向<br>4. 高效签约：到期前3天准备合同快速成交<br>5. 交接过渡：到期当天顺利交房，客户无缝衔接<br><b>交付物</b>：二出运营方案 + 话术库'},
+            { type: 'SOP', name: '老客运营SOP_含AI提醒系统.docx', size: '38 KB' , content: '<b>老客分层标准</b>：<br>高价值：续租意向高+消费能力强→续租升级方案<br>潜力：有续租意向但有顾虑→需求预判+超值服务<br>沉睡：3个月未联系→定期触达激活<br>流失预警：到期前30天未表态→紧急挽留方案<br><b>AI提醒系统</b>：<br>到期前30天：主动问续租意向<br>到期前20天：精准匹配推荐房源<br>到期前10天：安排紧凑带看计划'},
           ] },
         { week: '第4周', theme: '团队带教与人才储备', ability: '带教辅导力', method: '人员培养四象限 · 人店盘匹配逻辑 · 稳定去化能力奇妙等式', product: 'Agent培养师', deliverable: '带教手册（含AI辅助带教流程）', status: '未开始',
           outline: {
@@ -5714,10 +5714,10 @@ export default {
             standard: 'L1 能复述带教核心方法 | L2 产出带教手册 | L3 独立使用Agent培养师 | L4 30天内提交带教实践案例',
           },
           materials: [
-            { type: '课件', name: '人员培养四象限.pptx', size: '2.6 MB' },
-            { type: '大纲', name: '第4周课程大纲_团队带教.md', size: '11 KB' },
-            { type: '实训', name: '实训任务_人店盘匹配逻辑演练.docx', size: '19 KB' },
-            { type: 'SOP', name: '带教手册_含AI辅助带教流程.docx', size: '40 KB' },
+            { type: '课件', name: '人员培养四象限.pptx', size: '2.6 MB' , content: '<b>高能高意</b>（能干+愿意干）：授权+挑战，精力投入20%<br><b>高能低意</b>（能干+不愿意）：激发+激励，精力投入30%<br><b>低能高意</b>（不能干+愿意干）：培训+陪跑，精力投入40%<br><b>低能低意</b>（不能干+不愿意）：调整或淘汰，精力投入10%'},
+            { type: '大纲', name: '第4周课程大纲_团队带教.md', size: '11 KB' , content: '<b>课程目标</b>：掌握团队带教方法：四象限、人店盘匹配、稳定去化等式。<br><b>教学环节</b>：<br>1. 想明白时刻：带人不是教技术，是帮人想明白<br>2. 方法论讲解：3个方法论详解<br>3. 实操演练：用Agent培养师完成带教流程设计<br>4. 产品衔接：Agent培养师 fengsheng.tech/breeder<br>5. 验收标准：L1-L4 四级考核'},
+            { type: '实训', name: '实训任务_人店盘匹配逻辑演练.docx', size: '19 KB' , content: '<b>任务目标</b>：根据门店和盘源特点匹配人才。<br><b>实操步骤</b>：<br>1. 分析店的特点：区域/户型/价格段/客群/竞争环境<br>2. 分析人的特点：擅长类型/擅长客群/竞争优势<br>3. 找最优匹配：人尽其才，盘尽其用<br><b>交付物</b>：人店盘匹配方案'},
+            { type: 'SOP', name: '带教手册_含AI辅助带教流程.docx', size: '40 KB' , content: '<b>90天培养计划</b>：<br>第1-30天：基础能力（话术/流程）<br>第31-60天：进阶能力（谈判/维护）<br>第61-90天：独立作战<br><b>AI辅助带教</b>：<br>设定身份：新人的AI教练<br>配置知识库：公司规则/话术/案例<br>设置提醒：每日任务/每周复盘'},
           ] },
         { week: '第5周', theme: 'AI工具实战与决策赋能', ability: 'AI工具应用力', method: 'AI话术生成 · 客户画像分析 · 成交概率预判 · AI辅助谈判', product: '客户解码器 + 带看报告', deliverable: 'AI工具实战手册（含prompt库）', status: '未开始',
           outline: {
@@ -5732,10 +5732,10 @@ export default {
             standard: 'L1 能复述AI三大应用场景 | L2 产出AI工具实战手册 | L3 完成1次AI辅助成交闭环 | L4 30天内提交AI提效案例(效率≥30%)',
           },
           materials: [
-            { type: '课件', name: 'AI话术生成与客户画像.pptx', size: '3.5 MB' },
-            { type: '大纲', name: '第5周课程大纲_AI工具实战.md', size: '15 KB' },
-            { type: '实训', name: '实训任务_AI辅助谈判演练.docx', size: '24 KB' },
-            { type: 'SOP', name: 'AI工具实战手册_含prompt库.docx', size: '52 KB' },
+            { type: '课件', name: 'AI话术生成与客户画像.pptx', size: '3.5 MB' , content: '<b>AI提效</b>：话术/文案/跟进模板一键生成<br><b>AI建信任</b>：客户画像+个性化方案+实时答疑<br><b>AI辅助决策</b>：成交概率预判+客户意向排序+斡旋策略<br><b>CRISPE框架</b>：Capacity(角色) + Role(身份) + Insight(背景) + Statement(指令) + Personality(风格) + Experiment(迭代)'},
+            { type: '大纲', name: '第5周课程大纲_AI工具实战.md', size: '15 KB' , content: '<b>课程目标</b>：掌握AI工具3大应用场景：提效、建信任、辅助决策。<br><b>教学环节</b>：<br>1. 想明白时刻：AI不是替代你，是让你变成超级客户经理<br>2. 方法论讲解：AI提效/建信任/辅助决策<br>3. 实操演练：搭建你的AI工具库（话术生成+画像分析+斡旋策略）<br>4. 产品衔接：客户解码器+带看报告<br>5. 验收标准：L1-L4 四级考核'},
+            { type: '实训', name: '实训任务_AI辅助谈判演练.docx', size: '24 KB' , content: '<b>任务目标</b>：用AI生成斡旋策略方案。<br><b>实操步骤</b>：<br>1. 输入谈判背景+客户抗性信息<br>2. 用AI生成斡旋话术+让步幅度建议<br>3. 两人一组模拟谈判，AI提供数据支撑<br><b>交付物</b>：斡旋方案（含话术+让步梯度）'},
+            { type: 'SOP', name: 'AI工具实战手册_含prompt库.docx', size: '52 KB' , content: '<b>Prompt模板1：带看话术生成</b><br>你是一位资深租赁客户经理，擅长XX区域中高端租赁。请生成一套带看话术：房源信息[填写]，客户画像[填写]，核心需求[填写]。请生成3套不同风格的方案。<br><b>Prompt模板2：客户画像分析</b><br>你是一位客户行为分析师。请分析以下沟通记录，输出画像报告：预算/地段/时间/生活方式/决策因素/潜在顾虑。<br><b>Prompt模板3：成交概率预判</b><br>你是一位业务分析师。请分析客户行为数据，给出成交概率评分（0-100%）+关键卡点+建议跟进策略。'},
           ] },
         { week: '第6周', theme: '自媒体获客与个人品牌', ability: '自媒体获客力', method: '内容定位三步法 · 短视频获客公式 · 引流转化漏斗 · 个人品牌打造', product: '客户解码器', deliverable: '自媒体获客SOP（含内容模板）', status: '未开始',
           outline: {
@@ -5749,10 +5749,10 @@ export default {
             standard: 'L1 能复述自媒体获客核心方法 | L2 产出自媒体获客SOP | L3 完成1条短视频发布 | L4 30天内通过自媒体获客≥1个真实客户',
           },
           materials: [
-            { type: '课件', name: '内容定位三步法与短视频公式.pptx', size: '3.3 MB' },
-            { type: '大纲', name: '第6周课程大纲_自媒体获客.md', size: '13 KB' },
-            { type: '实训', name: '实训任务_引流转化漏斗实操.docx', size: '21 KB' },
-            { type: 'SOP', name: '自媒体获客SOP_含内容模板.docx', size: '36 KB' },
+            { type: '课件', name: '内容定位三步法与短视频公式.pptx', size: '3.3 MB' , content: '<b>内容定位三步法</b>：<br>第一步：我是谁（明确专业身份+个人优势）<br>第二步：服务谁（精准定义目标客户+分析客户在哪）<br>第三步：说什么（确定内容方向+规划输出节奏）<br><b>短视频获客公式</b>：<br>开头3秒钩子 → 核心价值 → 信任展示 → 行动引导'},
+            { type: '大纲', name: '第6周课程大纲_自媒体获客.md', size: '13 KB' , content: '<b>课程目标</b>：掌握自媒体获客方法：定位、内容、运营、转化。<br><b>教学环节</b>：<br>1. 想明白时刻：从等客户到吸客户<br>2. 方法论讲解：定位三步法+短视频公式+引流漏斗<br>3. 实操演练：搭建个人自媒体账号<br>4. 产品衔接：客户解码器<br>5. 验收标准：L1-L4 四级考核'},
+            { type: '实训', name: '实训任务_引流转化漏斗实操.docx', size: '21 KB' , content: '<b>任务目标</b>：搭建引流转化漏斗。<br><b>实操步骤</b>：<br>1. 内容生产：制作3条短视频（15-60秒）<br>2. 引流设计：每条视频结尾引导加微信<br>3. 转化跟进：加微后48小时内完成首次沟通<br><b>交付物</b>：引流转化漏斗数据报告'},
+            { type: 'SOP', name: '自媒体获客SOP_含内容模板.docx', size: '36 KB' , content: '<b>内容类型矩阵</b>：<br>房源短视频：每周3-5条，手机+剪映<br>租房知识科普：每周2条，AI辅助写作<br>社区生活分享：每周1条，手机拍摄<br>客户故事：每月2条，AI辅助写作<br><b>人设定位示例</b>：<br>租赁专家：XX区域最懂应届生的租赁顾问<br>社区达人：XX社区业主的好邻居<br>投资顾问：帮你用最低成本住到最好的房子'},
           ] },
       ];
 
@@ -5776,13 +5776,19 @@ export default {
             + '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#1e6e5e;margin-bottom:.3rem;">🎯 实操演练</div><div style="font-size:.9rem;color:#555;line-height:1.7;">' + wk.outline.exercise + '</div></div>'
             + '<div style="padding:1rem 0;"><div style="font-weight:600;color:#1e6e5e;margin-bottom:.3rem;">✅ 验收标准（L1-L4）</div><div style="font-size:.85rem;color:#555;line-height:1.8;">' + wk.outline.standard + '</div></div>'
             + '</div>';
-          // 可下载资料
-          var matHTML = wk.materials.map(function (m) {
+          // 可下载资料（改为可展开的在线阅读卡片）
+          var matHTML = wk.materials.map(function (m, mi) {
             var typeColor = m.type === '课件' ? '#1e6e5e' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
-            return '<div style="display:flex;align-items:center;padding:1rem;border-bottom:1px solid #eee;">'
+            var contentId = 'mat-content-' + wkIdx + '-' + mi;
+            return '<div style="border-bottom:1px solid #eee;">'
+              + '<div style="display:flex;align-items:center;padding:1rem;cursor:pointer;" onclick="var c=document.getElementById(\'' + contentId + '\');c.style.display=c.style.display===\'none\'?\'block\':\'none\';">'
               + '<span style="display:inline-block;padding:.2rem .6rem;border-radius:4px;font-size:.75rem;color:#fff;background:' + typeColor + ';margin-right:1rem;min-width:40px;text-align:center;">' + m.type + '</span>'
-              + '<div style="flex:1;"><div style="font-size:.95rem;color:#2c3e50;">' + m.name + '</div><div style="font-size:.8rem;color:#888;">' + m.size + '</div></div>'
-              + '<a href="#" style="margin-left:1rem;padding:.4rem 1rem;background:#1e6e5e;color:#fff;border-radius:6px;text-decoration:none;font-size:.85rem;" onclick="alert(\'课件文件即将上线，上方大纲正文可直接阅读\');return false;">下载</a>'
+              + '<div style="flex:1;"><div style="font-size:.95rem;color:#2c3e50;">' + m.name + '</div><div style="font-size:.8rem;color:#888;">' + m.size + ' · 点击展开阅读</div></div>'
+              + '<span style="margin-left:1rem;color:#1e6e5e;font-size:.85rem;">展开 ▼</span>'
+              + '</div>'
+              + '<div id="' + contentId + '" style="display:none;padding:1rem 1.5rem;background:#f8f9f5;border-top:1px solid #eee;">'
+              + '<div style="font-size:.9rem;color:#333;line-height:1.8;">' + m.content + '</div>'
+              + '</div>'
               + '</div>';
           }).join('');
           var weekHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + wk.week + ' ' + wk.theme + ' · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.meta{background:#fff;padding:1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.mat-title{padding:1rem 1.5rem;background:#f8f9f5;font-weight:600;color:#2c3e50;border-bottom:2px solid #c9a84c;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard/courses" class="back">← 返回课程列表</a><h1 class="h1">' + wk.week + ' · ' + wk.theme + '</h1><div class="meta"><div><b>核心能力：</b>' + wk.ability + '</div><div><b>行业方法论：</b>' + wk.method + '</div><div><b>产品衔接：</b>' + wk.product + '</div><div><b>交付物：</b>' + wk.deliverable + '</div></div>' + outlineHTML + '<div class="card"><div class="mat-title">📎 可下载资料（' + wk.materials.length + ' 个文件）</div>' + matHTML + '</div></div></body></html>';
