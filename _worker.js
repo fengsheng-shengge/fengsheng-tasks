@@ -5649,10 +5649,10 @@ $1    <!-- 风声分隔装饰 -->`
         return jsonResponse({ error: 'scene_cards not found' }, 404);
       } catch (e) { return jsonResponse({ error: e.message }, 500); }
     }
-    // GET /api/wotu/packs — 读取 data/v3/packs.json
+    // GET /api/wotu/packs — 读取 wotu/packs.json
     if (path === '/api/wotu/packs') {
       try {
-        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/data/v3/packs.json'));
+        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/wotu/packs.json'));
         if (assetResp.ok) {
           return new Response(await assetResp.text(), {
             status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Access-Control-Allow-Origin': 'https://fengsheng.tech', 'Cache-Control': 'public, max-age=300' }
