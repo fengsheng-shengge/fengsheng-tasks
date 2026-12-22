@@ -5639,7 +5639,6 @@ nav.grad,.grad{width:calc(100% - 248px);margin-left:248px;box-sizing:border-box}
   document.body.insertBefore(sb,document.body.firstChild);
 })();
 </script>`;
-            html = html.replace('</head>', sidebarOnlyCSS + '</head>');
             html = html.replace('</body>', sidebarJS + '</body>');
           }
           const sc = respHeaders.get('Set-Cookie');
