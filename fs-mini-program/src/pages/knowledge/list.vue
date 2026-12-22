@@ -65,15 +65,17 @@ export default {
 </script>
 
 <style scoped>
-.ls-head { background:#fff; border:1px solid #e7e0d4; border-radius:12px; padding:14px; margin-bottom:12px; }
+.ls-head { background:#fff; border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:12px; }
 .ls-title { font-size:18px; font-weight:800; color:#2b2b2b; }
 .ls-meta { font-size:11px; color:#999; margin-top:4px; }
 .ls-search { position:relative; margin-top:10px; }
-.ls-search input { background:#f7f4ef; border:1px solid #e7e0d4; border-radius:8px; padding:9px 30px 9px 12px; font-size:13px; width:100%; box-sizing:border-box; }
-.ls-clear { position:absolute; right:10px; top:9px; color:#999; font-size:14px; }
+/* 移动端硬约束：输入框 16px 不触发 iOS 聚焦放大；点按区 ≥44px */
+.ls-search input { background:#f7f4ef; border:1px solid var(--border); border-radius:8px; padding:11px 44px 11px 12px; font-size:16px; width:100%; min-height:44px; box-sizing:border-box; }
+.ls-search :deep(uni-input) { display:flex; align-items:center; min-height:44px; }
+.ls-clear { position:absolute; right:0; top:0; bottom:0; width:44px; display:flex; align-items:center; justify-content:center; color:#999; font-size:16px; }
 .ls-tip { text-align:center; color:#999; font-size:13px; padding:30px 0; }
 .ls-list { display:flex; flex-direction:column; gap:10px; }
-.ls-item { background:#fff; border:1px solid #e7e0d4; border-radius:12px; padding:13px; }
+.ls-item { background:#fff; border:1px solid var(--border); border-radius:12px; padding:13px; }
 .ls-item-top { display:flex; align-items:baseline; gap:8px; }
 .ls-name { font-size:15px; font-weight:700; color:#2b2b2b; flex:1; }
 .ls-auth { font-size:10px; font-weight:800; padding:2px 7px; border-radius:5px; flex-shrink:0; }
