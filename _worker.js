@@ -5806,7 +5806,7 @@ export default {
         // ═══════════════════════════════════════════════════════════════
         var STUDENT_BASE_CSS = '<style>'
           + '*{box-sizing:border-box;}'
-          + 'body{font-family:"Microsoft YaHei","微软雅黑","PingFang SC",sans-serif;background:#f4f5f2;margin:0;padding:0;color:#1e2e24;-webkit-font-smoothing:antialiased;}'
+          + 'body{font-family:"Microsoft YaHei","微软雅黑","PingFang SC",sans-serif;background:#f7f4ef;margin:0;padding:0;color:#1e2e24;-webkit-font-smoothing:antialiased;}'
           + '.wrap{max-width:1280px;margin:0 auto;padding:0 24px 60px;}'
           + '.back-link{display:inline-block;margin:20px 0 14px;color:#1a3d24;text-decoration:none;font-size:14px;font-weight:500;opacity:.9;}'
           + '.back-link:hover{color:#c9a962;}'
@@ -6176,7 +6176,7 @@ html,body{
   -moz-osx-font-smoothing:grayscale !important;
   letter-spacing:.01em !important;
   color:#1e2e24 !important;
-  background:#f4f5f2 !important;
+  background:#f7f4ef !important;
 }
 /* 全站统一微软雅黑（含标题） */
 h1,h2,h3,h4,h5,h6,.font-serif,.serif,
@@ -6277,7 +6277,7 @@ table tbody tr:last-child td{border-bottom:none !important}
   box-shadow:0 3px 12px rgba(201,168,76,.35);
 }
 .wt-sidebar .wt-brand-text{color:#faf7ec;font-size:16px;font-weight:600;letter-spacing:.8px;line-height:1.25}
-.wt-sidebar .wt-brand-sub{font-size:11px;color:#b89f5f;margin-top:4px;letter-spacing:.18em;font-weight:500}
+.wt-sidebar .wt-brand-sub{font-size:11px;color:#c9a962;margin-top:4px;letter-spacing:.18em;font-weight:500}
 .wt-sidebar .wt-nav{flex:1;padding:16px 12px;overflow-y:auto}
 .wt-sidebar .wt-section{font-size:10.5px;color:#7a9488;padding:16px 12px 8px;letter-spacing:1.8px;text-transform:uppercase;font-weight:500}
 .wt-sidebar .wt-item{
