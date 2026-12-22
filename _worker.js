@@ -5308,6 +5308,28 @@ export default {
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const upstreamUrl = upstream + flaskPath + (url.search || '');
 
+      // 角色选择过渡页（/wotu-sys/ 或 /wotu-sys 入口）
+      if (flaskPath === '/' || flaskPath === '') {
+        var roleCards = [
+          { icon: '🎓', name: '学员', desc: '实训闭环 · 学/练/测/考/评', account: 'stu001', color: '#1e6e5e' },
+          { icon: '📊', name: 'PM 项目组', desc: '数据总览 · 学员档案 · 校友会', account: 'pm001', color: '#2c3e50' },
+          { icon: '👩‍🏫', name: '班主任', desc: '班级进度 · 课程日程 · 通知', account: 'teacher01', color: '#8b2c2c' },
+          { icon: '👨‍🏫', name: '助教', desc: '任务指南 · 督导工作台 · 积分', account: 'coach01', color: '#b8860b' },
+          { icon: '⚖️', name: '专家', desc: '成绩终审 · 申诉复核 · 锚点', account: 'expert01', color: '#4a3f8f' },
+          { icon: '🤝', name: '业务导师', desc: '我的学员 · 带教评价', account: 'M001', color: '#2d6a8f' },
+        ];
+        var cardsHTML = roleCards.map(function (r) {
+          return '<a href="/wotu-sys/login?role=' + encodeURIComponent(r.name) + '&account=' + r.account + '" style="display:block;text-decoration:none;color:inherit;background:#fff;padding:1.8rem;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);border:1px solid #e8e5db;transition:all .2s;" onmouseover="this.style.transform=\'translateY(-3px)\';this.style.boxShadow=\'0 6px 16px rgba(0,0,0,.1)\'" onmouseout="this.style.transform=\'translateY(0)\';this.style.boxShadow=\'0 2px 8px rgba(0,0,0,.06)\'">'
+            + '<div style="font-size:2rem;margin-bottom:.8rem;">' + r.icon + '</div>'
+            + '<div style="font-size:1.1rem;font-weight:600;color:#2c3e50;margin-bottom:.4rem;">' + r.name + '</div>'
+            + '<div style="font-size:.8rem;color:#888;line-height:1.5;">' + r.desc + '</div>'
+            + '<div style="margin-top:.8rem;font-size:.75rem;color:#1e6e5e;">演示账号 ' + r.account + ' →</div>'
+            + '</a>';
+        }).join('');
+        var entryHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>沃土计划 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:linear-gradient(135deg,#f6f5f1 0%,#eae6dc 100%);margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem;}.container{max-width:1100px;width:100%;}.hero{text-align:center;margin-bottom:3rem;}.hero h1{font-size:2.4rem;color:#2c3e50;margin:0 0 .8rem;}.hero p{color:#666;font-size:1rem;line-height:1.6;}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.5rem;}</style></head><body><div class="container"><div class="hero"><h1>沃 沃土计划</h1><p>校园实训闭环系统 · 请选择角色进入（演示账号密码均为 123456）</p></div><div class="grid">' + cardsHTML + '</div></div></body></html>';
+        return new Response(entryHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
+
       // 学员侧边栏页面（Flask 老版本未实现 → Worker 直接返回占位页）
       var studentPageMap = {
         '/dashboard/courses': { title: '课程学习', desc: '理论课程与素养课件列表（课程完成度 0%）' },
@@ -5407,6 +5429,11 @@ export default {
             /<div[^>]*class="[^"]*flash[^"]*"[^>]*>\s*无权限访问该页面\s*<\/div>\s*/gi,
             ''
           );
+          // 角色选择过渡页跳过来时预填账号（?role=xxx&account=yyy）
+          if (/^\/wotu-sys\/login(\/|$)/.test(path) && request.method === 'GET' && url.search) {
+            var prefillJS = '<script>(function(){var u=new URLSearchParams(location.search);var acc=u.get("account");if(acc){var el=document.querySelector(\'input[name="user_id"], input[name="username"], input[id="user_id"], input[id="username"]\');if(el){el.value=acc;el.focus();}}})();</script>';
+            html = html.replace('</body>', prefillJS + '</body>');
+          }
           // 导航栏注入退出登录按钮（仅 dashboard 等已登录页面，login/register 不加）
           if (/^\/wotu-sys\/dashboard(\/|$)/.test(path)) {
             html = html.replace(
