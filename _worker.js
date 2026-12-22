@@ -5402,61 +5402,86 @@ $1    </a>
 $1    <!-- 风声分隔装饰 -->`
             );
           }
-          // V3: 全局字体+排版修复（所有 wotu-sys 页面，含 login/register）
-          // 线上 Flask 老模板字体混乱（strong 12.8px/14px/16px 不一、表格 padding 1px、侧边栏缺失）
+          // V5: 全站统一微软雅黑 + 排版优化（所有 wotu-sys 页面）
           const globalTypeCSS = `<style>
 /* ═══════════════════════════════════════════════════
-   Worker 注入：全局字体 + 排版修复 V4
-   线上 Flask 是老模板，需要 Worker 补全
-   V4: 扩展标题类到常见 div class + 响应式断点调到 720px
+   Worker 注入：全局字体 + 排版修复 V5
+   全站统一「微软雅黑」— 所有标题+正文同一字体族
    ═══════════════════════════════════════════════════ */
 *{box-sizing:border-box}
 html,body{
-  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",
-             "Source Han Sans SC","Hiragino Sans GB",sans-serif !important;
+  font-family:"Microsoft YaHei","微软雅黑",
+             "PingFang SC","Hiragino Sans GB",
+             "Source Han Sans SC","Noto Sans SC",sans-serif !important;
   -webkit-font-smoothing:antialiased !important;
   -moz-osx-font-smoothing:grayscale !important;
-  letter-spacing:.015em !important;
+  letter-spacing:.01em !important;
   color:#1e2e24 !important;
+  background:#f5f3ec !important;
 }
-/* 标题统一用衬线体（品牌调性）— V4 扩展到常见 div 标题类 */
+/* 全站统一微软雅黑（含标题） */
 h1,h2,h3,h4,h5,h6,.font-serif,.serif,
 [class*="page-title"],[class*="page-heading"],
 .stat-value,.card-title,.page-header,.main-title,.section-title,
 .login-visual h1,.login-form-box h2{
-  font-family:"Noto Serif SC","Source Han Serif SC",
-             "Songti SC","STSong","SimSun",serif !important;
-  letter-spacing:.05em !important;
-  font-weight:600 !important;
-}
-/* 但登录页/注册页 h1 保持 sans-serif（产品感） */
-.login-card h1,.register-card h1,.login-wrap h1{
-  font-family:inherit !important;font-weight:700 !important;font-size:20px !important;
+  font-family:"Microsoft YaHei","微软雅黑",
+             "PingFang SC","Hiragino Sans GB",sans-serif !important;
   letter-spacing:.02em !important;
+  font-weight:700 !important;
+  color:#0f2618 !important;
 }
-h1{font-size:clamp(22px,2.4vw,28px) !important;line-height:1.3 !important}
-h2{font-size:clamp(18px,1.8vw,22px) !important;line-height:1.35 !important}
-h3{font-size:clamp(15px,1.4vw,18px) !important;line-height:1.4 !important}
-/* V4: 老模板 stat-value/card-title 给合理字号 */
-.stat-value{font-size:clamp(26px,3vw,36px) !important;line-height:1.2 !important;font-weight:700 !important}
-.card-title{font-size:clamp(15px,1.6vw,18px) !important;line-height:1.35 !important}
-.stat-label{font-size:12px !important;color:#6b7a72 !important;letter-spacing:.05em !important}
-body{font-size:15px !important;line-height:1.65 !important}
-p,li,td,th,label,span{line-height:1.6 !important}
+/* 字号阶梯（响应式） */
+h1{font-size:clamp(24px,2.6vw,32px) !important;line-height:1.25 !important;font-weight:700 !important}
+h2{font-size:clamp(20px,2vw,24px) !important;line-height:1.3 !important;font-weight:700 !important}
+h3{font-size:clamp(16px,1.5vw,19px) !important;line-height:1.4 !important;font-weight:600 !important}
+h4,h5,h6{font-size:15px !important;line-height:1.4 !important;font-weight:600 !important}
+/* 老模板 stat-value/card-title 字号优化 */
+.stat-value{font-size:clamp(28px,3.2vw,38px) !important;line-height:1.15 !important;font-weight:700 !important;color:#0f2618 !important}
+.card-title{font-size:16px !important;line-height:1.35 !important;font-weight:600 !important;color:#173624 !important}
+.stat-label{font-size:12px !important;color:#6b7a72 !important;letter-spacing:.04em !important}
+/* 正文 */
+body{font-size:14.5px !important;line-height:1.7 !important;color:#1e2e24 !important}
+p,li,td,th,label,span,div{line-height:1.65 !important}
 small,.small,.muted,footer{font-size:12.5px !important;color:#6b7a72 !important}
-strong,b,.font-bold{font-size:inherit !important;font-weight:600 !important}
+strong,b,.font-bold{font-size:inherit !important;font-weight:600 !important;color:#0f2618 !important}
+/* 链接 */
+a{color:#1e6e5e !important;text-decoration:none !important;transition:color .15s}
+a:hover{color:#c9a84c !important;text-decoration:none !important}
 
-/* 表格：老模板 th/td padding 仅 1px */
-table,table.wind-table,table.data{font-size:14px !important;border-collapse:separate !important;border-spacing:0 !important}
+/* 表格排版（V5：更清爽） */
+table,table.wind-table,table.data{
+  font-size:14px !important;
+  border-collapse:separate !important;border-spacing:0 !important;
+  width:100% !important;
+  background:#fff !important;
+  border-radius:8px !important;
+  overflow:hidden !important;
+  box-shadow:0 1px 3px rgba(0,0,0,.06) !important;
+}
 table th,table td,table.wind-table th,table.wind-table td,
 table.data th,table.data td{
-  padding:10px 14px !important;font-size:13.5px !important;border-bottom:1px solid #e8e3d4 !important;
+  padding:11px 14px !important;
+  font-size:13.5px !important;
+  border-bottom:1px solid #e8e3d4 !important;
+  text-align:left !important;
 }
 table th,table.wind-table th,table.data th{
-  font-weight:600 !important;font-size:12.5px !important;letter-spacing:.08em !important;
-  text-transform:uppercase !important;color:#4a5850 !important;background:rgba(23,54,36,.03) !important;
+  font-weight:600 !important;font-size:12.5px !important;
+  letter-spacing:.06em !important;
+  color:#4a5850 !important;
+  background:#f0ede3 !important;
+  border-bottom:2px solid #c9a84c !important;
 }
-table tbody tr:hover td{background:rgba(201,168,76,.06) !important}
+table tbody tr{transition:background .12s}
+table tbody tr:hover td{background:rgba(201,168,76,.08) !important}
+table tbody tr:last-child td{border-bottom:none !important}
+
+/* 卡片（V5：统一圆角 + 阴影） */
+.card,.stat-card,.flash{
+  border-radius:10px !important;
+  border:1px solid #e8e3d4 !important;
+  box-shadow:0 1px 3px rgba(0,0,0,.05) !important;
+}
 </style>`;
           if (path.startsWith('/wotu-sys')) {
             html = html.replace('</head>', globalTypeCSS + '</head>');
@@ -5478,7 +5503,7 @@ table tbody tr:hover td{background:rgba(201,168,76,.06) !important}
   display:flex;flex-direction:column;
   position:fixed;top:0;left:0;bottom:0;z-index:50;
   box-shadow:3px 0 20px rgba(0,0,0,.35);
-  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  font-family:"Microsoft YaHei","微软雅黑","PingFang SC",sans-serif;
 }
 .wt-sidebar .wt-brand{padding:22px 20px 18px;border-bottom:1px solid rgba(201,168,76,.22);display:flex;align-items:center;gap:12px}
 .wt-sidebar .wt-brand-mark{
