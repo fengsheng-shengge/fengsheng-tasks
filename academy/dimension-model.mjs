@@ -1,13 +1,13 @@
-// 学习成长中心 · v1.4.2 分域维度模型（纯函数，Node 与浏览器共用）
-// 唯一数据源：/data/academy-v1.4.2.json
+// 学习成长中心 · v1.4.3 分域维度模型（纯函数，Node 与浏览器共用）
+// 唯一数据源：/data/academy-v1.4.3.json
 // 规则：域 → dimensionSets[].domains；岗位网格 → dimensionProfile.active；
 //       排序只按 count；标题只用 weighting.labelRule；跨域只看 drawable 的素养维度。
 
-export const DATASET_PATH = '/data/academy-v1.4.2.json';
+export const DATASET_PATH = '/data/academy-v1.4.3.json';
 
 export const DOMAIN_CODES = Object.freeze(['TRANSACTION', 'ASSET', 'DECOR', 'AFTER', 'SPECIAL']);
 
-// 旧线上的 position_id → v1.4.2 岗位 code。家装旧码只能按 learnRole 细分（见 LEGACY_DECOR_LEARN_ROLE）。
+// 旧线上的 position_id → v1.4.3 岗位 code。家装旧码只能按 learnRole 细分（见 LEGACY_DECOR_LEARN_ROLE）。
 export const LEGACY_POSITION_ALIASES = Object.freeze({
   TRANSACTION: { BROKER: 'BK', NEW_HOME: 'NH', LEASE: 'LS' },
   ASSET: { PM: 'AM', LANDLORD: 'AL' },
@@ -16,7 +16,7 @@ export const LEGACY_POSITION_ALIASES = Object.freeze({
   SPECIAL: { ELDER: 'ED', TRAVEL: 'TV', COMMERCIAL: 'CM' },
 });
 
-// 旧家装九类学习身份（DecorCatalog role id）→ v1.4.2 岗位 code。
+// 旧家装九类学习身份（DecorCatalog role id）→ v1.4.3 岗位 code。
 export const LEGACY_DECOR_LEARN_ROLE = Object.freeze({
   DESIGNER: 'DC-DS', PM_DECOR: 'DC-PM', FOREMAN: 'DC-FM', ELECTRICIAN: 'DC-E',
   TILER: 'DC-T', CARPENTER: 'DC-C', PAINTER: 'DC-P', WATERPROOF: 'DC-W', QA_INSPECTOR: 'DC-QA',
