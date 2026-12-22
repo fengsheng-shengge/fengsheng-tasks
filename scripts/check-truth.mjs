@@ -7,20 +7,21 @@
  *   学院考核上限又是 240。三个数字混用造成口径事故。本闸门把四口径钉死：
  *     quiz_files_total   40,491  内部（题库文件行数合计，PR-4′ 不变式 I-1）
  *     quiz_unique_total  15,176  内部（唯一题干，与 audit_quiz_duplicates.py 同源）
- *     self_test_total       215  外部（页面自测，只允许页面渲染这个数）
- *     exam_cap              240  外部（页面考核，只允许页面渲染这个数）
+ *     self_test_total       215  外部（care-test 自测题库：交易 180 / 家装 35）
+ *     exam_cap              240  外部（考核备选池，不是单次组卷；单次见 *_per_paper_questions）
  *
  * 五条不变量：
  *   I-1 Σ=40,491                每个题库文件行数求和必须等于 40,491
  *   I-2 自测 ≤ 文件合计          self_test_total ≤ quiz_files_total
- *   I-3 考核两处一致             exam.cap == summary.exam_cap == transaction_max_questions == 240
+ *   I-3 考核两处一致             exam.cap == summary.exam_cap == transaction_max_questions == 240；
+ *                               单次组卷 transaction=120 / decor=60（与备选池分开）
  *   I-4 derived/court 不回退     derived ≥ 2,790 且 court ≥ 862
  *   I-5 四值与脚本一次跑出一致    build_truth.py 与 audit_quiz_duplicates.py 各跑一次，
  *                               结果必须与 truth.json / quiz_loadable.json 完全一致，
  *                               否则报「去重三轴漂移」并失败。
  *
- * 另：五页（knowledge/quiz、atlas、workspace、academy/exam、care-test）不得出现
- *     40,491 / 15,176（含 meta、og、JSON-LD 与正文）。
+ * 另：六页（knowledge/quiz、atlas、workspace、academy、academy/exam、care-test）不得出现
+ *     40,491 / 15,176 裸数，也不得出现 78,262 / 80,972（consumer 题次）。
  *
  * 运行：node scripts/check-truth.mjs
  * 退出码：0 通过；1 有漂移/违规
@@ -44,20 +45,29 @@ const PAGES = [
   'knowledge/quiz/index.html',
   'knowledge/atlas/index.html',
   'workspace/index.html',
+  'academy/index.html',
   'academy/exam/index.html',
   'care-test/index.html',
 ];
 
 // B 口径：题量数字必须带限定词；裸数一律判失败
 const CALIBER_QUALIFIERS = {
-  '40,491': ['题库文件合计'], '40491': ['题库文件合计'],
+  '40,491': ['题库文件合计', '条题目记录'], '40491': ['题库文件合计', '条题目记录'],
   '15,176': ['唯一题干'], '15176': ['唯一题干'],
-  '215': ['care-test 自测'],
-  '240': ['考核上限'],
+  '215': ['care-test 自测', '自测题库'],
+  '240': ['考核备选', '道备选'],
 };
 
 // 已下线的派生题量：任何页面都不应再出现（没有定义就不上页面）
-const OFFLINE_DERIVED = ['29,171', '29171', '25,513', '25513', '5,710', '5710'];
+const OFFLINE_DERIVED = [
+  '29,171', '29171', '25,513', '25513', '5,710', '5710',
+  '78,262', '78262', '80,972', '80972',   // consumer 标签题次，不是题数
+];
+
+// 已下线文案：防止换皮回流
+const BANNED_PHRASES = [
+  '题库全景', '角色题次', '180 题统一题库', '7 维 × 5 题',
+];
 const NUMBER_RE = new RegExp(
   `(?<![\\d.,])(${Object.keys(CALIBER_QUALIFIERS)
     .sort((a, b) => b.length - a.length)
@@ -69,6 +79,8 @@ const EXPECTED = {
   quiz_unique_total: 15176,
   self_test_total: 215,
   exam_cap: 240,
+  transaction_per_paper: 120,
+  decor_per_paper: 60,
 };
 
 // I-4 权威来源底线
@@ -136,9 +148,12 @@ function blankPreservingLines(html, re) {
   return html.replace(re, (m) => m.replace(/[^\n]/g, ' '));
 }
 
-/** 待扫描文本：去掉 HTML 注释、JS/CSS 块注释、SVG（viewBox 的 240 不是题量）。 */
+/** 待扫描文本：去掉 HTML 注释、JS/CSS 块注释、SVG、可执行 script（保留 JSON-LD）。
+ *  可执行 script 里是运行时配置/拼串，不是用户可见文案；运行时数字由 test_quiz_numbers 断言。 */
 function scannableText(html) {
   let text = blankPreservingLines(html, /<!--[\s\S]*?-->/g);
+  text = blankPreservingLines(text,
+    /<script\b(?![^>]*type=["']application\/ld\+json["'])[^>]*>[\s\S]*?<\/script>/gi);
   text = blankPreservingLines(text, /\/\*[\s\S]*?\*\//g);
   text = blankPreservingLines(text, /<svg\b[\s\S]*?<\/svg>/gi);
   return text;
@@ -154,7 +169,8 @@ function scanPage(page) {
     fail(`页面不存在：${page}`);
     return;
   }
-  const text = scannableText(fs.readFileSync(file, 'utf-8'));
+  const raw = fs.readFileSync(file, 'utf-8');
+  const text = scannableText(raw);
 
   // 1) 每个题量数字必须带口径限定词（±80 字上下文）
   NUMBER_RE.lastIndex = 0;
@@ -176,13 +192,15 @@ function scanPage(page) {
 
   // 3) atlas 题库速览：四个口径限定词齐全；不出现未定义占比/派生数
   if (page === 'knowledge/atlas/index.html') {
-    const required = ['题库文件合计', '唯一题干', 'care-test 自测', '考核上限'];
+    // 可见文案只需覆盖静态两处；「唯一题干 / 考核备选」由 qoCalibers 运行时渲染，下面单独校验。
+    const required = ['题库文件合计', 'care-test 自测'];
     for (const label of required) {
       if (!text.includes(label)) fail(`atlas 缺少口径限定词：${label}`);
     }
-    const start = text.indexOf("getElementById('qoCalibers')");
-    const end = start >= 0 ? text.indexOf('catch(function(){});', start) : -1;
-    const chunk = start >= 0 ? text.slice(start, end > 0 ? end : start + 6000) : '';
+    // 渲染逻辑在可执行 script 里（已被 scannableText 剔除），这里用原文切片。
+    const start = raw.indexOf("getElementById('qoCalibers')");
+    const end = start >= 0 ? raw.indexOf('catch(function(){});', start) : -1;
+    const chunk = start >= 0 ? raw.slice(start, end > 0 ? end : start + 6000) : '';
     if (!chunk) {
       fail('atlas 未找到题库速览渲染逻辑（qoCalibers）');
     } else {
@@ -198,10 +216,15 @@ function scanPage(page) {
     }
   }
 
-  // 4) 已下线派生数：五页均不得出现
+  // 4) 已下线派生数：六页均不得出现
   for (const num of OFFLINE_DERIVED) {
     const re = new RegExp(`(?<![\\d.,])${num.replace(/[.,]/g, '[.,]?')}(?![\\d.,]|px)`);
     if (re.test(text)) fail(`${page} 出现已下线派生题量 ${num}（没有定义，不得上页面）`);
+  }
+
+  // 5) 已下线文案：防止换皮回流
+  for (const phrase of BANNED_PHRASES) {
+    if (text.includes(phrase)) fail(`${page} 出现已下线文案「${phrase}」`);
   }
 }
 
@@ -290,6 +313,18 @@ function main() {
     'truth.summary.exam_transaction_max_questions': summary.exam_transaction_max_questions,
     'build_truth 单次运行': fresh && fresh.exam && fresh.exam.cap,
   }, EXPECTED.exam_cap, 'I-3 exam_cap');
+
+  // ── I-3b：单次组卷与备选池分开（交易 120 / 家装 60）─────────
+  checkAllEqual({
+    'truth.exam.transaction_per_paper_questions': truth.exam && truth.exam.transaction_per_paper_questions,
+    'truth.summary.exam_transaction_per_paper_questions': summary.exam_transaction_per_paper_questions,
+    'build_truth 单次运行': fresh && fresh.exam && fresh.exam.transaction_per_paper_questions,
+  }, EXPECTED.transaction_per_paper, 'I-3b transaction_per_paper');
+  checkAllEqual({
+    'truth.exam.decor_per_paper_questions': truth.exam && truth.exam.decor_per_paper_questions,
+    'truth.summary.exam_decor_per_paper_questions': summary.exam_decor_per_paper_questions,
+    'build_truth 单次运行': fresh && fresh.exam && fresh.exam.decor_per_paper_questions,
+  }, EXPECTED.decor_per_paper, 'I-3b decor_per_paper');
 
   // ── B 口径字段契约：knowledge_quiz_total / unique（显式 number，不被 undefined 过滤）──
   const bCalibers = [
@@ -387,8 +422,8 @@ function printTable({ filesTotalSources, audit, truth, loadableSummary }) {
   console.log('\n[四口径]');
   console.log(`  quiz_files_total   : ${truth.summary.quiz_files_total}  (内部，PR-4′)`);
   console.log(`  quiz_unique_total  : ${truth.summary.quiz_unique_total}  (内部，唯一题干)`);
-  console.log(`  self_test_total    : ${truth.summary.self_test_total}  (页面自测)`);
-  console.log(`  exam_cap           : ${truth.summary.exam_cap}  (页面考核)`);
+  console.log(`  self_test_total    : ${truth.summary.self_test_total}  (care-test 自测)`);
+  console.log(`  exam_cap           : ${truth.summary.exam_cap}  (考核备选池)`);
   console.log(`  knowledge_quiz_total : ${truth.summary.knowledge_quiz_total}  (题库文件合计，T13 题库全景)`);
   console.log(`  knowledge_quiz_unique: ${truth.summary.knowledge_quiz_unique}  (唯一题干)`);
   console.log('\n[I-1 行数来源]');
@@ -419,7 +454,7 @@ function finish() {
     process.exitCode = 1;
     return;
   }
-  console.log('✅ 四口径一致，五条不变量通过，五页无内部口径泄漏');
+  console.log('✅ 四口径一致，五条不变量通过，六页无内部口径泄漏');
   process.exitCode = 0;
 }
 

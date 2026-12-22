@@ -131,7 +131,7 @@ const LEGACY_MAP_FROM_SOURCE = {
   'dictDomainStatNum':    'summary.domains_count',
   'quizStatNum':          'summary.quiz_total_questions',
   'quizStatModules':      'quiz.files_count',
-  'quizHowNum':           'summary.quiz_total_questions',
+  'quizHowNum':           'summary.self_test_total',
   'heroEntryCount':       'summary.entries_total',
   'heroDomainCount':      'summary.domains_count',
   'kbMetricEntries':      'summary.entries_total',
@@ -143,7 +143,6 @@ const LEGACY_MAP_FROM_SOURCE = {
   'academyQuizCount2':    'summary.exam_transaction_max_questions',
   'academyQuizBig':       'summary.exam_transaction_max_questions',
   'academyQuizTotal':     'summary.exam_transaction_max_questions',
-  'qeTotal':              'summary.quiz_total_questions',
   'kbEntryCountLabel':    'summary.entries_total',
 };
 
