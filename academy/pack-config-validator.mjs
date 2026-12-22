@@ -87,6 +87,9 @@ export function validatePack({ pack, practice, dataset }){
     ok(Array.isArray(it.options)&&it.options.length>=2,'R6 options 不足: '+(it.id||'?'));
     ok(Number.isInteger(it.answer)&&it.answer>=0&&it.answer<(it.options||[]).length,'R6 answer 值域: '+(it.id||'?'));
     ok(isStr(it.feedback)&&isStr(it.source),'R6 feedback/source 缺失: '+(it.id||'?'));
+    // R6 评分锚点：0/1/2 三档必须齐（清空任一档即错）
+    const anc=it.anchors||{};
+    ok(['zero','one','two'].every(k=>isStr(anc[k])),'R6 item anchors 三档不全: '+(it.id||'?'));
   }
 
   // R7 题锚点：每题能力挂载非空且在白名单（清空即错），每目标至少 1 题
