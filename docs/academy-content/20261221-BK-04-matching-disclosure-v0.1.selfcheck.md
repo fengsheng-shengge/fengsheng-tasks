@@ -77,3 +77,8 @@ node -e "const p=require('./docs/academy-content/20261221-BK-04-matching-disclos
 
 - 底座命中：v1.4.3 的 BK-S2-2 / BK-S2-3 + BK-S2-L1/L3（2 条）；补搜 0 条未回流。
 - softProbes=[]；SOFT-3 由 BK-S2-3 按 G2 计，不重复新增。
+
+
+## 10. 诊断（测）
+
+- 同目录有 `20261221-BK-04-matching-disclosure-v0.1.diagnostic.json`：5 题诊断，20 分/题，**不计合格线**，只写本包主维度，未测维度不补 0；不是 10 题知识层。

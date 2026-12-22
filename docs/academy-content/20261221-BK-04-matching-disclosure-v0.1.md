@@ -253,3 +253,8 @@ node -e "const p=require('./docs/academy-content/20261221-BK-04-matching-disclos
 ```
 
 结果：10 3 100 true 0（PASS）
+
+
+## 11. 测（诊断 JSON）
+
+同目录 `20261221-BK-04-matching-disclosure-v0.1.diagnostic.json`：5 题诊断，20 分/题，**不计合格线**；只写本包主维度，未测维度不补 0；不是 10 题知识层里的「考」。

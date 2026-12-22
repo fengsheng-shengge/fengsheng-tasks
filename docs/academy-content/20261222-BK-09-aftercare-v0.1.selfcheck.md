@@ -84,3 +84,8 @@ node -e "const p=require('./docs/academy-content/20261222-BK-09-aftercare-v0.1.c
 ```
 
 结果：`10 3 5 100 true 1`（PASS）
+
+
+## 10. 诊断（测）
+
+- 同目录有 `20261222-BK-09-aftercare-v0.1.diagnostic.json`：5 题诊断，20 分/题，**不计合格线**，只写本包主维度，未测维度不补 0；不是 10 题知识层。
