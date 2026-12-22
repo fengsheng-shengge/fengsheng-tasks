@@ -1,21 +1,31 @@
 <template>
   <view class="page">
     <view class="kd-head">
-      <view class="kd-title">{{ entry.name }} <text class="auth" :class="entry.authority">{{ authorityText }}</text></view>
+      <view class="kd-title">{{ entry.name }} <text class="auth" :class="entry.authorityCls">{{ entry.authorityLabel }}</text></view>
       <view class="kd-sub">{{ entry.one }}</view>
+      <view class="kd-q" v-if="entry.consumerQ">客户常问：{{ entry.consumerQ }}</view>
     </view>
 
     <view class="kd-card">
-      <view class="kd-h">证据四件套 <text class="pending">示意·待口径</text></view>
+      <view class="kd-h">核验四要素 <text class="pending" v-if="entry.stale">核验较久·请复核</text></view>
       <view class="kd-four">
         <view class="kd-row"><text class="kd-k">依据</text><text class="kd-v">{{ entry.basis }}</text></view>
-        <view class="kd-row"><text class="kd-k">有效期</text><text class="kd-v">as_of {{ entry.asOf }} · {{ entry.validDays }}天软提醒</text></view>
-        <view class="kd-row"><text class="kd-k">立场</text><text class="kd-v">{{ entry.position }}</text></view>
-        <view class="kd-row"><text class="kd-k">证据包</text><text class="kd-v">{{ entry.pack }}</text></view>
+        <view class="kd-row"><text class="kd-k">核验</text><text class="kd-v">{{ entry.lastVerified }}</text></view>
+        <view class="kd-row" v-if="entry.severity"><text class="kd-k">约束</text><text class="kd-v">{{ entry.severity }}</text></view>
+        <view class="kd-row" v-if="entry.entryType"><text class="kd-k">类型</text><text class="kd-v">{{ entry.entryType }}</text></view>
       </view>
     </view>
 
-    <view class="kd-filter">🛡 过期过滤：l3_blocked 或 as_of 过期不展示，对齐网站三页阻断。本例拦截 1 条。</view>
+    <view class="kd-card" v-if="entry.cp">
+      <view class="kd-h">陈述要点</view>
+      <view class="kd-cp">{{ entry.cp }}</view>
+    </view>
+
+    <view class="kd-card" v-if="entry.consumerBenefit || entry.ownerBenefit">
+      <view class="kd-h">对谁有价值</view>
+      <view class="kd-row" v-if="entry.consumerBenefit"><text class="kd-k">客户</text><text class="kd-v">{{ entry.consumerBenefit }}</text></view>
+      <view class="kd-row" v-if="entry.ownerBenefit"><text class="kd-k">服务者</text><text class="kd-v">{{ entry.ownerBenefit }}</text></view>
+    </view>
 
     <view class="kd-card">
       <view class="kd-h">可核验来源</view>
@@ -23,44 +33,43 @@
         <text class="kd-badge" :class="s.cls">{{ s.tag }}</text>
         <text class="kd-st">{{ s.text }}</text>
       </view>
+      <view class="kd-src" v-if="!entry.sources.length"><text class="kd-st">无可核验来源（未标权威级别）</text></view>
     </view>
 
-    <view class="kd-disclaim">免责：只标证据链存在且可核验，证明力留消费者。<text class="pending">三字段算法待 #253</text></view>
-    <view class="kd-foot">叠加式升级新增 · 由知识页词条卡点击进入，不进 tabBar</view>
+    <view class="kd-disclaim">免责：只标证据链存在且可核验，证明力留消费者。本页为可核验事实陈述，不构成决策建议。</view>
+    <view class="kd-foot">权威源真实数据 · md5 {{ meta.md5.slice(0,8) }} · 不进 tabBar</view>
   </view>
 </template>
 
 <script>
-import { AUTHORITY_LABEL } from '../../utils/evidence.js'
-// 词条详情：字段为示意，接真时由网站 evidence 出口按 entryId 灌入
-const DETAIL = {
-  '满五唯一': {
-    name: '满五唯一', authority: 'A',
-    one: '满五唯一房可享个税免征，认定以产权证登记时间与家庭唯一住房为准。',
-    basis: '个人所得税法 + 不动产权证登记时间', asOf: '2026-11-10', validDays: 180,
-    position: '仅陈述可核验事实，不构成税务建议', pack: '可导出供客户核验',
-    sources: [
-      { tag: 'A · official', cls: 'A', text: '个人所得税法 · 满五唯一免征条款' },
-      { tag: 'A · official', cls: 'A', text: '不动产权证 · 登记时间核验' }
-    ]
-  }
-}
+import { getEntry, getMeta, toDetailVM } from '../../utils/kb.js'
+import indexData from '../../data/kb/index.json'
+// 词条接真：按 id 从域分片加载真实词条，字段映射 + 空值降级（见 utils/kb.js）
 export default {
-  data() { return { entryId: '' } },
+  data() { return { entryId: '', nameParam: '', vm: null, loading: true, meta: getMeta() } },
   computed: {
-    entry() {
-      const id = this.entryId || '满五唯一'
-      return DETAIL[id] || {
-        name: id, authority: 'B',
-        one: '词条正文接网站 evidence 出口（示意占位）。',
-        basis: '待接网站 evidence 出口', asOf: '—', validDays: 180,
-        position: '仅陈述可核验事实', pack: '待生成',
-        sources: [{ tag: 'B · industry', cls: 'B', text: '行业口径 · 待核验' }]
-      }
-    },
-    authorityText() { return (AUTHORITY_LABEL[this.entry.authority] || {}).text || this.entry.authority }
+    entry() { return this.vm || { name: '加载中', authority: '', authorityLabel: '', authorityCls: 'X', one: '', basis: '', lastVerified: '', severity: '', stale: false, cp: '', consumerQ: '', consumerBenefit: '', ownerBenefit: '', entryType: '', sources: [] } }
   },
-  onLoad(opt) { this.entryId = decodeURIComponent(opt.name || '') }
+  methods: {
+    async load(id) {
+      const e = await getEntry(id)
+      // 兼容旧入口 ?name=：传的是词条名，按名在 index 反查 id
+      if (!e && this.nameParam) {
+        const hit = indexData.find(x => x.n === this.nameParam)
+        if (hit) { this.entryId = hit.id; const e2 = await getEntry(hit.id); this.vm = toDetailVM(e2); this.loading = false; return }
+      }
+      this.vm = toDetailVM(e) || {
+        ...this.vm, name: id || '未找到词条', one: '未找到该词条（未标权威级别）',
+        basis: '无明确法规引用', lastVerified: '未标核验日期', sources: []
+      }
+      this.loading = false
+    }
+  },
+  async onLoad(opt) {
+    this.nameParam = opt.name ? decodeURIComponent(opt.name) : ''
+    this.entryId = opt.id ? decodeURIComponent(opt.id) : ''
+    await this.load(this.entryId)
+  }
 }
 </script>
 
@@ -72,6 +81,9 @@ export default {
 .auth.B { background:#eaf2fb; color:#3a72b0; }
 .auth.C { background:#f4f1ea; color:#9a7440; }
 .kd-sub { font-size:12px; color:#666; line-height:1.7; margin-top:8px; }
+.kd-q { font-size:12px; color:#c46a3a; line-height:1.6; margin-top:8px; background:#fff8f2; border-radius:6px; padding:6px 9px; }
+.kd-cp { font-size:12px; color:#4a5349; line-height:1.7; }
+.auth.X { background:#f0f0f0; color:#999; }
 .kd-card { background:#fff; border:1px solid #e7e0d4; border-radius:12px; padding:14px; margin-bottom:12px; }
 .kd-h { font-size:14px; font-weight:700; color:#3d5a3e; margin-bottom:10px; }
 .pending { font-size:10px; color:#c46a3a; background:#fff1e5; border-radius:5px; padding:2px 6px; font-weight:600; }
