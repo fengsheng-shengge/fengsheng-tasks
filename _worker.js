@@ -5388,6 +5388,259 @@ $1    </a>
 $1    <!-- 风声分隔装饰 -->`
             );
           }
+          // V3: 全局字体+排版修复（所有 wotu-sys 页面，含 login/register）
+          // 线上 Flask 老模板字体混乱（strong 12.8px/14px/16px 不一、表格 padding 1px、侧边栏缺失）
+          const globalTypeCSS = `<style>
+/* ═══════════════════════════════════════════════════
+   Worker 注入：全局字体 + 排版修复 V3
+   线上 Flask 是老模板，需要 Worker 补全
+   ═══════════════════════════════════════════════════ */
+*{box-sizing:border-box}
+html,body{
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",
+             "Source Han Sans SC","Hiragino Sans GB",sans-serif !important;
+  -webkit-font-smoothing:antialiased !important;
+  -moz-osx-font-smoothing:grayscale !important;
+  letter-spacing:.015em !important;
+  color:#1e2e24 !important;
+}
+/* 标题统一用衬线体（品牌调性） */
+h1,h2,h3,h4,h5,h6,.font-serif,.serif,
+[class*="page-title"],[class*="page-heading"]{
+  font-family:"Noto Serif SC","Source Han Serif SC",
+             "Songti SC","STSong","SimSun",serif !important;
+  letter-spacing:.05em !important;
+  font-weight:600 !important;
+}
+/* 但登录页/注册页 h1 保持 sans-serif（产品感） */
+.login-card h1,.register-card h1,.login-wrap h1{
+  font-family:inherit !important;font-weight:700 !important;font-size:20px !important;
+  letter-spacing:.02em !important;
+}
+h1{font-size:clamp(22px,2.4vw,28px) !important;line-height:1.3 !important}
+h2{font-size:clamp(18px,1.8vw,22px) !important;line-height:1.35 !important}
+h3{font-size:clamp(15px,1.4vw,18px) !important;line-height:1.4 !important}
+body{font-size:15px !important;line-height:1.65 !important}
+p,li,td,th,label,span{line-height:1.6 !important}
+small,.small,.muted,footer{font-size:12.5px !important;color:#6b7a72 !important}
+strong,b,.font-bold{font-size:inherit !important;font-weight:600 !important}
+
+/* 表格：老模板 th/td padding 仅 1px */
+table,table.wind-table{font-size:14px !important;border-collapse:separate !important;border-spacing:0 !important}
+table th,table td,table.wind-table th,table.wind-table td{
+  padding:10px 14px !important;font-size:13.5px !important;border-bottom:1px solid #e8e3d4 !important;
+}
+table th,table.wind-table th{
+  font-weight:600 !important;font-size:12.5px !important;letter-spacing:.08em !important;
+  text-transform:uppercase !important;color:#4a5850 !important;background:rgba(23,54,36,.03) !important;
+}
+table tbody tr:hover td{background:rgba(201,168,76,.06) !important}
+</style>`;
+          if (path.startsWith('/wotu-sys')) {
+            html = html.replace('</head>', globalTypeCSS + '</head>');
+          }
+          // V2: 注入侧边菜单（所有 dashboard + 子页面，login/register 不加）
+          // 线上 Flask 模板缺失侧边菜单，由 Worker 代理层补齐
+          const needsSidebar = (function() {
+            if (/^\/wotu-sys\/(login|register|healthz)$/.test(path)) return false;
+            return /^\/wotu-sys\/(dashboard|pm|teacher|coach|expert|student|mentor)/.test(path);
+          })();
+          if (needsSidebar) {
+            const sidebarOnlyCSS = `<style>
+/* ─── 侧边菜单（V3：字号加大 + 对比度增强）─── */
+.app-shell{display:flex;min-height:100vh}
+.wt-sidebar{
+  width:248px;flex-shrink:0;
+  background:linear-gradient(180deg,#0b1f13 0%,#173624 60%,#1a3d24 100%);
+  color:#d1d5db;
+  display:flex;flex-direction:column;
+  position:fixed;top:0;left:0;bottom:0;z-index:50;
+  box-shadow:3px 0 20px rgba(0,0,0,.35);
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+}
+.wt-sidebar .wt-brand{padding:22px 20px 18px;border-bottom:1px solid rgba(201,168,76,.22);display:flex;align-items:center;gap:12px}
+.wt-sidebar .wt-brand-mark{
+  width:40px;height:40px;border-radius:10px;
+  background:linear-gradient(135deg,#c9a84c,#a07d36);
+  display:flex;align-items:center;justify-content:center;
+  color:#0f2618;font-weight:800;font-size:18px;
+  box-shadow:0 3px 12px rgba(201,168,76,.35);
+}
+.wt-sidebar .wt-brand-text{color:#faf7ec;font-size:16px;font-weight:600;letter-spacing:.8px;line-height:1.25}
+.wt-sidebar .wt-brand-sub{font-size:11px;color:#b89f5f;margin-top:4px;letter-spacing:.18em;font-weight:500}
+.wt-sidebar .wt-nav{flex:1;padding:16px 12px;overflow-y:auto}
+.wt-sidebar .wt-section{font-size:10.5px;color:#7a9488;padding:16px 12px 8px;letter-spacing:1.8px;text-transform:uppercase;font-weight:500}
+.wt-sidebar .wt-item{
+  display:flex;align-items:center;gap:12px;
+  padding:10px 14px;margin:3px 0;border-radius:7px;
+  color:#cddad2;font-size:14px;font-weight:500;
+  letter-spacing:.02em;line-height:1.5;
+  text-decoration:none;transition:background .18s,color .18s,padding-left .18s;
+  border:none;background:none;width:100%;text-align:left;
+}
+.wt-sidebar .wt-item:hover{background:rgba(201,168,76,.15);color:#faf7ec;text-decoration:none;padding-left:16px}
+.wt-sidebar .wt-item.active{
+  background:linear-gradient(90deg,rgba(201,168,76,.28) 0%,rgba(201,168,76,.08) 100%);
+  color:#faf7ec;font-weight:600;
+  border-left:3px solid #c9a84c;padding-left:11px;
+}
+.wt-sidebar .wt-icon{width:20px;text-align:center;font-size:15.5px;flex-shrink:0}
+.wt-sidebar .wt-foot{padding:16px 20px;border-top:1px solid rgba(201,168,76,.18);font-size:12px;color:#8a9a91}
+.wt-sidebar .wt-foot > div:first-child{color:#faf7ec;font-weight:500;font-size:13px}
+.wt-sidebar .wt-foot .wt-role{color:#c9a84c;font-weight:600;font-size:11px;letter-spacing:.18em;margin-top:6px}
+.wt-sidebar .wt-foot a{color:#8a9a91;text-decoration:none;font-size:12px;transition:color .15s}
+.wt-sidebar .wt-foot a:hover{color:#c9a84c}
+
+body{padding-left:248px !important}
+main,.main,.content{padding:24px 28px !important}
+nav.topbar,[class*="topbar"],.grad nav{padding-left:24px !important}
+nav.grad,.grad{width:calc(100% - 248px);margin-left:248px;box-sizing:border-box}
+
+@media(max-width:900px){
+  .wt-sidebar{width:200px}
+  body{padding-left:200px}
+  nav.grad,.grad{width:calc(100% - 200px);margin-left:200px}
+  table th,table td{padding:8px 10px !important;font-size:12.5px !important}
+}
+@media(max-width:600px){
+  .wt-sidebar{width:160px}
+  body{padding-left:160px}
+  nav.grad,.grad{width:calc(100% - 160px);margin-left:160px}
+  .wt-sidebar .wt-item{font-size:13px;padding:8px 10px}
+  .wt-sidebar .wt-brand-mark{width:32px;height:32px;font-size:14px}
+}
+.wt-sidebar .wt-nav::-webkit-scrollbar{width:5px}
+.wt-sidebar .wt-nav::-webkit-scrollbar-track{background:transparent}
+.wt-sidebar .wt-nav::-webkit-scrollbar-thumb{background:rgba(201,168,76,.25);border-radius:3px}
+.wt-sidebar .wt-nav::-webkit-scrollbar-thumb:hover{background:rgba(201,168,76,.4)}
+</style>`;
+            html = html.replace('</head>', sidebarOnlyCSS + '</head>');
+          }
+          // V2: 注入侧边菜单 JS（需要 needsSidebar）
+          if (needsSidebar) {
+            const sidebarJS = `<script>
+(function(){
+  if(document.querySelector('.wt-sidebar'))return;
+  var path=location.pathname.replace(/^\\/wotu-sys/,'')||'/';
+  function detectRole(p){
+    // 注意：更具体的路径必须放在通用 /dashboard 前面！
+    if(/^\\/dashboard\\/pm|^\\/pm\\//.test(p))return'pm';
+    if(/^\\/dashboard\\/teacher|^\\/teacher\\//.test(p))return'teacher';
+    if(/^\\/dashboard\\/coach|^\\/coach\\//.test(p))return'coach';
+    if(/^\\/dashboard\\/expert|^\\/expert\\//.test(p))return'expert';
+    if(/^\\/dashboard\\/mentor|^\\/mentor\\//.test(p))return'mentor';
+    // 通用 /dashboard 只匹配纯 /dashboard（学员）
+    if(/^\\/dashboard(\\/|$)/.test(p)){
+      try{var c=document.cookie.split(';');for(var i=0;i<c.length;i++){var m=c[i].match(/role=(\\w+)/);if(m)return m[1]}}catch(e){}
+      return'student';
+    }
+    try{var t=document.querySelector('title');if(t){var tx=t.textContent;if(tx.indexOf('PM')>=0||tx.indexOf('项目')>=0)return'pm';if(tx.indexOf('专家')>=0)return'expert';if(tx.indexOf('助教')>=0)return'coach';if(tx.indexOf('班主任')>=0||tx.indexOf('教师')>=0)return'teacher';}}catch(e){}
+    return'student';
+  }
+  function detectActive(p,role){
+    p=p.replace(/^\\/wotu-sys\\//,'').replace(/^\\//,'');
+    var map={student:{dashboard:'dashboard',study:'study',practice:'practice',quizzes:'quiz',exam:'exam',eval:'eval',cert:'cert',skills:'skills',followup:'followup',profile:'profile'},
+      pm:{'dashboard/pm':'pm_dashboard','pm/students':'pm_students','pm/cert':'pm_cert','pm/onboard':'pm_onboard','pm/excellent':'pm_excellent','pm/alumni':'pm_alumni','pm/showcase':'pm_showcase','pm/classes':'pm_classes','pm/users':'pm_users','pm/settings':'pm_settings','pm/exam-config':'exam_config'},
+      teacher:{'dashboard/teacher':'teacher_dashboard','teacher/students':'teacher_students','teacher/schedule':'schedule','teacher/announce':'announce','teacher/instructors':'instructors','teacher/mentorship':'mentorship'},
+      coach:{'dashboard/coach':'coach_dashboard','coach/task-guide':'coach_task_guide','coach/supervise':'coach_supervise','coach/points':'coach_points','coach/excellent':'coach_excellent','coach/scenario':'coach_scenario','coach/review':'coach_dashboard','rubric':'rubric'},
+      expert:{'dashboard/expert':'expert_dashboard','expert/appeal':'expert_appeal','expert/appeal-list':'expert_appeal_list','rubric':'rubric'},
+      mentor:{'dashboard/mentor':'mentor_dashboard'}};
+    return(map[role]||{})[p]||'';
+  }
+  function detectUserName(){
+    try{
+      var e=document.querySelector('.user-name,.display-name,[data-role]');
+      if(e&&e.textContent&&e.textContent.trim())return e.textContent.trim();
+    }catch(e){}
+    try{
+      var n=document.body.innerText.match(/([\\u4e00-\\u9fa5]{2,4}\\d{0,3})/);
+      if(n)return n[1];
+    }catch(e){}
+    return'';
+  }
+  var role=detectRole(path);
+  var active=detectActive(path,role);
+  var base='/wotu-sys';
+  var menus={
+    student:[
+      {section:'实训闭环'},
+      {icon:'◈',label:'工作台',href:base+'/dashboard',key:'dashboard'},
+      {icon:'📖',label:'学·课程学习',href:base+'/study',key:'study'},
+      {icon:'✍️',label:'练·实操训练',href:base+'/practice',key:'practice'},
+      {icon:'📝',label:'测·知识测验',href:base+'/quizzes',key:'quiz'},
+      {icon:'🎯',label:'考·结训大考',href:base+'/exam',key:'exam'},
+      {icon:'📊',label:'评·能力画像',href:base+'/eval',key:'eval'},
+      {icon:'✦',label:'我的证书',href:base+'/cert',key:'cert'},
+      {section:'结业转化'},
+      {icon:'🛠',label:'上岗技能清单',href:base+'/skills',key:'skills'},
+      {icon:'🚀',label:'上岗陪跑',href:base+'/followup',key:'followup'},
+      {icon:'👤',label:'我的档案',href:base+'/profile',key:'profile'}
+    ],
+    pm:[
+      {section:'项目组'},
+      {icon:'◈',label:'数据总览',href:base+'/dashboard/pm',key:'pm_dashboard'},
+      {icon:'☷',label:'学员档案',href:base+'/pm/students',key:'pm_students'},
+      {icon:'✓',label:'结业认证',href:base+'/pm/cert',key:'pm_cert'},
+      {section:'结业转化'},
+      {icon:'🚀',label:'上岗跟踪',href:base+'/pm/onboard',key:'pm_onboard'},
+      {section:'校友生态'},
+      {icon:'⭐',label:'优秀学员',href:base+'/pm/excellent',key:'pm_excellent'},
+      {icon:'🎓',label:'校友会',href:base+'/pm/alumni',key:'pm_alumni'},
+      {icon:'🏆',label:'标杆案例',href:base+'/pm/showcase',key:'pm_showcase'},
+      {icon:'⚙',label:'考卷管理',href:base+'/pm/exam-config',key:'exam_config'},
+      {icon:'👥',label:'账号管理',href:base+'/pm/users',key:'pm_users'},
+      {icon:'🏫',label:'班级批次',href:base+'/pm/classes',key:'pm_classes'},
+      {icon:'🔧',label:'系统设置',href:base+'/pm/settings',key:'pm_settings'}
+    ],
+    teacher:[
+      {section:'班主任'},
+      {icon:'◈',label:'班级进度',href:base+'/dashboard/teacher',key:'teacher_dashboard'},
+      {icon:'☷',label:'学员明细',href:base+'/teacher/students',key:'teacher_students'},
+      {icon:'📅',label:'课程日程',href:base+'/teacher/schedule',key:'schedule'},
+      {icon:'📢',label:'通知公告',href:base+'/teacher/announce',key:'announce'},
+      {icon:'👨‍🏫',label:'讲师名单',href:base+'/teacher/instructors',key:'instructors'},
+      {section:'结业转化'},
+      {icon:'🤝',label:'带教管理',href:base+'/teacher/mentorship',key:'mentorship'}
+    ],
+    coach:[
+      {section:'带练督导'},
+      {icon:'📖',label:'任务指南',href:base+'/coach/task-guide',key:'coach_task_guide'},
+      {icon:'📡',label:'督导工作台',href:base+'/coach/supervise',key:'coach_supervise'},
+      {icon:'🏅',label:'积分激励',href:base+'/coach/points',key:'coach_points'},
+      {icon:'⭐',label:'优秀评选',href:base+'/coach/excellent',key:'coach_excellent'},
+      {section:'评价审核'},
+      {icon:'◈',label:'实操审核',href:base+'/dashboard/coach',key:'coach_dashboard'},
+      {icon:'⚡',label:'情景应变评分',href:base+'/coach/scenario',key:'coach_scenario'},
+      {icon:'📏',label:'评分锚点',href:base+'/rubric',key:'rubric'}
+    ],
+    expert:[
+      {section:'专家'},
+      {icon:'◈',label:'成绩终审',href:base+'/dashboard/expert',key:'expert_dashboard'},
+      {icon:'⚖️',label:'申诉复核',href:base+'/expert/appeal-list',key:'expert_appeal_list'},
+      {icon:'📏',label:'评分锚点',href:base+'/rubric',key:'rubric'}
+    ],
+    mentor:[
+      {section:'业务导师'},
+      {icon:'◈',label:'我的学员',href:base+'/dashboard/mentor',key:'mentor_dashboard'}
+    ]
+  };
+  var items=menus[role]||menus.student;
+  var sections='';
+  items.forEach(function(it){
+    if(it.section){sections+='<div class=\"wt-section\">'+it.section+'</div>';}
+    else{var cls='wt-item'+(it.key===active?' active':'');
+      sections+='<a class=\"'+cls+'\" href=\"'+it.href+'\"><span class=\"wt-icon\">'+it.icon+'</span> '+it.label+'</a>';}
+  });
+  var roleNames={student:'学员',teacher:'班主任',coach:'助教',expert:'专家',pm:'PM',mentor:'业务导师'};
+  var name=detectUserName();
+  var sb=document.createElement('aside');
+  sb.className='wt-sidebar';
+  sb.innerHTML='<div class=\"wt-brand\"><div class=\"wt-brand-mark\">沃</div><div><div class=\"wt-brand-text\">沃土计划</div><div class=\"wt-brand-sub\">'+(roleNames[role]||'实训')+' · 工作台</div></div></div><nav class=\"wt-nav\">'+sections+'</nav><div class=\"wt-foot\"><div>'+(name||'已登录')+'</div><div class=\"wt-role\">'+(roleNames[role]||'').toUpperCase()+'</div><div style=\"margin-top:8px\"><a href=\"'+base+'/logout\">退出登录</a></div></div>';
+  document.body.insertBefore(sb,document.body.firstChild);
+})();
+</script>`;
+            html = html.replace('</body>', sidebarJS + '</body>');
+          }
           const sc = respHeaders.get('Set-Cookie');
           if (sc) respHeaders.set('Set-Cookie', sc.replace(/Path=\/(?!wotu-sys)/g, 'Path=/wotu-sys'));
           respHeaders.delete('Content-Length');
@@ -5649,10 +5902,10 @@ $1    <!-- 风声分隔装饰 -->`
         return jsonResponse({ error: 'scene_cards not found' }, 404);
       } catch (e) { return jsonResponse({ error: e.message }, 500); }
     }
-    // GET /api/wotu/packs — 读取 data/v3/packs.json
+    // GET /api/wotu/packs — 读取 wotu/packs.json
     if (path === '/api/wotu/packs') {
       try {
-        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/data/v3/packs.json'));
+        const assetResp = await env.ASSETS.fetch(new Request('https://fakehost/wotu/packs.json'));
         if (assetResp.ok) {
           return new Response(await assetResp.text(), {
             status: 200, headers: { 'Content-Type': 'application/json;charset=UTF-8', 'Access-Control-Allow-Origin': 'https://fengsheng.tech', 'Cache-Control': 'public, max-age=300' }
