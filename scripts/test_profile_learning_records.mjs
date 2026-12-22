@@ -185,4 +185,41 @@ test('画像练习次数认 journal：journal-only 的新练习不再显示 0 �
   assert.equal(d.practiceCount, 0, '覆盖场景数仍以完成口径统计，不被 journal 次数顶替');
   const level = w.computeLevel(hard, soft, d, w.computeFiveSources(d, hard, soft));
   assert.equal(level.practiceCount, 2);
+  assert.strictEqual(typeof level.practiceSceneCount, 'number', '等级对象必须携带 practiceSceneCount（覆盖场景数）');
+});
+
+test('等级面板 gap 用场景数展示：次数与场景数语义分离，避免 "场景 40/18" 失真', async (t) => {
+  const w = setup(t, {});
+  // 构造一个 loadAllData 返回的 d 对象：次数 6 > 覆盖场景数 2
+  // 模拟 loadAllData 在 journal+legacy 合并口径下输出的数据
+  const d = {
+    care: null,
+    exam: {},
+    practiceAttemptCount: 6,  // 次数：两个场景各练 3 次
+    practiceCount: 2,          // 覆盖：只覆盖 2 个不同场景
+    practiceAvg: 90,
+    practiceSceneIds: ['price-haggle', 'need-discovery'],
+    reviews: {},
+  };
+  const fs = w.computeFiveSources(d, hard, soft);
+  const level = w.computeLevel(hard, soft, d, fs);
+  // level 对象里两者必须分离：practiceCount=次数、practiceSceneCount=覆盖场景数
+  assert.equal(level.practiceCount, 6, 'level.practiceCount 承载次数');
+  assert.equal(level.practiceSceneCount, 2, 'level.practiceSceneCount 承载覆盖场景数');
+  assert.ok(level.practiceCount >= level.practiceSceneCount, '次数 ≥ 场景数恒成立');
+
+  // 源码断言：profile/index.html 的 gap 渲染必须引用 practiceSceneCount，不能用 practiceCount（次数）当分子
+  // 改前硬编码 lv.practiceCount 会把次数当场景数显示，出现 "场景 40/18"
+  const profileSource = readFileSync(resolve(root, 'academy/profile/index.html'), 'utf8');
+  // gap 模板（约 1758 行）的特征：紧接 "senior" 分支、用 practiceTotalForDomain 做分母
+  const gapLine = profileSource.split('\n').find((l) =>
+    l.includes('gapParts.push') && l.includes('practiceTotalForDomain')
+  );
+  assert.ok(gapLine, 'profile/index.html 中必须存在 gapParts.push ... practiceTotalForDomain 的 gap 行');
+  assert.match(gapLine, /practiceSceneCount/, 'gap 模板必须引用 practiceSceneCount（场景数）');
+  assert.doesNotMatch(
+    gapLine,
+    /lv\.practiceCount[^S]/,
+    'gap 模板不能用 lv.practiceCount（次数）当场景分子'
+  );
 });

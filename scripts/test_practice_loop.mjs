@@ -427,6 +427,27 @@ test('练习次数统一口径：journal attempts + 旧逐次明细 + 旧完成�
   assert.equal(progress.practiceAttemptTotal(null, {}, {
     'decor-waterproof': [{ at: '2026-12-10T00:00:00.000Z', domain: 'DECOR' }],
   }, 'TRANSACTION'), 0);
+  // 关键：无域 decor- 前缀明细按前缀规则归 DECOR，不得硬编码归 TRANSACTION（必须修 1）
+  assert.equal(progress.practiceAttemptTotal(null, {}, {
+    'decor-waterproof': [{ at: '2026-12-10T00:00:00.000Z' }],
+  }, 'DECOR'), 1, '无域 decor- 前缀明细应归 DECOR');
+  assert.equal(progress.practiceAttemptTotal(null, {}, {
+    'decor-waterproof': [{ at: '2026-12-10T00:00:00.000Z' }],
+  }, 'TRANSACTION'), 0, '无域 decor- 前缀明细不得串入 TRANSACTION');
+  // 无域 TRANSACTION 前缀场景（非 decor-）归 TRANSACTION
+  assert.equal(progress.practiceAttemptTotal(null, {}, {
+    'price-haggle': [{ at: '2026-12-10T00:00:00.000Z' }],
+  }, 'TRANSACTION'), 1, '无域非 decor- 前缀明细应归 TRANSACTION');
+  assert.equal(progress.practiceAttemptTotal(null, {}, {
+    'price-haggle': [{ at: '2026-12-10T00:00:00.000Z' }],
+  }, 'DECOR'), 0, '无域非 decor- 前缀明细不得串入 DECOR');
+  // 无域 decor 明细 + 同场景无域 done 标记：明细计 DECOR，done 不重复补
+  assert.equal(progress.practiceAttemptTotal(null, { 'decor-waterproof': {} }, {
+    'decor-waterproof': [{ at: '2026-12-10T00:00:00.000Z' }],
+  }, 'DECOR'), 1, '明细已计 DECOR，done 不再补 1 次');
+  assert.equal(progress.practiceAttemptTotal(null, { 'decor-waterproof': {} }, {
+    'decor-waterproof': [{ at: '2026-12-10T00:00:00.000Z' }],
+  }, 'TRANSACTION'), 0, '无域 decor 明细+done 不得串 TRANSACTION');
   // 坏数据安全回退
   assert.equal(progress.practiceAttemptTotal('{bad json', '[]', '{bad json', 'TRANSACTION'), 0);
 
