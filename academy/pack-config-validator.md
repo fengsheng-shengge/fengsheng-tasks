@@ -43,3 +43,11 @@ R2 逐字判据(#541) literacyIds 与字典挂载不等 — 多出: "BK-S6-L1"�
 ```
 R2 逐字判据(#541) literacyIds 与字典挂载不等 — 多出: 无 ; 缺少: "BK-S3-L1"（字典挂在 BK-03）
 ```
+
+## 五包重跑（验收用）
+
+`node scripts/r2_gate_rerun.mjs`：闸门与字典都取 `origin/main`，五包按 PR 号 + 当次 PR head SHA 取内容，
+输出 JSON + MD 到 `/home/trae/r2-gate/`（仓库工作树外），含双时区时间戳、gate commit、dict commit、pack SHA。
+
+闸门源码里找不到 R2 判据时直接非零退出（exit 3），提示「R2 未入 main，不得出验收输出」——
+旧闸（无 R2）的结果不得当验收证据。合并门槛＝新闸下五包各自 `[]`，且重跑时间戳晚于 R2 合入 main 的时间。
