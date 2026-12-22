@@ -5392,8 +5392,9 @@ $1    <!-- 风声分隔装饰 -->`
           // 线上 Flask 老模板字体混乱（strong 12.8px/14px/16px 不一、表格 padding 1px、侧边栏缺失）
           const globalTypeCSS = `<style>
 /* ═══════════════════════════════════════════════════
-   Worker 注入：全局字体 + 排版修复 V3
+   Worker 注入：全局字体 + 排版修复 V4
    线上 Flask 是老模板，需要 Worker 补全
+   V4: 扩展标题类到常见 div class + 响应式断点调到 720px
    ═══════════════════════════════════════════════════ */
 *{box-sizing:border-box}
 html,body{
@@ -5404,9 +5405,11 @@ html,body{
   letter-spacing:.015em !important;
   color:#1e2e24 !important;
 }
-/* 标题统一用衬线体（品牌调性） */
+/* 标题统一用衬线体（品牌调性）— V4 扩展到常见 div 标题类 */
 h1,h2,h3,h4,h5,h6,.font-serif,.serif,
-[class*="page-title"],[class*="page-heading"]{
+[class*="page-title"],[class*="page-heading"],
+.stat-value,.card-title,.page-header,.main-title,.section-title,
+.login-visual h1,.login-form-box h2{
   font-family:"Noto Serif SC","Source Han Serif SC",
              "Songti SC","STSong","SimSun",serif !important;
   letter-spacing:.05em !important;
@@ -5420,17 +5423,22 @@ h1,h2,h3,h4,h5,h6,.font-serif,.serif,
 h1{font-size:clamp(22px,2.4vw,28px) !important;line-height:1.3 !important}
 h2{font-size:clamp(18px,1.8vw,22px) !important;line-height:1.35 !important}
 h3{font-size:clamp(15px,1.4vw,18px) !important;line-height:1.4 !important}
+/* V4: 老模板 stat-value/card-title 给合理字号 */
+.stat-value{font-size:clamp(26px,3vw,36px) !important;line-height:1.2 !important;font-weight:700 !important}
+.card-title{font-size:clamp(15px,1.6vw,18px) !important;line-height:1.35 !important}
+.stat-label{font-size:12px !important;color:#6b7a72 !important;letter-spacing:.05em !important}
 body{font-size:15px !important;line-height:1.65 !important}
 p,li,td,th,label,span{line-height:1.6 !important}
 small,.small,.muted,footer{font-size:12.5px !important;color:#6b7a72 !important}
 strong,b,.font-bold{font-size:inherit !important;font-weight:600 !important}
 
 /* 表格：老模板 th/td padding 仅 1px */
-table,table.wind-table{font-size:14px !important;border-collapse:separate !important;border-spacing:0 !important}
-table th,table td,table.wind-table th,table.wind-table td{
+table,table.wind-table,table.data{font-size:14px !important;border-collapse:separate !important;border-spacing:0 !important}
+table th,table td,table.wind-table th,table.wind-table td,
+table.data th,table.data td{
   padding:10px 14px !important;font-size:13.5px !important;border-bottom:1px solid #e8e3d4 !important;
 }
-table th,table.wind-table th{
+table th,table.wind-table th,table.data th{
   font-weight:600 !important;font-size:12.5px !important;letter-spacing:.08em !important;
   text-transform:uppercase !important;color:#4a5850 !important;background:rgba(23,54,36,.03) !important;
 }
@@ -5496,13 +5504,13 @@ main,.main,.content{padding:24px 28px !important}
 nav.topbar,[class*="topbar"],.grad nav{padding-left:24px !important}
 nav.grad,.grad{width:calc(100% - 248px);margin-left:248px;box-sizing:border-box}
 
-@media(max-width:900px){
+@media(max-width:720px){
   .wt-sidebar{width:200px}
   body{padding-left:200px}
   nav.grad,.grad{width:calc(100% - 200px);margin-left:200px}
   table th,table td{padding:8px 10px !important;font-size:12.5px !important}
 }
-@media(max-width:600px){
+@media(max-width:480px){
   .wt-sidebar{width:160px}
   body{padding-left:160px}
   nav.grad,.grad{width:calc(100% - 160px);margin-left:160px}
