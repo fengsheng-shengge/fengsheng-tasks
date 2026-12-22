@@ -446,7 +446,7 @@ window.FSJson = (function () {
       <a href="#academy-next-action" class="btn-primary">查看我的下一步</a>
       <a href="/care-test/" class="btn-secondary">先测能力短板 · <span id="heroTestMin">20</span> 分钟</a>
     </div>
-    <div class="hero-trust">5 个服务领域 · <span id="heroPositionCombos">15</span> 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考试题库</div>
+    <div class="hero-trust"><span data-fs-count="academy_service_domains">—</span> 个服务领域 · <span data-fs-count="academy_position_combos">—</span> 个领域岗位组合 · <span data-fs-count="academy_dimension_sets">—</span> 套 <span data-fs-count="academy_business_dims">—</span> 个业务维度 + <span data-fs-count="academy_soft_dims">—</span> 个素养维度 · <span id="academyQuizCount">240</span> 道考试题库</div>
   </div>
   <figure>
     <div class="academy-hero-media">
@@ -1252,31 +1252,6 @@ window.FSJson = (function () {
       if (emptyNote) emptyNote.hidden = data.ext_courses !== 0;
     })
     .catch(function () { /* 保持占位符 */ });
-})();
-</script>
-<script>
-/* 首屏「领域岗位组合数」：运行时统计 data/v3/dimensions_multi.json 中每个 domain 的 positions 合计，
-   页面里的 15 是读取失败时的兜底值（权威表当前为 3+2+5+2+3=15），读到后由脚本覆盖，不写第二处数字。 */
-(function () {
-  var comboEl = document.getElementById('heroPositionCombos');
-  if (!comboEl) return;
-  var MULTI_URL = '/data/v3/dimensions_multi.json';
-  var req = (window.FSJson && typeof window.FSJson.get === 'function')
-    ? window.FSJson.get(MULTI_URL)
-    : fetch(MULTI_URL, { cache: 'no-cache' }).then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    });
-  req.then(function (data) {
-    var domains = data && data.domains;
-    if (!domains || typeof domains !== 'object') return;
-    var total = 0;
-    Object.keys(domains).forEach(function (key) {
-      var positions = domains[key] && domains[key].positions;
-      if (Array.isArray(positions)) total += positions.length;
-    });
-    if (total > 0) comboEl.textContent = String(total);
-  }).catch(function () { /* 读取失败保留兜底值 */ });
 })();
 </script>
 </body>

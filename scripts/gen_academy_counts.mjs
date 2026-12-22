@@ -7,6 +7,7 @@
  * - 专业硬技能维度数：js/domain-config.js 的 DIMENSIONS.DECOR 长度
  * - 软技能维度数：js/domain-config.js 的 SOFT_DIMS.DECOR 长度
  * - 外部推荐课门数：academy/ext-courses/index.html 实际列出的课程卡数量
+ * - 服务领域 / 领域岗位组合 / 维度套数 / 业务维度 / 素养维度：data/academy-v1.4.2.json（学院现行唯一数据源）
  *
  * 用法：
  *   node scripts/gen_academy_counts.mjs           # 写入
@@ -63,6 +64,21 @@ function countExtCourses(html) {
   return cards.length;
 }
 
+// 学院口径：岗位组合 = v1.4.2 positions 实际条目数；领域/维度套数/业务维度从 dimensionSets 结构直接统计，
+// 不读 stats 里的汇总字段，避免汇总字段与明细脱节。
+function parseAcademy(dataset) {
+  const sets = dataset.dimensionSets || [];
+  const domains = new Set();
+  sets.forEach((set) => (set.domains || []).forEach((code) => domains.add(code)));
+  return {
+    serviceDomains: domains.size,
+    positionCombos: (dataset.positions || []).length,
+    dimensionSets: sets.length,
+    businessDims: sets.reduce((sum, set) => sum + (set.dimensions || []).length, 0),
+    softDims: (dataset.softDimensions || []).length,
+  };
+}
+
 const courses = parseCourses(read('academy/core-courses/learn/index.html'));
 const coreCourses = Object.keys(courses).length;
 const hardCourses = Object.keys(courses).filter((k) => /^DIM-/.test((courses[k] || {}).dim || '')).length;
@@ -71,6 +87,7 @@ const coreChapters = Object.keys(courses)
   .reduce((sum, key) => sum + ((courses[key] && courses[key].chapters) || []).length, 0);
 const { hard, soft } = parseDomainConfig();
 const extCourses = countExtCourses(read('academy/ext-courses/index.html'));
+const academy = parseAcademy(JSON.parse(read('data/academy-v1.4.2.json')));
 
 const payload = {
   core_courses: coreCourses,
@@ -80,6 +97,11 @@ const payload = {
   ext_courses: extCourses,
   hard_dims: hard,
   soft_dims: soft,
+  academy_service_domains: academy.serviceDomains,
+  academy_position_combos: academy.positionCombos,
+  academy_dimension_sets: academy.dimensionSets,
+  academy_business_dims: academy.businessDims,
+  academy_soft_dims: academy.softDims,
   sources: {
     hard_courses: 'academy/core-courses/learn/index.html · dim 以 DIM- 开头的课程数',
     soft_courses: 'academy/core-courses/learn/index.html · dim 以 SOFT- 开头的课程数',
@@ -88,6 +110,11 @@ const payload = {
     ext_courses: 'academy/ext-courses/index.html · 实际课程卡数量',
     hard_dims: 'js/domain-config.js · DIMENSIONS.DECOR',
     soft_dims: 'js/domain-config.js · SOFT_DIMS.DECOR',
+    academy_service_domains: 'data/academy-v1.4.2.json · dimensionSets[].domains 去重',
+    academy_position_combos: 'data/academy-v1.4.2.json · positions 条目数',
+    academy_dimension_sets: 'data/academy-v1.4.2.json · dimensionSets 套数',
+    academy_business_dims: 'data/academy-v1.4.2.json · dimensionSets[].dimensions 合计',
+    academy_soft_dims: 'data/academy-v1.4.2.json · softDimensions 条目数',
   },
 };
 const text = JSON.stringify(payload, null, 2) + '\n';
@@ -98,9 +125,9 @@ if (process.argv.includes('--check')) {
     console.error('❌ data/academy-counts.json 已漂移，请运行 node scripts/gen_academy_counts.mjs 重新生成');
     process.exit(1);
   }
-  console.log(`✅ academy-counts 一致：通用课 ${coreCourses} 门 / ${coreChapters} 章，外部推荐课 ${extCourses} 门，硬技能 ${hard} 维 + 软技能 ${soft} 维`);
+  console.log(`✅ academy-counts 一致：通用课 ${coreCourses} 门 / ${coreChapters} 章，外部推荐课 ${extCourses} 门，硬技能 ${hard} 维 + 软技能 ${soft} 维，${academy.serviceDomains} 个领域 / ${academy.positionCombos} 个岗位组合`);
   process.exit(0);
 }
 
 writeFileSync(OUT, text);
-console.log(`✅ 已写入 data/academy-counts.json：通用课 ${coreCourses} 门（硬 ${hardCourses} / 软 ${softCourses}）/ ${coreChapters} 章，外部推荐课 ${extCourses} 门，硬技能 ${hard} 维 + 软技能 ${soft} 维`);
+console.log(`✅ 已写入 data/academy-counts.json：通用课 ${coreCourses} 门（硬 ${hardCourses} / 软 ${softCourses}）/ ${coreChapters} 章，外部推荐课 ${extCourses} 门，硬技能 ${hard} 维 + 软技能 ${soft} 维，${academy.serviceDomains} 个领域 / ${academy.positionCombos} 个岗位组合`);

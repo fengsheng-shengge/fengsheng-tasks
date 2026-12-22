@@ -86,13 +86,3 @@ if (topsEl) {
   setInterval(paint, 600);
   paint();
 }
-
-
-// 首屏的旧硬编码计数（13 岗位 / 硬7 + 软5）一并改到 v1.4.2 口径。
-(function () {
-  const heroTrust = document.querySelector('.hero-trust');
-  if (!heroTrust) return;
-  const quiz = document.getElementById('academyQuizCount');
-  const quizText = quiz ? quiz.textContent : '240';
-  heroTrust.innerHTML = '5 个服务领域 · ' + dataset.positions.length + ' 个领域岗位组合 · 4 套 ' + dataset.stats.businessDimensions + ' 个业务维度 + ' + dataset.stats.softDimensions + ' 个素养维度 · <span id="academyQuizCount">' + quizText + '</span> 道考试题库';
-})();

@@ -55,7 +55,7 @@ const scenes = [
   { id: 'decor-handoff', domain: 'DECOR', dim: 'DIM-6' },
 ];
 
-test('权威配置：5 个领域共 15 个领域岗位组合，权重完整且和为 1', () => {
+test('权威权重表：5 个领域共 15 条岗位权重（家装按 5 岗归并，非首页岗位组合口径），权重完整且和为 1', () => {
   const expected = {
     TRANSACTION: ['BROKER', 'NEW_HOME', 'LEASE'],
     ASSET: ['PM', 'LANDLORD'],
