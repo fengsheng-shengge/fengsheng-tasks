@@ -486,11 +486,10 @@ function render() {
     '</div>';
 
   html += genericNotice;
-  // PK-BK-DIM2 是 BK 专属包：只对 BROKER（或 v1.4.2 BK 码）显示，
-  // 不命中 NH-01 / LS-03 等共用 DIM-2 课程页。
-  var _rawPackPosition = (ctxParams.get('position') || ctxParams.get('role') || '').toUpperCase();
-  if (course.dim === 'DIM-2' && ctxDomain === 'TRANSACTION' && (ctxPosition === 'BROKER' || _rawPackPosition === 'BK')) {
-    html += '<div class="pack-entry"><a href="/academy/pack/?pack=PK-BK-DIM2&domain=TRANSACTION&position=BK">进入 PK-BK-DIM2 学习包：测 5 题 · 3 节 micro · 练 4 轮 · 10 题 · 3 条红线门 →<small>内容源 docs/academy-demand-insight-v1 @ a30b6b9（#554），课程仍为 BK-01 / BK-02</small></a></div>';
+  // A2：学习包入口由 CONTENT_PACKS 注册表推导（按 domain/position/dimension），页面不写死包名。
+  if (course.dim && ctxDomain === 'TRANSACTION') {
+    var _packPosition = ctxPosition === 'BROKER' ? 'BK' : ctxPosition;
+    html += '<div class="pack-entry" data-pack-dim="' + course.dim + '" data-pack-position="' + _packPosition + '"></div>';
   }
   var qPerDim = ctxDomain === 'DECOR' ? 5 : 10;
 
@@ -546,6 +545,8 @@ function render() {
   html += '</div>';
 
   root.innerHTML = html;
+  // 独立模块补齐包入口；旧测试/静态渲染环境没有该函数时跳过，不影响主渲染。
+  if (typeof hydratePackEntries === 'function') hydratePackEntries(root);
   if (window.AcademyContext) {
     var context = learningContext();
     window.AcademyContext.syncLinks(document, {
@@ -560,6 +561,27 @@ function render() {
     var targetChapter = root.querySelectorAll('.chapter')[chapterParam];
     if (targetChapter) targetChapter.classList.add('chapter-open');
   }
+}
+
+// A2：学习包入口按注册表补齐；没有对应包（或模块加载失败）就把占位删掉，不留空壳。
+function hydratePackEntries(root) {
+  var holders = root.querySelectorAll('[data-pack-dim]');
+  if (!holders.length) return;
+  import('/academy/content-pack.mjs').then(function (mod) {
+    holders.forEach(function (el) {
+      var dim = el.getAttribute('data-pack-dim');
+      var position = (el.getAttribute('data-pack-position') || '').toUpperCase();
+      var ids = Object.keys(mod.CONTENT_PACKS).filter(function (id) {
+        var meta = mod.CONTENT_PACKS[id];
+        return meta.dimensionCode === dim && (!position || meta.positionCode === position);
+      });
+      if (!ids.length) { el.remove(); return; }
+      el.innerHTML = ids.map(function (id) {
+        return '<a href="' + mod.packEntryHref(id) + '">进入 ' + id + ' 学习包：' + mod.CONTENT_PACKS[id].packName +
+          ' →<small>课程仍是 ' + mod.CONTENT_PACKS[id].courseIds.join(' / ') + '，学习包不改 courses[]</small></a>';
+      }).join('<br>');
+    });
+  }).catch(function () { holders.forEach(function (el) { el.remove(); }); });
 }
 
 function toggleChapter(el) {

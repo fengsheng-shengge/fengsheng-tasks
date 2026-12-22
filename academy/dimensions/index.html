@@ -47,10 +47,17 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
 </style>
 </head>
 <body>
+<noscript>
+  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
+    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
+  </div>
+</noscript>
+
 <div class="wrap">
   <div class="top"><a href="/academy/">← 学习成长中心</a><span id="ds-version">v1.4.2</span></div>
   <h1>岗位能力维度</h1>
   <p class="lead">按域查维度词汇表，按岗位只画有做法的维度。排序只看做法条数，条数不等于重要度。</p>
+  <div class="notice" id="context-notice" hidden></div>
   <div class="block"><span class="kicker">服务领域</span><div class="chips" id="domain-chips"></div></div>
   <div id="domain-view" hidden>
     <div class="setname" id="set-name"></div>
@@ -78,6 +85,8 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
     positionDimensionCards, softDrawableView, caveatText, validateDataset,
     legacyPositionCode, legacyDecorLearnRoleCode, UNMAPPED_LEGACY_POSITIONS
   } from "../dimension-model.mjs";
+  import { resolveDomainContext, resolvePositionContext } from "../dimension-context.mjs";
+  import { CONTENT_PACKS, packEntryHref } from "../content-pack.mjs";
 
   const params = new URLSearchParams(location.search);
   const domainCodes = ["TRANSACTION", "ASSET", "DECOR", "AFTER", "SPECIAL"];
@@ -91,25 +100,37 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
   }
 
   function render() {
-    const domain = domainCodes.includes(params.get("domain")) ? params.get("domain") : domainCodes[0];
+    // 缺 domain/position 参数或未知域/未知岗位：一律给明确默认提示，不留空白页或空卡片。
+    const domainCtx = resolveDomainContext({
+      domainParam: params.get("domain"),
+      domainCodes,
+      domainName: (code) => {
+        const stat = dataset.domainStats.find((x) => x.domainCode === code);
+        return stat ? stat.domainName : code;
+      },
+    });
+    const domain = domainCtx.domain;
     const set = getDimensionSet(dataset, domain);
     const positions = getDomainPositions(dataset, domain);
-    const rawPosition = (params.get("position") || params.get("role") || "").trim().toUpperCase();
-    let positionCode = "";
+    const posCtx = resolvePositionContext({
+      domain,
+      positions,
+      rawPosition: params.get("position") || params.get("role") || "",
+      learnRole: params.get("learnRole"),
+      legacyPositionCode,
+      legacyLearnRoleCode: legacyDecorLearnRoleCode,
+      unmappedPositions: UNMAPPED_LEGACY_POSITIONS[domain] || [],
+    });
+    const positionCode = posCtx.code;
     let legacyNotice = "";
-    if (!rawPosition) {
-      positionCode = positions[0].code;
-    } else if (positions.some((p) => p.code === rawPosition)) {
-      positionCode = rawPosition;
-    } else {
-      positionCode = legacyDecorLearnRoleCode(params.get("learnRole")) || legacyPositionCode(domain, rawPosition) || "";
-      if (!positions.some((p) => p.code === positionCode)) positionCode = "";
-      if (!positionCode) {
-        legacyNotice = (UNMAPPED_LEGACY_POSITIONS[domain] || []).includes(rawPosition)
-          ? "原「安装师傅」负责定制家具 / 厨卫安装，在 v1.4.2 尚未单独设岗，不能对应现有 9 个家装岗位。请重新选择岗位。"
-          : "未识别岗位参数「" + rawPosition + "」，请重新选择岗位。";
-      }
+    if (posCtx.unmapped) {
+      const fallback = positions.find((p) => p.code === positionCode);
+      legacyNotice = "原「安装师傅」负责定制家具 / 厨卫安装，字典里尚未单独设岗，不能对应现有家装岗位；"
+        + "已默认展示「" + ((fallback && fallback.name) || positionCode) + "」，请重新选择岗位。";
     }
+    const contextNotices = [domainCtx.notice, posCtx.notice].filter(Boolean);
+    $("context-notice").hidden = contextNotices.length === 0;
+    $("context-notice").textContent = contextNotices.join(" ");
     const position = positionCode ? getPosition(dataset, domain, positionCode) : { domain, name: "请选择一个岗位", stages: [], dimensionProfile: { active: [], counts: {}, activeCount: 0, missing: [], competencyCount: 0 } };
     window.__v142PositionCode = positionCode;
 
@@ -130,9 +151,14 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
     $("legacy-notice").textContent = legacyNotice;
     const cards = positionDimensionCards(dataset, position);
     $("dimension-grid").innerHTML = cards.map((d) => {
-      const packLink = domain === "TRANSACTION" && positionCode === "BK" && d.code === "DIM-2"
-        ? `<a class="pack-link" href="/academy/pack/?pack=PK-BK-DIM2&domain=TRANSACTION&position=BK">进入 PK-BK-DIM2 学习包 →</a>`
-        : "";
+      // A2：包入口由注册表按 domain/position/dimension 推导；同维多包（DIM-3）全部列出。
+      const packIds = Object.keys(CONTENT_PACKS).filter((id) => {
+        const meta = CONTENT_PACKS[id];
+        return meta.domainCode === domain && meta.positionCode === positionCode && meta.dimensionCode === d.code;
+      });
+      const packLink = packIds.map((id) =>
+        `<a class="pack-link" href="${packEntryHref(id)}">进入 ${esc(id)} 学习包 →</a>`
+      ).join("");
       return `<article class="dimcard" data-dim="${esc(d.code)}">` +
         `<div class="code">${esc(d.code)}</div><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p>` +
         `<div class="count">${esc(d.label)}</div><div class="caveat">${esc(caveatText(dataset))}</div>` +

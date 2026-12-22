@@ -1137,7 +1137,7 @@
     <div class="care-card" style="grid-column: span 2;">
       <div class="care-num">07</div>
       <div class="care-title">风声智能工具 · 入行第一天就用</div>
-      <div class="care-desc">楼书自动生成 · VR 带看远程演练 · 循证知识库（<span data-truth="summary.entries_total" data-format="int">6,413</span> 条）——我们把经纪人的"外挂"直接教你用</div>
+      <div class="care-desc">楼书自动生成 · VR 带看远程演练 · 循证知识库（<span data-truth="summary.entries_total" data-format="int">6,427</span> 条）——我们把经纪人的"外挂"直接教你用</div>
     </div>
   </div>
 </section>
@@ -1740,21 +1740,21 @@
  *
  * 使用方式（两步）：
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
  *        <script src="/assets/truth-loader.js"><\/script>
  *
  * data-format 说明：
- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
+ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
  *
  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
- *   <div id="dictStatNum">6413</div>
+ *   <div id="dictStatNum">6427</div>
  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
  *
  * 数据源优先级：
@@ -1858,7 +1858,8 @@
       'dictDomainStatNum':    'summary.domains_count',
       'quizStatNum':          'summary.quiz_total_questions',
       'quizStatModules':      'quiz.files_count',
-      'quizHowNum':           'summary.quiz_total_questions',
+      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
+      'quizHowNum':           'summary.self_test_total',
       'heroEntryCount':       'summary.entries_total',
       'heroDomainCount':      'summary.domains_count',
       'kbMetricEntries':      'summary.entries_total',
@@ -1870,18 +1871,16 @@
       'academyQuizCount2':    'summary.exam_transaction_max_questions',
       'academyQuizBig':       'summary.exam_transaction_max_questions',
       'academyQuizTotal':     'summary.exam_transaction_max_questions',
-      'qeTotal':              'summary.quiz_total_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
 
+    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
     var academyDomain = window.CURRENT_DOMAIN
       || new URLSearchParams(window.location.search).get('domain')
       || 'TRANSACTION';
-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
-      ? 'summary.exam_special_questions'
-      : academyDomain === 'DECOR'
-        ? 'summary.exam_decor_questions'
-        : 'summary.exam_transaction_max_questions';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
+      ? 'summary.exam_decor_questions'
+      : 'summary.exam_transaction_max_questions';
     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
     });
@@ -1895,8 +1894,6 @@
 
       var path = LEGACY_MAP[id];
       var val = getTruthAtPath(truth, path);
-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
       if (val !== undefined) {
         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
         var INTEGER_IDS = [
@@ -1904,7 +1901,7 @@
           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
           'guideEntryCount', 'guideDomainCount',
           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
+          'academyQuizTotal', 'kbEntryCountLabel'
         ];
         if (INTEGER_IDS.indexOf(id) !== -1) {
           var fmt = el.getAttribute('data-truth-format') || 'int';

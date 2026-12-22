@@ -12,7 +12,7 @@
  *   "</script" 转义为 "<\\/script"，保证脚本完整。
  *
  * 用法:
- *   node scripts/inline_truth_loader.js           # 写入/更新 13 个页面
+ *   node scripts/inline_truth_loader.js           # 写入/更新 14 个页面
  *   node scripts/inline_truth_loader.js --check   # 只检查是否有漂移，不写文件
  *
  * 程序化使用（测试用）:
@@ -36,6 +36,7 @@ const PAGES = [
   'toolkit/index.html',
   'knowledge/index.html',
   'knowledge/quiz/index.html',
+  'knowledge/atlas/index.html',
   'academy/index.html',
   'academy/exam/index.html',
   'agent-academy/index.html',

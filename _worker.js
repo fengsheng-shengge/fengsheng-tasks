@@ -5308,6 +5308,303 @@ export default {
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const upstreamUrl = upstream + flaskPath + (url.search || '');
 
+      // 角色选择过渡页（/wotu-sys/ 或 /wotu-sys 入口）
+      if (flaskPath === '/' || flaskPath === '') {
+        var roleCards = [
+          { icon: '🎓', name: '学员', desc: '实训闭环 · 学/练/测/考/评', account: 'stu001', color: '#1e6e5e' },
+          { icon: '📊', name: 'PM 项目组', desc: '数据总览 · 学员档案 · 校友会', account: 'pm001', color: '#2c3e50' },
+          { icon: '👩‍🏫', name: '班主任', desc: '班级进度 · 课程日程 · 通知', account: 'teacher01', color: '#8b2c2c' },
+          { icon: '👨‍🏫', name: '助教', desc: '任务指南 · 督导工作台 · 积分', account: 'coach01', color: '#b8860b' },
+          { icon: '⚖️', name: '专家', desc: '成绩终审 · 申诉复核 · 锚点', account: 'expert01', color: '#4a3f8f' },
+          { icon: '🤝', name: '业务导师', desc: '我的学员 · 带教评价', account: 'M001', color: '#2d6a8f' },
+        ];
+        var cardsHTML = roleCards.map(function (r) {
+          return '<a href="/wotu-sys/login?role=' + encodeURIComponent(r.name) + '&account=' + r.account + '" style="display:block;text-decoration:none;color:inherit;background:#fff;padding:1.8rem;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);border:1px solid #e8e5db;transition:all .2s;" onmouseover="this.style.transform=\'translateY(-3px)\';this.style.boxShadow=\'0 6px 16px rgba(0,0,0,.1)\'" onmouseout="this.style.transform=\'translateY(0)\';this.style.boxShadow=\'0 2px 8px rgba(0,0,0,.06)\'">'
+            + '<div style="font-size:2rem;margin-bottom:.8rem;">' + r.icon + '</div>'
+            + '<div style="font-size:1.1rem;font-weight:600;color:#2c3e50;margin-bottom:.4rem;">' + r.name + '</div>'
+            + '<div style="font-size:.8rem;color:#888;line-height:1.5;">' + r.desc + '</div>'
+            + '<div style="margin-top:.8rem;font-size:.75rem;color:#1e6e5e;">演示账号 ' + r.account + ' →</div>'
+            + '</a>';
+        }).join('');
+        var entryHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>沃土计划 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:linear-gradient(135deg,#f6f5f1 0%,#eae6dc 100%);margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem;}.container{max-width:1100px;width:100%;}.hero{text-align:center;margin-bottom:3rem;}.hero h1{font-size:2.4rem;color:#2c3e50;margin:0 0 .8rem;}.hero p{color:#666;font-size:1rem;line-height:1.6;}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.5rem;}</style></head><body><div class="container"><div class="hero"><h1>沃 沃土计划</h1><p>校园实训闭环系统 · 请选择角色进入（演示账号密码均为 123456）</p></div><div class="grid">' + cardsHTML + '</div></div></body></html>';
+        return new Response(entryHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
+
+      // 学员侧边栏页面（Flask 老版本未实现 → Worker 直接返回占位页）
+      var studentPageMap = {
+        '/dashboard/courses': { title: '课程学习', desc: 'B4 客户经理专业课 · 6 周课程体系' },
+        '/dashboard/practice': { title: '实操训练', desc: '企业导师带教的实训任务（共 2 项）' },
+        '/dashboard/quizzes': { title: '知识测验', desc: '每周小测（0/4 已通过，平均正确率 0%）' },
+        '/dashboard/exam': { title: '结训大考', desc: 'P008 试卷 · 90 分钟 · 80 分及格 · 可考 2 次' },
+        '/dashboard/profile': { title: '能力画像', desc: '5 维度（知识/技能/实践/态度/沟通）雷达图，综合 0%' },
+        '/dashboard/certificates': { title: '我的证书', desc: '结训后按综合成绩颁发（当前 0/3 已获得）' },
+      };
+
+      // 6 周课程数据（含资料列表 + 大纲正文）
+      var weeksData = [
+        { week: '第1周', theme: '新客开拓与商机转化', ability: '新客开拓力', method: '400五步走 · 站外获客五秘诀 · 房源传递四步走', product: '客户解码器', deliverable: '新客开拓SOP（含AI话术库）', status: '未开始',
+          outline: {
+            intro: '你的时间应该花在"判断"上，不是"搜索"上。碳基负责判断客户需求，硅基帮你快速筛出高意向客户。',
+            methods: [
+              { name: '400五步走', steps: '主动外呼 → 需求确认 → 匹配推荐 → 邀约带看 → 跟进维护。关键：先筛选名单再批量触达，避免乱打电话。' },
+              { name: '站外获客五秘诀', steps: '社区深耕 → 异业合作 → 内容输出 → 老客转介绍 → 线上投放。降低对单一平台依赖，多元化获客。' },
+              { name: '房源传递四步走', steps: '信息整理 → 价值包装 → 精准推送 → 反馈跟进。提炼3个亮点，用客户语言描述。' },
+            ],
+            exercise: '用客户解码器完成：①输入客户画像 ②解码需求 ③匹配房源 → 产出推荐话术+跟进计划。',
+            standard: 'L1 能复述3个核心方法 | L2 产出新客开拓SOP | L3 独立使用客户解码器 | L4 30天内提交真实案例',
+          },
+          materials: [
+            { type: '课件', name: '400电话五步走标准流程.pptx', size: '2.4 MB' },
+            { type: '大纲', name: '第1周课程大纲_新客开拓.md', size: '12 KB' },
+            { type: '实训', name: '实训任务_站外获客五秘诀实操.docx', size: '18 KB' },
+            { type: 'SOP', name: '新客开拓SOP模板_含AI话术库.docx', size: '32 KB' },
+          ] },
+        { week: '第2周', theme: '带看成交全链路标准化', ability: '成交转化力', method: '带看三备三核 · 好斡旋奇妙等式 · 二次带看三步走 · 商机转委托三步法 · 房源匹配三途径 · 房屋介绍四必做', product: '带看报告', deliverable: '带看标准化手册（含AI报告模板）', status: '未开始',
+          outline: {
+            intro: '带看不是"带人看房"，是"读人+判断"。30-60分钟里判断客户是谁、要什么、顾虑什么。',
+            methods: [
+              { name: '带看三备三核', steps: '备房源/备客户/备话术 → 核需求/核匹配/核顾虑。带看前准备，带看中核验。' },
+              { name: '好斡旋奇妙等式', steps: '意向度 × 紧迫度 - 抗性 = 成交概率。量化判断成交可能性。' },
+              { name: '二次带看三步走', steps: '分析原因 → 优化方案 → 重新邀约。把"这次没成"变成"下次一定成"。' },
+              { name: '房屋介绍四必做', steps: '基础信息 → 亮点强化 → 抗性铺垫 → 价值总结。让客户记住房子好在哪。' },
+            ],
+            exercise: '两人一组模拟带看：准备清单 → 执行带看 → 复盘报告。评分：需求了解30%+房屋介绍30%+抗性应对20%+成交推动20%。',
+            standard: 'L1 能复述6个方法论 | L2 产出带看标准化手册 | L3 独立使用带看报告 | L4 30天内提交带看成交案例',
+          },
+          materials: [
+            { type: '课件', name: '带看三备三核方法论.pptx', size: '3.1 MB' },
+            { type: '大纲', name: '第2周课程大纲_带看成交.md', size: '14 KB' },
+            { type: '实训', name: '实训任务_二次带看三步走演练.docx', size: '22 KB' },
+            { type: 'SOP', name: '带看标准化手册_含AI报告模板.docx', size: '45 KB' },
+          ] },
+        { week: '第3周', theme: '老客维护与二出留存', ability: '老客维护力 + 定向去化力', method: '老客维护五步法 · 二出招租五步法 · 以出定收两聚焦两把控 · 推广四步 · 整备五项', product: '六维品质测评', deliverable: '老客运营SOP（含AI提醒系统）', status: '未开始',
+          outline: {
+            intro: '老客不是"维护"出来的，是"经营"出来的。维护是被动的，经营是主动的。',
+            methods: [
+              { name: '老客维护五步法', steps: '定期触达(每月) → 需求预判(每季) → 超值服务 → 关系深化(每半年) → 价值转化(转介绍)。' },
+              { name: '二出招租五步法', steps: '到期前30天预警 → 20天精准匹配 → 10天快速带看 → 3天高效签约 → 当天交接过渡。减少空置期。' },
+              { name: '以出定收两聚焦两把控', steps: '聚焦区域+聚焦户型+把控节奏+把控成本。收出匹配，避免"收了一堆卖不掉"。' },
+              { name: '整备五项', steps: '清洁 → 维修 → 美化 → 布置 → 呈现。好房子卖出好价格。' },
+            ],
+            exercise: '用六维品质测评做老客分层（高价值/潜力/沉睡/流失预警）→ 制定挽留方案 → 设置AI提醒。',
+            standard: 'L1 能复述老客维护核心方法 | L2 产出老客运营SOP | L3 独立使用六维品质测评 | L4 30天内提交老客运营案例',
+          },
+          materials: [
+            { type: '课件', name: '老客维护五步法.pptx', size: '2.8 MB' },
+            { type: '大纲', name: '第3周课程大纲_老客维护.md', size: '13 KB' },
+            { type: '实训', name: '实训任务_二出招租五步法实操.docx', size: '20 KB' },
+            { type: 'SOP', name: '老客运营SOP_含AI提醒系统.docx', size: '38 KB' },
+          ] },
+        { week: '第4周', theme: '团队带教与人才储备', ability: '带教辅导力', method: '人员培养四象限 · 人店盘匹配逻辑 · 稳定去化能力奇妙等式', product: 'Agent培养师', deliverable: '带教手册（含AI辅助带教流程）', status: '未开始',
+          outline: {
+            intro: '带人不是"教技术"，是"帮人想明白"。教会做事最多让他会做一件事，帮人想明白才能复制。',
+            methods: [
+              { name: '人员培养四象限', steps: '高能高意→授权挑战(20%) | 高能低意→激发动力(30%) | 低能高意→培训陪跑(40%) | 低能低意→调整(10%)。' },
+              { name: '人店盘匹配逻辑', steps: '分析店特点(区域/户型/客群) → 分析人特点(擅长类型) → 找最优匹配。人尽其才。' },
+              { name: '稳定去化能力奇妙等式', steps: '去化量 = 人均产能 × 人数 × 稳定性。找到提升去化的关键杠杆。' },
+            ],
+            exercise: '用Agent培养师生成员工画像 → 制定90天培养计划(基础→进阶→独立) → 搭建"新人AI助手"。',
+            standard: 'L1 能复述带教核心方法 | L2 产出带教手册 | L3 独立使用Agent培养师 | L4 30天内提交带教实践案例',
+          },
+          materials: [
+            { type: '课件', name: '人员培养四象限.pptx', size: '2.6 MB' },
+            { type: '大纲', name: '第4周课程大纲_团队带教.md', size: '11 KB' },
+            { type: '实训', name: '实训任务_人店盘匹配逻辑演练.docx', size: '19 KB' },
+            { type: 'SOP', name: '带教手册_含AI辅助带教流程.docx', size: '40 KB' },
+          ] },
+        { week: '第5周', theme: 'AI工具实战与决策赋能', ability: 'AI工具应用力', method: 'AI话术生成 · 客户画像分析 · 成交概率预判 · AI辅助谈判', product: '客户解码器 + 带看报告', deliverable: 'AI工具实战手册（含prompt库）', status: '未开始',
+          outline: {
+            intro: 'AI不是替代你，而是让普通客户经理变成"超级客户经理"。会用AI的人效率是不用的3倍以上。',
+            methods: [
+              { name: 'AI提效', steps: '话术生成 → 客户跟进模板 → 房源文案 → 日常报告。重复工作一键生成。' },
+              { name: 'AI建信任', steps: '客户画像分析 → 个性化方案 → 实时答疑 → 超预期服务。让客户觉得你"懂他"。' },
+              { name: 'AI辅助决策', steps: '成交概率预判 → 客户意向排序 → 市场趋势判断 → 斡旋策略。用数据而非拍脑袋。' },
+              { name: 'CRISPE框架', steps: 'Capacity(角色) → Role(身份) → Insight(背景) → Statement(指令) → Personality(风格) → Experiment(迭代)。' },
+            ],
+            exercise: '搭建个人AI工具库：①生成3套话术 ②分析1个客户画像 ③生成1套斡旋策略 ④整理Prompt库(≥5场景)。',
+            standard: 'L1 能复述AI三大应用场景 | L2 产出AI工具实战手册 | L3 完成1次AI辅助成交闭环 | L4 30天内提交AI提效案例(效率≥30%)',
+          },
+          materials: [
+            { type: '课件', name: 'AI话术生成与客户画像.pptx', size: '3.5 MB' },
+            { type: '大纲', name: '第5周课程大纲_AI工具实战.md', size: '15 KB' },
+            { type: '实训', name: '实训任务_AI辅助谈判演练.docx', size: '24 KB' },
+            { type: 'SOP', name: 'AI工具实战手册_含prompt库.docx', size: '52 KB' },
+          ] },
+        { week: '第6周', theme: '自媒体获客与个人品牌', ability: '自媒体获客力', method: '内容定位三步法 · 短视频获客公式 · 引流转化漏斗 · 个人品牌打造', product: '客户解码器', deliverable: '自媒体获客SOP（含内容模板）', status: '未开始',
+          outline: {
+            intro: '90%的客户在联系经纪人之前，已经在线上看过房做过比较。从"等客户"到"吸客户"。',
+            methods: [
+              { name: '内容定位三步法', steps: '我是谁(一句话定位) → 服务谁(客户画像) → 说什么(内容规划表)。找到专业人设。' },
+              { name: '短视频获客公式', steps: '3秒钩子 → 核心价值 → 信任展示 → 行动引导。15-60秒视频，每周3-5条。' },
+              { name: '引流转化漏斗', steps: '内容曝光 → 关注/私信 → 加微信 → 带看 → 成交。内容即广告，内容即信任。' },
+            ],
+            exercise: '产出个人自媒体定位：①写一句话定位 ②规划4周内容表 ③拍1条示范短视频 ④搭建引流话术。',
+            standard: 'L1 能复述自媒体获客核心方法 | L2 产出自媒体获客SOP | L3 完成1条短视频发布 | L4 30天内通过自媒体获客≥1个真实客户',
+          },
+          materials: [
+            { type: '课件', name: '内容定位三步法与短视频公式.pptx', size: '3.3 MB' },
+            { type: '大纲', name: '第6周课程大纲_自媒体获客.md', size: '13 KB' },
+            { type: '实训', name: '实训任务_引流转化漏斗实操.docx', size: '21 KB' },
+            { type: 'SOP', name: '自媒体获客SOP_含内容模板.docx', size: '36 KB' },
+          ] },
+      ];
+
+      // 课程资料详情页：/dashboard/courses/week-N（展示该周大纲正文 + 可下载资料）
+      var courseWeekMatch = flaskPath.match(/^\/dashboard\/courses\/week-(\d)$/);
+      if (courseWeekMatch) {
+        var wkIdx = parseInt(courseWeekMatch[1]) - 1;
+        if (wkIdx >= 0 && wkIdx < weeksData.length) {
+          var wk = weeksData[wkIdx];
+          // 大纲正文
+          var methodHTML = wk.outline.methods.map(function (m) {
+            return '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;">'
+              + '<div style="font-weight:600;color:#1e6e5e;margin-bottom:.3rem;">📋 ' + m.name + '</div>'
+              + '<div style="font-size:.9rem;color:#555;line-height:1.7;">' + m.steps + '</div>'
+              + '</div>';
+          }).join('');
+          var outlineHTML = '<div style="background:#fff;padding:2rem;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:1.5rem;">'
+            + '<div style="font-size:1.1rem;font-weight:600;color:#2c3e50;margin-bottom:1rem;">📖 课程大纲正文</div>'
+            + '<div style="background:#f8f9f5;padding:1rem;border-radius:6px;font-size:.9rem;color:#555;line-height:1.7;margin-bottom:1.5rem;border-left:3px solid #c9a84c;">💡 ' + wk.outline.intro + '</div>'
+            + methodHTML
+            + '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#1e6e5e;margin-bottom:.3rem;">🎯 实操演练</div><div style="font-size:.9rem;color:#555;line-height:1.7;">' + wk.outline.exercise + '</div></div>'
+            + '<div style="padding:1rem 0;"><div style="font-weight:600;color:#1e6e5e;margin-bottom:.3rem;">✅ 验收标准（L1-L4）</div><div style="font-size:.85rem;color:#555;line-height:1.8;">' + wk.outline.standard + '</div></div>'
+            + '</div>';
+          // 可下载资料
+          var matHTML = wk.materials.map(function (m) {
+            var typeColor = m.type === '课件' ? '#1e6e5e' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
+            return '<div style="display:flex;align-items:center;padding:1rem;border-bottom:1px solid #eee;">'
+              + '<span style="display:inline-block;padding:.2rem .6rem;border-radius:4px;font-size:.75rem;color:#fff;background:' + typeColor + ';margin-right:1rem;min-width:40px;text-align:center;">' + m.type + '</span>'
+              + '<div style="flex:1;"><div style="font-size:.95rem;color:#2c3e50;">' + m.name + '</div><div style="font-size:.8rem;color:#888;">' + m.size + '</div></div>'
+              + '<a href="#" style="margin-left:1rem;padding:.4rem 1rem;background:#1e6e5e;color:#fff;border-radius:6px;text-decoration:none;font-size:.85rem;" onclick="alert(\'课件文件即将上线，上方大纲正文可直接阅读\');return false;">下载</a>'
+              + '</div>';
+          }).join('');
+          var weekHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + wk.week + ' ' + wk.theme + ' · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.meta{background:#fff;padding:1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.mat-title{padding:1rem 1.5rem;background:#f8f9f5;font-weight:600;color:#2c3e50;border-bottom:2px solid #c9a84c;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard/courses" class="back">← 返回课程列表</a><h1 class="h1">' + wk.week + ' · ' + wk.theme + '</h1><div class="meta"><div><b>核心能力：</b>' + wk.ability + '</div><div><b>行业方法论：</b>' + wk.method + '</div><div><b>产品衔接：</b>' + wk.product + '</div><div><b>交付物：</b>' + wk.deliverable + '</div></div>' + outlineHTML + '<div class="card"><div class="mat-title">📎 可下载资料（' + wk.materials.length + ' 个文件）</div>' + matHTML + '</div></div></body></html>';
+          return new Response(weekHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+      }
+
+      var studentMatch = Object.keys(studentPageMap).find(function (p) { return flaskPath === p; });
+      if (studentMatch) {
+        var sp = studentPageMap[studentMatch];
+
+        // 课程学习页：展示真实 6 周课程大纲（B4 客户经理专业课）
+        if (flaskPath === '/dashboard/courses') {
+          var weeksHTML = weeksData.map(function (w, i) {
+            var mats = w.materials.map(function (m) {
+              var typeColor = m.type === '课件' ? '#1e6e5e' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
+              return '<span style="display:inline-block;padding:.15rem .4rem;border-radius:3px;font-size:.7rem;color:#fff;background:' + typeColor + ';margin-right:.3rem;">' + m.type + '</span>';
+            }).join('');
+            return '<tr style="border-bottom:1px solid #eee;">'
+              + '<td style="padding:1rem .8rem;font-weight:600;color:#1e6e5e;white-space:nowrap;">' + w.week + '</td>'
+              + '<td style="padding:1rem .8rem;"><div style="font-weight:600;color:#2c3e50;margin-bottom:.3rem;">' + w.theme + '</div><div style="font-size:.8rem;color:#888;">' + w.method + '</div></td>'
+              + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.ability + '</td>'
+              + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.product + '</td>'
+              + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.deliverable + '</td>'
+              + '<td style="padding:1rem .8rem;"><a href="/wotu-sys/dashboard/courses/week-' + (i + 1) + '" style="text-decoration:none;">' + mats + '<div style="font-size:.75rem;color:#1e6e5e;margin-top:.3rem;">查看资料 →</div></a></td>'
+              + '<td style="padding:1rem .8rem;"><span style="display:inline-block;padding:.2rem .6rem;border-radius:10px;font-size:.75rem;background:#f0f0f0;color:#888;">' + w.status + '</span></td>'
+              + '</tr>';
+          }).join('');
+          var courseHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课程学习 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:1200px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.8rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.table{width:100%;border-collapse:collapse;}th{background:#f8f9f5;padding:.8rem;text-align:left;font-size:.85rem;color:#666;border-bottom:2px solid #c9a84c;}@media(max-width:768px){.wrap{padding:0 1rem;}body{padding:1rem;}.table{font-size:.8rem;}}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">📘 课程学习</h1><p class="sub">B4 客户经理专业课 · 6 周课程体系 ｜ 课时：2 学时/周（90 分钟/学时）｜ 点击「查看资料」下载课件/大纲/实训任务</p><div class="card"><table class="table"><thead><tr><th>周次</th><th>主题与方法论</th><th>核心能力</th><th>产品衔接</th><th>交付物</th><th>资料下载</th><th>状态</th></tr></thead><tbody>' + weeksHTML + '</tbody></table></div></div></body></html>';
+          return new Response(courseHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+
+        // 知识测验页：展示 6 周每周测验题目（基于 B4 课程内容）
+        if (flaskPath === '/dashboard/quizzes') {
+          var quizData = [
+            { week: '第1周', title: '新客开拓与商机转化', questions: [
+              { q: '400五步走的正确顺序是？', opts: ['主动外呼→需求确认→匹配推荐→邀约带看→跟进维护', '需求确认→主动外呼→匹配推荐→邀约带看→跟进维护', '主动外呼→匹配推荐→需求确认→邀约带看→跟进维护'], ans: 0, type: '单选' },
+              { q: '站外获客五秘诀包括哪些？', opts: ['社区深耕、异业合作、内容输出、老客转介绍、线上投放', '电话陌拜、社区深耕、传单派发、异业合作、线上投放', '社区深耕、异业合作、广告投放、老客转介绍、线下地推'], ans: 0, type: '单选' },
+              { q: '房源传递四步走的核心是什么？', opts: ['提炼3个亮点，用客户语言描述', '把房源照片发给客户', '告诉房源价格', '问客户要不要'], ans: 0, type: '单选' },
+              { q: '新客开拓 = 渠道布局 × 触达效率 × 转化能力。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '碳基负责"搜索"，硅基负责"判断"。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            ]},
+            { week: '第2周', title: '带看成交全链路标准化', questions: [
+              { q: '带看三备三核中，"三备"指什么？', opts: ['备房源、备客户、备话术', '备房源、备价格、备合同', '备客户、备时间、备地点'], ans: 0, type: '单选' },
+              { q: '好斡旋奇妙等式是？', opts: ['意向度×紧迫度-抗性=成交概率', '意向度+紧迫度-抗性=成交概率', '意向度×紧迫度+抗性=成交概率'], ans: 0, type: '单选' },
+              { q: '房屋介绍四必做不包括？', opts: ['主动报价', '基础信息', '亮点强化', '抗性铺垫'], ans: 0, type: '单选' },
+              { q: '二次带看三步走：分析原因→优化方案→重新邀约。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '带看时应该一上来就报价格。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            ]},
+            { week: '第3周', title: '老客维护与二出留存', questions: [
+              { q: '老客维护五步法中，定期触达的频率是？', opts: ['每月1次', '每周1次', '每季度1次', '每半年1次'], ans: 0, type: '单选' },
+              { q: '二出招租五步法中，提前预警应在到期前多少天？', opts: ['30天', '20天', '10天', '3天'], ans: 0, type: '单选' },
+              { q: '以出定收两聚焦两把控中的"两聚焦"是？', opts: ['聚焦区域、聚焦户型', '聚焦客户、聚焦价格', '聚焦渠道、聚焦时间'], ans: 0, type: '单选' },
+              { q: '老客不是"维护"出来的，是"经营"出来的。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '整备五项包括：清洁、维修、美化、布置、呈现。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            ]},
+            { week: '第4周', title: '团队带教与人才储备', questions: [
+              { q: '人员培养四象限中，"低能高意"员工的培养策略是？', opts: ['培训+陪跑', '授权+挑战', '激发+激励', '调整或淘汰'], ans: 0, type: '单选' },
+              { q: '稳定去化能力奇妙等式是？', opts: ['去化量=人均产能×人数×稳定性', '去化量=人均产能+人数+稳定性', '去化量=人均产能×人数÷稳定性'], ans: 0, type: '单选' },
+              { q: '带人不是"教技术"，是"帮人想明白"。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '低能低意员工应该重点培养。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+              { q: '人店盘匹配逻辑的核心是人尽其才、盘尽其用。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            ]},
+            { week: '第5周', title: 'AI工具实战与决策赋能', questions: [
+              { q: 'CRISPE框架中，C代表什么？', opts: ['Capacity（角色设定）', 'Customer（客户）', 'Cost（成本）'], ans: 0, type: '单选' },
+              { q: 'AI辅助决策不包括以下哪个场景？', opts: ['线下发传单', '成交概率预判', '客户意向排序', '斡旋策略生成'], ans: 0, type: '单选' },
+              { q: 'AI提效的核心是把重复工作交给AI。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: 'AI会替代客户经理。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+              { q: '会用AI的客户经理效率是不用的3倍以上。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            ]},
+            { week: '第6周', title: '自媒体获客与个人品牌', questions: [
+              { q: '短视频获客公式的第一步是？', opts: ['3秒钩子', '核心价值', '信任展示', '行动引导'], ans: 0, type: '单选' },
+              { q: '内容定位三步法不包括？', opts: ['分析竞争对手价格', '我是谁', '服务谁', '说什么'], ans: 0, type: '单选' },
+              { q: '90%的客户在联系经纪人之前已经在线上看过房。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '有个人品牌的客户经理获客成本是没有的1/3。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '自媒体获客应该广撒网，不需要精准定位。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            ]},
+          ];
+          var quizHTML = quizData.map(function (g) {
+            var qs = g.questions.map(function (q, qi) {
+              var opts = q.opts.map(function (o, oi) {
+                return '<label style="display:block;padding:.5rem 0;cursor:pointer;"><input type="radio" name="' + g.week + '_' + qi + '" value="' + oi + '" style="margin-right:.5rem;">' + String.fromCharCode(65 + oi) + '. ' + o + '</label>';
+              }).join('');
+              return '<div style="padding:1rem;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#2c3e50;margin-bottom:.5rem;">' + (qi + 1) + '. [' + q.type + '] ' + q.q + '</div>' + opts + '</div>';
+            }).join('');
+            return '<div style="margin-bottom:1.5rem;"><div style="background:#1e6e5e;color:#fff;padding:.8rem 1.2rem;border-radius:6px;font-weight:600;margin-bottom:.5rem;">' + g.week + ' · ' + g.title + '</div><div style="background:#fff;border-radius:6px;overflow:hidden;">' + qs + '</div></div>';
+          }).join('');
+          var quizzesPage = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>知识测验 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">📝 知识测验</h1><p class="sub">B4 客户经理专业课 · 6 周每周 5 题（共 30 题）｜ 单选 + 判断 ｜ 80 分及格</p>' + quizHTML + '<div style="text-align:center;padding:2rem;"><button onclick="alert(\'交卷功能开发中，当前为练习模式\')" style="padding:.8rem 2rem;background:#1e6e5e;color:#fff;border:none;border-radius:8px;font-size:1rem;cursor:pointer;">提交答卷</button></div></div></body></html>';
+          return new Response(quizzesPage, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+
+        // 结训大考页：展示大考试卷（基于 B4 全部 6 周内容，30 题综合）
+        if (flaskPath === '/dashboard/exam') {
+          var examQuestions = [
+            { q: '400五步走中，"需求确认"环节应该了解客户的哪些信息？', opts: ['预算/地段/时间/特殊需求', '家庭背景/收入水平', '工作单位/职位'], ans: 0, type: '单选' },
+            { q: '带看三备三核中，带看中的"三核"是？', opts: ['核需求、核匹配、核顾虑', '核房源、核价格、核时间', '核客户、核合同、核押金'], ans: 0, type: '单选' },
+            { q: '老客维护五步法中，"价值转化"指的是？', opts: ['问"有没有朋友要租房"', '涨价', '收房'], ans: 0, type: '单选' },
+            { q: '人员培养四象限中，精力投入最多的是？', opts: ['低能高意（培训陪跑40%）', '高能高意（授权20%）', '高能低意（激发30%）'], ans: 0, type: '单选' },
+            { q: 'CRISPE框架中，"P"代表什么？', opts: ['Personality（风格要求）', 'Price（价格）', 'Plan（计划）'], ans: 0, type: '单选' },
+            { q: '短视频获客公式中，"3秒钩子"的作用是？', opts: ['引发好奇/制造共鸣/抛出痛点', '直接报价', '介绍房源面积'], ans: 0, type: '单选' },
+            { q: '好斡旋奇妙等式中，"抗性"指的是？', opts: ['客户的顾虑', '房子的缺陷', '竞争对手的优势'], ans: 0, type: '单选' },
+            { q: '二出招租五步法中，"高效签约"应在到期前几天？', opts: ['3天', '10天', '20天', '30天'], ans: 0, type: '单选' },
+            { q: 'AI建信任的核心场景是？', opts: ['让客户觉得你"懂他"', '群发广告', '自动打电话'], ans: 0, type: '单选' },
+            { q: '内容定位三步法的第一步是？', opts: ['我是谁', '服务谁', '说什么', '拍什么'], ans: 0, type: '单选' },
+            { q: '新客开拓 = 渠道布局 × 触达效率 × 转化能力。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            { q: '带看时应该主动报价格。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            { q: '老客维护应该被动等待客户联系。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            { q: '带人应该手把手教话术，让新人背下来。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            { q: 'AI会替代客户经理。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            { q: '自媒体获客应该广撒网，不需要精准定位。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            { q: '房源传递四步走中，"价值包装"是指提炼3个亮点。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            { q: '二次带看三步走是：分析原因→优化方案→重新邀约。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            { q: '整备五项包括清洁、维修、美化、布置、呈现。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            { q: '稳定去化能力奇妙等式：去化量=人均产能×人数×稳定性。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+          ];
+          var examQsHTML = examQuestions.map(function (q, qi) {
+            var opts = q.opts.map(function (o, oi) {
+              return '<label style="display:block;padding:.4rem 0;cursor:pointer;"><input type="radio" name="q' + qi + '" value="' + oi + '" style="margin-right:.5rem;">' + String.fromCharCode(65 + oi) + '. ' + o + '</label>';
+            }).join('');
+            return '<div style="padding:1rem;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#2c3e50;margin-bottom:.5rem;">' + (qi + 1) + '. [' + q.type + '] ' + q.q + '</div>' + opts + '</div>';
+          }).join('');
+          var examPage = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>结训大考 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}.info{background:#fff;padding:1rem 1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">🎯 结训大考</h1><div class="info"><div><b>试卷：</b>P008 综合卷</div><div><b>题量：</b>20 题（单选 10 + 判断 10）</div><div><b>时长：</b>90 分钟</div><div><b>及格：</b>80 分（每题 5 分）</div><div><b>可考次数：</b>2 次</div></div><p class="sub">考试范围：B4 客户经理专业课全部 6 周内容</p><div style="background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;">' + examQsHTML + '</div><div style="text-align:center;padding:2rem;"><button onclick="alert(\'交卷功能开发中，当前为模拟考试\')" style="padding:.8rem 2rem;background:#8b2c2c;color:#fff;border:none;border-radius:8px;font-size:1rem;cursor:pointer;">交卷</button></div></div></body></html>';
+          return new Response(examPage, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+
+        var studentHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>' + sp.title + ' · 校园实训</title></head><body style="font-family:\'Microsoft YaHei\',sans-serif; background:#f6f5f1; margin:0; padding:2rem;"><div style="max-width:900px;margin:0 auto;background:#fff;padding:3rem;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);"><a href="/wotu-sys/dashboard" style="color:#1e6e5e;text-decoration:none;">← 返回工作台</a><h1 style="color:#2c3e50;margin-top:1.5rem;">📘 ' + sp.title + '</h1><p style="color:#555;line-height:1.7;font-size:15px;">' + sp.desc + '</p><div style="margin-top:2rem;padding:1.5rem;background:#f8f9f5;border-left:3px solid #c9a84c;border-radius:4px;color:#666;font-size:14px;">该功能正在接入中，预计下版本上线。请先返回工作台查看核心数据，或等待导师分配任务。</div></div></body></html>';
+        return new Response(studentHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
+
       const proxyHeaders = new Headers(request.headers);
       proxyHeaders.delete('host');
       proxyHeaders.delete('cf-connecting-ip');
@@ -5377,6 +5674,25 @@ export default {
           // V2: 同时处理 for="username" (label)
           html = html.replace(/(name|id|for)\s*=\s*["']username["']/gi, '$1="user_id"');
           html = html.replace(/getElementById\(\s*["']username["']\s*\)/gi, "getElementById('user_id')");
+          // V4: login/register GET 时清掉残留 flash 消息
+          // （role_required / dashboard 等装饰器 redirect 链泄漏到 login 页的 flash）
+          // login POST 失败时 Flask 会返回 401 + login HTML + flash("账号密码错误")，
+          // 此时 request.method === 'POST'，flash 会保留给用户看
+          if (/^\/wotu-sys\/(login|register)(\/|$)/.test(path) && request.method === 'GET') {
+            html = html.replace(/<div\s+class="flash\s+[^"]*"[^>]*>[\s\S]*?<\/div>\s*/gi, '');
+          }
+          // V4: 全局清理「无权限访问该页面」flash（线上 Flask 老版本 role_required 还会 flash）
+          // 精准匹配内容，不影响正常业务消息（提交成功/已认证等）
+          // 实际 HTML: <div class="flash flash-error">无权限访问该页面</div>
+          html = html.replace(
+            /<div[^>]*class="[^"]*flash[^"]*"[^>]*>\s*无权限访问该页面\s*<\/div>\s*/gi,
+            ''
+          );
+          // 角色选择过渡页跳过来时预填账号（?role=xxx&account=yyy）
+          if (/^\/wotu-sys\/login(\/|$)/.test(path) && request.method === 'GET' && url.search) {
+            var prefillJS = '<script>(function(){var u=new URLSearchParams(location.search);var acc=u.get("account");if(acc){var el=document.querySelector(\'input[name="user_id"], input[name="username"], input[id="user_id"], input[id="username"]\');if(el){el.value=acc;el.focus();}}})();</script>';
+            html = html.replace('</body>', prefillJS + '</body>');
+          }
           // 导航栏注入退出登录按钮（仅 dashboard 等已登录页面，login/register 不加）
           if (/^\/wotu-sys\/dashboard(\/|$)/.test(path)) {
             html = html.replace(
@@ -5387,6 +5703,290 @@ $1        <span>退出</span>
 $1    </a>
 $1    <!-- 风声分隔装饰 -->`
             );
+          }
+          // V5: 全站统一微软雅黑 + 排版优化（所有 wotu-sys 页面）
+          const globalTypeCSS = `<style>
+/* ═══════════════════════════════════════════════════
+   Worker 注入：全局字体 + 排版修复 V5
+   全站统一「微软雅黑」— 所有标题+正文同一字体族
+   ═══════════════════════════════════════════════════ */
+*{box-sizing:border-box}
+html,body{
+  font-family:"Microsoft YaHei","微软雅黑",
+             "PingFang SC","Hiragino Sans GB",
+             "Source Han Sans SC","Noto Sans SC",sans-serif !important;
+  -webkit-font-smoothing:antialiased !important;
+  -moz-osx-font-smoothing:grayscale !important;
+  letter-spacing:.01em !important;
+  color:#1e2e24 !important;
+  background:#f5f3ec !important;
+}
+/* 全站统一微软雅黑（含标题） */
+h1,h2,h3,h4,h5,h6,.font-serif,.serif,
+[class*="page-title"],[class*="page-heading"],
+.stat-value,.card-title,.page-header,.main-title,.section-title,
+.login-visual h1,.login-form-box h2{
+  font-family:"Microsoft YaHei","微软雅黑",
+             "PingFang SC","Hiragino Sans GB",sans-serif !important;
+  letter-spacing:.02em !important;
+  font-weight:700 !important;
+  color:#0f2618 !important;
+}
+/* 字号阶梯（响应式） */
+h1{font-size:clamp(24px,2.6vw,32px) !important;line-height:1.25 !important;font-weight:700 !important}
+h2{font-size:clamp(20px,2vw,24px) !important;line-height:1.3 !important;font-weight:700 !important}
+h3{font-size:clamp(16px,1.5vw,19px) !important;line-height:1.4 !important;font-weight:600 !important}
+h4,h5,h6{font-size:15px !important;line-height:1.4 !important;font-weight:600 !important}
+/* 老模板 stat-value/card-title 字号优化 */
+.stat-value{font-size:clamp(28px,3.2vw,38px) !important;line-height:1.15 !important;font-weight:700 !important;color:#0f2618 !important}
+.card-title{font-size:16px !important;line-height:1.35 !important;font-weight:600 !important;color:#173624 !important}
+.stat-label{font-size:12px !important;color:#6b7a72 !important;letter-spacing:.04em !important}
+/* 正文 */
+body{font-size:14.5px !important;line-height:1.7 !important;color:#1e2e24 !important}
+p,li,td,th,label,span,div{line-height:1.65 !important}
+small,.small,.muted,footer{font-size:12.5px !important;color:#6b7a72 !important}
+strong,b,.font-bold{font-size:inherit !important;font-weight:600 !important;color:#0f2618 !important}
+/* 链接 */
+a{color:#1e6e5e !important;text-decoration:none !important;transition:color .15s}
+a:hover{color:#c9a84c !important;text-decoration:none !important}
+
+/* 表格排版（V5：更清爽） */
+table,table.wind-table,table.data{
+  font-size:14px !important;
+  border-collapse:separate !important;border-spacing:0 !important;
+  width:100% !important;
+  background:#fff !important;
+  border-radius:8px !important;
+  overflow:hidden !important;
+  box-shadow:0 1px 3px rgba(0,0,0,.06) !important;
+}
+table th,table td,table.wind-table th,table.wind-table td,
+table.data th,table.data td{
+  padding:11px 14px !important;
+  font-size:13.5px !important;
+  border-bottom:1px solid #e8e3d4 !important;
+  text-align:left !important;
+}
+table th,table.wind-table th,table.data th{
+  font-weight:600 !important;font-size:12.5px !important;
+  letter-spacing:.06em !important;
+  color:#4a5850 !important;
+  background:#f0ede3 !important;
+  border-bottom:2px solid #c9a84c !important;
+}
+table tbody tr{transition:background .12s}
+table tbody tr:hover td{background:rgba(201,168,76,.08) !important}
+table tbody tr:last-child td{border-bottom:none !important}
+
+/* 卡片（V5：统一圆角 + 阴影） */
+.card,.stat-card,.flash{
+  border-radius:10px !important;
+  border:1px solid #e8e3d4 !important;
+  box-shadow:0 1px 3px rgba(0,0,0,.05) !important;
+}
+</style>`;
+          if (path.startsWith('/wotu-sys')) {
+            html = html.replace('</head>', globalTypeCSS + '</head>');
+          }
+          // V2: 注入侧边菜单（所有 dashboard + 子页面，login/register 不加）
+          // 线上 Flask 模板缺失侧边菜单，由 Worker 代理层补齐
+          const needsSidebar = (function() {
+            if (/^\/wotu-sys\/(login|register|healthz)$/.test(path)) return false;
+            return /^\/wotu-sys\/(dashboard|pm|teacher|coach|expert|student|mentor)/.test(path);
+          })();
+          if (needsSidebar) {
+            const sidebarOnlyCSS = `<style>
+/* ─── 侧边菜单（V3：字号加大 + 对比度增强）─── */
+.app-shell{display:flex;min-height:100vh}
+.wt-sidebar{
+  width:248px;flex-shrink:0;
+  background:linear-gradient(180deg,#0b1f13 0%,#173624 60%,#1a3d24 100%);
+  color:#d1d5db;
+  display:flex;flex-direction:column;
+  position:fixed;top:0;left:0;bottom:0;z-index:50;
+  box-shadow:3px 0 20px rgba(0,0,0,.35);
+  font-family:"Microsoft YaHei","微软雅黑","PingFang SC",sans-serif;
+}
+.wt-sidebar .wt-brand{padding:22px 20px 18px;border-bottom:1px solid rgba(201,168,76,.22);display:flex;align-items:center;gap:12px}
+.wt-sidebar .wt-brand-mark{
+  width:40px;height:40px;border-radius:10px;
+  background:linear-gradient(135deg,#c9a84c,#a07d36);
+  display:flex;align-items:center;justify-content:center;
+  color:#0f2618;font-weight:800;font-size:18px;
+  box-shadow:0 3px 12px rgba(201,168,76,.35);
+}
+.wt-sidebar .wt-brand-text{color:#faf7ec;font-size:16px;font-weight:600;letter-spacing:.8px;line-height:1.25}
+.wt-sidebar .wt-brand-sub{font-size:11px;color:#b89f5f;margin-top:4px;letter-spacing:.18em;font-weight:500}
+.wt-sidebar .wt-nav{flex:1;padding:16px 12px;overflow-y:auto}
+.wt-sidebar .wt-section{font-size:10.5px;color:#7a9488;padding:16px 12px 8px;letter-spacing:1.8px;text-transform:uppercase;font-weight:500}
+.wt-sidebar .wt-item{
+  display:flex;align-items:center;gap:12px;
+  padding:10px 14px;margin:3px 0;border-radius:7px;
+  color:#cddad2;font-size:14px;font-weight:500;
+  letter-spacing:.02em;line-height:1.5;
+  text-decoration:none;transition:background .18s,color .18s,padding-left .18s;
+  border:none;background:none;width:100%;text-align:left;
+}
+.wt-sidebar .wt-item:hover{background:rgba(201,168,76,.15);color:#faf7ec;text-decoration:none;padding-left:16px}
+.wt-sidebar .wt-item.active{
+  background:linear-gradient(90deg,rgba(201,168,76,.28) 0%,rgba(201,168,76,.08) 100%);
+  color:#faf7ec;font-weight:600;
+  border-left:3px solid #c9a84c;padding-left:11px;
+}
+.wt-sidebar .wt-icon{width:20px;text-align:center;font-size:15.5px;flex-shrink:0}
+.wt-sidebar .wt-foot{padding:16px 20px;border-top:1px solid rgba(201,168,76,.18);font-size:12px;color:#8a9a91}
+.wt-sidebar .wt-foot > div:first-child{color:#faf7ec;font-weight:500;font-size:13px}
+.wt-sidebar .wt-foot .wt-role{color:#c9a84c;font-weight:600;font-size:11px;letter-spacing:.18em;margin-top:6px}
+.wt-sidebar .wt-foot a{color:#8a9a91;text-decoration:none;font-size:12px;transition:color .15s}
+.wt-sidebar .wt-foot a:hover{color:#c9a84c}
+
+body{padding-left:248px !important}
+main,.main,.content{padding:24px 28px !important;margin-top:0 !important}
+/* V5: 隐藏 Flask 老模板顶部重复 nav（侧边栏已有 logo + 退出） */
+nav.grad,nav.topbar,[class*="topbar"],.grad{display:none !important}
+
+@media(max-width:720px){
+  .wt-sidebar{width:200px}
+  body{padding-left:200px}
+  table th,table td{padding:8px 10px !important;font-size:12.5px !important}
+}
+@media(max-width:480px){
+  .wt-sidebar{width:160px}
+  body{padding-left:160px}
+  .wt-sidebar .wt-item{font-size:13px;padding:8px 10px}
+  .wt-sidebar .wt-brand-mark{width:32px;height:32px;font-size:14px}
+}
+.wt-sidebar .wt-nav::-webkit-scrollbar{width:5px}
+.wt-sidebar .wt-nav::-webkit-scrollbar-track{background:transparent}
+.wt-sidebar .wt-nav::-webkit-scrollbar-thumb{background:rgba(201,168,76,.25);border-radius:3px}
+.wt-sidebar .wt-nav::-webkit-scrollbar-thumb:hover{background:rgba(201,168,76,.4)}
+</style>`;
+            html = html.replace('</head>', sidebarOnlyCSS + '</head>');
+          }
+          // V2: 注入侧边菜单 JS（需要 needsSidebar）
+          if (needsSidebar) {
+            const sidebarJS = `<script>
+(function(){
+  if(document.querySelector('.wt-sidebar'))return;
+  var path=location.pathname.replace(/^\\/wotu-sys/,'')||'/';
+  function detectRole(p){
+    // 注意：更具体的路径必须放在通用 /dashboard 前面！
+    if(/^\\/dashboard\\/pm|^\\/pm\\//.test(p))return'pm';
+    if(/^\\/dashboard\\/teacher|^\\/teacher\\//.test(p))return'teacher';
+    if(/^\\/dashboard\\/coach|^\\/coach\\//.test(p))return'coach';
+    if(/^\\/dashboard\\/expert|^\\/expert\\//.test(p))return'expert';
+    if(/^\\/dashboard\\/mentor|^\\/mentor\\//.test(p))return'mentor';
+    // 通用 /dashboard 只匹配纯 /dashboard（学员）
+    if(/^\\/dashboard(\\/|$)/.test(p)){
+      try{var c=document.cookie.split(';');for(var i=0;i<c.length;i++){var m=c[i].match(/role=(\\w+)/);if(m)return m[1]}}catch(e){}
+      return'student';
+    }
+    try{var t=document.querySelector('title');if(t){var tx=t.textContent;if(tx.indexOf('PM')>=0||tx.indexOf('项目')>=0)return'pm';if(tx.indexOf('专家')>=0)return'expert';if(tx.indexOf('助教')>=0)return'coach';if(tx.indexOf('班主任')>=0||tx.indexOf('教师')>=0)return'teacher';}}catch(e){}
+    return'student';
+  }
+  function detectActive(p,role){
+    p=p.replace(/^\\/wotu-sys\\//,'').replace(/^\\//,'');
+    var map={student:{dashboard:'dashboard',study:'study',practice:'practice',quizzes:'quiz',exam:'exam',eval:'eval',cert:'cert',skills:'skills',followup:'followup',profile:'profile'},
+      pm:{'dashboard/pm':'pm_dashboard','pm/students':'pm_students','pm/cert':'pm_cert','pm/onboard':'pm_onboard','pm/excellent':'pm_excellent','pm/alumni':'pm_alumni','pm/showcase':'pm_showcase','pm/classes':'pm_classes','pm/users':'pm_users','pm/settings':'pm_settings','pm/exam-config':'exam_config'},
+      teacher:{'dashboard/teacher':'teacher_dashboard','teacher/students':'teacher_students','teacher/schedule':'schedule','teacher/announce':'announce','teacher/instructors':'instructors','teacher/mentorship':'mentorship'},
+      coach:{'dashboard/coach':'coach_dashboard','coach/task-guide':'coach_task_guide','coach/supervise':'coach_supervise','coach/points':'coach_points','coach/excellent':'coach_excellent','coach/scenario':'coach_scenario','coach/review':'coach_dashboard','rubric':'rubric'},
+      expert:{'dashboard/expert':'expert_dashboard','expert/appeal':'expert_appeal','expert/appeal-list':'expert_appeal_list','rubric':'rubric'},
+      mentor:{'dashboard/mentor':'mentor_dashboard'}};
+    return(map[role]||{})[p]||'';
+  }
+  function detectUserName(){
+    try{
+      var e=document.querySelector('.user-name,.display-name,[data-role]');
+      if(e&&e.textContent&&e.textContent.trim())return e.textContent.trim();
+    }catch(e){}
+    try{
+      var n=document.body.innerText.match(/([\\u4e00-\\u9fa5]{2,4}\\d{0,3})/);
+      if(n)return n[1];
+    }catch(e){}
+    return'';
+  }
+  var role=detectRole(path);
+  var active=detectActive(path,role);
+  var base='/wotu-sys';
+  var menus={
+    student:[
+      {section:'实训闭环'},
+      {icon:'◈',label:'工作台',href:base+'/dashboard',key:'dashboard'},
+      {icon:'📖',label:'学·课程学习',href:base+'/study',key:'study'},
+      {icon:'✍️',label:'练·实操训练',href:base+'/practice',key:'practice'},
+      {icon:'📝',label:'测·知识测验',href:base+'/quizzes',key:'quiz'},
+      {icon:'🎯',label:'考·结训大考',href:base+'/exam',key:'exam'},
+      {icon:'📊',label:'评·能力画像',href:base+'/eval',key:'eval'},
+      {icon:'✦',label:'我的证书',href:base+'/cert',key:'cert'},
+      {section:'结业转化'},
+      {icon:'🛠',label:'上岗技能清单',href:base+'/skills',key:'skills'},
+      {icon:'🚀',label:'上岗陪跑',href:base+'/followup',key:'followup'},
+      {icon:'👤',label:'我的档案',href:base+'/profile',key:'profile'}
+    ],
+    pm:[
+      {section:'项目组'},
+      {icon:'◈',label:'数据总览',href:base+'/dashboard/pm',key:'pm_dashboard'},
+      {icon:'☷',label:'学员档案',href:base+'/pm/students',key:'pm_students'},
+      {icon:'✓',label:'结业认证',href:base+'/pm/cert',key:'pm_cert'},
+      {section:'结业转化'},
+      {icon:'🚀',label:'上岗跟踪',href:base+'/pm/onboard',key:'pm_onboard'},
+      {section:'校友生态'},
+      {icon:'⭐',label:'优秀学员',href:base+'/pm/excellent',key:'pm_excellent'},
+      {icon:'🎓',label:'校友会',href:base+'/pm/alumni',key:'pm_alumni'},
+      {icon:'🏆',label:'标杆案例',href:base+'/pm/showcase',key:'pm_showcase'},
+      {icon:'⚙',label:'考卷管理',href:base+'/pm/exam-config',key:'exam_config'},
+      {icon:'👥',label:'账号管理',href:base+'/pm/users',key:'pm_users'},
+      {icon:'🏫',label:'班级批次',href:base+'/pm/classes',key:'pm_classes'},
+      {icon:'🔧',label:'系统设置',href:base+'/pm/settings',key:'pm_settings'}
+    ],
+    teacher:[
+      {section:'班主任'},
+      {icon:'◈',label:'班级进度',href:base+'/dashboard/teacher',key:'teacher_dashboard'},
+      {icon:'☷',label:'学员明细',href:base+'/teacher/students',key:'teacher_students'},
+      {icon:'📅',label:'课程日程',href:base+'/teacher/schedule',key:'schedule'},
+      {icon:'📢',label:'通知公告',href:base+'/teacher/announce',key:'announce'},
+      {icon:'👨‍🏫',label:'讲师名单',href:base+'/teacher/instructors',key:'instructors'},
+      {section:'结业转化'},
+      {icon:'🤝',label:'带教管理',href:base+'/teacher/mentorship',key:'mentorship'}
+    ],
+    coach:[
+      {section:'带练督导'},
+      {icon:'📖',label:'任务指南',href:base+'/coach/task-guide',key:'coach_task_guide'},
+      {icon:'📡',label:'督导工作台',href:base+'/coach/supervise',key:'coach_supervise'},
+      {icon:'🏅',label:'积分激励',href:base+'/coach/points',key:'coach_points'},
+      {icon:'⭐',label:'优秀评选',href:base+'/coach/excellent',key:'coach_excellent'},
+      {section:'评价审核'},
+      {icon:'◈',label:'实操审核',href:base+'/dashboard/coach',key:'coach_dashboard'},
+      {icon:'⚡',label:'情景应变评分',href:base+'/coach/scenario',key:'coach_scenario'},
+      {icon:'📏',label:'评分锚点',href:base+'/rubric',key:'rubric'}
+    ],
+    expert:[
+      {section:'专家'},
+      {icon:'◈',label:'成绩终审',href:base+'/dashboard/expert',key:'expert_dashboard'},
+      {icon:'⚖️',label:'申诉复核',href:base+'/expert/appeal-list',key:'expert_appeal_list'},
+      {icon:'📏',label:'评分锚点',href:base+'/rubric',key:'rubric'}
+    ],
+    mentor:[
+      {section:'业务导师'},
+      {icon:'◈',label:'我的学员',href:base+'/dashboard/mentor',key:'mentor_dashboard'}
+    ]
+  };
+  var items=menus[role]||menus.student;
+  var sections='';
+  items.forEach(function(it){
+    if(it.section){sections+='<div class=\"wt-section\">'+it.section+'</div>';}
+    else{var cls='wt-item'+(it.key===active?' active':'');
+      sections+='<a class=\"'+cls+'\" href=\"'+it.href+'\"><span class=\"wt-icon\">'+it.icon+'</span> '+it.label+'</a>';}
+  });
+  var roleNames={student:'学员',teacher:'班主任',coach:'助教',expert:'专家',pm:'PM',mentor:'业务导师'};
+  var name=detectUserName();
+  var sb=document.createElement('aside');
+  sb.className='wt-sidebar';
+  sb.innerHTML='<div class=\"wt-brand\"><div class=\"wt-brand-mark\">沃</div><div><div class=\"wt-brand-text\">沃土计划</div><div class=\"wt-brand-sub\">'+(roleNames[role]||'实训')+' · 工作台</div></div></div><nav class=\"wt-nav\">'+sections+'</nav><div class=\"wt-foot\"><div>'+(name||'已登录')+'</div><div class=\"wt-role\">'+(roleNames[role]||'').toUpperCase()+'</div><div style=\"margin-top:8px\"><a href=\"'+base+'/logout\">退出登录</a></div></div>';
+  document.body.insertBefore(sb,document.body.firstChild);
+})();
+</script>`;
+            html = html.replace('</body>', sidebarJS + '</body>');
           }
           const sc = respHeaders.get('Set-Cookie');
           if (sc) respHeaders.set('Set-Cookie', sc.replace(/Path=\/(?!wotu-sys)/g, 'Path=/wotu-sys'));
