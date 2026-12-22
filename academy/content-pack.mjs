@@ -1,6 +1,9 @@
 // 学习成长中心 · 内容包运行时（纯函数，Node 与浏览器共用）
 // 唯一运行时数据源：CONTENT_PACKS 中登记的 JSON。
 // 内容源在 docs/academy-content/（md + selfcheck），端侧只读这里登记的 JSON。
+// 通用判据唯一实现：academy/pack-config-validator.mjs（R1–R10），本文件只做运行时契约附加校验。
+
+import { validatePack } from './pack-config-validator.mjs';
 
 export const CONTENT_PACKS = Object.freeze({
   'PK-BK-DIM2': Object.freeze({
@@ -80,10 +83,11 @@ export async function loadContentPack(packId, options = {}) {
   return res.json();
 }
 
-// 测 / 练两块补充 JSON 与主包分开存放，不改 M2 主 JSON。
+// 测 / 练两块补充 JSON 与主包分开存放，不改主 JSON。
+// 诊断不是所有包都有（只有 DIM-2 有五题诊断）；练习轮次所有包都有。
 export async function loadPackSupplements(packId, options = {}) {
   const meta = CONTENT_PACKS[packId];
-  if (!meta || !meta.diagnosticPath || !meta.practicePath) throw new Error('学习包没有登记补充内容：' + packId);
+  if (!meta || !meta.practicePath) throw new Error('学习包没有登记补充内容：' + packId);
   const fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch : null);
   if (!fetchImpl) throw new Error('当前环境没有 fetch，无法加载学习包补充内容');
   const read = async (url, label) => {
@@ -92,7 +96,7 @@ export async function loadPackSupplements(packId, options = {}) {
     return res.json();
   };
   const [diagnostic, practice] = await Promise.all([
-    read(meta.diagnosticPath, '诊断内容'),
+    meta.diagnosticPath ? read(meta.diagnosticPath, '诊断内容') : Promise.resolve(null),
     read(meta.practicePath, '练习内容'),
   ]);
   return { diagnostic, practice };
@@ -102,120 +106,84 @@ function stageIds(position, key) {
   return new Set((position.stages || []).flatMap((stage) => (stage[key] || []).map((x) => x.id)));
 }
 
-export function validateContentPack(pack, dataset) {
+// 运行时接线：通用闸（R1–R10）由 pack-config-validator 唯一实现，本函数只补运行时契约。
+// 包名 / 题数 / 课时 / 素养门数一律读包自身字段，不再写死 DIM-2 指标。
+export function validateContentPack(pack, dataset, options = {}) {
+  if (!pack || !dataset) return ['缺少 pack 或 dataset'];
   const errs = [];
   const ok = (cond, msg) => { if (!cond) errs.push(msg); };
-  if (!pack || !dataset) return ['缺少 pack 或 dataset'];
 
   const meta = CONTENT_PACKS[pack.packId];
   ok(!!meta, 'packId 未在 CONTENT_PACKS 登记：' + pack.packId);
-  ok(pack.packName === 'DIM-2 需求洞察·学习包', 'packName 不一致');
-  ok(pack.domainCode === 'TRANSACTION' && pack.positionCode === 'BK' && pack.dimensionCode === 'DIM-2', 'scope 必须是 TRANSACTION/BK/DIM-2');
 
-  ok(Array.isArray(pack.courseIds) && pack.courseIds.length === 2, 'courseIds 必须 2 个');
-  ok(JSON.stringify((pack.courseIds || []).slice().sort()) === JSON.stringify(['BK-01', 'BK-02']), 'courseIds 必须是 BK-01/BK-02');
-  ok((pack.courseIds || []).every((id) => (dataset.courses || []).some((c) => c.id === id)), 'courseIds 有课号不在 v1.4.2 courses[]');
-  ok((dataset.courses || []).length === (dataset.stats || {}).courses, 'courses.length 与 stats.courses 不一致');
-  ok(!(dataset.courses || []).some((c) => c.id === pack.packId), '学习包不得写入 courses[]');
+  // A3：唯一判据走泛化闸；pack 页不再维护第二套硬指标。
+  errs.push(...validatePack({ pack, practice: options.practice, dataset }));
 
-  const position = (dataset.positions || []).find((p) => p.domainCode === pack.domainCode && p.code === pack.positionCode);
-  ok(!!position, 'v1.4.2 找不到岗位 BK');
-  const compIds = position ? stageIds(position, 'competencies') : new Set();
-  const litIds = position ? stageIds(position, 'literacy') : new Set();
-  ok((pack.competencyIds || []).every((id) => compIds.has(id)), 'competencyIds 有未知能力项');
-  ok((pack.literacyIds || []).length === 3 && (pack.literacyIds || []).every((id) => litIds.has(id)), 'literacyIds 必须有 3 个且在 v1.4.2 中');
+  const courses = dataset.courses || [];
+  ok((pack.courseIds || []).length > 0, 'courseIds 不能为空');
+  ok((pack.courseIds || []).every((id) => courses.some((c) => c.id === id)), 'courseIds 有课号不在字典 courses[]');
+  ok(courses.length === (dataset.stats || {}).courses, 'courses.length 与 stats.courses 不一致');
+  ok(!courses.some((c) => c.id === pack.packId), '学习包不得写入 courses[]');
 
-  ok(pack.duration && pack.duration.lessons === 24 && pack.duration.quiz === 10 && pack.duration.total === 34, 'duration 必须是 24/10/34');
-  ok(pack.duration && pack.duration.lessons + pack.duration.quiz === pack.duration.total, 'duration 合计不一致');
-
-  ok(Array.isArray(pack.objectives) && pack.objectives.length === 3, 'objectives 必须 3 条');
-  ok(new Set((pack.objectives || []).map((o) => o.competencyId)).size === 3, '3 条目标必须一条对一条能力项');
-  ok((pack.objectives || []).every((o) => o.id && o.text && compIds.has(o.competencyId)), 'objectives 字段或能力项不合法');
-
-  ok(Array.isArray(pack.microLessons) && pack.microLessons.length === 3, 'microLessons 必须 3 节');
-  ok((pack.microLessons || []).every((m) => m.id && m.title && m.minutes === 8 && Array.isArray(m.keyPoints)), 'microLessons 每节必须 8 分钟且含要点');
-  ok((pack.microLessons || []).reduce((n, m) => n + Number(m.minutes || 0), 0) === (pack.duration || {}).lessons, 'micro 分钟合计 != duration.lessons');
-
-  const types = new Set(((dataset.assessmentTypes) || []).map((t) => t.code));
   const items = pack.items || [];
-  ok(items.length === 10, 'items 必须 10 题');
-  ok(new Set(items.map((it) => it.id)).size === items.length, 'items 有重复 id');
-  for (const it of items) {
-    ok(it.id && it.prompt && it.assessmentType && it.feedback && it.source, 'item 字段不全：' + (it.id || '?'));
-    ok(types.has(it.assessmentType), 'item 题型不在 assessmentTypes：' + it.id + ' ' + it.assessmentType);
-    ok(compIds.has(it.competencyId), 'item competencyId 未知：' + it.id);
-    ok(['G1', 'G2', 'G3'].includes(it.objectiveId), 'item objectiveId 非法：' + it.id);
-    ok(Array.isArray(it.options) && it.options.length >= 2, 'item options 不足：' + it.id);
-    ok(Number.isInteger(it.answer) && it.answer >= 0 && it.answer < (it.options || []).length, 'item answer 越界：' + it.id);
-  }
-  for (const gid of ['G1', 'G2', 'G3']) ok(items.some((it) => it.objectiveId === gid), '目标没有对应题：' + gid);
-
-  const gates = pack.literacyGate || [];
-  ok(gates.length === 3, 'literacyGate 必须 3 题');
-  ok(new Set(gates.map((g) => g.literacyId)).size === 3, '3 道红线门必须覆盖 3 个不同素养 ID');
-  for (const g of gates) {
-    ok(litIds.has(g.literacyId), '红线门 literacyId 未知：' + g.id);
-    ok(types.has(g.assessmentType), '红线门题型不在 assessmentTypes：' + g.id);
-    ok(Array.isArray(g.options) && g.options.length >= 2, '红线门 options 不足：' + g.id);
-    ok(Number.isInteger(g.answer) && g.answer >= 0 && g.answer < (g.options || []).length, '红线门 answer 越界：' + g.id);
-    ok(g.feedback && g.source, '红线门缺反馈或来源：' + g.id);
-  }
-
-  const tiers = (pack.scoring || {}).tiers || [];
-  ok(tiers.length === 5, 'scoring.tiers 必须 5 维');
-  ok(tiers.reduce((n, t) => n + Number(t.full || 0), 0) === 100, 'scoring 满分 != 100');
-  ok(tiers.reduce((n, t) => n + Number(t.mid || 0), 0) === 60, 'scoring 1 档合计 != 60');
-  ok(tiers.every((t) => Number(t.mid) === Math.round(Number(t.full) * 0.6)), 'scoring 1 档必须满分×0.6 四舍五入');
-  ok(tiers.every((t) => ['G1', 'G2', 'G3'].includes(t.goal)), 'scoring tier goal 非法');
-  ok((pack.scoring || {}).passSuggested === 80, 'scoring.passSuggested 必须是 80');
+  const duration = pack.duration || {};
+  ok(duration.quiz === items.length, 'duration.quiz 必须等于题库题数');
+  ok(Number(duration.lessons) + Number(duration.quiz) === Number(duration.total), 'duration 合计不一致');
+  ok((pack.literacyGate || []).length === (pack.literacyIds || []).length, 'literacyGate 数必须等于 literacyIds 数');
 
   return errs;
 }
 
 // 诊断（测）+ 练习轮次（练）的结构校验；不通过就不渲染，避免空壳。
+// 诊断只有部分包有（DIM-2），练习轮次既支持选择题轮，也支持开放题轮。
 export function validateSupplements(diagnostic, practice, dataset, pack) {
   const errs = [];
   const ok = (cond, msg) => { if (!cond) errs.push(msg); };
-  if (!diagnostic || !practice || !dataset) return ['缺少 diagnostic / practice / dataset'];
+  if (!practice || !dataset || !pack) return ['缺少 practice / dataset / pack'];
 
-  ok(diagnostic.packId === 'PK-BK-DIM2', 'diagnostic.packId 不一致');
-  ok(diagnostic.dimensionCode === 'DIM-2', 'diagnostic 只能写 DIM-2');
-  ok(diagnostic.scoring && diagnostic.scoring.questionCount === 5 && diagnostic.scoring.perQuestion === 20 && diagnostic.scoring.total === 100, 'diagnostic 计分必须是 5×20=100');
-  ok(diagnostic.scoring && diagnostic.scoring.passLine === null, 'diagnostic 不得设合格线');
-
-  const position = (dataset.positions || []).find((p) => p.code === 'BK' && p.domainCode === 'TRANSACTION');
+  const position = (dataset.positions || []).find((p) => p.code === pack.positionCode && p.domainCode === pack.domainCode);
   const compIds = position ? stageIds(position, 'competencies') : new Set();
   const types = new Set((dataset.assessmentTypes || []).map((t) => t.code));
-  const questions = diagnostic.questions || [];
-  ok(questions.length === 5, 'diagnostic 必须 5 题');
-  ok(new Set(questions.map((q) => q.id)).size === questions.length, 'diagnostic 有重复 id');
-  for (const q of questions) {
-    ok(q.id && q.prompt && q.feedback && q.source, 'diagnostic 字段不全：' + (q.id || '?'));
-    ok(types.has(q.assessmentType), 'diagnostic 题型未知：' + q.id);
-    ok(compIds.has(q.competencyId), 'diagnostic 能力项未知：' + q.id);
-    ok(['G1', 'G2', 'G3'].includes(q.objectiveId), 'diagnostic 目标非法：' + q.id);
-    ok(Array.isArray(q.options) && q.options.length >= 2, 'diagnostic 选项不足：' + q.id);
-    ok(Number.isInteger(q.answer) && q.answer >= 0 && q.answer < (q.options || []).length, 'diagnostic 答案越界：' + q.id);
-  }
-  for (const gid of ['G1', 'G2', 'G3']) ok(questions.some((q) => q.objectiveId === gid), 'diagnostic 未覆盖目标：' + gid);
 
-  ok(practice.packId === 'PK-BK-DIM2', 'practice.packId 不一致');
+  if (diagnostic) {
+    ok(diagnostic.packId === pack.packId, 'diagnostic.packId 不一致');
+    ok(diagnostic.dimensionCode === pack.dimensionCode, 'diagnostic.dimensionCode 与包不一致');
+    const questions = diagnostic.questions || [];
+    const scoring = diagnostic.scoring || {};
+    ok(questions.length > 0, 'diagnostic 题量为空');
+    ok(scoring.questionCount === questions.length, 'diagnostic.scoring.questionCount 与题量不一致');
+    ok(Number(scoring.perQuestion) * questions.length === Number(scoring.total), 'diagnostic 计分与题量不一致');
+    ok(scoring.passLine === null, 'diagnostic 不得设合格线');
+    ok(new Set(questions.map((q) => q.id)).size === questions.length, 'diagnostic 有重复 id');
+    for (const q of questions) {
+      ok(q.id && q.prompt && q.feedback && q.source, 'diagnostic 字段不全：' + (q.id || '?'));
+      ok(types.has(q.assessmentType), 'diagnostic 题型未知：' + q.id);
+      ok(compIds.has(q.competencyId), 'diagnostic 能力项未知：' + q.id);
+      ok((pack.objectives || []).some((o) => o.id === q.objectiveId), 'diagnostic 目标非法：' + q.id);
+      ok(Array.isArray(q.options) && q.options.length >= 2, 'diagnostic 选项不足：' + q.id);
+      ok(Number.isInteger(q.answer) && q.answer >= 0 && q.answer < (q.options || []).length, 'diagnostic 答案越界：' + q.id);
+    }
+  }
+
+  ok(practice.packId === pack.packId, 'practice.packId 不一致');
   const main = practice.main || {};
-  ok(main.id && main.title && Array.isArray(main.hiddenInfo) && main.hiddenInfo.length === 5, '练习主场景必须含 5 条隐藏信息');
+  ok(main.id && main.title && Array.isArray(main.hiddenInfo) && main.hiddenInfo.length > 0, '练习主场景缺 id / 标题 / 隐藏信息');
   const rounds = main.rounds || [];
-  ok(rounds.length === 4, '练习主场景必须 4 轮');
-  for (const round of rounds.filter((r) => Array.isArray(r.options))) {
-    ok(round.options.length === 4, '练习轮次必须 4 个选项：' + round.id);
-    ok(round.options.some((o) => o.key === round.correct), '练习正确项不存在：' + round.id);
-    ok(round.options.every((o) => o.key && o.text && o.feedback), '练习逐项反馈缺失：' + round.id);
+  ok(rounds.length > 0, '练习主场景轮次为空');
+  ok(new Set(rounds.map((r) => r.id)).size === rounds.length, '练习轮次 id 重复');
+  for (const round of rounds) {
+    ok(round.id && round.prompt, '练习轮次缺 id / 题干：' + (round.id || '?'));
+    if (Array.isArray(round.options)) {
+      ok(round.options.length >= 2, '练习轮次选项不足：' + round.id);
+      ok(round.options.some((o) => o.key === round.correct), '练习正确项不存在：' + round.id);
+      ok(round.options.every((o) => o.key && o.text && o.feedback), '练习逐项反馈缺失：' + round.id);
+    }
+    if (round.required === true) ok(!!round.modelAnswer && !!round.rule, '必答轮次必须有答案句与规则：' + round.id);
   }
-  const recap = rounds.find((r) => r.required === true);
-  ok(!!recap && !!recap.modelAnswer && !!recap.rule, '复述确认必须有答案句与规则');
   const variants = practice.variants || [];
-  ok(variants.length === 2, '练习变式必须 2 个');
-  ok(variants.every((v) => v.id && v.title && v.prompt && Array.isArray(v.questions) && v.questions.length > 0), '练习变式字段不全');
-
-  if (pack) ok(pack.packId === diagnostic.packId && pack.packId === practice.packId, '补充内容与主包 packId 不一致');
+  ok(variants.length > 0, '练习变式为空');
+  ok(new Set(variants.map((v) => v.id)).size === variants.length, '练习变式 id 重复');
+  ok(variants.every((v) => v.id && v.title && v.prompt), '练习变式字段不全');
   return errs;
 }
 
