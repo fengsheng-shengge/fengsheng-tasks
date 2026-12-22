@@ -5377,6 +5377,13 @@ export default {
           // V2: 同时处理 for="username" (label)
           html = html.replace(/(name|id|for)\s*=\s*["']username["']/gi, '$1="user_id"');
           html = html.replace(/getElementById\(\s*["']username["']\s*\)/gi, "getElementById('user_id')");
+          // V4: login/register GET 时清掉残留 flash 消息
+          // （role_required / dashboard 等装饰器 redirect 链泄漏到 login 页的 flash）
+          // login POST 失败时 Flask 会返回 401 + login HTML + flash("账号密码错误")，
+          // 此时 request.method === 'POST'，flash 会保留给用户看
+          if (/^\/wotu-sys\/(login|register)(\/|$)/.test(path) && request.method === 'GET') {
+            html = html.replace(/<div\s+class="flash\s+[^"]*"[^>]*>[\s\S]*?<\/div>\s*/gi, '');
+          }
           // 导航栏注入退出登录按钮（仅 dashboard 等已登录页面，login/register 不加）
           if (/^\/wotu-sys\/dashboard(\/|$)/.test(path)) {
             html = html.replace(
