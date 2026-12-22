@@ -5340,16 +5340,37 @@ export default {
         '/dashboard/certificates': { title: '我的证书', desc: '结训后按综合成绩颁发（当前 0/3 已获得）' },
       };
 
-      // 6 周课程数据（含资料列表）
+      // 6 周课程数据（含资料列表 + 大纲正文）
       var weeksData = [
         { week: '第1周', theme: '新客开拓与商机转化', ability: '新客开拓力', method: '400五步走 · 站外获客五秘诀 · 房源传递四步走', product: '客户解码器', deliverable: '新客开拓SOP（含AI话术库）', status: '未开始',
+          outline: {
+            intro: '你的时间应该花在"判断"上，不是"搜索"上。碳基负责判断客户需求，硅基帮你快速筛出高意向客户。',
+            methods: [
+              { name: '400五步走', steps: '主动外呼 → 需求确认 → 匹配推荐 → 邀约带看 → 跟进维护。关键：先筛选名单再批量触达，避免乱打电话。' },
+              { name: '站外获客五秘诀', steps: '社区深耕 → 异业合作 → 内容输出 → 老客转介绍 → 线上投放。降低对单一平台依赖，多元化获客。' },
+              { name: '房源传递四步走', steps: '信息整理 → 价值包装 → 精准推送 → 反馈跟进。提炼3个亮点，用客户语言描述。' },
+            ],
+            exercise: '用客户解码器完成：①输入客户画像 ②解码需求 ③匹配房源 → 产出推荐话术+跟进计划。',
+            standard: 'L1 能复述3个核心方法 | L2 产出新客开拓SOP | L3 独立使用客户解码器 | L4 30天内提交真实案例',
+          },
           materials: [
             { type: '课件', name: '400电话五步走标准流程.pptx', size: '2.4 MB' },
             { type: '大纲', name: '第1周课程大纲_新客开拓.md', size: '12 KB' },
             { type: '实训', name: '实训任务_站外获客五秘诀实操.docx', size: '18 KB' },
             { type: 'SOP', name: '新客开拓SOP模板_含AI话术库.docx', size: '32 KB' },
           ] },
-        { week: '第2周', theme: '带看成交全链路标准化', ability: '成交转化力', method: '带看三备三核 · 好斡旋奇妙等式 · 二次带看三步走 · 房源匹配三途径 · 房屋介绍四必做', product: '带看报告', deliverable: '带看标准化手册（含AI报告模板）', status: '未开始',
+        { week: '第2周', theme: '带看成交全链路标准化', ability: '成交转化力', method: '带看三备三核 · 好斡旋奇妙等式 · 二次带看三步走 · 商机转委托三步法 · 房源匹配三途径 · 房屋介绍四必做', product: '带看报告', deliverable: '带看标准化手册（含AI报告模板）', status: '未开始',
+          outline: {
+            intro: '带看不是"带人看房"，是"读人+判断"。30-60分钟里判断客户是谁、要什么、顾虑什么。',
+            methods: [
+              { name: '带看三备三核', steps: '备房源/备客户/备话术 → 核需求/核匹配/核顾虑。带看前准备，带看中核验。' },
+              { name: '好斡旋奇妙等式', steps: '意向度 × 紧迫度 - 抗性 = 成交概率。量化判断成交可能性。' },
+              { name: '二次带看三步走', steps: '分析原因 → 优化方案 → 重新邀约。把"这次没成"变成"下次一定成"。' },
+              { name: '房屋介绍四必做', steps: '基础信息 → 亮点强化 → 抗性铺垫 → 价值总结。让客户记住房子好在哪。' },
+            ],
+            exercise: '两人一组模拟带看：准备清单 → 执行带看 → 复盘报告。评分：需求了解30%+房屋介绍30%+抗性应对20%+成交推动20%。',
+            standard: 'L1 能复述6个方法论 | L2 产出带看标准化手册 | L3 独立使用带看报告 | L4 30天内提交带看成交案例',
+          },
           materials: [
             { type: '课件', name: '带看三备三核方法论.pptx', size: '3.1 MB' },
             { type: '大纲', name: '第2周课程大纲_带看成交.md', size: '14 KB' },
@@ -5357,6 +5378,17 @@ export default {
             { type: 'SOP', name: '带看标准化手册_含AI报告模板.docx', size: '45 KB' },
           ] },
         { week: '第3周', theme: '老客维护与二出留存', ability: '老客维护力 + 定向去化力', method: '老客维护五步法 · 二出招租五步法 · 以出定收两聚焦两把控 · 推广四步 · 整备五项', product: '六维品质测评', deliverable: '老客运营SOP（含AI提醒系统）', status: '未开始',
+          outline: {
+            intro: '老客不是"维护"出来的，是"经营"出来的。维护是被动的，经营是主动的。',
+            methods: [
+              { name: '老客维护五步法', steps: '定期触达(每月) → 需求预判(每季) → 超值服务 → 关系深化(每半年) → 价值转化(转介绍)。' },
+              { name: '二出招租五步法', steps: '到期前30天预警 → 20天精准匹配 → 10天快速带看 → 3天高效签约 → 当天交接过渡。减少空置期。' },
+              { name: '以出定收两聚焦两把控', steps: '聚焦区域+聚焦户型+把控节奏+把控成本。收出匹配，避免"收了一堆卖不掉"。' },
+              { name: '整备五项', steps: '清洁 → 维修 → 美化 → 布置 → 呈现。好房子卖出好价格。' },
+            ],
+            exercise: '用六维品质测评做老客分层（高价值/潜力/沉睡/流失预警）→ 制定挽留方案 → 设置AI提醒。',
+            standard: 'L1 能复述老客维护核心方法 | L2 产出老客运营SOP | L3 独立使用六维品质测评 | L4 30天内提交老客运营案例',
+          },
           materials: [
             { type: '课件', name: '老客维护五步法.pptx', size: '2.8 MB' },
             { type: '大纲', name: '第3周课程大纲_老客维护.md', size: '13 KB' },
@@ -5364,6 +5396,16 @@ export default {
             { type: 'SOP', name: '老客运营SOP_含AI提醒系统.docx', size: '38 KB' },
           ] },
         { week: '第4周', theme: '团队带教与人才储备', ability: '带教辅导力', method: '人员培养四象限 · 人店盘匹配逻辑 · 稳定去化能力奇妙等式', product: 'Agent培养师', deliverable: '带教手册（含AI辅助带教流程）', status: '未开始',
+          outline: {
+            intro: '带人不是"教技术"，是"帮人想明白"。教会做事最多让他会做一件事，帮人想明白才能复制。',
+            methods: [
+              { name: '人员培养四象限', steps: '高能高意→授权挑战(20%) | 高能低意→激发动力(30%) | 低能高意→培训陪跑(40%) | 低能低意→调整(10%)。' },
+              { name: '人店盘匹配逻辑', steps: '分析店特点(区域/户型/客群) → 分析人特点(擅长类型) → 找最优匹配。人尽其才。' },
+              { name: '稳定去化能力奇妙等式', steps: '去化量 = 人均产能 × 人数 × 稳定性。找到提升去化的关键杠杆。' },
+            ],
+            exercise: '用Agent培养师生成员工画像 → 制定90天培养计划(基础→进阶→独立) → 搭建"新人AI助手"。',
+            standard: 'L1 能复述带教核心方法 | L2 产出带教手册 | L3 独立使用Agent培养师 | L4 30天内提交带教实践案例',
+          },
           materials: [
             { type: '课件', name: '人员培养四象限.pptx', size: '2.6 MB' },
             { type: '大纲', name: '第4周课程大纲_团队带教.md', size: '11 KB' },
@@ -5371,6 +5413,17 @@ export default {
             { type: 'SOP', name: '带教手册_含AI辅助带教流程.docx', size: '40 KB' },
           ] },
         { week: '第5周', theme: 'AI工具实战与决策赋能', ability: 'AI工具应用力', method: 'AI话术生成 · 客户画像分析 · 成交概率预判 · AI辅助谈判', product: '客户解码器 + 带看报告', deliverable: 'AI工具实战手册（含prompt库）', status: '未开始',
+          outline: {
+            intro: 'AI不是替代你，而是让普通客户经理变成"超级客户经理"。会用AI的人效率是不用的3倍以上。',
+            methods: [
+              { name: 'AI提效', steps: '话术生成 → 客户跟进模板 → 房源文案 → 日常报告。重复工作一键生成。' },
+              { name: 'AI建信任', steps: '客户画像分析 → 个性化方案 → 实时答疑 → 超预期服务。让客户觉得你"懂他"。' },
+              { name: 'AI辅助决策', steps: '成交概率预判 → 客户意向排序 → 市场趋势判断 → 斡旋策略。用数据而非拍脑袋。' },
+              { name: 'CRISPE框架', steps: 'Capacity(角色) → Role(身份) → Insight(背景) → Statement(指令) → Personality(风格) → Experiment(迭代)。' },
+            ],
+            exercise: '搭建个人AI工具库：①生成3套话术 ②分析1个客户画像 ③生成1套斡旋策略 ④整理Prompt库(≥5场景)。',
+            standard: 'L1 能复述AI三大应用场景 | L2 产出AI工具实战手册 | L3 完成1次AI辅助成交闭环 | L4 30天内提交AI提效案例(效率≥30%)',
+          },
           materials: [
             { type: '课件', name: 'AI话术生成与客户画像.pptx', size: '3.5 MB' },
             { type: '大纲', name: '第5周课程大纲_AI工具实战.md', size: '15 KB' },
@@ -5378,6 +5431,16 @@ export default {
             { type: 'SOP', name: 'AI工具实战手册_含prompt库.docx', size: '52 KB' },
           ] },
         { week: '第6周', theme: '自媒体获客与个人品牌', ability: '自媒体获客力', method: '内容定位三步法 · 短视频获客公式 · 引流转化漏斗 · 个人品牌打造', product: '客户解码器', deliverable: '自媒体获客SOP（含内容模板）', status: '未开始',
+          outline: {
+            intro: '90%的客户在联系经纪人之前，已经在线上看过房做过比较。从"等客户"到"吸客户"。',
+            methods: [
+              { name: '内容定位三步法', steps: '我是谁(一句话定位) → 服务谁(客户画像) → 说什么(内容规划表)。找到专业人设。' },
+              { name: '短视频获客公式', steps: '3秒钩子 → 核心价值 → 信任展示 → 行动引导。15-60秒视频，每周3-5条。' },
+              { name: '引流转化漏斗', steps: '内容曝光 → 关注/私信 → 加微信 → 带看 → 成交。内容即广告，内容即信任。' },
+            ],
+            exercise: '产出个人自媒体定位：①写一句话定位 ②规划4周内容表 ③拍1条示范短视频 ④搭建引流话术。',
+            standard: 'L1 能复述自媒体获客核心方法 | L2 产出自媒体获客SOP | L3 完成1条短视频发布 | L4 30天内通过自媒体获客≥1个真实客户',
+          },
           materials: [
             { type: '课件', name: '内容定位三步法与短视频公式.pptx', size: '3.3 MB' },
             { type: '大纲', name: '第6周课程大纲_自媒体获客.md', size: '13 KB' },
@@ -5386,21 +5449,36 @@ export default {
           ] },
       ];
 
-      // 课程资料详情页：/dashboard/courses/week-N（展示该周所有可下载资料）
+      // 课程资料详情页：/dashboard/courses/week-N（展示该周大纲正文 + 可下载资料）
       var courseWeekMatch = flaskPath.match(/^\/dashboard\/courses\/week-(\d)$/);
       if (courseWeekMatch) {
         var wkIdx = parseInt(courseWeekMatch[1]) - 1;
         if (wkIdx >= 0 && wkIdx < weeksData.length) {
           var wk = weeksData[wkIdx];
+          // 大纲正文
+          var methodHTML = wk.outline.methods.map(function (m) {
+            return '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;">'
+              + '<div style="font-weight:600;color:#1e6e5e;margin-bottom:.3rem;">📋 ' + m.name + '</div>'
+              + '<div style="font-size:.9rem;color:#555;line-height:1.7;">' + m.steps + '</div>'
+              + '</div>';
+          }).join('');
+          var outlineHTML = '<div style="background:#fff;padding:2rem;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:1.5rem;">'
+            + '<div style="font-size:1.1rem;font-weight:600;color:#2c3e50;margin-bottom:1rem;">📖 课程大纲正文</div>'
+            + '<div style="background:#f8f9f5;padding:1rem;border-radius:6px;font-size:.9rem;color:#555;line-height:1.7;margin-bottom:1.5rem;border-left:3px solid #c9a84c;">💡 ' + wk.outline.intro + '</div>'
+            + methodHTML
+            + '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#1e6e5e;margin-bottom:.3rem;">🎯 实操演练</div><div style="font-size:.9rem;color:#555;line-height:1.7;">' + wk.outline.exercise + '</div></div>'
+            + '<div style="padding:1rem 0;"><div style="font-weight:600;color:#1e6e5e;margin-bottom:.3rem;">✅ 验收标准（L1-L4）</div><div style="font-size:.85rem;color:#555;line-height:1.8;">' + wk.outline.standard + '</div></div>'
+            + '</div>';
+          // 可下载资料
           var matHTML = wk.materials.map(function (m) {
             var typeColor = m.type === '课件' ? '#1e6e5e' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
             return '<div style="display:flex;align-items:center;padding:1rem;border-bottom:1px solid #eee;">'
               + '<span style="display:inline-block;padding:.2rem .6rem;border-radius:4px;font-size:.75rem;color:#fff;background:' + typeColor + ';margin-right:1rem;min-width:40px;text-align:center;">' + m.type + '</span>'
               + '<div style="flex:1;"><div style="font-size:.95rem;color:#2c3e50;">' + m.name + '</div><div style="font-size:.8rem;color:#888;">' + m.size + '</div></div>'
-              + '<a href="#" style="margin-left:1rem;padding:.4rem 1rem;background:#1e6e5e;color:#fff;border-radius:6px;text-decoration:none;font-size:.85rem;" onclick="alert(\'课件文件即将上线，当前可在线浏览大纲内容\');return false;">下载</a>'
+              + '<a href="#" style="margin-left:1rem;padding:.4rem 1rem;background:#1e6e5e;color:#fff;border-radius:6px;text-decoration:none;font-size:.85rem;" onclick="alert(\'课件文件即将上线，上方大纲正文可直接阅读\');return false;">下载</a>'
               + '</div>';
           }).join('');
-          var weekHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + wk.week + ' ' + wk.theme + ' · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.meta{background:#fff;padding:1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.mat-title{padding:1rem 1.5rem;background:#f8f9f5;font-weight:600;color:#2c3e50;border-bottom:2px solid #c9a84c;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard/courses" class="back">← 返回课程列表</a><h1 class="h1">' + wk.week + ' · ' + wk.theme + '</h1><div class="meta"><div><b>核心能力：</b>' + wk.ability + '</div><div><b>行业方法论：</b>' + wk.method + '</div><div><b>产品衔接：</b>' + wk.product + '</div><div><b>交付物：</b>' + wk.deliverable + '</div></div><div class="card"><div class="mat-title">📎 可下载资料（' + wk.materials.length + ' 个文件）</div>' + matHTML + '</div></div></body></html>';
+          var weekHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + wk.week + ' ' + wk.theme + ' · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.meta{background:#fff;padding:1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.mat-title{padding:1rem 1.5rem;background:#f8f9f5;font-weight:600;color:#2c3e50;border-bottom:2px solid #c9a84c;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard/courses" class="back">← 返回课程列表</a><h1 class="h1">' + wk.week + ' · ' + wk.theme + '</h1><div class="meta"><div><b>核心能力：</b>' + wk.ability + '</div><div><b>行业方法论：</b>' + wk.method + '</div><div><b>产品衔接：</b>' + wk.product + '</div><div><b>交付物：</b>' + wk.deliverable + '</div></div>' + outlineHTML + '<div class="card"><div class="mat-title">📎 可下载资料（' + wk.materials.length + ' 个文件）</div>' + matHTML + '</div></div></body></html>';
           return new Response(weekHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
       }
@@ -5428,6 +5506,99 @@ export default {
           }).join('');
           var courseHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课程学习 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:1200px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.8rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.table{width:100%;border-collapse:collapse;}th{background:#f8f9f5;padding:.8rem;text-align:left;font-size:.85rem;color:#666;border-bottom:2px solid #c9a84c;}@media(max-width:768px){.wrap{padding:0 1rem;}body{padding:1rem;}.table{font-size:.8rem;}}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">📘 课程学习</h1><p class="sub">B4 客户经理专业课 · 6 周课程体系 ｜ 课时：2 学时/周（90 分钟/学时）｜ 点击「查看资料」下载课件/大纲/实训任务</p><div class="card"><table class="table"><thead><tr><th>周次</th><th>主题与方法论</th><th>核心能力</th><th>产品衔接</th><th>交付物</th><th>资料下载</th><th>状态</th></tr></thead><tbody>' + weeksHTML + '</tbody></table></div></div></body></html>';
           return new Response(courseHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+
+        // 知识测验页：展示 6 周每周测验题目（基于 B4 课程内容）
+        if (flaskPath === '/dashboard/quizzes') {
+          var quizData = [
+            { week: '第1周', title: '新客开拓与商机转化', questions: [
+              { q: '400五步走的正确顺序是？', opts: ['主动外呼→需求确认→匹配推荐→邀约带看→跟进维护', '需求确认→主动外呼→匹配推荐→邀约带看→跟进维护', '主动外呼→匹配推荐→需求确认→邀约带看→跟进维护'], ans: 0, type: '单选' },
+              { q: '站外获客五秘诀包括哪些？', opts: ['社区深耕、异业合作、内容输出、老客转介绍、线上投放', '电话陌拜、社区深耕、传单派发、异业合作、线上投放', '社区深耕、异业合作、广告投放、老客转介绍、线下地推'], ans: 0, type: '单选' },
+              { q: '房源传递四步走的核心是什么？', opts: ['提炼3个亮点，用客户语言描述', '把房源照片发给客户', '告诉房源价格', '问客户要不要'], ans: 0, type: '单选' },
+              { q: '新客开拓 = 渠道布局 × 触达效率 × 转化能力。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '碳基负责"搜索"，硅基负责"判断"。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            ]},
+            { week: '第2周', title: '带看成交全链路标准化', questions: [
+              { q: '带看三备三核中，"三备"指什么？', opts: ['备房源、备客户、备话术', '备房源、备价格、备合同', '备客户、备时间、备地点'], ans: 0, type: '单选' },
+              { q: '好斡旋奇妙等式是？', opts: ['意向度×紧迫度-抗性=成交概率', '意向度+紧迫度-抗性=成交概率', '意向度×紧迫度+抗性=成交概率'], ans: 0, type: '单选' },
+              { q: '房屋介绍四必做不包括？', opts: ['主动报价', '基础信息', '亮点强化', '抗性铺垫'], ans: 0, type: '单选' },
+              { q: '二次带看三步走：分析原因→优化方案→重新邀约。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '带看时应该一上来就报价格。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            ]},
+            { week: '第3周', title: '老客维护与二出留存', questions: [
+              { q: '老客维护五步法中，定期触达的频率是？', opts: ['每月1次', '每周1次', '每季度1次', '每半年1次'], ans: 0, type: '单选' },
+              { q: '二出招租五步法中，提前预警应在到期前多少天？', opts: ['30天', '20天', '10天', '3天'], ans: 0, type: '单选' },
+              { q: '以出定收两聚焦两把控中的"两聚焦"是？', opts: ['聚焦区域、聚焦户型', '聚焦客户、聚焦价格', '聚焦渠道、聚焦时间'], ans: 0, type: '单选' },
+              { q: '老客不是"维护"出来的，是"经营"出来的。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '整备五项包括：清洁、维修、美化、布置、呈现。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            ]},
+            { week: '第4周', title: '团队带教与人才储备', questions: [
+              { q: '人员培养四象限中，"低能高意"员工的培养策略是？', opts: ['培训+陪跑', '授权+挑战', '激发+激励', '调整或淘汰'], ans: 0, type: '单选' },
+              { q: '稳定去化能力奇妙等式是？', opts: ['去化量=人均产能×人数×稳定性', '去化量=人均产能+人数+稳定性', '去化量=人均产能×人数÷稳定性'], ans: 0, type: '单选' },
+              { q: '带人不是"教技术"，是"帮人想明白"。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '低能低意员工应该重点培养。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+              { q: '人店盘匹配逻辑的核心是人尽其才、盘尽其用。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            ]},
+            { week: '第5周', title: 'AI工具实战与决策赋能', questions: [
+              { q: 'CRISPE框架中，C代表什么？', opts: ['Capacity（角色设定）', 'Customer（客户）', 'Cost（成本）'], ans: 0, type: '单选' },
+              { q: 'AI辅助决策不包括以下哪个场景？', opts: ['线下发传单', '成交概率预判', '客户意向排序', '斡旋策略生成'], ans: 0, type: '单选' },
+              { q: 'AI提效的核心是把重复工作交给AI。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: 'AI会替代客户经理。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+              { q: '会用AI的客户经理效率是不用的3倍以上。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            ]},
+            { week: '第6周', title: '自媒体获客与个人品牌', questions: [
+              { q: '短视频获客公式的第一步是？', opts: ['3秒钩子', '核心价值', '信任展示', '行动引导'], ans: 0, type: '单选' },
+              { q: '内容定位三步法不包括？', opts: ['分析竞争对手价格', '我是谁', '服务谁', '说什么'], ans: 0, type: '单选' },
+              { q: '90%的客户在联系经纪人之前已经在线上看过房。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '有个人品牌的客户经理获客成本是没有的1/3。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+              { q: '自媒体获客应该广撒网，不需要精准定位。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            ]},
+          ];
+          var quizHTML = quizData.map(function (g) {
+            var qs = g.questions.map(function (q, qi) {
+              var opts = q.opts.map(function (o, oi) {
+                return '<label style="display:block;padding:.5rem 0;cursor:pointer;"><input type="radio" name="' + g.week + '_' + qi + '" value="' + oi + '" style="margin-right:.5rem;">' + String.fromCharCode(65 + oi) + '. ' + o + '</label>';
+              }).join('');
+              return '<div style="padding:1rem;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#2c3e50;margin-bottom:.5rem;">' + (qi + 1) + '. [' + q.type + '] ' + q.q + '</div>' + opts + '</div>';
+            }).join('');
+            return '<div style="margin-bottom:1.5rem;"><div style="background:#1e6e5e;color:#fff;padding:.8rem 1.2rem;border-radius:6px;font-weight:600;margin-bottom:.5rem;">' + g.week + ' · ' + g.title + '</div><div style="background:#fff;border-radius:6px;overflow:hidden;">' + qs + '</div></div>';
+          }).join('');
+          var quizzesPage = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>知识测验 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">📝 知识测验</h1><p class="sub">B4 客户经理专业课 · 6 周每周 5 题（共 30 题）｜ 单选 + 判断 ｜ 80 分及格</p>' + quizHTML + '<div style="text-align:center;padding:2rem;"><button onclick="alert(\'交卷功能开发中，当前为练习模式\')" style="padding:.8rem 2rem;background:#1e6e5e;color:#fff;border:none;border-radius:8px;font-size:1rem;cursor:pointer;">提交答卷</button></div></div></body></html>';
+          return new Response(quizzesPage, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+
+        // 结训大考页：展示大考试卷（基于 B4 全部 6 周内容，30 题综合）
+        if (flaskPath === '/dashboard/exam') {
+          var examQuestions = [
+            { q: '400五步走中，"需求确认"环节应该了解客户的哪些信息？', opts: ['预算/地段/时间/特殊需求', '家庭背景/收入水平', '工作单位/职位'], ans: 0, type: '单选' },
+            { q: '带看三备三核中，带看中的"三核"是？', opts: ['核需求、核匹配、核顾虑', '核房源、核价格、核时间', '核客户、核合同、核押金'], ans: 0, type: '单选' },
+            { q: '老客维护五步法中，"价值转化"指的是？', opts: ['问"有没有朋友要租房"', '涨价', '收房'], ans: 0, type: '单选' },
+            { q: '人员培养四象限中，精力投入最多的是？', opts: ['低能高意（培训陪跑40%）', '高能高意（授权20%）', '高能低意（激发30%）'], ans: 0, type: '单选' },
+            { q: 'CRISPE框架中，"P"代表什么？', opts: ['Personality（风格要求）', 'Price（价格）', 'Plan（计划）'], ans: 0, type: '单选' },
+            { q: '短视频获客公式中，"3秒钩子"的作用是？', opts: ['引发好奇/制造共鸣/抛出痛点', '直接报价', '介绍房源面积'], ans: 0, type: '单选' },
+            { q: '好斡旋奇妙等式中，"抗性"指的是？', opts: ['客户的顾虑', '房子的缺陷', '竞争对手的优势'], ans: 0, type: '单选' },
+            { q: '二出招租五步法中，"高效签约"应在到期前几天？', opts: ['3天', '10天', '20天', '30天'], ans: 0, type: '单选' },
+            { q: 'AI建信任的核心场景是？', opts: ['让客户觉得你"懂他"', '群发广告', '自动打电话'], ans: 0, type: '单选' },
+            { q: '内容定位三步法的第一步是？', opts: ['我是谁', '服务谁', '说什么', '拍什么'], ans: 0, type: '单选' },
+            { q: '新客开拓 = 渠道布局 × 触达效率 × 转化能力。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            { q: '带看时应该主动报价格。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            { q: '老客维护应该被动等待客户联系。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            { q: '带人应该手把手教话术，让新人背下来。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            { q: 'AI会替代客户经理。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            { q: '自媒体获客应该广撒网，不需要精准定位。', opts: ['正确', '错误'], ans: 1, type: '判断' },
+            { q: '房源传递四步走中，"价值包装"是指提炼3个亮点。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            { q: '二次带看三步走是：分析原因→优化方案→重新邀约。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            { q: '整备五项包括清洁、维修、美化、布置、呈现。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+            { q: '稳定去化能力奇妙等式：去化量=人均产能×人数×稳定性。', opts: ['正确', '错误'], ans: 0, type: '判断' },
+          ];
+          var examQsHTML = examQuestions.map(function (q, qi) {
+            var opts = q.opts.map(function (o, oi) {
+              return '<label style="display:block;padding:.4rem 0;cursor:pointer;"><input type="radio" name="q' + qi + '" value="' + oi + '" style="margin-right:.5rem;">' + String.fromCharCode(65 + oi) + '. ' + o + '</label>';
+            }).join('');
+            return '<div style="padding:1rem;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#2c3e50;margin-bottom:.5rem;">' + (qi + 1) + '. [' + q.type + '] ' + q.q + '</div>' + opts + '</div>';
+          }).join('');
+          var examPage = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>结训大考 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}.info{background:#fff;padding:1rem 1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">🎯 结训大考</h1><div class="info"><div><b>试卷：</b>P008 综合卷</div><div><b>题量：</b>20 题（单选 10 + 判断 10）</div><div><b>时长：</b>90 分钟</div><div><b>及格：</b>80 分（每题 5 分）</div><div><b>可考次数：</b>2 次</div></div><p class="sub">考试范围：B4 客户经理专业课全部 6 周内容</p><div style="background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;">' + examQsHTML + '</div><div style="text-align:center;padding:2rem;"><button onclick="alert(\'交卷功能开发中，当前为模拟考试\')" style="padding:.8rem 2rem;background:#8b2c2c;color:#fff;border:none;border-radius:8px;font-size:1rem;cursor:pointer;">交卷</button></div></div></body></html>';
+          return new Response(examPage, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
 
         var studentHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>' + sp.title + ' · 校园实训</title></head><body style="font-family:\'Microsoft YaHei\',sans-serif; background:#f6f5f1; margin:0; padding:2rem;"><div style="max-width:900px;margin:0 auto;background:#fff;padding:3rem;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);"><a href="/wotu-sys/dashboard" style="color:#1e6e5e;text-decoration:none;">← 返回工作台</a><h1 style="color:#2c3e50;margin-top:1.5rem;">📘 ' + sp.title + '</h1><p style="color:#555;line-height:1.7;font-size:15px;">' + sp.desc + '</p><div style="margin-top:2rem;padding:1.5rem;background:#f8f9f5;border-left:3px solid #c9a84c;border-radius:4px;color:#666;font-size:14px;">该功能正在接入中，预计下版本上线。请先返回工作台查看核心数据，或等待导师分配任务。</div></div></body></html>';
