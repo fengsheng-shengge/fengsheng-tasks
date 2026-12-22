@@ -31,8 +31,34 @@ export function validatePack({ pack, practice, dataset }){
   ok(Array.isArray(pack.competencyIds)&&pack.competencyIds.length>0&&pack.competencyIds.every(x=>compIds.has(x)),'R2 competencyIds 越界或缺');
   ok(Array.isArray(pack.literacyIds)&&pack.literacyIds.every(x=>litIds.has(x)),'R2 literacyIds 越界: '+JSON.stringify(pack.literacyIds));
 
-  // R3 课程挂载一致：声明素养 = 该课名下挂载全量（防漏挂/多挂）
-  if(pack.literacyIds&&pack.courseIds){
+  // R2 逐字判据（#541，生哥 2026-12-22 定）：包的 literacyIds 必须逐字等于
+  //   { 字典 stages[].literacy[].courseId === 本包某 courseId 的素养 id } 这个集合。
+  // 只做原样字符串比较：不折叠大小写、不去首尾空格、不按红线 id 前缀（S0/S2/S3/S6…）推断归属。
+  const packCourseList=Array.isArray(pack.courseIds)?pack.courseIds:[];
+  const mounted=new Map();  // 素养 id → 字典里挂载它的本包课程（courseId 逐字命中）
+  for(const st of (pos.stages||[])){
+    for(const l of (st.literacy||[])){
+      if(!l||typeof l.id!=='string'||!packCourseList.includes(l.courseId)) continue;
+      if(!mounted.has(l.id)) mounted.set(l.id,[]);
+      if(!mounted.get(l.id).includes(l.courseId)) mounted.get(l.id).push(l.courseId);
+    }
+  }
+  const litSource=(id)=>{   // 该素养 id 在字典里实际挂在哪几门课（给「多出」定位用）
+    const hit=[];
+    for(const st of (pos.stages||[])) for(const l of (st.literacy||[])) if(l&&l.id===id&&l.courseId&&!hit.includes(l.courseId)) hit.push(l.courseId);
+    return hit;
+  };
+  const declaredLits=[...new Set(Array.isArray(pack.literacyIds)?pack.literacyIds:[])];
+  const extraLits=declaredLits.filter(x=>!mounted.has(x));
+  const missingLits=[...mounted.keys()].filter(x=>!declaredLits.includes(x));
+  const litMismatch=extraLits.length>0||missingLits.length>0;
+  ok(!litMismatch,'R2 逐字判据(#541) literacyIds 与字典挂载不等 — 多出: '+
+    (extraLits.length?extraLits.map(x=>JSON.stringify(x)+'（包内声明；'+(litSource(x).length?'字典挂在 '+litSource(x).join('/'):'字典无此素养 id')+'）').join('、'):'无')+
+    ' ; 缺少: '+
+    (missingLits.length?missingLits.map(x=>JSON.stringify(x)+'（字典挂在 '+mounted.get(x).join('/')+'）').join('、'):'无'));
+
+  // R3 课程挂载一致：声明素养 = 该课名下挂载全量（R2 已逐字判过时不再重复报同一处）
+  if(!litMismatch&&pack.literacyIds&&pack.courseIds){
     const declared=[...new Set(pack.literacyIds)].sort();
     const expected=[...litOfCourse].sort();
     ok(JSON.stringify(declared)===JSON.stringify(expected),'R3 literacyIds('+declared+') != 字典挂载全量('+expected+')');

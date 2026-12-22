@@ -55,5 +55,53 @@ t('越界素养门被抓', negErrs.some(e=>e.startsWith('R8 越界')));
 t('清空题锚点被抓', negErrs.some(e=>e.startsWith('R7 题锚点')));
 t('一档改99被抓', negErrs.some(e=>e.startsWith('R9')));
 
+// —— R2 逐字判据（#541）：正例 + 反例（多一个 / 缺一个 / 前缀相近 / 大小写 / 空格）——
+const R2TAG='R2 逐字判据(#541)';
+const bkPos=(ds.positions||[]).find(p=>p.code==='BK');
+const litOf=(courses)=>[...new Set((bkPos.stages||[]).flatMap(s=>s.literacy||[]).filter(l=>courses.includes(l.courseId)).map(l=>l.id))];
+const mkR2Pack=(courseIds,literacyIds)=>({
+  packId:'PK-R2-SELFTEST',packName:'R2 逐字判据自测包',dimensionCode:'DIM-2',positionCode:'BK',domainCode:'TRANSACTION',
+  courseIds,competencyIds:['BK-S1-1'],literacyIds,
+  objectives:[{id:'G1',competencyId:'BK-S1-1',text:'x'}],
+  duration:{lessons:8,quiz:10,total:18},microLessons:[{minutes:8}],
+  items:[{id:'I1',competencyId:'BK-S1-1',objectiveId:'G1',prompt:'x',assessmentType:'判断题',options:['对','错'],answer:1,feedback:'x',source:'x'}],
+  literacyGate:literacyIds.map((lid,i)=>({id:'GATE-'+i,literacyId:lid,assessmentType:'判断题',prompt:'x',options:['对','错'],answer:1,feedback:'x',source:'x'})),
+  scoring:{passSuggested:80,tiers:[{full:100,mid:60,goal:'G1'}]},
+});
+const r2of=(pack)=>validatePack({pack,dataset:ds}).filter(e=>e.startsWith(R2TAG));
+const onlyR2=(pack)=>r2of(pack)[0]||'';
+
+// 跨阶段是 R2 存在的理由：BK-03 名下素养来自 S2 与 S3 两个阶段，按前缀找必漏
+t('字典事实：BK-03 素养 = BK-S2-L2 + BK-S3-L1（跨阶段）',
+  JSON.stringify(litOf(['BK-03']).sort())===JSON.stringify(['BK-S2-L2','BK-S3-L1']));
+
+// 正例 1：双课包（DIM-2 口径）逐字相等
+t('正例 双课 literacyIds 完全相等 → 无 R2 错误', r2of(mkR2Pack(['BK-01','BK-02'],litOf(['BK-01','BK-02']))).length===0);
+// 正例 2：跨阶段两课素养逐字相等，且整包零错
+t('正例 BK-03 跨阶段 literacyIds 完全相等 → 整包 []',
+  validatePack({pack:mkR2Pack(['BK-03'],['BK-S2-L2','BK-S3-L1']),dataset:ds}).length===0);
+
+// 反例 1：多一个（BK-S2-L3 实际挂 BK-04，不在本包）
+const r2extra=onlyR2(mkR2Pack(['BK-03'],['BK-S2-L2','BK-S3-L1','BK-S2-L3']));
+t('反例 多一个 → 拒绝并标「多出」+ 来源课程', r2extra.includes('多出: "BK-S2-L3"')&&r2extra.includes('字典挂在 BK-04'), r2extra);
+t('反例 多一个 → 不误报「缺少」', r2extra.includes('缺少: 无'), r2extra);
+
+// 反例 2：缺一个
+const r2miss=onlyR2(mkR2Pack(['BK-03'],['BK-S2-L2']));
+t('反例 缺一个 → 拒绝并标「缺少」+ 来源课程', r2miss.includes('缺少: "BK-S3-L1"（字典挂在 BK-03）'), r2miss);
+
+// 反例 3：前缀相近但不同——BK-S6-L1 看起来像「S6 阶段」，但字典挂在 BK-08，不得按前缀放行
+const r2prefix=onlyR2(mkR2Pack(['BK-03'],['BK-S2-L2','BK-S3-L1','BK-S6-L1']));
+t('反例 前缀相近(BK-S6-*) → 拒绝，不按前缀放行', r2prefix.includes('多出: "BK-S6-L1"')&&r2prefix.includes('BK-08'), r2prefix);
+
+// 反例 4：大小写差异（不做大小写折叠）
+const r2case=onlyR2(mkR2Pack(['BK-03'],['bk-s2-l2','BK-S3-L1']));
+t('反例 大小写差异 → 拒绝（多出小写 / 缺少标准写法）',
+  r2case.includes('多出: "bk-s2-l2"')&&r2case.includes('缺少: "BK-S2-L2"'), r2case);
+
+// 反例 5：首尾空格（不做去空格）
+const r2space=onlyR2(mkR2Pack(['BK-03'],[' BK-S2-L2','BK-S3-L1']));
+t('反例 首尾空格 → 拒绝', r2space.includes('多出: " BK-S2-L2"'), r2space);
+
 if(fails.length){ console.error('FAIL: '+fails.length+' 项未过'); process.exit(1); }
 console.log('PASS — 泛化闸自测全部通过');
