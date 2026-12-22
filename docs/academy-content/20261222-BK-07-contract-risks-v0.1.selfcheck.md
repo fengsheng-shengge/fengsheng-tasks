@@ -67,7 +67,7 @@
 
 1. 底座 BK-S5-L2 的 courseId 当前写 BK-08、BK-07 literacyCount=2；按小包子工作单 S5 全落 BK-07、素养 3 条。等小眼镜统一。
 2. `BK-S5-4` 为 SOFT-4：按开工单用 G4 行为计分，不并入知识题。
-3. 本包 softProbes 1 题 SOFT-5（PROBE-SOFT5-BK07-01）；W3 后 SOFT-5 累计 2/3，仍不出分。
+3. 本包 softProbes：SOFT-5 1 题（PROBE-SOFT5-BK07-01）+ 追加 SOFT-4 1 题（PROBE-SOFT4-BK07-01）；W3 后 SOFT-5 累计 2/3，仍不出分。
 
 ## 8. 底座命中 / 补搜
 
