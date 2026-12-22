@@ -5311,7 +5311,7 @@ export default {
       // 角色选择过渡页（/wotu-sys/ 或 /wotu-sys 入口）
       if (flaskPath === '/' || flaskPath === '') {
         var roleCards = [
-          { icon: '🎓', name: '学员', desc: '实训闭环 · 学/练/测/考/评', account: 'stu001', color: '#1e6e5e' },
+          { icon: '🎓', name: '学员', desc: '实训闭环 · 学/练/测/考/评', account: 'stu001', color: '#1a3d24' },
           { icon: '📊', name: 'PM 项目组', desc: '数据总览 · 学员档案 · 校友会', account: 'pm001', color: '#2c3e50' },
           { icon: '👩‍🏫', name: '班主任', desc: '班级进度 · 课程日程 · 通知', account: 'teacher01', color: '#8b2c2c' },
           { icon: '👨‍🏫', name: '助教', desc: '任务指南 · 督导工作台 · 积分', account: 'coach01', color: '#b8860b' },
@@ -5323,10 +5323,10 @@ export default {
             + '<div style="font-size:2rem;margin-bottom:.8rem;">' + r.icon + '</div>'
             + '<div style="font-size:1.1rem;font-weight:600;color:#2c3e50;margin-bottom:.4rem;">' + r.name + '</div>'
             + '<div style="font-size:.8rem;color:#888;line-height:1.5;">' + r.desc + '</div>'
-            + '<div style="margin-top:.8rem;font-size:.75rem;color:#1e6e5e;">演示账号 ' + r.account + ' →</div>'
+            + '<div style="margin-top:.8rem;font-size:.75rem;color:#1a3d24;">演示账号 ' + r.account + ' →</div>'
             + '</a>';
         }).join('');
-        var entryHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>沃土计划 · 校园实训</title><style>body{font-family:"Microsoft YaHei","微软雅黑",sans-serif;background:linear-gradient(135deg,#f6f5f1 0%,#eae6dc 100%);margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem;}.container{max-width:1100px;width:100%;}.hero{text-align:center;margin-bottom:3rem;display:flex;flex-direction:column;align-items:center;}.logo-mark{width:64px;height:64px;border-radius:14px;background:linear-gradient(135deg,#1e6e5e 0%,#2d8a76 100%);color:#fff;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;box-shadow:0 4px 12px rgba(30,110,94,.25);margin-bottom:1rem;}.hero h1{font-size:2.2rem;color:#2c3e50;margin:0 0 .4rem;font-weight:700;letter-spacing:.05em;}.hero .tagline{color:#b8860b;font-size:.9rem;letter-spacing:.3em;margin-bottom:.8rem;font-weight:500;}.hero p{color:#666;font-size:.95rem;line-height:1.6;margin:0;}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.5rem;}</style></head><body><div class="container"><div class="hero"><div class="logo-mark">沃</div><h1>沃土计划</h1><div class="tagline">W O T U · 校 园 实 训</div><p>校园实训闭环系统 · 请选择角色进入（演示账号密码均为 123456）</p></div><div class="grid">' + cardsHTML + '</div></div></body></html>';
+        var entryHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>沃土计划 · 校园实训</title><style>body{font-family:"Microsoft YaHei","微软雅黑",sans-serif;background:linear-gradient(135deg,#f6f5f1 0%,#eae6dc 100%);margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem;}.container{max-width:1100px;width:100%;}.hero{text-align:center;margin-bottom:3rem;display:flex;flex-direction:column;align-items:center;}.logo-mark{width:64px;height:64px;border-radius:14px;background:linear-gradient(135deg,#1a3d24 0%,#245233 100%);color:#fff;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;box-shadow:0 4px 12px rgba(30,110,94,.25);margin-bottom:1rem;}.hero h1{font-size:2.2rem;color:#2c3e50;margin:0 0 .4rem;font-weight:700;letter-spacing:.05em;}.hero .tagline{color:#b8860b;font-size:.9rem;letter-spacing:.3em;margin-bottom:.8rem;font-weight:500;}.hero p{color:#666;font-size:.95rem;line-height:1.6;margin:0;}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.5rem;}</style></head><body><div class="container"><div class="hero"><div class="logo-mark">沃</div><h1>沃土计划</h1><div class="tagline">W O T U · 校 园 实 训</div><p>校园实训闭环系统 · 请选择角色进入（演示账号密码均为 123456）</p></div><div class="grid">' + cardsHTML + '</div></div></body></html>';
         return new Response(entryHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
 
@@ -5765,33 +5765,33 @@ export default {
           // 大纲正文
           var methodHTML = wk.outline.methods.map(function (m) {
             return '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;">'
-              + '<div style="font-weight:600;color:#1e6e5e;margin-bottom:.3rem;">📋 ' + m.name + '</div>'
+              + '<div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">📋 ' + m.name + '</div>'
               + '<div style="font-size:.9rem;color:#555;line-height:1.7;">' + m.steps + '</div>'
               + '</div>';
           }).join('');
           var outlineHTML = '<div style="background:#fff;padding:2rem;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:1.5rem;">'
             + '<div style="font-size:1.1rem;font-weight:600;color:#2c3e50;margin-bottom:1rem;">📖 课程大纲正文</div>'
-            + '<div style="background:#f8f9f5;padding:1rem;border-radius:6px;font-size:.9rem;color:#555;line-height:1.7;margin-bottom:1.5rem;border-left:3px solid #c9a84c;">💡 ' + wk.outline.intro + '</div>'
+            + '<div style="background:#f8f9f5;padding:1rem;border-radius:6px;font-size:.9rem;color:#555;line-height:1.7;margin-bottom:1.5rem;border-left:3px solid #c9a962;">💡 ' + wk.outline.intro + '</div>'
             + methodHTML
-            + '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#1e6e5e;margin-bottom:.3rem;">🎯 实操演练</div><div style="font-size:.9rem;color:#555;line-height:1.7;">' + wk.outline.exercise + '</div></div>'
-            + '<div style="padding:1rem 0;"><div style="font-weight:600;color:#1e6e5e;margin-bottom:.3rem;">✅ 验收标准（L1-L4）</div><div style="font-size:.85rem;color:#555;line-height:1.8;">' + wk.outline.standard + '</div></div>'
+            + '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">🎯 实操演练</div><div style="font-size:.9rem;color:#555;line-height:1.7;">' + wk.outline.exercise + '</div></div>'
+            + '<div style="padding:1rem 0;"><div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">✅ 验收标准（L1-L4）</div><div style="font-size:.85rem;color:#555;line-height:1.8;">' + wk.outline.standard + '</div></div>'
             + '</div>';
           // 可下载资料（改为可展开的在线阅读卡片）
           var matHTML = wk.materials.map(function (m, mi) {
-            var typeColor = m.type === '课件' ? '#1e6e5e' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
+            var typeColor = m.type === '课件' ? '#1a3d24' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
             var contentId = 'mat-content-' + wkIdx + '-' + mi;
             return '<div style="border-bottom:1px solid #eee;">'
               + '<div style="display:flex;align-items:center;padding:1rem;cursor:pointer;" onclick="var c=document.getElementById(\'' + contentId + '\');c.style.display=c.style.display===\'none\'?\'block\':\'none\';">'
               + '<span style="display:inline-block;padding:.2rem .6rem;border-radius:4px;font-size:.75rem;color:#fff;background:' + typeColor + ';margin-right:1rem;min-width:40px;text-align:center;">' + m.type + '</span>'
               + '<div style="flex:1;"><div style="font-size:.95rem;color:#2c3e50;">' + m.name + '</div><div style="font-size:.8rem;color:#888;">' + m.size + ' · 点击收起</div></div>'
-              + '<span style="margin-left:1rem;color:#1e6e5e;font-size:.85rem;">收起 ▲</span>'
+              + '<span style="margin-left:1rem;color:#1a3d24;font-size:.85rem;">收起 ▲</span>'
               + '</div>'
               + '<div id="' + contentId + '" style="padding:1rem 1.5rem;background:#f8f9f5;border-top:1px solid #eee;">'
               + '<div style="font-size:.9rem;color:#333;line-height:1.8;">' + m.content + '</div>'
               + '</div>'
               + '</div>';
           }).join('');
-          var weekHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + wk.week + ' ' + wk.theme + ' · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.meta{background:#fff;padding:1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.mat-title{padding:1rem 1.5rem;background:#f8f9f5;font-weight:600;color:#2c3e50;border-bottom:2px solid #c9a84c;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard/courses" class="back">← 返回课程列表</a><h1 class="h1">' + wk.week + ' · ' + wk.theme + '</h1><div class="meta"><div><b>核心能力：</b>' + wk.ability + '</div><div><b>行业方法论：</b>' + wk.method + '</div><div><b>产品衔接：</b>' + wk.product + '</div><div><b>交付物：</b>' + wk.deliverable + '</div></div>' + outlineHTML + '<div class="card"><div class="mat-title">📎 可下载资料（' + wk.materials.length + ' 个文件）</div>' + matHTML + '</div></div></body></html>';
+          var weekHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + wk.week + ' ' + wk.theme + ' · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1a3d24;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.meta{background:#fff;padding:1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.mat-title{padding:1rem 1.5rem;background:#f8f9f5;font-weight:600;color:#2c3e50;border-bottom:2px solid #c9a962;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard/courses" class="back">← 返回课程列表</a><h1 class="h1">' + wk.week + ' · ' + wk.theme + '</h1><div class="meta"><div><b>核心能力：</b>' + wk.ability + '</div><div><b>行业方法论：</b>' + wk.method + '</div><div><b>产品衔接：</b>' + wk.product + '</div><div><b>交付物：</b>' + wk.deliverable + '</div></div>' + outlineHTML + '<div class="card"><div class="mat-title">📎 可下载资料（' + wk.materials.length + ' 个文件）</div>' + matHTML + '</div></div></body></html>';
           return new Response(weekHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
       }
@@ -5802,16 +5802,16 @@ export default {
 
         // ═══════════════════════════════════════════════════════════════
         // 学员功能页统一框架（V2 视觉重设计）
-        // 共用：hero banner（渐变绿 #1e6e5e → #2d8a76）+ 白色软阴影卡片
+        // 共用：hero banner（渐变绿 #1a3d24 → #245233）+ 白色软阴影卡片
         // ═══════════════════════════════════════════════════════════════
         var STUDENT_BASE_CSS = '<style>'
           + '*{box-sizing:border-box;}'
           + 'body{font-family:"Microsoft YaHei","微软雅黑","PingFang SC",sans-serif;background:#f4f5f2;margin:0;padding:0;color:#1e2e24;-webkit-font-smoothing:antialiased;}'
           + '.wrap{max-width:1280px;margin:0 auto;padding:0 24px 60px;}'
-          + '.back-link{display:inline-block;margin:20px 0 14px;color:#1e6e5e;text-decoration:none;font-size:14px;font-weight:500;opacity:.9;}'
-          + '.back-link:hover{color:#c9a84c;}'
+          + '.back-link{display:inline-block;margin:20px 0 14px;color:#1a3d24;text-decoration:none;font-size:14px;font-weight:500;opacity:.9;}'
+          + '.back-link:hover{color:#c9a962;}'
           // Hero banner
-          + '.hero{position:relative;border-radius:14px;padding:36px 40px 32px;background:linear-gradient(135deg,#1e6e5e 0%,#2d8a76 100%);color:#fff;overflow:hidden;box-shadow:0 6px 20px rgba(30,110,94,.25);}'
+          + '.hero{position:relative;border-radius:14px;padding:36px 40px 32px;background:linear-gradient(135deg,#1a3d24 0%,#245233 100%);color:#fff;overflow:hidden;box-shadow:0 6px 20px rgba(30,110,94,.25);}'
           + '.hero::before{content:"";position:absolute;right:-40px;top:-40px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.08);}'
           + '.hero::after{content:"";position:absolute;right:60px;bottom:-60px;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.06);}'
           + '.hero-icon{font-size:42px;margin-bottom:10px;display:inline-block;}'
@@ -5830,31 +5830,31 @@ export default {
           + '.week-card{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);overflow:hidden;transition:transform .2s,box-shadow .2s;display:flex;flex-direction:column;}'
           + '.week-card:hover{transform:translateY(-3px);box-shadow:0 8px 22px rgba(15,38,24,.12);}'
           + '.week-head{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid #f0f0ec;}'
-          + '.week-badge{background:linear-gradient(135deg,#c9a84c,#e0c174);color:#fff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:6px;letter-spacing:.5px;white-space:nowrap;box-shadow:0 2px 6px rgba(201,168,76,.3);}'
+          + '.week-badge{background:linear-gradient(135deg,#c9a962,#d4b976);color:#fff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:6px;letter-spacing:.5px;white-space:nowrap;box-shadow:0 2px 6px rgba(201,168,76,.3);}'
           + '.week-theme{font-size:15px;font-weight:600;color:#0f2618;line-height:1.4;}'
           + '.week-body{padding:16px 20px 18px;flex:1;display:flex;flex-direction:column;gap:10px;}'
-          + '.ability-tag{display:inline-block;background:#e8f3ef;color:#1e6e5e;font-size:12px;font-weight:600;padding:4px 12px;border-radius:20px;align-self:flex-start;}'
+          + '.ability-tag{display:inline-block;background:#e8f3ef;color:#1a3d24;font-size:12px;font-weight:600;padding:4px 12px;border-radius:20px;align-self:flex-start;}'
           + '.method-line{font-size:12.5px;color:#4a5a52;line-height:1.6;}'
           + '.mat-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}'
           + '.mat-tag{display:inline-block;padding:3px 10px;border-radius:4px;font-size:11px;color:#fff;letter-spacing:.3px;}'
           + '.week-foot{padding:14px 20px;border-top:1px solid #f5f4ee;background:#fafaf6;}'
-          + '.week-link{color:#1e6e5e;font-size:13px;font-weight:600;text-decoration:none;}'
-          + '.week-link:hover{color:#c9a84c;}'
+          + '.week-link{color:#1a3d24;font-size:13px;font-weight:600;text-decoration:none;}'
+          + '.week-link:hover{color:#c9a962;}'
           // 试卷 section
           + '.paper-block{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);overflow:hidden;margin-top:24px;}'
-          + '.paper-head{background:linear-gradient(135deg,#1e6e5e,#2d8a76);color:#fff;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;}'
+          + '.paper-head{background:linear-gradient(135deg,#1a3d24,#245233);color:#fff;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;}'
           + '.paper-head .t{font-size:16px;font-weight:600;}'
           + '.paper-head .c{font-size:12.5px;background:rgba(255,255,255,.2);padding:4px 12px;border-radius:12px;}'
           + '.q-item{padding:18px 24px;border-bottom:1px solid #f0f0ec;}'
           + '.q-item:last-child{border-bottom:none;}'
           + '.q-stem{font-size:14.5px;font-weight:600;color:#1e2e24;line-height:1.7;margin-bottom:12px;}'
-          + '.q-meta{display:inline-block;background:#e8f3ef;color:#1e6e5e;font-size:11px;font-weight:600;padding:3px 10px;border-radius:4px;margin-right:8px;}'
+          + '.q-meta{display:inline-block;background:#e8f3ef;color:#1a3d24;font-size:11px;font-weight:600;padding:3px 10px;border-radius:4px;margin-right:8px;}'
           // 选项卡片化
           + '.q-opt{display:flex;align-items:flex-start;gap:10px;padding:10px 14px;margin-bottom:6px;font-size:13.5px;color:#33413a;cursor:pointer;line-height:1.6;background:#f8f9f5;border-radius:8px;border:1px solid #eceade;transition:all .15s;}'
-          + '.q-opt:hover{background:#e8f3ef;border-color:#1e6e5e;}'
-          + '.q-opt input{margin-top:3px;accent-color:#1e6e5e;width:15px;height:15px;flex-shrink:0;}'
+          + '.q-opt:hover{background:#e8f3ef;border-color:#1a3d24;}'
+          + '.q-opt input{margin-top:3px;accent-color:#1a3d24;width:15px;height:15px;flex-shrink:0;}'
           // 通用按钮
-          + '.btn-primary{display:inline-block;padding:12px 36px;background:#1e6e5e;color:#fff;border:none;border-radius:8px;font-size:14.5px;font-weight:600;cursor:pointer;letter-spacing:1px;box-shadow:0 3px 10px rgba(30,110,94,.3);}'
+          + '.btn-primary{display:inline-block;padding:12px 36px;background:#1a3d24;color:#fff;border:none;border-radius:8px;font-size:14.5px;font-weight:600;cursor:pointer;letter-spacing:1px;box-shadow:0 3px 10px rgba(30,110,94,.3);}'
           + '.btn-primary:hover{background:#165a4d;}'
           + '.btn-danger{background:#8b2c2c;box-shadow:0 3px 10px rgba(139,44,44,.3);}'
           + '.btn-danger:hover{background:#6d2020;}'
@@ -5870,7 +5870,7 @@ export default {
           + '.info-row .v{color:#0f2618;font-weight:600;}'
           // 进度条
           + '.progress{height:8px;background:#eceade;border-radius:4px;overflow:hidden;margin-top:6px;}'
-          + '.progress > i{display:block;height:100%;background:linear-gradient(90deg,#1e6e5e,#2d8a76);border-radius:4px;}'
+          + '.progress > i{display:block;height:100%;background:linear-gradient(90deg,#1a3d24,#245233);border-radius:4px;}'
           + '@media(max-width:640px){.hero{padding:26px 22px;}.hero h1{font-size:21px;}.week-grid{grid-template-columns:1fr;}.wrap{padding:0 16px 40px;}}'
           + '</style>';
 
@@ -5887,7 +5887,7 @@ export default {
 
         // 课程学习页：6 周课程卡片网格（B4 客户经理专业课）
         if (flaskPath === '/dashboard/courses') {
-          var matColorMap = { '课件':'#1e6e5e', '大纲':'#b8860b', '实训':'#8b2c2c', 'SOP':'#2d6a8f' };
+          var matColorMap = { '课件':'#1a3d24', '大纲':'#b8860b', '实训':'#8b2c2c', 'SOP':'#2d6a8f' };
           var weeksHTML = weeksData.map(function (w, i) {
             var mats = w.materials.map(function (m) {
               var c = matColorMap[m.type] || '#555';
@@ -5989,11 +5989,11 @@ export default {
             + '<div class="hero-stat"><div class="num">0/2</div><div class="lbl">已完成</div></div>'
           );
           page += '<div class="card"><div class="card-title">🎓 实训任务列表</div>'
-            + '<div class="info-row"><span class="k">任务 1 · 带看成交全流程模拟</span><span class="v" style="color:#c9a84c;">待开始</span></div>'
+            + '<div class="info-row"><span class="k">任务 1 · 带看成交全流程模拟</span><span class="v" style="color:#c9a962;">待开始</span></div>'
             + '<div class="progress"><i style="width:0%;"></i></div>'
             + '<p class="muted" style="margin:8px 0 0;">两人一组 → 准备清单 → 执行带看 → 复盘报告。评分：需求了解 30% + 房屋介绍 30% + 抗性应对 20% + 成交推动 20%。</p>'
             + '<div style="height:14px;"></div>'
-            + '<div class="info-row"><span class="k">任务 2 · 老客运营与 SOP 落地</span><span class="v" style="color:#c9a84c;">待开始</span></div>'
+            + '<div class="info-row"><span class="k">任务 2 · 老客运营与 SOP 落地</span><span class="v" style="color:#c9a962;">待开始</span></div>'
             + '<div class="progress"><i style="width:0%;"></i></div>'
             + '<p class="muted" style="margin:8px 0 0;">用六维品质测评做老客分层 → 制定挽留方案 → 设置 AI 提醒 → 提交老客运营案例。</p>'
             + '</div>';
@@ -6016,11 +6016,11 @@ export default {
             + '<div class="hero-stat"><div class="num">L1</div><div class="lbl">当前等级</div></div>'
           );
           page2 += '<div class="card"><div class="card-title">📈 维度评分（当前）</div>'
-            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>📚 知识掌握</span><b style="color:#1e6e5e;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
-            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>🛠️ 实操技能</span><b style="color:#1e6e5e;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
-            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>🎯 实践应用</span><b style="color:#1e6e5e;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
-            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>💼 职业态度</span><b style="color:#1e6e5e;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
-            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>💬 沟通表达</span><b style="color:#1e6e5e;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
+            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>📚 知识掌握</span><b style="color:#1a3d24;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
+            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>🛠️ 实操技能</span><b style="color:#1a3d24;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
+            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>🎯 实践应用</span><b style="color:#1a3d24;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
+            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>💼 职业态度</span><b style="color:#1a3d24;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
+            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>💬 沟通表达</span><b style="color:#1a3d24;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
             + '</div>';
           page2 += '<div class="card"><div class="card-title">🧭 评估等级 L1 - L4</div>'
             + '<div class="feat-grid">'
@@ -6048,9 +6048,9 @@ export default {
             + '<div class="feat-item"><div class="fi-icon">🤝</div><div class="fi-title">岗位推荐函</div><div class="fi-desc">结训综合 ≥85 分，由企业导师签字推荐至门店。</div></div>'
             + '</div></div>';
           page3 += '<div class="card"><div class="card-title">📮 当前状态</div>'
-            + '<div class="info-row"><span class="k">结业证书</span><span class="v" style="color:#c9a84c;">待结训考核</span></div>'
-            + '<div class="info-row"><span class="k">优秀学员奖</span><span class="v" style="color:#c9a84c;">待结训考核</span></div>'
-            + '<div class="info-row"><span class="k">岗位推荐函</span><span class="v" style="color:#c9a84c;">待结训考核</span></div>'
+            + '<div class="info-row"><span class="k">结业证书</span><span class="v" style="color:#c9a962;">待结训考核</span></div>'
+            + '<div class="info-row"><span class="k">优秀学员奖</span><span class="v" style="color:#c9a962;">待结训考核</span></div>'
+            + '<div class="info-row"><span class="k">岗位推荐函</span><span class="v" style="color:#c9a962;">待结训考核</span></div>'
             + '<p class="muted" style="margin:14px 0 0;">证书将在结训大考评审通过后由导师团统一签发，预计 3 个工作日内可在此页面下载 PDF 版。</p>'
             + '</div>';
           page3 += STUDENT_PAGE_CLOSE();
@@ -6155,7 +6155,7 @@ export default {
             html = html.replace(
               /(\s*)<!-- 风声分隔装饰 -->/,
               `$1    <a href="/wotu-sys/logout" class="logout-btn px-3 py-1.5 text-xs rounded border border-white/30 hover:bg-white/10 hover:border-white/60 transition flex items-center gap-1.5 self-center">
-$1        <i class="fas fa-right-from-bracket text-[#c9a84c]"></i>
+$1        <i class="fas fa-right-from-bracket text-[#c9a962]"></i>
 $1        <span>退出</span>
 $1    </a>
 $1    <!-- 风声分隔装饰 -->`
@@ -6175,8 +6175,8 @@ html,body{
   -webkit-font-smoothing:antialiased !important;
   -moz-osx-font-smoothing:grayscale !important;
   letter-spacing:.01em !important;
-  color:#1e2e24 !important;
-  background:#f4f5f2 !important;
+  color:#1A1A1A !important;
+  background:#F7F5F0 !important;
 }
 /* 全站统一微软雅黑（含标题） */
 h1,h2,h3,h4,h5,h6,.font-serif,.serif,
@@ -6207,8 +6207,8 @@ p,li,td,th,label,span,div{line-height:1.65 !important}
 small,.small,.muted,footer{font-size:12.5px !important;color:#4a5a52 !important}
 strong,b,.font-bold{font-size:inherit !important;font-weight:600 !important;color:#0f2618 !important}
 /* 链接 */
-a{color:#1e6e5e !important;text-decoration:none !important;transition:color .15s}
-a:hover{color:#c9a84c !important;text-decoration:none !important}
+a{color:#1a3d24 !important;text-decoration:none !important;transition:color .15s}
+a:hover{color:#c9a962 !important;text-decoration:none !important}
 
 /* 表格排版（V5：更清爽） */
 table,table.wind-table,table.data{
@@ -6224,25 +6224,25 @@ table th,table td,table.wind-table th,table.wind-table td,
 table.data th,table.data td{
   padding:11px 14px !important;
   font-size:13.5px !important;
-  border-bottom:1px solid #e3e6e0 !important;
+  border-bottom:1px solid #E5E1D6 !important;
   text-align:left !important;
 }
 table th,table.wind-table th,table.data th{
   font-weight:600 !important;font-size:12.5px !important;
   letter-spacing:.06em !important;
-  color:#4a5850 !important;
-  background:#eef0eb !important;
-  border-bottom:2px solid #1e6e5e !important;
+  color:#6B6B6B !important;
+  background:#EFEBE2 !important;
+  border-bottom:2px solid #1a3d24 !important;
 }
 table tbody tr{transition:background .12s}
-table tbody tr:hover td{background:rgba(30,110,94,.06) !important}
+table tbody tr:hover td{background:rgba(26,61,36,.05) !important}
 table tbody tr:last-child td{border-bottom:none !important}
 
-/* 卡片（V6：冷色现代风） */
+/* 卡片（风声 VI 色板） */
 .card,.stat-card,.flash{
   border-radius:10px !important;
-  border:1px solid #e3e6e0 !important;
-  box-shadow:0 2px 8px rgba(15,38,24,.06) !important;
+  border:1px solid #E5E1D6 !important;
+  box-shadow:0 2px 8px rgba(26,61,36,.06) !important;
   background:#fff !important;
 }
 </style>`;
@@ -6271,7 +6271,7 @@ table tbody tr:last-child td{border-bottom:none !important}
 .wt-sidebar .wt-brand{padding:22px 20px 18px;border-bottom:1px solid rgba(201,168,76,.22);display:flex;align-items:center;gap:12px}
 .wt-sidebar .wt-brand-mark{
   width:40px;height:40px;border-radius:10px;
-  background:linear-gradient(135deg,#c9a84c,#a07d36);
+  background:linear-gradient(135deg,#c9a962,#a07d36);
   display:flex;align-items:center;justify-content:center;
   color:#0f2618;font-weight:800;font-size:18px;
   box-shadow:0 3px 12px rgba(201,168,76,.35);
@@ -6292,14 +6292,14 @@ table tbody tr:last-child td{border-bottom:none !important}
 .wt-sidebar .wt-item.active{
   background:linear-gradient(90deg,rgba(201,168,76,.28) 0%,rgba(201,168,76,.08) 100%);
   color:#faf7ec;font-weight:600;
-  border-left:3px solid #c9a84c;padding-left:11px;
+  border-left:3px solid #c9a962;padding-left:11px;
 }
 .wt-sidebar .wt-icon{width:20px;text-align:center;font-size:15.5px;flex-shrink:0}
 .wt-sidebar .wt-foot{padding:16px 20px;border-top:1px solid rgba(201,168,76,.18);font-size:12px;color:#8a9a91}
 .wt-sidebar .wt-foot > div:first-child{color:#faf7ec;font-weight:500;font-size:13px}
-.wt-sidebar .wt-foot .wt-role{color:#c9a84c;font-weight:600;font-size:11px;letter-spacing:.18em;margin-top:6px}
+.wt-sidebar .wt-foot .wt-role{color:#c9a962;font-weight:600;font-size:11px;letter-spacing:.18em;margin-top:6px}
 .wt-sidebar .wt-foot a{color:#8a9a91;text-decoration:none;font-size:12px;transition:color .15s}
-.wt-sidebar .wt-foot a:hover{color:#c9a84c}
+.wt-sidebar .wt-foot a:hover{color:#c9a962}
 
 body{padding-left:248px !important}
 main,.main,.content{padding:24px 28px !important;margin-top:0 !important}
