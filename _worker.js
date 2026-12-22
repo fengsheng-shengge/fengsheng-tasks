@@ -5539,20 +5539,18 @@ table tbody tr:last-child td{border-bottom:none !important}
 .wt-sidebar .wt-foot a:hover{color:#c9a84c}
 
 body{padding-left:248px !important}
-main,.main,.content{padding:24px 28px !important}
-nav.topbar,[class*="topbar"],.grad nav{padding-left:24px !important}
-nav.grad,.grad{width:calc(100% - 248px);margin-left:248px;box-sizing:border-box}
+main,.main,.content{padding:24px 28px !important;margin-top:0 !important}
+/* V5: 隐藏 Flask 老模板顶部重复 nav（侧边栏已有 logo + 退出） */
+nav.grad,nav.topbar,[class*="topbar"],.grad{display:none !important}
 
 @media(max-width:720px){
   .wt-sidebar{width:200px}
   body{padding-left:200px}
-  nav.grad,.grad{width:calc(100% - 200px);margin-left:200px}
   table th,table td{padding:8px 10px !important;font-size:12.5px !important}
 }
 @media(max-width:480px){
   .wt-sidebar{width:160px}
   body{padding-left:160px}
-  nav.grad,.grad{width:calc(100% - 160px);margin-left:160px}
   .wt-sidebar .wt-item{font-size:13px;padding:8px 10px}
   .wt-sidebar .wt-brand-mark{width:32px;height:32px;font-size:14px}
 }
