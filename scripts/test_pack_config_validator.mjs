@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { validatePack } from '../academy/pack-config-validator.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ds = JSON.parse(fs.readFileSync(path.join(root,'data/academy-v1.4.2.json'),'utf8'));
+const ds = JSON.parse(fs.readFileSync(path.join(root,'data/academy-v1.4.3.json'),'utf8'));
 const fails=[]; const t=(name,cond,detail='')=>{ console.log((cond?'✓':'✗')+' '+name+(detail?' — '+detail:'')); if(!cond) fails.push(name); };
 
 // —— 三包真实断言（CI 三行断言）——
@@ -13,6 +13,8 @@ const packs=[
   ['PK-BK-DIM2','20261220-BK-DIM2-demand-insight-v1.1'],
   ['PK-BK-03','20261221-BK-03-listing-verification-v0.1'],
   ['PK-BK-04','20261221-BK-04-matching-disclosure-v0.1'],
+  ['PK-BK-07','20261222-BK-07-contract-risks-v0.1'],
+  ['PK-BK-09','20261222-BK-09-aftercare-v0.1'],
 ];
 for(const [pid,stem] of packs){
   const cp=path.join(root,'docs/academy-content',stem+'.content.json');
