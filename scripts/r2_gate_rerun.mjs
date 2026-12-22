@@ -94,10 +94,6 @@ function resolvePrHead(pr) {
   return git(['rev-parse', local]);
 }
 
-function blobSha(content) {
-  return plainGit(['hash-object', '--stdin'], { input: content }).trim();
-}
-
 function shanghaiNow(d) {
   const p = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -121,7 +117,8 @@ function loadGate(ref) {
     }
     process.exit(3);
   }
-  return { ref, commit, src };
+  const blob = git(['rev-parse', commit + ':academy/pack-config-validator.mjs']);
+  return { ref, commit, src, blob };
 }
 
 const startedAt = Date.now();
@@ -129,7 +126,9 @@ const gate = loadGate(gateRef);
 
 const dictCommit = resolveRef(dictRef);
 let dictSrc;
+let dictBlob;
 try {
+  dictBlob = git(['rev-parse', dictCommit + ':' + dictPath]);
   dictSrc = git(['show', dictCommit + ':' + dictPath]);
 } catch {
   console.error('[BLOCKED] ' + dictRef + '（' + dictCommit.slice(0, 7) + '）上没有字典 ' + dictPath);
@@ -154,13 +153,14 @@ for (const src of PACKS) {
     process.exit(5);
   }
   const pack = JSON.parse(packRaw);
+  const packBlob = git(['rev-parse', headSha + ':' + src.path]);
   const practicePath = src.path.replace(/\.content\.json$/, '.practice-extension.json');
   let practice;
   let practiceSha = null;
   try {
     const practiceRaw = git(['show', headSha + ':' + practicePath]);
     practice = JSON.parse(practiceRaw);
-    practiceSha = blobSha(practiceRaw);
+    practiceSha = git(['rev-parse', headSha + ':' + practicePath]);
   } catch {
     practice = undefined;
     practiceSha = null;
@@ -171,7 +171,7 @@ for (const src of PACKS) {
     pr: src.pr,
     head_sha: headSha,
     path: src.path,
-    pack_blob_sha1: blobSha(packRaw),
+    pack_blob_sha1: packBlob,
     practice_path: practice ? practicePath : null,
     practice_blob_sha1: practiceSha,
     literacyIds: pack.literacyIds,
@@ -192,8 +192,8 @@ const result = {
   run_at_shanghai: shanghaiNow(now),
   duration_ms: Date.now() - startedAt,
   repo: REPO_URL,
-  gate: { ref: gate.ref, commit: gate.commit, path: 'academy/pack-config-validator.mjs', r2_marker: R2_MARK, blob_sha1: blobSha(gate.src) },
-  dict: { ref: dictRef, commit: dictCommit, path: dictPath, version: dataset.version || null, blob_sha1: blobSha(dictSrc) },
+  gate: { ref: gate.ref, commit: gate.commit, path: 'academy/pack-config-validator.mjs', r2_marker: R2_MARK, blob_sha1: gate.blob },
+  dict: { ref: dictRef, commit: dictCommit, path: dictPath, version: dataset.version || null, blob_sha1: dictBlob },
   packs,
   summary: { total: packs.length, passed: packs.filter((p) => p.passed).length, failed: packs.filter((p) => !p.passed).length },
   verdict: packs.every((p) => p.passed) ? 'PASS' : 'FAIL',
