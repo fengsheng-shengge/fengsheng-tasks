@@ -5388,63 +5388,136 @@ $1    </a>
 $1    <!-- 风声分隔装饰 -->`
             );
           }
+          // V3: 全局字体+排版修复（所有 wotu-sys 页面，含 login/register）
+          // 线上 Flask 老模板字体混乱（strong 12.8px/14px/16px 不一、表格 padding 1px、侧边栏缺失）
+          const globalTypeCSS = `<style>
+/* ═══════════════════════════════════════════════════
+   Worker 注入：全局字体 + 排版修复 V3
+   线上 Flask 是老模板，需要 Worker 补全
+   ═══════════════════════════════════════════════════ */
+*{box-sizing:border-box}
+html,body{
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",
+             "Source Han Sans SC","Hiragino Sans GB",sans-serif !important;
+  -webkit-font-smoothing:antialiased !important;
+  -moz-osx-font-smoothing:grayscale !important;
+  letter-spacing:.015em !important;
+  color:#1e2e24 !important;
+}
+/* 标题统一用衬线体（品牌调性） */
+h1,h2,h3,h4,h5,h6,.font-serif,.serif,
+[class*="page-title"],[class*="page-heading"]{
+  font-family:"Noto Serif SC","Source Han Serif SC",
+             "Songti SC","STSong","SimSun",serif !important;
+  letter-spacing:.05em !important;
+  font-weight:600 !important;
+}
+/* 但登录页/注册页 h1 保持 sans-serif（产品感） */
+.login-card h1,.register-card h1,.login-wrap h1{
+  font-family:inherit !important;font-weight:700 !important;font-size:20px !important;
+  letter-spacing:.02em !important;
+}
+h1{font-size:clamp(22px,2.4vw,28px) !important;line-height:1.3 !important}
+h2{font-size:clamp(18px,1.8vw,22px) !important;line-height:1.35 !important}
+h3{font-size:clamp(15px,1.4vw,18px) !important;line-height:1.4 !important}
+body{font-size:15px !important;line-height:1.65 !important}
+p,li,td,th,label,span{line-height:1.6 !important}
+small,.small,.muted,footer{font-size:12.5px !important;color:#6b7a72 !important}
+strong,b,.font-bold{font-size:inherit !important;font-weight:600 !important}
+
+/* 表格：老模板 th/td padding 仅 1px */
+table,table.wind-table{font-size:14px !important;border-collapse:separate !important;border-spacing:0 !important}
+table th,table td,table.wind-table th,table.wind-table td{
+  padding:10px 14px !important;font-size:13.5px !important;border-bottom:1px solid #e8e3d4 !important;
+}
+table th,table.wind-table th{
+  font-weight:600 !important;font-size:12.5px !important;letter-spacing:.08em !important;
+  text-transform:uppercase !important;color:#4a5850 !important;background:rgba(23,54,36,.03) !important;
+}
+table tbody tr:hover td{background:rgba(201,168,76,.06) !important}
+</style>`;
+          if (path.startsWith('/wotu-sys')) {
+            html = html.replace('</head>', globalTypeCSS + '</head>');
+          }
           // V2: 注入侧边菜单（所有 dashboard + 子页面，login/register 不加）
           // 线上 Flask 模板缺失侧边菜单，由 Worker 代理层补齐
           const needsSidebar = (function() {
-            // 排除登录/注册/健康检查/API
             if (/^\/wotu-sys\/(login|register|healthz)$/.test(path)) return false;
-            // 所有 dashboard 路径 + 角色子页面路径都加
             return /^\/wotu-sys\/(dashboard|pm|teacher|coach|expert|student|mentor)/.test(path);
           })();
           if (needsSidebar) {
-            const sidebarCSS = `<style>
-/* === Worker 注入：侧边菜单补齐 V2 === */
+            const sidebarOnlyCSS = `<style>
+/* ─── 侧边菜单（V3：字号加大 + 对比度增强）─── */
 .app-shell{display:flex;min-height:100vh}
 .wt-sidebar{
-  width:232px;flex-shrink:0;
-  background:linear-gradient(180deg,#0f2618 0%,#1a3d24 100%);
+  width:248px;flex-shrink:0;
+  background:linear-gradient(180deg,#0b1f13 0%,#173624 60%,#1a3d24 100%);
   color:#d1d5db;
   display:flex;flex-direction:column;
   position:fixed;top:0;left:0;bottom:0;z-index:50;
-  box-shadow:2px 0 16px rgba(0,0,0,.25);
+  box-shadow:3px 0 20px rgba(0,0,0,.35);
   font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
 }
-.wt-sidebar .wt-brand{
-  padding:22px 20px 18px;border-bottom:1px solid rgba(201,168,76,.18);
-  display:flex;align-items:center;gap:10px;
-}
+.wt-sidebar .wt-brand{padding:22px 20px 18px;border-bottom:1px solid rgba(201,168,76,.22);display:flex;align-items:center;gap:12px}
 .wt-sidebar .wt-brand-mark{
-  width:36px;height:36px;border-radius:8px;
+  width:40px;height:40px;border-radius:10px;
   background:linear-gradient(135deg,#c9a84c,#a07d36);
   display:flex;align-items:center;justify-content:center;
-  color:#0f2618;font-weight:800;font-size:16px;
-  box-shadow:0 2px 8px rgba(201,168,76,.3);
+  color:#0f2618;font-weight:800;font-size:18px;
+  box-shadow:0 3px 12px rgba(201,168,76,.35);
 }
-.wt-sidebar .wt-brand-text{color:#faf7ec;font-size:15px;font-weight:600;letter-spacing:.5px;line-height:1.2}
-.wt-sidebar .wt-brand-sub{font-size:11px;color:#a0926a;margin-top:3px;letter-spacing:.15em}
-.wt-sidebar .wt-nav{flex:1;padding:14px 10px;overflow-y:auto}
-.wt-sidebar .wt-section{font-size:11px;color:#6b8879;padding:12px 12px 6px;letter-spacing:1.5px;text-transform:uppercase}
+.wt-sidebar .wt-brand-text{color:#faf7ec;font-size:16px;font-weight:600;letter-spacing:.8px;line-height:1.25}
+.wt-sidebar .wt-brand-sub{font-size:11px;color:#b89f5f;margin-top:4px;letter-spacing:.18em;font-weight:500}
+.wt-sidebar .wt-nav{flex:1;padding:16px 12px;overflow-y:auto}
+.wt-sidebar .wt-section{font-size:10.5px;color:#7a9488;padding:16px 12px 8px;letter-spacing:1.8px;text-transform:uppercase;font-weight:500}
 .wt-sidebar .wt-item{
-  display:flex;align-items:center;gap:10px;
-  padding:9px 12px;margin:2px 0;border-radius:6px;
-  color:#b3c1b8;font-size:13px;letter-spacing:.01em;
-  text-decoration:none;transition:all .15s;cursor:pointer;
+  display:flex;align-items:center;gap:12px;
+  padding:10px 14px;margin:3px 0;border-radius:7px;
+  color:#cddad2;font-size:14px;font-weight:500;
+  letter-spacing:.02em;line-height:1.5;
+  text-decoration:none;transition:background .18s,color .18s,padding-left .18s;
   border:none;background:none;width:100%;text-align:left;
 }
-.wt-sidebar .wt-item:hover{background:rgba(201,168,76,.12);color:#faf7ec;text-decoration:none}
+.wt-sidebar .wt-item:hover{background:rgba(201,168,76,.15);color:#faf7ec;text-decoration:none;padding-left:16px}
 .wt-sidebar .wt-item.active{
-  background:linear-gradient(90deg,rgba(201,168,76,.22),rgba(201,168,76,.05));
+  background:linear-gradient(90deg,rgba(201,168,76,.28) 0%,rgba(201,168,76,.08) 100%);
   color:#faf7ec;font-weight:600;
-  border-left:3px solid #c9a84c;padding-left:9px;
+  border-left:3px solid #c9a84c;padding-left:11px;
 }
-.wt-sidebar .wt-icon{width:18px;text-align:center;font-size:15px}
-.wt-sidebar .wt-foot{padding:14px 20px;border-top:1px solid rgba(201,168,76,.15);font-size:12px;color:#6b7a72}
-.wt-sidebar .wt-foot .wt-role{color:#c9a84c;font-weight:600;font-size:11px;letter-spacing:.15em;margin-top:4px}
-.wt-sidebar .wt-foot a{color:#8a9a91;text-decoration:none;font-size:11px}
+.wt-sidebar .wt-icon{width:20px;text-align:center;font-size:15.5px;flex-shrink:0}
+.wt-sidebar .wt-foot{padding:16px 20px;border-top:1px solid rgba(201,168,76,.18);font-size:12px;color:#8a9a91}
+.wt-sidebar .wt-foot > div:first-child{color:#faf7ec;font-weight:500;font-size:13px}
+.wt-sidebar .wt-foot .wt-role{color:#c9a84c;font-weight:600;font-size:11px;letter-spacing:.18em;margin-top:6px}
+.wt-sidebar .wt-foot a{color:#8a9a91;text-decoration:none;font-size:12px;transition:color .15s}
 .wt-sidebar .wt-foot a:hover{color:#c9a84c}
-/* 推主内容区向右 */
-body{padding-left:232px}
+
+body{padding-left:248px !important}
+main,.main,.content{padding:24px 28px !important}
+nav.topbar,[class*="topbar"],.grad nav{padding-left:24px !important}
+nav.grad,.grad{width:calc(100% - 248px);margin-left:248px;box-sizing:border-box}
+
+@media(max-width:900px){
+  .wt-sidebar{width:200px}
+  body{padding-left:200px}
+  nav.grad,.grad{width:calc(100% - 200px);margin-left:200px}
+  table th,table td{padding:8px 10px !important;font-size:12.5px !important}
+}
+@media(max-width:600px){
+  .wt-sidebar{width:160px}
+  body{padding-left:160px}
+  nav.grad,.grad{width:calc(100% - 160px);margin-left:160px}
+  .wt-sidebar .wt-item{font-size:13px;padding:8px 10px}
+  .wt-sidebar .wt-brand-mark{width:32px;height:32px;font-size:14px}
+}
+.wt-sidebar .wt-nav::-webkit-scrollbar{width:5px}
+.wt-sidebar .wt-nav::-webkit-scrollbar-track{background:transparent}
+.wt-sidebar .wt-nav::-webkit-scrollbar-thumb{background:rgba(201,168,76,.25);border-radius:3px}
+.wt-sidebar .wt-nav::-webkit-scrollbar-thumb:hover{background:rgba(201,168,76,.4)}
 </style>`;
+            html = html.replace('</head>', sidebarOnlyCSS + '</head>');
+          }
+          // V2: 注入侧边菜单 JS（需要 needsSidebar）
+          if (needsSidebar) {
             const sidebarJS = `<script>
 (function(){
   if(document.querySelector('.wt-sidebar'))return;
