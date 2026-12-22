@@ -5332,7 +5332,7 @@ export default {
 
       // 学员侧边栏页面（Flask 老版本未实现 → Worker 直接返回占位页）
       var studentPageMap = {
-        '/dashboard/courses': { title: '课程学习', desc: '理论课程与素养课件列表（课程完成度 0%）' },
+        '/dashboard/courses': { title: '课程学习', desc: 'B4 客户经理专业课 · 6 周课程体系' },
         '/dashboard/practice': { title: '实操训练', desc: '企业导师带教的实训任务（共 2 项）' },
         '/dashboard/quizzes': { title: '知识测验', desc: '每周小测（0/4 已通过，平均正确率 0%）' },
         '/dashboard/exam': { title: '结训大考', desc: 'P008 试卷 · 90 分钟 · 80 分及格 · 可考 2 次' },
@@ -5342,6 +5342,31 @@ export default {
       var studentMatch = Object.keys(studentPageMap).find(function (p) { return flaskPath === p; });
       if (studentMatch) {
         var sp = studentPageMap[studentMatch];
+
+        // 课程学习页：展示真实 6 周课程大纲（B4 客户经理专业课）
+        if (flaskPath === '/dashboard/courses') {
+          var weeks = [
+            { week: '第1周', theme: '新客开拓与商机转化', ability: '新客开拓力', method: '400五步走 · 站外获客五秘诀 · 房源传递四步走', product: '客户解码器', deliverable: '新客开拓SOP（含AI话术库）', status: '未开始' },
+            { week: '第2周', theme: '带看成交全链路标准化', ability: '成交转化力', method: '带看三备三核 · 好斡旋奇妙等式 · 二次带看三步走 · 房源匹配三途径 · 房屋介绍四必做', product: '带看报告', deliverable: '带看标准化手册（含AI报告模板）', status: '未开始' },
+            { week: '第3周', theme: '老客维护与二出留存', ability: '老客维护力 + 定向去化力', method: '老客维护五步法 · 二出招租五步法 · 以出定收两聚焦两把控 · 推广四步 · 整备五项', product: '六维品质测评', deliverable: '老客运营SOP（含AI提醒系统）', status: '未开始' },
+            { week: '第4周', theme: '团队带教与人才储备', ability: '带教辅导力', method: '人员培养四象限 · 人店盘匹配逻辑 · 稳定去化能力奇妙等式', product: 'Agent培养师', deliverable: '带教手册（含AI辅助带教流程）', status: '未开始' },
+            { week: '第5周', theme: 'AI工具实战与决策赋能', ability: 'AI工具应用力', method: 'AI话术生成 · 客户画像分析 · 成交概率预判 · AI辅助谈判', product: '客户解码器 + 带看报告', deliverable: 'AI工具实战手册（含prompt库）', status: '未开始' },
+            { week: '第6周', theme: '自媒体获客与个人品牌', ability: '自媒体获客力', method: '内容定位三步法 · 短视频获客公式 · 引流转化漏斗 · 个人品牌打造', product: '客户解码器', deliverable: '自媒体获客SOP（含内容模板）', status: '未开始' },
+          ];
+          var weeksHTML = weeks.map(function (w, i) {
+            return '<tr style="border-bottom:1px solid #eee;">'
+              + '<td style="padding:1rem .8rem;font-weight:600;color:#1e6e5e;white-space:nowrap;">' + w.week + '</td>'
+              + '<td style="padding:1rem .8rem;"><div style="font-weight:600;color:#2c3e50;margin-bottom:.3rem;">' + w.theme + '</div><div style="font-size:.8rem;color:#888;">' + w.method + '</div></td>'
+              + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.ability + '</td>'
+              + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.product + '</td>'
+              + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.deliverable + '</td>'
+              + '<td style="padding:1rem .8rem;"><span style="display:inline-block;padding:.2rem .6rem;border-radius:10px;font-size:.75rem;background:#f0f0f0;color:#888;">' + w.status + '</span></td>'
+              + '</tr>';
+          }).join('');
+          var courseHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课程学习 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:1100px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.8rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.table{width:100%;border-collapse:collapse;}th{background:#f8f9f5;padding:.8rem;text-align:left;font-size:.85rem;color:#666;border-bottom:2px solid #c9a84c;}@media(max-width:768px){.wrap{padding:0 1rem;}body{padding:1rem;}.table{font-size:.8rem;}}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">📘 课程学习</h1><p class="sub">B4 客户经理专业课 · 6 周课程体系 ｜ 课时：2 学时/周（90 分钟/学时）</p><div class="card"><table class="table"><thead><tr><th>周次</th><th>主题与方法论</th><th>核心能力</th><th>产品衔接</th><th>交付物</th><th>状态</th></tr></thead><tbody>' + weeksHTML + '</tbody></table></div></div></body></html>';
+          return new Response(courseHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+
         var studentHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>' + sp.title + ' · 校园实训</title></head><body style="font-family:\'Microsoft YaHei\',sans-serif; background:#f6f5f1; margin:0; padding:2rem;"><div style="max-width:900px;margin:0 auto;background:#fff;padding:3rem;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);"><a href="/wotu-sys/dashboard" style="color:#1e6e5e;text-decoration:none;">← 返回工作台</a><h1 style="color:#2c3e50;margin-top:1.5rem;">📘 ' + sp.title + '</h1><p style="color:#555;line-height:1.7;font-size:15px;">' + sp.desc + '</p><div style="margin-top:2rem;padding:1.5rem;background:#f8f9f5;border-left:3px solid #c9a84c;border-radius:4px;color:#666;font-size:14px;">该功能正在接入中，预计下版本上线。请先返回工作台查看核心数据，或等待导师分配任务。</div></div></body></html>';
         return new Response(studentHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
