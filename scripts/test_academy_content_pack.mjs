@@ -12,6 +12,7 @@ import {
   evaluateLiteracyGate, scoreBehavior, evaluatePack,
   buildDiagnosticCareUpdate, readDiagnosticScore, buildExamWriteback,
   formatDim2Record, buildNextStep, buildPracticeJournalUpdate,
+  buildProbeLedgerWritebacks, buildSecondaryWritebacks, secondaryDimensionsOf, probeTierPoints,
 } from '../academy/content-pack.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -116,7 +117,9 @@ test('loadContentPack 读取登记路径并返回同一份包', async () => {
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, '/data/academy-pk-bk-dim2.json');
   assert.equal(calls[0].opts.cache, 'no-cache');
-  await assert.rejects(() => loadContentPack('PK-UNKNOWN', { fetchImpl: async () => ({ ok: true, json: async () => ({}) }) }), /未知学习包/);
+  // #541 A1 验收：未注册 packId 必须报「未注册」，不得静默回落 DIM-2
+  await assert.rejects(() => loadContentPack('PK-UNKNOWN', { fetchImpl: async () => ({ ok: true, json: async () => ({}) }) }), /未注册学习包/);
+  assert.throws(() => packPath('PK-UNKNOWN'), /未注册学习包/);
 });
 
 test('知识层 10 题×10 分，80 分通过', () => {
@@ -290,4 +293,73 @@ test('AcademyLedger.record 写入后 snapshot().exams["DIM-2"] 可读，未写�
   const afterReload = Ledger.snapshot({ domain: 'TRANSACTION' });
   assert.equal(afterReload.exams['DIM-2'].best, 90, '刷新后仍在');
   delete globalThis.localStorage;
+});
+
+// —— A5 探针写回：Ledger 出现 dim:'SOFT-4'，pct=该题档位分 20/12/0 ——
+const readPack = (id) => JSON.parse(readFileSync(resolve(root, 'data/academy-pk-' + id + '.json'), 'utf8'));
+
+test('A5 探针写回：SOFT-4 档位分 2/1/0 → Ledger pct 20/12/0', () => {
+  const bk07 = readPack('bk-07');
+  const probe = bk07.softProbes.find((p) => p.dimension === 'SOFT-4');
+  assert.ok(probe, 'BK-07 必须有 SOFT-4 探针');
+  assert.equal(probeTierPoints(probe, 2), 20);
+  assert.equal(probeTierPoints(probe, 1), 12);
+  assert.equal(probeTierPoints(probe, 0), 0);
+
+  const rows = buildProbeLedgerWritebacks({ pack: bk07, answers: { [probe.id]: 2 }, ts: '2026-12-22T00:00:00.000Z' });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].dim, 'SOFT-4');
+  assert.equal(rows[0].pct, 20);
+  assert.equal(rows[0].mode, 'PK-BK-07:PROBE');
+});
+
+test('A5 探针写回 Ledger 后刷新仍在，且不进知识层 100 分', () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => { store.set(key, String(value)); },
+    removeItem: (key) => { store.delete(key); },
+  };
+  const require = createRequire(import.meta.url);
+  const Ledger = require('../js/academy-ledger.js');
+  const bk07 = readPack('bk-07');
+  const probe = bk07.softProbes.find((p) => p.dimension === 'SOFT-4');
+  buildProbeLedgerWritebacks({ pack: bk07, answers: { [probe.id]: 1 } }).forEach((row) => Ledger.record(row));
+  const snap = Ledger.snapshot({ domain: 'TRANSACTION' });
+  assert.equal(snap.exams['SOFT-4'].pct, 12, '1 档 = 12 分入账');
+  assert.equal(Ledger.snapshot({ domain: 'TRANSACTION' }).exams['SOFT-4'].last, 12, '刷新后仍在');
+  // 探针不占知识层：10 题全对仍是 100 分满分
+  const all = Object.fromEntries(bk07.items.map((it) => [it.id, it.answer]));
+  assert.equal(scoreKnowledge(bk07.items, all).score, 100);
+  delete globalThis.localStorage;
+});
+
+// —— A7 次维写回：包只声明主维，次维题分单列入账 ——
+test('A7 次维推导：BK-09→DIM-1、BK-07→SOFT-4，主维不重复', () => {
+  assert.deepEqual(secondaryDimensionsOf(readPack('bk-09'), datasetV143), ['DIM-1']);
+  assert.deepEqual(secondaryDimensionsOf(readPack('bk-07'), datasetV143), ['SOFT-4']);
+  assert.deepEqual(secondaryDimensionsOf(readPack('bk-03'), datasetV143), [], 'BK-03 能力项全在主维 DIM-3');
+});
+
+test('A7 次维写回：BK-09 的 BK-S7-3 题分入 DIM-1，不与主维 DIM-6 混算', () => {
+  const bk09 = readPack('bk-09');
+  const detail = bk09.items.map((it) => ({ id: it.id, correct: it.competencyId === 'BK-S7-3', answer: 0, given: 0 }));
+  const rows = buildSecondaryWritebacks({ pack: bk09, dataset: datasetV143, detail, ts: '2026-12-22T00:00:00.000Z' });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].dim, 'DIM-1');
+  assert.equal(rows[0].items, 4, 'BK-S7-3 名下 4 题');
+  assert.equal(rows[0].pct, 100, '这 4 题全对 → 次维 100');
+  assert.ok(!rows.some((r) => r.dim === bk09.dimensionCode), '主维不重复写');
+  assert.equal(rows[0].mode, 'PK-BK-09:SEC');
+});
+
+// —— 注册表与包内维度必须一致（BK-09 曾出现注册表 DIM-7 / 包内 DIM-6，分数记错维度）——
+test('注册表 dimensionCode/domainCode 与五个包文件逐一对齐', () => {
+  for (const packId of Object.keys(CONTENT_PACKS)) {
+    const body = JSON.parse(readFileSync(resolve(root, CONTENT_PACKS[packId].path.replace(/^\//, '')), 'utf8'));
+    assert.equal(body.packId, packId);
+    assert.equal(body.dimensionCode, CONTENT_PACKS[packId].dimensionCode, packId + ' 维度码不一致');
+    assert.equal(body.domainCode, CONTENT_PACKS[packId].domainCode, packId + ' 域码不一致');
+    assert.equal(body.positionCode, CONTENT_PACKS[packId].positionCode, packId + ' 岗位码不一致');
+  }
 });

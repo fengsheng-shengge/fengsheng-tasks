@@ -1296,6 +1296,8 @@ function computeSoftScores(d) {
     else scores[n] = null;
     // 探针达标时以探针均分为该维画像分；不足 3 题不补 0，也不覆盖已有测评/考核分。
     if (probe && probe[softKey] && probe[softKey].ready) scores[n] = probe[softKey].score;
+    // #541 A6：探针只有 1–2 题时该维一律显示 —(n/3)，不出分、不进综合分（不拿旧来源顶替）。
+    else if (probe && probe[softKey] && probe[softKey].count > 0) scores[n] = null;
   }
   return scores;
 }

@@ -39,7 +39,7 @@ else {
     courseIds:['BK-01'],competencyIds:['BK-S1-1'],literacyIds:['BK-S1-L1'],
     objectives:[{id:'G1',competencyId:'BK-S1-1',text:'x'}],
     duration:{lessons:8,quiz:10,total:18},microLessons:[{minutes:8}],
-    items:[{id:'I1',competencyId:'BK-S1-1',objectiveId:'G1',prompt:'x',assessmentType:'判断题',options:['对','错'],answer:1,feedback:'x',source:'x'}],
+    items:[{id:'I1',competencyId:'BK-S1-1',objectiveId:'G1',prompt:'x',assessmentType:'判断题',options:['对','错'],answer:1,feedback:'x',source:'x',anchors:{zero:'0 档',one:'1 档',two:'2 档'}}],
     literacyGate:[{id:'G-S1-L1',literacyId:'BK-S1-L1',assessmentType:'判断题',prompt:'x',options:['对','错'],answer:1,feedback:'x',source:'x'}],
     scoring:{passSuggested:80,tiers:[{full:100,mid:60,goal:'G1'}]}};
   t('mini 正例底包 → []', validatePack({pack:base,dataset:ds}).length===0,'内联自检');
@@ -55,6 +55,32 @@ t('越界素养门被抓', negErrs.some(e=>e.startsWith('R8 越界')));
 t('清空题锚点被抓', negErrs.some(e=>e.startsWith('R7 题锚点')));
 t('一档改99被抓', negErrs.some(e=>e.startsWith('R9')));
 
+// —— A3 负例必须报规则号（#541 A3 验收：清空 anchors / 一档改 99 / 删素养门）——
+const pure=(pack)=>validatePack({pack,dataset:ds});
+const rulesOf=(errs)=>[...new Set(errs.map(e=>String(e).split(' ')[0]))];
+
+const negAnchors=JSON.parse(JSON.stringify(base));
+delete negAnchors.items[0].anchors.two;
+const errAnchors=pure(negAnchors);
+t('A3 负例1 清空某题 anchors → 报 R6 且点名题号',
+  errAnchors.some(e=>/^R6 item anchors 三档不全: I1/.test(e)), '规则号: '+rulesOf(errAnchors).join(','));
+
+const negTier=JSON.parse(JSON.stringify(base));
+negTier.scoring.tiers[0].full=99;
+const errTier=pure(negTier);
+t('A3 负例2 一档改 99 → 报 R9（full 合计≠100 / mid≠60%）',
+  errTier.some(e=>e.startsWith('R9')), '规则号: '+rulesOf(errTier).join(','));
+
+const negGate=JSON.parse(JSON.stringify(base));
+negGate.literacyGate.pop();
+const errGate=pure(negGate);
+t('A3 负例3 删一条素养门 → 报 R8（素养门数≠literacyIds 数）',
+  errGate.some(e=>e.startsWith('R8')), '规则号: '+rulesOf(errGate).join(','));
+
+t('A3 每条负例都带规则号（无裸「不通过」文案）',
+  [errAnchors,errTier,errGate].every(errs=>errs.length>0&&errs.every(e=>/^R\d+ /.test(e))),
+  [errAnchors,errTier,errGate].map(rulesOf).map(r=>r.join('/')).join(' | '));
+
 // —— R2 逐字判据（#541）：正例 + 反例（多一个 / 缺一个 / 前缀相近 / 大小写 / 空格）——
 const R2TAG='R2 逐字判据(#541)';
 const bkPos=(ds.positions||[]).find(p=>p.code==='BK');
@@ -64,7 +90,7 @@ const mkR2Pack=(courseIds,literacyIds)=>({
   courseIds,competencyIds:['BK-S1-1'],literacyIds,
   objectives:[{id:'G1',competencyId:'BK-S1-1',text:'x'}],
   duration:{lessons:8,quiz:10,total:18},microLessons:[{minutes:8}],
-  items:[{id:'I1',competencyId:'BK-S1-1',objectiveId:'G1',prompt:'x',assessmentType:'判断题',options:['对','错'],answer:1,feedback:'x',source:'x'}],
+  items:[{id:'I1',competencyId:'BK-S1-1',objectiveId:'G1',prompt:'x',assessmentType:'判断题',options:['对','错'],answer:1,feedback:'x',source:'x',anchors:{zero:'0 档',one:'1 档',two:'2 档'}}],
   literacyGate:literacyIds.map((lid,i)=>({id:'GATE-'+i,literacyId:lid,assessmentType:'判断题',prompt:'x',options:['对','错'],answer:1,feedback:'x',source:'x'})),
   scoring:{passSuggested:80,tiers:[{full:100,mid:60,goal:'G1'}]},
 });
