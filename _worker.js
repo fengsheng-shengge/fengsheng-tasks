@@ -5794,41 +5794,144 @@ export default {
       if (studentMatch) {
         var sp = studentPageMap[studentMatch];
 
-        // 课程学习页：展示真实 6 周课程大纲（B4 客户经理专业课）
+        // ═══════════════════════════════════════════════════════════════
+        // 学员功能页统一框架（V2 视觉重设计）
+        // 共用：hero banner（渐变绿 #1e6e5e → #2d8a76）+ 白色软阴影卡片
+        // ═══════════════════════════════════════════════════════════════
+        var STUDENT_BASE_CSS = '<style>'
+          + '*{box-sizing:border-box;}'
+          + 'body{font-family:"Microsoft YaHei","微软雅黑","PingFang SC",sans-serif;background:#f4f5f2;margin:0;padding:0;color:#1e2e24;-webkit-font-smoothing:antialiased;}'
+          + '.wrap{max-width:1080px;margin:0 auto;padding:0 20px 60px;}'
+          + '.back-link{display:inline-block;margin:20px 0 14px;color:#1e6e5e;text-decoration:none;font-size:14px;font-weight:500;opacity:.9;}'
+          + '.back-link:hover{color:#c9a84c;}'
+          // Hero banner
+          + '.hero{position:relative;border-radius:14px;padding:36px 36px 32px;background:linear-gradient(135deg,#1e6e5e 0%,#2d8a76 100%);color:#fff;overflow:hidden;box-shadow:0 6px 20px rgba(30,110,94,.25);}'
+          + '.hero::before{content:"";position:absolute;right:-40px;top:-40px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.08);}'
+          + '.hero::after{content:"";position:absolute;right:60px;bottom:-60px;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.06);}'
+          + '.hero-icon{font-size:42px;margin-bottom:10px;display:inline-block;}'
+          + '.hero h1{margin:0 0 8px;font-size:26px;font-weight:700;color:#fff;letter-spacing:.5px;}'
+          + '.hero .hero-sub{margin:0;font-size:14px;line-height:1.7;color:rgba(255,255,255,.92);max-width:680px;}'
+          + '.hero-stats{display:flex;gap:14px;margin-top:20px;flex-wrap:wrap;}'
+          + '.hero-stat{background:rgba(255,255,255,.14);backdrop-filter:blur(4px);border-radius:10px;padding:10px 16px;min-width:90px;}'
+          + '.hero-stat .num{font-size:22px;font-weight:700;color:#fff;line-height:1.1;}'
+          + '.hero-stat .lbl{font-size:12px;color:rgba(255,255,255,.85);margin-top:2px;}'
+          // 内容卡片
+          + '.card{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);padding:24px 26px;margin-top:20px;}'
+          + '.card-title{font-size:16px;font-weight:600;color:#0f2618;margin:0 0 14px;display:flex;align-items:center;gap:8px;}'
+          + '.muted{color:#6b7a72;font-size:13px;}'
+          // 周卡片网格
+          + '.week-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px;margin-top:20px;}'
+          + '.week-card{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);overflow:hidden;transition:transform .2s,box-shadow .2s;display:flex;flex-direction:column;}'
+          + '.week-card:hover{transform:translateY(-3px);box-shadow:0 8px 22px rgba(15,38,24,.12);}'
+          + '.week-head{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid #f0f0ec;}'
+          + '.week-badge{background:linear-gradient(135deg,#c9a84c,#e0c174);color:#fff;font-size:12px;font-weight:700;padding:6px 10px;border-radius:6px;letter-spacing:.5px;white-space:nowrap;box-shadow:0 2px 6px rgba(201,168,76,.3);}'
+          + '.week-theme{font-size:15px;font-weight:600;color:#0f2618;line-height:1.4;}'
+          + '.week-body{padding:14px 18px 16px;flex:1;display:flex;flex-direction:column;gap:8px;}'
+          + '.ability-tag{display:inline-block;background:#e8f3ef;color:#1e6e5e;font-size:12px;font-weight:600;padding:3px 10px;border-radius:20px;align-self:flex-start;}'
+          + '.method-line{font-size:12.5px;color:#6b7a72;line-height:1.6;}'
+          + '.mat-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}'
+          + '.mat-tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;color:#fff;letter-spacing:.3px;}'
+          + '.week-foot{padding:12px 18px;border-top:1px solid #f5f4ee;background:#fafaf6;}'
+          + '.week-link{color:#1e6e5e;font-size:13px;font-weight:600;text-decoration:none;}'
+          + '.week-link:hover{color:#c9a84c;}'
+          // 试卷 section
+          + '.paper-block{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);overflow:hidden;margin-top:20px;}'
+          + '.paper-head{background:linear-gradient(135deg,#1e6e5e,#2d8a76);color:#fff;padding:14px 22px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;}'
+          + '.paper-head .t{font-size:15px;font-weight:600;}'
+          + '.paper-head .c{font-size:12.5px;background:rgba(255,255,255,.2);padding:3px 10px;border-radius:12px;}'
+          + '.q-item{padding:16px 22px;border-bottom:1px solid #f0f0ec;}'
+          + '.q-item:last-child{border-bottom:none;}'
+          + '.q-stem{font-size:14px;font-weight:600;color:#1e2e24;line-height:1.6;margin-bottom:10px;}'
+          + '.q-meta{display:inline-block;background:#e8f3ef;color:#1e6e5e;font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;margin-right:8px;}'
+          + '.q-opt{display:block;padding:6px 0;font-size:13.5px;color:#33413a;cursor:pointer;line-height:1.6;}'
+          + '.q-opt input{margin-right:8px;accent-color:#1e6e5e;}'
+          // 通用按钮
+          + '.btn-primary{display:inline-block;padding:11px 32px;background:#1e6e5e;color:#fff;border:none;border-radius:8px;font-size:14.5px;font-weight:600;cursor:pointer;letter-spacing:1px;box-shadow:0 3px 10px rgba(30,110,94,.3);}'
+          + '.btn-primary:hover{background:#165a4d;}'
+          + '.btn-danger{background:#8b2c2c;box-shadow:0 3px 10px rgba(139,44,44,.3);}'
+          + '.btn-danger:hover{background:#6d2020;}'
+          // 功能占位卡片
+          + '.feat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin-top:18px;}'
+          + '.feat-item{background:#fafaf6;border:1px solid #eceade;border-radius:10px;padding:18px;}'
+          + '.feat-item .fi-icon{font-size:28px;margin-bottom:8px;}'
+          + '.feat-item .fi-title{font-size:14px;font-weight:600;color:#0f2618;margin-bottom:6px;}'
+          + '.feat-item .fi-desc{font-size:12.5px;color:#6b7a72;line-height:1.6;}'
+          + '.info-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #eceade;font-size:13.5px;}'
+          + '.info-row:last-child{border-bottom:none;}'
+          + '.info-row .k{color:#6b7a72;}'
+          + '.info-row .v{color:#0f2618;font-weight:600;}'
+          // 进度条
+          + '.progress{height:8px;background:#eceade;border-radius:4px;overflow:hidden;margin-top:6px;}'
+          + '.progress > i{display:block;height:100%;background:linear-gradient(90deg,#1e6e5e,#2d8a76);border-radius:4px;}'
+          + '@media(max-width:640px){.hero{padding:26px 22px;}.hero h1{font-size:21px;}.week-grid{grid-template-columns:1fr;}}'
+          + '</style>';
+
+        function STUDENT_PAGE_OPEN(title, icon, pageTitle, subText, statsHTML) {
+          return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + ' · 校园实训</title>' + STUDENT_BASE_CSS + '</head><body><div class="wrap">'
+            + '<a href="/wotu-sys/dashboard" class="back-link">← 返回工作台</a>'
+            + '<div class="hero"><span class="hero-icon">' + icon + '</span><h1>' + pageTitle + '</h1><p class="hero-sub">' + subText + '</p>'
+            + (statsHTML ? '<div class="hero-stats">' + statsHTML + '</div>' : '')
+            + '</div>';
+        }
+        function STUDENT_PAGE_CLOSE(extraHTML) {
+          return (extraHTML || '') + '</div></body></html>';
+        }
+
+        // 课程学习页：6 周课程卡片网格（B4 客户经理专业课）
         if (flaskPath === '/dashboard/courses') {
+          var matColorMap = { '课件':'#1e6e5e', '大纲':'#b8860b', '实训':'#8b2c2c', 'SOP':'#2d6a8f' };
           var weeksHTML = weeksData.map(function (w, i) {
             var mats = w.materials.map(function (m) {
-              var typeColor = m.type === '课件' ? '#1e6e5e' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
-              return '<span style="display:inline-block;padding:.15rem .4rem;border-radius:3px;font-size:.7rem;color:#fff;background:' + typeColor + ';margin-right:.3rem;">' + m.type + '</span>';
+              var c = matColorMap[m.type] || '#555';
+              return '<span class="mat-tag" style="background:' + c + ';">' + m.type + '</span>';
             }).join('');
-            return '<tr style="border-bottom:1px solid #eee;">'
-              + '<td style="padding:1rem .8rem;font-weight:600;color:#1e6e5e;white-space:nowrap;">' + w.week + '</td>'
-              + '<td style="padding:1rem .8rem;"><div style="font-weight:600;color:#2c3e50;margin-bottom:.3rem;">' + w.theme + '</div><div style="font-size:.8rem;color:#888;">' + w.method + '</div></td>'
-              + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.ability + '</td>'
-              + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.product + '</td>'
-              + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.deliverable + '</td>'
-              + '<td style="padding:1rem .8rem;"><a href="/wotu-sys/dashboard/courses/week-' + (i + 1) + '" style="text-decoration:none;">' + mats + '<div style="font-size:.75rem;color:#1e6e5e;margin-top:.3rem;">查看资料 →</div></a></td>'
-              + '<td style="padding:1rem .8rem;"><span style="display:inline-block;padding:.2rem .6rem;border-radius:10px;font-size:.75rem;background:#f0f0f0;color:#888;">' + w.status + '</span></td>'
-              + '</tr>';
+            return '<div class="week-card">'
+              + '<div class="week-head"><span class="week-badge">' + w.week + '</span><div class="week-theme">' + w.theme + '</div></div>'
+              + '<div class="week-body">'
+              + '<span class="ability-tag">🎯 ' + w.ability + '</span>'
+              + '<div class="method-line">📐 ' + w.method + '</div>'
+              + '<div class="method-line">📦 衔接产品：' + w.product + '</div>'
+              + '<div class="mat-tags">' + mats + '</div>'
+              + '</div>'
+              + '<div class="week-foot"><a class="week-link" href="/wotu-sys/dashboard/courses/week-' + (i + 1) + '">查看资料 →</a></div>'
+              + '</div>';
           }).join('');
-          var courseHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课程学习 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:1200px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.8rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.table{width:100%;border-collapse:collapse;}th{background:#f8f9f5;padding:.8rem;text-align:left;font-size:.85rem;color:#666;border-bottom:2px solid #c9a84c;}@media(max-width:768px){.wrap{padding:0 1rem;}body{padding:1rem;}.table{font-size:.8rem;}}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">📘 课程学习</h1><p class="sub">B4 客户经理专业课 · 6 周课程体系 ｜ 课时：2 学时/周（90 分钟/学时）｜ 点击「查看资料」下载课件/大纲/实训任务</p><div class="card"><table class="table"><thead><tr><th>周次</th><th>主题与方法论</th><th>核心能力</th><th>产品衔接</th><th>交付物</th><th>资料下载</th><th>状态</th></tr></thead><tbody>' + weeksHTML + '</tbody></table></div></div></body></html>';
+          var courseHTML = STUDENT_PAGE_OPEN(
+            '课程学习', '📘', '课程学习',
+            'B4 客户经理专业课 · 6 周课程体系 ｜ 每周 2 学时（90 分钟/学时）｜ 每周含课件 + 大纲 + 实训任务 + SOP 模板',
+            '<div class="hero-stat"><div class="num">6</div><div class="lbl">周课程</div></div>'
+            + '<div class="hero-stat"><div class="num">24</div><div class="lbl">学时</div></div>'
+            + '<div class="hero-stat"><div class="num">24</div><div class="lbl">份资料</div></div>'
+            + '<div class="hero-stat"><div class="num">6</div><div class="lbl">交付物</div></div>'
+          );
+          courseHTML += '<div class="week-grid">' + weeksHTML + '</div>';
+          courseHTML += STUDENT_PAGE_CLOSE();
           return new Response(courseHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
 
-        // 知识测验页：展示 6 套试卷（P001-P006），每套 36 题
+        // 知识测验页：6 套试卷（P001-P006），每套 36 题
         if (flaskPath === '/dashboard/quizzes') {
           var weekLabels = { 'P001':'第1周 · 行业认知与租赁基础', 'P002':'第2周 · 客源开发与带看', 'P003':'第3周 · 房源录入与议价', 'P004':'第4周 · 签约与售后服务', 'P005':'第5周 · 合规与系统操作', 'P006':'第6周 · 综合模拟' };
           var quizHTML = ['P001','P002','P003','P004','P005','P006'].map(function(pid) {
             var qs = QUIZ_BANK[pid];
             var qsHTML = qs.map(function(q) {
               var opts = q.o.map(function(o, oi) {
-                return '<label style="display:block;padding:.4rem 0;cursor:pointer;"><input type="radio" name="' + pid + '_' + q.n + '" value="' + oi + '" style="margin-right:.5rem;">' + String.fromCharCode(65+oi) + '. ' + o + '</label>';
+                return '<label class="q-opt"><input type="radio" name="' + pid + '_' + q.n + '" value="' + oi + '">' + String.fromCharCode(65+oi) + '. ' + o + '</label>';
               }).join('');
-              return '<div style="padding:.8rem;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#2c3e50;margin-bottom:.4rem;">' + q.n + '. [' + q.t + '·' + q.c + '] ' + q.q + '</div>' + opts + '</div>';
+              return '<div class="q-item"><div class="q-stem"><span class="q-meta">' + q.t + '</span><span class="q-meta" style="background:#fbf5e4;color:#8a6d1a;">' + q.c + '</span>' + q.n + '. ' + q.q + '</div>' + opts + '</div>';
             }).join('');
-            return '<div style="margin-bottom:1.5rem;"><div style="background:#1e6e5e;color:#fff;padding:.8rem 1.2rem;border-radius:6px;font-weight:600;margin-bottom:.5rem;">' + weekLabels[pid] + '（' + qs.length + '题）</div><div style="background:#fff;border-radius:6px;overflow:hidden;">' + qsHTML + '</div></div>';
+            return '<div class="paper-block"><div class="paper-head"><span class="t">' + pid + ' · ' + weekLabels[pid] + '</span><span class="c">' + qs.length + ' 题</span></div>' + qsHTML + '</div>';
           }).join('');
-          var quizzesPage = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>知识测验 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">📝 知识测验</h1><p class="sub">B4 客户经理专业课 · 6 套试卷（P001-P006）｜ 每套 36 题（单选 20 + 多选 8 + 判断 8）｜ 共 216 题</p>' + quizHTML + '<div style="text-align:center;padding:2rem;"><button onclick="alert(\'交卷功能开发中，当前为练习模式\')" style="padding:.8rem 2rem;background:#1e6e5e;color:#fff;border:none;border-radius:8px;font-size:1rem;cursor:pointer;">提交答卷</button></div></div></body></html>';
+          var quizzesPage = STUDENT_PAGE_OPEN(
+            '知识测验', '📝', '知识测验',
+            'B4 客户经理专业课 · 6 套试卷（P001-P006）｜ 单选 + 多选 + 判断 混合题型 ｜ 覆盖全 6 周知识点',
+            '<div class="hero-stat"><div class="num">216</div><div class="lbl">总题数</div></div>'
+            + '<div class="hero-stat"><div class="num">6</div><div class="lbl">套试卷</div></div>'
+            + '<div class="hero-stat"><div class="num">36</div><div class="lbl">题/套</div></div>'
+          );
+          quizzesPage += quizHTML;
+          quizzesPage += '<div style="text-align:center;padding:32px 0 10px;"><button class="btn-primary" onclick="alert(\'交卷功能开发中，当前为练习模式\')">提交答卷</button></div>';
+          quizzesPage += STUDENT_PAGE_CLOSE();
           return new Response(quizzesPage, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
 
@@ -5837,15 +5940,117 @@ export default {
           var examQs = QUIZ_BANK['P008'];
           var examQsHTML = examQs.map(function(q) {
             var opts = q.o.map(function(o, oi) {
-              return '<label style="display:block;padding:.4rem 0;cursor:pointer;"><input type="radio" name="eq' + q.n + '" value="' + oi + '" style="margin-right:.5rem;">' + String.fromCharCode(65+oi) + '. ' + o + '</label>';
+              return '<label class="q-opt"><input type="radio" name="eq' + q.n + '" value="' + oi + '">' + String.fromCharCode(65+oi) + '. ' + o + '</label>';
             }).join('');
-            return '<div style="padding:.8rem;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#2c3e50;margin-bottom:.4rem;">' + q.n + '. [' + q.t + '·' + q.c + '] ' + q.q + '</div>' + opts + '</div>';
+            return '<div class="q-item"><div class="q-stem"><span class="q-meta">' + q.t + '</span><span class="q-meta" style="background:#fbf5e4;color:#8a6d1a;">' + q.c + '</span>' + q.n + '. ' + q.q + '</div>' + opts + '</div>';
           }).join('');
-          var examPage = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>结训大考 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}.info{background:#fff;padding:1rem 1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">🎯 结训大考</h1><div class="info"><div><b>试卷：</b>P008 综合卷</div><div><b>题量：</b>' + examQs.length + ' 题（单选 20 + 多选 8 + 判断 8）</div><div><b>时长：</b>90 分钟</div><div><b>及格：</b>80 分（每题 ' + Math.round(100/examQs.length) + ' 分）</div><div><b>可考次数：</b>2 次</div></div><p class="sub">考试范围：B4 客户经理专业课全部 6 周内容</p><div style="background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;">' + examQsHTML + '</div><div style="text-align:center;padding:2rem;"><button onclick="alert(\'交卷功能开发中，当前为模拟考试\')" style="padding:.8rem 2rem;background:#8b2c2c;color:#fff;border:none;border-radius:8px;font-size:1rem;cursor:pointer;">交卷</button></div></div></body></html>';
+          var perScore = Math.round(100/examQs.length);
+          var examPage = STUDENT_PAGE_OPEN(
+            '结训大考', '🎯', '结训大考',
+            'P008 综合卷 · 闭卷考核 · 覆盖 B4 客户经理专业课全部 6 周内容 · 检验结训综合能力',
+            '<div class="hero-stat"><div class="num">' + examQs.length + '</div><div class="lbl">题量</div></div>'
+            + '<div class="hero-stat"><div class="num">90</div><div class="lbl">分钟</div></div>'
+            + '<div class="hero-stat"><div class="num">80</div><div class="lbl">分及格</div></div>'
+            + '<div class="hero-stat"><div class="num">2</div><div class="lbl">次机会</div></div>'
+          );
+          examPage += '<div class="card">'
+            + '<div class="card-title">📋 考试信息</div>'
+            + '<div class="info-row"><span class="k">试卷编号</span><span class="v">P008 综合卷</span></div>'
+            + '<div class="info-row"><span class="k">题型构成</span><span class="v">单选 20 + 多选 8 + 判断 8</span></div>'
+            + '<div class="info-row"><span class="k">每题分值</span><span class="v">' + perScore + ' 分</span></div>'
+            + '<div class="info-row"><span class="k">考试时长</span><span class="v">90 分钟</span></div>'
+            + '<div class="info-row"><span class="k">及格线</span><span class="v" style="color:#8b2c2c;">80 分</span></div>'
+            + '<div class="info-row"><span class="k">可考次数</span><span class="v">2 次（取最高分）</span></div>'
+            + '<div class="info-row"><span class="k">考试范围</span><span class="v">第 1-6 周全部内容</span></div>'
+            + '</div>';
+          examPage += '<div class="paper-block" style="margin-top:20px;">' + examQsHTML + '</div>';
+          examPage += '<div style="text-align:center;padding:32px 0 10px;"><button class="btn-primary btn-danger" onclick="alert(\'交卷功能开发中，当前为模拟考试\')">交卷</button></div>';
+          examPage += STUDENT_PAGE_CLOSE();
           return new Response(examPage, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
 
-        var studentHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>' + sp.title + ' · 校园实训</title></head><body style="font-family:\'Microsoft YaHei\',sans-serif; background:#f6f5f1; margin:0; padding:2rem;"><div style="max-width:900px;margin:0 auto;background:#fff;padding:3rem;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);"><a href="/wotu-sys/dashboard" style="color:#1e6e5e;text-decoration:none;">← 返回工作台</a><h1 style="color:#2c3e50;margin-top:1.5rem;">📘 ' + sp.title + '</h1><p style="color:#555;line-height:1.7;font-size:15px;">' + sp.desc + '</p><div style="margin-top:2rem;padding:1.5rem;background:#f8f9f5;border-left:3px solid #c9a84c;border-radius:4px;color:#666;font-size:14px;">该功能正在接入中，预计下版本上线。请先返回工作台查看核心数据，或等待导师分配任务。</div></div></body></html>';
+        // ═══════════════════════════════════════════════════════════════
+        // 通用学员功能页（practice / profile / certificates）
+        // ═══════════════════════════════════════════════════════════════
+        if (flaskPath === '/dashboard/practice') {
+          var page = STUDENT_PAGE_OPEN(
+            '实操训练', '🛠️', '实操训练',
+            '企业导师带教的真实业务场景实训 · 在仿真系统中完成带看、议价、签约全流程 · 每任务配套评分标准与导师点评',
+            '<div class="hero-stat"><div class="num">2</div><div class="lbl">实训任务</div></div>'
+            + '<div class="hero-stat"><div class="num">60</div><div class="lbl">学分</div></div>'
+            + '<div class="hero-stat"><div class="num">0/2</div><div class="lbl">已完成</div></div>'
+          );
+          page += '<div class="card"><div class="card-title">🎓 实训任务列表</div>'
+            + '<div class="info-row"><span class="k">任务 1 · 带看成交全流程模拟</span><span class="v" style="color:#c9a84c;">待开始</span></div>'
+            + '<div class="progress"><i style="width:0%;"></i></div>'
+            + '<p class="muted" style="margin:8px 0 0;">两人一组 → 准备清单 → 执行带看 → 复盘报告。评分：需求了解 30% + 房屋介绍 30% + 抗性应对 20% + 成交推动 20%。</p>'
+            + '<div style="height:14px;"></div>'
+            + '<div class="info-row"><span class="k">任务 2 · 老客运营与 SOP 落地</span><span class="v" style="color:#c9a84c;">待开始</span></div>'
+            + '<div class="progress"><i style="width:0%;"></i></div>'
+            + '<p class="muted" style="margin:8px 0 0;">用六维品质测评做老客分层 → 制定挽留方案 → 设置 AI 提醒 → 提交老客运营案例。</p>'
+            + '</div>';
+          page += '<div class="card"><div class="card-title">💡 实训说明</div>'
+            + '<div class="feat-grid">'
+            + '<div class="feat-item"><div class="fi-icon">👨‍🏫</div><div class="fi-title">企业导师带教</div><div class="fi-desc">由门店资深客户经理一对一点评，聚焦真实业务问题。</div></div>'
+            + '<div class="feat-item"><div class="fi-icon">📊</div><div class="fi-title">仿真系统环境</div><div class="fi-desc">在风仿真业务系统中操作，不影响真实在谈客户。</div></div>'
+            + '<div class="feat-item"><div class="fi-icon">📝</div><div class="fi-title">评分标准透明</div><div class="fi-desc">每个任务有明确 L1-L4 验收标准，按等级折算学分。</div></div>'
+            + '</div></div>';
+          page += STUDENT_PAGE_CLOSE();
+          return new Response(page, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+
+        if (flaskPath === '/dashboard/profile') {
+          var page2 = STUDENT_PAGE_OPEN(
+            '能力画像', '📊', '能力画像',
+            '基于 5 维度的学员能力雷达图 · 综合评估知识、技能、实践、态度、沟通 5 项 · 为结训证书颁发与岗位推荐提供依据',
+            '<div class="hero-stat"><div class="num">5</div><div class="lbl">评估维度</div></div>'
+            + '<div class="hero-stat"><div class="num">0</div><div class="lbl">综合得分</div></div>'
+            + '<div class="hero-stat"><div class="num">L1</div><div class="lbl">当前等级</div></div>'
+          );
+          page2 += '<div class="card"><div class="card-title">📈 维度评分（当前）</div>'
+            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>📚 知识掌握</span><b style="color:#1e6e5e;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
+            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>🛠️ 实操技能</span><b style="color:#1e6e5e;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
+            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>🎯 实践应用</span><b style="color:#1e6e5e;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
+            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>💼 职业态度</span><b style="color:#1e6e5e;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
+            + '<div style="padding:6px 0;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>💬 沟通表达</span><b style="color:#1e6e5e;">0%</b></div><div class="progress"><i style="width:0%;"></i></div></div>'
+            + '</div>';
+          page2 += '<div class="card"><div class="card-title">🧭 评估等级 L1 - L4</div>'
+            + '<div class="feat-grid">'
+            + '<div class="feat-item"><div class="fi-icon">🌱</div><div class="fi-title">L1 · 入门</div><div class="fi-desc">能复述核心方法，理解业务流程。</div></div>'
+            + '<div class="feat-item"><div class="fi-icon">🌿</div><div class="fi-title">L2 · 掌握</div><div class="fi-desc">产出 SOP / 手册，能独立完成基础任务。</div></div>'
+            + '<div class="feat-item"><div class="fi-icon">🌳</div><div class="fi-title">L3 · 应用</div><div class="fi-desc">独立使用 AI 工具完成业务闭环。</div></div>'
+            + '<div class="feat-item"><div class="fi-icon">🏆</div><div class="fi-title">L4 · 优秀</div><div class="fi-desc">30 天内提交真实业务案例，效率提升 ≥30%。</div></div>'
+            + '</div></div>';
+          page2 += STUDENT_PAGE_CLOSE();
+          return new Response(page2, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+
+        if (flaskPath === '/dashboard/certificates') {
+          var page3 = STUDENT_PAGE_OPEN(
+            '我的证书', '🏅', '我的证书',
+            '结训后按综合成绩颁发 · 含结业证书、优秀学员奖、岗位推荐函 3 类 · 可在企业导师评审后下载',
+            '<div class="hero-stat"><div class="num">0/3</div><div class="lbl">已获得</div></div>'
+            + '<div class="hero-stat"><div class="num">3</div><div class="lbl">证书类型</div></div>'
+            + '<div class="hero-stat"><div class="num">80+</div><div class="lbl">颁发门槛</div></div>'
+          );
+          page3 += '<div class="card"><div class="card-title">🎖️ 可获得证书</div>'
+            + '<div class="feat-grid">'
+            + '<div class="feat-item"><div class="fi-icon">📜</div><div class="fi-title">结业证书</div><div class="fi-desc">完成 6 周课程 + 实操任务 + 大考 ≥80 分即可获得。</div></div>'
+            + '<div class="feat-item"><div class="fi-icon">🌟</div><div class="fi-title">优秀学员奖</div><div class="fi-desc">综合评分 ≥90 分 + 提交 L4 真实案例，额外颁发。</div></div>'
+            + '<div class="feat-item"><div class="fi-icon">🤝</div><div class="fi-title">岗位推荐函</div><div class="fi-desc">结训综合 ≥85 分，由企业导师签字推荐至门店。</div></div>'
+            + '</div></div>';
+          page3 += '<div class="card"><div class="card-title">📮 当前状态</div>'
+            + '<div class="info-row"><span class="k">结业证书</span><span class="v" style="color:#c9a84c;">待结训考核</span></div>'
+            + '<div class="info-row"><span class="k">优秀学员奖</span><span class="v" style="color:#c9a84c;">待结训考核</span></div>'
+            + '<div class="info-row"><span class="k">岗位推荐函</span><span class="v" style="color:#c9a84c;">待结训考核</span></div>'
+            + '<p class="muted" style="margin:14px 0 0;">证书将在结训大考评审通过后由导师团统一签发，预计 3 个工作日内可在此页面下载 PDF 版。</p>'
+            + '</div>';
+          page3 += STUDENT_PAGE_CLOSE();
+          return new Response(page3, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+
+        // 兜底：理论上所有 studentPageMap 路径都已自定义分支
+        var studentHTML = STUDENT_PAGE_OPEN(sp.title, '📘', sp.title, sp.desc) + STUDENT_PAGE_CLOSE();
         return new Response(studentHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
 
