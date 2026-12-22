@@ -86,6 +86,7 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
     legacyPositionCode, legacyDecorLearnRoleCode, UNMAPPED_LEGACY_POSITIONS
   } from "../dimension-model.mjs";
   import { resolveDomainContext, resolvePositionContext } from "../dimension-context.mjs";
+  import { CONTENT_PACKS, packEntryHref } from "../content-pack.mjs";
 
   const params = new URLSearchParams(location.search);
   const domainCodes = ["TRANSACTION", "ASSET", "DECOR", "AFTER", "SPECIAL"];
@@ -150,9 +151,14 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
     $("legacy-notice").textContent = legacyNotice;
     const cards = positionDimensionCards(dataset, position);
     $("dimension-grid").innerHTML = cards.map((d) => {
-      const packLink = domain === "TRANSACTION" && positionCode === "BK" && d.code === "DIM-2"
-        ? `<a class="pack-link" href="/academy/pack/?pack=PK-BK-DIM2&domain=TRANSACTION&position=BK">进入 PK-BK-DIM2 学习包 →</a>`
-        : "";
+      // A2：包入口由注册表按 domain/position/dimension 推导；同维多包（DIM-3）全部列出。
+      const packIds = Object.keys(CONTENT_PACKS).filter((id) => {
+        const meta = CONTENT_PACKS[id];
+        return meta.domainCode === domain && meta.positionCode === positionCode && meta.dimensionCode === d.code;
+      });
+      const packLink = packIds.map((id) =>
+        `<a class="pack-link" href="${packEntryHref(id)}">进入 ${esc(id)} 学习包 →</a>`
+      ).join("");
       return `<article class="dimcard" data-dim="${esc(d.code)}">` +
         `<div class="code">${esc(d.code)}</div><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p>` +
         `<div class="count">${esc(d.label)}</div><div class="caveat">${esc(caveatText(dataset))}</div>` +

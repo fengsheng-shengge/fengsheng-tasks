@@ -8,18 +8,71 @@ import { validatePack } from './pack-config-validator.mjs';
 export const CONTENT_PACKS = Object.freeze({
   'PK-BK-DIM2': Object.freeze({
     packId: 'PK-BK-DIM2',
+    packName: 'DIM-2 需求洞察·学习包',
     path: '/data/academy-pk-bk-dim2.json',
     diagnosticPath: '/data/academy-pk-bk-dim2-diagnostic.json',
     practicePath: '/data/academy-pk-bk-dim2-practice-extension.json',
     courseIds: Object.freeze(['BK-01', 'BK-02']),
+    domainCode: 'TRANSACTION',
+    positionCode: 'BK',
+    dimensionCode: 'DIM-2',
+  }),
+  'PK-BK-03': Object.freeze({
+    packId: 'PK-BK-03',
+    packName: 'BK-03 房源核验六查',
+    path: '/data/academy-pk-bk-03.json',
+    diagnosticPath: null,
+    practicePath: '/data/academy-pk-bk-03-practice-extension.json',
+    courseIds: Object.freeze(['BK-03']),
+    domainCode: 'TRANSACTION',
+    positionCode: 'BK',
+    dimensionCode: 'DIM-3',
+  }),
+  'PK-BK-04': Object.freeze({
+    packId: 'PK-BK-04',
+    packName: 'BK-04 匹配逻辑说清与硬伤披露',
+    path: '/data/academy-pk-bk-04.json',
+    diagnosticPath: null,
+    practicePath: '/data/academy-pk-bk-04-practice-extension.json',
+    courseIds: Object.freeze(['BK-04']),
+    domainCode: 'TRANSACTION',
+    positionCode: 'BK',
+    dimensionCode: 'DIM-3',
+  }),
+  'PK-BK-07': Object.freeze({
+    packId: 'PK-BK-07',
+    packName: 'BK-07 合同条款与阴阳合同风险',
+    path: '/data/academy-pk-bk-07.json',
+    diagnosticPath: null,
+    practicePath: '/data/academy-pk-bk-07-practice-extension.json',
+    courseIds: Object.freeze(['BK-07']),
+    domainCode: 'TRANSACTION',
+    positionCode: 'BK',
+    dimensionCode: 'DIM-5',
+  }),
+  'PK-BK-09': Object.freeze({
+    packId: 'PK-BK-09',
+    packName: 'BK-09 交房瑕疵处理与转介绍设计',
+    path: '/data/academy-pk-bk-09.json',
+    diagnosticPath: null,
+    practicePath: '/data/academy-pk-bk-09-practice-extension.json',
+    courseIds: Object.freeze(['BK-09']),
+    domainCode: 'TRANSACTION',
+    positionCode: 'BK',
+    dimensionCode: 'DIM-7',
   }),
 });
 
-// 课号 → 学习包。课程仍以 BK-01 / BK-02 存在于 v1.4.2 的 courses[]，不新增 127 号课。
-export const PACK_COURSE_ROUTES = Object.freeze({
-  'BK-01': 'PK-BK-DIM2',
-  'BK-02': 'PK-BK-DIM2',
-});
+// 课号 → 学习包：从注册表推导，新增包只改上面一处，路由与入口自动跟随。
+// 课程仍以 BK-xx 存在于字典 courses[]，学习包不新增课号（126 门课不变）。
+export const PACK_COURSE_ROUTES = Object.freeze(
+  Object.keys(CONTENT_PACKS).reduce((routes, packId) => {
+    for (const courseId of CONTENT_PACKS[packId].courseIds) {
+      if (!(courseId in routes)) routes[courseId] = packId;
+    }
+    return routes;
+  }, {}),
+);
 
 // 屏上必显的 4 句硬话（交接单 §屏上必显）
 export const PACK_HARD_LINES = Object.freeze([
@@ -71,6 +124,36 @@ export function packPath(packId) {
   const meta = CONTENT_PACKS[packId];
   if (!meta) throw new Error('未知学习包：' + packId);
   return meta.path;
+}
+
+// 包入口链接：课号 → 包 → 页面。domain/position 从注册表带出，页面再按 pack 读内容。
+export function packEntryHref(packId, extra = {}) {
+  const meta = CONTENT_PACKS[packId];
+  if (!meta) return '';
+  const params = new URLSearchParams();
+  params.set('pack', packId);
+  if (meta.domainCode) params.set('domain', meta.domainCode);
+  if (meta.positionCode) params.set('position', meta.positionCode);
+  Object.keys(extra).forEach((key) => {
+    if (extra[key] != null && extra[key] !== '') params.set(key, String(extra[key]));
+  });
+  return '/academy/pack/?' + params.toString();
+}
+
+// 屏上必显：DIM-2 用内容源原文，其他包按包内计数生成，不写死 3 条红线。
+const HARD_LINES_BY_PACK = { 'PK-BK-DIM2': PACK_HARD_LINES };
+export function packHardLines(pack, diagnostic) {
+  if (!pack) return PACK_HARD_LINES;
+  if (HARD_LINES_BY_PACK[pack.packId]) return HARD_LINES_BY_PACK[pack.packId];
+  const gateCount = (pack.literacyGate || []).length;
+  const lines = [
+    '任一业务维度 0 档 → 直接不通过，不看总分',
+    '素养 ' + gateCount + ' 题全对才通过（不计入 100 分）',
+    '10 题 × 10 分，≥80 为建议通过线',
+  ];
+  if (pack.softProbes && pack.softProbes.length) lines.push('软技能探针不计入 100 分；同维 ≥3 题才出分');
+  if (diagnostic) lines.push('未测维度不补 0');
+  return lines;
 }
 
 export async function loadContentPack(packId, options = {}) {
@@ -178,7 +261,8 @@ export function validateSupplements(diagnostic, practice, dataset, pack) {
       ok(round.options.some((o) => o.key === round.correct), '练习正确项不存在：' + round.id);
       ok(round.options.every((o) => o.key && o.text && o.feedback), '练习逐项反馈缺失：' + round.id);
     }
-    if (round.required === true) ok(!!round.modelAnswer && !!round.rule, '必答轮次必须有答案句与规则：' + round.id);
+    // 答案句只对「复述确认」类轮次要求：有 modelAnswer 或 rule 就必须成对。
+    if (round.modelAnswer || round.rule) ok(!!round.modelAnswer && !!round.rule, '复述轮必须同时有答案句与规则：' + round.id);
   }
   const variants = practice.variants || [];
   ok(variants.length > 0, '练习变式为空');
@@ -210,30 +294,30 @@ export function scoreDiagnostic(diagnostic, answers) {
   };
 }
 
-// 诊断只写 DIM-2，不动已存在的其他维度，也不补 0。
-export function buildDiagnosticCareUpdate(care, score) {
+// 诊断只写本包维度，不动已存在的其他维度，也不补 0。
+export function buildDiagnosticCareUpdate(care, score, dim = 'DIM-2') {
   const next = care && typeof care === 'object' && !Array.isArray(care) ? { ...care } : {};
   const value = Number(score);
   if (!Number.isFinite(value)) return next;
   next.dim_scores = { ...(next.dim_scores || {}) };
-  next.dim_scores['DIM-2'] = Math.max(0, Math.min(100, Math.round(value)));
+  next.dim_scores[dim] = Math.max(0, Math.min(100, Math.round(value)));
   return next;
 }
 
-export function readDiagnosticScore(care) {
+export function readDiagnosticScore(care, dim = 'DIM-2') {
   const dims = care && care.dim_scores;
-  const value = dims ? dims['DIM-2'] : null;
+  const value = dims ? dims[dim] : null;
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-// 练的记录走现有 fs_practice_journal_v1，只写 TRANSACTION 域，不碰其他域。
-export function buildPracticeJournalUpdate(journal, { score, ts } = {}) {
+// 练的记录走现有 fs_practice_journal_v1，只写当前域，不碰其他域；键按包区分。
+export function buildPracticeJournalUpdate(journal, { score, ts, packId = 'PK-BK-DIM2' } = {}) {
   const next = journal && typeof journal === 'object' && !Array.isArray(journal) ? { ...journal } : {};
   const value = Math.max(0, Math.min(100, Math.round(Number(score))));
   if (!Number.isFinite(value)) return next;
   next.domains = { ...(next.domains || {}) };
   next.domains.TRANSACTION = { ...(next.domains.TRANSACTION || {}) };
-  const key = 'PK-BK-DIM2-PRACTICE';
+  const key = packId + '-PRACTICE';
   const prev = next.domains.TRANSACTION[key] || {};
   next.domains.TRANSACTION[key] = {
     attempts: Number(prev.attempts || 0) + 1,
@@ -244,7 +328,9 @@ export function buildPracticeJournalUpdate(journal, { score, ts } = {}) {
   return next;
 }
 
-export function scoreKnowledge(items, answers) {
+export function scoreKnowledge(items, answers, options = {}) {
+  const pointsPerItem = Number(options.pointsPerItem || KNOWLEDGE_POINTS_PER_ITEM);
+  const passLine = Number(options.passLine || KNOWLEDGE_PASS_LINE);
   const detail = (items || []).map((it) => {
     const given = answers ? answers[it.id] : null;
     const answered = given !== null && given !== undefined && given !== '';
@@ -256,25 +342,26 @@ export function scoreKnowledge(items, answers) {
     };
   });
   const correct = detail.filter((d) => d.correct).length;
-  const score = correct * KNOWLEDGE_POINTS_PER_ITEM;
+  const score = correct * pointsPerItem;
   return {
     correct,
     totalItems: detail.length,
     score,
-    max: detail.length * KNOWLEDGE_POINTS_PER_ITEM,
-    passed: detail.length > 0 && score >= KNOWLEDGE_PASS_LINE,
+    max: detail.length * pointsPerItem,
+    passLine,
+    passed: detail.length > 0 && score >= passLine,
     detail,
   };
 }
 
-// 红线门必须 3 题全对，且不计入 100 分。
+// 红线门必须本包声明的素养题全对（2 或 3 题），且不计入 100 分。
 export function evaluateLiteracyGate(gates, answers) {
   const detail = (gates || []).map((g) => {
     const given = answers ? answers[g.id] : null;
     return { id: g.id, literacyId: g.literacyId, given: given == null ? null : Number(given), answer: Number(g.answer), correct: Number(given) === Number(g.answer) };
   });
   const wrong = detail.filter((d) => !d.correct).map((d) => d.id);
-  return { passed: detail.length === 3 && wrong.length === 0, allCorrect: wrong.length === 0, wrong, detail };
+  return { passed: detail.length > 0 && wrong.length === 0, allCorrect: wrong.length === 0, wrong, detail };
 }
 
 export function scoreBehavior(tiers, levels) {
@@ -303,16 +390,18 @@ export function scoreBehavior(tiers, levels) {
 }
 
 export function evaluatePack({ knowledge, behavior, literacy }) {
+  const knowledgePassLine = (knowledge && knowledge.passLine) || KNOWLEDGE_PASS_LINE;
+  const behaviorPassLine = (behavior && behavior.passLine) || BEHAVIOR_PASS_LINE;
   const layers = {
     knowledge: {
       passed: !!(knowledge && knowledge.passed),
       score: knowledge ? knowledge.score : 0,
-      passLine: KNOWLEDGE_PASS_LINE,
+      passLine: knowledgePassLine,
     },
     behavior: {
       passed: !!(behavior && behavior.passed),
       score: behavior ? behavior.score : 0,
-      passLine: BEHAVIOR_PASS_LINE,
+      passLine: behaviorPassLine,
       vetoed: !!(behavior && behavior.vetoed),
     },
     literacy: {
@@ -327,24 +416,26 @@ export function evaluatePack({ knowledge, behavior, literacy }) {
 }
 
 // 考→评写回：只有三层全过才产出 AcademyLedger.record 入参；pct 用知识层 score。
-export function buildExamWriteback({ passed, knowledgeScore, positionId = 'BK', id, ts } = {}) {
+// 维度 / 包 id / 岗位 / 域默认从注册表取，DIM-2 旧调用不传也保持原样。
+export function buildExamWriteback({ passed, knowledgeScore, positionId, id, ts, packId = 'PK-BK-DIM2', dim, domain } = {}) {
   if (!passed) return null;
   const pct = Math.max(0, Math.min(100, Math.round(Number(knowledgeScore))));
   if (!Number.isFinite(pct)) return null;
+  const meta = CONTENT_PACKS[packId] || {};
   return {
-    domain: 'TRANSACTION',
-    dim: 'DIM-2',
+    domain: domain || meta.domainCode || 'TRANSACTION',
+    dim: dim || meta.dimensionCode || 'DIM-2',
     pct,
     score: pct,
     total: 100,
-    mode: 'PK-BK-DIM2',
-    positionId,
+    mode: packId,
+    positionId: positionId || meta.positionCode || 'BK',
     id: String(id || ''),
     ts: ts || new Date().toISOString(),
   };
 }
 
-// 评：只读 DIM-2；没有记录时返回 tested=false，页面显示「未测」，不显示 0 分。
+// 评：只读本包维度；没有记录时返回 tested=false，页面显示「未测」，不显示 0 分。
 export function formatDim2Record(record) {
   if (!record) return { tested: false, text: '未测（不补 0）' };
   const best = Number(record.best);
@@ -360,10 +451,12 @@ export function formatDim2Record(record) {
   };
 }
 
-// 评：下一步优先补最短板；全过后指向复测与 DIM-4（待批）。
+export const formatPackRecord = formatDim2Record;
+
+// 评：下一步优先补最短板；全过后指向复测与下一个维度（待批）。
 export function buildNextStep({ knowledge, behavior, literacy } = {}) {
   if (!knowledge || !knowledge.passed) return { label: '回看 10 题错题，再考一次', href: '#exam' };
   if (!behavior || !behavior.passed) return { label: '回主场景重练，重点补 0 档维度', href: '#practice' };
-  if (!literacy || !literacy.passed) return { label: '重看 3 条红线，再提交红线门', href: '#gate' };
-  return { label: '7 天后复测；下一步进入 DIM-4 带看（待批）', href: '#learn' };
+  if (!literacy || !literacy.passed) return { label: '重看路径红线，再提交素养门', href: '#gate' };
+  return { label: '7 天后复测；下一步进入下一个维度（待批）', href: '#learn' };
 }
