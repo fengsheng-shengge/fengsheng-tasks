@@ -9,16 +9,18 @@
 //     正式：闸门与字典都取 origin/main，任何包有 errors 即非零退出
 //   node scripts/r2_gate_rerun.mjs --mode=dry-run \
 //       --gate-ref=origin/feat/pack-r2-literacy-exact \
-//       --dict-ref=origin/feat/pack-r2-literacy-exact
-//     预演：闸门/字典取指定 ref（仅证明脚本可用，不能当验收证据）
+//       --dict-ref=origin/main
+//     预演：闸门取指定 ref（仅证明脚本可用，不能当验收证据）
 //
 // 守卫：所取 ref 的闸门源码里找不到 R2 判据（错误文案常量）→ 直接非零退出，不给输出。
+// 隔离：所有 fetch/读取都在临时 git 仓（partial clone，--filter=blob:none）里做，
+//       不改动、也不污染本地工作仓的 ref 与 shallow 边界。
 // 输出：<out-dir>/r2-gate-<mode>-<UTC 时间戳>.json|md（默认 /home/trae/r2-gate，仓库工作树外）
 //
-// 每个包来源固定为 PR 号 + 当次 PR head SHA + 文件路径，全部写进输出，便于复算。
+// 每个包的来源固定为 PR 号 + 当次 PR head SHA + 文件路径，全部写进输出，便于复算。
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -48,25 +50,52 @@ const dictRef = arg('dict-ref', mode === 'formal' ? 'origin/main' : gateRef);
 const dictPath = arg('dict-path', 'data/academy-v1.4.3.json');
 const outDir = arg('out-dir', '/home/trae/r2-gate');
 
+function plainGit(args, opts = {}) {
+  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, ...opts });
+}
+
+const REPO_URL = process.env.R2_REPO_URL ||
+  plainGit(['remote', 'get-url', 'origin']).trim();
+
+// —— 隔离审计仓：不碰本地工作仓的 ref / shallow ——
+const auditRoot = mkdtempSync(join(tmpdir(), 'r2-audit-'));
+const AUDIT = join(auditRoot, 'repo');
+plainGit(['init', '-q', AUDIT]);
+plainGit(['-C', AUDIT, 'remote', 'add', 'origin', REPO_URL]);
+process.on('exit', () => rmSync(auditRoot, { recursive: true, force: true }));
+
 function git(args) {
   try {
-    return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 }).trim();
+    return execFileSync('git', ['-C', AUDIT, ...args], { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 }).trim();
   } catch (e) {
     throw new Error('git ' + args.join(' ') + ' 失败: ' + String((e && e.stderr) || (e && e.message) || e).trim());
+  }
+}
+
+function fetchInto(spec, local) {
+  const lean = ['fetch', '--depth=1', '--filter=blob:none', 'origin', spec + ':' + local];
+  try {
+    git(lean);
+  } catch {
+    git(['fetch', '--depth=1', 'origin', spec + ':' + local]);
   }
 }
 
 function resolveRef(ref) {
   const branch = ref.startsWith('origin/') ? ref.slice('origin/'.length) : ref;
   const local = 'refs/r2/' + branch.replace(/[^A-Za-z0-9._-]/g, '_');
-  git(['fetch', '--depth=1', 'origin', '+' + branch + ':' + local]);
+  fetchInto('+' + branch, local);
   return git(['rev-parse', local]);
 }
 
 function resolvePrHead(pr) {
   const local = 'refs/r2/pr-' + pr;
-  git(['fetch', '--depth=1', 'origin', '+refs/pull/' + pr + '/head:' + local]);
+  fetchInto('+refs/pull/' + pr + '/head', local);
   return git(['rev-parse', local]);
+}
+
+function blobSha(content) {
+  return plainGit(['hash-object', '--stdin'], { input: content }).trim();
 }
 
 function shanghaiNow(d) {
@@ -110,7 +139,7 @@ try {
 const dataset = JSON.parse(dictSrc);
 
 // 闸门从所取 ref 的源码装载（临时文件，用完即弃；不读工作树副本）
-const gateFile = join(mkdtempSync(join(tmpdir(), 'r2-gate-')), 'pack-config-validator.mjs');
+const gateFile = join(auditRoot, 'pack-config-validator.mjs');
 writeFileSync(gateFile, gate.src);
 const { validatePack } = await import(pathToFileURL(gateFile).href);
 
@@ -131,19 +160,18 @@ for (const src of PACKS) {
   try {
     const practiceRaw = git(['show', headSha + ':' + practicePath]);
     practice = JSON.parse(practiceRaw);
-    practiceSha = execFileSync('git', ['hash-object', '--stdin'], { input: practiceRaw, encoding: 'utf8' }).trim();
+    practiceSha = blobSha(practiceRaw);
   } catch {
     practice = undefined;
     practiceSha = null;
   }
-  const packSha = execFileSync('git', ['hash-object', '--stdin'], { input: packRaw, encoding: 'utf8' }).trim();
   const errors = validatePack({ pack, practice, dataset });
   packs.push({
     packId: src.packId,
     pr: src.pr,
     head_sha: headSha,
     path: src.path,
-    pack_blob_sha1: packSha,
+    pack_blob_sha1: blobSha(packRaw),
     practice_path: practice ? practicePath : null,
     practice_blob_sha1: practiceSha,
     literacyIds: pack.literacyIds,
@@ -155,7 +183,7 @@ for (const src of PACKS) {
 }
 
 const now = new Date();
-const stamp = now.toISOString().replace(/[:.]/g, '-').replace('Z', 'Z');
+const stamp = now.toISOString().replace(/[:.]/g, '-');
 const result = {
   rule: 'R2 泛化闸增加判据（#541）：literacyIds 必须逐字等于 stages[].literacy[].courseId === 本包某 courseId 的集合，不以红线 id 前缀为准',
   mode,
@@ -163,8 +191,9 @@ const result = {
   run_at_utc: now.toISOString(),
   run_at_shanghai: shanghaiNow(now),
   duration_ms: Date.now() - startedAt,
-  gate: { ref: gate.ref, commit: gate.commit, path: 'academy/pack-config-validator.mjs', r2_marker: R2_MARK },
-  dict: { ref: dictRef, commit: dictCommit, path: dictPath, version: dataset.version || null },
+  repo: REPO_URL,
+  gate: { ref: gate.ref, commit: gate.commit, path: 'academy/pack-config-validator.mjs', r2_marker: R2_MARK, blob_sha1: blobSha(gate.src) },
+  dict: { ref: dictRef, commit: dictCommit, path: dictPath, version: dataset.version || null, blob_sha1: blobSha(dictSrc) },
   packs,
   summary: { total: packs.length, passed: packs.filter((p) => p.passed).length, failed: packs.filter((p) => !p.passed).length },
   verdict: packs.every((p) => p.passed) ? 'PASS' : 'FAIL',
@@ -181,8 +210,8 @@ const md = [
   '- 规则：' + result.rule,
   '- 时间（UTC）：' + result.run_at_utc,
   '- 时间（Asia/Shanghai）：' + result.run_at_shanghai,
-  '- 闸门：' + result.gate.ref + ' @ ' + result.gate.commit + '（含 R2 判据标记）',
-  '- 字典：' + result.dict.ref + ' @ ' + result.dict.commit + ' · ' + result.dict.path + '（version ' + result.dict.version + '）',
+  '- 闸门：' + result.gate.ref + ' @ `' + result.gate.commit + '`（blob ' + result.gate.blob_sha1.slice(0, 12) + '，含 R2 判据标记）',
+  '- 字典：' + result.dict.ref + ' @ `' + result.dict.commit + '` · ' + result.dict.path + '（version ' + result.dict.version + '）',
   '- 结论：**' + result.verdict + '**（' + result.summary.passed + '/' + result.summary.total + ' 包通过）',
   '- 验收资格：' + (result.acceptance_eligible ? '正式（可用于合并门槛）' : '预演（不可作为验收证据）'),
   '',
