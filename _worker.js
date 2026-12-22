@@ -5450,17 +5450,17 @@ body{padding-left:232px}
   if(document.querySelector('.wt-sidebar'))return;
   var path=location.pathname.replace(/^\\/wotu-sys/,'')||'/';
   function detectRole(p){
-    if(/^\\/dashboard(\\/|$)/.test(p)){
-      try{var c=document.cookie.split(';');for(var i=0;i<c.length;i++){var m=c[i].match(/role=(\\w+)/);if(m)return m[1]}}catch(e){}
-      try{var b=document.body.innerText||'';if(b.indexOf('班主任')>=0||b.indexOf('teacher')>=0)return'teacher';}catch(e){}
-      return'student';
-    }
+    // 注意：更具体的路径必须放在通用 /dashboard 前面！
+    if(/^\\/dashboard\\/pm|^\\/pm\\//.test(p))return'pm';
     if(/^\\/dashboard\\/teacher|^\\/teacher\\//.test(p))return'teacher';
     if(/^\\/dashboard\\/coach|^\\/coach\\//.test(p))return'coach';
     if(/^\\/dashboard\\/expert|^\\/expert\\//.test(p))return'expert';
-    if(/^\\/dashboard\\/pm|^\\/pm\\//.test(p))return'pm';
     if(/^\\/dashboard\\/mentor|^\\/mentor\\//.test(p))return'mentor';
-    if(/^\\/dashboard(\\/|$)/.test(p))return'student';
+    // 通用 /dashboard 只匹配纯 /dashboard（学员）
+    if(/^\\/dashboard(\\/|$)/.test(p)){
+      try{var c=document.cookie.split(';');for(var i=0;i<c.length;i++){var m=c[i].match(/role=(\\w+)/);if(m)return m[1]}}catch(e){}
+      return'student';
+    }
     try{var t=document.querySelector('title');if(t){var tx=t.textContent;if(tx.indexOf('PM')>=0||tx.indexOf('项目')>=0)return'pm';if(tx.indexOf('专家')>=0)return'expert';if(tx.indexOf('助教')>=0)return'coach';if(tx.indexOf('班主任')>=0||tx.indexOf('教师')>=0)return'teacher';}}catch(e){}
     return'student';
   }
