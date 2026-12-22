@@ -412,6 +412,11 @@ window.FSJson = (function () {
 </script>
 </head>
 <body>
+<noscript>
+  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
+    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
+  </div>
+</noscript>
 
 <nav class="fs-top-nav">
   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>
@@ -446,7 +451,7 @@ window.FSJson = (function () {
       <a href="#academy-next-action" class="btn-primary">查看我的下一步</a>
       <a href="/care-test/" class="btn-secondary">先测能力短板 · <span id="heroTestMin">20</span> 分钟</a>
     </div>
-    <div class="hero-trust">5 个服务领域 · <span id="heroPositionCombos">15</span> 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考核备选</div>
+    <div class="hero-trust">5 个服务领域 · <span id="heroPositionCombos">19</span> 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考核备选</div>
   </div>
   <figure>
     <div class="academy-hero-media">
@@ -894,7 +899,7 @@ window.FSJson = (function () {
  *
  * 使用方式（两步）：
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
@@ -903,12 +908,12 @@ window.FSJson = (function () {
  *        <script src="/assets/truth-loader.js"><\/script>
  *
  * data-format 说明：
- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
+ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
  *
  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
- *   <div id="dictStatNum">6413</div>
+ *   <div id="dictStatNum">6427</div>
  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
  *
  * 数据源优先级：
@@ -1165,28 +1170,26 @@ window.FSJson = (function () {
 })();
 </script>
 <script>
-/* 首屏「领域岗位组合数」：运行时统计 data/v3/dimensions_multi.json 中每个 domain 的 positions 合计，
-   页面里的 15 是读取失败时的兜底值（权威表当前为 3+2+5+2+3=15），读到后由脚本覆盖，不写第二处数字。 */
+/* 首屏「领域岗位组合数」：口径 = 字典 data/academy-v1.4.3.json 的 stats.positions（当前 19），
+   页面里的 19 是字典读取失败时的兜底值，读到后由脚本覆盖，不写第二处数字。
+   注意：data/v3/dimensions_multi.json 只有 15 个带权重的岗位，落后于字典 19 个，
+   它是岗位权重表、不是本对外口径的来源，不能拿来算这个数字。 */
 (function () {
   var comboEl = document.getElementById('heroPositionCombos');
   if (!comboEl) return;
-  var MULTI_URL = '/data/v3/dimensions_multi.json';
+  var DICT_URL = '/data/academy-v1.4.3.json';
+  var FALLBACK = 19;
   var req = (window.FSJson && typeof window.FSJson.get === 'function')
-    ? window.FSJson.get(MULTI_URL)
-    : fetch(MULTI_URL, { cache: 'no-cache' }).then(function (res) {
+    ? window.FSJson.get(DICT_URL)
+    : fetch(DICT_URL, { cache: 'no-cache' }).then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
     });
   req.then(function (data) {
-    var domains = data && data.domains;
-    if (!domains || typeof domains !== 'object') return;
-    var total = 0;
-    Object.keys(domains).forEach(function (key) {
-      var positions = domains[key] && domains[key].positions;
-      if (Array.isArray(positions)) total += positions.length;
-    });
-    if (total > 0) comboEl.textContent = String(total);
-  }).catch(function () { /* 读取失败保留兜底值 */ });
+    var total = data && data.stats ? data.stats.positions : null;
+    if (typeof total === 'string') total = parseInt(total, 10);
+    if (typeof total === 'number' && isFinite(total) && total > 0) comboEl.textContent = String(total);
+  }).catch(function () { comboEl.textContent = String(FALLBACK); });
 })();
 </script>
 </body>
