@@ -546,37 +546,60 @@ window.FSJson = (function () {
       domain,
       window.ExamResultsStore ? ExamResultsStore.selectForDomain : null
     );
-    if (!care && history.length === 0 && summary.courses.chaptersDone === 0 && summary.practice.count === 0 && summary.examDims.length === 0) return;
+    // D6：journal-only 的新练习不写 fs_practice_done，只按旧键计数会让「本域已练」整行消失。
+    var journalPracticeCount = 0;
 
-    var html = '';
-    if (care && care.total != null) {
-      html += '<div style="font-size:13px;color:#666">上次测评 <b style="font-size:20px;color:#8a7040">' + care.total + '</b> 分';
-      if (care.timestamp) {
-        var d = new Date(care.timestamp);
-        html += ' <span style="color:#aaa;font-size:11px">' + (d.getMonth()+1) + '/' + d.getDate() + '</span>';
+    function renderBar() {
+      var practiceCount = Math.max(summary.practice.count || 0, journalPracticeCount);
+      if (!care && history.length === 0 && summary.courses.chaptersDone === 0 && practiceCount === 0 && summary.examDims.length === 0) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+        return;
       }
-      html += '</div>';
+
+      var html = '';
+      if (care && care.total != null) {
+        html += '<div style="font-size:13px;color:#666">上次测评 <b style="font-size:20px;color:#8a7040">' + care.total + '</b> 分';
+        if (care.timestamp) {
+          var d = new Date(care.timestamp);
+          html += ' <span style="color:#aaa;font-size:11px">' + (d.getMonth()+1) + '/' + d.getDate() + '</span>';
+        }
+        html += '</div>';
+      }
+      if (history.length > 0) {
+        html += '<div style="font-size:11px;color:#888">共 ' + history.length + ' 次测评 · 最近趋势 ' +
+          (history.length >= 2 ? (history[history.length-1].total >= history[history.length-2].total ? '上升' : '下降') : '—') +
+        '</div>';
+      }
+      if (summary.courses.chaptersDone > 0) {
+        html += '<div style="font-size:11px;color:#888">课程章节 ' + summary.courses.chaptersDone + '/' + summary.courses.totalChapters + ' · 完整学完 ' + summary.courses.completedCount + ' 门</div>';
+      }
+      if (practiceCount > 0) {
+        html += '<div style="font-size:11px;color:#888">本域已练 ' + practiceCount + ' 个场景</div>';
+      }
+      if (summary.hardExamCount > 0) {
+        html += '<div style="font-size:11px;color:#888">专业考核 ' + summary.hardExamCount + '/7 维度</div>';
+      }
+      if (summary.examDims.length > summary.hardExamCount) {
+        html += '<div style="font-size:11px;color:#888">软技能考核 ' + (summary.examDims.length - summary.hardExamCount) + '/5 维</div>';
+      }
+      html += '<a href="/academy/profile/" style="margin-left:auto;padding:6px 14px;background:#3d5a3e;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600">查看完整画像 →</a>';
+      bar.style.display = 'flex';
+      bar.innerHTML = html;
     }
-    if (history.length > 0) {
-      html += '<div style="font-size:11px;color:#888">共 ' + history.length + ' 次测评 · 最近趋势 ' +
-        (history.length >= 2 ? (history[history.length-1].total >= history[history.length-2].total ? '上升' : '下降') : '—') +
-      '</div>';
-    }
-    if (summary.courses.chaptersDone > 0) {
-      html += '<div style="font-size:11px;color:#888">课程章节 ' + summary.courses.chaptersDone + '/' + summary.courses.totalChapters + ' · 完整学完 ' + summary.courses.completedCount + ' 门</div>';
-    }
-    if (summary.practice.count > 0) {
-      html += '<div style="font-size:11px;color:#888">本域已练 ' + summary.practice.count + ' 个场景</div>';
-    }
-    if (summary.hardExamCount > 0) {
-      html += '<div style="font-size:11px;color:#888">专业考核 ' + summary.hardExamCount + '/7 维度</div>';
-    }
-    if (summary.examDims.length > summary.hardExamCount) {
-      html += '<div style="font-size:11px;color:#888">软技能考核 ' + (summary.examDims.length - summary.hardExamCount) + '/5 维</div>';
-    }
-    html += '<a href="/academy/profile/" style="margin-left:auto;padding:6px 14px;background:#3d5a3e;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600">查看完整画像 →</a>';
-    bar.style.display = 'flex';
-    bar.innerHTML = html;
+
+    renderBar();
+    try {
+      import('/academy/practice/practice-progress.mjs').then(function(progress){
+        var legacyDone = {};
+        try { legacyDone = JSON.parse(localStorage.getItem('fs_practice_done') || '{}') || {}; } catch (e) {}
+        var journalRaw = localStorage.getItem(progress.PRACTICE_JOURNAL_KEY);
+        var merged = progress.practiceDomainRecords(journalRaw, legacyDone, domain);
+        if (!merged || !(merged.completed > journalPracticeCount)) return;
+        journalPracticeCount = merged.completed;
+        renderBar();
+      }).catch(function(){ /* 模块不可用时保留 legacy 计数 */ });
+    } catch(e) {}
   } catch(e) {}
 })();
 </script>
