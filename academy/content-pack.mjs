@@ -261,7 +261,7 @@ export function validateSupplements(diagnostic, practice, dataset, pack) {
       ok(round.options.some((o) => o.key === round.correct), '练习正确项不存在：' + round.id);
       ok(round.options.every((o) => o.key && o.text && o.feedback), '练习逐项反馈缺失：' + round.id);
     }
-    // 答案句只对「复述确认」类轮次要求：有 modelAnswer 或 rule 就必须成对。
+    // 复述确认类轮次：只要出现答案句或规则，就必须成对。#619 起不再用 required 判定（BK-04 等包必答轮可无答案句）。
     if (round.modelAnswer || round.rule) ok(!!round.modelAnswer && !!round.rule, '复述轮必须同时有答案句与规则：' + round.id);
   }
   const variants = practice.variants || [];
