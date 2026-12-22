@@ -1314,14 +1314,28 @@ async function handleWotuSignup(request, env) {
     // ── Issue #544: 报名成功后自动在 Flask 学员系统创建账号（异步，失败不阻塞 signup）───
     let flaskAccount = null;
     try {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || '').replace(/\/$/, '');
+      // 走 http:// + redirect: manual（绕过 CF HTTP→HTTPS 重定向丢 POST body）
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       if (upstream) {
-        const flaskResp = await fetch(upstream + '/api/register-json', {
+        let flaskResp = await fetch(upstream + '/api/register-json', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({ name, phone, job, city, school: '', grad_year: gradYear }),
+          redirect: 'manual',
           cf: { connectTimeout: 8 },
         });
+        // 如果 CF 返回 HTTP→HTTPS 302，手动跟进（保持 POST）
+        const loc = flaskResp.headers.get('Location');
+        if (loc && /^https?:\/\/.*flask\.fengsheng\.tech/.test(loc)) {
+          const finalResp = await fetch(loc, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ name, phone, job, city, school: '', grad_year: gradYear }),
+            redirect: 'manual',
+            cf: { connectTimeout: 8 },
+          });
+          flaskResp = finalResp;
+        }
         if (flaskResp.ok) {
           const fd = await flaskResp.json();
           if (fd.ok) {
@@ -5286,48 +5300,107 @@ export default {
       return Response.redirect('https://fengsheng.tech' + wotuTarget, 301);
     }
 
-    // WOTU-SYS: 沃土 Flask 学员系统代理（Issue #544）
-    // fengsheng.tech/wotu-sys/* → 代理到 Flask 公网实例（cloudflared tunnel 或自建）
-    // 需在 Cloudflare Worker env 配置 WOTU_FLASK_UPSTREAM=https://xxxx.trycloudflare.com
+    // WOTU-SYS: 沃土 Flask 学员系统（Issue #544）
+    // fengsheng.tech/wotu-sys/* → Worker fetch 代理
+    // 关键: redirect: 'manual' 防止 Worker follow CF HTTP→HTTPS 302 丢 POST body
     if (path.startsWith('/wotu-sys')) {
-      const upstream = (env.WOTU_FLASK_UPSTREAM || '').replace(/\/$/, '');
-      if (!upstream) {
-        return new Response('沃土学员系统暂未上线，请稍后再试', {
-          status: 503, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' }
-        });
-      }
-      // /wotu-sys → 301 → /wotu-sys/
-      if (path === '/wotu-sys') return Response.redirect('/wotu-sys/', 301);
-      // 路径映射：/wotu-sys/login → /login，/wotu-sys/dashboard → /dashboard
+      const upstream = (env.WOTU_FLASK_UPSTREAM || 'http://flask.fengsheng.tech').replace(/\/$/, '');
       const flaskPath = path.replace(/^\/wotu-sys/, '') || '/';
       const upstreamUrl = upstream + flaskPath + (url.search || '');
-      // 构造转发请求（透传 method, body, 大部分 headers，去掉 host 让 upstream 正确识别）
+
       const proxyHeaders = new Headers(request.headers);
       proxyHeaders.delete('host');
       proxyHeaders.delete('cf-connecting-ip');
-      const proxyReq = new Request(upstreamUrl, {
-        method: request.method,
-        headers: proxyHeaders,
-        body: request.body,
-        redirect: 'follow',
-      });
+      proxyHeaders.delete('cf-ray');
+      proxyHeaders.delete('server');
+      proxyHeaders.delete('x-proxied-by');
+
+      // 先读 body（ReadableStream 不能复用）
+      let body = null;
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        try { body = await request.arrayBuffer(); } catch(e) { body = null; }
+      }
+
       try {
-        const upstreamResp = await fetch(proxyReq, { cf: { connectTimeout: 10, cfTcpKeepAlive: true } });
-        // 透传响应（状态码 + headers + body），cache-control 设 no-store 避免 Worker 缓存 Flask session 页面
-        const respHeaders = new Headers(upstreamResp.headers);
-        respHeaders.delete('content-encoding');
-        respHeaders.delete('transfer-encoding');
-        respHeaders.set('Cache-Control', 'no-store');
-        respHeaders.set('X-Wotu-Sys', 'proxied');
-        return new Response(upstreamResp.body, {
-          status: upstreamResp.status,
-          statusText: upstreamResp.statusText,
-          headers: respHeaders,
+        // redirect: manual — 关键！防止 Worker 自动 follow CF HTTP→HTTPS 302 时丢 POST body
+        let flaskResp = await fetch(upstreamUrl, {
+          method: request.method,
+          headers: proxyHeaders,
+          body: body,
+          redirect: 'manual',
+          cf: { connectTimeout: 10 },
         });
-      } catch (e) {
-        console.error('[wotu-sys] proxy error:', e.message);
-        return new Response('学员系统连接失败：' + e.message, {
-          status: 502, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' }
+
+        // 手动处理 CF HTTP→HTTPS 302（保持 POST body）
+        // Flask 自己的 302（/dashboard 等）直接透传给浏览器（Set-Cookie 不能丢）
+        let redirectCount = 0;
+        while (flaskResp.status >= 300 && flaskResp.status < 400 && redirectCount < 3) {
+          const loc = flaskResp.headers.get('Location');
+          if (!loc) break;
+          // 只跟进 CF 的绝对 URL 重定向（http → https）
+          // Flask 的相对路径 /dashboard 等让浏览器自己处理（cookie 才能保存）
+          const isCFRedirect = /^https?:\/\/.*flask\.fengsheng\.tech/.test(loc);
+          if (!isCFRedirect) break;  // Flask 自己的重定向，跳出循环
+          const keepPost = request.method !== 'GET';
+          const nextUrl = loc;  // 绝对 URL 直接用
+          flaskResp = await fetch(nextUrl, {
+            method: keepPost ? request.method : 'GET',
+            headers: proxyHeaders,
+            body: keepPost ? body : null,
+            redirect: 'manual',
+            cf: { connectTimeout: 10 },
+          });
+          redirectCount++;
+        }
+
+        const respHeaders = new Headers(flaskResp.headers);
+        const contentType = respHeaders.get('Content-Type') || '';
+
+        // Flask redirect → 重写 Location
+        const location = respHeaders.get('Location');
+        if (location) {
+          let newLoc = location.replace(/^https?:\/\/(flask\.fengsheng\.tech|81\.70\.181\.118)(:\d+)?/, '');
+          if (newLoc.startsWith('/') && !newLoc.startsWith('/wotu-sys')) {
+            newLoc = '/wotu-sys' + newLoc;
+          }
+          respHeaders.set('Location', newLoc);
+        }
+
+        // HTML → 重写绝对路径 URL + Cookie Path + 表单字段名
+        if (contentType.includes('text/html')) {
+          let html = await flaskResp.text();
+          html = html.replace(
+            /((?:action|href|src|formaction)\s*=\s*["'])(\/(?!\/|wotu-sys)(?:[^"']*))(["'])/gi,
+            '$1/wotu-sys$2$3'
+          );
+          // 关键: 表单字段名 username → user_id (Flask 后端期望 user_id)
+          // V2: 同时处理 for="username" (label)
+          html = html.replace(/(name|id|for)\s*=\s*["']username["']/gi, '$1="user_id"');
+          html = html.replace(/getElementById\(\s*["']username["']\s*\)/gi, "getElementById('user_id')");
+          // 导航栏注入退出登录按钮（仅 dashboard 等已登录页面，login/register 不加）
+          if (/^\/wotu-sys\/dashboard(\/|$)/.test(path)) {
+            html = html.replace(
+              /(\s*)<!-- 风声分隔装饰 -->/,
+              `$1    <a href="/wotu-sys/logout" class="logout-btn px-3 py-1.5 text-xs rounded border border-white/30 hover:bg-white/10 hover:border-white/60 transition flex items-center gap-1.5 self-center">
+$1        <i class="fas fa-right-from-bracket text-[#c9a84c]"></i>
+$1        <span>退出</span>
+$1    </a>
+$1    <!-- 风声分隔装饰 -->`
+            );
+          }
+          const sc = respHeaders.get('Set-Cookie');
+          if (sc) respHeaders.set('Set-Cookie', sc.replace(/Path=\/(?!wotu-sys)/g, 'Path=/wotu-sys'));
+          respHeaders.delete('Content-Length');
+          respHeaders.delete('content-length');
+          return new Response(html, { status: flaskResp.status, headers: respHeaders });
+        }
+
+        return new Response(flaskResp.body, { status: flaskResp.status, headers: respHeaders });
+      } catch (err) {
+        console.error('[wotu-sys] fetch error:', err.message, 'upstream:', upstreamUrl);
+        return new Response('沃土学员系统暂时不可用\n' + err.message, {
+          status: 502,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' }
         });
       }
     }
@@ -5962,6 +6035,8 @@ export default {
         '/academy/profile', '/academy/profile/',
         '/academy/match', '/academy/match/',
         '/academy/ext-courses', '/academy/ext-courses/',
+        '/academy/dimensions', '/academy/dimensions/',
+        '/academy/pack', '/academy/pack/',
         '/design-prototype', '/design-prototype/',
         // 设计原型 v2.1（受门禁目录，已登录需能直达，避免 404 空页）
         '/design-prototype-v2.1', '/design-prototype-v2.1/',
