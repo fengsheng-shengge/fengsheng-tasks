@@ -74,3 +74,8 @@ node -e "const p=require('./docs/academy-content/20261221-BK-03-listing-verifica
 
 - 底座命中：v1.4.3 的 BK-S2-1 + BK-S2-L2（1 条）；补搜 0 条未回流。
 - SOFT 探针：1 题 `PROBE-SOFT5-BK03-01`（SOFT-5，20/12/0）；同维 <3 题只显示「—（1/3）」。
+
+
+## 10. 诊断（测）
+
+- 同目录有 `20261221-BK-03-listing-verification-v0.1.diagnostic.json`：5 题诊断，20 分/题，**不计合格线**，只写本包主维度，未测维度不补 0；不是 10 题知识层。

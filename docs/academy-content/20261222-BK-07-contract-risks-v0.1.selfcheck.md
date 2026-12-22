@@ -67,7 +67,7 @@
 
 1. 底座 BK-S5-L2 的 courseId 当前写 BK-08、BK-07 literacyCount=2；按小包子工作单 S5 全落 BK-07、素养 3 条。等小眼镜统一。
 2. `BK-S5-4` 为 SOFT-4：按开工单用 G4 行为计分，不并入知识题。
-3. 本包 softProbes：SOFT-5 1 题（PROBE-SOFT5-BK07-01）+ 追加 SOFT-4 1 题（PROBE-SOFT4-BK07-01）；W3 后 SOFT-5 累计 2/3，仍不出分。
+3. 本包 softProbes：SOFT-5 2 题 + SOFT-4 3 题（共 5 题）；全局 SOFT-5 3/3、SOFT-4 3/3，满 3 题出分。
 
 ## 8. 底座命中 / 补搜
 
@@ -84,3 +84,8 @@ node -e "const p=require('./docs/academy-content/20261222-BK-07-contract-risks-v
 ```
 
 结果：`10 3 5 100 true 1`（PASS）
+
+
+## 10. 诊断（测）
+
+- 同目录有 `20261222-BK-07-contract-risks-v0.1.diagnostic.json`：5 题诊断，20 分/题，**不计合格线**，只写本包主维度，未测维度不补 0；不是 10 题知识层。
