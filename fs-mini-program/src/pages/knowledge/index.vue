@@ -14,15 +14,15 @@
 
     <!-- 模块一：业务词典 -->
     <view v-if="mod === 'dict'">
-      <view class="section-header"><text class="section-title">业务词典</text><text class="section-more">7 域 104 条</text></view>
+      <view class="section-header"><text class="section-title">业务词典</text><text class="section-more">{{ domains.length }} 域 {{ totalCount }} 条</text></view>
       <view class="dict-grid">
-        <view class="dict-card" v-for="(d, i) in domains" :key="i" @tap="goDetail(d.name)">
+        <view class="dict-card" v-for="(d, i) in domains" :key="i" @tap="goList(d.name)">
           <view class="dict-icon">{{ d.icon }}</view>
           <view class="dict-name">{{ d.name }}</view>
           <view class="dict-count">{{ d.count }}</view>
         </view>
       </view>
-      <view class="icp">词条口径经全量核对（#111）<view>数据校对 5 步链路 · 禁止凭印象</view></view>
+      <view class="icp">权威源 {{ meta.count }} 条 · md5 {{ meta.md5.slice(0,8) }} · 同步 {{ meta.syncedAt }}<view>数据校对 5 步链路 · 禁止凭印象</view></view>
     </view>
 
     <!-- 模块二：品质测评 -->
@@ -65,26 +65,29 @@
 </template>
 
 <script>
-import { knowledgeDomains, casesData } from '../../utils/v4data.js'
+import { casesData } from '../../utils/v4data.js'
+import { getDomains, getMeta } from '../../utils/kb.js'
 import { useUserStore } from '../../store/user'
 export default {
   data() {
     return {
       mod: 'dict',
-      domains: knowledgeDomains,
+      domains: getDomains(),
+      meta: getMeta(),
       caseList: casesData.map(c => ({ ...c, _open: false }))
     }
   },
   computed: {
     userStore() { return useUserStore() },
     assessCount() { return this.userStore.assessments.length },
-    casePreview() { return this.caseList.slice(0, 3) }
+    casePreview() { return this.caseList.slice(0, 3) },
+    totalCount() { return this.domains.reduce((s, d) => s + d.count, 0) }
   },
   methods: {
     setMod(m) { this.mod = m },
     toast(m) { uni.showToast({ title: m, icon: 'none' }) },
-    // 叠加式升级：词条卡从 toast 改为进详情页（四件套 + authority + 过期过滤）
-    goDetail(name) { uni.navigateTo({ url: '/pages/knowledge/detail?name=' + encodeURIComponent(name) }) },
+    // 词条接真：域卡 → 该域词条列表（列表项再进详情）
+    goList(domain) { uni.navigateTo({ url: '/pages/knowledge/list?domain=' + encodeURIComponent(domain) }) },
     goAssess() { uni.navigateTo({ url: '/pages/assess/index' }) },
     goCases() { uni.navigateTo({ url: '/pages/cases/index' }) },
     toggleCase(c) { c._open = !c._open }
