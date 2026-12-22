@@ -1,0 +1,1163 @@
+diff --git a/about/index.html b/about/index.html
+index 25b5bc3..10d77d7 100644
+--- a/about/index.html
++++ b/about/index.html
+@@ -145,7 +145,7 @@ li { font-size: 15px; color: #555; margin-bottom: 6px; }
+ 
+ <h2>我们提供什么</h2>
+ <ul>
+-<li><strong>知识底座</strong>：<span data-truth="summary.entries_total" data-format="int">6,413</span> 条专业词条、<span data-truth="summary.domains_count">37</span> 个知识域、78+ 个服务场景，覆盖买房、卖房、租赁、家装、物业等居住服务场景。</li>
++<li><strong>知识底座</strong>：<span data-truth="summary.entries_total" data-format="int">6,427</span> 条专业词条、<span data-truth="summary.domains_count">37</span> 个知识域、78+ 个服务场景，覆盖买房、卖房、租赁、家装、物业等居住服务场景。</li>
+ <li><strong>数字工具</strong>：客户需求解码、品质测评、策展引擎、带看报告、陪练导师等，覆盖从接触到客户、到交付服务的完整链路。</li>
+ <li><strong>团队能力建设</strong>：为管理者提供数字员工搭建、考核与协作的方法与工具。</li>
+ </ul>
+@@ -188,7 +188,7 @@ li { font-size: 15px; color: #555; margin-bottom: 6px; }
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -197,12 +197,12 @@ li { font-size: 15px; color: #555; margin-bottom: 6px; }
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/academy/core-courses/index.html b/academy/core-courses/index.html
+index b95084b..61c90d5 100644
+--- a/academy/core-courses/index.html
++++ b/academy/core-courses/index.html
+@@ -252,6 +252,11 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
+ </style>
+ </head>
+ <body>
++<noscript>
++  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
++    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
++  </div>
++</noscript>
+ 
+ <nav class="fs-top-nav">
+   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>
+diff --git a/academy/dimension-context.mjs b/academy/dimension-context.mjs
+new file mode 100644
+index 0000000..8e84f91
+--- /dev/null
++++ b/academy/dimension-context.mjs
+@@ -0,0 +1,103 @@
++/**
++ * 学院页上下文解析：缺 domain/position 参数、未知领域或未知岗位时，
++ * 统一给出「用了什么默认值 + 怎么改」的明确提示，避免空白页与空卡片。
++ * 纯函数，不读 DOM、不读 localStorage，便于静态回归测试。
++ */
++
++export const DEFAULT_ACADEMY_DOMAIN = 'TRANSACTION';
++
++function text(value) {
++  return String(value == null ? '' : value).trim();
++}
++
++function nameOf(positions, code) {
++  const hit = (positions || []).find((item) => item && item.code === code);
++  return hit && hit.name ? hit.name : code;
++}
++
++/** 领域解析：缺参数回落到第一个领域，未知参数回落到第一个领域并说明原因。 */
++export function resolveDomainContext({ domainParam, domainCodes, domainName } = {}) {
++  const codes = Array.isArray(domainCodes) ? domainCodes.filter(Boolean) : [];
++  const label = (code) => {
++    const name = typeof domainName === 'function' ? domainName(code) : '';
++    return name || code;
++  };
++  const fallback = codes[0] || DEFAULT_ACADEMY_DOMAIN;
++  const raw = text(domainParam);
++
++  if (!raw) {
++    return {
++      domain: fallback,
++      reason: 'missing',
++      notice: `未指定领域，已默认展示「${label(fallback)}」；可在上方切换服务领域。`,
++    };
++  }
++  const normalized = raw.toUpperCase();
++  if (!codes.includes(normalized)) {
++    return {
++      domain: fallback,
++      reason: 'unknown',
++      notice: `未识别领域参数「${raw}」，已回退到「${label(fallback)}」；可在上方重新选择服务领域。`,
++    };
++  }
++  return { domain: normalized, reason: 'ok', notice: '' };
++}
++
++/**
++ * 岗位解析：缺参数或未知岗位都回落到本域第一个岗位，并给出可读提示。
++ * 历史岗位码（learnRole / legacyPositionCode）仍按原映射处理，映射成功不打扰用户；
++ * 落在 unmappedPositions 里的历史码由页面显示更具体的说明，这里不重复提示。
++ */
++export function resolvePositionContext({
++  domain,
++  positions,
++  rawPosition,
++  learnRole,
++  legacyPositionCode,
++  legacyLearnRoleCode,
++  unmappedPositions,
++} = {}) {
++  const list = Array.isArray(positions) ? positions.filter((item) => item && item.code) : [];
++  const raw = text(rawPosition).toUpperCase();
++  const unmapped = Array.isArray(unmappedPositions) ? unmappedPositions : [];
++
++  if (!list.length) {
++    return {
++      code: '',
++      reason: 'no_positions',
++      unmapped: false,
++      notice: '当前领域暂无岗位配置，可返回学习成长中心重新选择领域或岗位。',
++    };
++  }
++
++  const fallback = list[0].code;
++  const fallbackName = nameOf(list, fallback);
++
++  if (raw && list.some((item) => item.code === raw)) {
++    return { code: raw, reason: 'ok', unmapped: false, notice: '' };
++  }
++
++  const mapped = (typeof legacyLearnRoleCode === 'function' ? legacyLearnRoleCode(learnRole) : '')
++    || (typeof legacyPositionCode === 'function' ? legacyPositionCode(domain, raw) : '');
++  if (mapped && list.some((item) => item.code === mapped)) {
++    return { code: mapped, reason: 'legacy', unmapped: false, notice: '' };
++  }
++
++  const isUnmappedLegacy = !!raw && unmapped.includes(raw);
++  if (!raw) {
++    return {
++      code: fallback,
++      reason: 'missing',
++      unmapped: false,
++      notice: `未指定岗位，已默认展示「${fallbackName}」；可在上方岗位列表切换。`,
++    };
++  }
++  return {
++    code: fallback,
++    reason: isUnmappedLegacy ? 'unmapped_legacy' : 'unknown',
++    unmapped: isUnmappedLegacy,
++    notice: isUnmappedLegacy
++      ? ''
++      : `未识别岗位参数「${raw}」，已默认展示「${fallbackName}」；请从上方岗位列表重新选择。`,
++  };
++}
+diff --git a/academy/dimensions/index.html b/academy/dimensions/index.html
+index e4308ca..e737514 100644
+--- a/academy/dimensions/index.html
++++ b/academy/dimensions/index.html
+@@ -47,10 +47,17 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
+ </style>
+ </head>
+ <body>
++<noscript>
++  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
++    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
++  </div>
++</noscript>
++
+ <div class="wrap">
+   <div class="top"><a href="/academy/">← 学习成长中心</a><span id="ds-version">v1.4.2</span></div>
+   <h1>岗位能力维度</h1>
+   <p class="lead">按域查维度词汇表，按岗位只画有做法的维度。排序只看做法条数，条数不等于重要度。</p>
++  <div class="notice" id="context-notice" hidden></div>
+   <div class="block"><span class="kicker">服务领域</span><div class="chips" id="domain-chips"></div></div>
+   <div id="domain-view" hidden>
+     <div class="setname" id="set-name"></div>
+@@ -78,6 +85,7 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
+     positionDimensionCards, softDrawableView, caveatText, validateDataset,
+     legacyPositionCode, legacyDecorLearnRoleCode, UNMAPPED_LEGACY_POSITIONS
+   } from "../dimension-model.mjs";
++  import { resolveDomainContext, resolvePositionContext } from "../dimension-context.mjs";
+ 
+   const params = new URLSearchParams(location.search);
+   const domainCodes = ["TRANSACTION", "ASSET", "DECOR", "AFTER", "SPECIAL"];
+@@ -91,25 +99,37 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
+   }
+ 
+   function render() {
+-    const domain = domainCodes.includes(params.get("domain")) ? params.get("domain") : domainCodes[0];
++    // 缺 domain/position 参数或未知域/未知岗位：一律给明确默认提示，不留空白页或空卡片。
++    const domainCtx = resolveDomainContext({
++      domainParam: params.get("domain"),
++      domainCodes,
++      domainName: (code) => {
++        const stat = dataset.domainStats.find((x) => x.domainCode === code);
++        return stat ? stat.domainName : code;
++      },
++    });
++    const domain = domainCtx.domain;
+     const set = getDimensionSet(dataset, domain);
+     const positions = getDomainPositions(dataset, domain);
+-    const rawPosition = (params.get("position") || params.get("role") || "").trim().toUpperCase();
+-    let positionCode = "";
++    const posCtx = resolvePositionContext({
++      domain,
++      positions,
++      rawPosition: params.get("position") || params.get("role") || "",
++      learnRole: params.get("learnRole"),
++      legacyPositionCode,
++      legacyLearnRoleCode: legacyDecorLearnRoleCode,
++      unmappedPositions: UNMAPPED_LEGACY_POSITIONS[domain] || [],
++    });
++    const positionCode = posCtx.code;
+     let legacyNotice = "";
+-    if (!rawPosition) {
+-      positionCode = positions[0].code;
+-    } else if (positions.some((p) => p.code === rawPosition)) {
+-      positionCode = rawPosition;
+-    } else {
+-      positionCode = legacyDecorLearnRoleCode(params.get("learnRole")) || legacyPositionCode(domain, rawPosition) || "";
+-      if (!positions.some((p) => p.code === positionCode)) positionCode = "";
+-      if (!positionCode) {
+-        legacyNotice = (UNMAPPED_LEGACY_POSITIONS[domain] || []).includes(rawPosition)
+-          ? "原「安装师傅」负责定制家具 / 厨卫安装，在 v1.4.2 尚未单独设岗，不能对应现有 9 个家装岗位。请重新选择岗位。"
+-          : "未识别岗位参数「" + rawPosition + "」，请重新选择岗位。";
+-      }
++    if (posCtx.unmapped) {
++      const fallback = positions.find((p) => p.code === positionCode);
++      legacyNotice = "原「安装师傅」负责定制家具 / 厨卫安装，字典里尚未单独设岗，不能对应现有家装岗位；"
++        + "已默认展示「" + ((fallback && fallback.name) || positionCode) + "」，请重新选择岗位。";
+     }
++    const contextNotices = [domainCtx.notice, posCtx.notice].filter(Boolean);
++    $("context-notice").hidden = contextNotices.length === 0;
++    $("context-notice").textContent = contextNotices.join(" ");
+     const position = positionCode ? getPosition(dataset, domain, positionCode) : { domain, name: "请选择一个岗位", stages: [], dimensionProfile: { active: [], counts: {}, activeCount: 0, missing: [], competencyCount: 0 } };
+     window.__v142PositionCode = positionCode;
+ 
+diff --git a/academy/exam/index.html b/academy/exam/index.html
+index b253130..10cfe46 100644
+--- a/academy/exam/index.html
++++ b/academy/exam/index.html
+@@ -280,6 +280,11 @@ window.__fsExamPositionsJson = fetch('/data/v3/dimensions_multi.json', { priorit
+ </script>
+ </head>
+ <body>
++<noscript>
++  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
++    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
++  </div>
++</noscript>
+ 
+ <nav class="fs-top-nav">
+   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>
+@@ -2460,7 +2465,7 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -2469,12 +2474,12 @@ import('/academy/exam/role-exam.mjs').then(function(mod) {
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/academy/index.html b/academy/index.html
+index a702709..e71e9f0 100644
+--- a/academy/index.html
++++ b/academy/index.html
+@@ -412,6 +412,11 @@ window.FSJson = (function () {
+ </script>
+ </head>
+ <body>
++<noscript>
++  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
++    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
++  </div>
++</noscript>
+ 
+ <nav class="fs-top-nav">
+   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>
+@@ -446,7 +451,7 @@ window.FSJson = (function () {
+       <a href="#academy-next-action" class="btn-primary">查看我的下一步</a>
+       <a href="/care-test/" class="btn-secondary">先测能力短板 · <span id="heroTestMin">20</span> 分钟</a>
+     </div>
+-    <div class="hero-trust">5 个服务领域 · <span id="heroPositionCombos">15</span> 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考核备选</div>
++    <div class="hero-trust">5 个服务领域 · <span id="heroPositionCombos">19</span> 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考核备选</div>
+   </div>
+   <figure>
+     <div class="academy-hero-media">
+@@ -894,7 +899,7 @@ window.FSJson = (function () {
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -903,12 +908,12 @@ window.FSJson = (function () {
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+@@ -1165,28 +1170,26 @@ window.FSJson = (function () {
+ })();
+ </script>
+ <script>
+-/* 首屏「领域岗位组合数」：运行时统计 data/v3/dimensions_multi.json 中每个 domain 的 positions 合计，
+-   页面里的 15 是读取失败时的兜底值（权威表当前为 3+2+5+2+3=15），读到后由脚本覆盖，不写第二处数字。 */
++/* 首屏「领域岗位组合数」：口径 = 字典 data/academy-v1.4.3.json 的 stats.positions（当前 19），
++   页面里的 19 是字典读取失败时的兜底值，读到后由脚本覆盖，不写第二处数字。
++   注意：data/v3/dimensions_multi.json 只有 15 个带权重的岗位，落后于字典 19 个，
++   它是岗位权重表、不是本对外口径的来源，不能拿来算这个数字。 */
+ (function () {
+   var comboEl = document.getElementById('heroPositionCombos');
+   if (!comboEl) return;
+-  var MULTI_URL = '/data/v3/dimensions_multi.json';
++  var DICT_URL = '/data/academy-v1.4.3.json';
++  var FALLBACK = 19;
+   var req = (window.FSJson && typeof window.FSJson.get === 'function')
+-    ? window.FSJson.get(MULTI_URL)
+-    : fetch(MULTI_URL, { cache: 'no-cache' }).then(function (res) {
++    ? window.FSJson.get(DICT_URL)
++    : fetch(DICT_URL, { cache: 'no-cache' }).then(function (res) {
+       if (!res.ok) throw new Error('HTTP ' + res.status);
+       return res.json();
+     });
+   req.then(function (data) {
+-    var domains = data && data.domains;
+-    if (!domains || typeof domains !== 'object') return;
+-    var total = 0;
+-    Object.keys(domains).forEach(function (key) {
+-      var positions = domains[key] && domains[key].positions;
+-      if (Array.isArray(positions)) total += positions.length;
+-    });
+-    if (total > 0) comboEl.textContent = String(total);
+-  }).catch(function () { /* 读取失败保留兜底值 */ });
++    var total = data && data.stats ? data.stats.positions : null;
++    if (typeof total === 'string') total = parseInt(total, 10);
++    if (typeof total === 'number' && isFinite(total) && total > 0) comboEl.textContent = String(total);
++  }).catch(function () { comboEl.textContent = String(FALLBACK); });
+ })();
+ </script>
+ </body>
+diff --git a/academy/match/index.html b/academy/match/index.html
+index bc763b8..dac5014 100644
+--- a/academy/match/index.html
++++ b/academy/match/index.html
+@@ -295,6 +295,11 @@ a:focus-visible,button:focus-visible,[tabindex]:focus-visible{outline:2px solid
+ </style>
+ </head>
+ <body>
++<noscript>
++  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
++    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
++  </div>
++</noscript>
+ 
+ <nav class="fs-top-nav">
+   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>
+diff --git a/academy/practice/index.html b/academy/practice/index.html
+index 36d3d20..b4f86a0 100644
+--- a/academy/practice/index.html
++++ b/academy/practice/index.html
+@@ -243,6 +243,11 @@ button:focus-visible,select:focus-visible,a:focus-visible,[tabindex]:focus-visib
+ <link rel="stylesheet" href="/assets/decor-stage-ui.css">
+ </head>
+ <body>
++<noscript>
++  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
++    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
++  </div>
++</noscript>
+ 
+ <nav class="fs-top-nav">
+   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>
+diff --git a/academy/profile/index.html b/academy/profile/index.html
+index 45daf93..99522f0 100644
+--- a/academy/profile/index.html
++++ b/academy/profile/index.html
+@@ -364,6 +364,11 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
+ <link rel="stylesheet" href="/assets/decor-stage-ui.css">
+ </head>
+ <body>
++<noscript>
++  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
++    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
++  </div>
++</noscript>
+ 
+ <nav class="fs-top-nav">
+   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>
+diff --git a/academy/role-paths.mjs b/academy/role-paths.mjs
+index 0c74a8f..464c398 100644
+--- a/academy/role-paths.mjs
++++ b/academy/role-paths.mjs
+@@ -130,11 +130,14 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
+     : Object.keys(byDim);
+   const measuredWeak = order.find((dim) => hardScores && hardScores[dim] != null && hardScores[dim] < 70);
+   if (measuredWeak) {
++    // 学补缺必须直达真实课程页（带 id 的 learn 页），不能只把用户丢到课程列表页。
++    const weakCourseId = courseIdForDim(measuredWeak);
+     return {
+       kind: 'review', dim: measuredWeak,
+       title: `优先回补 ${measuredWeak}`,
+-      description: `当前实测 ${hardScores[measuredWeak]} 分；先复习对应章节，再练同维度场景或重考。`,
+-      cta: '查看提升路径', href: withContext('/academy/core-courses/', measuredWeak),
++      description: `当前实测 ${hardScores[measuredWeak]} 分；先学对应课程章节，再练同维度场景或重考。`,
++      cta: '去补这门课',
++      href: withContext(weakCourseId ? `/academy/core-courses/learn/?id=${weakCourseId}` : '/academy/core-courses/', measuredWeak),
+     };
+   }
+ 
+diff --git a/agent-academy/index.html b/agent-academy/index.html
+index d9b07ec..07de821 100644
+--- a/agent-academy/index.html
++++ b/agent-academy/index.html
+@@ -311,7 +311,7 @@ a{color:var(--p);text-decoration:none}
+     <div class="mi-num">2</div>
+     <div class="mi-body">
+       <h3>知识投喂 · 让数字员工懂业务</h3>
+-      <p>数字员工的能力取决于知识质量。将门店的 SOP、话术、案例、政策文档投喂给智能体。风声知识库 <span data-truth="summary.entries_total" data-format="int">6,413</span> 条专业词条可直接授权。管理者可以决定每个数字员工访问哪些知识。</p>
++      <p>数字员工的能力取决于知识质量。将门店的 SOP、话术、案例、政策文档投喂给智能体。风声知识库 <span data-truth="summary.entries_total" data-format="int">6,427</span> 条专业词条可直接授权。管理者可以决定每个数字员工访问哪些知识。</p>
+     </div>
+   </div>
+ 
+@@ -497,7 +497,7 @@ a{color:var(--p);text-decoration:none}
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -506,12 +506,12 @@ a{color:var(--p);text-decoration:none}
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/assets/knowledge-home.js b/assets/knowledge-home.js
+index 8c53b72..d379f2e 100644
+--- a/assets/knowledge-home.js
++++ b/assets/knowledge-home.js
+@@ -255,7 +255,7 @@
+       if (!response.ok) throw new Error('scene index ' + response.status);
+       state.index = await response.json();
+       if (!state.index.lines.some((item) => item.code === state.line)) state.line = 'purchase';
+-      const total = state.index.total_entries || 6413;
++      const total = state.index.total_entries || 6427;
+       $('#totalEntries').textContent = total.toLocaleString('zh-CN');
+       $('#totalDomains').textContent = state.index.lines.reduce((set, line) => new Set([...set, ...line.domains]), new Set()).size;
+       renderLineTabs();
+diff --git a/assets/truth-loader.js b/assets/truth-loader.js
+index 303e755..ed6bf79 100644
+--- a/assets/truth-loader.js
++++ b/assets/truth-loader.js
+@@ -6,7 +6,7 @@
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -15,12 +15,12 @@
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/care-test/index.html b/care-test/index.html
+index b253d1b..98734fc 100644
+--- a/care-test/index.html
++++ b/care-test/index.html
+@@ -539,7 +539,7 @@ var DOMAIN_CONFIGS = {
+         {title:'知识底座·客户解码', desc:'<span data-truth="summary.domain_counts.客户解码" data-format="none">73</span>条客户解码词条——听懂话外音，识别真实顾虑', link:'/knowledge/'}
+       ],
+       '专业方案': [
+-        {title:'知识底座', desc:'购房方案模板/税费测算/政策口径秒查，<span data-truth="summary.entries_total" data-format="int">6,413</span>条业务知识', link:'/knowledge/'},
++        {title:'知识底座', desc:'购房方案模板/税费测算/政策口径秒查，<span data-truth="summary.entries_total" data-format="int">6,427</span>条业务知识', link:'/knowledge/'},
+         {title:'策展引擎', desc:'一键生成含月供、税费、资金计划的完整置业方案', link:'/curation/'}
+       ],
+       '带看谈判': [
+@@ -2498,7 +2498,7 @@ window.addEventListener('beforeunload', function() {
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -2507,12 +2507,12 @@ window.addEventListener('beforeunload', function() {
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/decoder/index.html b/decoder/index.html
+index 6891248..ebb591e 100644
+--- a/decoder/index.html
++++ b/decoder/index.html
+@@ -392,7 +392,7 @@ window.FSJson = (function () {
+         <div style="font-size:12px;color:#5a7a63;margin-bottom:8px;font-weight:600">📚 知识底座实时证据</div>
+         <div id="verifyRealBody"></div>
+       </div>
+-      <div class="verify-note">风声所有解码结论都锚定知识底座 <span id="verifyEntriesTotal" data-truth="summary.entries_total" data-format="int">6,413</span>+ 条真实业务词条，<br>点开即看法源出处与时效标注。</div>
++      <div class="verify-note">风声所有解码结论都锚定知识底座 <span id="verifyEntriesTotal" data-truth="summary.entries_total" data-format="int">6,427</span>+ 条真实业务词条，<br>点开即看法源出处与时效标注。</div>
+     </div>
+   </section>
+ </main>
+@@ -736,7 +736,7 @@ try{ if(navigator.sendBeacon) navigator.sendBeacon('/api/event', JSON.stringify(
+   fsTrackSafe('pageview', { path: location.pathname });
+ })();
+ </script>
+-<!-- 词条数单一事实源：/data/truth.json → /api/entries → 静态兜底 6,413 -->
++<!-- 词条数单一事实源：/data/truth.json → /api/entries → 静态兜底 6,427 -->
+ <script>
+ (function(){
+   var el = document.getElementById('verifyEntriesTotal');
+@@ -761,7 +761,7 @@ try{ if(navigator.sendBeacon) navigator.sendBeacon('/api/event', JSON.stringify(
+           var n = d && (d.total || (Array.isArray(d.entries) ? d.entries.length : 0));
+           if (!apply(n)) throw new Error('total 缺失');
+         })
+-        .catch(function(){ /* 读不到则保留静态兜底 6,413 */ });
++        .catch(function(){ /* 读不到则保留静态兜底 6,427 */ });
+     });
+ })();
+ </script>
+diff --git a/dictionary/index.html b/dictionary/index.html
+index 5167dca..e972f71 100644
+--- a/dictionary/index.html
++++ b/dictionary/index.html
+@@ -310,7 +310,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+ <main>
+   <div class="hero">
+     <h1 id="dictHeading">全量词典</h1>
+-    <p class="hero-sub">全量 <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条 · 按业务场景分类 · 多维度筛选定位</p>
++    <p class="hero-sub">全量 <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条 · 按业务场景分类 · 多维度筛选定位</p>
+   </div>
+ 
+   <!-- 业务场景 Tabs -->
+@@ -1219,7 +1219,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+   </div>
+   <div class="fs-guide-body">
+     <h4>这是什么</h4>
+-    <p>全量专业词典，把知识底座里的 <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条按「道·法·术·器」完整列出，支持多维度筛选。</p>
++    <p>全量专业词典，把知识底座里的 <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条按「道·法·术·器」完整列出，支持多维度筛选。</p>
+     <h4>能帮你解决什么</h4>
+     <p>想成体系地刷某一类术语、补齐某块知识时，用词典最顺。</p>
+     <h4>怎么用（4 步）</h4>
+@@ -1256,7 +1256,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -1265,12 +1265,12 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/index.html b/index.html
+index d803e3c..10bce05 100644
+--- a/index.html
++++ b/index.html
+@@ -428,7 +428,7 @@ html.light {
+             敢点开看依据
+           </h2>
+           <p class="text-muted-foreground leading-relaxed">
+-            现在就给你看三条——每一条都带源、带时效 · 底座 <span class="text-primary font-semibold" id="homeEntriesCount" data-truth="summary.entries_total" data-format="int">6,413</span>+ 条 · 持续核验中
++            现在就给你看三条——每一条都带源、带时效 · 底座 <span class="text-primary font-semibold" id="homeEntriesCount" data-truth="summary.entries_total" data-format="int">6,427</span>+ 条 · 持续核验中
+           </p>
+         </div>
+         <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+@@ -501,7 +501,7 @@ html.light {
+               <i data-lucide="book-open" class="w-5 h-5 text-primary"></i>
+             </div>
+             <h3 class="font-semibold text-foreground mb-1.5">知识底座</h3>
+-            <p class="text-sm text-muted-foreground leading-relaxed"><span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条，税费政策秒出答案</p>
++            <p class="text-sm text-muted-foreground leading-relaxed"><span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条，税费政策秒出答案</p>
+           </div>
+           <div class="rounded-xl border border-border bg-card p-5 hover:shadow-[0_8px_24px_-12px_rgba(26,61,36,0.15)] transition-all hover:-translate-y-0.5">
+             <div class="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center mb-3">
+@@ -817,7 +817,7 @@ html.light {
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -826,12 +826,12 @@ html.light {
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/knowledge/atlas/index.html b/knowledge/atlas/index.html
+index 4846373..9be6c7d 100644
+--- a/knowledge/atlas/index.html
++++ b/knowledge/atlas/index.html
+@@ -3756,7 +3756,7 @@ function locateDomain(domainCode){
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -3765,12 +3765,12 @@ function locateDomain(domainCode){
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/knowledge/index.html b/knowledge/index.html
+index 59af9e4..c55743f 100644
+--- a/knowledge/index.html
++++ b/knowledge/index.html
+@@ -253,7 +253,7 @@
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -262,12 +262,12 @@
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/knowledge/quiz/index.html b/knowledge/quiz/index.html
+index a9782b8..9ed00c5 100644
+--- a/knowledge/quiz/index.html
++++ b/knowledge/quiz/index.html
+@@ -1245,7 +1245,7 @@ function finish(){
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -1254,12 +1254,12 @@ function finish(){
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/scene/index.html b/scene/index.html
+index 8f9948a..53e250f 100644
+--- a/scene/index.html
++++ b/scene/index.html
+@@ -903,7 +903,7 @@ function escapeHtml(str) {
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -912,12 +912,12 @@ function escapeHtml(str) {
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/scripts/e2e_browser.js b/scripts/e2e_browser.js
+index d18bae3..671a3ab 100644
+--- a/scripts/e2e_browser.js
++++ b/scripts/e2e_browser.js
+@@ -129,9 +129,9 @@ function httpGet(url) {
+     console.log('='.repeat(60));
+ 
+     const checks = [
+-      ['data-truth summary.entries_total == "6,413"',
++      ['data-truth summary.entries_total == "6,427"',
+        () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
+-               return el && el.textContent.trim() === '6,413'; }],
++               return el && el.textContent.trim() === '6,427'; }],
+       ['data-truth 元素有 data-truth-resolved="1"',
+        () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
+                return el && el.getAttribute('data-truth-resolved') === '1'; }],
+diff --git a/scripts/e2e_manual.js b/scripts/e2e_manual.js
+index 07aa8cf..7858367 100644
+--- a/scripts/e2e_manual.js
++++ b/scripts/e2e_manual.js
+@@ -135,9 +135,9 @@ const BASE = 'http://127.0.0.1:7777';
+      () => dom.window.__test_logs.some(m => m.includes('fetch OK'))],
+     ['✅ applyTruthToDOM 校正 data-truth',
+      () => resolvedCount >= dataTruths.length],
+-    ['✅ data-truth entries_total 更新为 "6,413"',
++    ['✅ data-truth entries_total 更新为 "6,427"',
+      () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
+-             return el && el.textContent.trim() === '6,413'; }],
++             return el && el.textContent.trim() === '6,427'; }],
+     ['✅ data-truth 元素被标记 data-truth-resolved="1"',
+      () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
+              return el && el.getAttribute('data-truth-resolved') === '1'; }],
+diff --git a/scripts/e2e_offline.js b/scripts/e2e_offline.js
+index 775056a..3170229 100644
+--- a/scripts/e2e_offline.js
++++ b/scripts/e2e_offline.js
+@@ -167,9 +167,9 @@ const checks = [
+    () => logs.some(([lvl, msg]) => msg.includes('校正') && msg.includes('truth.json'))],
+ 
+   // data-truth 断言
+-  ['data-truth entries_total = "6,413"',
++  ['data-truth entries_total = "6,427"',
+    () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
+-           return el && el.textContent.trim() === '6,413'; }],
++           return el && el.textContent.trim() === '6,427'; }],
+   ['data-truth 元素被标记 data-truth-resolved="1"',
+    () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
+            return el && el.getAttribute('data-truth-resolved') === '1'; }],
+diff --git a/scripts/e2e_real_server.js b/scripts/e2e_real_server.js
+index bed1f39..eb2a843 100644
+--- a/scripts/e2e_real_server.js
++++ b/scripts/e2e_real_server.js
+@@ -139,9 +139,9 @@ const BASE = 'http://127.0.0.1:7777';
+      () => !!dom.window.TruthLoader],
+     ['console 有 "truth-loader" 日志',
+      () => logs.some(([lvl, msg]) => msg.includes('truth-loader'))],
+-    ['data-truth entries_total 被更新为 "6,413"（带千分位）',
++    ['data-truth entries_total 被更新为 "6,427"（带千分位）',
+      () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
+-             return el && el.textContent.trim() === '6,413'; }],
++             return el && el.textContent.trim() === '6,427'; }],
+     ['data-truth 元素有 data-truth-resolved="1"',
+      () => { const el = doc.querySelector('[data-truth="summary.entries_total"]');
+              return el && el.getAttribute('data-truth-resolved') === '1'; }],
+diff --git a/scripts/test_academy_dimension_context.mjs b/scripts/test_academy_dimension_context.mjs
+new file mode 100644
+index 0000000..e352450
+--- /dev/null
++++ b/scripts/test_academy_dimension_context.mjs
+@@ -0,0 +1,161 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++import { dirname, resolve } from 'node:path';
++
++import {
++  DEFAULT_ACADEMY_DOMAIN,
++  resolveDomainContext,
++  resolvePositionContext,
++} from '../academy/dimension-context.mjs';
++
++const here = dirname(fileURLToPath(import.meta.url));
++const root = resolve(here, '..');
++const read = (file) => readFileSync(resolve(root, file), 'utf8');
++
++const DOMAIN_CODES = ['TRANSACTION', 'ASSET', 'DECOR', 'AFTER', 'SPECIAL'];
++const DOMAIN_NAMES = {
++  TRANSACTION: '交易服务',
++  ASSET: '资产运营',
++  DECOR: '家装服务',
++  AFTER: '后市场服务',
++  SPECIAL: '特殊居住',
++};
++const domainName = (code) => DOMAIN_NAMES[code] || code;
++const DECOR_POSITIONS = [
++  { code: 'DC-DS', name: '室内设计师' },
++  { code: 'DC-PM', name: '项目经理' },
++];
++
++test('缺 domain 参数：回落到交易服务并给出明确默认提示', () => {
++  const ctx = resolveDomainContext({ domainParam: null, domainCodes: DOMAIN_CODES, domainName });
++  assert.equal(ctx.domain, DEFAULT_ACADEMY_DOMAIN);
++  assert.equal(ctx.reason, 'missing');
++  assert.match(ctx.notice, /未指定领域/);
++  assert.match(ctx.notice, /交易服务/);
++});
++
++test('未知 domain 参数：回落到默认领域，提示里带上原始参数', () => {
++  const ctx = resolveDomainContext({ domainParam: 'LeaseX', domainCodes: DOMAIN_CODES, domainName });
++  assert.equal(ctx.domain, DEFAULT_ACADEMY_DOMAIN);
++  assert.equal(ctx.reason, 'unknown');
++  assert.match(ctx.notice, /未识别领域参数「LeaseX」/);
++});
++
++test('合法 domain 参数（含大小写与空格）：原样采用且不打扰用户', () => {
++  const ctx = resolveDomainContext({ domainParam: ' decor ', domainCodes: DOMAIN_CODES, domainName });
++  assert.equal(ctx.domain, 'DECOR');
++  assert.equal(ctx.reason, 'ok');
++  assert.equal(ctx.notice, '');
++});
++
++test('缺 position 参数：默认展示本域第一个岗位并给出提示，不返回空岗位', () => {
++  const ctx = resolvePositionContext({ domain: 'DECOR', positions: DECOR_POSITIONS, rawPosition: '' });
++  assert.equal(ctx.code, 'DC-DS');
++  assert.equal(ctx.reason, 'missing');
++  assert.match(ctx.notice, /未指定岗位/);
++  assert.match(ctx.notice, /室内设计师/);
++});
++
++test('未知 position 参数：默认岗位兜底 + 明确提示，避免空网格', () => {
++  const ctx = resolvePositionContext({ domain: 'DECOR', positions: DECOR_POSITIONS, rawPosition: 'NOT_A_ROLE' });
++  assert.equal(ctx.code, 'DC-DS');
++  assert.equal(ctx.reason, 'unknown');
++  assert.match(ctx.notice, /未识别岗位参数「NOT_A_ROLE」/);
++  assert.match(ctx.notice, /室内设计师/);
++});
++
++test('历史岗位码可映射：按映射结果展示，不额外提示', () => {
++  const ctx = resolvePositionContext({
++    domain: 'DECOR',
++    positions: DECOR_POSITIONS,
++    rawPosition: '',
++    learnRole: 'PM_DECOR',
++    legacyPositionCode: (domain, raw) => (domain === 'DECOR' && raw === 'PM_DECOR' ? 'DC-PM' : ''),
++    legacyLearnRoleCode: (role) => (role === 'PM_DECOR' ? 'DC-PM' : ''),
++  });
++  assert.equal(ctx.code, 'DC-PM');
++  assert.equal(ctx.reason, 'legacy');
++  assert.equal(ctx.unmapped, false);
++  assert.equal(ctx.notice, '');
++});
++
++test('未设岗的历史码（安装师傅）：标记 unmapped，由页面给具体说明且不重复提示', () => {
++  const ctx = resolvePositionContext({
++    domain: 'DECOR',
++    positions: DECOR_POSITIONS,
++    rawPosition: 'CRAFTSMAN',
++    unmappedPositions: ['CRAFTSMAN'],
++  });
++  assert.equal(ctx.code, 'DC-DS');
++  assert.equal(ctx.reason, 'unmapped_legacy');
++  assert.equal(ctx.unmapped, true);
++  assert.equal(ctx.notice, '');
++});
++
++test('领域没有岗位配置时返回空岗位与可读说明，不抛异常', () => {
++  const ctx = resolvePositionContext({ domain: 'ASSET', positions: [], rawPosition: 'AM' });
++  assert.equal(ctx.code, '');
++  assert.equal(ctx.reason, 'no_positions');
++  assert.match(ctx.notice, /暂无岗位配置/);
++});
++
++test('维度页面接入空域防护：context-notice 容器 + 共享解析模块', () => {
++  const page = read('academy/dimensions/index.html');
++  assert.match(page, /id="context-notice"/);
++  assert.match(page, /dimension-context\.mjs/);
++  assert.match(page, /resolveDomainContext\(/);
++  assert.match(page, /resolvePositionContext\(/);
++  assert.doesNotMatch(page, /positions\.some\(\(p\) => p\.code === rawPosition\)\s*\?\s*rawPosition/, '不应退回旧的静默兜底写法');
++});
++
++test('学院页均有 noscript 兜底说明与返回链接', () => {
++  [
++    'academy/index.html',
++    'academy/dimensions/index.html',
++    'academy/core-courses/index.html',
++    'academy/practice/index.html',
++    'academy/exam/index.html',
++    'academy/match/index.html',
++    'academy/profile/index.html',
++  ].forEach((file) => {
++    const html = read(file);
++    assert.match(html, /<noscript>/, `${file} 缺 noscript`);
++    assert.match(html, /启用 JavaScript/, `${file} noscript 缺可读说明`);
++    assert.match(html, /href="\/academy\/"/, `${file} noscript 缺返回学习成长中心链接`);
++  });
++});
++
++test('学习中心首屏岗位组合数以字典 stats.positions 为准，且全站不再出现 15 组合文案', () => {
++  const dict = JSON.parse(read('data/academy-v1.4.3.json'));
++  const page = read('academy/index.html');
++  assert.equal(dict.stats.positions, 19, '字典 stats.positions 应为 19');
++  assert.match(page, /<span id="heroPositionCombos">19<\/span> 个领域岗位组合/, '首屏兜底值应为 19');
++  assert.match(page, /academy-v1\.4\.3\.json/, '首屏应优先从字典取值');
++  assert.match(page, /stats\.positions/, '首屏应读取字典 stats.positions');
++  assert.doesNotMatch(page, /id="heroPositionCombos">15</, '不得再以 15 作为兜底');
++  const comboAt = page.lastIndexOf('heroPositionCombos');
++  const comboScript = page.slice(page.lastIndexOf('<script', comboAt), page.indexOf('</script>', comboAt));
++  assert.doesNotMatch(comboScript, /['"]\/data\/v3\/dimensions_multi\.json['"]/, '岗位组合数不应再请求 dimensions_multi');
++  ['index.html', 'academy/index.html', 'academy/dimensions/index.html', 'care-test/index.html'].forEach((file) => {
++    assert.doesNotMatch(read(file), /15\s*个领域岗位组合/, `${file} 仍有 15 组合文案`);
++  });
++});
++
++test('根 index.html 的词条兜底值与 truth.json 同口径，不回落旧数字', () => {
++  const truth = JSON.parse(read('data/truth.json'));
++  const formatted = truth.summary.entries_total.toLocaleString('en-US');
++  const html = read('index.html');
++  const fallbacks = [...html.matchAll(/data-truth="summary\.entries_total"[^>]*>([^<]*)</g)].map((m) => m[1]);
++  assert.ok(fallbacks.length > 0, '根 index.html 缺 entries_total 绑定');
++  fallbacks.forEach((value) => assert.equal(value.trim(), formatted, `兜底值「${value}」与 truth 口径不一致`));
++  [
++    'index.html', 'care-test/index.html', 'dictionary/index.html', 'toolkit/index.html',
++    'about/index.html', 'agent-academy/index.html', 'decoder/index.html',
++    'knowledge/index.html', 'knowledge/atlas/index.html', 'knowledge/quiz/index.html',
++    'workspace/index.html', 'wotu/index.html', 'scene/index.html', 'academy/exam/index.html',
++  ].forEach((file) => {
++    assert.doesNotMatch(read(file), /6,413|6413/, `${file} 仍在用旧口径 6,413`);
++  });
++});
+diff --git a/scripts/test_academy_role_paths.mjs b/scripts/test_academy_role_paths.mjs
+index a7aed99..55077d4 100644
+--- a/scripts/test_academy_role_paths.mjs
++++ b/scripts/test_academy_role_paths.mjs
+@@ -331,6 +331,10 @@ test('方案 C 下一步：已学优先练岗位 TOP 维度，已练未考则优
+     } });
+   assert.equal(weak.kind, 'review');
+   assert.equal(weak.dim, 'DIM-3');
++  // 学补缺必须直达真实课程页（learn 页带 id），不能只跳课程列表页。
++  assert.equal(weak.cta, '去补这门课');
++  assert.match(weak.href, /^\/academy\/core-courses\/learn\/\?id=3/);
++  assert.match(weak.href, /dim=DIM-3/);
+ });
+ 
+ test('学院首页采用方案 C：首屏继续学习与推荐卡，不再重复长篇六步说明', () => {
+diff --git a/tests/fixtures/arch-contract-baseline.json b/tests/fixtures/arch-contract-baseline.json
+index e80f628..4f0f965 100644
+--- a/tests/fixtures/arch-contract-baseline.json
++++ b/tests/fixtures/arch-contract-baseline.json
+@@ -44,11 +44,11 @@
+     },
+     {
+       "file": "academy/index.html",
+-      "line": 449,
+-      "snippet": "5 个服务领域 · 15 个领",
++      "line": 455,
++      "snippet": "5 个服务领域 · 19 个领",
+       "number": 5,
+       "unit": "个",
+-      "reason": "服务领域数量口径（data/v3/dimensions_multi.json 恒为 5 个 domain）；紧随其后的岗位组合数已改为运行时读取权威表（#heroPositionCombos），不再登记",
++      "reason": "服务领域数量口径（学院五域恒为 5 个 domain）；紧随其后的岗位组合数由 #heroPositionCombos 运行时读 data/academy-v1.4.3.json 的 stats.positions（字典口径 19），不再登记",
+       "owner": "小扣子",
+       "status": "registered"
+     },
+diff --git a/toolkit/index.html b/toolkit/index.html
+index 1472b6a..af7b774 100644
+--- a/toolkit/index.html
++++ b/toolkit/index.html
+@@ -194,8 +194,8 @@ footer{text-align:center;padding:28px 16px 32px;font-size:12px;color:var(--muted
+     <a href="/knowledge/" class="tool-card">
+       <div class="t-icon">📖</div>
+       <h4>知识底座</h4>
+-      <p class="t-desc"><span data-truth="summary.entries_total" data-format="int">6,413</span> 条循证知识，每条可点开看法条/国标/判例出处</p>
+-      <span class="t-badge"><span data-truth="summary.entries_total" data-format="int">6,413</span> 条 →</span>
++      <p class="t-desc"><span data-truth="summary.entries_total" data-format="int">6,427</span> 条循证知识，每条可点开看法条/国标/判例出处</p>
++      <span class="t-badge"><span data-truth="summary.entries_total" data-format="int">6,427</span> 条 →</span>
+     </a>
+     <a href="/care-test/" class="tool-card">
+       <div class="t-icon">📊</div>
+@@ -248,7 +248,7 @@ footer{text-align:center;padding:28px 16px 32px;font-size:12px;color:var(--muted
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -257,12 +257,12 @@ footer{text-align:center;padding:28px 16px 32px;font-size:12px;color:var(--muted
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/workspace/index.html b/workspace/index.html
+index f92cab4..7823e5e 100644
+--- a/workspace/index.html
++++ b/workspace/index.html
+@@ -6343,7 +6343,7 @@ window.FSJson = (function () {
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -6352,12 +6352,12 @@ window.FSJson = (function () {
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
+diff --git a/wotu/index.html b/wotu/index.html
+index 6e42050..af63337 100644
+--- a/wotu/index.html
++++ b/wotu/index.html
+@@ -1137,7 +1137,7 @@
+     <div class="care-card" style="grid-column: span 2;">
+       <div class="care-num">07</div>
+       <div class="care-title">风声智能工具 · 入行第一天就用</div>
+-      <div class="care-desc">楼书自动生成 · VR 带看远程演练 · 循证知识库（<span data-truth="summary.entries_total" data-format="int">6,413</span> 条）——我们把经纪人的"外挂"直接教你用</div>
++      <div class="care-desc">楼书自动生成 · VR 带看远程演练 · 循证知识库（<span data-truth="summary.entries_total" data-format="int">6,427</span> 条）——我们把经纪人的"外挂"直接教你用</div>
+     </div>
+   </div>
+ </section>
+@@ -1740,7 +1740,7 @@
+  *
+  * 使用方式（两步）：
+  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
++ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
+  *        <span data-truth="summary.domains_count">37</span> 个知识域
+  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
+  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
+@@ -1749,12 +1749,12 @@
+  *        <script src="/assets/truth-loader.js"><\/script>
+  *
+  * data-format 说明：
+- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
++ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
+  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
+  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
+  *
+  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
+- *   <div id="dictStatNum">6413</div>
++ *   <div id="dictStatNum">6427</div>
+  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
+  *
+  * 数据源优先级：
