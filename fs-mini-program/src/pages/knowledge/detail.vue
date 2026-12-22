@@ -74,7 +74,7 @@ export default {
 </script>
 
 <style scoped>
-.kd-head { background:#fff; border:1px solid #e7e0d4; border-radius:12px; padding:14px; margin-bottom:12px; }
+.kd-head { background:#fff; border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:12px; }
 .kd-title { font-size:17px; font-weight:800; color:#2b2b2b; }
 .auth { font-size:10px; font-weight:800; padding:2px 7px; border-radius:5px; vertical-align:middle; }
 .auth.A { background:#eaf5ec; color:#2f8f4e; }
@@ -84,7 +84,7 @@ export default {
 .kd-q { font-size:12px; color:#c46a3a; line-height:1.6; margin-top:8px; background:#fff8f2; border-radius:6px; padding:6px 9px; }
 .kd-cp { font-size:12px; color:#4a5349; line-height:1.7; }
 .auth.X { background:#f0f0f0; color:#999; }
-.kd-card { background:#fff; border:1px solid #e7e0d4; border-radius:12px; padding:14px; margin-bottom:12px; }
+.kd-card { background:#fff; border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:12px; }
 .kd-h { font-size:14px; font-weight:700; color:#3d5a3e; margin-bottom:10px; }
 .pending { font-size:10px; color:#c46a3a; background:#fff1e5; border-radius:5px; padding:2px 6px; font-weight:600; }
 .kd-row { display:flex; gap:8px; font-size:11.5px; line-height:1.6; padding:4px 0; }
