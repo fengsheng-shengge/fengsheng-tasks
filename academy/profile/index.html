@@ -267,6 +267,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 <script src="/academy/decor-scene-results.js"></script>
 <script src="/academy/context-links.js"></script>
 <script src="/js/academy-ledger.js"></script>
+<script src="/js/soft-probes.js"></script>
 <script src="/js/person.js"></script>
 <script src="/academy/context-links.js"></script>
 <script src="/js/academy-ledger.js"></script>
@@ -1274,8 +1275,17 @@ function computeHardScores(d) {
 }
 
 // ========== 软技能 5 维分数 ==========
+// 探针口径（#541 §4）：同维 ≥3 题才出分，分数取该维全部探针题均分；不足只显示 —(n/3)。
+function softProbeSummary() {
+  try {
+    if (window.SoftProbes) return window.SoftProbes.summarize(window.SoftProbes.read(localStorage));
+  } catch (e) {}
+  return null;
+}
+
 function computeSoftScores(d) {
   var scores = {};
+  var probe = softProbeSummary();
   for (var i = 0; i < 5; i++) {
     var n = SOFT_DIMS[i], softKey = 'SOFT-' + (i+1);
     var cs = d.care && d.care.soft_dim_scores ? d.care.soft_dim_scores[n] : null;
@@ -1284,6 +1294,10 @@ function computeSoftScores(d) {
     else if (cs != null) scores[n] = cs;
     else if (es != null) scores[n] = es;
     else scores[n] = null;
+    // 探针达标时以探针均分为该维画像分；不足 3 题不补 0，也不覆盖已有测评/考核分。
+    if (probe && probe[softKey] && probe[softKey].ready) scores[n] = probe[softKey].score;
+    // #541 A6：探针只有 1–2 题时该维一律显示 —(n/3)，不出分、不进综合分（不拿旧来源顶替）。
+    else if (probe && probe[softKey] && probe[softKey].count > 0) scores[n] = null;
   }
   return scores;
 }
@@ -1595,7 +1609,10 @@ function render() {
 
   // ====== 维度表 ======
   renderDimTable('dim-hard-table', hard, HARD_DIMS, HARD_CODES, d);
-  renderDimTable('dim-soft-table', soft, SOFT_DIMS, SOFT_CODES, d);
+  var _probeSum = softProbeSummary();
+  var _probeMeta = {};
+  if (_probeSum) SOFT_DIMS.forEach(function(name, index){ _probeMeta[name] = _probeSum['SOFT-' + (index+1)]; });
+  renderDimTable('dim-soft-table', soft, SOFT_DIMS, SOFT_CODES, _probeMeta);
 
   // ====== 家装阶段来源训练记录（独立模块；不参与五源分数） ======
   if (typeof window.renderDecorStageGrowth === 'function') {
@@ -1936,15 +1953,19 @@ function profileLearningQuery(dim) {
   return '?' + params.toString();
 }
 
-function renderDimTable(rootId, scores, dims, codes) {
+function renderDimTable(rootId, scores, dims, codes, probeMeta) {
   var root = document.getElementById(rootId);
   var html = dims.map(function(n){
     var s = scores[n];
     if (s == null) {
+      // 探针题数不足 3 题：明确显示 —(n/3)，不显示 0 分、不冒充「未测」。
+      var pm = probeMeta && probeMeta[n];
+      var pendingLabel = pm && pm.count > 0 ? '—(' + pm.count + '/3)' : '未测';
+      var pendingNote = pm && pm.count > 0 ? '探针 ' + pm.count + '/3 题，未达 3 题不出分' : '尚未测评/考核';
       return '<div class="dim-row">' +
         '<div class="d-name">' + n + '</div>' +
-        '<div style="flex:1;font-size:11px;color:#999">尚未测评/考核</div>' +
-        '<div class="d-score" style="color:#999">未测</div>' +
+        '<div style="flex:1;font-size:11px;color:#999">' + pendingNote + '</div>' +
+        '<div class="d-score" style="color:#999">' + pendingLabel + '</div>' +
         '<div class="d-action"><a href="/care-test/?domain=' + encodeURIComponent(CURRENT_DOMAIN) + (CURRENT_POSITION ? '&position=' + encodeURIComponent(CURRENT_POSITION) : '') + '">去测→</a></div>' +
       '</div>';
     }

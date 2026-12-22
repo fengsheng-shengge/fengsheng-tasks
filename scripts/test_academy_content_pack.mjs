@@ -7,17 +7,19 @@ import { createRequire } from 'node:module';
 
 import {
   CONTENT_PACKS, PACK_COURSE_ROUTES, PACK_HARD_LINES, BEHAVIOR_ANCHORS,
-  packIdForCourse, packPath, loadContentPack, loadPackSupplements,
+  packIdForCourse, packPath, packEntryHref, packHardLines, loadContentPack, loadPackSupplements,
   validateContentPack, validateSupplements, scoreKnowledge, scoreDiagnostic,
   evaluateLiteracyGate, scoreBehavior, evaluatePack,
   buildDiagnosticCareUpdate, readDiagnosticScore, buildExamWriteback,
   formatDim2Record, buildNextStep, buildPracticeJournalUpdate,
+  buildProbeLedgerWritebacks, buildSecondaryWritebacks, secondaryDimensionsOf, probeTierPoints,
 } from '../academy/content-pack.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const pack = JSON.parse(readFileSync(resolve(root, 'data/academy-pk-bk-dim2.json'), 'utf8'));
 const dataset = JSON.parse(readFileSync(resolve(root, 'data/academy-v1.4.2.json'), 'utf8'));
+const datasetV143 = JSON.parse(readFileSync(resolve(root, 'data/academy-v1.4.3.json'), 'utf8'));
 const diagnostic = JSON.parse(readFileSync(resolve(root, 'data/academy-pk-bk-dim2-diagnostic.json'), 'utf8'));
 const practice = JSON.parse(readFileSync(resolve(root, 'data/academy-pk-bk-dim2-practice-extension.json'), 'utf8'));
 
@@ -34,15 +36,73 @@ test('运行时学习包在 v1.4.2 契约内，课程数保持 126', () => {
   assert.equal(pack.microLessons.reduce((n, m) => n + m.minutes, 0), 24);
 });
 
-test('运行时 JSON 路径已登记且文件存在', () => {
+test('两层素养门（BK-03）：2 题全对才过，1 题错即不过', () => {
+  const bk03 = JSON.parse(readFileSync(resolve(root, 'data/academy-pk-bk-03.json'), 'utf8'));
+  assert.equal(bk03.literacyGate.length, 2);
+  const all = Object.fromEntries(bk03.literacyGate.map((g) => [g.id, g.answer]));
+  assert.equal(evaluateLiteracyGate(bk03.literacyGate, all).passed, true);
+  const wrong = { ...all, [bk03.literacyGate[0].id]: (bk03.literacyGate[0].answer + 1) % bk03.literacyGate[0].options.length };
+  assert.equal(evaluateLiteracyGate(bk03.literacyGate, wrong).passed, false);
+  assert.equal(evaluateLiteracyGate([], {}).passed, false, '没有素养门不得放行');
+});
+
+test('评分可复算按包内 passSuggested 与题数走（A4）', () => {
+  const bk09 = JSON.parse(readFileSync(resolve(root, 'data/academy-pk-bk-09.json'), 'utf8'));
+  const all = Object.fromEntries(bk09.items.map((it) => [it.id, it.answer]));
+  const per = Math.round(100 / bk09.items.length);
+  const full = scoreKnowledge(bk09.items, all, { pointsPerItem: per, passLine: bk09.scoring.passSuggested });
+  assert.equal(full.score, 100);
+  assert.equal(full.passed, true);
+  const drop = { ...all };
+  delete drop[bk09.items[0].id];
+  delete drop[bk09.items[1].id];
+  assert.equal(scoreKnowledge(bk09.items, drop, { pointsPerItem: per, passLine: 80 }).score, 80);
+  assert.equal(scoreKnowledge(bk09.items, drop, { pointsPerItem: per, passLine: 81 }).passed, false, '通过线按包内值判定');
+});
+
+test('考→评写回按包取维度与模式（A4）', () => {
+  const payload = buildExamWriteback({ passed: true, knowledgeScore: 90, packId: 'PK-BK-07', id: 'x', ts: '2026-12-22T00:00:00.000Z' });
+  assert.equal(payload.dim, 'DIM-5');
+  assert.equal(payload.mode, 'PK-BK-07');
+  assert.equal(payload.domain, 'TRANSACTION');
+  assert.equal(payload.positionId, 'BK');
+  assert.equal(buildExamWriteback({ passed: false, knowledgeScore: 90, packId: 'PK-BK-07' }), null);
+});
+
+test('运行时 JSON 路径已登记且文件存在（五包）', () => {
   assert.equal(packPath('PK-BK-DIM2'), '/data/academy-pk-bk-dim2.json');
-  assert.ok(existsSync(resolve(root, 'data/academy-pk-bk-dim2.json')));
-  assert.deepEqual(Object.keys(CONTENT_PACKS), ['PK-BK-DIM2']);
+  assert.deepEqual(Object.keys(CONTENT_PACKS), ['PK-BK-DIM2', 'PK-BK-03', 'PK-BK-04', 'PK-BK-07', 'PK-BK-09']);
+  for (const meta of Object.values(CONTENT_PACKS)) {
+    assert.ok(existsSync(resolve(root, meta.path.replace(/^\//, ''))), meta.packId + ' 主包文件缺失');
+    assert.ok(existsSync(resolve(root, meta.practicePath.replace(/^\//, ''))), meta.packId + ' 练习文件缺失');
+    if (meta.diagnosticPath) assert.ok(existsSync(resolve(root, meta.diagnosticPath.replace(/^\//, ''))), meta.packId + ' 诊断文件缺失');
+  }
   assert.equal(packIdForCourse('BK-01'), 'PK-BK-DIM2');
   assert.equal(packIdForCourse('BK-02'), 'PK-BK-DIM2');
-  assert.equal(packIdForCourse('BK-03'), '');
-  assert.deepEqual(Object.keys(PACK_COURSE_ROUTES).sort(), ['BK-01', 'BK-02']);
+  assert.equal(packIdForCourse('BK-03'), 'PK-BK-03');
+  assert.equal(packIdForCourse('BK-04'), 'PK-BK-04');
+  assert.equal(packIdForCourse('BK-07'), 'PK-BK-07');
+  assert.equal(packIdForCourse('BK-09'), 'PK-BK-09');
+  assert.equal(packIdForCourse('BK-99'), '');
+  assert.deepEqual(Object.keys(PACK_COURSE_ROUTES).sort(), ['BK-01', 'BK-02', 'BK-03', 'BK-04', 'BK-07', 'BK-09']);
+  assert.equal(packEntryHref('PK-BK-03'), '/academy/pack/?pack=PK-BK-03&domain=TRANSACTION&position=BK');
+  assert.equal(packEntryHref('PK-UNKNOWN'), '');
   assert.equal(PACK_HARD_LINES.length, 4);
+  assert.ok(packHardLines(pack, diagnostic).length >= 4, 'DIM-2 沿用内容源硬话');
+  assert.ok(packHardLines({ packId: 'PK-BK-03', literacyGate: [{}, {}], softProbes: [] }).some((x) => x.includes('素养 2 题')), '其他包按包内门数生成');
+});
+
+test('五包契约：主包 + 练习都在泛化闸下 []，课程数保持 126', () => {
+  assert.equal(datasetV143.courses.length, 126);
+  for (const [packId, meta] of Object.entries(CONTENT_PACKS)) {
+    const body = JSON.parse(readFileSync(resolve(root, meta.path.replace(/^\//, '')), 'utf8'));
+    const practiceBody = JSON.parse(readFileSync(resolve(root, meta.practicePath.replace(/^\//, '')), 'utf8'));
+    assert.equal(body.packId, packId);
+    assert.deepEqual(validateContentPack(body, datasetV143, { practice: practiceBody }), [], packId + ' 未过泛化闸');
+    assert.deepEqual(validateSupplements(null, practiceBody, datasetV143, body), [], packId + ' 练习结构不合法');
+    assert.equal(body.duration.quiz, body.items.length, packId + ' quiz 分钟与题数不一致');
+    assert.ok(!datasetV143.courses.some((c) => c.id === packId), packId + ' 不得写入 courses[]');
+  }
 });
 
 test('loadContentPack 读取登记路径并返回同一份包', async () => {
@@ -57,7 +117,9 @@ test('loadContentPack 读取登记路径并返回同一份包', async () => {
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, '/data/academy-pk-bk-dim2.json');
   assert.equal(calls[0].opts.cache, 'no-cache');
-  await assert.rejects(() => loadContentPack('PK-UNKNOWN', { fetchImpl: async () => ({ ok: true, json: async () => ({}) }) }), /未知学习包/);
+  // #541 A1 验收：未注册 packId 必须报「未注册」，不得静默回落 DIM-2
+  await assert.rejects(() => loadContentPack('PK-UNKNOWN', { fetchImpl: async () => ({ ok: true, json: async () => ({}) }) }), /未注册学习包/);
+  assert.throws(() => packPath('PK-UNKNOWN'), /未注册学习包/);
 });
 
 test('知识层 10 题×10 分，80 分通过', () => {
@@ -231,4 +293,73 @@ test('AcademyLedger.record 写入后 snapshot().exams["DIM-2"] 可读，未写�
   const afterReload = Ledger.snapshot({ domain: 'TRANSACTION' });
   assert.equal(afterReload.exams['DIM-2'].best, 90, '刷新后仍在');
   delete globalThis.localStorage;
+});
+
+// —— A5 探针写回：Ledger 出现 dim:'SOFT-4'，pct=该题档位分 20/12/0 ——
+const readPack = (id) => JSON.parse(readFileSync(resolve(root, 'data/academy-pk-' + id + '.json'), 'utf8'));
+
+test('A5 探针写回：SOFT-4 档位分 2/1/0 → Ledger pct 20/12/0', () => {
+  const bk07 = readPack('bk-07');
+  const probe = bk07.softProbes.find((p) => p.dimension === 'SOFT-4');
+  assert.ok(probe, 'BK-07 必须有 SOFT-4 探针');
+  assert.equal(probeTierPoints(probe, 2), 20);
+  assert.equal(probeTierPoints(probe, 1), 12);
+  assert.equal(probeTierPoints(probe, 0), 0);
+
+  const rows = buildProbeLedgerWritebacks({ pack: bk07, answers: { [probe.id]: 2 }, ts: '2026-12-22T00:00:00.000Z' });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].dim, 'SOFT-4');
+  assert.equal(rows[0].pct, 20);
+  assert.equal(rows[0].mode, 'PK-BK-07:PROBE');
+});
+
+test('A5 探针写回 Ledger 后刷新仍在，且不进知识层 100 分', () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => { store.set(key, String(value)); },
+    removeItem: (key) => { store.delete(key); },
+  };
+  const require = createRequire(import.meta.url);
+  const Ledger = require('../js/academy-ledger.js');
+  const bk07 = readPack('bk-07');
+  const probe = bk07.softProbes.find((p) => p.dimension === 'SOFT-4');
+  buildProbeLedgerWritebacks({ pack: bk07, answers: { [probe.id]: 1 } }).forEach((row) => Ledger.record(row));
+  const snap = Ledger.snapshot({ domain: 'TRANSACTION' });
+  assert.equal(snap.exams['SOFT-4'].pct, 12, '1 档 = 12 分入账');
+  assert.equal(Ledger.snapshot({ domain: 'TRANSACTION' }).exams['SOFT-4'].last, 12, '刷新后仍在');
+  // 探针不占知识层：10 题全对仍是 100 分满分
+  const all = Object.fromEntries(bk07.items.map((it) => [it.id, it.answer]));
+  assert.equal(scoreKnowledge(bk07.items, all).score, 100);
+  delete globalThis.localStorage;
+});
+
+// —— A7 次维写回：包只声明主维，次维题分单列入账 ——
+test('A7 次维推导：BK-09→DIM-1、BK-07→SOFT-4，主维不重复', () => {
+  assert.deepEqual(secondaryDimensionsOf(readPack('bk-09'), datasetV143), ['DIM-1']);
+  assert.deepEqual(secondaryDimensionsOf(readPack('bk-07'), datasetV143), ['SOFT-4']);
+  assert.deepEqual(secondaryDimensionsOf(readPack('bk-03'), datasetV143), [], 'BK-03 能力项全在主维 DIM-3');
+});
+
+test('A7 次维写回：BK-09 的 BK-S7-3 题分入 DIM-1，不与主维 DIM-6 混算', () => {
+  const bk09 = readPack('bk-09');
+  const detail = bk09.items.map((it) => ({ id: it.id, correct: it.competencyId === 'BK-S7-3', answer: 0, given: 0 }));
+  const rows = buildSecondaryWritebacks({ pack: bk09, dataset: datasetV143, detail, ts: '2026-12-22T00:00:00.000Z' });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].dim, 'DIM-1');
+  assert.equal(rows[0].items, 4, 'BK-S7-3 名下 4 题');
+  assert.equal(rows[0].pct, 100, '这 4 题全对 → 次维 100');
+  assert.ok(!rows.some((r) => r.dim === bk09.dimensionCode), '主维不重复写');
+  assert.equal(rows[0].mode, 'PK-BK-09:SEC');
+});
+
+// —— 注册表与包内维度必须一致（BK-09 曾出现注册表 DIM-7 / 包内 DIM-6，分数记错维度）——
+test('注册表 dimensionCode/domainCode 与五个包文件逐一对齐', () => {
+  for (const packId of Object.keys(CONTENT_PACKS)) {
+    const body = JSON.parse(readFileSync(resolve(root, CONTENT_PACKS[packId].path.replace(/^\//, '')), 'utf8'));
+    assert.equal(body.packId, packId);
+    assert.equal(body.dimensionCode, CONTENT_PACKS[packId].dimensionCode, packId + ' 维度码不一致');
+    assert.equal(body.domainCode, CONTENT_PACKS[packId].domainCode, packId + ' 域码不一致');
+    assert.equal(body.positionCode, CONTENT_PACKS[packId].positionCode, packId + ' 岗位码不一致');
+  }
 });
