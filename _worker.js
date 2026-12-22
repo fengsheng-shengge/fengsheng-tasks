@@ -5326,7 +5326,7 @@ export default {
             + '<div style="margin-top:.8rem;font-size:.75rem;color:#1e6e5e;">演示账号 ' + r.account + ' →</div>'
             + '</a>';
         }).join('');
-        var entryHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>沃土计划 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:linear-gradient(135deg,#f6f5f1 0%,#eae6dc 100%);margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem;}.container{max-width:1100px;width:100%;}.hero{text-align:center;margin-bottom:3rem;}.hero h1{font-size:2.4rem;color:#2c3e50;margin:0 0 .8rem;}.hero p{color:#666;font-size:1rem;line-height:1.6;}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.5rem;}</style></head><body><div class="container"><div class="hero"><h1>沃 沃土计划</h1><p>校园实训闭环系统 · 请选择角色进入（演示账号密码均为 123456）</p></div><div class="grid">' + cardsHTML + '</div></div></body></html>';
+        var entryHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>沃土计划 · 校园实训</title><style>body{font-family:"Microsoft YaHei","微软雅黑",sans-serif;background:linear-gradient(135deg,#f6f5f1 0%,#eae6dc 100%);margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem;}.container{max-width:1100px;width:100%;}.hero{text-align:center;margin-bottom:3rem;display:flex;flex-direction:column;align-items:center;}.logo-mark{width:64px;height:64px;border-radius:14px;background:linear-gradient(135deg,#1e6e5e 0%,#2d8a76 100%);color:#fff;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;box-shadow:0 4px 12px rgba(30,110,94,.25);margin-bottom:1rem;}.hero h1{font-size:2.2rem;color:#2c3e50;margin:0 0 .4rem;font-weight:700;letter-spacing:.05em;}.hero .tagline{color:#b8860b;font-size:.9rem;letter-spacing:.3em;margin-bottom:.8rem;font-weight:500;}.hero p{color:#666;font-size:.95rem;line-height:1.6;margin:0;}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.5rem;}</style></head><body><div class="container"><div class="hero"><div class="logo-mark">沃</div><h1>沃土计划</h1><div class="tagline">W O T U · 校 园 实 训</div><p>校园实训闭环系统 · 请选择角色进入（演示账号密码均为 123456）</p></div><div class="grid">' + cardsHTML + '</div></div></body></html>';
         return new Response(entryHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
 
@@ -5734,6 +5734,9 @@ h1,h2,h3,h4,h5,h6,.font-serif,.serif,
 }
 /* 字号阶梯（响应式） */
 h1{font-size:clamp(24px,2.6vw,32px) !important;line-height:1.25 !important;font-weight:700 !important}
+/* 登录页品牌区覆盖：防止 h1 clamp 把「沃土计划·校园实训」挤换行 */
+.login-brand h1{font-size:18px !important;line-height:1.3 !important;white-space:nowrap !important;overflow:hidden !important;text-overflow:ellipsis !important}
+.login-brand p{font-size:12.5px !important;line-height:1.4 !important;white-space:nowrap !important}
 h2{font-size:clamp(20px,2vw,24px) !important;line-height:1.3 !important;font-weight:700 !important}
 h3{font-size:clamp(16px,1.5vw,19px) !important;line-height:1.4 !important;font-weight:600 !important}
 h4,h5,h6{font-size:15px !important;line-height:1.4 !important;font-weight:600 !important}
