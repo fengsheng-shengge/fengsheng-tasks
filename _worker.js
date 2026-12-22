@@ -6176,7 +6176,7 @@ html,body{
   -moz-osx-font-smoothing:grayscale !important;
   letter-spacing:.01em !important;
   color:#1e2e24 !important;
-  background:#f5f3ec !important;
+  background:#f4f5f2 !important;
 }
 /* 全站统一微软雅黑（含标题） */
 h1,h2,h3,h4,h5,h6,.font-serif,.serif,
@@ -6224,25 +6224,26 @@ table th,table td,table.wind-table th,table.wind-table td,
 table.data th,table.data td{
   padding:11px 14px !important;
   font-size:13.5px !important;
-  border-bottom:1px solid #e8e3d4 !important;
+  border-bottom:1px solid #e3e6e0 !important;
   text-align:left !important;
 }
 table th,table.wind-table th,table.data th{
   font-weight:600 !important;font-size:12.5px !important;
   letter-spacing:.06em !important;
   color:#4a5850 !important;
-  background:#f0ede3 !important;
-  border-bottom:2px solid #c9a84c !important;
+  background:#eef0eb !important;
+  border-bottom:2px solid #1e6e5e !important;
 }
 table tbody tr{transition:background .12s}
-table tbody tr:hover td{background:rgba(201,168,76,.08) !important}
+table tbody tr:hover td{background:rgba(30,110,94,.06) !important}
 table tbody tr:last-child td{border-bottom:none !important}
 
-/* 卡片（V5：统一圆角 + 阴影） */
+/* 卡片（V6：冷色现代风） */
 .card,.stat-card,.flash{
   border-radius:10px !important;
-  border:1px solid #e8e3d4 !important;
-  box-shadow:0 1px 3px rgba(0,0,0,.05) !important;
+  border:1px solid #e3e6e0 !important;
+  box-shadow:0 2px 8px rgba(15,38,24,.06) !important;
+  background:#fff !important;
 }
 </style>`;
           if (path.startsWith('/wotu-sys')) {
