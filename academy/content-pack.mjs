@@ -59,7 +59,7 @@ export const CONTENT_PACKS = Object.freeze({
     courseIds: Object.freeze(['BK-09']),
     domainCode: 'TRANSACTION',
     positionCode: 'BK',
-    dimensionCode: 'DIM-7',
+    dimensionCode: 'DIM-6',
   }),
 });
 
@@ -122,7 +122,7 @@ export function packIdForCourse(courseId) {
 
 export function packPath(packId) {
   const meta = CONTENT_PACKS[packId];
-  if (!meta) throw new Error('未知学习包：' + packId);
+  if (!meta) throw new Error('未注册学习包：' + packId + '（CONTENT_PACKS 无此 packId）');
   return meta.path;
 }
 
@@ -158,7 +158,7 @@ export function packHardLines(pack, diagnostic) {
 
 export async function loadContentPack(packId, options = {}) {
   const meta = CONTENT_PACKS[packId];
-  if (!meta) throw new Error('未知学习包：' + packId);
+  if (!meta) throw new Error('未注册学习包：' + packId + '（CONTENT_PACKS 无此 packId）');
   const fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch : null);
   if (!fetchImpl) throw new Error('当前环境没有 fetch，无法加载学习包');
   const res = await fetchImpl(meta.path, { cache: 'no-cache' });
@@ -198,6 +198,12 @@ export function validateContentPack(pack, dataset, options = {}) {
 
   const meta = CONTENT_PACKS[pack.packId];
   ok(!!meta, 'packId 未在 CONTENT_PACKS 登记：' + pack.packId);
+  // 注册表与包内维度必须一致：写回按注册表取维度，错一处就把分数记到别的维度上。
+  if (meta) {
+    ok(pack.dimensionCode === meta.dimensionCode, '包 dimensionCode(' + pack.dimensionCode + ') 与注册表(' + meta.dimensionCode + ') 不一致');
+    ok(pack.domainCode === meta.domainCode, '包 domainCode 与注册表不一致');
+    ok(pack.positionCode === meta.positionCode, '包 positionCode 与注册表不一致');
+  }
 
   // A3：唯一判据走泛化闸；pack 页不再维护第二套硬指标。
   errs.push(...validatePack({ pack, practice: options.practice, dataset }));
@@ -433,6 +439,101 @@ export function buildExamWriteback({ passed, knowledgeScore, positionId, id, ts,
     id: String(id || ''),
     ts: ts || new Date().toISOString(),
   };
+}
+
+// A5：探针逐题写 Ledger。pct = 该题档位分（2 档 20 / 1 档 12 / 0 档 0，#541 A5 原文口径）。
+// 探针不占主维 100 分：mode 带 :PROBE，dim 用探针自身维度（如 SOFT-4）。
+export const PROBE_TIER_POINTS = Object.freeze({ 2: 20, 1: 12, 0: 0 });
+
+export function probeTierPoints(probe, level) {
+  const tier = ((probe && probe.tiers) || []).find((t) => Number(t && t.level) === Number(level));
+  const declared = tier ? Number(tier.points) : NaN;
+  if (Number.isFinite(declared)) return Math.max(0, Math.min(100, Math.round(declared)));
+  const fallback = PROBE_TIER_POINTS[Number(level)];
+  return fallback == null ? 0 : fallback;
+}
+
+export function buildProbeLedgerWritebacks({ pack, probes, answers, ts, domain, positionId } = {}) {
+  if (!pack) return [];
+  const list = probes || pack.softProbes || [];
+  const stamp = ts || new Date().toISOString();
+  return list.reduce((out, probe) => {
+    const level = answers ? Number(answers[probe.id]) : NaN;
+    if (![0, 1, 2].includes(level)) return out;
+    const dim = String(probe.dimension || '');
+    if (!dim) return out;
+    const pct = probeTierPoints(probe, level);
+    out.push({
+      domain: domain || pack.domainCode || 'TRANSACTION',
+      dim,
+      pct,
+      score: pct,
+      total: 100,
+      mode: pack.packId + ':PROBE',
+      positionId: positionId || pack.positionCode || 'BK',
+      id: pack.packId + '-PROBE-' + probe.id,
+      ts: stamp,
+    });
+    return out;
+  }, []);
+}
+
+// A7 次维写回：包只声明主维；能力项按字典 competencies[].dimension 归到次维
+// （BK-S7-3 → DIM-1、BK-S5-4 → SOFT-4），次维题分写进 Ledger 对应维度，不在主维里混算。
+export function competencyDimensions(dataset, pack) {
+  const map = {};
+  if (!dataset || !pack) return map;
+  (dataset.positions || []).filter((p) => p && p.code === pack.positionCode).forEach((pos) => {
+    (pos.stages || []).forEach((stage) => {
+      (stage.competencies || []).forEach((c) => { if (c && c.id && c.dimension) map[c.id] = c.dimension; });
+    });
+  });
+  return map;
+}
+
+export function secondaryDimensionsOf(pack, dataset) {
+  if (!pack) return [];
+  const primary = pack.dimensionCode;
+  const map = competencyDimensions(dataset, pack);
+  const out = [];
+  (pack.competencyIds || []).forEach((id) => {
+    const dim = map[id];
+    if (dim && dim !== primary && out.indexOf(dim) < 0) out.push(dim);
+  });
+  return out;
+}
+
+export function buildSecondaryWritebacks({ pack, dataset, detail, ts, domain, positionId } = {}) {
+  if (!pack || !dataset) return [];
+  const primary = pack.dimensionCode;
+  const map = competencyDimensions(dataset, pack);
+  const items = pack.items || [];
+  const buckets = {};
+  (detail || []).forEach((d) => {
+    const item = items.find((x) => x.id === d.id);
+    if (!item) return;
+    const dim = map[item.competencyId];
+    if (!dim || dim === primary) return;
+    if (!buckets[dim]) buckets[dim] = [];
+    buckets[dim].push(!!d.correct);
+  });
+  const stamp = ts || new Date().toISOString();
+  return Object.keys(buckets).map((dim) => {
+    const list = buckets[dim];
+    const pct = Math.round((list.filter(Boolean).length / list.length) * 100);
+    return {
+      domain: domain || pack.domainCode || 'TRANSACTION',
+      dim,
+      pct,
+      score: pct,
+      total: 100,
+      mode: pack.packId + ':SEC',
+      positionId: positionId || pack.positionCode || 'BK',
+      id: pack.packId + '-SEC-' + dim + '-' + stamp,
+      ts: stamp,
+      items: list.length,
+    };
+  });
 }
 
 // 评：只读本包维度；没有记录时返回 tested=false，页面显示「未测」，不显示 0 分。
