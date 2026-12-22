@@ -103,7 +103,7 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
     return {
       kind: 'test',
       title: '先测出你的能力起点',
-      description: '约 20 分钟，生成硬技能 7 维与软技能 5 维结果，再按岗位权重安排下一步。',
+      description: '约 20 分钟，生成硬技能 7 维与软技能 5 维结果，再按岗位维度安排下一步。',
       cta: '开始能力测评',
       href: buildAcademyHref('/care-test/', domain || (role && role.domain), position),
     };

@@ -441,12 +441,12 @@ window.FSJson = (function () {
   <div class="academy-hero-copy">
     <div class="hero-badge">测 · 学 · 练 · 考 · 评</div>
     <h1>持续学习，<br>把服务做专业。</h1>
-    <p class="hero-sub">按岗位能力权重安排学习重点，在真实场景中反复练习，用岗位考核检验成长。<br><b>课程、练习与考试按真实记录进入画像</b>，未测维度不补 0。</p>
+    <p class="hero-sub">按岗位维度与已收录做法安排学习重点，在真实场景中反复练习，用岗位考核检验成长。<br><b>课程、练习与考试按真实记录进入画像</b>，未测维度不补 0。</p>
     <div class="hero-ctas">
       <a href="#academy-next-action" class="btn-primary">查看我的下一步</a>
       <a href="/care-test/" class="btn-secondary">先测能力短板 · <span id="heroTestMin">20</span> 分钟</a>
     </div>
-    <div class="hero-trust">5 个服务领域 · 13 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考试题库</div>
+    <div class="hero-trust">5 个服务领域 · <span id="heroPositionCombos">15</span> 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考试题库</div>
   </div>
   <figure>
     <div class="academy-hero-media">
@@ -472,7 +472,7 @@ window.FSJson = (function () {
       <div class="role-path-head">
         <div>
           <div class="next-position-label">当前岗位 <span id="academy-role-name">选择岗位</span></div>
-          <div class="role-path-note" id="academy-role-hint">选择岗位后，按权威能力权重安排学、练、考。</div>
+          <div class="role-path-note" id="academy-role-hint">选择岗位后，按权威岗位维度安排学、练、考。</div>
         </div>
         <a id="academy-role-course-link" href="/academy/core-courses/">全部课程 ›</a>
       </div>
@@ -483,7 +483,7 @@ window.FSJson = (function () {
   <div class="role-data-note" id="academy-role-coverage" aria-live="polite"></div>
   <div id="academy-role-actions" hidden></div>
   <!-- 计数单独成行：推荐卡由 role-entry.mjs 重绘，这条不参与重绘，避免「12 门 / 58 章」被覆盖后不可见。 -->
-  <p id="academy-course-counts" style="margin:12px 0 0;font-size:12.5px;color:#77736a;line-height:1.7">通用核心课 <span data-fs-count="core_courses">—</span> 门 · <span data-fs-count="core_chapters">—</span> 章；章节进度按本机记录统计，课程按岗位权重排序，不代表岗位专属课程。</p>
+  <p id="academy-course-counts" style="margin:12px 0 0;font-size:12.5px;color:#77736a;line-height:1.7">通用核心课 <span data-fs-count="core_courses">—</span> 门 · <span data-fs-count="core_chapters">—</span> 章；章节进度按本机记录统计，课程按岗位做法条数排序，不代表岗位专属课程。</p>
 
   <div class="learning-section-head">
     <div>
@@ -495,7 +495,7 @@ window.FSJson = (function () {
   <div class="learning-card-grid" id="academy-recommendation-grid">
     <a class="learning-card" href="/academy/core-courses/">
       <div class="learning-card-cover course"><span>学</span><small>COURSE</small></div>
-      <div class="learning-card-body"><span class="learning-card-tag">核心课程</span><h4>按岗位权重学重点</h4><p><span data-fs-count="core_courses">—</span> 门通用课 · <span data-fs-count="core_chapters">—</span> 章</p><div class="learning-card-meta"><span>章节进度以本机记录为准</span><span>去学习 ›</span></div></div>
+      <div class="learning-card-body"><span class="learning-card-tag">核心课程</span><h4>按岗位维度学重点</h4><p><span data-fs-count="core_courses">—</span> 门通用课 · <span data-fs-count="core_chapters">—</span> 章</p><div class="learning-card-meta"><span>章节进度以本机记录为准</span><span>去学习 ›</span></div></div>
     </a>
     <a class="learning-card" href="/academy/practice/">
       <div class="learning-card-cover practice"><span>练</span><small>PRACTICE</small></div>
@@ -677,17 +677,17 @@ window.FSJson = (function () {
   var DOMAIN_LABELS = {
     ASSET: {
       label: '资产运营', dims: 7, scenes: 18, exam_qs: 180, role: '资管经理·租赁管家',
-      timeline_sub: '资管经理与租赁管家按岗位权重，从需求、方案、履约等短板切入',
-      courses_desc: '暂用通用交易课程，按资产运营岗位权重排序；本页尚未接入资产运营专属课程。',
+      timeline_sub: '资管经理与租赁管家按岗位维度，从需求、方案、履约等短板切入',
+      courses_desc: '暂用通用交易课程，按资产运营岗位维度排序；本页尚未接入资产运营专属课程。',
       scene_desc: '暂用通用交易场景做沟通与判断练习，非资产运营岗位专属场景。',
-      exam_desc: '暂用通用交易题库，按资产运营岗位权重组卷；非岗位专属题库。'
+      exam_desc: '暂用通用交易题库，按资产运营岗位维度组卷；非岗位专属题库。'
     },
     AFTER: {
       label: '后市场服务', dims: 7, scenes: 18, exam_qs: 180, role: '维修师傅·家政保洁',
-      timeline_sub: '维修师傅与家政保洁按岗位权重，从履约、方案与服务维度切入',
-      courses_desc: '暂用通用交易课程，按后市场岗位权重排序；本页尚未接入维修、保洁专属课程。',
+      timeline_sub: '维修师傅与家政保洁按岗位维度，从履约、方案与服务维度切入',
+      courses_desc: '暂用通用交易课程，按后市场岗位维度排序；本页尚未接入维修、保洁专属课程。',
       scene_desc: '暂用通用交易场景做服务沟通练习，非维修或保洁岗位专属场景。',
-      exam_desc: '暂用通用交易题库，按后市场岗位权重组卷；非岗位专属题库。'
+      exam_desc: '暂用通用交易题库，按后市场岗位维度组卷；非岗位专属题库。'
     },
     TRANSACTION: {
       label: '交易服务', dims: 7, scenes: 18, exam_qs: 120, role: '经纪人',
@@ -878,6 +878,7 @@ window.FSJson = (function () {
     <a href="/care-test/" class="btn btn-green">先测能力短板</a>
     <a href="/workspace/" class="btn btn-gold">去工作台找答案</a>
     <a href="/knowledge/" class="btn btn-outline">逛知识底座</a>
+    <a href="/academy/dimensions/" class="btn btn-outline">按域看能力维度</a>
   </div>
   <div class="note">测、学、练、考、评、配入口均可直接使用；学习记录保存在当前浏览器，跨设备同步与真实机构招聘尚未开通。</div>
 </div>
@@ -984,6 +985,7 @@ window.FSJson = (function () {
 <script src="/academy/decor-catalog.js"></script>
 <script src="/academy/decor-learning.js"></script>
 <script type="module" src="/academy/role-entry.mjs"></script>
+<script type="module" src="/academy/v142-mainline.mjs"></script>
 <script src="/tracker.js" defer></script>
 <script>
 (function(){
@@ -1273,6 +1275,31 @@ window.FSJson = (function () {
       if (emptyNote) emptyNote.hidden = data.ext_courses !== 0;
     })
     .catch(function () { /* 保持占位符 */ });
+})();
+</script>
+<script>
+/* 首屏「领域岗位组合数」：运行时统计 data/v3/dimensions_multi.json 中每个 domain 的 positions 合计，
+   页面里的 15 是读取失败时的兜底值（权威表当前为 3+2+5+2+3=15），读到后由脚本覆盖，不写第二处数字。 */
+(function () {
+  var comboEl = document.getElementById('heroPositionCombos');
+  if (!comboEl) return;
+  var MULTI_URL = '/data/v3/dimensions_multi.json';
+  var req = (window.FSJson && typeof window.FSJson.get === 'function')
+    ? window.FSJson.get(MULTI_URL)
+    : fetch(MULTI_URL, { cache: 'no-cache' }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    });
+  req.then(function (data) {
+    var domains = data && data.domains;
+    if (!domains || typeof domains !== 'object') return;
+    var total = 0;
+    Object.keys(domains).forEach(function (key) {
+      var positions = domains[key] && domains[key].positions;
+      if (Array.isArray(positions)) total += positions.length;
+    });
+    if (total > 0) comboEl.textContent = String(total);
+  }).catch(function () { /* 读取失败保留兜底值 */ });
 })();
 </script>
 </body>

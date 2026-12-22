@@ -53,6 +53,16 @@ a{text-decoration:none;color:inherit}
 .role-chip{display:inline-block;padding:5px 14px;border:1px solid var(--fs-line);background:var(--fs-paper);color:var(--fs-muted);border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;transition:background .15s,border-color .15s,color .15s}
 .role-chip:hover{background:var(--fs-line);border-color:var(--fs-green);color:var(--fs-green)}
 .role-chip.active{background:var(--fs-green);color:var(--fs-paper);border-color:var(--fs-green)}
+/* LS11-107 首屏骨架：岗位区在权重 JSON 返回前先占位，避免「加载中」文本造成空白等待 */
+.exam-skel{position:relative;display:inline-block;overflow:hidden;background:#ece8df;border-radius:8px;vertical-align:middle}
+.exam-skel::after{content:'';position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent);animation:examSkelShimmer 1.2s ease-in-out infinite}
+.exam-skel-chip{width:82px;height:26px;margin-right:8px}
+.exam-skel-card{display:block;height:132px;border:1px solid var(--fs-line);border-radius:8px;background:#f2eee6}
+.exam-skel-card .exam-skel{width:58%;height:12px;margin:18px 18px 0}
+.exam-skel-card .exam-skel + .exam-skel{width:34%;height:22px;margin-top:10px}
+.exam-skel-card .exam-skel + .exam-skel + .exam-skel{width:82%;height:10px;margin-top:12px}
+@keyframes examSkelShimmer{100%{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.exam-skel::after{animation:none}}
 /* P2 焦点环统一（C 组复核）：页签/链接/按钮一律用品牌金，不落回 UA 默认 outline */
 #exam-domain-select:focus-visible,.role-chip:focus-visible,a:focus-visible,button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--fs-gold);outline-offset:2px}
 #history-panel{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center}
@@ -81,6 +91,9 @@ a{text-decoration:none;color:inherit}
 .em-progress{padding:10px 24px;background:var(--fs-line);font-size:12px;color:var(--fs-clay);font-weight:600;display:flex;gap:14px;align-items:center}
 .em-progress .em-bar{flex:1;height:4px;background:var(--fs-paper);border-radius:8px;overflow:hidden}
 .em-progress .em-fill{height:100%;background:var(--fs-gold);transition:width .3s}
+/* LS11-103：旧维度题提示条（默认 hidden，仅在旧维度卷显示） */
+.em-legacy-note{margin:12px 24px 0;padding:8px 12px;border-radius:8px;background:#fdf3e8;border:1px solid #e8c9a8;color:#8a4b1f;font-size:12px;font-weight:700;line-height:1.7}
+.em-legacy-note[hidden]{display:none}
 .em-body{padding:22px 24px}
 .em-q-num{font-size:11px;color:var(--fs-muted);margin-bottom:4px}
 .em-q{font-size:17px;font-weight:600;color:var(--fs-ink);margin-bottom:14px;line-height:1.7}
@@ -101,6 +114,14 @@ a{text-decoration:none;color:inherit}
 .em-btn-primary{background:var(--fs-green);color:var(--fs-paper)}
 .em-btn-primary:disabled{background:var(--fs-line);color:var(--fs-muted);cursor:not-allowed}
 .em-btn-secondary{background:var(--fs-line);color:var(--fs-ink)}
+
+/* LS11-108 刷新草稿恢复提示 */
+#exam-draft-prompt{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1200;align-items:center;justify-content:center;padding:20px}
+#exam-draft-prompt.show{display:flex}
+#exam-draft-box{background:var(--fs-paper);border:1px solid var(--fs-line);border-radius:8px;padding:22px 24px;width:min(460px,100%);box-shadow:0 20px 60px rgba(0,0,0,.2)}
+#exam-draft-box h2{font-size:17px;font-weight:800;color:var(--fs-ink);margin-bottom:10px}
+#exam-draft-desc{font-size:13px;color:var(--fs-muted);line-height:1.8;margin-bottom:18px}
+#exam-draft-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 
 /* 结果页 */
 .em-result{text-align:center;padding:10px 0}
@@ -153,9 +174,6 @@ a{text-decoration:none;color:inherit}
   ]
   }
   </script>
-<script src="/js/domain-config.js"></script>
-<script src="/js/academy-ledger.js"></script>
-<script src="/js/person.js"></script>
 
 <!-- V2.2 移动端全局补丁 -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -238,15 +256,28 @@ a{text-decoration:none;color:inherit}
 </style>
 
 <style>
-/* 390px 移动端：顶部导航不横向溢出 */
+/* 390px 移动端：顶部导航不横向溢出；375 下领域切换条整行均分，
+   每个 tab 至少 44×44（原 34×44，#ds-special 会被裁到视口外） */
 @media (max-width: 640px) {
-  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:12px; overflow-x:clip; }
+  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:8px; row-gap:6px; flex-wrap:wrap; overflow-x:clip; }
   .fs-top-links { display:none !important; }
-  .fs-top-actions { margin-left:auto; min-width:0; flex:1 1 0%; overflow-x:auto; scrollbar-width:none; }
+  .fs-top-actions { margin-left:0; min-width:0; flex:1 1 100%; overflow-x:visible; }
+  .domain-switcher { width:100%; margin-right:0; }
+  .ds-tab { flex:1 1 0; min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding:0 4px; }
   .fs-top-logo { flex:0 0 auto; }
+  .fs-top-city, .fs-top-avatar, .ds-label { display:none; }
+  /* 领域下拉触控高 36→44（桌面维持 36，仅移动端覆盖内联 min-height） */
+  #exam-domain-select { min-height:44px !important; }
 }
 </style>
 <link rel="stylesheet" href="/assets/decor-stage-ui.css">
+<script>
+/* LS11-107：岗位权重 JSON 在 <head> 就发起，和内联引擎里的 loadExamPositions 共享同一 Promise。
+   目标：把 43KB 岗位数据的 RTT 从「内联脚本解析完」提前到「首屏解析期」，缩短岗位区就绪时间。 */
+window.__fsExamPositionsJson = fetch('/data/v3/dimensions_multi.json', { priority: 'low' })
+  .then(function(r){ return r.ok ? r.json() : null; })
+  .catch(function(){ return null; });
+</script>
 </head>
 <body>
 
@@ -332,7 +363,7 @@ a{text-decoration:none;color:inherit}
         <option value="AFTER">后市场服务</option>
         <option value="SPECIAL">特殊居住</option>
       </select>
-      <span id="position-exam-buttons" style="display:inline-flex;gap:8px;flex-wrap:wrap;align-items:center"><span style="font-size:12px;color:#555">岗位加载中…</span></span>
+      <span id="position-exam-buttons" aria-busy="true" style="display:inline-flex;gap:8px;flex-wrap:wrap;align-items:center"><span id="position-exam-skeleton" aria-hidden="true"><span class="exam-skel exam-skel-chip"></span><span class="exam-skel exam-skel-chip"></span><span class="exam-skel exam-skel-chip"></span></span><span class="fs-sr-only" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">岗位加载中</span></span>
     </div>
     <div id="position-exam-hint" style="font-size:11px;color:#555;line-height:1.7;margin-top:6px">选择岗位后，综合卷按岗位权威权重分配各维度题量；下方单维度专项考试保持不变。</div>
   </div>
@@ -352,7 +383,15 @@ a{text-decoration:none;color:inherit}
     <span id="role-hint" style="margin-left:auto;color:#c46a3a;font-size:12px">默认全部 · 筛选后只显示该角色高频维度</span>
   </div>
 
-  <div class="grid" id="card-grid"></div>
+  <div class="grid" id="card-grid" aria-busy="true">
+    <!-- LS11-107 首屏骨架：内联引擎执行前先占位，避免首屏出现空白网格 -->
+    <div class="exam-skel-card" aria-hidden="true"><span class="exam-skel"></span><span class="exam-skel"></span><span class="exam-skel"></span></div>
+    <div class="exam-skel-card" aria-hidden="true"><span class="exam-skel"></span><span class="exam-skel"></span><span class="exam-skel"></span></div>
+    <div class="exam-skel-card" aria-hidden="true"><span class="exam-skel"></span><span class="exam-skel"></span><span class="exam-skel"></span></div>
+    <div class="exam-skel-card" aria-hidden="true"><span class="exam-skel"></span><span class="exam-skel"></span><span class="exam-skel"></span></div>
+    <div class="exam-skel-card" aria-hidden="true"><span class="exam-skel"></span><span class="exam-skel"></span><span class="exam-skel"></span></div>
+    <div class="exam-skel-card" aria-hidden="true"><span class="exam-skel"></span><span class="exam-skel"></span><span class="exam-skel"></span></div>
+  </div>
 </div>
 
 <!-- 考核模态 -->
@@ -366,13 +405,31 @@ a{text-decoration:none;color:inherit}
       <span id="em-progress-label">1 / 10</span>
       <div class="em-bar"><div class="em-fill" id="em-fill" style="width:10%"></div></div>
     </div>
+    <!-- LS11-103：旧维度题提示；由 startExam/startFullExam 按题源切换，读屏为 role=note -->
+    <div class="em-legacy-note" id="em-legacy-note" role="note" hidden>旧维度题，暂不计入画像——可练习、可看分，但不写成绩、台账与掌握分</div>
     <div class="em-body" id="em-body"></div>
     <div class="em-foot" id="em-foot"></div>
   </div>
 </div>
 
+<!-- LS11-108：刷新后恢复作答提示 -->
+<div id="exam-draft-prompt" role="dialog" aria-modal="true" aria-labelledby="exam-draft-title" aria-describedby="exam-draft-desc">
+  <div id="exam-draft-box">
+    <h2 id="exam-draft-title">恢复上次作答？</h2>
+    <p id="exam-draft-desc"></p>
+    <div id="exam-draft-actions">
+      <button type="button" class="em-btn em-btn-secondary" onclick="discardExamDraft()">放弃草稿</button>
+      <button type="button" class="em-btn em-btn-primary" id="exam-draft-restore-btn" onclick="restoreExamDraft()">恢复作答</button>
+    </div>
+  </div>
+</div>
+
 <div class="footer-note"><br>© 2026 fengsheng.tech · <span data-truth-badge></span></div>
 
+<!-- LS11-107：非关键脚本移出 <head>，到正文末尾按原顺序执行，避免阻塞首屏解析 -->
+<script src="/js/domain-config.js"></script>
+<script src="/js/academy-ledger.js"></script>
+<script src="/js/person.js"></script>
 <script src="/academy/exam-results.js"></script>
 <script src="/academy/context-links.js"></script>
 <script src="/academy/decor-stages.generated.js"></script>
@@ -630,6 +687,7 @@ var EXAM_DB = {
 // ============================================================
 var EXAM_DB_DECOR = {
   'DIM-1': {
+    legacy: true,
     name: '户型诊断', desc: '量房与户型分析——承重墙、采光通风、动静分区与动线缺陷，先看清房子再谈方案', total: 10,
     questions: [
       { q:'家装公司公域获客（抖音/小红书）的核心是？', opts:['发装修完工图','短内容输出 + 人设建立（全案设计师/工长 IP）','只发报价','追求视频数量'], a:1, src:'PROC-公域获客方法论', roles:'all' },
@@ -645,6 +703,7 @@ var EXAM_DB_DECOR = {
     ],
   },
   'DIM-2': {
+    legacy: true,
     name: '方案呈现', desc: '平面方案 + 效果图 + 材料搭配，把设计意图讲成客户听得懂的生活场景', total: 10,
     questions: [
       { q:'客户说"我想装北欧风"，显性需求是？', opts:['北欧风格','预算','工期','环保等级'], a:0, src:'PROC-需求分层', roles:'all' },
@@ -660,6 +719,7 @@ var EXAM_DB_DECOR = {
     ],
   },
   'DIM-3': {
+    legacy: true,
     name: '透明报价', desc: '分项报价与三档档次——预算拆解、增项预警、同类对比，让客户知道每一笔花在哪', total: 10,
     questions: [
       { q:'全案设计 vs 单项设计（只做平面），核心区别是？', opts:['价格更高','从平面 → 效果 → 材料 → 预算 → 施工 全链路统一协调，避免后期风格/预算冲突','设计师级别不同','耗时更短'], a:1, src:'PROC-全案设计框架', roles:'all' },
@@ -675,6 +735,7 @@ var EXAM_DB_DECOR = {
     ],
   },
   'DIM-4': {
+    legacy: true,
     name: '合同解读', desc: '闭口价、增项条款、质保责任——签约前把权责边界和风险讲清楚', total: 10,
     questions: [
       { q:'向客户讲解 3D 效果图的正确顺序是？', opts:['从客厅到卧室','先讲"生活场景"（早上出门/晚上回家/周末聚餐）→ 再讲设计亮点 → 最后讲材料和预算','先讲预算','先讲材料'], a:1, src:'SCRIPT-效果图讲解话术', roles:'all' },
@@ -690,6 +751,7 @@ var EXAM_DB_DECOR = {
     ],
   },
   'DIM-5': {
+    legacy: true,
     name: '施工管理', desc: '图纸会审、工种衔接、材料进场与工期节点，把设计方案落到工地', total: 10,
     questions: [
       { q:'施工交底前必须做的第一件事是？', opts:['通知工长','图纸会审（设计师 + 项目经理 + 工长一起过一遍，标注承重墙/管线/水电点位）','通知客户','买材料'], a:1, src:'PROC-图纸会审流程', roles:'all' },
@@ -705,6 +767,7 @@ var EXAM_DB_DECOR = {
     ],
   },
   'DIM-6': {
+    legacy: true,
     name: '验收标准', desc: '国标与行业验收规范——隐蔽工程、竣工验收、问题整改的判定尺子', total: 10,
     questions: [
       { q:'竣工验收的国家标准是？', opts:['自己看着好就行','GB 50210《建筑装饰装修工程质量验收标准》——墙面平整度 ≤2mm / 瓷砖缝隙 ≤1mm / 水电点位通电测试','客户说满意就行','工长说合格就行'], a:1, src:'STD-竣工验收标准', roles:'all' },
@@ -720,6 +783,7 @@ var EXAM_DB_DECOR = {
     ],
   },
   'DIM-7': {
+    legacy: true,
     name: '数字化工具', desc: '设计软件、项目管理系统、客户跟进 CRM 的高效使用', total: 10,
     questions: [
       { q:'家装设计师用酷家乐/3D max 做效果图时，最重要的底线是？', opts:['直接导出，省时间','效果图必须基于现场勘测的真实尺寸 → 避免"好看但做不出来"','让客户自己判断','不用 3D 软件'], a:1, src:'ABIL-设计软件使用准则', roles:'all' },
@@ -810,6 +874,42 @@ var EXAM_DB_DECOR = {
     ],
   },
 };
+
+// ============================================================
+//  LS11-103 · 旧维度题（家装 DIM-1~7）
+//  现役家装硬技能题库正文仍是交易旧维度内容：保留练习与看分，
+//  但不写成绩键、台账、掌握分与能力画像。标记只在 DECOR 生效，
+//  TRANSACTION 及其他领域题库不带 legacy，行为不变。
+// ============================================================
+function legacyExamDims(domain) {
+  var target = domain || CURRENT_DOMAIN;
+  if (target !== 'DECOR') return [];
+  var codes = [];
+  Object.keys(EXAM_DB_DECOR).forEach(function (code) {
+    if (EXAM_DB_DECOR[code] && EXAM_DB_DECOR[code].legacy === true) codes.push(code);
+  });
+  return codes;
+}
+function isLegacyExamDim(dim, domain) {
+  return !!(dim && legacyExamDims(domain).indexOf(dim) !== -1);
+}
+// 整卷判定：家装 7 个硬技能维度全部为旧维度题时，岗位综合卷同样不计分、不回写
+function isLegacyExamAttempt(exam) {
+  if (!exam) return false;
+  if (exam._isRolePaper) return legacyExamDims(exam._domain || CURRENT_DOMAIN).length === DIM_ORDER.length;
+  return isLegacyExamDim(exam.dim, exam._domain || CURRENT_DOMAIN);
+}
+// 供 js/person.js 的画像/掌握分写入口读取，判定只保留一处
+window.__FS_LEGACY_EXAM_DIMS = legacyExamDims;
+// 102 head（ba03bc7）已删除 saveRolePaperResult；存在时才包裹，保证同一补丁双基线可用
+if (typeof saveRolePaperResult === 'function' && !saveRolePaperResult.__fsLegacyGuard) {
+  var __fsSaveRolePaperResult = saveRolePaperResult;
+  saveRolePaperResult = function (result) {
+    if (isLegacyExamAttempt(currentExam)) return;
+    return __fsSaveRolePaperResult.apply(this, arguments);
+  };
+  saveRolePaperResult.__fsLegacyGuard = true;
+}
 
 // ===== 双轨维度排序定义（必须在 bootstrap 之前定义）=====
 var DIM_ORDER = ['DIM-1','DIM-2','DIM-3','DIM-4','DIM-5','DIM-6','DIM-7'];
@@ -953,46 +1053,92 @@ function syncExamPositionUrl() {
   syncExamContextLinks();
 }
 
+// LS11-107：岗位权重走「缓存先行 + 网络回填」，首访用 <head> 提前发起的 Promise。
+var EXAM_POSITIONS_CACHE_KEY = 'fs_exam_positions_cache_v1';
+var EXAM_POSITIONS_CACHE_TTL = 24 * 60 * 60 * 1000;
+
+function readExamPositionsCache() {
+  try {
+    var raw = localStorage.getItem(EXAM_POSITIONS_CACHE_KEY);
+    if (!raw) return null;
+    var obj = JSON.parse(raw);
+    if (!obj || !obj.data || !obj.data.domains) return null;
+    if (Date.now() - Number(obj.fetchedAt || 0) > EXAM_POSITIONS_CACHE_TTL) return null;
+    return obj.data;
+  } catch (e) { return null; }
+}
+
+function writeExamPositionsCache(data) {
+  try {
+    localStorage.setItem(EXAM_POSITIONS_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), data: data }));
+  } catch (e) { /* 存储满/隐私模式：不影响本次渲染 */ }
+}
+
+function fetchExamPositionsData() {
+  var seed = window.__fsExamPositionsJson;
+  window.__fsExamPositionsJson = null;
+  function network() {
+    return fetch('/data/v3/dimensions_multi.json').then(function(r){ return r.ok ? r.json() : null; });
+  }
+  return (seed && typeof seed.then === 'function')
+    ? seed.then(function(d){ return d || network(); })
+    : network();
+}
+
+function applyExamPositionsData(dm) {
+  if (!dm || !dm.domains) throw new Error('no dimensions');
+  var domain = dm.domains[CURRENT_DOMAIN] || {};
+  EXAM_POSITIONS = {};
+  EXAM_POSITION_LIST = (domain.positions || []).map(function(p){
+    var weights = {}, names = {};
+    (p.dimensions || []).forEach(function(x){
+      var code = 'DIM-' + x.dim_id;
+      weights[code] = Number(x.weight) || 0;
+      names[code] = x.dim_name || code;
+    });
+    var rec = {
+      domain:CURRENT_DOMAIN,
+      position_id:p.position_id,
+      position_name:p.position_name,
+      weights:weights,
+      names:names
+    };
+    EXAM_POSITIONS[p.position_id] = rec;
+    return rec;
+  });
+  // 家装五岗位均由权威表提供（含 FOREMAN / QA_INSPECTOR），不再补目录兜底岗位。
+  EXAM_POSITION = resolveExamPosition(EXAM_POSITION_LIST);
+  if (EXAM_POSITION) {
+    try { localStorage.setItem('fs_care_position_' + CURRENT_DOMAIN, EXAM_POSITION); } catch(e){}
+  }
+  syncExamPositionUrl();
+  renderExamPositions();
+}
+
 function loadExamPositions() {
   var requestDomain = CURRENT_DOMAIN;
   EXAM_POSITIONS = {};
   EXAM_POSITION_LIST = [];
   renderExamDomainSelect();
-  fetch('/data/v3/dimensions_multi.json')
-    .then(function(r){ return r.ok ? r.json() : null; })
+  var cached = readExamPositionsCache();
+  if (cached) {
+    try { applyExamPositionsData(cached); } catch(e) { /* 坏缓存直接走网络 */ }
+  }
+  fetchExamPositionsData()
     .then(function(dm){
       if (!dm || !dm.domains) throw new Error('no dimensions');
+      writeExamPositionsCache(dm);
       if (requestDomain !== CURRENT_DOMAIN) return;
-      var domain = dm.domains[CURRENT_DOMAIN] || {};
-      EXAM_POSITION_LIST = (domain.positions || []).map(function(p){
-        var weights = {}, names = {};
-        (p.dimensions || []).forEach(function(x){
-          var code = 'DIM-' + x.dim_id;
-          weights[code] = Number(x.weight) || 0;
-          names[code] = x.dim_name || code;
-        });
-        var rec = {
-          domain:CURRENT_DOMAIN,
-          position_id:p.position_id,
-          position_name:p.position_name,
-          weights:weights,
-          names:names
-        };
-        EXAM_POSITIONS[p.position_id] = rec;
-        return rec;
-      });
-      // 家装五岗位均由权威表提供（含 FOREMAN / QA_INSPECTOR），不再补目录兜底岗位。
-      EXAM_POSITION = resolveExamPosition(EXAM_POSITION_LIST);
-      if (EXAM_POSITION) {
-        try { localStorage.setItem('fs_care_position_' + CURRENT_DOMAIN, EXAM_POSITION); } catch(e){}
-      }
-      syncExamPositionUrl();
-      renderExamPositions();
+      applyExamPositionsData(dm);
     })
     .catch(function(){
       if (requestDomain !== CURRENT_DOMAIN) return;
+      if (cached && EXAM_POSITION_LIST.length) return; // 缓存已撑住首屏，静默降级
       var box = document.getElementById('position-exam-buttons');
-      if (box) box.innerHTML = '<span style="font-size:12px;color:#555">岗位权重加载失败，仍可参加下方单维度专项考试</span>';
+      if (box) {
+        box.setAttribute('aria-busy', 'false');
+        box.innerHTML = '<span style="font-size:12px;color:#555">岗位权重加载失败，仍可参加下方单维度专项考试</span>';
+      }
     });
 }
 
@@ -1005,6 +1151,7 @@ function examEsc(value) {
 function renderExamPositions() {
   var box = document.getElementById('position-exam-buttons');
   if (!box) return;
+  box.setAttribute('aria-busy', 'false');
   if (!EXAM_POSITION_LIST.length) {
     box.innerHTML = '<span style="font-size:12px;color:#555">当前领域暂未配置岗位，请使用单维度专项考试</span>';
     updateExamPositionHint();
@@ -1118,6 +1265,7 @@ async function startRolePaper() {
     document.getElementById('em-title').textContent = '💼 ' + rec.position_name + ' · 岗位综合卷（' + shuffled.length + ' 题）';
     reviewMode = false;
     renderQuestion();
+    saveExamDraft();
     fsTrackSafe('role_paper_start', { domain:currentExam._domain, position:rec.position_id, total:shuffled.length, quota:paper.quota });
   } catch(e) {
     alert('岗位综合卷暂时无法开始：' + e.message + '。可先参加下方单维度专项考试。');
@@ -1200,8 +1348,10 @@ async function getMergedExamDB(capPerDim) {
   return merged;
 }
 
-// 覆盖 EXAM_DB 渲染——页面 load 时异步拉取 qbank 并刷新卡片
-(function bootstrapQbank() {
+// 覆盖 EXAM_DB 渲染——异步拉取 qbank 并刷新卡片
+// LS11-107：题库增强（167KB quiz.json + 合并）不属于首屏关键路径，拆到首帧后的空闲时段执行；
+// 首屏先用内联硬编码题库渲染卡片，岗位区与卡片骨架不等待网络。
+function bootstrapQbank() {
   if (typeof window === 'undefined') return;
   var CURR_DOMAIN = normalizeExamDomain(new URLSearchParams(location.search).get('domain'));
   // DECOR 域：直接用家装硬编码题库（不走 qbank，qbank 全是经纪人题）
@@ -1216,7 +1366,7 @@ async function getMergedExamDB(capPerDim) {
     var totalQs = Object.values(EXAM_DB).reduce(function(s,d){ return s + d.total; }, 0);
     var sub = document.querySelector('.pg-sub');
     if (sub) {
-      sub.textContent = '（共 ' + totalQs + ' 题 · 每次开考从每维 10 题备选池随机抽 5 题 · 选项自动打乱 · 分数回写到能力画像）';
+      sub.textContent = '（共 ' + totalQs + ' 题 · 每次开考从每维 10 题备选池随机抽 5 题 · 选项自动打乱 · 旧维度题，暂不计入画像）';
     }
     renderGrid();
     console.log('✅ DECOR 题库加载完成，总题数 ' + totalQs);
@@ -1263,7 +1413,26 @@ async function getMergedExamDB(capPerDim) {
     renderGrid();
     console.log('✅ EXAM_DB 合并完成，总题数 ' + totalQs);
   });
-})();
+}
+
+// DECOR 题库在本地硬编码里，立即渲染避免「交易卡片 → 家装卡片」闪烁；
+// 其余领域的网络题库增强延后到首帧后的空闲时段（拆包 + 延迟）。
+function scheduleQbankBootstrap() {
+  if (typeof window === 'undefined') return;
+  var curr = normalizeExamDomain(new URLSearchParams(location.search).get('domain'));
+  if (curr === 'DECOR') { bootstrapQbank(); return; }
+  var run = function(){ bootstrapQbank(); };
+  var idle = function(){
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1500 });
+    else setTimeout(run, 80);
+  };
+  var afterPaint = function(){
+    requestAnimationFrame(function(){ requestAnimationFrame(idle); });
+  };
+  if (document.readyState === 'complete') afterPaint();
+  else window.addEventListener('load', afterPaint, { once: true });
+}
+scheduleQbankBootstrap();
 
 // ===== 双轨维度排序定义（已在 EXAM_DB 后定义，此处保留注释）=====
 // DIM_ORDER / SOFT_DIM_ORDER 已在上方 L394 定义
@@ -1272,6 +1441,121 @@ async function getMergedExamDB(capPerDim) {
 var currentExam = null;  // { dim, idx, answers: [selected], answers: [selected], startTime }
 var examRoleLearning = null;
 var examPracticeCatalog = null;
+
+// ============================================================
+//  LS11-108 · 刷新草稿（答案 / 当前位置 / 时间戳）
+//  - 每次作答与翻页写 localStorage；刷新后提示「恢复上次作答？」
+//  - 提交成功清除草稿；放弃草稿显式清除
+//  - TODO(LS11-304): 草稿目前仅存本机 localStorage；待 LS11-304 接入服务端同步与跨设备恢复。
+// ============================================================
+var EXAM_DRAFT_KEY = 'fs_exam_draft_v1';
+var EXAM_DRAFT_TTL = 24 * 60 * 60 * 1000;
+
+function saveExamDraft() {
+  if (!currentExam || !Array.isArray(currentExam._qs) || !currentExam._qs.length) return;
+  try {
+    var titleEl = document.getElementById('em-title');
+    localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify({
+      v: 1,
+      savedAt: Date.now(),
+      domain: currentExam._domain || CURRENT_DOMAIN,
+      exam: {
+        dim: currentExam.dim,
+        idx: currentExam.idx,
+        answers: currentExam.answers,
+        _qs: currentExam._qs,
+        _total: currentExam._total,
+        _isRolePaper: !!currentExam._isRolePaper,
+        _domain: currentExam._domain,
+        _positionId: currentExam._positionId,
+        _positionName: currentExam._positionName,
+        _quota: currentExam._quota,
+        _startedAt: currentExam._startedAt,
+        _title: titleEl ? titleEl.textContent : ''
+      }
+    }));
+  } catch (e) { /* 隐私模式/存储满：草稿不可用不影响考试 */ }
+}
+
+function clearExamDraft() {
+  try { localStorage.removeItem(EXAM_DRAFT_KEY); } catch (e) {}
+  hideExamDraftPrompt();
+}
+
+function readExamDraft() {
+  try {
+    var draft = JSON.parse(localStorage.getItem(EXAM_DRAFT_KEY) || 'null');
+    if (!draft || draft.v !== 1 || !draft.exam) return null;
+    if (Date.now() - Number(draft.savedAt || 0) > EXAM_DRAFT_TTL) return null;
+    if (draft.domain !== CURRENT_DOMAIN) return null;
+    var exam = draft.exam;
+    if (!Array.isArray(exam._qs) || !exam._qs.length) return null;
+    if (!Array.isArray(exam.answers) || exam.answers.length !== exam._qs.length) return null;
+    var total = Number(exam._total) || exam._qs.length;
+    exam._total = total;
+    exam.idx = Math.max(0, Math.min(Number(exam.idx) || 0, total - 1));
+    return draft;
+  } catch (e) { return null; }
+}
+
+function formatExamDraftTime(ts) {
+  try {
+    return new Date(Number(ts)).toLocaleString('zh-CN', {
+      month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+    });
+  } catch (e) { return ''; }
+}
+
+function hideExamDraftPrompt() {
+  var prompt = document.getElementById('exam-draft-prompt');
+  if (prompt) prompt.classList.remove('show');
+}
+
+function maybePromptExamDraft() {
+  var draft = readExamDraft();
+  if (!draft) { hideExamDraftPrompt(); return false; }
+  var desc = document.getElementById('exam-draft-desc');
+  if (desc) {
+    var title = (draft.exam._title || (draft.exam.dim + ' · 岗位考核')).replace(/\s+/g, ' ').trim();
+    desc.textContent = '检测到「' + title + '」的作答草稿：上次作答于 ' +
+      formatExamDraftTime(draft.savedAt) + '，停在第 ' + (draft.exam.idx + 1) + '/' +
+      draft.exam._total + ' 题。恢复后可继续作答；放弃则清除该草稿。';
+  }
+  var prompt = document.getElementById('exam-draft-prompt');
+  if (prompt) prompt.classList.add('show');
+  var btn = document.getElementById('exam-draft-restore-btn');
+  if (btn && typeof btn.focus === 'function') { try { btn.focus(); } catch (e) {} }
+  return true;
+}
+
+function restoreExamDraft() {
+  var draft = readExamDraft();
+  if (!draft) { hideExamDraftPrompt(); return; }
+  currentExam = draft.exam;
+  reviewMode = false;
+  var overlay = document.getElementById('exam-overlay');
+  if (overlay) overlay.classList.add('show');
+  var titleEl = document.getElementById('em-title');
+  if (titleEl) titleEl.textContent = currentExam._title || (currentExam.dim + ' · 岗位考核');
+  hideExamDraftPrompt();
+  renderQuestion();
+  fsTrackSafe('exam_draft_restore', {
+    domain: currentExam._domain || CURRENT_DOMAIN,
+    dim: currentExam.dim,
+    idx: currentExam.idx,
+    total: currentExam._total,
+    role_paper: !!currentExam._isRolePaper
+  });
+}
+
+function discardExamDraft() {
+  var draft = readExamDraft();
+  clearExamDraft();
+  fsTrackSafe('exam_draft_discard', {
+    domain: draft ? draft.domain : CURRENT_DOMAIN,
+    dim: draft ? draft.exam.dim : ''
+  });
+}
 
 try {
   Promise.all([
@@ -1325,6 +1609,11 @@ function buildWrongSnapshot(qs, answers, dim) {
 
 function saveResults(dim, score, total, answers, meta, options) {
   options = options || {};
+  // LS11-103：旧维度题只练习、不计分——成绩键、台账、历史一律不写（含家装旧维度岗位卷整卷）
+  // 判定函数由本题库模块提供；独立抽取 saveResults 的测试/工具没有该函数时按“无旧维度”处理
+  var legacyDimCheck = typeof isLegacyExamDim === 'function' ? isLegacyExamDim : null;
+  if (legacyDimCheck && legacyDimCheck(dim, (meta && meta.domain) || CURRENT_DOMAIN)) return;
+  if (dim === 'ROLE_PAPER' && meta && meta.domain === 'DECOR') return;
   // 一次提交只用一个时间戳：调用方传入 attemptTs，旧键/台账/Person 三处对齐，旧键回扫可按 ts+pct 归并
   var recordTs = options.timestamp || new Date().toISOString();
   var record = Object.assign({ score: score, total: total, pct: Math.round(score/total*100), timestamp: recordTs, answers: answers }, meta || {});
@@ -1530,6 +1819,7 @@ function getProfileScores() {
 function renderGrid() {
   var results = loadResults();
   var grid = document.getElementById('card-grid');
+  if (grid) grid.setAttribute('aria-busy', 'false');
   grid.innerHTML = '';
   var roleDims = ROLE_DIM_MAP[currentRole] || ROLE_DIM_MAP.all; // 防御：角色未配置时 fallback all
   var profileScores = getProfileScores();
@@ -1602,11 +1892,16 @@ function buildExamCard(dim, results, profileScores) {
     if (isWeak) badge = '<span style="background:#c46a3a;color:#f7f4ef;font-size:10px;padding:2px 6px;border-radius:8px;font-weight:700;margin-left:4px">⚠️ 弱项</span>';
     else if (isStrong) badge = '<span style="background:#3d5a3e;color:#f7f4ef;font-size:10px;padding:2px 6px;border-radius:8px;font-weight:700;margin-left:4px">⭐ 强项</span>';
     var profileHint = profileScore != null ? '<div style="font-size:10.5px;color:' + (isWeak ? '#c46a3a' : '#555') + ';margin-top:2px">📊 画像分 ' + profileScore + (isWeak ? ' · 建议优先补强' : '') + '</div>' : '';
+    // LS11-103：旧维度题卡片明示只看分、不回写（可练习，不误伤非旧题）
+    var legacyHint = db.legacy
+      ? '<div class="e-legacy" style="font-size:10.5px;color:#8a4b1f;font-weight:700;margin-top:2px">旧维度题，暂不计入画像</div>'
+      : '';
     card.innerHTML =
       '<span class="e-dim">' + dim + ' ' + db.name + badge + '</span>' +
       '<div class="e-count">' + EXAM_Q_PER_DIM + '</div>' +
       '<div class="e-name">' + db.name + '专项' + (r ? '<span class="e-score-badge">上次 ' + r.pct + '分</span>' : '') + '</div>' +
       '<div class="e-desc">每次开考从 ~' + db.total + ' 题备选池随机抽 ' + EXAM_Q_PER_DIM + ' 题</div>' +
+      legacyHint +
       profileHint +
       '<div class="e-bar"><div class="e-bar-fill" style="width:' + (done/EXAM_Q_PER_DIM*100) + '%"></div></div>' +
       '<div class="e-bar-label">' + (r ? '已考 ' + done + '/' + EXAM_Q_PER_DIM + ' · 上次得分 ' + r.pct : '未开始 · 每次 ' + EXAM_Q_PER_DIM + ' 题（备选池 ' + db.total + ' 题）') + '</div>';
@@ -1673,18 +1968,29 @@ function startExam(dim) {
   document.getElementById('exam-overlay').classList.add('show');
   var roleLabel = currentRole !== 'all' ? (' · ' + ({buyer:'买家',seller:'卖家',renter:'租客',landlord:'业主',investor:'投资客'})[currentRole]) : '';
   document.getElementById('em-title').textContent = dim + ' · ' + db.name + roleLabel + ' · 岗位考核';
+  // LS11-103：旧维度题卷在作答与结果页持续标注“不计入画像”
+  var legacyNote = document.getElementById('em-legacy-note');
+  if (legacyNote) legacyNote.hidden = db.legacy !== true;
   reviewMode = false;
   renderQuestion();
+  saveExamDraft();
 }
 
 function closeExam() {
   document.getElementById('exam-overlay').classList.remove('show');
+  var legacyNote = document.getElementById('em-legacy-note');
+  if (legacyNote) legacyNote.hidden = true;
   renderGrid();
 }
 
 function startFullExam() {
   // 全维度考核复用岗位综合卷：按岗位权重覆盖全部维度出题，而不是占位按钮
-  if (typeof examPositionRecord === 'function' && examPositionRecord()) { startRolePaper(); return; }
+  if (typeof examPositionRecord === 'function' && examPositionRecord()) {
+    var legacyNote = document.getElementById('em-legacy-note');
+    if (legacyNote) legacyNote.hidden = legacyExamDims(CURRENT_DOMAIN).length === 0;
+    startRolePaper();
+    return;
+  }
   var bar = document.getElementById('position-exam-bar');
   if (bar) {
     bar.scrollIntoView({ behavior:'smooth', block:'center' });
@@ -1762,11 +2068,13 @@ function selectOption(i) {
   foot.innerHTML = idx === currentExam._total - 1
     ? '<button class="em-btn em-btn-primary" onclick="submitExam()">提交 →</button>'
     : '<button class="em-btn em-btn-primary" onclick="nextQuestion()">下一题 →</button>';
+  saveExamDraft();
 }
 
 function nextQuestion() {
   currentExam.idx++;
   renderQuestion();
+  saveExamDraft();
 }
 
 // ========== 结果页 ==========
@@ -1867,6 +2175,9 @@ function submitExam() {
       }, { skipHistory:true, keepBest:true, ledgerId: attemptId + ':' + dim, timestamp: attemptTs });
     });
   }
+
+  // LS11-108：成绩已成功落盘，提交成功即清除刷新草稿
+  clearExamDraft();
 
   // V2.2 七事件埋点: test_submit
   fsTrackSafe('test_submit', Object.assign({ dim: currentExam.dim, dim_name: (db && db.name) || '', score: score, total: total, pct: pct, grade: grade, correct_count: score, wrong_count: total - score }, paperMeta));
@@ -2042,12 +2353,34 @@ function exportWrong(format) {
 // ========== 初始渲染 ==========
 renderGrid();
 loadExamPositions();
+// LS11-108：本域存在未过期草稿时，先提示恢复，不自动开新卷
+maybePromptExamDraft();
+
+// LS11-103：旧维度题结果页文案纠偏——成绩照常展示，但明示“不计入画像”。
+// 用包装而非改 submitExam 主体，保证同一补丁同时适配 208c064 与 102 head（ba03bc7）。
+(function () {
+  if (typeof window.submitExam !== 'function' || window.submitExam.__fsLegacyCopyFixed) return;
+  var originalSubmitExam = window.submitExam;
+  window.submitExam = function () {
+    var result = originalSubmitExam.apply(this, arguments);
+    try {
+      if (isLegacyExamAttempt(currentExam)) {
+        var saved = document.querySelector('#em-body .er-saved');
+        if (saved) saved.textContent = '📌 旧维度题 · 本次不计分，未写入成绩、台账与能力画像';
+        var desc = document.querySelector('#em-body .er-desc');
+        if (desc) desc.innerHTML = desc.innerHTML.replace('已回写能力画像！', '仅用于自测，不计入能力画像。');
+      }
+    } catch (e) { /* 文案纠偏失败不影响成绩展示 */ }
+    return result;
+  };
+  window.submitExam.__fsLegacyCopyFixed = true;
+})();
 
 // 支持 ?dim=DIM-x 直接进入对应维度考核；编码与题库非空均校验，避免前缀误匹配和空白考试。
 var requestedExamDim = __dp.get('dim') || '';
 import('/academy/exam/role-exam.mjs').then(function(mod) {
   var deepLinkedDim = mod.resolveExamDimension(requestedExamDim, EXAM_DB);
-  if (deepLinkedDim) {
+  if (deepLinkedDim && !readExamDraft()) {
     setTimeout(function() { startExam(deepLinkedDim); }, 300);
   }
 }).catch(function() { /* 深链增强失败时仍可手动选择维度 */ });
