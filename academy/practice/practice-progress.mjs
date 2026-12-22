@@ -59,7 +59,7 @@ export function practiceAttemptTotal(journalRaw, legacyDone, legacyAttempts, dom
     const rows = Array.isArray(rowsByScene[sceneId]) ? rowsByScene[sceneId] : [];
     rows.forEach(row => {
       if (!row || row.completed === false) return;
-      const rowDomain = row.domain ? String(row.domain).toUpperCase() : 'TRANSACTION';
+      const rowDomain = legacyPracticeDoneDomain(sceneId, row);
       if (rowDomain === normalizedDomain) total += 1;
     });
   }
@@ -70,7 +70,7 @@ export function practiceAttemptTotal(journalRaw, legacyDone, legacyAttempts, dom
     if (journalAttempts > 0) continue;
     const rows = Array.isArray(rowsByScene[sceneId]) ? rowsByScene[sceneId] : [];
     const hasLegacyRows = rows.some(row => row && row.completed !== false
-      && (row.domain ? String(row.domain).toUpperCase() : 'TRANSACTION') === normalizedDomain);
+      && legacyPracticeDoneDomain(sceneId, row) === normalizedDomain);
     if (hasLegacyRows) continue;
     total += 1;
   }
