@@ -1974,7 +1974,7 @@ window.FSJson = (function () {
     <!-- ===== 🆕 价值引导区（经纪人打开 5 秒看懂） ===== -->
     <div class="value-intro" id="value-intro">
       <h1 class="vi-title">这个站就干一件事：<span class="vi-highlight">你陪客户到哪一步了？点一下，我告诉你下一步该干啥</span></h1>
-      <p class="vi-sub">不用背话术，不用瞎摸索。选阶段 → 看 3 个引导问题 → 模拟客户练一把 → 5 分钟小测（当前岗位可练 <span id="ws-quiz-count">—</span> 题）</p>
+      <p class="vi-sub">不用背话术，不用瞎摸索。选阶段 → 看 3 个引导问题 → 模拟客户练一把 → 5 分钟小测（当前岗位题库 <span id="ws-quiz-count">—</span> 道，含通用题；本次抽 5 道）</p>
       <div class="vi-actions">
         <a class="vi-btn vi-btn-primary" href="/care-test/">🎯 5 分钟出你的「丢单预警」</a>
         <span class="vi-or">或</span>
@@ -3115,7 +3115,7 @@ window.FSJson = (function () {
     // 🆕 2.6 动态题库加载（基础 + 高阶，按岗位自动选文件）
     var quizCache = {}; // { role: { base: quizData, highorder: quizData } }
     var ROLE_QUIZ_MAP = {
-      // 基础题库（11474 题自动生成）
+      // 基础题库（quiz_generated 11,474 题是通用生成题全集；其他岗位基础文件均为其子集）
       "BROKER":     { base: "quiz_generated.json",   high: "quiz_highorder_broker.json" },
       "LEASE":      { base: "quiz_lease.json",       high: "quiz_highorder_lease.json" },
       "ELDER":      { base: "quiz_elder.json",       high: "quiz_highorder_elder.json" },
@@ -3137,7 +3137,7 @@ window.FSJson = (function () {
     }
     function quizCount(d) { return d && Array.isArray(d.questions) ? d.questions.length : 0; }
     // 岗位题量摘要：来自 data/quiz_loadable.json（约 8KB，构建期生成的真实题量）。
-    // 首屏只读这份摘要，"当前岗位可练 X 题"不必为此拉 12.5MB 全量题库。
+    // 首屏只读这份摘要，"当前岗位题库 X 题"不必为此拉 12.5MB 全量题库。
     var quizCounts = {};          // role -> 题量（基础 + 高阶）
     var quizCountsPromise = null;
     function loadQuizCounts() {
@@ -3158,7 +3158,7 @@ window.FSJson = (function () {
         .catch(function(){ return quizCounts; });
       return quizCountsPromise;
     }
-    // 刷新「当前岗位可练 X 题」：题库就绪/岗位切换后都走这里，避免只写一次
+    // 刷新「当前岗位题库 X 题」：题库就绪/岗位切换后都走这里，避免只写一次
     function refreshPositionQuizCount(role){
       var q = quizCache[role];
       var n = q ? (quizCount(q.base) + quizCount(q.high)) : quizCounts[role];
@@ -4154,13 +4154,13 @@ window.FSJson = (function () {
           if(t && t.summary && t.summary.entries_total){
             var lbl = document.getElementById("kbEntryCountLabel");
             if(lbl) lbl.textContent = t.summary.entries_total.toLocaleString() + "条专业词条";
-            // B 口径：只显示「当前岗位可练 X 题」（运行时按岗位题库算），不出现全局题库总量。
+            // B 口径：只显示「当前岗位题库 X 题」（运行时按岗位题库算），不出现全局题库总量。
             // 题量读 quiz_loadable.json 摘要即可；首屏不为此拉全量题库（12.5MB）
             var quizJob = (typeof loadQuizCounts === "function")
               ? loadQuizCounts()
               : Promise.resolve(null);
             return quizJob.then(function(){
-              // 题量摘要到位后：刷新「当前岗位可练 X 题」与成长条文案
+              // 题量摘要到位后：刷新「当前岗位题库 X 题」与成长条文案
               refreshPositionQuizCount(role);
             });
           } else {
@@ -4343,7 +4343,7 @@ window.FSJson = (function () {
       currentPosition = pid;  // ← 同步全局，Evidence 区能取到正确岗位
       // 页内切岗位后「练」入口必须跟着换（此前只在 renderDomain 里回填，切岗位会停在旧值）
       if(typeof syncPracticeEntry === "function") syncPracticeEntry(pid);
-      // 岗位切换后按新岗位题量摘要刷新「当前岗位可练 X 题」（不触发全量题库下载）
+      // 岗位切换后按新岗位题量摘要刷新「当前岗位题库 X 题」（不触发全量题库下载）
       if(typeof loadQuizCounts === "function"){
         loadQuizCounts().then(function(){ refreshPositionQuizCount(pid); }).catch(function(){});
       }
@@ -5886,7 +5886,7 @@ window.FSJson = (function () {
 
     // 渲染路径（哪些步骤完成了）
     const pathEl = document.getElementById('gb-path');
-    // B 口径：微测步骤只显示「当前岗位可练 X 题」，运行时按当前岗位题库计算
+    // B 口径：微测步骤只显示「当前岗位题库 X 题」，运行时按当前岗位题库计算
     const positionQuiz = quizCache[currentPosition] || quizCache['BROKER'];
     const positionQuizTotal = positionQuiz
       ? (quizCount(positionQuiz.base) + quizCount(positionQuiz.high))
@@ -5895,7 +5895,7 @@ window.FSJson = (function () {
       { done: hasTest,              label: '✅ 测评',           next: !hasTest,            link: '/care-test/', sub: '完成能力测评知道短板' },
       { done: sceneCount > 0,       label: '🤖 练场景',         next: hasTest && sceneCount === 0, link: '/ai-advisor/', sub: '模拟客户练 SOP' },
       { done: courseCount > 0,      label: '📖 学知识',         next: hasTest && sceneCount > 0 && courseCount === 0, link: '/knowledge/', sub: '按阶段补知识底座' },
-      { done: examCount > 0,        label: '🎯 过微测',         next: false,               link: '/knowledge/quiz/', sub: positionQuizTotal ? ('当前岗位可练 ' + positionQuizTotal.toLocaleString() + ' 题') : '每阶段 5 分钟小测' },
+      { done: examCount > 0,        label: '🎯 过微测',         next: false,               link: '/knowledge/quiz/', sub: positionQuizTotal ? ('当前岗位题库 ' + positionQuizTotal.toLocaleString() + ' 道（含通用题）') : '每阶段 5 分钟小测' },
     ];
     let pathHTML = '';
     steps.forEach((s, i) => {
@@ -6345,7 +6345,7 @@ window.FSJson = (function () {
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
  *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
@@ -6461,7 +6461,8 @@ window.FSJson = (function () {
       'dictDomainStatNum':    'summary.domains_count',
       'quizStatNum':          'summary.quiz_total_questions',
       'quizStatModules':      'quiz.files_count',
-      'quizHowNum':           'summary.quiz_total_questions',
+      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
+      'quizHowNum':           'summary.self_test_total',
       'heroEntryCount':       'summary.entries_total',
       'heroDomainCount':      'summary.domains_count',
       'kbMetricEntries':      'summary.entries_total',
@@ -6473,18 +6474,16 @@ window.FSJson = (function () {
       'academyQuizCount2':    'summary.exam_transaction_max_questions',
       'academyQuizBig':       'summary.exam_transaction_max_questions',
       'academyQuizTotal':     'summary.exam_transaction_max_questions',
-      'qeTotal':              'summary.quiz_total_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
 
+    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
     var academyDomain = window.CURRENT_DOMAIN
       || new URLSearchParams(window.location.search).get('domain')
       || 'TRANSACTION';
-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
-      ? 'summary.exam_special_questions'
-      : academyDomain === 'DECOR'
-        ? 'summary.exam_decor_questions'
-        : 'summary.exam_transaction_max_questions';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
+      ? 'summary.exam_decor_questions'
+      : 'summary.exam_transaction_max_questions';
     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
     });
@@ -6498,8 +6497,6 @@ window.FSJson = (function () {
 
       var path = LEGACY_MAP[id];
       var val = getTruthAtPath(truth, path);
-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
       if (val !== undefined) {
         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
         var INTEGER_IDS = [
@@ -6507,7 +6504,7 @@ window.FSJson = (function () {
           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
           'guideEntryCount', 'guideDomainCount',
           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
+          'academyQuizTotal', 'kbEntryCountLabel'
         ];
         if (INTEGER_IDS.indexOf(id) !== -1) {
           var fmt = el.getAttribute('data-truth-format') || 'int';
