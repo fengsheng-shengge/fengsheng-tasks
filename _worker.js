@@ -5783,10 +5783,10 @@ export default {
             return '<div style="border-bottom:1px solid #eee;">'
               + '<div style="display:flex;align-items:center;padding:1rem;cursor:pointer;" onclick="var c=document.getElementById(\'' + contentId + '\');c.style.display=c.style.display===\'none\'?\'block\':\'none\';">'
               + '<span style="display:inline-block;padding:.2rem .6rem;border-radius:4px;font-size:.75rem;color:#fff;background:' + typeColor + ';margin-right:1rem;min-width:40px;text-align:center;">' + m.type + '</span>'
-              + '<div style="flex:1;"><div style="font-size:.95rem;color:#2c3e50;">' + m.name + '</div><div style="font-size:.8rem;color:#888;">' + m.size + ' · 点击展开阅读</div></div>'
-              + '<span style="margin-left:1rem;color:#1e6e5e;font-size:.85rem;">展开 ▼</span>'
+              + '<div style="flex:1;"><div style="font-size:.95rem;color:#2c3e50;">' + m.name + '</div><div style="font-size:.8rem;color:#888;">' + m.size + ' · 点击收起</div></div>'
+              + '<span style="margin-left:1rem;color:#1e6e5e;font-size:.85rem;">收起 ▲</span>'
               + '</div>'
-              + '<div id="' + contentId + '" style="display:none;padding:1rem 1.5rem;background:#f8f9f5;border-top:1px solid #eee;">'
+              + '<div id="' + contentId + '" style="padding:1rem 1.5rem;background:#f8f9f5;border-top:1px solid #eee;">'
               + '<div style="font-size:.9rem;color:#333;line-height:1.8;">' + m.content + '</div>'
               + '</div>'
               + '</div>';
