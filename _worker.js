@@ -5339,31 +5339,94 @@ export default {
         '/dashboard/profile': { title: '能力画像', desc: '5 维度（知识/技能/实践/态度/沟通）雷达图，综合 0%' },
         '/dashboard/certificates': { title: '我的证书', desc: '结训后按综合成绩颁发（当前 0/3 已获得）' },
       };
+
+      // 6 周课程数据（含资料列表）
+      var weeksData = [
+        { week: '第1周', theme: '新客开拓与商机转化', ability: '新客开拓力', method: '400五步走 · 站外获客五秘诀 · 房源传递四步走', product: '客户解码器', deliverable: '新客开拓SOP（含AI话术库）', status: '未开始',
+          materials: [
+            { type: '课件', name: '400电话五步走标准流程.pptx', size: '2.4 MB' },
+            { type: '大纲', name: '第1周课程大纲_新客开拓.md', size: '12 KB' },
+            { type: '实训', name: '实训任务_站外获客五秘诀实操.docx', size: '18 KB' },
+            { type: 'SOP', name: '新客开拓SOP模板_含AI话术库.docx', size: '32 KB' },
+          ] },
+        { week: '第2周', theme: '带看成交全链路标准化', ability: '成交转化力', method: '带看三备三核 · 好斡旋奇妙等式 · 二次带看三步走 · 房源匹配三途径 · 房屋介绍四必做', product: '带看报告', deliverable: '带看标准化手册（含AI报告模板）', status: '未开始',
+          materials: [
+            { type: '课件', name: '带看三备三核方法论.pptx', size: '3.1 MB' },
+            { type: '大纲', name: '第2周课程大纲_带看成交.md', size: '14 KB' },
+            { type: '实训', name: '实训任务_二次带看三步走演练.docx', size: '22 KB' },
+            { type: 'SOP', name: '带看标准化手册_含AI报告模板.docx', size: '45 KB' },
+          ] },
+        { week: '第3周', theme: '老客维护与二出留存', ability: '老客维护力 + 定向去化力', method: '老客维护五步法 · 二出招租五步法 · 以出定收两聚焦两把控 · 推广四步 · 整备五项', product: '六维品质测评', deliverable: '老客运营SOP（含AI提醒系统）', status: '未开始',
+          materials: [
+            { type: '课件', name: '老客维护五步法.pptx', size: '2.8 MB' },
+            { type: '大纲', name: '第3周课程大纲_老客维护.md', size: '13 KB' },
+            { type: '实训', name: '实训任务_二出招租五步法实操.docx', size: '20 KB' },
+            { type: 'SOP', name: '老客运营SOP_含AI提醒系统.docx', size: '38 KB' },
+          ] },
+        { week: '第4周', theme: '团队带教与人才储备', ability: '带教辅导力', method: '人员培养四象限 · 人店盘匹配逻辑 · 稳定去化能力奇妙等式', product: 'Agent培养师', deliverable: '带教手册（含AI辅助带教流程）', status: '未开始',
+          materials: [
+            { type: '课件', name: '人员培养四象限.pptx', size: '2.6 MB' },
+            { type: '大纲', name: '第4周课程大纲_团队带教.md', size: '11 KB' },
+            { type: '实训', name: '实训任务_人店盘匹配逻辑演练.docx', size: '19 KB' },
+            { type: 'SOP', name: '带教手册_含AI辅助带教流程.docx', size: '40 KB' },
+          ] },
+        { week: '第5周', theme: 'AI工具实战与决策赋能', ability: 'AI工具应用力', method: 'AI话术生成 · 客户画像分析 · 成交概率预判 · AI辅助谈判', product: '客户解码器 + 带看报告', deliverable: 'AI工具实战手册（含prompt库）', status: '未开始',
+          materials: [
+            { type: '课件', name: 'AI话术生成与客户画像.pptx', size: '3.5 MB' },
+            { type: '大纲', name: '第5周课程大纲_AI工具实战.md', size: '15 KB' },
+            { type: '实训', name: '实训任务_AI辅助谈判演练.docx', size: '24 KB' },
+            { type: 'SOP', name: 'AI工具实战手册_含prompt库.docx', size: '52 KB' },
+          ] },
+        { week: '第6周', theme: '自媒体获客与个人品牌', ability: '自媒体获客力', method: '内容定位三步法 · 短视频获客公式 · 引流转化漏斗 · 个人品牌打造', product: '客户解码器', deliverable: '自媒体获客SOP（含内容模板）', status: '未开始',
+          materials: [
+            { type: '课件', name: '内容定位三步法与短视频公式.pptx', size: '3.3 MB' },
+            { type: '大纲', name: '第6周课程大纲_自媒体获客.md', size: '13 KB' },
+            { type: '实训', name: '实训任务_引流转化漏斗实操.docx', size: '21 KB' },
+            { type: 'SOP', name: '自媒体获客SOP_含内容模板.docx', size: '36 KB' },
+          ] },
+      ];
+
+      // 课程资料详情页：/dashboard/courses/week-N（展示该周所有可下载资料）
+      var courseWeekMatch = flaskPath.match(/^\/dashboard\/courses\/week-(\d)$/);
+      if (courseWeekMatch) {
+        var wkIdx = parseInt(courseWeekMatch[1]) - 1;
+        if (wkIdx >= 0 && wkIdx < weeksData.length) {
+          var wk = weeksData[wkIdx];
+          var matHTML = wk.materials.map(function (m) {
+            var typeColor = m.type === '课件' ? '#1e6e5e' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
+            return '<div style="display:flex;align-items:center;padding:1rem;border-bottom:1px solid #eee;">'
+              + '<span style="display:inline-block;padding:.2rem .6rem;border-radius:4px;font-size:.75rem;color:#fff;background:' + typeColor + ';margin-right:1rem;min-width:40px;text-align:center;">' + m.type + '</span>'
+              + '<div style="flex:1;"><div style="font-size:.95rem;color:#2c3e50;">' + m.name + '</div><div style="font-size:.8rem;color:#888;">' + m.size + '</div></div>'
+              + '<a href="#" style="margin-left:1rem;padding:.4rem 1rem;background:#1e6e5e;color:#fff;border-radius:6px;text-decoration:none;font-size:.85rem;" onclick="alert(\'课件文件即将上线，当前可在线浏览大纲内容\');return false;">下载</a>'
+              + '</div>';
+          }).join('');
+          var weekHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + wk.week + ' ' + wk.theme + ' · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.meta{background:#fff;padding:1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.mat-title{padding:1rem 1.5rem;background:#f8f9f5;font-weight:600;color:#2c3e50;border-bottom:2px solid #c9a84c;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard/courses" class="back">← 返回课程列表</a><h1 class="h1">' + wk.week + ' · ' + wk.theme + '</h1><div class="meta"><div><b>核心能力：</b>' + wk.ability + '</div><div><b>行业方法论：</b>' + wk.method + '</div><div><b>产品衔接：</b>' + wk.product + '</div><div><b>交付物：</b>' + wk.deliverable + '</div></div><div class="card"><div class="mat-title">📎 可下载资料（' + wk.materials.length + ' 个文件）</div>' + matHTML + '</div></div></body></html>';
+          return new Response(weekHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        }
+      }
+
       var studentMatch = Object.keys(studentPageMap).find(function (p) { return flaskPath === p; });
       if (studentMatch) {
         var sp = studentPageMap[studentMatch];
 
         // 课程学习页：展示真实 6 周课程大纲（B4 客户经理专业课）
         if (flaskPath === '/dashboard/courses') {
-          var weeks = [
-            { week: '第1周', theme: '新客开拓与商机转化', ability: '新客开拓力', method: '400五步走 · 站外获客五秘诀 · 房源传递四步走', product: '客户解码器', deliverable: '新客开拓SOP（含AI话术库）', status: '未开始' },
-            { week: '第2周', theme: '带看成交全链路标准化', ability: '成交转化力', method: '带看三备三核 · 好斡旋奇妙等式 · 二次带看三步走 · 房源匹配三途径 · 房屋介绍四必做', product: '带看报告', deliverable: '带看标准化手册（含AI报告模板）', status: '未开始' },
-            { week: '第3周', theme: '老客维护与二出留存', ability: '老客维护力 + 定向去化力', method: '老客维护五步法 · 二出招租五步法 · 以出定收两聚焦两把控 · 推广四步 · 整备五项', product: '六维品质测评', deliverable: '老客运营SOP（含AI提醒系统）', status: '未开始' },
-            { week: '第4周', theme: '团队带教与人才储备', ability: '带教辅导力', method: '人员培养四象限 · 人店盘匹配逻辑 · 稳定去化能力奇妙等式', product: 'Agent培养师', deliverable: '带教手册（含AI辅助带教流程）', status: '未开始' },
-            { week: '第5周', theme: 'AI工具实战与决策赋能', ability: 'AI工具应用力', method: 'AI话术生成 · 客户画像分析 · 成交概率预判 · AI辅助谈判', product: '客户解码器 + 带看报告', deliverable: 'AI工具实战手册（含prompt库）', status: '未开始' },
-            { week: '第6周', theme: '自媒体获客与个人品牌', ability: '自媒体获客力', method: '内容定位三步法 · 短视频获客公式 · 引流转化漏斗 · 个人品牌打造', product: '客户解码器', deliverable: '自媒体获客SOP（含内容模板）', status: '未开始' },
-          ];
-          var weeksHTML = weeks.map(function (w, i) {
+          var weeksHTML = weeksData.map(function (w, i) {
+            var mats = w.materials.map(function (m) {
+              var typeColor = m.type === '课件' ? '#1e6e5e' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
+              return '<span style="display:inline-block;padding:.15rem .4rem;border-radius:3px;font-size:.7rem;color:#fff;background:' + typeColor + ';margin-right:.3rem;">' + m.type + '</span>';
+            }).join('');
             return '<tr style="border-bottom:1px solid #eee;">'
               + '<td style="padding:1rem .8rem;font-weight:600;color:#1e6e5e;white-space:nowrap;">' + w.week + '</td>'
               + '<td style="padding:1rem .8rem;"><div style="font-weight:600;color:#2c3e50;margin-bottom:.3rem;">' + w.theme + '</div><div style="font-size:.8rem;color:#888;">' + w.method + '</div></td>'
               + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.ability + '</td>'
               + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.product + '</td>'
               + '<td style="padding:1rem .8rem;font-size:.85rem;color:#555;">' + w.deliverable + '</td>'
+              + '<td style="padding:1rem .8rem;"><a href="/wotu-sys/dashboard/courses/week-' + (i + 1) + '" style="text-decoration:none;">' + mats + '<div style="font-size:.75rem;color:#1e6e5e;margin-top:.3rem;">查看资料 →</div></a></td>'
               + '<td style="padding:1rem .8rem;"><span style="display:inline-block;padding:.2rem .6rem;border-radius:10px;font-size:.75rem;background:#f0f0f0;color:#888;">' + w.status + '</span></td>'
               + '</tr>';
           }).join('');
-          var courseHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课程学习 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:1100px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.8rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.table{width:100%;border-collapse:collapse;}th{background:#f8f9f5;padding:.8rem;text-align:left;font-size:.85rem;color:#666;border-bottom:2px solid #c9a84c;}@media(max-width:768px){.wrap{padding:0 1rem;}body{padding:1rem;}.table{font-size:.8rem;}}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">📘 课程学习</h1><p class="sub">B4 客户经理专业课 · 6 周课程体系 ｜ 课时：2 学时/周（90 分钟/学时）</p><div class="card"><table class="table"><thead><tr><th>周次</th><th>主题与方法论</th><th>核心能力</th><th>产品衔接</th><th>交付物</th><th>状态</th></tr></thead><tbody>' + weeksHTML + '</tbody></table></div></div></body></html>';
+          var courseHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课程学习 · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:1200px;margin:0 auto;}.back{color:#1e6e5e;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.8rem;margin:1rem 0 .5rem;}.sub{color:#888;font-size:.9rem;margin-bottom:1.5rem;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.table{width:100%;border-collapse:collapse;}th{background:#f8f9f5;padding:.8rem;text-align:left;font-size:.85rem;color:#666;border-bottom:2px solid #c9a84c;}@media(max-width:768px){.wrap{padding:0 1rem;}body{padding:1rem;}.table{font-size:.8rem;}}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard" class="back">← 返回工作台</a><h1 class="h1">📘 课程学习</h1><p class="sub">B4 客户经理专业课 · 6 周课程体系 ｜ 课时：2 学时/周（90 分钟/学时）｜ 点击「查看资料」下载课件/大纲/实训任务</p><div class="card"><table class="table"><thead><tr><th>周次</th><th>主题与方法论</th><th>核心能力</th><th>产品衔接</th><th>交付物</th><th>资料下载</th><th>状态</th></tr></thead><tbody>' + weeksHTML + '</tbody></table></div></div></body></html>';
           return new Response(courseHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
 
