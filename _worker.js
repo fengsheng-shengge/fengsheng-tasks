@@ -5384,6 +5384,13 @@ export default {
           if (/^\/wotu-sys\/(login|register)(\/|$)/.test(path) && request.method === 'GET') {
             html = html.replace(/<div\s+class="flash\s+[^"]*"[^>]*>[\s\S]*?<\/div>\s*/gi, '');
           }
+          // V4: 全局清理「无权限访问该页面」flash（线上 Flask 老版本 role_required 还会 flash）
+          // 精准匹配内容，不影响正常业务消息（提交成功/已认证等）
+          // 实际 HTML: <div class="flash flash-error">无权限访问该页面</div>
+          html = html.replace(
+            /<div[^>]*class="[^"]*flash[^"]*"[^>]*>\s*无权限访问该页面\s*<\/div>\s*/gi,
+            ''
+          );
           // 导航栏注入退出登录按钮（仅 dashboard 等已登录页面，login/register 不加）
           if (/^\/wotu-sys\/dashboard(\/|$)/.test(path)) {
             html = html.replace(
