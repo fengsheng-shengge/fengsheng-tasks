@@ -5734,6 +5734,9 @@ h1,h2,h3,h4,h5,h6,.font-serif,.serif,
 }
 /* 字号阶梯（响应式） */
 h1{font-size:clamp(24px,2.6vw,32px) !important;line-height:1.25 !important;font-weight:700 !important}
+/* 登录页品牌区覆盖：防止 h1 clamp 把「沃土计划·校园实训」挤换行 */
+.login-brand h1{font-size:18px !important;line-height:1.3 !important;white-space:nowrap !important;overflow:hidden !important;text-overflow:ellipsis !important}
+.login-brand p{font-size:12.5px !important;line-height:1.4 !important;white-space:nowrap !important}
 h2{font-size:clamp(20px,2vw,24px) !important;line-height:1.3 !important;font-weight:700 !important}
 h3{font-size:clamp(16px,1.5vw,19px) !important;line-height:1.4 !important;font-weight:600 !important}
 h4,h5,h6{font-size:15px !important;line-height:1.4 !important;font-weight:600 !important}
