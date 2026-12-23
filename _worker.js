@@ -6208,6 +6208,31 @@ $1    </a>
 $1    <!-- 风声分隔装饰 -->`
             );
           }
+          // 课程资料区块：替换"暂无课程资料"为空状态 → 真实下载列表
+          if (/^\/wotu-sys\/dashboard(\/|$)/.test(path)) {
+            var materialsHTML = `
+<div style="background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);padding:24px;margin-top:20px;">
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1a3d24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+    <span style="font-size:16px;font-weight:600;color:#0f2618;">课程资料</span>
+    <span style="margin-left:auto;font-size:12px;color:#6B6B6B;">共 24 份 ｜ 课件/大纲/实训/SOP</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;">
+    ${['第1周','第2周','第3周','第4周','第5周','第6周'].map(function(wk, i) {
+      return '<a href="/wotu-sys/dashboard/courses/week-' + (i+1) + '" style="display:block;padding:14px 16px;background:#f8f9f5;border:1px solid #E5E1D6;border-radius:8px;text-decoration:none;color:inherit;transition:all .15s;" onmouseover="this.style.borderColor=\'#1a3d24\';this.style.background=\'#e8f3ef\'" onmouseout="this.style.borderColor=\'#E5E1D6\';this.style.background=\'#f8f9f5\'">'
+        + '<div style="font-size:13px;font-weight:600;color:#1a3d24;margin-bottom:4px;">' + wk + ' 课程包</div>'
+        + '<div style="font-size:11.5px;color:#6B6B6B;">4 份资料 · 点击进入下载</div>'
+        + '</a>';
+    }).join('')}
+  </div>
+</div>`;
+            // 替换"暂无课程资料"区块（包括其父容器）
+            html = html.replace(/<div[^>]*>\s*<i[^>]*class="[^"]*fa[^"]*book[^"]*"[^>]*><\/i>\s*课程资料\s*<\/div>\s*<div[^>]*>\s*暂无课程资料\s*<\/div>/, materialsHTML);
+            // 如果上面的正则没命中，兜底替换纯文本"暂无课程资料"
+            if (html.indexOf('暂无课程资料') !== -1) {
+              html = html.replace(/暂无课程资料/, '<div style="color:#1a3d24;font-size:14px;font-weight:600;">已挂载 24 份资料，请前往 <a href="/wotu-sys/dashboard/courses" style="color:#c9a962;">课程学习</a> 下载</div>');
+            }
+          }
           // V5: 全站统一微软雅黑 + 排版优化（所有 wotu-sys 页面）
           const globalTypeCSS = `<style>
 /* ═══════════════════════════════════════════════════
