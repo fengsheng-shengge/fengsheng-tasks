@@ -6209,7 +6209,8 @@ $1    <!-- 风声分隔装饰 -->`
             );
           }
           // 课程资料区块：JS 注入到页面底部（Flask 模板无此区块）
-          if (/^\/wotu-sys\/dashboard(\/|$|\/student)/.test(path)) {
+          // 同时覆盖 /dashboard /dashboard/student /study 三种路径
+          if (/^\/wotu-sys\/(dashboard(\/|$|\/student)|study(\/|$))/.test(path)) {
             var materialsInjectJS = `<script>
 (function(){
   // 避免重复注入
@@ -6235,6 +6236,9 @@ $1    <!-- 风声分隔装饰 -->`
   // 插入到主内容区末尾（找 main 或 .main-content，否则 body 末尾）
   var target = document.querySelector('main') || document.querySelector('.main-content') || document.querySelector('.content') || document.body;
   target.appendChild(block);
+  // 同时替换原有的"暂无课程资料"空状态文本（如果存在）
+  var emptyEls = Array.from(document.querySelectorAll('*')).filter(function(el){ return el.children.length === 0 && el.textContent && el.textContent.trim() === '暂无课程资料'; });
+  emptyEls.forEach(function(el){ el.textContent = '已挂载 24 份资料，请点击下方课程包下载'; el.style.color = '#1a3d24'; el.style.fontWeight = '600'; });
 })();
 </script>`;
             html = html.replace('</body>', materialsInjectJS + '</body>');
