@@ -5782,17 +5782,29 @@ export default {
             + '<div style="padding:1rem 0;"><div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">' + svgCheck + '验收标准（L1-L4）</div><div style="font-size:.85rem;color:#555;line-height:1.8;">' + wk.outline.standard + '</div></div>'
             + '</div>';
           // 可下载资料（改为可展开的在线阅读卡片）
+          // 下载链接映射：materials/ 目录下的真实文件
+          var downloadMap = {
+            0: ['week1_ppt_400-five-steps.md', 'week2_ppt_tour-three-prep-three-check.md', 'week3_ppt_existing-client-five-steps.md', 'week4_ppt_talent-four-quadrants.md', 'week5_ppt_ai-script-customer-profile.md', 'week6_ppt_content-positioning-short-video.md'],
+            1: ['week1_outline_new-client.md', 'week2_outline_tour-closing.md', 'week3_outline_existing-client-retention.md', 'week4_outline_team-coaching.md', 'week5_outline-ai-tools.md', 'week6_outline_social-media.md'],
+            2: ['week1_practice_offline-acquisition.md', 'week2_practice_second-tour-three-steps.md', 'week3_practice_rerental-five-steps.md', 'week4_practice_people-shop-match.md', 'week5_practice_ai-negotiation.md', 'week6_practice_funnel.md'],
+            3: ['week1_sop_new-client-ai-scripts.md', 'week2_sop_tour-manual-ai-report.md', 'week3_sop_existing-client-ai-reminder.md', 'week4_sop_coaching-manual-ai.md', 'week5_sop_ai-tools-prompt-lib.md', 'week6_sop_social-media-content-templates.md']
+          };
+          var svgDownload = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
           var matHTML = wk.materials.map(function (m, mi) {
             var typeColor = m.type === '课件' ? '#1a3d24' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
             var contentId = 'mat-content-' + wkIdx + '-' + mi;
+            var downloadFile = (downloadMap[mi] && downloadMap[mi][wkIdx]) || '';
+            var downloadUrl = downloadFile ? '/materials/' + downloadFile : '';
             return '<div style="border-bottom:1px solid #eee;">'
               + '<div style="display:flex;align-items:center;padding:1rem;cursor:pointer;" onclick="var c=document.getElementById(\'' + contentId + '\');c.style.display=c.style.display===\'none\'?\'block\':\'none\';">'
               + '<span style="display:inline-block;padding:.2rem .6rem;border-radius:4px;font-size:.75rem;color:#fff;background:' + typeColor + ';margin-right:1rem;min-width:40px;text-align:center;">' + m.type + '</span>'
               + '<div style="flex:1;"><div style="font-size:.95rem;color:#2c3e50;">' + m.name + '</div><div style="font-size:.8rem;color:#888;">' + m.size + ' · 点击收起</div></div>'
+              + (downloadUrl ? '<a href="' + downloadUrl + '" download style="margin-left:1rem;padding:.35rem .8rem;background:#1a3d24;color:#fff;font-size:.78rem;border-radius:6px;text-decoration:none;display:inline-flex;align-items:center;" onclick="event.stopPropagation();">' + svgDownload + '下载</a>' : '')
               + '<span style="margin-left:1rem;color:#1a3d24;font-size:.85rem;">收起 ▲</span>'
               + '</div>'
               + '<div id="' + contentId + '" style="padding:1rem 1.5rem;background:#f8f9f5;border-top:1px solid #eee;">'
               + '<div style="font-size:.9rem;color:#333;line-height:1.8;">' + m.content + '</div>'
+              + (downloadUrl ? '<div style="margin-top:.8rem;"><a href="' + downloadUrl + '" download style="color:#1a3d24;font-size:.82rem;text-decoration:none;">' + svgDownload + '下载原始文件：' + downloadFile + '</a></div>' : '')
               + '</div>'
               + '</div>';
           }).join('');
