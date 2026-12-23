@@ -5763,18 +5763,23 @@ export default {
         if (wkIdx >= 0 && wkIdx < weeksData.length) {
           var wk = weeksData[wkIdx];
           // 大纲正文
+          var svgMethod = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1a3d24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px;"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
+          var svgBook = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2c3e50" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
+          var svgBulb = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#b8860b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>';
+          var svgTarget = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1a3d24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>';
+          var svgCheck = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1a3d24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
           var methodHTML = wk.outline.methods.map(function (m) {
             return '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;">'
-              + '<div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">📋 ' + m.name + '</div>'
+              + '<div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">' + svgMethod + m.name + '</div>'
               + '<div style="font-size:.9rem;color:#555;line-height:1.7;">' + m.steps + '</div>'
               + '</div>';
           }).join('');
           var outlineHTML = '<div style="background:#fff;padding:2rem;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:1.5rem;">'
-            + '<div style="font-size:1.1rem;font-weight:600;color:#2c3e50;margin-bottom:1rem;">📖 课程大纲正文</div>'
-            + '<div style="background:#f8f9f5;padding:1rem;border-radius:6px;font-size:.9rem;color:#555;line-height:1.7;margin-bottom:1.5rem;border-left:3px solid #c9a962;">💡 ' + wk.outline.intro + '</div>'
+            + '<div style="font-size:1.1rem;font-weight:600;color:#2c3e50;margin-bottom:1rem;">' + svgBook + '课程大纲正文</div>'
+            + '<div style="background:#f8f9f5;padding:1rem;border-radius:6px;font-size:.9rem;color:#555;line-height:1.7;margin-bottom:1.5rem;border-left:3px solid #c9a962;">' + svgBulb + wk.outline.intro + '</div>'
             + methodHTML
-            + '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">🎯 实操演练</div><div style="font-size:.9rem;color:#555;line-height:1.7;">' + wk.outline.exercise + '</div></div>'
-            + '<div style="padding:1rem 0;"><div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">✅ 验收标准（L1-L4）</div><div style="font-size:.85rem;color:#555;line-height:1.8;">' + wk.outline.standard + '</div></div>'
+            + '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">' + svgTarget + '实操演练</div><div style="font-size:.9rem;color:#555;line-height:1.7;">' + wk.outline.exercise + '</div></div>'
+            + '<div style="padding:1rem 0;"><div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">' + svgCheck + '验收标准（L1-L4）</div><div style="font-size:.85rem;color:#555;line-height:1.8;">' + wk.outline.standard + '</div></div>'
             + '</div>';
           // 可下载资料（改为可展开的在线阅读卡片）
           var matHTML = wk.materials.map(function (m, mi) {
@@ -5791,7 +5796,8 @@ export default {
               + '</div>'
               + '</div>';
           }).join('');
-          var weekHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + wk.week + ' ' + wk.theme + ' · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1a3d24;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.meta{background:#fff;padding:1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.mat-title{padding:1rem 1.5rem;background:#f8f9f5;font-weight:600;color:#2c3e50;border-bottom:2px solid #c9a962;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard/courses" class="back">← 返回课程列表</a><h1 class="h1">' + wk.week + ' · ' + wk.theme + '</h1><div class="meta"><div><b>核心能力：</b>' + wk.ability + '</div><div><b>行业方法论：</b>' + wk.method + '</div><div><b>产品衔接：</b>' + wk.product + '</div><div><b>交付物：</b>' + wk.deliverable + '</div></div>' + outlineHTML + '<div class="card"><div class="mat-title">📎 可下载资料（' + wk.materials.length + ' 个文件）</div>' + matHTML + '</div></div></body></html>';
+          var svgClip = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2c3e50" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px;"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>';
+          var weekHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + wk.week + ' ' + wk.theme + ' · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1a3d24;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.meta{background:#fff;padding:1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.mat-title{padding:1rem 1.5rem;background:#f8f9f5;font-weight:600;color:#2c3e50;border-bottom:2px solid #c9a962;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard/courses" class="back">← 返回课程列表</a><h1 class="h1">' + wk.week + ' · ' + wk.theme + '</h1><div class="meta"><div><b>核心能力：</b>' + wk.ability + '</div><div><b>行业方法论：</b>' + wk.method + '</div><div><b>产品衔接：</b>' + wk.product + '</div><div><b>交付物：</b>' + wk.deliverable + '</div></div>' + outlineHTML + '<div class="card"><div class="mat-title">' + svgClip + '可下载资料（' + wk.materials.length + ' 个文件）</div>' + matHTML + '</div></div></body></html>';
           return new Response(weekHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
       }
@@ -5832,6 +5838,13 @@ export default {
           + '.week-head{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid #f0f0ec;}'
           + '.week-badge{background:linear-gradient(135deg,#c9a962,#d4b976);color:#fff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:6px;letter-spacing:.5px;white-space:nowrap;box-shadow:0 2px 6px rgba(201,168,76,.3);}'
           + '.week-theme{font-size:15px;font-weight:600;color:#0f2618;line-height:1.4;}'
+          // 每周 hero 渐变插画条
+          + '.week-hero{position:relative;padding:22px 20px 18px;color:#fff;overflow:hidden;}'
+          + '.week-hero::before{content:"";position:absolute;right:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.12);}'
+          + '.week-hero::after{content:"";position:absolute;right:40px;bottom:-40px;width:80px;height:80px;border-radius:50%;background:rgba(255,255,255,.08);}'
+          + '.week-hero .week-badge{position:relative;z-index:1;}'
+          + '.week-hero-theme{position:relative;z-index:1;margin-top:10px;font-size:17px;font-weight:700;line-height:1.4;letter-spacing:.3px;}'
+          + '.week-hero-count{position:relative;z-index:1;margin-top:8px;font-size:12px;opacity:.9;}'
           + '.week-body{padding:16px 20px 18px;flex:1;display:flex;flex-direction:column;gap:10px;}'
           + '.ability-tag{display:inline-block;background:#e8f3ef;color:#1a3d24;font-size:12px;font-weight:600;padding:4px 12px;border-radius:20px;align-self:flex-start;}'
           + '.method-line{font-size:12.5px;color:#4a5a52;line-height:1.6;}'
@@ -5840,6 +5853,9 @@ export default {
           + '.week-foot{padding:14px 20px;border-top:1px solid #f5f4ee;background:#fafaf6;}'
           + '.week-link{color:#1a3d24;font-size:13px;font-weight:600;text-decoration:none;}'
           + '.week-link:hover{color:#c9a962;}'
+          // 醒目的"查看资料"按钮
+          + '.week-link-btn{display:inline-flex;align-items:center;gap:6px;padding:10px 18px;background:linear-gradient(135deg,#1a3d24,#245233);color:#fff;font-size:13px;font-weight:600;border-radius:8px;text-decoration:none;box-shadow:0 2px 8px rgba(26,61,36,.25);transition:all .2s;}'
+          + '.week-link-btn:hover{background:linear-gradient(135deg,#245233,#2d6a4f);transform:translateY(-1px);box-shadow:0 4px 12px rgba(26,61,36,.35);}'
           // 试卷 section
           + '.paper-block{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);overflow:hidden;margin-top:24px;}'
           + '.paper-head{background:linear-gradient(135deg,#1a3d24,#245233);color:#fff;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;}'
@@ -5888,24 +5904,43 @@ export default {
         // 课程学习页：6 周课程卡片网格（B4 客户经理专业课）
         if (flaskPath === '/dashboard/courses') {
           var matColorMap = { '课件':'#1a3d24', '大纲':'#b8860b', '实训':'#8b2c2c', 'SOP':'#2d6a8f' };
+          // 每周主题渐变插画（纯 CSS，不依赖外部图片）
+          var weekGradients = [
+            'linear-gradient(135deg,#1a3d24 0%,#2d6a4f 100%)',
+            'linear-gradient(135deg,#245233 0%,#3a7d5c 100%)',
+            'linear-gradient(135deg,#1a3d24 0%,#8b6f3a 100%)',
+            'linear-gradient(135deg,#2d6a4f 0%,#c9a962 100%)',
+            'linear-gradient(135deg,#163a5c 0%,#2d6a8f 100%)',
+            'linear-gradient(135deg,#6b4a8b 0%,#c9a962 100%)'
+          ];
+          // SVG icon（避免 emoji 豆腐块）
+          var svgDoc = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+          var svgTarget = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>';
+          var svgMethod = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
+          var svgBox = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>';
           var weeksHTML = weeksData.map(function (w, i) {
             var mats = w.materials.map(function (m) {
               var c = matColorMap[m.type] || '#555';
               return '<span class="mat-tag" style="background:' + c + ';">' + m.type + '</span>';
             }).join('');
+            var grad = weekGradients[i % weekGradients.length];
             return '<div class="week-card">'
-              + '<div class="week-head"><span class="week-badge">' + w.week + '</span><div class="week-theme">' + w.theme + '</div></div>'
+              + '<div class="week-hero" style="background:' + grad + ';">'
+              + '<span class="week-badge">' + w.week + '</span>'
+              + '<div class="week-hero-theme">' + w.theme + '</div>'
+              + '<div class="week-hero-count">' + w.materials.length + ' 份资料</div>'
+              + '</div>'
               + '<div class="week-body">'
-              + '<span class="ability-tag">🎯 ' + w.ability + '</span>'
-              + '<div class="method-line">📐 ' + w.method + '</div>'
-              + '<div class="method-line">📦 衔接产品：' + w.product + '</div>'
+              + '<span class="ability-tag">' + svgTarget + ' ' + w.ability + '</span>'
+              + '<div class="method-line">' + svgMethod + ' ' + w.method + '</div>'
+              + '<div class="method-line">' + svgBox + ' 衔接产品：' + w.product + '</div>'
               + '<div class="mat-tags">' + mats + '</div>'
               + '</div>'
-              + '<div class="week-foot"><a class="week-link" href="/wotu-sys/dashboard/courses/week-' + (i + 1) + '">查看资料 →</a></div>'
+              + '<div class="week-foot"><a class="week-link-btn" href="/wotu-sys/dashboard/courses/week-' + (i + 1) + '">' + svgDoc + ' 查看 ' + w.materials.length + ' 份资料</a></div>'
               + '</div>';
           }).join('');
           var courseHTML = STUDENT_PAGE_OPEN(
-            '课程学习', '📘', '课程学习',
+            '课程学习', '', '课程学习',
             'B4 客户经理专业课 · 6 周课程体系 ｜ 每周 2 学时（90 分钟/学时）｜ 每周含课件 + 大纲 + 实训任务 + SOP 模板',
             '<div class="hero-stat"><div class="num">6</div><div class="lbl">周课程</div></div>'
             + '<div class="hero-stat"><div class="num">24</div><div class="lbl">学时</div></div>'
