@@ -7,7 +7,7 @@ import {
 } from './dimension-model.mjs';
 
 const BOOT_Q = new URLSearchParams(location.search);
-const dataset = await fetch('/data/academy-v1.4.2.json', { cache: 'no-cache' }).then((r) => r.json());
+const dataset = await fetch('/data/academy-v1.4.3.json', { cache: 'no-cache' }).then((r) => r.json());
 const topsEl = document.getElementById('academy-role-tops');
 if (topsEl) {
   const hint = document.getElementById('academy-role-hint');

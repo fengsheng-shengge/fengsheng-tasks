@@ -1,4 +1,4 @@
-// v1.4.2 维度模型测试：跑法 node scripts/test_academy_v142_dimension_model.mjs
+// v1.4.3 维度模型测试：跑法 node scripts/test_academy_v142_dimension_model.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,9 +10,9 @@ import {
 } from '../academy/dimension-model.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const data = JSON.parse(fs.readFileSync(path.join(here, '../data/academy-v1.4.2.json'), 'utf8'));
+const data = JSON.parse(fs.readFileSync(path.join(here, '../data/academy-v1.4.3.json'), 'utf8'));
 
-assert.equal(data.version, '1.4.2');
+assert.equal(data.version, '1.4.3');
 assert.deepEqual(validateDataset(data), []);
 assert.equal(getDimensionSet(data, 'TRANSACTION').prefix, 'DIM');
 assert.equal(getDimensionSet(data, 'ASSET').prefix, 'DIM');
@@ -59,4 +59,4 @@ assert.equal(assessmentTypeOf(data, '情景判断题：xx', aliases).code, '情�
 assert.equal(assessmentTypeOf(data, '红线判断题：xx', aliases).code, '判断题');
 assert.equal(assessmentTypeOf(data, '实操题：xx', aliases).code, '实操题');
 assert.equal(assessmentTypeOf(data, '不存在的题型：xx', aliases), null);
-console.log('academy v1.4.2 dimension model: all assertions passed');
+console.log('academy v1.4.3 dimension model: all assertions passed');
