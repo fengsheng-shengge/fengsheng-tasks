@@ -5784,10 +5784,10 @@ export default {
           // 可下载资料（改为可展开的在线阅读卡片）
           // 下载链接映射：materials/ 目录下的真实文件
           var downloadMap = {
-            0: ['week1_ppt_400-five-steps.md', 'week2_ppt_tour-three-prep-three-check.md', 'week3_ppt_existing-client-five-steps.md', 'week4_ppt_talent-four-quadrants.md', 'week5_ppt_ai-script-customer-profile.md', 'week6_ppt_content-positioning-short-video.md'],
+            0: ['week1_ppt_400-five-steps.pptx', 'week2_ppt_tour-three-prep-three-check.pptx', 'week3_ppt_existing-client-five-steps.pptx', 'week4_ppt_talent-four-quadrants.pptx', 'week5_ppt_ai-script-customer-profile.pptx', 'week6_ppt_content-positioning-short-video.pptx'],
             1: ['week1_outline_new-client.md', 'week2_outline_tour-closing.md', 'week3_outline_existing-client-retention.md', 'week4_outline_team-coaching.md', 'week5_outline-ai-tools.md', 'week6_outline_social-media.md'],
-            2: ['week1_practice_offline-acquisition.md', 'week2_practice_second-tour-three-steps.md', 'week3_practice_rerental-five-steps.md', 'week4_practice_people-shop-match.md', 'week5_practice_ai-negotiation.md', 'week6_practice_funnel.md'],
-            3: ['week1_sop_new-client-ai-scripts.md', 'week2_sop_tour-manual-ai-report.md', 'week3_sop_existing-client-ai-reminder.md', 'week4_sop_coaching-manual-ai.md', 'week5_sop_ai-tools-prompt-lib.md', 'week6_sop_social-media-content-templates.md']
+            2: ['week1_practice_offline-acquisition.docx', 'week2_practice_second-tour-three-steps.docx', 'week3_practice_rerental-five-steps.docx', 'week4_practice_people-shop-match.docx', 'week5_practice_ai-negotiation.docx', 'week6_practice_funnel.docx'],
+            3: ['week1_sop_new-client-ai-scripts.docx', 'week2_sop_tour-manual-ai-report.docx', 'week3_sop_existing-client-ai-reminder.docx', 'week4_sop_coaching-manual-ai.docx', 'week5_sop_ai-tools-prompt-lib.docx', 'week6_sop_social-media-content-templates.docx']
           };
           var svgDownload = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
           var matHTML = wk.materials.map(function (m, mi) {
