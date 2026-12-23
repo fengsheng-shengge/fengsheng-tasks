@@ -72,10 +72,20 @@ test('画像探针 ≥3 题：按全部探针题均分计入软技能维度', (t
   assert.equal(scores['共情能力'], null, '没有探针的维度不出分');
 });
 
-test('探针不覆盖已有测评分（不足 3 题时）', (t) => {
+test('A6 探针 1–2 题时该维不出分、不进综合分（不拿旧测评分顶替）', (t) => {
   const w = setup(t, { 'P-1': probe('P-1', 'SOFT-5', 0) });
   const scores = w.computeSoftScores({ care: { soft_dim_scores: { 服务意识: 80 } }, exam: {} });
-  assert.equal(scores['服务意识'], 80, '不足 3 题不得用探针覆盖测评分');
+  assert.equal(scores['服务意识'], null, '有 1 题探针但不足 3 题 → 显示 —(1/3)，不出分');
+
+  const meta = {};
+  SOFT_DIMS.forEach((name, i) => { meta[name] = w.softProbeSummary()['SOFT-' + (i + 1)]; });
+  w.renderDimTable('dim-soft-table', scores, SOFT_DIMS, SOFT_CODES, meta);
+  const text = w.document.getElementById('dim-soft-table').textContent;
+  assert.match(text, /—\(1\/3\)/);
+  assert.doesNotMatch(text, /80/, '旧测评分不得冒充探针分');
+
+  const two = setup(t, { 'P-1': probe('P-1', 'SOFT-5', 2), 'P-2': probe('P-2', 'SOFT-5', 1) });
+  assert.equal(two.computeSoftScores({ care: { soft_dim_scores: { 服务意识: 90 } }, exam: {} })['服务意识'], null, '2 题仍不出分');
 });
 
 test('画像页已加载 soft-probes.js，软表调用带探针汇总', () => {

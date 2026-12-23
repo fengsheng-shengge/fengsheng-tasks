@@ -146,6 +146,7 @@ import {
   scoreKnowledge, scoreDiagnostic, evaluateLiteracyGate, scoreBehavior, evaluatePack,
   buildDiagnosticCareUpdate, readDiagnosticScore, buildExamWriteback, formatPackRecord, buildNextStep,
   buildPracticeJournalUpdate, BEHAVIOR_ANCHORS, packHardLines,
+  buildProbeLedgerWritebacks, buildSecondaryWritebacks, secondaryDimensionsOf,
 } from '../content-pack.mjs';
 import { DATASET_PATH, validateDataset } from '../dimension-model.mjs';
 
@@ -409,6 +410,19 @@ function refreshLedgerStatus() {
   if (el) el.innerHTML = ledgerStatusHtml();
 }
 
+// Ledger.record 返回整本账（不是布尔），入账是否成功以 snapshot 回读为准。
+function writeLedgerRows(rows) {
+  if (!window.AcademyLedger || typeof window.AcademyLedger.record !== 'function') return rows.map(() => false);
+  return rows.map((row) => {
+    try {
+      window.AcademyLedger.record(row);
+      const snap = window.AcademyLedger.snapshot({ domain: row.domain });
+      const got = snap && snap.exams ? snap.exams[row.dim] : null;
+      return !!got && Number(got.last) === Number(row.pct);
+    } catch (e) { return false; }
+  });
+}
+
 function render() {
   const pack = state.pack;
   document.getElementById('top-pid').textContent = pack.packId;
@@ -619,6 +633,14 @@ function bindProbes() {
       packId: state.pack.packId, probes, answers, ts: new Date().toISOString(),
     });
     window.SoftProbes.write(localStorage, result.store);
+    // A5：探针逐题写 Ledger（dim=探针维度，pct=该题档位分 20/12/0）；Ledger 落 localStorage，刷新后仍在。
+    const ledgerRows = buildProbeLedgerWritebacks({ pack: state.pack, probes, answers });
+    let ledgerText = '';
+    if (ledgerRows.length) {
+      const okRows = writeLedgerRows(ledgerRows);
+      ledgerText = ' · Ledger ' + ledgerRows.map((row, i) => row.dim + '=' + row.pct + (okRows[i] ? '' : '（未入账）')).join('，');
+      refreshLedgerStatus();
+    }
     probes.forEach((p) => {
       const fb = document.querySelector('[data-pfb="' + p.id + '"]');
       const level = answers[p.id];
@@ -632,7 +654,7 @@ function bindProbes() {
     const dims = Object.keys(result.summary).filter((dim) => (result.summary[dim] || {}).count > 0);
     line.innerHTML = dims.map((dim) => esc(dim) + ' <b>' + esc(result.summary[dim].text) + '</b>').join(' · ');
     out.textContent = '已写回 ' + result.written.length + ' 题探针' + (result.skipped.length ? '（' + result.skipped.length + ' 题维度非法未写入）' : '') +
-      ' · 同维 ≥3 题才出分 · 不计入 100 分';
+      ' · 同维 ≥3 题才出分 · 不计入 100 分' + ledgerText;
     out.className = 'result show info';
     track('pack_probe_submit', { pack: state.pack.packId, written: result.written.length });
   });
@@ -677,13 +699,21 @@ function bindBehavior() {
         passed: true,
         knowledgeScore: state.knowledge.score,
         packId: pack.packId,
+        dim: pack.dimensionCode,
+        domain: pack.domainCode,
         id: pack.packId.toLowerCase() + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
         ts: new Date().toISOString(),
       });
       try {
         if (window.AcademyLedger && typeof window.AcademyLedger.record === 'function') {
           window.AcademyLedger.record(payload);
-          writeText = '已写入 ' + dim + '：pct = 知识层 ' + payload.pct + '，domain=' + payload.domain + '，mode=' + payload.mode + '。';
+          // A7：次维题分单独入账（如 BK-09 的 BK-S7-3 → DIM-1、BK-07 的 BK-S5-4 → SOFT-4）
+          const secRows = buildSecondaryWritebacks({ pack, dataset: state.dataset, detail: state.knowledge.detail });
+          const secOk = writeLedgerRows(secRows);
+          const secText = secRows.length
+            ? '；次维 ' + secRows.map((row, i) => row.dim + '=' + row.pct + '（' + row.items + ' 题' + (secOk[i] ? '' : '·未入账') + '）').join('，')
+            : '；本次无次维题分';
+          writeText = '已写入 ' + dim + '：pct = 知识层 ' + payload.pct + '，domain=' + payload.domain + '，mode=' + payload.mode + secText + '。';
           refreshLedgerStatus();
         }
       } catch (e) { writeText = '写回失败：' + (e && e.message ? e.message : e); }
@@ -703,7 +733,7 @@ function bindBehavior() {
 
 async function boot() {
   const meta = CONTENT_PACKS[packId];
-  if (!meta) throw new Error('未知学习包：' + packId + '（可用：' + Object.keys(CONTENT_PACKS).join('、') + '）');
+  if (!meta) throw new Error('未注册学习包：' + packId + '（可用：' + Object.keys(CONTENT_PACKS).join('、') + '）');
   const [pack, dataset, supplements] = await Promise.all([
     loadContentPack(packId),
     fetch(DATASET_PATH, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : Promise.reject(new Error('数据口径 HTTP ' + r.status))),
@@ -719,6 +749,9 @@ async function boot() {
   state.dataset = dataset;
   state.diagnostic = supplements.diagnostic;
   state.practice = supplements.practice;
+  // A4 验收位：控制台可见当前包维度与题量（不再写死 DIM-2 / 5 题）
+  console.log("[pack] dim:'" + pack.dimensionCode + "'", "packId:'" + pack.packId + "'", "items:" + pack.items.length,
+    'secondary:' + (secondaryDimensionsOf(pack, dataset).join(',') || '无'));
   render();
 }
 

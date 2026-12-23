@@ -96,14 +96,14 @@ export default {
 </script>
 
 <style scoped>
-.knowledge-banner { background: linear-gradient(135deg,#3d5a3e,#4d7050); color:#fff; border-radius:14px; padding:16px; margin-bottom:14px; }
-.kg-tabs { display:flex; gap:8px; background:#fff; border:1px solid #e7e0d4; border-radius:12px; padding:5px; margin-bottom:14px; }
-.kg-tab { flex:1; text-align:center; font-size:14px; font-weight:700; color:#888; padding:9px 0; border-radius:9px; }
+.knowledge-banner { background: var(--green-grad); color:#fff; border-radius:14px; padding:16px; margin-bottom:14px; }
+.kg-tabs { display:flex; gap:8px; background:#fff; border:1px solid var(--border); border-radius:12px; padding:5px; margin-bottom:14px; }
+.kg-tab { flex:1; display:flex; align-items:center; justify-content:center; min-height:44px; text-align:center; font-size:14px; font-weight:700; color:#888; border-radius:9px; }
 .kg-tab.on { background:#3d5a3e; color:#fff; }
-.kg-card { background:#fff; border:1px solid #e7e0d4; border-radius:12px; padding:14px; margin-bottom:12px; }
+.kg-card { background:#fff; border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:12px; }
 .kg-btn { background:#3d5a3e; color:#fff; border:none; border-radius:999px; padding:11px 18px; font-size:14px; font-weight:700; }
 .kg-btn.block { width:100%; margin-top:6px; }
-.kg-case { background:#fff; border:1px solid #e7e0d4; border-radius:12px; padding:13px; margin-bottom:10px; }
+.kg-case { background:#fff; border:1px solid var(--border); border-radius:12px; padding:13px; margin-bottom:10px; }
 .kg-case-tags { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
 .kg-tag { font-size:11px; padding:2px 8px; border-radius:6px; background:#f0ece2; color:#888; }
 .kg-case-title { font-size:15px; font-weight:700; color:#2b2b2b; }
