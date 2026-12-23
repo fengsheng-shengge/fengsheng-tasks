@@ -6209,7 +6209,7 @@ $1    <!-- 风声分隔装饰 -->`
             );
           }
           // 课程资料区块：替换"暂无课程资料"为空状态 → 真实下载列表
-          if (/^\/wotu-sys\/dashboard(\/|$)/.test(path)) {
+          if (/^\/wotu-sys\/dashboard(\/|$|\/student)/.test(path)) {
             var materialsHTML = `
 <div style="background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);padding:24px;margin-top:20px;">
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
