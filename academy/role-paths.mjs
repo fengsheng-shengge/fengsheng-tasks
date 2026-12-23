@@ -130,11 +130,14 @@ export function buildNextLearningAction({ domain, role, summary, care, hardScore
     : Object.keys(byDim);
   const measuredWeak = order.find((dim) => hardScores && hardScores[dim] != null && hardScores[dim] < 70);
   if (measuredWeak) {
+    // 学补缺必须直达真实课程页（带 id 的 learn 页），不能只把用户丢到课程列表页。
+    const weakCourseId = courseIdForDim(measuredWeak);
     return {
       kind: 'review', dim: measuredWeak,
       title: `优先回补 ${measuredWeak}`,
-      description: `当前实测 ${hardScores[measuredWeak]} 分；先复习对应章节，再练同维度场景或重考。`,
-      cta: '查看提升路径', href: withContext('/academy/core-courses/', measuredWeak),
+      description: `当前实测 ${hardScores[measuredWeak]} 分；先学对应课程章节，再练同维度场景或重考。`,
+      cta: '去补这门课',
+      href: withContext(weakCourseId ? `/academy/core-courses/learn/?id=${weakCourseId}` : '/academy/core-courses/', measuredWeak),
     };
   }
 

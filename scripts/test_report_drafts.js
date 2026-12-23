@@ -19,6 +19,60 @@ function test(name, fn) {
   tests.push({ name, fn });
 }
 
+/* 报告只记录、不打分，因此禁止图表型可视化。
+ * 判定按结构特征而非具体图标路径：
+ *  — <canvas> 一律禁止；
+ *  — svg 内出现文本、数据区域/折线、data-* 数据属性或图表/评分语义命名，即视为图表；
+ *  — 其余 svg 只能作为装饰性图标：自身或祖先 aria-hidden="true"。
+ */
+const SVG_CHART_SEMANTIC = /(chart|radar|spider|score|rating|series|dataset|axis|legend|plot|metric|dimension|percent)/i;
+
+function svgChartSignals(svg) {
+  const signals = new Set();
+  const nodes = [svg].concat(Array.from(svg.querySelectorAll('*')));
+  nodes.forEach(function (node) {
+    const tag = (node.localName || node.tagName || '').toLowerCase();
+    if (tag === 'text' || tag === 'tspan') {
+      signals.add('<' + tag + '> 图表文本/数值');
+    } else if (tag === 'polygon' || tag === 'polyline') {
+      signals.add('<' + tag + '> 数据区域/折线系列');
+    } else if (tag === 'line' || tag === 'use' || tag === 'image' || tag === 'foreignobject') {
+      signals.add('<' + tag + '> 坐标轴/外部图表引用');
+    }
+    Array.from(node.attributes || []).forEach(function (attr) {
+      const name = attr.name.toLowerCase();
+      if (name.indexOf('data-') === 0) {
+        signals.add(name + ' 数据属性');
+      } else if ((name === 'class' || name === 'id' || name === 'role' || name === 'aria-label') &&
+        SVG_CHART_SEMANTIC.test(attr.value)) {
+        signals.add(name + ' 含图表/评分语义');
+      }
+    });
+  });
+  return Array.from(signals);
+}
+
+function isAriaHidden(node) {
+  for (let current = node; current && current.getAttribute; current = current.parentElement) {
+    if (current.getAttribute('aria-hidden') === 'true') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function assertNoChartVisual(html, label) {
+  assert.ok(!/<canvas/i.test(html), label + '：报告不得用 <canvas> 渲染图表（六维只记录、不打分）');
+  const doc = new JSDOM(html).window.document;
+  Array.from(doc.querySelectorAll('svg')).forEach(function (svg) {
+    const signals = svgChartSignals(svg);
+    assert.deepEqual(signals, [],
+      label + '：报告不得渲染图表型/带评分数值的 SVG（命中：' + signals.join('；') + '）');
+    assert.ok(isAriaHidden(svg),
+      label + '：SVG 只能是 aria-hidden 装饰性图标，避免读屏播报无意义图形');
+  });
+}
+
 function memoryStorage(initialData) {
   const data = new Map(Object.entries(initialData || {}));
   return {
@@ -111,8 +165,36 @@ test('空字段显示待补充或待核验，不生成事实、评分、排名�
     assert.deepEqual(model.generatedConclusions, []);
     assert.equal(model.formalPublished, false);
     assert.ok(!/综合得分|匹配度\s*[:：]?\s*\d|排名第|建议买入|保证入学|保证升值|必涨/.test(html));
-    assert.ok(!/<svg|<canvas/i.test(html), '六维不得渲染雷达图或伪造评分');
+    assertNoChartVisual(html, type);
   });
+});
+
+test('图表视觉闸拦截雷达图与 canvas，放行 #534 装饰性章节图标', function () {
+  const iconHtml = ReportDrafts.renderReportHTML(ReportDrafts.createEmptyDraft('showing'));
+  assertNoChartVisual(iconHtml, '装饰图标');
+
+  // 真·雷达图：带数值 <text> 与数据区域 polygon、坐标线。
+  const radar = '<svg viewBox="0 0 240 240" role="img" aria-label="六维雷达图">' +
+    '<polygon points="120,20 200,80 170,180 70,180 40,80" fill="currentColor" opacity=".3"/>' +
+    '<polygon points="120,50 175,95 155,165 85,165 65,95" fill="none" stroke="currentColor"/>' +
+    '<line x1="120" y1="120" x2="120" y2="20"/><text x="120" y="14">通勤 9</text><text x="210" y="80">采光 8</text></svg>';
+  assert.throws(function () {
+    assertNoChartVisual(iconHtml.replace('</section>', radar + '</section>'), '雷达图自证');
+  }, function (error) {
+    return /命中：.*<text> 图表文本\/数值/.test(error.message) &&
+      /<polygon> 数据区域\/折线系列/.test(error.message);
+  }, '雷达图应红，且报错须指出命中的结构特征');
+
+  // 只有 data-score 数据属性的 svg 也应被识别为伪造评分。
+  const scored = '<svg viewBox="0 0 100 20" aria-hidden="true"><rect width="100" height="20" data-score="8"/></svg>';
+  assert.throws(function () {
+    assertNoChartVisual(iconHtml.replace('</section>', scored + '</section>'), '评分属性自证');
+  }, /命中：data-score 数据属性/);
+
+  // canvas 是图表渲染的典型载体，无条件禁止。
+  assert.throws(function () {
+    assertNoChartVisual(iconHtml.replace('</section>', '<canvas id="six-dim-radar"></canvas></section>'), 'canvas 自证');
+  }, /不得用 <canvas> 渲染图表/);
 });
 
 test('报告正文使用连续章节编号、档案元信息与按内容疏密分级的字段布局', function () {
