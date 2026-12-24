@@ -22,6 +22,7 @@
 | R8 | 素养门：道数 = `literacyIds` 数、不越界、题型/反馈/来源齐 |
 | R9 | 计分三档：`full` 合计 100、`mid = round(full × 0.6)`、`goal` 引用目标、`passSuggested = 80` |
 | R10 | 禁词 |
+| R11（#541 R5） | 来源外部可核：非 http(s)、站内/内部标识、同题多源/零源、流程题缺属地/访问日期。**当前仅 audit 模式（`--r5`），未接入 `validatePack`** |
 
 ## R2 逐字判据（规则来源：生哥 2026-12-22 于 #541 评论）
 
@@ -43,6 +44,16 @@ R2 逐字判据(#541) literacyIds 与字典挂载不等 — 多出: "BK-S6-L1"�
 ```
 R2 逐字判据(#541) literacyIds 与字典挂载不等 — 多出: 无 ; 缺少: "BK-S3-L1"（字典挂在 BK-03）
 ```
+
+## R11 来源可核（规则来源：#541 评论 7940126304 · 生哥 2026-12-22）
+
+> `source` 必须是外部可核文件；禁止把能力项/素养 ID 当来源（ID 归 `competencyId` 字段）；一题一源；流程类内容必须标属地与访问日期。
+
+- 接口：`auditPackSources(pack) → string[]`；结构化版本 `auditPackSourceFindings(pack)`。
+- 本地体检：`node academy/pack-config-validator.mjs --r5 <pack.content.json ...>`（有命中 exit 1）。
+- 命中码：`INTERNAL_ID` / `INTERNAL_REF` / `NON_HTTP` / `SITE_URL` / `MULTI_SOURCE` / `ZERO_SOURCE` / `MISSING_REGION` / `MISSING_DATE`。
+- 未接线原因：五个在产包（DIM-2 / BK-03 / BK-04 / BK-07 / BK-09）逐个跑 R11 均有命中（20 / 11 / 10 / 22 / 30 条），接线会让在产包直接变红，需生哥裁决后才能进 `validatePack`。
+- 三包（BK-08 / BK-10 / BK-11）命中 35 / 21 / 17 条，逐题待补源清单见 `docs/academy-audit/20261224-R5-source-backfill-checklist.md`。
 
 ## 五包重跑（验收用）
 

@@ -3,6 +3,15 @@
 //   白名单按 positionCode+courseIds 从字典推导，题量/课时改自洽校验，任何包通用。
 // 接口：validatePack({ pack, practice?, dataset }) → string[]（空数组=通过）
 // 用法：node scripts/test_pack_config_validator.mjs
+//
+// R11（#541 评论 7940126304 · 生哥 R5，2026-12-22）：来源外部可核。
+//   与 R1–R10 结构闸分离，当前只提供 audit 模式：node academy/pack-config-validator.mjs --r5 <pack.json...>
+//   未接入 validatePack：五个在产包（DIM-2/BK-03/BK-04/BK-07/BK-09）全部命中内部标识自引，
+//   接线会让在产包变红，需生哥裁决。
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
 const FORBIDDEN_TERMS = ['权重','内容量','权重占比','重要度排序','赋能','抓手','闭环','生态','壁垒','助力'];
 
 function isStr(v){ return typeof v==='string' && v.trim().length>0; }
@@ -126,5 +135,131 @@ export function validatePack({ pack, practice, dataset }){
     ok(uniqIds(practice.variants),'P variants id 重复');
   }
   return errs;
+}
+
+// ===== R11：来源外部可核（#541 评论 7940126304 · 生哥 R5，2026-12-22）=====
+// R5 原文：source 必须是外部可核文件；禁止把能力项/素养 ID 当来源（ID 归 competencyId 字段）；
+//          一题一源，不得用单条泛条文给整包兜底；流程类内容必须标属地与访问日期。
+// 输出可读 findings（字符串）；结构化版本见 auditPackSourceFindings。
+const INTERNAL_ID_RE = /(?:^|[^A-Za-z0-9])((?:BK|ABIL|CAP|DIM|SOFT)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)/;
+const INTERNAL_REF_RE = /本课|本包|本课程|课件|课程\s*§|§\s*\d/;
+const INTERNAL_HOST_RE = /(^|\.)(fengsheng\.tech|pages\.dev|workers\.dev|localhost|127\.0\.0\.1|0\.0\.0\.0)$/i;
+const PROCESS_TYPES = new Set(['流程题','排序题','计划题','实操题','清单题','方案题']);
+const PROCESS_WORDS = ['流程','过户','缴税','契税','网签','贷款','审批','公积金','不动产登记','交房','交割','水电','燃气','办理','材料清单'];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$|^\d{4}年\d{1,2}月\d{1,2}日$/;
+
+function txt(v){ return typeof v==='string' ? v.trim() : ''; }
+function textList(v){ if(Array.isArray(v)) return v.map(txt).filter(Boolean); return txt(v) ? [txt(v)] : []; }
+function cleanLink(s){ return String(s).replace(/[.,;:，。；：）)】\]>"'`]+$/,''); }
+function internalIdsIn(text){
+  const re=new RegExp(INTERNAL_ID_RE.source,'gi'); const out=[]; let m;
+  while((m=re.exec(text))){ if(m[1]) out.push(m[1]); if(m.index===re.lastIndex) re.lastIndex++; }
+  return [...new Set(out)];
+}
+function linksOf(it){
+  const out=[];
+  for(const raw of [...textList(it.source), ...textList(it.sourceUrl)]){
+    for(const f of raw.match(/https?:\/\/[^\s"'<>，；;|｜）)]+/gi)||[]) out.push(cleanLink(f));
+  }
+  // sourceUrl 里的相对路径 / 非 http 值，也要进「非 http(s)」检查
+  for(const raw of textList(it.sourceUrl)) if(!/^https?:\/\//i.test(raw)) out.push(cleanLink(raw));
+  // source 里显式写的 ftp:// file:// 等 scheme
+  for(const raw of textList(it.source)){
+    for(const f of raw.match(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>，；;|｜）)]+/gi)||[]) if(!/^https?:\/\//i.test(f)) out.push(cleanLink(f));
+  }
+  return [...new Set(out)];
+}
+function linkProblem(link){
+  if(!/^https?:\/\//i.test(link)) return 'non-http';
+  try{
+    const u=new URL(link);
+    if(!/^https?:$/.test(u.protocol)) return 'non-http';
+    if(INTERNAL_HOST_RE.test(u.hostname)) return 'internal-host';
+  }catch{ return 'non-http'; }
+  return 'ok';
+}
+function regionOf(pack,it){
+  return txt(it.region)||txt(it.locality)||txt(it.area)||txt(it.sourceRegion)||txt(pack.region)||txt(pack.locality);
+}
+function rawAccessDateOf(pack,it){
+  return txt(it.accessDate)||txt(it.sourceAccessDate)||txt(it.sourceAccessedAt)||txt(it.accessedAt)||txt(pack.accessDate)||txt(pack.sourceAccessDate);
+}
+function isProcessItem(it){
+  const hay=txt(it.prompt)+' '+txt(it.assessmentType)+' '+txt(it.source);
+  return PROCESS_TYPES.has(txt(it.assessmentType))||PROCESS_WORDS.some(w=>hay.includes(w));
+}
+
+// 结构化 findings：{ rule, itemId, code, message }
+export function auditPackSourceFindings(pack){
+  const out=[];
+  if(!pack||typeof pack!=='object') return [{rule:'R11',itemId:'-',code:'NO_PACK',message:'R11 包数据缺失'}];
+  const targets=[
+    ...(pack.items||[]).map(it=>({kind:'ITEM',id:txt(it.id)||'ITEM-?',it})),
+    ...(pack.literacyGate||[]).map(g=>({kind:'GATE',id:txt(g.id)||'GATE-?',it:g})),
+  ];
+  for(const {kind,id,it} of targets){
+    const label=kind==='GATE' ? '素养门 '+id : id;
+    const push=(code,reason)=>out.push({rule:'R11',itemId:id,code,message:`R11 ${label} ${reason}`});
+    const source=txt(it.source);
+    if(!source){
+      push('ZERO_SOURCE','零源：source 为空，须补外部可核文件（sourceUrl 不能替代 source 字段）');
+    }else{
+      const ids=internalIdsIn(source);
+      if(ids.length) push('INTERNAL_ID',`自引：source 含内部标识 ${ids.join('、')}；能力项/素养 ID 应放 competencyId/literacyId，source 只填外部可核文件`);
+      if(INTERNAL_REF_RE.test(source)) push('INTERNAL_REF','自引：source 含站内课程引用（本课/本包/§），课程内引用不算外部来源');
+    }
+
+    const links=linksOf(it);
+    const nonHttp=links.filter(l=>linkProblem(l)==='non-http');
+    const site=links.filter(l=>linkProblem(l)==='internal-host');
+    if(nonHttp.length) push('NON_HTTP',`非 http(s) 来源：${nonHttp.map(x=>JSON.stringify(x)).join('、')}；来源须为 http(s) 外链`);
+    else if(!links.length) push('NON_HTTP','非 http(s) 来源：source 与 sourceUrl 均无 http(s) 链接');
+    if(site.length) push('SITE_URL',`站内链接：${site.map(x=>JSON.stringify(x)).join('、')}；来源须外部可核`);
+
+    if(source){
+      const uniqueLinks=[...new Set(links.filter(l=>linkProblem(l)==='ok'))];
+      const titles=[...new Set((source.match(/《[^》]{1,60}》/g)||[]).map(x=>x.replace(/^《|》$/g,'')))];
+      const segments=source.split(/[；;｜|]/).map(s=>s.trim()).filter(s=>s&&!/^https?:\/\//i.test(s));
+      const independent=Math.max(uniqueLinks.length,titles.length,segments.length);
+      if(independent>1) push('MULTI_SOURCE',`同题多源：检出 ${independent} 个独立来源${titles.length?'（'+titles.slice(0,4).map(t=>'《'+t+'》').join('、')+'）':''}；一题一源，保留能直接支撑题面的那一条`);
+    }
+
+    if(isProcessItem(it)){
+      if(!regionOf(pack,it)) push('MISSING_REGION',`缺属地：流程类题（${txt(it.assessmentType)||'未标题型'}）需标 region/locality，注明适用城市或具体属地口径`);
+      const rawDate=rawAccessDateOf(pack,it);
+      if(!rawDate) push('MISSING_DATE','缺访问日期：流程类题需标 accessDate（YYYY-MM-DD）');
+      else if(!DATE_RE.test(rawDate)) push('MISSING_DATE',`访问日期格式非法：${JSON.stringify(rawDate)}，应为 YYYY-MM-DD`);
+    }
+  }
+  return out;
+}
+
+export function auditPackSources(pack){
+  return auditPackSourceFindings(pack).map(f=>f.message);
+}
+
+// 独立体检模式：node academy/pack-config-validator.mjs --r5 <pack.content.json ...>
+function runR11Cli(files){
+  if(!files.length){
+    console.error('用法: node academy/pack-config-validator.mjs --r5 <pack.content.json ...>');
+    process.exit(2);
+  }
+  let total=0; const byCode={};
+  for(const f of files){
+    const pack=JSON.parse(fs.readFileSync(path.resolve(f),'utf8'));
+    const findings=auditPackSourceFindings(pack);
+    console.log(`\n== ${pack.packId||path.basename(f)} (${f}) R11 命中 ${findings.length}`);
+    for(const x of findings){ console.log('  · '+x.message); byCode[x.code]=(byCode[x.code]||0)+1; }
+    total+=findings.length;
+  }
+  console.log(`\n合计 ${files.length} 包 / R11 命中 ${total}`+(total?' / 分类 '+JSON.stringify(byCode):''));
+  process.exit(total?1:0);
+}
+
+const isMain=process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url;
+if(isMain){
+  const args=process.argv.slice(2);
+  if(args.includes('--r5')) runR11Cli(args.filter(a=>a!=='--r5'));
+  else console.error('用法: node academy/pack-config-validator.mjs --r5 <pack.content.json ...>');
 }
 export default validatePack;
