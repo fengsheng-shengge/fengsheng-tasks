@@ -3192,6 +3192,19 @@ function manifestDomainNames(manifest) {
   return Object.keys(manifest.files || manifest.counts || {});
 }
 
+// 域码别名（#641 第一轮）：代码域 OWN 已收编进中文域「资产持有与运营」，域数 37→36。
+// 旧链接（/knowledge/?domain=OWN、/dictionary/?domain=OWN、/api/entries?domain=OWN 等）
+// 与字典 domains.v1.json 的 legacy_aliases 同源，在入口处落回规范中文域；
+// 条目本身按 id 直连（/evidence/OWN-DSP-014、/entry/?id=OWN-…）不走域名，不受影响。
+const DOMAIN_ALIASES = Object.freeze({ OWN: '资产持有与运营' });
+
+function resolveDomainAlias(domain) {
+  if (!domain) return domain;
+  return Object.prototype.hasOwnProperty.call(DOMAIN_ALIASES, domain)
+    ? DOMAIN_ALIASES[domain]
+    : domain;
+}
+
 // ============================================================
 //  Customer type alias（D-02 同义对双写）
 //  出口层按 alias 表把同义组内的值互补并列；alias 缺失/损坏时原样返回。
@@ -3341,7 +3354,7 @@ function addETag(resp, etag) {
 
 async function handleEntries(request, env, ctx) {
   const url = new URL(request.url);
-  const domainParam = validateDomainParam(url.searchParams.get('domain'));
+  const domainParam = resolveDomainAlias(validateDomainParam(url.searchParams.get('domain')));
   const limitParam = url.searchParams.get('limit');
   const parsedLimit = limitParam !== null ? parseInt(limitParam, 10) : 50;
   const limit = isNaN(parsedLimit) ? 50 : Math.min(Math.max(parsedLimit, 0), 10000);
@@ -3591,7 +3604,7 @@ async function handleSearch(request, env, ctx) {
   }
 
   // P0: Optional filters for search — domain, clientType, stage, layer
-  const domainParam = validateDomainParam(url.searchParams.get('domain'));
+  const domainParam = resolveDomainAlias(validateDomainParam(url.searchParams.get('domain')));
   const clientTypeParam = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64) || null;
   const stageParam = sanitizeQueryParam(url.searchParams.get('stage') || '', 64) || null;
   const layerParam = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
@@ -4055,7 +4068,7 @@ async function handleSearchV2(request, env, ctx) {
   const entryType = sanitizeQueryParam(url.searchParams.get('entryType') || '', 64) || null;
   const severity = sanitizeQueryParam(url.searchParams.get('severity') || '', 64) || null;
   const layer = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
-  const domain = sanitizeQueryParam(url.searchParams.get('domain') || '', 64) || null;
+  const domain = resolveDomainAlias(sanitizeQueryParam(url.searchParams.get('domain') || '', 64) || null);
   const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1);
   const pageSize = Math.min(Math.max(parseInt(url.searchParams.get('pageSize') || '20', 10) || 20, 1), 50);
 
@@ -4465,7 +4478,7 @@ async function handleDictionary(request, env, ctx) {
   const clientType = sanitizeQueryParam(url.searchParams.get('clientType') || '', 64) || null;
   const stage = sanitizeQueryParam(url.searchParams.get('stage') || '', 64) || null;
   const layer = sanitizeQueryParam(url.searchParams.get('layer') || '', 64) || null;
-  const domain = sanitizeQueryParam(url.searchParams.get('domain') || '', 64) || null;
+  const domain = resolveDomainAlias(sanitizeQueryParam(url.searchParams.get('domain') || '', 64) || null);
   const subScene = sanitizeQueryParam(url.searchParams.get('subScene') || '', 128) || null;
   const entryType = sanitizeQueryParam(url.searchParams.get('entryType') || '', 64) || null;
   const severity = sanitizeQueryParam(url.searchParams.get('severity') || '', 64) || null;
