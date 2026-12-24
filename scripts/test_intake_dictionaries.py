@@ -130,12 +130,18 @@ class TestBaselineOnCurrentEntries(unittest.TestCase):
         self.assertIsNone(cap['valid_id_coverage_pct'],
                           '未提供权威能力目录时不能声称有效 ID 覆盖率')
 
-    def test_domain_baseline_keeps_own_as_legacy_alias(self):
+    def test_domain_baseline_has_no_legacy_code_domain_after_own_merge(self):
+        """#641 第一轮：代码域 OWN 已全量收编进「资产持有与运营」，存量不得再有旧别名取值。
+
+        字典 domains.v1.json 仍保留 `legacy_aliases: OWN → 资产持有与运营`（旧链接回落用），
+        但数据面必须是 0 条；一旦 OWN 回流，这里直接红。
+        """
         domain = self.report['dictionaries']['domain']
-        own_alias_total = self.truth['summary']['domain_counts']['OWN']
         self.assertEqual(domain['empty'], 0)
-        # OWN 是域字典的 legacy alias：命中条数必须等于 truth 的 OWN 域计数
-        self.assertEqual(domain['legacy_alias_entries'], own_alias_total)
+        self.assertEqual(domain['legacy_alias_entries'], 0,
+                         'OWN 已收编进「资产持有与运营」，存量不应再有 legacy alias 取值')
+        self.assertNotIn('OWN', self.truth['summary']['domain_counts'],
+                         'truth.summary.domain_counts 仍有 OWN：域数未被归一到 36')
         self.assertEqual(domain['unknown_value_count'], 0)
         # 单值字段下各类互斥：合规 = 总数 − 空值 − 旧别名 − 禁用值 − 未知值
         expected_compliant = (self.report['total_entries']
