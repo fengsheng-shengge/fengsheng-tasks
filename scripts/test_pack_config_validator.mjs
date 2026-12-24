@@ -39,8 +39,8 @@ else {
     courseIds:['BK-01'],competencyIds:['BK-S1-1'],literacyIds:['BK-S1-L1'],
     objectives:[{id:'G1',competencyId:'BK-S1-1',text:'x'}],
     duration:{lessons:8,quiz:10,total:18},microLessons:[{minutes:8}],
-    items:[{id:'I1',competencyId:'BK-S1-1',objectiveId:'G1',prompt:'x',assessmentType:'判断题',options:['对','错'],answer:1,feedback:'x',source:'x',anchors:{zero:'0 档',one:'1 档',two:'2 档'}}],
-    literacyGate:[{id:'G-S1-L1',literacyId:'BK-S1-L1',assessmentType:'判断题',prompt:'x',options:['对','错'],answer:1,feedback:'x',source:'x'}],
+    items:[{id:'I1',competencyId:'BK-S1-1',objectiveId:'G1',prompt:'x',assessmentType:'判断题',options:['对','错'],answer:1,feedback:'x',source:'《房地产经纪管理办法》第25条',sourceUrl:'https://www.gov.cn/zhengce/2022-01/25/content_5711966.htm',anchors:{zero:'0 档',one:'1 档',two:'2 档'}}],
+    literacyGate:[{id:'G-S1-L1',literacyId:'BK-S1-L1',assessmentType:'判断题',prompt:'x',options:['对','错'],answer:1,feedback:'x',source:'《房地产经纪管理办法》第25条',sourceUrl:'https://www.gov.cn/zhengce/2022-01/25/content_5711966.htm'}],
     scoring:{passSuggested:80,tiers:[{full:100,mid:60,goal:'G1'}]}};
   t('mini 正例底包 → []', validatePack({pack:base,dataset:ds}).length===0,'内联自检');
 }
@@ -63,7 +63,7 @@ const negAnchors=JSON.parse(JSON.stringify(base));
 delete negAnchors.items[0].anchors.two;
 const errAnchors=pure(negAnchors);
 t('A3 负例1 清空某题 anchors → 报 R6 且点名题号',
-  errAnchors.some(e=>/^R6 item anchors 三档不全: I1/.test(e)), '规则号: '+rulesOf(errAnchors).join(','));
+  errAnchors.some(e=>new RegExp('^R6 item anchors 三档不全: '+base.items[0].id).test(e)), '规则号: '+rulesOf(errAnchors).join(','));
 
 const negTier=JSON.parse(JSON.stringify(base));
 negTier.scoring.tiers[0].full=99;
@@ -90,8 +90,8 @@ const mkR2Pack=(courseIds,literacyIds)=>({
   courseIds,competencyIds:['BK-S1-1'],literacyIds,
   objectives:[{id:'G1',competencyId:'BK-S1-1',text:'x'}],
   duration:{lessons:8,quiz:10,total:18},microLessons:[{minutes:8}],
-  items:[{id:'I1',competencyId:'BK-S1-1',objectiveId:'G1',prompt:'x',assessmentType:'判断题',options:['对','错'],answer:1,feedback:'x',source:'x',anchors:{zero:'0 档',one:'1 档',two:'2 档'}}],
-  literacyGate:literacyIds.map((lid,i)=>({id:'GATE-'+i,literacyId:lid,assessmentType:'判断题',prompt:'x',options:['对','错'],answer:1,feedback:'x',source:'x'})),
+  items:[{id:'I1',competencyId:'BK-S1-1',objectiveId:'G1',prompt:'x',assessmentType:'判断题',options:['对','错'],answer:1,feedback:'x',source:'《房地产经纪管理办法》第25条',sourceUrl:'https://www.gov.cn/zhengce/2022-01/25/content_5711966.htm',anchors:{zero:'0 档',one:'1 档',two:'2 档'}}],
+  literacyGate:literacyIds.map((lid,i)=>({id:'GATE-'+i,literacyId:lid,assessmentType:'判断题',prompt:'x',options:['对','错'],answer:1,feedback:'x',source:'《房地产经纪管理办法》第25条',sourceUrl:'https://www.gov.cn/zhengce/2022-01/25/content_5711966.htm'})),
   scoring:{passSuggested:80,tiers:[{full:100,mid:60,goal:'G1'}]},
 });
 const r2of=(pack)=>validatePack({pack,dataset:ds}).filter(e=>e.startsWith(R2TAG));

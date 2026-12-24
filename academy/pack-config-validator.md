@@ -22,6 +22,7 @@
 | R8 | 素养门：道数 = `literacyIds` 数、不越界、题型/反馈/来源齐 |
 | R9 | 计分三档：`full` 合计 100、`mid = round(full × 0.6)`、`goal` 引用目标、`passSuggested = 80` |
 | R10 | 禁词 |
+| R11（#541 R5） | 来源外部可核：非 http(s)、站内/内部标识、同题多源/零源、流程题缺属地/访问日期。**默认硬闸；五个在产包豁免，存量债见 #672** |
 
 ## R2 逐字判据（规则来源：生哥 2026-12-22 于 #541 评论）
 
@@ -43,6 +44,17 @@ R2 逐字判据(#541) literacyIds 与字典挂载不等 — 多出: "BK-S6-L1"�
 ```
 R2 逐字判据(#541) literacyIds 与字典挂载不等 — 多出: 无 ; 缺少: "BK-S3-L1"（字典挂在 BK-03）
 ```
+
+## R11 来源可核（规则来源：#541 评论 7940126304 · 生哥 2026-12-22）
+
+> `source` 必须是外部可核文件；禁止把能力项/素养 ID 当来源（ID 归 `competencyId` 字段）；一题一源；流程类内容必须标属地与访问日期。
+
+- 接口：`auditPackSources(pack) → string[]`；结构化版本 `auditPackSourceFindings(pack)`。
+- 本地体检：`node academy/pack-config-validator.mjs --r5 <pack.content.json ...>`（有命中 exit 1）。
+- 命中码：`INTERNAL_ID` / `INTERNAL_REF` / `NON_HTTP` / `SITE_URL` / `MULTI_SOURCE` / `ZERO_SOURCE` / `MISSING_REGION` / `MISSING_DATE`。
+- 落地口径（生哥 2026-12-24 拍板）：R11 已接入 `validatePack`，默认对全部包硬闸；仅 `R11_EXEMPT_PACKS` 内五个在产包（DIM-2 / BK-03 / BK-04 / BK-07 / BK-09）豁免。豁免包命中仍由 `auditPackSources` / `onR11Findings` 回调输出，但不并入 `errs`。
+- 存量债：五包共 93 处，见 #672；各包下一轮复审时随包清，清完从 `R11_EXEMPT_PACKS` 移除。
+- 三包（BK-08 / BK-10 / BK-11）不在豁免名单，命中 35 / 21 / 17 条会直接 fail；逐题待补源清单见 `docs/academy-audit/20261224-R5-source-backfill-checklist.md`。
 
 ## 五包重跑（验收用）
 
