@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>岗位能力维度 · v1.4.2 | 风声聚匠星云</title>
+<meta name="description" content="风声学习成长中心 · v1.4.2 分域维度：按 domain 查四套维度词汇表，按岗位只画有做法的维度。">
+<link rel="stylesheet" href="/assets/fs-vi.css">
+<style>
+.notice{background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid var(--red);border-radius:8px;padding:12px 16px;margin:12px 0;font-size:13px;color:#7a4a22;line-height:1.8}
+:root{--ink:#1a1a1a;--green:#3d5a3e;--red:#c46a3a;--paper:#f7f4ef;--line:#e8e4d9;--muted:#6b6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+a{color:inherit}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 24px 64px}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);margin-bottom:24px}
+.top a{text-decoration:none;color:var(--green);font-weight:600}
+h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
+.lead{color:var(--muted);font-size:14px;max-width:760px;margin:0}
+.block{margin-top:26px}
+.kicker{font-size:11px;letter-spacing:1.5px;color:var(--red);display:block;margin-bottom:8px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;text-decoration:none}
+.chip.active{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+.setname{font-size:18px;font-weight:700;color:var(--green);margin:20px 0 2px}
+.setnote{font-size:12.5px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.dimcard{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px}
+.dimcard .code{font-size:11px;color:var(--red);letter-spacing:1px}
+.dimcard h3{font-size:17px;margin:2px 0 4px;color:var(--green)}
+.dimcard p{font-size:12.5px;color:var(--muted);margin:0 0 12px}
+.dimcard .count{font-size:13px;font-weight:700;color:var(--green)}
+.dimcard .caveat{font-size:11px;color:var(--muted);margin-top:2px}
+.dimcard .pack-link{display:inline-block;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--green);border-bottom:1px solid #cfdacf}
+.note{font-size:12px;color:var(--muted)}
+.softcard{display:flex;flex-wrap:wrap;gap:12px}
+.softitem{flex:1 1 160px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px}
+.softitem.pending{opacity:.65;border-style:dashed}
+.softitem h3{font-size:15px;margin:0 0 2px;color:var(--green)}
+.softitem p{font-size:12px;color:var(--muted);margin:3px 0}
+.softitem .state{font-size:12px;font-weight:600;color:var(--green)}
+.cross{border:1px solid var(--line);background:#fff;border-radius:8px;padding:16px 18px}
+.cross h3{font-size:16px;margin:0 0 4px;color:var(--green)}
+.muted{color:var(--muted);font-size:12.5px}
+@media(max-width:720px){.grid{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<noscript>
+  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
+    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
+  </div>
+</noscript>
+
+<div class="wrap">
+  <div class="top"><a href="/academy/">← 学习成长中心</a><span id="ds-version">v1.4.2</span></div>
+  <h1>岗位能力维度</h1>
+  <p class="lead">按域查维度词汇表，按岗位只画有做法的维度。排序只看做法条数，条数不等于重要度。</p>
+  <div class="notice" id="context-notice" hidden></div>
+  <div class="block"><span class="kicker">服务领域</span><div class="chips" id="domain-chips"></div></div>
+  <div id="domain-view" hidden>
+    <div class="setname" id="set-name"></div>
+    <div class="setnote" id="set-note"></div>
+    <div class="block"><span class="kicker">岗位</span><div class="chips" id="position-chips"></div></div>
+    <div class="notice" id="legacy-notice" hidden></div>
+    <div class="block"><span class="kicker">岗位网格 · 只画有做法的维度</span>
+      <h2 id="position-title" style="font-size:22px;margin:0 0 2px;color:var(--green)"></h2>
+      <p class="note" id="position-meta"></p>
+      <div class="grid" id="dimension-grid"></div>
+      <p class="note" id="hidden-note" style="margin-top:12px"></p>
+    </div>
+    <div class="block"><span class="kicker">跨域素养 · 只画可画维度</span>
+      <div class="softcard" id="soft-row"></div>
+      <p class="note" id="soft-note"></p>
+    </div>
+    <div class="block"><div class="cross"><h3>跨域画像只显示：素养可画维度 + 课程完成度</h3>
+      <p class="muted" id="cross-note">不跨域拼同一张雷达图；本节仅展示维度口径，课程完成度沿用学习成长中心的学习记录。</p></div></div>
+  </div>
+  <p class="note" id="load-error" hidden></p>
+</div>
+<script type="module">
+  import {
+    DATASET_PATH, getDimensionSet, getDomainPositions, getPosition,
+    positionDimensionCards, softDrawableView, caveatText, validateDataset,
+    legacyPositionCode, legacyDecorLearnRoleCode, UNMAPPED_LEGACY_POSITIONS
+  } from "../dimension-model.mjs";
+  import { resolveDomainContext, resolvePositionContext } from "../dimension-context.mjs";
+  import { CONTENT_PACKS, packEntryHref } from "../content-pack.mjs";
+
+  const params = new URLSearchParams(location.search);
+  const domainCodes = ["TRANSACTION", "ASSET", "DECOR", "AFTER", "SPECIAL"];
+  const $ = (id) => document.getElementById(id);
+  let dataset;
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+  function linkHref(domain, position) {
+    const q = new URLSearchParams(); q.set("domain", domain); if (position) q.set("position", position);
+    return "?" + q.toString();
+  }
+
+  function render() {
+    // 缺 domain/position 参数或未知域/未知岗位：一律给明确默认提示，不留空白页或空卡片。
+    const domainCtx = resolveDomainContext({
+      domainParam: params.get("domain"),
+      domainCodes,
+      domainName: (code) => {
+        const stat = dataset.domainStats.find((x) => x.domainCode === code);
+        return stat ? stat.domainName : code;
+      },
+    });
+    const domain = domainCtx.domain;
+    const set = getDimensionSet(dataset, domain);
+    const positions = getDomainPositions(dataset, domain);
+    const posCtx = resolvePositionContext({
+      domain,
+      positions,
+      rawPosition: params.get("position") || params.get("role") || "",
+      learnRole: params.get("learnRole"),
+      legacyPositionCode,
+      legacyLearnRoleCode: legacyDecorLearnRoleCode,
+      unmappedPositions: UNMAPPED_LEGACY_POSITIONS[domain] || [],
+    });
+    const positionCode = posCtx.code;
+    let legacyNotice = "";
+    if (posCtx.unmapped) {
+      const fallback = positions.find((p) => p.code === positionCode);
+      legacyNotice = "原「安装师傅」负责定制家具 / 厨卫安装，字典里尚未单独设岗，不能对应现有家装岗位；"
+        + "已默认展示「" + ((fallback && fallback.name) || positionCode) + "」，请重新选择岗位。";
+    }
+    const contextNotices = [domainCtx.notice, posCtx.notice].filter(Boolean);
+    $("context-notice").hidden = contextNotices.length === 0;
+    $("context-notice").textContent = contextNotices.join(" ");
+    const position = positionCode ? getPosition(dataset, domain, positionCode) : { domain, name: "请选择一个岗位", stages: [], dimensionProfile: { active: [], counts: {}, activeCount: 0, missing: [], competencyCount: 0 } };
+    window.__v142PositionCode = positionCode;
+
+    $("domain-chips").innerHTML = domainCodes.map((code) => {
+      const ds = dataset.domainStats.find((x) => x.domainCode === code);
+      return `<a class="chip${code === domain ? " active" : ""}" href="${linkHref(code)}">${esc(ds ? ds.domainName : code)}</a>`;
+    }).join("");
+
+    $("set-name").textContent = set.name + " · " + set.prefix;
+    $("set-note").textContent = `${set.dimensions.length} 个维度 · ${set.note}`;
+    $("position-chips").innerHTML = positions.map((p) =>
+      `<a class="chip${positionCode && p.code === positionCode ? " active" : ""}" href="${linkHref(domain, p.code)}">${esc(p.name)}</a>`
+    ).join("");
+    $("position-title").textContent = position.name;
+    $("position-meta").textContent = `${position.domain} · ${position.stages.length} 个阶段 · ${position.dimensionProfile.active.length} 个有效维度 · 共 ${position.dimensionProfile.competencyCount} 条能力项`;
+
+    $("legacy-notice").hidden = !legacyNotice;
+    $("legacy-notice").textContent = legacyNotice;
+    const cards = positionDimensionCards(dataset, position);
+    $("dimension-grid").innerHTML = cards.map((d) => {
+      // A2：包入口由注册表按 domain/position/dimension 推导；同维多包（DIM-3）全部列出。
+      const packIds = Object.keys(CONTENT_PACKS).filter((id) => {
+        const meta = CONTENT_PACKS[id];
+        return meta.domainCode === domain && meta.positionCode === positionCode && meta.dimensionCode === d.code;
+      });
+      const packLink = packIds.map((id) =>
+        `<a class="pack-link" href="${packEntryHref(id)}">进入 ${esc(id)} 学习包 →</a>`
+      ).join("");
+      return `<article class="dimcard" data-dim="${esc(d.code)}">` +
+        `<div class="code">${esc(d.code)}</div><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p>` +
+        `<div class="count">${esc(d.label)}</div><div class="caveat">${esc(caveatText(dataset))}</div>` +
+        packLink + `</article>`;
+    }).join("");
+    const missing = position.dimensionProfile.missing.length;
+    $("hidden-note").textContent = missing ? `另有 ${missing} 个维度暂无做法，不在本网格展示。` : "该岗位的维度已全部有做法。";
+    if (!positionCode) { $("position-title").textContent = "请选择一个岗位"; $("position-meta").textContent = ""; $("hidden-note").textContent = ""; }
+
+    const soft = softDrawableView(dataset);
+    $("soft-row").innerHTML = soft.drawable.map((d) =>
+      `<div class="softitem"><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p><div class="state">已收录 ${d.count} 条做法</div></div>`
+    ).join("") + soft.pending.map((d) =>
+      `<div class="softitem pending"><h3>${esc(d.name)}</h3><p>${esc(d.def)}</p><div class="state">待补</div></div>`
+    ).join("");
+    $("soft-note").textContent = `素养维度只画 drawable=true 的 ${soft.drawable.length} 个；pending 只显示“待补”，不画 0 分。`;
+    $("domain-view").hidden = false;
+    $("ds-version").textContent = "v" + dataset.version;
+  }
+
+  fetch(DATASET_PATH, { cache: "no-cache" })
+    .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then((d) => {
+      const errs = validateDataset(d);
+      if (errs.length) throw new Error(errs.slice(0, 3).join("; "));
+      dataset = d;
+      render();
+    })
+    .catch((e) => { $("load-error").hidden = false; $("load-error").textContent = "维度数据加载失败：" + e.message; });
+</script>
+</body>
+</html>

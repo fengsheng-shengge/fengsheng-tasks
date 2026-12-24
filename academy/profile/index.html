@@ -267,6 +267,7 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 <script src="/academy/decor-scene-results.js"></script>
 <script src="/academy/context-links.js"></script>
 <script src="/js/academy-ledger.js"></script>
+<script src="/js/soft-probes.js"></script>
 <script src="/js/person.js"></script>
 <script src="/academy/context-links.js"></script>
 <script src="/js/academy-ledger.js"></script>
@@ -364,6 +365,11 @@ body{background:var(--fs-paper);color:var(--fs-ink)}
 <link rel="stylesheet" href="/assets/decor-stage-ui.css">
 </head>
 <body>
+<noscript>
+  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
+    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
+  </div>
+</noscript>
 
 <nav class="fs-top-nav">
   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>
@@ -1132,25 +1138,39 @@ function loadAllData() {
     ? LearningRecords.practiceSummary(practiceDoneRaw, CURRENT_DOMAIN)
     : { count: 0, sceneIds: [] };
   var practiceDoneCount = practiceSummary.count;
-  var practiceAttemptCount = 0;
-  Object.keys(practiceAttemptsRaw || {}).forEach(function(sceneId) {
-    var rows = practiceAttemptsRaw[sceneId];
-    if (!Array.isArray(rows)) return;
-    rows.forEach(function(row) {
-      if (!row || row.completed === false) return;
-      var belongs = row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION';
-      if (belongs) practiceAttemptCount++;
+  // D6：练习次数统一走 journal + 旧键合并口径。journal-only 的新练习不写 fs_practice_records，
+  // 只按旧键计数会让画像等级面板出现「覆盖 1 个场景 / 完成 0 次」的断层。
+  var practiceAttemptCount = null;
+  if (window.PracticeProgress && typeof window.PracticeProgress.practiceAttemptTotal === 'function') {
+    practiceAttemptCount = window.PracticeProgress.practiceAttemptTotal(
+      localStorage.getItem(window.PracticeProgress.PRACTICE_JOURNAL_KEY),
+      practiceDoneRaw,
+      practiceAttemptsRaw,
+      CURRENT_DOMAIN
+    );
+  }
+  if (practiceAttemptCount == null) {
+    // 模块未就绪时的旧口径兜底：逐次明细 + 无明细场景只补 1 次。
+    practiceAttemptCount = 0;
+    Object.keys(practiceAttemptsRaw || {}).forEach(function(sceneId) {
+      var rows = practiceAttemptsRaw[sceneId];
+      if (!Array.isArray(rows)) return;
+      rows.forEach(function(row) {
+        if (!row || row.completed === false) return;
+        var belongs = row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION';
+        if (belongs) practiceAttemptCount++;
+      });
     });
-  });
-  // 旧版本没有逐次记录时，只给“没有当前领域明细”的已完成场景补一次；
-  // 已有 N 次明细的场景不能再额外补 1 次，也不凭空补造重玩次数。
-  (practiceSummary.sceneIds || []).forEach(function(sceneId) {
-    var rows = practiceAttemptsRaw[sceneId];
-    var hasAttempt = Array.isArray(rows) && rows.some(function(row) {
-      return row && (row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION');
+    // 旧版本没有逐次记录时，只给“没有当前领域明细”的已完成场景补一次；
+    // 已有 N 次明细的场景不能再额外补 1 次，也不凭空补造重玩次数。
+    (practiceSummary.sceneIds || []).forEach(function(sceneId) {
+      var rows = practiceAttemptsRaw[sceneId];
+      var hasAttempt = Array.isArray(rows) && rows.some(function(row) {
+        return row && (row.domain ? row.domain === CURRENT_DOMAIN : CURRENT_DOMAIN === 'TRANSACTION');
+      });
+      if (!hasAttempt) practiceAttemptCount++;
     });
-    if (!hasAttempt) practiceAttemptCount++;
-  });
+  }
   // 练习质量：优先读 D6 journal（每轮都落 lastScore/bestScore，重玩即更新）；
   // journal 未就绪时才退回旧完成标记里的 score。
   var practiceAvg = practiceProgress && practiceProgress.averageBestScore != null
@@ -1255,8 +1275,17 @@ function computeHardScores(d) {
 }
 
 // ========== 软技能 5 维分数 ==========
+// 探针口径（#541 §4）：同维 ≥3 题才出分，分数取该维全部探针题均分；不足只显示 —(n/3)。
+function softProbeSummary() {
+  try {
+    if (window.SoftProbes) return window.SoftProbes.summarize(window.SoftProbes.read(localStorage));
+  } catch (e) {}
+  return null;
+}
+
 function computeSoftScores(d) {
   var scores = {};
+  var probe = softProbeSummary();
   for (var i = 0; i < 5; i++) {
     var n = SOFT_DIMS[i], softKey = 'SOFT-' + (i+1);
     var cs = d.care && d.care.soft_dim_scores ? d.care.soft_dim_scores[n] : null;
@@ -1265,6 +1294,10 @@ function computeSoftScores(d) {
     else if (cs != null) scores[n] = cs;
     else if (es != null) scores[n] = es;
     else scores[n] = null;
+    // 探针达标时以探针均分为该维画像分；不足 3 题不补 0，也不覆盖已有测评/考核分。
+    if (probe && probe[softKey] && probe[softKey].ready) scores[n] = probe[softKey].score;
+    // #541 A6：探针只有 1–2 题时该维一律显示 —(n/3)，不出分、不进综合分（不拿旧来源顶替）。
+    else if (probe && probe[softKey] && probe[softKey].count > 0) scores[n] = null;
   }
   return scores;
 }
@@ -1576,7 +1609,10 @@ function render() {
 
   // ====== 维度表 ======
   renderDimTable('dim-hard-table', hard, HARD_DIMS, HARD_CODES, d);
-  renderDimTable('dim-soft-table', soft, SOFT_DIMS, SOFT_CODES, d);
+  var _probeSum = softProbeSummary();
+  var _probeMeta = {};
+  if (_probeSum) SOFT_DIMS.forEach(function(name, index){ _probeMeta[name] = _probeSum['SOFT-' + (index+1)]; });
+  renderDimTable('dim-soft-table', soft, SOFT_DIMS, SOFT_CODES, _probeMeta);
 
   // ====== 家装阶段来源训练记录（独立模块；不参与五源分数） ======
   if (typeof window.renderDecorStageGrowth === 'function') {
@@ -1741,7 +1777,7 @@ function renderLevelPath(lv, fs, hard) {
     if (i === curIdx + 1) {
       var gapParts = [];
       if (l.key === 'senior') {
-        gapParts.push('场景 ' + (lv.practiceCount||0) + '/' + practiceTotalForDomain(CURRENT_DOMAIN));
+        gapParts.push('场景 ' + (lv.practiceSceneCount||0) + '/' + practiceTotalForDomain(CURRENT_DOMAIN));
         gapParts.push('复核 ' + (lv.reviewCount||0) + '/3');
         gapParts.push('学时 ' + (lv.ceHours||0) + 'h/90h');
         gapParts.push('案例 ' + (lv.case_analysis!=null?lv.case_analysis:'—') + '/60');
@@ -1917,15 +1953,19 @@ function profileLearningQuery(dim) {
   return '?' + params.toString();
 }
 
-function renderDimTable(rootId, scores, dims, codes) {
+function renderDimTable(rootId, scores, dims, codes, probeMeta) {
   var root = document.getElementById(rootId);
   var html = dims.map(function(n){
     var s = scores[n];
     if (s == null) {
+      // 探针题数不足 3 题：明确显示 —(n/3)，不显示 0 分、不冒充「未测」。
+      var pm = probeMeta && probeMeta[n];
+      var pendingLabel = pm && pm.count > 0 ? '—(' + pm.count + '/3)' : '未测';
+      var pendingNote = pm && pm.count > 0 ? '探针 ' + pm.count + '/3 题，未达 3 题不出分' : '尚未测评/考核';
       return '<div class="dim-row">' +
         '<div class="d-name">' + n + '</div>' +
-        '<div style="flex:1;font-size:11px;color:#999">尚未测评/考核</div>' +
-        '<div class="d-score" style="color:#999">未测</div>' +
+        '<div style="flex:1;font-size:11px;color:#999">' + pendingNote + '</div>' +
+        '<div class="d-score" style="color:#999">' + pendingLabel + '</div>' +
         '<div class="d-action"><a href="/care-test/?domain=' + encodeURIComponent(CURRENT_DOMAIN) + (CURRENT_POSITION ? '&position=' + encodeURIComponent(CURRENT_POSITION) : '') + '">去测→</a></div>' +
       '</div>';
     }

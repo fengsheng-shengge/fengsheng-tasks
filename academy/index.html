@@ -412,6 +412,11 @@ window.FSJson = (function () {
 </script>
 </head>
 <body>
+<noscript>
+  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
+    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
+  </div>
+</noscript>
 
 <nav class="fs-top-nav">
   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>
@@ -441,12 +446,12 @@ window.FSJson = (function () {
   <div class="academy-hero-copy">
     <div class="hero-badge">测 · 学 · 练 · 考 · 评</div>
     <h1>持续学习，<br>把服务做专业。</h1>
-    <p class="hero-sub">按岗位能力权重安排学习重点，在真实场景中反复练习，用岗位考核检验成长。<br><b>课程、练习与考试按真实记录进入画像</b>，未测维度不补 0。</p>
+    <p class="hero-sub">按岗位维度与已收录做法安排学习重点，在真实场景中反复练习，用岗位考核检验成长。<br><b>课程、练习与考试按真实记录进入画像</b>，未测维度不补 0。</p>
     <div class="hero-ctas">
       <a href="#academy-next-action" class="btn-primary">查看我的下一步</a>
       <a href="/care-test/" class="btn-secondary">先测能力短板 · <span id="heroTestMin">20</span> 分钟</a>
     </div>
-    <div class="hero-trust">5 个服务领域 · 13 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考试题库</div>
+    <div class="hero-trust">5 个服务领域 · <span id="heroPositionCombos">19</span> 个领域岗位组合 · 硬 <span data-fs-count="hard_dims">—</span> 维 + 软 <span data-fs-count="soft_dims">—</span> 维 · <span id="academyQuizCount">240</span> 道考核备选</div>
   </div>
   <figure>
     <div class="academy-hero-media">
@@ -472,7 +477,7 @@ window.FSJson = (function () {
       <div class="role-path-head">
         <div>
           <div class="next-position-label">当前岗位 <span id="academy-role-name">选择岗位</span></div>
-          <div class="role-path-note" id="academy-role-hint">选择岗位后，按权威能力权重安排学、练、考。</div>
+          <div class="role-path-note" id="academy-role-hint">选择岗位后，按权威岗位维度安排学、练、考。</div>
         </div>
         <a id="academy-role-course-link" href="/academy/core-courses/">全部课程 ›</a>
       </div>
@@ -483,7 +488,7 @@ window.FSJson = (function () {
   <div class="role-data-note" id="academy-role-coverage" aria-live="polite"></div>
   <div id="academy-role-actions" hidden></div>
   <!-- 计数单独成行：推荐卡由 role-entry.mjs 重绘，这条不参与重绘，避免「12 门 / 58 章」被覆盖后不可见。 -->
-  <p id="academy-course-counts" style="margin:12px 0 0;font-size:12.5px;color:#77736a;line-height:1.7">通用核心课 <span data-fs-count="core_courses">—</span> 门 · <span data-fs-count="core_chapters">—</span> 章；章节进度按本机记录统计，课程按岗位权重排序，不代表岗位专属课程。</p>
+  <p id="academy-course-counts" style="margin:12px 0 0;font-size:12.5px;color:#77736a;line-height:1.7">通用核心课 <span data-fs-count="core_courses">—</span> 门 · <span data-fs-count="core_chapters">—</span> 章；章节进度按本机记录统计，课程按岗位做法条数排序，不代表岗位专属课程。</p>
 
   <div class="learning-section-head">
     <div>
@@ -495,7 +500,7 @@ window.FSJson = (function () {
   <div class="learning-card-grid" id="academy-recommendation-grid">
     <a class="learning-card" href="/academy/core-courses/">
       <div class="learning-card-cover course"><span>学</span><small>COURSE</small></div>
-      <div class="learning-card-body"><span class="learning-card-tag">核心课程</span><h4>按岗位权重学重点</h4><p><span data-fs-count="core_courses">—</span> 门通用课 · <span data-fs-count="core_chapters">—</span> 章</p><div class="learning-card-meta"><span>章节进度以本机记录为准</span><span>去学习 ›</span></div></div>
+      <div class="learning-card-body"><span class="learning-card-tag">核心课程</span><h4>按岗位维度学重点</h4><p><span data-fs-count="core_courses">—</span> 门通用课 · <span data-fs-count="core_chapters">—</span> 章</p><div class="learning-card-meta"><span>章节进度以本机记录为准</span><span>去学习 ›</span></div></div>
     </a>
     <a class="learning-card" href="/academy/practice/">
       <div class="learning-card-cover practice"><span>练</span><small>PRACTICE</small></div>
@@ -546,37 +551,60 @@ window.FSJson = (function () {
       domain,
       window.ExamResultsStore ? ExamResultsStore.selectForDomain : null
     );
-    if (!care && history.length === 0 && summary.courses.chaptersDone === 0 && summary.practice.count === 0 && summary.examDims.length === 0) return;
+    // D6：journal-only 的新练习不写 fs_practice_done，只按旧键计数会让「本域已练」整行消失。
+    var journalPracticeCount = 0;
 
-    var html = '';
-    if (care && care.total != null) {
-      html += '<div style="font-size:13px;color:#666">上次测评 <b style="font-size:20px;color:#8a7040">' + care.total + '</b> 分';
-      if (care.timestamp) {
-        var d = new Date(care.timestamp);
-        html += ' <span style="color:#aaa;font-size:11px">' + (d.getMonth()+1) + '/' + d.getDate() + '</span>';
+    function renderBar() {
+      var practiceCount = Math.max(summary.practice.count || 0, journalPracticeCount);
+      if (!care && history.length === 0 && summary.courses.chaptersDone === 0 && practiceCount === 0 && summary.examDims.length === 0) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+        return;
       }
-      html += '</div>';
+
+      var html = '';
+      if (care && care.total != null) {
+        html += '<div style="font-size:13px;color:#666">上次测评 <b style="font-size:20px;color:#8a7040">' + care.total + '</b> 分';
+        if (care.timestamp) {
+          var d = new Date(care.timestamp);
+          html += ' <span style="color:#aaa;font-size:11px">' + (d.getMonth()+1) + '/' + d.getDate() + '</span>';
+        }
+        html += '</div>';
+      }
+      if (history.length > 0) {
+        html += '<div style="font-size:11px;color:#888">共 ' + history.length + ' 次测评 · 最近趋势 ' +
+          (history.length >= 2 ? (history[history.length-1].total >= history[history.length-2].total ? '上升' : '下降') : '—') +
+        '</div>';
+      }
+      if (summary.courses.chaptersDone > 0) {
+        html += '<div style="font-size:11px;color:#888">课程章节 ' + summary.courses.chaptersDone + '/' + summary.courses.totalChapters + ' · 完整学完 ' + summary.courses.completedCount + ' 门</div>';
+      }
+      if (practiceCount > 0) {
+        html += '<div style="font-size:11px;color:#888">本域已练 ' + practiceCount + ' 个场景</div>';
+      }
+      if (summary.hardExamCount > 0) {
+        html += '<div style="font-size:11px;color:#888">专业考核 ' + summary.hardExamCount + '/7 维度</div>';
+      }
+      if (summary.examDims.length > summary.hardExamCount) {
+        html += '<div style="font-size:11px;color:#888">软技能考核 ' + (summary.examDims.length - summary.hardExamCount) + '/5 维</div>';
+      }
+      html += '<a href="/academy/profile/" style="margin-left:auto;padding:6px 14px;background:#3d5a3e;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600">查看完整画像 →</a>';
+      bar.style.display = 'flex';
+      bar.innerHTML = html;
     }
-    if (history.length > 0) {
-      html += '<div style="font-size:11px;color:#888">共 ' + history.length + ' 次测评 · 最近趋势 ' +
-        (history.length >= 2 ? (history[history.length-1].total >= history[history.length-2].total ? '上升' : '下降') : '—') +
-      '</div>';
-    }
-    if (summary.courses.chaptersDone > 0) {
-      html += '<div style="font-size:11px;color:#888">课程章节 ' + summary.courses.chaptersDone + '/' + summary.courses.totalChapters + ' · 完整学完 ' + summary.courses.completedCount + ' 门</div>';
-    }
-    if (summary.practice.count > 0) {
-      html += '<div style="font-size:11px;color:#888">本域已练 ' + summary.practice.count + ' 个场景</div>';
-    }
-    if (summary.hardExamCount > 0) {
-      html += '<div style="font-size:11px;color:#888">专业考核 ' + summary.hardExamCount + '/7 维度</div>';
-    }
-    if (summary.examDims.length > summary.hardExamCount) {
-      html += '<div style="font-size:11px;color:#888">软技能考核 ' + (summary.examDims.length - summary.hardExamCount) + '/5 维</div>';
-    }
-    html += '<a href="/academy/profile/" style="margin-left:auto;padding:6px 14px;background:#3d5a3e;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600">查看完整画像 →</a>';
-    bar.style.display = 'flex';
-    bar.innerHTML = html;
+
+    renderBar();
+    try {
+      import('/academy/practice/practice-progress.mjs').then(function(progress){
+        var legacyDone = {};
+        try { legacyDone = JSON.parse(localStorage.getItem('fs_practice_done') || '{}') || {}; } catch (e) {}
+        var journalRaw = localStorage.getItem(progress.PRACTICE_JOURNAL_KEY);
+        var merged = progress.practiceDomainRecords(journalRaw, legacyDone, domain);
+        if (!merged || !(merged.completed > journalPracticeCount)) return;
+        journalPracticeCount = merged.completed;
+        renderBar();
+      }).catch(function(){ /* 模块不可用时保留 legacy 计数 */ });
+    } catch(e) {}
   } catch(e) {}
 })();
 </script>
@@ -653,35 +681,35 @@ window.FSJson = (function () {
   var DEFAULT_DOMAIN = 'TRANSACTION';
   var DOMAIN_LABELS = {
     ASSET: {
-      label: '资产运营', dims: 7, scenes: 18, exam_qs: 180, role: '资管经理·租赁管家',
-      timeline_sub: '资管经理与租赁管家按岗位权重，从需求、方案、履约等短板切入',
-      courses_desc: '暂用通用交易课程，按资产运营岗位权重排序；本页尚未接入资产运营专属课程。',
+      label: '资产运营', dims: 7, scenes: 18, exam_pool: 240, exam_single: '单次 10–120 题', role: '资管经理·租赁管家',
+      timeline_sub: '资管经理与租赁管家按岗位维度，从需求、方案、履约等短板切入',
+      courses_desc: '暂用通用交易课程，按资产运营岗位维度排序；本页尚未接入资产运营专属课程。',
       scene_desc: '暂用通用交易场景做沟通与判断练习，非资产运营岗位专属场景。',
-      exam_desc: '暂用通用交易题库，按资产运营岗位权重组卷；非岗位专属题库。'
+      exam_desc: '暂用通用交易题库，按资产运营岗位维度组卷；非岗位专属题库。'
     },
     AFTER: {
-      label: '后市场服务', dims: 7, scenes: 18, exam_qs: 180, role: '维修师傅·家政保洁',
-      timeline_sub: '维修师傅与家政保洁按岗位权重，从履约、方案与服务维度切入',
-      courses_desc: '暂用通用交易课程，按后市场岗位权重排序；本页尚未接入维修、保洁专属课程。',
+      label: '后市场服务', dims: 7, scenes: 18, exam_pool: 240, exam_single: '单次 10–120 题', role: '维修师傅·家政保洁',
+      timeline_sub: '维修师傅与家政保洁按岗位维度，从履约、方案与服务维度切入',
+      courses_desc: '暂用通用交易课程，按后市场岗位维度排序；本页尚未接入维修、保洁专属课程。',
       scene_desc: '暂用通用交易场景做服务沟通练习，非维修或保洁岗位专属场景。',
-      exam_desc: '暂用通用交易题库，按后市场岗位权重组卷；非岗位专属题库。'
+      exam_desc: '暂用通用交易题库，按后市场岗位维度组卷；非岗位专属题库。'
     },
     TRANSACTION: {
-      label: '交易服务', dims: 7, scenes: 18, exam_qs: 120, role: '经纪人',
+      label: '交易服务', dims: 7, scenes: 18, exam_pool: 240, exam_single: '单次 10–120 题', role: '经纪人',
       timeline_sub: '新经纪人按下方顺序走一遍，老经纪人从任意步切入均可',
       courses_desc: '获客触达 / 需求洞察 / 专业方案 / 带看谈判 / 交易履约 / 售后复购 / 数字化协同。测出短板补哪门。',
       scene_desc: '模拟交易场景的真实对话——买家压价怎么回、独家委托怎么签、异议怎么拆。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     },
     DECOR: {
-      label: '家装服务', dims: 7, scenes: 6, exam_qs: 35, role: '设计师·工长·项目经理',
+      label: '家装服务', dims: 7, scenes: 6, exam_pool: 120, exam_single: '单次 60 题', role: '设计师·工长·项目经理',
       timeline_sub: '设计师/工长/项目经理按下方顺序走一遍，从短板维度切入',
       courses_desc: '品牌获客 / 住户画像 / 全案设计 / 方案呈现 / 施工交底 / 交付兑现 / 数字化工具。测出短板补哪门。',
       scene_desc: '模拟家装场景的真实对话——报价比隔壁贵 2 万怎么回、承重墙能不能砸怎么说、软装硬装先后怎么排。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     },
     SPECIAL: {
-      label: '特殊居住', dims: 7, scenes: 4, exam_qs: 30, role: '适老顾问·旅居顾问·商业地产',
+      label: '特殊居住', dims: 7, scenes: 4, exam_pool: 240, exam_single: '单次 10–120 题', role: '适老顾问·旅居顾问·商业地产',
       timeline_sub: '适老顾问/旅居顾问按下方顺序走一遍，从短板维度切入',
       courses_desc: '获客触达 / 需求洞察（老人身体评估/旅居动机识别） / 专业方案（适老化改造/旅居目的地匹配） / 带看谈判 / 交易履约（合规风控） / 售后复购 / 数字化协同。测出短板补哪门。',
       scene_desc: '模拟特殊居住场景的真实对话——老人身体评估有哪些维度怎么聊、家属意见不一致怎么协调、适老化改造方案怎么报价。练完给评分和话术复盘。',
@@ -720,32 +748,35 @@ window.FSJson = (function () {
     var info = DOMAIN_LABELS[CURRENT_DOMAIN];
     var h1 = document.querySelector('.academy-hero h1');
     if(h1) h1.innerHTML = '持续学习，<br>把服务做专业。';
-    // hero-trust 只更新题库数量，不重建首屏说明和岗位数量。
+    var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
+    // 题量口径：exam_pool = 考核备选池；exam_single = 单次组卷范围（不是题库量）
+    function applyExamPool(val){
+      if (typeof val !== 'number') return;
+      var pool = val.toLocaleString('en-US');
+      _('academyQuizCount', function(e){ e.textContent = pool; });
+      _('academyQuizCount2', function(e){ e.textContent = pool; });
+      _('academyQuizBig', function(e){ e.innerHTML = pool + '<small>道备选</small>'; });
+      _('academyQuizTotal', function(e){ e.textContent = pool; });
+    }
+    applyExamPool(info.exam_pool);
+    _('academyQuizSingle', function(e){ e.textContent = info.exam_single; });
+    // 数字以 truth.json 为准；truth 不可用时保留 DOMAIN_LABELS 的兜底值。
     if (window.TruthLoader && typeof window.TruthLoader.get === 'function') {
       window.TruthLoader.get().then(function (truth) {
         var path = CURRENT_DOMAIN === 'DECOR'
           ? 'summary.exam_decor_questions'
-          : CURRENT_DOMAIN === 'SPECIAL'
-          ? 'summary.exam_special_questions'
           : 'summary.exam_transaction_max_questions';
         var val = path.split('.').reduce(function (o, k) { return o && o[k]; }, truth);
-        var countEl = document.getElementById('academyQuizCount');
-        if (countEl && typeof val === 'number') {
-          countEl.textContent = val.toLocaleString('en-US');
-        }
+        applyExamPool(val);
       }).catch(function () { /* 保留兜底值 */ });
     }
     // timeline & plans：domain 相关的硬编码动态替换
-    var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
     _('tcSub',          function(e){ e.textContent = info.timeline_sub; });
     _('tcSceneCount',   function(e){ e.textContent = info.scenes; });
     _('heroTestMin',    function(e){ e.textContent = info.test_min || 20; });
-    _('academyQuizCount2', function(e){ e.textContent = info.exam_qs; });
     _('pcSceneCount',   function(e){ e.innerHTML = info.scenes + '<small>个</small>'; });
     _('pcCoursesDesc',  function(e){ e.textContent = info.courses_desc; });
     _('pcSceneDesc',    function(e){ e.textContent = info.scene_desc; });
-    _('academyQuizBig', function(e){ e.innerHTML = info.exam_qs + '<small>道</small>'; });
-    _('academyQuizTotal', function(e){ e.textContent = info.exam_qs; });
   };
   applyDomain();
   // DOMContentLoaded 再跑一次——plans/link-box 等靠后 DOM 可能还没解析
@@ -775,9 +806,9 @@ window.FSJson = (function () {
     </a>
     <a class="plan-card" href="/academy/exam/">
       <div class="pc-icon">ASSESSMENT</div>
-      <div class="pc-count" id="academyQuizBig">240<small>道</small></div>
+      <div class="pc-count" id="academyQuizBig">240<small>道备选</small></div>
       <div class="pc-name">考核题库</div>
-      <div class="pc-desc">学完练完再考——从 <span id="academyQuizTotal">240</span> 道题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。</div>
+      <div class="pc-desc">学完练完再考——考核备选 <span id="academyQuizTotal">240</span> 道 · <span id="academyQuizSingle">单次 10–120 题</span>，按岗位/维度抽题，过线进阶，不过回炉。分数计入能力画像。</div>
       <span class="pc-tag">开放中</span>
     </a>
     <a class="plan-card" href="/academy/ext-courses/">
@@ -791,34 +822,10 @@ window.FSJson = (function () {
   </div>
 </div>
 
-<!-- ====== 题库全景 + 7 岗位一键抽题（动态渲染自 truth.json） ====== -->
-<div id="quizExplorer" style="display:none;max-width:1136px;margin:0 auto 32px;padding:24px;border-radius:8px;background:#fff;border:1px solid #e8e4d9">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
-    <div>
-      <div style="font-size:18px;font-weight:700;color:#1a1a1a">题库全景 · <span id="qeTotal" style="color:#3d5a3e">215</span> 道</div>
-      <div id="qeSub" style="font-size:12.5px;color:#555;margin-top:3px">2 个题库 · <span id="qeDomains">0</span> 个业务域 · <span id="qeRoles">0</span> 个角色标签</div>
-    </div>
-    <a href="/knowledge/quiz/" style="background:#3d5a3e;color:#fff;padding:9px 18px;border-radius:8px;font-weight:600;text-decoration:none;font-size:13px">进入动态题库 →</a>
-  </div>
-
-  <!-- 岗位分布条 -->
-  <div style="margin-bottom:16px">
-    <div style="font-size:12px;font-weight:600;color:#555;margin-bottom:8px">角色题次分布（按 consumer 标签聚合；同题可计入多个标签，非去重题数）</div>
-    <div id="qeRoleBars" style="display:flex;flex-direction:column;gap:6px"></div>
-  </div>
-
-  <!-- TOP 业务域 -->
-  <div style="margin-bottom:16px">
-    <div style="font-size:12px;font-weight:600;color:#555;margin-bottom:8px">高频业务域 TOP 5</div>
-    <div id="qeDomainChips" style="display:flex;flex-wrap:wrap;gap:6px"></div>
-  </div>
-
-  <!-- 岗位一键抽题 -->
-  <div style="border-top:1px solid #e8e4d9;padding-top:14px">
-    <div style="font-size:12px;font-weight:600;color:#555;margin-bottom:10px">各角色通用自测入口（不同于上方“学练考”的岗位综合考核；题次不代表去重题数）</div>
-    <div id="qeRoleBtns" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px"></div>
-  </div>
-</div>
+<!-- 题库结构口径统一放知识库页，学习中心只保留考试备选池一个主语 -->
+<p class="quiz-caliber-link" style="max-width:1136px;margin:0 auto 28px;padding:0 24px;font-size:12.5px;color:#77736a;line-height:1.8">
+  想问题库是怎么构成的？<a href="/knowledge/quiz/" style="color:#3d5a3e;font-weight:600;text-decoration:none">看题库结构与去重口径 →</a>
+</p>
 
 <div class="link-section">
   <div class="link-box">
@@ -855,6 +862,7 @@ window.FSJson = (function () {
     <a href="/care-test/" class="btn btn-green">先测能力短板</a>
     <a href="/workspace/" class="btn btn-gold">去工作台找答案</a>
     <a href="/knowledge/" class="btn btn-outline">逛知识底座</a>
+    <a href="/academy/dimensions/" class="btn btn-outline">按域看能力维度</a>
   </div>
   <div class="note">测、学、练、考、评、配入口均可直接使用；学习记录保存在当前浏览器，跨设备同步与真实机构招聘尚未开通。</div>
 </div>
@@ -869,98 +877,10 @@ window.FSJson = (function () {
   <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11010802051263" rel="noreferrer" target="_blank" style="color:#8a9a90;text-decoration:none;"><img src="/assets/beian/beian-icon.png" alt="" style="width:14px;height:14px;vertical-align:-2px;margin-right:3px;">京公网安备11010802051263号</a>
 </footer>
 
-<!-- 🆕 题库全景动态渲染（fetch truth.json） -->
-<script>
-(function(){
-  var ROLE_LABELS = [
-    { key:'BROKER',     label:'经纪人' },
-    { key:'LEASE',      label:'租赁' },
-    { key:'ELDER',      label:'适老' },
-    { key:'TRAVEL',     label:'旅居' },
-    { key:'COMMERCIAL', label:'商办' },
-    { key:'NEW_HOME',   label:'新房' },
-    { key:'DESIGNER',   label:'家装' },
-  ];
-  var ROLE_CONSUMER_MAP = {
-    'BROKER':['buyer','seller','renter','landlord'],
-    'LEASE':['landlord','renter'],
-    'ELDER':['elder','family'],
-    'TRAVEL':['traveler','elder','family'],
-    'COMMERCIAL':['enterprise','landlord'],
-    'NEW_HOME':['buyer','landlord','renter','seller'],
-    'DESIGNER':['designer','pm_decor','craftsman','buyer','renter'],
-  };
-
-  // 同 URL 在途单飞：与页尾 truth-loader 共用一次请求（此前每页各拉 2 次）
-  ((window.FSJson && typeof window.FSJson.get === 'function')
-    ? window.FSJson.get('/data/truth.json')
-    : fetch('/data/truth.json?_=' + Date.now()).then(function(r){ return r.ok ? r.json() : null; }))
-    .then(function(t){
-      if(!t || !t.quiz) return;
-      var total = t.summary.quiz_total_questions;
-      var files = t.summary.quiz_files_count;
-      var roles_dist = t.quiz.roles_distribution || {};
-      var domains_dist = t.quiz.domains_distribution || {};
-
-      // 1. 顶部数字
-      document.getElementById('qeTotal').textContent = total.toLocaleString();
-      document.getElementById('qeDomains').textContent = Object.keys(domains_dist).length;
-      document.getElementById('qeRoles').textContent = Object.keys(roles_dist).length;
-      document.getElementById('qeSub').textContent = files + ' 个题库 · ' + Object.keys(domains_dist).length + ' 个业务域 · ' + Object.keys(roles_dist).length + ' 个角色标签';
-
-      // 2. 角色题次分布条：同一题可命中多个 consumer 标签，不能跨标签相加为去重题数。
-      var barsEl = document.getElementById('qeRoleBars');
-      var maxBar = 0;
-      var barData = [];
-      ROLE_LABELS.forEach(function(r){
-        var sum = 0;
-        (ROLE_CONSUMER_MAP[r.key] || []).forEach(function(cr){ sum += roles_dist[cr] || 0; });
-        barData.push({ label: r.label, count: sum });
-        if(sum > maxBar) maxBar = sum;
-      });
-      barData.sort(function(a,b){ return b.count - a.count; });
-      barsEl.innerHTML = barData.map(function(b){
-        var pct = maxBar ? b.count / maxBar * 100 : 0;
-        return '<div style="display:flex;align-items:center;gap:10px">' +
-               '<span style="width:4px;height:14px;background:#3d5a3e;flex-shrink:0"></span>' +
-               '<span style="width:42px;font-size:12px;font-weight:700;color:#444">' + b.label + '</span>' +
-               '<div style="flex:1;height:8px;background:rgba(0,0,0,.06);border-radius:4px;overflow:hidden">' +
-               '<div style="width:' + pct + '%;height:100%;background:#3d5a3e;border-radius:0"></div></div>' +
-               '<span style="font-size:11px;color:#666;width:72px;text-align:right">' + b.count.toLocaleString() + ' 题次</span>' +
-               '</div>';
-      }).join('');
-
-      // 3. TOP 5 业务域 chips
-      var domEl = document.getElementById('qeDomainChips');
-      var top5 = Object.keys(domains_dist).sort(function(a,b){ return domains_dist[b]-domains_dist[a]; }).slice(0,5);
-      domEl.innerHTML = top5.map(function(d){
-        var dPct = total ? Math.round(domains_dist[d]/total*100) : 0;
-        return '<span style="padding:5px 12px;border-radius:8px;background:#f7f4ef;border:1px solid #e8e4d9;font-size:12px;color:#555">' +
-               d + ' <b style="color:#3d5a3e">' + domains_dist[d].toLocaleString() + '</b> <span style="color:#555">' + dPct + '%</span></span>';
-      }).join('');
-
-      // 4. 角色通用自测按钮；consumer 计数为题次而非去重题库容量。
-      var btnsEl = document.getElementById('qeRoleBtns');
-      btnsEl.innerHTML = ROLE_LABELS.map(function(r){
-        var sum = 0;
-        (ROLE_CONSUMER_MAP[r.key] || []).forEach(function(cr){ sum += roles_dist[cr] || 0; });
-        var href = '/knowledge/quiz/?role=' + r.key + '&count=20';
-        return '<a href="' + href + '" style="display:block;padding:12px;border-radius:8px;background:#f7f4ef;border:1px solid #e8e4d9;text-decoration:none;color:#555;font-size:12.5px;font-weight:500" onmouseover="this.style.borderColor=\'#3d5a3e\'" onmouseout="this.style.borderColor=\'#e8e4d9\'">' +
-               '<div style="font-weight:600;color:#3d5a3e">' + r.label + '抽20题</div>' +
-               '<div style="font-size:10.5px;color:#555;margin-top:3px">' + sum.toLocaleString() + ' 题次</div>' +
-               '</a>';
-      }).join('');
-
-      // 显示模块
-      var exp = document.getElementById('quizExplorer');
-      if(exp) exp.style.display = 'block';
-    })
-    .catch(function(){});
-})();
-</script>
 <script src="/academy/decor-catalog.js"></script>
 <script src="/academy/decor-learning.js"></script>
 <script type="module" src="/academy/role-entry.mjs"></script>
+<script type="module" src="/academy/v142-mainline.mjs"></script>
 <script src="/tracker.js" defer></script>
 <script>
 (function(){
@@ -979,21 +899,21 @@ window.FSJson = (function () {
  *
  * 使用方式（两步）：
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
  *        <script src="/assets/truth-loader.js"><\/script>
  *
  * data-format 说明：
- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
+ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
  *
  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
- *   <div id="dictStatNum">6413</div>
+ *   <div id="dictStatNum">6427</div>
  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
  *
  * 数据源优先级：
@@ -1097,7 +1017,8 @@ window.FSJson = (function () {
       'dictDomainStatNum':    'summary.domains_count',
       'quizStatNum':          'summary.quiz_total_questions',
       'quizStatModules':      'quiz.files_count',
-      'quizHowNum':           'summary.quiz_total_questions',
+      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
+      'quizHowNum':           'summary.self_test_total',
       'heroEntryCount':       'summary.entries_total',
       'heroDomainCount':      'summary.domains_count',
       'kbMetricEntries':      'summary.entries_total',
@@ -1109,18 +1030,16 @@ window.FSJson = (function () {
       'academyQuizCount2':    'summary.exam_transaction_max_questions',
       'academyQuizBig':       'summary.exam_transaction_max_questions',
       'academyQuizTotal':     'summary.exam_transaction_max_questions',
-      'qeTotal':              'summary.quiz_total_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
 
+    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
     var academyDomain = window.CURRENT_DOMAIN
       || new URLSearchParams(window.location.search).get('domain')
       || 'TRANSACTION';
-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
-      ? 'summary.exam_special_questions'
-      : academyDomain === 'DECOR'
-        ? 'summary.exam_decor_questions'
-        : 'summary.exam_transaction_max_questions';
+    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
+      ? 'summary.exam_decor_questions'
+      : 'summary.exam_transaction_max_questions';
     ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
       LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
     });
@@ -1134,8 +1053,6 @@ window.FSJson = (function () {
 
       var path = LEGACY_MAP[id];
       var val = getTruthAtPath(truth, path);
-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
       if (val !== undefined) {
         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
         var INTEGER_IDS = [
@@ -1143,7 +1060,7 @@ window.FSJson = (function () {
           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
           'guideEntryCount', 'guideDomainCount',
           'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
+          'academyQuizTotal', 'kbEntryCountLabel'
         ];
         if (INTEGER_IDS.indexOf(id) !== -1) {
           var fmt = el.getAttribute('data-truth-format') || 'int';
@@ -1250,6 +1167,29 @@ window.FSJson = (function () {
       if (emptyNote) emptyNote.hidden = data.ext_courses !== 0;
     })
     .catch(function () { /* 保持占位符 */ });
+})();
+</script>
+<script>
+/* 首屏「领域岗位组合数」：口径 = 字典 data/academy-v1.4.3.json 的 stats.positions（当前 19），
+   页面里的 19 是字典读取失败时的兜底值，读到后由脚本覆盖，不写第二处数字。
+   注意：data/v3/dimensions_multi.json 只有 15 个带权重的岗位，落后于字典 19 个，
+   它是岗位权重表、不是本对外口径的来源，不能拿来算这个数字。 */
+(function () {
+  var comboEl = document.getElementById('heroPositionCombos');
+  if (!comboEl) return;
+  var DICT_URL = '/data/academy-v1.4.3.json';
+  var FALLBACK = 19;
+  var req = (window.FSJson && typeof window.FSJson.get === 'function')
+    ? window.FSJson.get(DICT_URL)
+    : fetch(DICT_URL, { cache: 'no-cache' }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    });
+  req.then(function (data) {
+    var total = data && data.stats ? data.stats.positions : null;
+    if (typeof total === 'string') total = parseInt(total, 10);
+    if (typeof total === 'number' && isFinite(total) && total > 0) comboEl.textContent = String(total);
+  }).catch(function () { comboEl.textContent = String(FALLBACK); });
 })();
 </script>
 </body>

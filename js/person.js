@@ -129,6 +129,9 @@
   Person.prototype.submitExam = function(dimId, score, options) {
     options = options || {};
     var domain = options.domain || (this.cfg.getCurrentDomain ? this.cfg.getCurrentDomain() : 'TRANSACTION');
+    // LS11-103：旧维度题只练习、不计分——不写画像、掌握分、快照与台账（判定由考核页单点提供）
+    if (typeof global.__FS_LEGACY_EXAM_DIMS === 'function' &&
+        global.__FS_LEGACY_EXAM_DIMS(domain).indexOf(dimId) !== -1) return;
     if (!this.data.exams) this.data.exams = {};
     if (!this.data.exams[domain]) this.data.exams[domain] = {};
     var prev = this.data.exams[domain][dimId] || { best: 0, attempts: [] };
