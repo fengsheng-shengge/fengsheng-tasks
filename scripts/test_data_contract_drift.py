@@ -105,6 +105,39 @@ def first_shard():
 # ---------- 基线：干净副本必须通过 ----------
 run_case("干净副本通过", None, expect_fail=False)
 
+
+# ---------- 已注销域名残留（#675 场景配置漏改复现）----------
+def legacy_residue(dst):
+    (dst / "data/dictionaries").mkdir(parents=True, exist_ok=True)
+    dump_json(
+        dst / "data/dictionaries/domains.v1.json",
+        {"legacy_aliases": {"OWN": "资产持有与运营"}},
+    )
+    dump_json(
+        dst / "data/knowledge-scenes.json",
+        {"lines": [{"code": "owner", "domains": ["OWN"]}]},
+    )
+
+
+def legacy_carrier_only(dst):
+    (dst / "data/dictionaries").mkdir(parents=True, exist_ok=True)
+    dump_json(
+        dst / "data/dictionaries/domains.v1.json",
+        {"legacy_aliases": {"OWN": "资产持有与运营"}},
+    )
+    dump_json(
+        dst / "data/knowledge-scenes.json",
+        {"lines": [{"code": "owner", "domains": ["资产持有与运营"]}]},
+    )
+
+
+run_case(
+    "已注销域名残留在配置里必失败",
+    legacy_residue,
+    expect_in=("已注销域名", "knowledge-scenes.json", "OWN→资产持有与运营"),
+)
+run_case("域名只作别名载体不告警", legacy_carrier_only, expect_fail=False)
+
 # ---------- 字段级漂移（133/48 这类事故的最小形态）----------
 
 
