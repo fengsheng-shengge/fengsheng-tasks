@@ -27,6 +27,17 @@ def load_entries():
     return data if isinstance(data, list) else data.get('entries', [])
 
 
+def load_truth():
+    """对外口径真值源：data/truth.json（接口/分片同源，由 build_truth.py 生成）。"""
+    with open(os.path.join(BASE, 'data', 'truth.json'), encoding='utf-8') as f:
+        return json.load(f)
+
+
+def is_empty(value):
+    """与 validate_intake._empty 同口径的空值判定（测试侧独立实现，不复用被测代码）。"""
+    return value is None or value == '' or value == [] or value == {}
+
+
 class TestDictionaryFiles(unittest.TestCase):
     FILES = ['domains.v1.json', 'consumer_types.v1.json',
              'service_stages.v1.json', 'layers.v1.json']
@@ -59,49 +70,113 @@ class TestDictionaryFiles(unittest.TestCase):
 
 
 class TestBaselineOnCurrentEntries(unittest.TestCase):
+    """存量基线断言。
+
+    口径（2026-12-10 拍板）里的数字全部从权威数据源派生，不写死存量条数——
+    否则每次词条扩容都要改测试，断言强度反而下降：
+      - data/entries.json：主库逐条实算（域/客户类型/阶段/分层的空值与旧值）
+      - data/truth.json：对外口径（总数、分类型计数、域计数、标签计数）
+    派生关系（等式）而不是"期望值也读同一个数"：
+      总数 = 分类型计数合计 = entries.json 条数
+      业务知识分母 = 总数 − 排除类型计数
+      缺口 = 分母 − 非空覆盖；占比 = 非空覆盖 / 分母
+      合规条目 = 总数 − 空值 − 旧别名 − 禁用值 − 未知值（单值字典字段互斥）
+    """
+
+    # 能力挂接分母的排除类型：口径冻结值，不放宽。
+    EXCLUDED_ENTRY_TYPES = {'ABIL', 'QUIZ', 'JOB', 'NAV'}
+
     @classmethod
     def setUpClass(cls):
         cls.entries = load_entries()
+        cls.truth = load_truth()
         cls.dicts = vi.load_dictionaries(DICT_DIR)
         cls.report = vi.build_baseline(cls.entries, cls.dicts)
 
+    def knowledge_entries(self):
+        return [e for e in self.entries
+                if e.get('entryType') not in self.EXCLUDED_ENTRY_TYPES]
+
     def test_entry_total_matches_online_shard_baseline(self):
-        self.assertEqual(self.report["total_entries"], 6427)
+        # 主库条数必须与 truth.json 对外口径一致，且 truth 自身分类型计数自洽。
+        summary = self.truth['summary']
+        self.assertEqual(sum(summary['entry_types_counts'].values()),
+                         summary['entries_total'],
+                         'truth.json 自身口径不自洽：分类型计数合计 ≠ entries_total')
+        self.assertEqual(self.report["total_entries"], summary['entries_total'],
+                         'entries.json 条数与 truth.json 对外口径漂移，需重建 truth')
 
     def test_capability_denominator_excludes_non_knowledge_types(self):
         cap = self.report['cap_skills']
-        self.assertEqual(set(cap['excluded_entry_types']), {'ABIL', 'QUIZ', 'JOB', 'NAV'})
-        self.assertEqual(cap['knowledge_entries'], 6180)
-        self.assertEqual(cap['nonempty_covered'], 5069)
-        self.assertEqual(cap['missing'], 1111)
-        self.assertEqual(cap['nonempty_coverage_pct'], 82.0)
+        self.assertEqual(set(cap['excluded_entry_types']), self.EXCLUDED_ENTRY_TYPES)
+
+        # 分母：truth 分类型计数扣除排除类型（不是复述 report 自己的值）
+        counts = self.truth['summary']['entry_types_counts']
+        expected_knowledge = sum(
+            n for t, n in counts.items() if t not in self.EXCLUDED_ENTRY_TYPES)
+        self.assertEqual(expected_knowledge, len(self.knowledge_entries()),
+                         'truth 分类型计数与 entries.json 逐条统计不一致')
+        self.assertEqual(cap['knowledge_entries'], expected_knowledge)
+
+        # 覆盖：按 entries.json 逐条实算 cap_skills 非空的业务知识条目
+        expected_covered = sum(1 for e in self.knowledge_entries()
+                               if not is_empty(e.get('cap_skills')))
+        self.assertEqual(cap['nonempty_covered'], expected_covered)
+
+        # 缺口与占比：由上面的分母/覆盖按等式派生
+        self.assertEqual(cap['missing'], expected_knowledge - expected_covered)
+        self.assertEqual(cap['nonempty_coverage_pct'],
+                         round(expected_covered * 100.0 / expected_knowledge, 1))
         self.assertIsNone(cap['valid_id_coverage_pct'],
                           '未提供权威能力目录时不能声称有效 ID 覆盖率')
 
     def test_domain_baseline_keeps_own_as_legacy_alias(self):
         domain = self.report['dictionaries']['domain']
+        own_alias_total = self.truth['summary']['domain_counts']['OWN']
         self.assertEqual(domain['empty'], 0)
-        self.assertEqual(domain['legacy_alias_entries'], 174)
+        # OWN 是域字典的 legacy alias：命中条数必须等于 truth 的 OWN 域计数
+        self.assertEqual(domain['legacy_alias_entries'], own_alias_total)
         self.assertEqual(domain['unknown_value_count'], 0)
-        self.assertEqual(domain['canonical_compliant_entries'], 6253)
+        # 单值字段下各类互斥：合规 = 总数 − 空值 − 旧别名 − 禁用值 − 未知值
+        expected_compliant = (self.report['total_entries']
+                              - domain['empty']
+                              - domain['legacy_alias_entries']
+                              - sum(domain['blocked_special_entries'].values())
+                              - domain['unknown_value_count'])
+        self.assertEqual(domain['canonical_compliant_entries'], expected_compliant)
 
     def test_consumer_baseline_counts_empty_and_all_separately(self):
         consumer = self.report['dictionaries']['consumer_type']
-        self.assertEqual(consumer['empty'], 1221)
-        self.assertEqual(consumer['blocked_special_entries']['all'], 46)
+        expected_empty = sum(1 for e in self.entries
+                             if is_empty(e.get('consumer_tags')))
+        self.assertEqual(consumer['empty'], expected_empty)
+        # 'all' 是禁用特殊值：命中条数必须等于 truth 的 all 标签计数
+        self.assertEqual(consumer['blocked_special_entries']['all'],
+                         self.truth['summary']['consumer_tags_counts']['all'])
         self.assertEqual(consumer['unknown_value_count'], 0)
 
     def test_stage_uses_stage_tags_and_reports_legacy_stage_field(self):
         stage = self.report['dictionaries']['service_stage']
         self.assertEqual(stage['field'], 'stage_tags')
-        self.assertEqual(stage['empty'], 367)
+        expected_empty = sum(1 for e in self.entries if is_empty(e.get('stage_tags')))
+        self.assertEqual(stage['empty'], expected_empty)
         self.assertEqual(stage['unknown_value_count'], 0)
-        self.assertEqual(stage['legacy_stage_field_present'], 21)
+        # 旧 stage 字段仍有值：按 entries.json 逐条实算
+        expected_legacy_field = sum(1 for e in self.entries
+                                    if not is_empty(e.get('stage')))
+        self.assertEqual(stage['legacy_stage_field_present'], expected_legacy_field)
 
     def test_layer_baseline_moves_ability_values_to_legacy_bucket(self):
         layer = self.report['dictionaries']['layer']
-        self.assertEqual(layer["empty"], 6207)
-        self.assertEqual(layer['legacy_ability_entries'], 220)
+        expected_empty = sum(1 for e in self.entries if is_empty(e.get('layer')))
+        self.assertEqual(layer['empty'], expected_empty)
+        # 能力层级旧值：layer 填了 ability_values 里的 code 的条数
+        ability_codes = {v['code'] for v in self.dicts['layer'].get('ability_values', [])}
+        expected_legacy_ability = sum(
+            1 for e in self.entries
+            if isinstance(e.get('layer'), str) and e['layer'] in ability_codes)
+        self.assertEqual(layer['legacy_ability_entries'], expected_legacy_ability)
+        # 存量尚未迁移：道法术器 tier 一个都没落库（迁移完成后此断言需随口径更新）
         self.assertEqual(layer['canonical_compliant_entries'], 0)
 
     def test_baseline_does_not_mutate_entries(self):
