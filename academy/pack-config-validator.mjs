@@ -1,23 +1,34 @@
 // pack-config-validator.mjs — 学习包内容泛化闸（按包配置，不写死单包硬指标）
 // 规则编号对应上一版规格（scripts/verify_bk_dim2_content.mjs 十条），泛化为 dataset 驱动：
 //   白名单按 positionCode+courseIds 从字典推导，题量/课时改自洽校验，任何包通用。
-// 接口：validatePack({ pack, practice?, dataset }) → string[]（空数组=通过）
+// 接口：validatePack({ pack, practice?, dataset, onR11Findings? }) → string[]（空数组=通过）
+//   onR11Findings(findings, { packId, exempt }) 可选：豁免包也能读到 R11 findings，但不影响 errs。
 // 用法：node scripts/test_pack_config_validator.mjs
 //
 // R11（#541 评论 7940126304 · 生哥 R5，2026-12-22）：来源外部可核。
-//   与 R1–R10 结构闸分离，当前只提供 audit 模式：node academy/pack-config-validator.mjs --r5 <pack.json...>
-//   未接入 validatePack：五个在产包（DIM-2/BK-03/BK-04/BK-07/BK-09）全部命中内部标识自引，
-//   接线会让在产包变红，需生哥裁决。
+//   默认对全部包硬闸；仅 R11_EXEMPT_PACKS 内五个在产包豁免——findings 仍可由 auditPackSources / onR11Findings 读取，不并入 errs。
+//   存量债 93 处见 #672（生哥 2026-12-24 拍板，各包下一轮复审时随包清）。
+//   独立体检模式：node academy/pack-config-validator.mjs --r5 <pack.json...>
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const FORBIDDEN_TERMS = ['权重','内容量','权重占比','重要度排序','赋能','抓手','闭环','生态','壁垒','助力'];
 
+// 生哥 2026-12-24 拍板：R11 默认硬闸，仅以下在产包豁免；93 处存量债见 #672，各包下一轮复审时随包清。
+// 清完一个包就从此名单移除；名单清空后 R11 对全部包统一硬闸。
+export const R11_EXEMPT_PACKS = new Set([
+  'PK-BK-DIM2',
+  'PK-BK-03',
+  'PK-BK-04',
+  'PK-BK-07',
+  'PK-BK-09',
+]);
+
 function isStr(v){ return typeof v==='string' && v.trim().length>0; }
 function uniqIds(list,key='id'){ const ids=(list||[]).map(x=>x&&x[key]).filter(Boolean); return new Set(ids).size===ids.length; }
 
-export function validatePack({ pack, practice, dataset }){
+export function validatePack({ pack, practice, dataset, onR11Findings }){
   const errs=[]; const ok=(cond,msg)=>{ if(!cond) errs.push(msg); };
   if(!pack||!dataset){ errs.push('R0 pack/dataset 缺失'); return errs; }
 
@@ -125,6 +136,14 @@ export function validatePack({ pack, practice, dataset }){
   // R10 禁词
   const txt=JSON.stringify(pack);
   for(const w of FORBIDDEN_TERMS) if(txt.includes(w)) errs.push('R10 禁词: '+w);
+
+  // R11 来源外部可核（#541 R5）：默认硬闸。
+  // 豁免包仍产出 findings（通过 onR11Findings 回调 / auditPackSources 读取），但不并入 errs。
+  // 存量债 93 处见 #672（生哥 2026-12-24 拍板，各包下一轮复审时随包清）。
+  const r11Findings=auditPackSources(pack);
+  const r11Exempt=R11_EXEMPT_PACKS.has(pack.packId);
+  if(typeof onR11Findings==='function') onR11Findings(r11Findings,{packId:pack.packId,exempt:r11Exempt});
+  if(!r11Exempt) errs.push(...r11Findings);
 
   // practice（可选）：包 id 一致、id 唯一、rounds 非空
   if(practice){

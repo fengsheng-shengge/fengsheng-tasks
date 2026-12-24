@@ -1,8 +1,11 @@
-// R11（#541 R5）来源外部可核判据：正例 + 四类反例
+// R11（#541 R5）来源外部可核判据：正例 + 四类反例 + 硬闸豁免
 // 运行：node --test tests/academy-pack-r5-source.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditPackSources, auditPackSourceFindings } from '../academy/pack-config-validator.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { auditPackSources, auditPackSourceFindings, validatePack, R11_EXEMPT_PACKS } from '../academy/pack-config-validator.mjs';
 
 const PACK = (items, extra = {}) => ({
   packId: 'PK-R11-SELFTEST',
@@ -101,3 +104,44 @@ test('素养门同样受 R11 约束', () => {
   const messages = auditPackSources(pack);
   assert.ok(messages.some((m) => m.startsWith('R11 素养门 S6-L1 自引：')));
 });
+
+// ===== 硬闸与豁免（生哥 2026-12-24 拍板，#672）=====
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DATASET = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/academy-v1.4.3.json'), 'utf8'));
+const BK09 = JSON.parse(fs.readFileSync(
+  path.join(ROOT, 'docs/academy-content/20261222-BK-09-aftercare-v0.1.content.json'), 'utf8'));
+
+test('豁免名单写死为五个在产包', () => {
+  assert.deepEqual([...R11_EXEMPT_PACKS].sort(), [
+    'PK-BK-03', 'PK-BK-04', 'PK-BK-07', 'PK-BK-09', 'PK-BK-DIM2',
+  ]);
+});
+
+test('豁免包：R11 仍出 findings，但 validatePack 不 fail', () => {
+  let seen = null;
+  const errs = validatePack({
+    pack: BK09,
+    dataset: DATASET,
+    onR11Findings: (findings, meta) => { seen = { findings, meta }; },
+  });
+  assert.deepEqual(errs, []);
+  assert.ok(seen.findings.length > 0, '豁免包仍应产出 R11 findings');
+  assert.deepEqual(seen.findings, auditPackSources(BK09));
+  assert.deepEqual(seen.meta, { packId: 'PK-BK-09', exempt: true });
+});
+
+test('非豁免包：命中 R11 必 fail，报错带题号与原因', () => {
+  const pack = JSON.parse(JSON.stringify(BK09));
+  pack.packId = 'PK-BK-99'; // 名单外，模拟返工后的新包
+  let seen = null;
+  const errs = validatePack({
+    pack,
+    dataset: DATASET,
+    onR11Findings: (findings, meta) => { seen = { findings, meta }; },
+  });
+  assert.equal(seen.meta.exempt, false);
+  assert.ok(seen.findings.length > 0);
+  assert.ok(errs.some((e) => /^R11 ITEM-01 自引：source 含内部标识 BK-S7-1/.test(e)));
+  assert.ok(errs.includes(seen.findings[0]), 'R11 findings 应原样并入 errs');
+});
+
