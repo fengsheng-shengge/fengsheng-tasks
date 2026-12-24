@@ -7,6 +7,7 @@ import {
   DOMAIN_CODES, getDimensionSet, getDomainPositions, getPosition,
   positionDimensionCards, softDrawableView, countLabel, caveatText,
   assessmentAliasMap, assessmentTypeOf, validateDataset,
+  legacyPositionCode, legacyDecorLearnRoleCode, UNMAPPED_LEGACY_POSITIONS,
 } from '../academy/dimension-model.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -59,4 +60,15 @@ assert.equal(assessmentTypeOf(data, '情景判断题：xx', aliases).code, '情�
 assert.equal(assessmentTypeOf(data, '红线判断题：xx', aliases).code, '判断题');
 assert.equal(assessmentTypeOf(data, '实操题：xx', aliases).code, '实操题');
 assert.equal(assessmentTypeOf(data, '不存在的题型：xx', aliases), null);
+// 旧 position_id 兼容表：14 个能一一映射，CRAFTSMAN 显式不上映射。
+assert.equal(legacyPositionCode('TRANSACTION', 'BROKER'), 'BK');
+assert.equal(legacyPositionCode('TRANSACTION', 'NEW_HOME'), 'NH');
+assert.equal(legacyPositionCode('ASSET', 'LANDLORD'), 'AL');
+assert.equal(legacyPositionCode('DECOR', 'DESIGNER'), 'DC-DS');
+assert.equal(legacyPositionCode('AFTER', 'REPAIR'), 'RP');
+assert.equal(legacyPositionCode('SPECIAL', 'COMMERCIAL'), 'CM');
+assert.equal(legacyPositionCode('DECOR', 'CRAFTSMAN'), '');
+assert.ok(UNMAPPED_LEGACY_POSITIONS.DECOR.includes('CRAFTSMAN'));
+assert.equal(legacyDecorLearnRoleCode('ELECTRICIAN'), 'DC-E');
+assert.equal(legacyDecorLearnRoleCode('WATERPROOF'), 'DC-W');
 console.log('academy v1.4.3 dimension model: all assertions passed');
