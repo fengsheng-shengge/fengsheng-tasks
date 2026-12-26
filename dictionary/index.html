@@ -498,8 +498,8 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     '法规政策': '法规政策', '学区教育': '学区教育',
     '带看服务': '带看服务', '交房售后': '交房售后',
     '购房': '购房', '房东出租': '房东出租', '租住': '租住',
-    // 英文代码 → 中文
-    'CAR': '资产域', 'OWN': '业主域', 'SNG': '场景域',
+    // 英文代码 → 中文（历史代码域展示映射；OWN 已于 #641 收编进「资产持有与运营」，不再保留）
+    'CAR': '资产域', 'SNG': '场景域',
     'trade': '交易域', 'CRO': '客关域',
     // 岗位代码 → 中文（A类=交易线，B类=租赁/家装，C类=家政线，G类=适老，H类=...）
     'A1': '房产经纪人', 'A2': '居住服务顾问', 'A3': 'A3岗', 'A4': 'A4岗',
@@ -509,10 +509,11 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     'H1': 'H1岗', 'H2': 'H2岗', 'H3': 'H3岗', 'H4': 'H4岗'
   };
   // 知识域分组（按类别组织，便于用户理解）
+  // 「代码域」分组已于 #641 删除：OWN 收编进「资产持有与运营」后，36 个规范中文域里
+  // 不再有任何 CAR/OWN/SNG/trade 代码域词条，该组恒为空渲染（renderFilters 会跳过空组）。
   var domainGroups = [
     { key: 'lifecycle', label: '客户生命周期', items: ['签约前', '签约中', '签约后', '居住中', '退租出售'] },
     { key: 'business',  label: '业务职能域', items: ['业主服务', '资产持有与运营', '职业成长', '跨域通用'] },
-    { key: 'code',      label: '代码域', items: ['资产域', '业主域', '场景域', '交易域'] },
     { key: 'post',      label: '岗位域', items: ['房产经纪人', '居住服务顾问', '租赁管家', '整装设计师', '家装监理', '家政服务员', '收纳整理师', 'A3岗', 'A4岗', 'B4岗', 'C3岗', 'G1岗', 'G2岗', 'G3岗', 'G4岗', 'H1岗', 'H2岗', 'H3岗', 'H4岗'] },
   ];
   // 业务线使用显式域名集合；客户角色与知识域仍是独立筛选维度。
@@ -520,9 +521,12 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   var sceneAliases = { all: '', rental: 'lease', trading: 'purchase', purchase: 'purchase', lease: 'lease', decor: 'decor', owner: 'owner', career: 'career', cross: 'cross' };
   var sceneLabels = { purchase: '购房服务', lease: '租赁服务', decor: '家装服务', owner: '业主服务', career: '职业成长', cross: '跨域通用' };
   // 🆕 D-01 域字典迁移：新旧域名双认（career/cross）
+  // 🆕 #641：代码域 OWN 收编进「资产持有与运营」，旧链接 /dictionary/?domain=OWN 落回中文域
+  //   （服务端 _worker.js 的 DOMAIN_ALIASES 同源；这里作为接口返回 0 条时的客户端兜底）
   var domainAliases = {
     '职业成长': 'professional', 'professional': '职业成长',
-    '跨域通用': 'cross_domain', 'cross_domain': '跨域通用'
+    '跨域通用': 'cross_domain', 'cross_domain': '跨域通用',
+    'OWN': '资产持有与运营'
   };
 
   function init() {

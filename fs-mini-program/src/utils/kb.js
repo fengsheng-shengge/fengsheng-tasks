@@ -77,8 +77,9 @@ export function shardFileOfDomain(domain) {
 }
 
 /**
- * 分片静态映射：Vite 构建期生成 37 个独立 chunk，主包只持映射表不含正文。
+ * 分片静态映射：Vite 构建期生成 36 个独立 chunk，主包只持映射表不含正文。
  * 不用运行时路径拼接（@vite-ignore 模板字符串在 H5 下路径不存在、mp-weixin 下无法解析）。
+ * #641：代码域 OWN 收编进「资产持有与运营」后域数 37→36，分片 d00–d35（d36 已随重生成删除）。
  */
 const SHARDS = {
   'd00.json': () => import('../data/kb/d00.json'),
@@ -116,8 +117,7 @@ const SHARDS = {
   'd32.json': () => import('../data/kb/d32.json'),
   'd33.json': () => import('../data/kb/d33.json'),
   'd34.json': () => import('../data/kb/d34.json'),
-  'd35.json': () => import('../data/kb/d35.json'),
-  'd36.json': () => import('../data/kb/d36.json')
+  'd35.json': () => import('../data/kb/d35.json')
 }
 
 /** 加载分片（静态映射 + 内存缓存） */
