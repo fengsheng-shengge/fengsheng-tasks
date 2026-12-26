@@ -267,20 +267,22 @@ test('atlas 支柱区无硬编码域计数', () => {
   });
 });
 
-// 产品口径：8 张支柱卡 = 16 个域槽位（15 个唯一域，「签约中」在卡 2/卡 3 各出现一次，属预期）。
+// 产品口径：8 张支柱卡 = 15 个域槽位（14 个唯一域，「签约中」在卡 2/卡 3 各出现一次，属预期）。
 // 旧断言只查「集合包含」，缺槽/顺序错/重复绑定都能过；这里改为逐卡有序比对。
+// #641：代码域 OWN 已收编进「资产持有与运营」，卡 5「买房避坑」不再单列 OWN 槽位，
+// 该 174 条已并入卡 4 的「资产持有与运营」计数，故槽位 16→15、唯一域 15→14。
 const PILLAR_SLOTS = [
   ['签约前', '带看服务'],
   ['签约中', '谈判斡旋'],
   ['签约中', '签约后'],
   ['居住中', '资产持有与运营'],
-  ['购房', 'OWN', '退租出售'],
+  ['购房', '退租出售'],
   ['租住', '租房', '房东出租'],
   ['家装服务'],
   ['特殊居住'],
 ];
 
-test('atlas 8 张支柱卡 × 16 个域槽位逐个有序比对', () => {
+test('atlas 8 张支柱卡 × 15 个域槽位逐个有序比对', () => {
   const blocks = [...atlasHtml.matchAll(/<div class="kb-pillar-data">([\s\S]*?)<\/div>/g)];
   assert.strictEqual(blocks.length, 8, `支柱数据行应为 8，实际 ${blocks.length}`);
   let slotTotal = 0;
@@ -296,12 +298,12 @@ test('atlas 8 张支柱卡 × 16 个域槽位逐个有序比对', () => {
     });
     slotTotal += slots.length;
   });
-  assert.strictEqual(slotTotal, 16, `域槽位应为 16 个，实际 ${slotTotal}`);
+  assert.strictEqual(slotTotal, 15, `域槽位应为 15 个，实际 ${slotTotal}`);
 
   // 反向：所有绑定键必须存在于 truth.domain_counts（防英文别名/拼写错误）
   const all = [...atlasHtml.matchAll(/data-truth="summary\.domain_counts\.([^"]+)"/g)].map(m => m[1]);
   all.forEach(d => assert.ok(d in TRUTH.summary.domain_counts, `truth 里没有域名「${d}」`));
-  assert.strictEqual(new Set(all).size, 15, `唯一域应为 15 个，实际 ${new Set(all).size}`);
+  assert.strictEqual(new Set(all).size, 14, `唯一域应为 14 个，实际 ${new Set(all).size}`);
 });
 
 test('atlas 全量词条数字绑定 truth.summary.entries_total', () => {
