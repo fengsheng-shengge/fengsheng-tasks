@@ -19,9 +19,11 @@
  *   I-5 四值与脚本一次跑出一致    build_truth.py 与 audit_quiz_duplicates.py 各跑一次，
  *                               结果必须与 truth.json / quiz_loadable.json 完全一致，
  *                               否则报「去重三轴漂移」并失败。
+ *   I-6 自测拆分自洽              quiz.json(180) + quiz_decor.json(35) == self_test_total(215)，
+ *                               工作台 / 学习中心 / 测评页三处唯一口径都从这里派生。
  *
  * 另：六页（knowledge/quiz、atlas、workspace、academy、academy/exam、care-test）不得出现
- *     40,491 / 15,176 裸数，也不得出现 78,262 / 80,972（consumer 题次）。
+ *     40,491 / 15,176 裸数，也不得出现 78,262 / 80,972（consumer 题次）与 14,401（岗位题库文件合计）。
  *
  * 运行：node scripts/check-truth.mjs
  * 退出码：0 通过；1 有漂移/违规
@@ -62,6 +64,7 @@ const CALIBER_QUALIFIERS = {
 const OFFLINE_DERIVED = [
   '29,171', '29171', '25,513', '25513', '5,710', '5710',
   '78,262', '78262', '80,972', '80972',   // consumer 标签题次，不是题数
+  '14,401', '14401',                       // 经纪人「基础+高阶题库文件合计」，不是可测题量
 ];
 
 // 已下线文案：防止换皮回流
@@ -78,6 +81,8 @@ const EXPECTED = {
   quiz_files_total: 40491,
   quiz_unique_total: 15176,
   self_test_total: 215,
+  self_test_transaction: 180,
+  self_test_decor: 35,
   exam_cap: 240,
   transaction_per_paper: 120,
   decor_per_paper: 60,
@@ -303,6 +308,26 @@ function main() {
     drift(`I-2 失败：self_test_total=${selfTotal} > quiz_files_total=${fileTotal}`);
   }
 
+  // ── I-6：自测口径按域拆分自洽（交易 180 + 家装 35 = 215）──────
+  // 工作台 / 学习中心 / 测评页三处唯一题量都从这里派生，拆分漂移即失败。
+  const selfTestFileTotals = {
+    'quiz.json（交易/特殊居住）': truth.quiz && truth.quiz.files && truth.quiz.files['quiz.json']
+      && truth.quiz.files['quiz.json'].total,
+    'quiz_decor.json（家装）': truth.quiz && truth.quiz.files && truth.quiz.files['quiz_decor.json']
+      && truth.quiz.files['quiz_decor.json'].total,
+  };
+  checkAllEqual({
+    'truth.quiz.files.quiz.json.total': selfTestFileTotals['quiz.json（交易/特殊居住）'],
+  }, EXPECTED.self_test_transaction, 'I-6 self_test 交易拆分');
+  checkAllEqual({
+    'truth.quiz.files.quiz_decor.json.total': selfTestFileTotals['quiz_decor.json（家装）'],
+  }, EXPECTED.self_test_decor, 'I-6 self_test 家装拆分');
+  const selfTestSplitSum = Object.values(selfTestFileTotals)
+    .reduce((sum, v) => sum + Number(v || 0), 0);
+  if (selfTestSplitSum !== selfTotal) {
+    drift(`I-6 失败：交易+家装自测拆分 ${selfTestSplitSum} ≠ self_test_total ${selfTotal}`);
+  }
+
   // ── I-3：考核两处一致（实际是三处同值）─────────────────────
   const examCap = truth.exam && truth.exam.cap;
   checkAllEqual({
@@ -454,7 +479,7 @@ function finish() {
     process.exitCode = 1;
     return;
   }
-  console.log('✅ 四口径一致，五条不变量通过，六页无内部口径泄漏');
+  console.log('✅ 四口径一致，I-1~I-6 不变量通过，六页无内部口径泄漏');
   process.exitCode = 0;
 }
 

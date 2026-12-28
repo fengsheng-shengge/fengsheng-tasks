@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
- * test_quiz_numbers.mjs — 题量口径静态回归（不写死数字，全部现读 data/）
+ * test_quiz_numbers.mjs — 题量口径静态回归（不写死展示数字，全部现读 data/）
  *
- * 校验收口后的页面文案与已下线口径：
- *   - 学习中心只保留“考核备选 240/120 道”，不得出现 40,491 / 78,262 / 题库全景
- *   - 考核页家装 12 维、240 备选，不得出现 180 题统一题库 / 7 维 × 5 题
- *   - 工作台叫“岗位题库（含通用题）”，不再叫“可练”
- *   - care-test 215 绑定 truth；atlas 的 quizHowNum 只有 truth-loader 一个写入者
- *   - 知识库页 40,491 与 15,176 并列，并标注技术口径
+ * 唯一口径：care-test 自测题库（测评页）
+ *   交易 180（quiz.json）+ 家装 35（quiz_decor.json）= 215（summary.self_test_total）
+ *
+ * 三处消费端必须同源，且不得回退到旧口径：
+ *   - 工作台小测：不得用「基础 + 高阶题库文件合计」（如 14,401）
+ *   - 学习中心：不得用考核备选池硬编码兜底（240 / 120）
+ *   - 测评页：215 以 truth 为准，静态只作 fallback
  *
  * 运行：node --test scripts/test_quiz_numbers.mjs
  */
@@ -20,7 +21,6 @@ import { fileURLToPath } from 'node:url';
 const BASE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(BASE, rel), 'utf-8');
 const truth = JSON.parse(read('data/truth.json'));
-const loadable = JSON.parse(read('data/quiz_loadable.json'));
 
 test('truth 四口径与单次组卷字段自洽', () => {
   assert.equal(truth.summary.quiz_files_total, 40491);
@@ -33,12 +33,31 @@ test('truth 四口径与单次组卷字段自洽', () => {
   assert.equal(truth.summary.exam_decor_per_paper_questions, 60);
 });
 
-test('学习中心：只保留考核备选池，题库全景/角色题次已下线', () => {
+test('自测口径按域拆分：交易 180 + 家装 35 = 215（全站唯一题量来源）', () => {
+  const tx = truth.quiz.files['quiz.json'].total;
+  const decor = truth.quiz.files['quiz_decor.json'].total;
+  assert.equal(tx, 180, '交易自测题库应为 quiz.json 的 180 题');
+  assert.equal(decor, 35, '家装自测题库应为 quiz_decor.json 的 35 题');
+  assert.equal(tx + decor, truth.summary.self_test_total,
+    '自测题库合计必须等于 summary.self_test_total（215）');
+});
+
+test('学习中心：题量来自 truth 自测口径，240/120 硬编码兜底已下线', () => {
   const html = read('academy/index.html');
   assert.match(html, /id="academyQuizBig"/);
-  assert.match(html, /道备选/);
-  assert.match(html, /考核备选/);
+  assert.match(html, /自测题库/);
   assert.match(html, /单次 10–120 题/);
+  // 静态占位只留 —，不允许写死题量
+  assert.doesNotMatch(html, /id="academyQuiz(?:Count|Big|Total)">\s*\d/);
+  assert.doesNotMatch(html, /exam_pool\s*:\s*\d+/, 'DOMAIN_LABELS 不得再写死考核池题量');
+  assert.doesNotMatch(html, /道考核备选/);
+  // 题量表只由 truth-loader 单点写入，且派生自 quiz.files 自测题库
+  const loader = read('assets/truth-loader.js');
+  assert.match(loader, /SELF_TEST_FILE_BY_DOMAIN/);
+  assert.match(loader, /quiz_decor\.json/);
+  assert.match(loader, /selfTestCountForDomain/);
+  assert.doesNotMatch(loader, /'academyQuizCount':\s*'summary\.exam_transaction_max_questions'/,
+    '学习中心题量不得再映射考核备选池 cap');
   assert.doesNotMatch(html, /quizExplorer|题库全景|角色题次|道考试题库/);
   assert.doesNotMatch(html, /40,491/);
   assert.doesNotMatch(html, /78,262|80,972/);
@@ -53,17 +72,22 @@ test('考核页：家装 12 维、240 备选，180/7 维旧口径已清除', () 
   assert.doesNotMatch(html, /7 维 × 5 题/);
 });
 
-test('工作台：岗位题库（含通用题），不再用“可练”把池当单次题量', () => {
+test('工作台：岗位可测题量取自测题库，题库文件合计口径已下线', () => {
   const html = read('workspace/index.html');
-  assert.match(html, /当前岗位题库/);
-  assert.match(html, /含通用题/);
-  assert.doesNotMatch(html, /当前岗位可练/);
-  // 数字必须来自 quiz_loadable.json 的两个文件求和，而不是新硬编码
-  const broker = loadable.files['quiz_generated.json'].questions
-    + loadable.files['quiz_highorder_broker.json'].questions;
-  assert.equal(broker, 14401);
-  assert.match(html, /ROLE_QUIZ_MAP/);
-  assert.match(html, /quiz_loadable\.json/);
+  assert.match(html, /当前岗位可测/);
+  // 旧口径：题库文件合计 / 含通用题 / quiz_loadable 摘要
+  assert.doesNotMatch(html, /当前岗位题库/);
+  assert.doesNotMatch(html, /含通用题/);
+  assert.doesNotMatch(html, /quiz_loadable\.json/);
+  assert.doesNotMatch(html, /14,401|14401/);
+  // 从 truth.quiz.files 按域派生（交易/特殊 → quiz.json，家装 → quiz_decor.json）
+  assert.match(html, /SELF_TEST_FILE_BY_DOMAIN/);
+  assert.match(html, /ROLE_DOMAIN_MAP/);
+  assert.match(html, /quiz\.files/);
+  // 展示值不得再累加基础 + 高阶两个题库文件
+  assert.doesNotMatch(html, /base\.questions\s*\+\s*high\.questions/);
+  const broker = truth.quiz.files['quiz.json'].total;
+  assert.equal(broker, 180, '经纪人可测题量应为交易自测题库 180 题');
 });
 
 test('care-test：215 以 truth 为准，静态只作 fallback', () => {
