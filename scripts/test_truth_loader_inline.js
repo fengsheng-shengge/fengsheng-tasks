@@ -376,11 +376,14 @@ for (const rel of PAGES) {
       assert(resolved > 0, `${declaredTruth} 个 data-truth 元素无一被校正`);
     }
     if (legacyEl) {
-      // 不同 id 对应不同口径：词条 / 自测题 / 学院考试题，不能混为一个总数。
+      // 不同 id 对应不同口径：词条 / 自测题 / 学习中心自测题，不能混为一个总数。
       const examIds = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
         'academyQuizTotal'];
+      // 学习中心题量 = 当前域自测题库（交易/特殊 → quiz.json，家装 → quiz_decor.json）
+      const pageDomain = new URLSearchParams(window.location.search).get('domain') || 'TRANSACTION';
+      const selfTestFile = pageDomain === 'DECOR' ? 'quiz_decor.json' : 'quiz.json';
       const expected = examIds.includes(legacyEl.id)
-        ? Number(truth.summary.exam_transaction_max_questions).toLocaleString('en-US')
+        ? Number(truth.quiz.files[selfTestFile].total).toLocaleString('en-US')
         : (legacyEl.id === 'quizStatNum'
           ? Number(truth.summary.quiz_total_questions).toLocaleString('en-US')
           : (legacyEl.id === 'quizHowNum'
@@ -394,9 +397,9 @@ for (const rel of PAGES) {
       const big = window.document.getElementById('academyQuizBig');
       assert(big && big.querySelector('small'),
         'academyQuizBig 的「道」单位节点必须保留，不能被 textContent 覆盖');
-      const pool = Number(truth.summary.exam_transaction_max_questions).toLocaleString('en-US');
+      const pool = Number(truth.quiz.files['quiz.json'].total).toLocaleString('en-US');
       assert(big.textContent.trim().startsWith(pool),
-        `academyQuizBig 应显示考核备选池 ${pool}（实际 "${big.textContent.trim()}"）`);
+        `academyQuizBig 应显示交易自测题库 ${pool}（实际 "${big.textContent.trim()}"）`);
       const planText = (window.document.querySelector('.plan-grid') || {}).textContent || '';
       assert(!/40,491|78,262/.test(planText),
         `学习中心不得展示题库文件合计/角色题次（实际 "${planText.slice(0, 120)}"）`);
@@ -537,8 +540,8 @@ window.TruthLoader = { ok: true };
 test('extractInlineBlock 对缺失标记返回 null（防止"零断言通过"）', () => {
   assertEq(extractInlineBlock('<html><body>no loader</body></html>'), null, '缺失标记应返回 null');
 });
-const TRANSACTION_POOL = Number(truth.summary.exam_transaction_max_questions).toLocaleString('en-US');
-const DECOR_POOL = Number(truth.summary.exam_decor_questions).toLocaleString('en-US');
+const TRANSACTION_POOL = Number(truth.quiz.files['quiz.json'].total).toLocaleString('en-US');
+const DECOR_POOL = Number(truth.quiz.files['quiz_decor.json'].total).toLocaleString('en-US');
 for (const testCase of [
   { domain: 'TRANSACTION', expected: TRANSACTION_POOL },
   { domain: 'DECOR', expected: DECOR_POOL },
