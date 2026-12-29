@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""新域字典字段契约自测：缺失放行；一旦出现必须合法；真实 6368 条照样通过。"""
+"""新域字典字段契约自测：缺失放行；一旦出现必须合法；当前主库全量通过。"""
 import importlib.util
 import pathlib
 import sys
@@ -70,7 +70,7 @@ for name, entry in invalid_cases:
 print("\n[真实数据] 运行 data contract")
 contract.errors.clear()
 code = contract.main()
-check("真实 6368 条契约通过", code == 0, f"exit={code}")
+check("当前主库全量契约通过", code == 0, f"exit={code}")
 
 if failures:
     print(f"\n❌ 契约自测失败: {', '.join(failures)}")

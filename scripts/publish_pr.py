@@ -31,6 +31,32 @@ APPROVED_MARKERS = ("approved", "已通过", "审核通过", "审核已通过")
 PENDING_MARKERS = ("待审", "未通过", "rejected", "驳回")
 REQUIRED_ENTRY_FIELDS = ("id", "name", "domain", "entryType", "cq", "ola", "cp", "detail")
 
+# 修订类批次（SPEECH-RISK-20261218-01 那类话术/合规修订）：不是新词条入库批次，
+# 不做 REQUIRED_ENTRY_FIELDS 校验，不当作新词条入 entries.json，只归档留痕。
+# 判定全部基于批次自身可核查字段，不写死文件名或批次 ID：
+#   1) 条目带非空 change 字段（修订记录形态：{id, name, reviewStatus, change}）；
+#   2) 批次 type 字段声明为修订类（revision / 修订 / compliance_revision 等）；
+#   3) source_file 指向已有数据文件（data/ 下 .json），说明产物已在原库生效、本次只是留痕。
+REVISION_TYPE_MARKERS = ("revision", "修订", "compliance_revision", "speech_compliance")
+
+
+def is_revision_batch(batch):
+    """判定是否为修订类批次（非新词条入库）。任一命中即返回 True。"""
+    if not isinstance(batch, dict):
+        return False
+    entries = batch.get("entries")
+    if isinstance(entries, list) and any(
+        isinstance(e, dict) and str(e.get("change") or "").strip() for e in entries
+    ):
+        return True
+    batch_type = str(batch.get("type") or "").strip().lower()
+    if batch_type and any(m in batch_type for m in REVISION_TYPE_MARKERS):
+        return True
+    source_file = str(batch.get("source_file") or "").strip()
+    if source_file.startswith("data/") and source_file.endswith(".json"):
+        return True
+    return False
+
 
 def git(*args, check=True):
     return subprocess.run(
@@ -221,6 +247,7 @@ def main():
 
     index = {e["id"]: i for i, e in enumerate(entries) if e.get("id")}
     batches = []
+    archived_batches = []
     added, updated, unchanged = [], [], []
     touched_domains = set()
     selected_batch_files = []
@@ -237,6 +264,23 @@ def main():
             print(f"⚠ 跳过无法读取的批次 {path}: {exc}")
             continue
         if not batch or not is_approved(batch.get("status")):
+            continue
+
+        # 修订类批次（话术/合规修订留痕）：不当新词条入库，跳过必填字段校验，
+        # 只在 PR body 里归档留痕。仍检查待审条目，防止把未审修订当已审。
+        if is_revision_batch(batch):
+            pending = [e.get("id", "?") for e in batch["entries"] if is_pending_item(e)]
+            if pending:
+                print(
+                    f"❌ 修订批次 {path} 状态为已通过，但仍有待审条目: {', '.join(map(str, pending[:10]))}",
+                    file=sys.stderr,
+                )
+                return 2
+            label = str(batch.get("batch") or batch.get("batch_id") or pathlib.Path(path).name)
+            archived_batches.append({"label": label, "path": path, "entries": batch["entries"]})
+            selected_batch_files.append(path)
+            n = len(batch["entries"])
+            print(f"📦 修订/留痕批次归档（不入库）: {path}" + (f"（{n} 条修订留痕）" if n else "（无条目，纯留痕）"))
             continue
 
         pending = [e.get("id", "?") for e in batch["entries"] if is_pending_item(e)]
@@ -286,6 +330,25 @@ def main():
             selected_batch_files.append(path)
 
     if not added and not updated:
+        if archived_batches:
+            lines = ["## 自动发布：修订批次归档留痕（不入库）", ""]
+            lines.append("以下为话术/合规修订类批次，产物已在原数据文件生效，本次仅归档留痕：")
+            lines.append("")
+            for b in archived_batches:
+                lines.append(f"### {b['label']}")
+                lines.append(f"- 来源：`{b['path']}`")
+                for e in b["entries"]:
+                    eid = e.get("id", "?")
+                    name = e.get("name", "")
+                    change = str(e.get("change") or "").strip()
+                    lines.append(f"- `{eid}` {name}：{change or '（修订留痕）'}")
+                lines.append("")
+            body = "\n".join(lines)
+            pathlib.Path(args.body_out).write_text(body, encoding="utf-8")
+            set_output("changed", "false")
+            set_output("title", "data: 修订批次归档留痕")
+            print(f"修订批次归档 {len(archived_batches)} 个（不入库、不建 PR）")
+            return 0
         body = "## 自动发布：没有新的已审核数据\n\n本次扫描未发现可发布的 approved 批次或条目。\n"
         pathlib.Path(args.body_out).write_text(body, encoding="utf-8")
         set_output("changed", "false")
@@ -317,6 +380,10 @@ def main():
     }
 
     body = build_body(ref, batches, added, updated, unchanged, touched_domains, before_total, len(entries))
+    if archived_batches:
+        body += "\n### 修订批次归档（不入库）\n\n"
+        for b in archived_batches:
+            body += f"- `{b['path']}`：{b['label']}（{len(b['entries'])} 条修订留痕，产物已在原数据文件生效）\n"
     pathlib.Path(args.body_out).write_text(body, encoding="utf-8")
     title = f"data: 自动发布已审核批次（+{len(added)}/-{len(updated)}）"
     set_output("changed", "true")

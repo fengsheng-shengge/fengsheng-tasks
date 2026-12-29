@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>循证依据 · 风声聚匠星云</title>
+<link rel="canonical" href="https://fengsheng.tech/evidence/">
 <style>
   /* ═══════════════════════════════════════════════════════
      主题变量 · 与 workspace 完全一致
@@ -88,6 +89,12 @@
     margin: 0 auto 16px;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 页面级语义标题：只给读屏和抓取用，不参与视觉层级（目录/条目视图的可见标题仍是 h1） */
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+  }
 
   /* ===== 目录视图（无 id 时降级） ===== */
   .dir-header { margin-bottom: 20px; }
@@ -266,6 +273,30 @@
     background: #ddd;
     color: #555;
   }
+  /* 兜底「同类型参考」：与真相关区分 */
+  .related-list li .related-ref {
+    display: inline-block;
+    padding: 1px 8px;
+    font-size: 11px;
+    border-radius: 3px;
+    margin-left: 6px;
+    background: transparent;
+    border: 1px dashed #bbb;
+    color: #888;
+  }
+  .related-list li.is-ref { background: transparent; border: 1px dashed #ddd; }
+  .related-more { margin-top: 8px; text-align: center; }
+  .related-more button {
+    font-size: 13px;
+    padding: 6px 14px;
+    border-radius: 100px;
+    border: 1px dashed #ccc;
+    background: transparent;
+    color: #666;
+    cursor: pointer;
+  }
+  .related-more button:hover { border-color: var(--primary); color: var(--primary); }
+  .related-more button[disabled] { opacity: .6; cursor: default; }
 
   /* Actions */
   .actions-bar {
@@ -402,6 +433,7 @@
 <div class="container" id="main">
   <!-- Loading state -->
   <div class="loading" id="loading">
+    <h1 class="sr-only">循证依据 · 风声聚匠星云</h1>
     <div class="spinner"></div>
     <p>正在加载循证依据…</p>
   </div>
@@ -450,7 +482,7 @@
         });
         loadDomainEvidence('');
       })
-      .catch(() => { main.innerHTML = '<div class="error-box"><h3>⚠️ 加载失败</h3><p>请稍后重试。</p><p style="margin-top:12px;"><a href="/workspace/">← 回到工作台</a></p></div>'; });
+      .catch(() => { main.innerHTML = '<div class="error-box"><h1 class="sr-only">循证依据 · 风声聚匠星云</h1><h3>⚠️ 加载失败</h3><p>请稍后重试。</p><p style="margin-top:12px;"><a href="/workspace/">← 回到工作台</a></p></div>'; });
 
     function loadDomainEvidence(domain){
       var list = document.getElementById('dir-list');
@@ -476,14 +508,21 @@
 
   // fetch entry
   fetch('/api/entry?id=' + encodeURIComponent(id))
-    .then(r => r.json())
+    .then(r => {
+      // 404 的 JSON 也带 id 字段，直接 r.json() 会被当成正常条目渲染出「未命名依据」空壳；
+      // 这里让 404 返回 null 走下面的「依据不存在」分支，其余非 2xx 走「加载失败」
+      if(r.status === 404) return null;
+      if(!r.ok) throw new Error('接口返回 HTTP ' + r.status);
+      return r.json();
+    })
     .then(data => {
       loading.remove();
       if(!data || !data.id){
         main.innerHTML = `
-          <div class="error-box">
-            <h3>❌ 依据不存在</h3>
-            <p>ID <code>${id}</code> 在知识底座中未找到。</p>
+          <div class="error-box" id="evidenceEmptyState">
+            <h1 class="sr-only">循证依据 · 风声聚匠星云</h1>
+            <h3>❌ 未找到该依据</h3>
+            <p>ID <code>${id}</code> 在知识底座中不存在。</p>
             <p style="margin-top:12px;"><a href="/workspace/">← 回到工作台</a></p>
           </div>`;
         return;
@@ -496,6 +535,7 @@
       loading.remove();
       main.innerHTML = `
         <div class="error-box">
+          <h1 class="sr-only">循证依据 · 风声聚匠星云</h1>
           <h3>⚠️ 加载失败</h3>
           <p>${err.message || '网络异常，请稍后重试'}</p>
           <p style="margin-top:12px;"><a href="javascript:location.reload()">🔄 刷新</a> · <a href="/workspace/">← 工作台</a></p>
@@ -582,18 +622,47 @@
       .then(data => {
         const container = document.getElementById('related');
         if(!container || !data || !data.related || !data.related.length) return;
-        const items = data.related.map(r => `
-          <li>
+        renderRelatedList(container, data, id);
+      })
+      .catch(()=>{}); // related 加载失败不影响主内容
+  }
+
+  // 兜底默认只给 2 条且标注「同类型参考」，其余按需展开
+  function renderRelatedList(container, data, id, expanded){
+    const list = data.related || [];
+    const items = list.map(r => `
+          <li${r.reference ? ' class="is-ref"' : ''}>
             <a href="/evidence/${r.id}">${r.name || r.title || r.id}</a>
             <span class="related-type">${r.entryType || ''}</span>
+            ${r.reference ? `<span class="related-ref">${r.referenceLabel || '同类型参考'}</span>` : ''}
           </li>`).join('');
-        container.innerHTML = `
+    const available = Number(data.referenceAvailable) || 0;
+    const shown = Number(data.referenceCount) || 0;
+    const more = !expanded && available > shown
+      ? `<div class="related-more"><button type="button" data-related-more>查看更多同类型参考</button></div>`
+      : '';
+    container.innerHTML = `
           <div class="detail-card">
             <h2>🔗 相关依据</h2>
             <ul class="related-list">${items}</ul>
+            ${more}
           </div>`;
+    const btn = container.querySelector('[data-related-more]');
+    if(btn) btn.addEventListener('click', function(){ expandRelated(container, btn, id); });
+  }
+
+  function expandRelated(container, btn, id){
+    btn.disabled = true;
+    btn.textContent = '加载中…';
+    fetch('/api/entry/related?id=' + encodeURIComponent(id) + '&limit=8&references=all')
+      .then(r => r.json())
+      .then(data => {
+        if(data && data.related && data.related.length) renderRelatedList(container, data, id, true);
       })
-      .catch(()=>{}); // related 加载失败不影响主内容
+      .catch(function(){
+        btn.disabled = false;
+        btn.textContent = '查看更多同类型参考';
+      });
   }
 
   function typeBadge(t){

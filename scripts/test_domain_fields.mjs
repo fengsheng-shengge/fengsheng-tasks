@@ -277,25 +277,40 @@ async function testFixture() {
 
 async function testRealData() {
   console.log('\n[2] 真实数据：无新字段时接口正常，现有字段/条数不变');
+  const sourceData = JSON.parse(await readFile(path.join(ROOT, 'data/entries.json'), 'utf8'));
+  const sourceEntries = Array.isArray(sourceData) ? sourceData : sourceData.entries;
+  if (!Array.isArray(sourceEntries)) throw new Error('data/entries.json 不是词条数组');
+  const expectedTotal = sourceEntries.length;
+  const manifest = JSON.parse(await readFile(path.join(ROOT, 'data/domains/_manifest.json'), 'utf8'));
+  check(
+    '主库条数与分片 manifest 一致',
+    manifest.total === expectedTotal,
+    `entries=${expectedTotal}, manifest.total=${manifest.total}`
+  );
   const worker = await loadWorker();
   const env = assetsEnv(ROOT);
   const stats = await call(worker, env, '/api/knowledge-stats');
   const all = await call(worker, env, '/api/entries?limit=10000');
-  const leaked = (all.json && all.json.entries || []).filter(e => NEW_FIELDS.some(k => k in e));
+  const returnedEntries = all.json && all.json.entries || [];
+  const invalidPlaceholders = returnedEntries.filter(e => NEW_FIELDS.some(k => {
+    if (!(k in e)) return false;
+    const value = e[k];
+    return value === null || (typeof value === 'string' && value.trim() === '');
+  }));
   check(
-    'GET /api/knowledge-stats 正常',
-    stats.status === 200 && stats.json && stats.json.total_entries === 6368,
-    `HTTP ${stats.status}, total_entries=${stats.json && stats.json.total_entries}`
+    'GET /api/knowledge-stats 与当前主库条数一致',
+    stats.status === 200 && stats.json && stats.json.total_entries === expectedTotal,
+    `HTTP ${stats.status}, total_entries=${stats.json && stats.json.total_entries}, expected=${expectedTotal}`
   );
   check(
-    'GET /api/entries 全量正常且条数 6368',
-    all.status === 200 && all.json && all.json.total === 6368 && (all.json.entries || []).length === 6368,
-    `HTTP ${all.status}, total=${all.json && all.json.total}`
+    `GET /api/entries 全量正常且条数=${expectedTotal}`,
+    all.status === 200 && all.json && all.json.total === expectedTotal && returnedEntries.length === expectedTotal,
+    `HTTP ${all.status}, total=${all.json && all.json.total}, returned=${returnedEntries.length}, expected=${expectedTotal}`
   );
   check(
-    '现有数据未注入新字段空占位',
-    leaked.length === 0,
-    `带新字段条目=${leaked.length}`
+    '已登记的新域字段不含 null/空白占位',
+    invalidPlaceholders.length === 0,
+    `非法占位条目=${invalidPlaceholders.length}`
   );
   check(
     '现有 subScene 字段保持原样',

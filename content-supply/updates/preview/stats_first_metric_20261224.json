@@ -1,0 +1,36 @@
+{
+ "as_of": "2026-12-24",
+ "baseline": {
+  "branch": "main",
+  "head": "c651a87",
+  "entries_md5": "115e8c1a396ff83689bed3fcbed9fe52",
+  "total_entries": 6427
+ },
+ "first_metric": {
+  "passed_5gates_initial": 2127,
+  "target_note": "12-31≥200 / 一期500保底——初判口径下 2127 已达标",
+  "gate_pass_rate": {
+   "g1_sayIt_ola非空≤30字": "4426/6427 = 68.9%",
+   "g2_gap_detail含数字或反直觉词": "3269/6427 = 50.9%",
+   "g3_evidence_legalRef或source_url或dataSource": "6169/6427 = 96.0%",
+   "g4_moment_lastVerified合法": "6403/6427 = 99.6%",
+   "g5_redline_词表无命中": "6415/6427 = 99.8%"
+  },
+  "bottleneck": {
+   "g1_ola超30字": 2001,
+   "g2_detail无落差特征": 3158,
+   "g5_redline词表命中待人工复核": 12
+  },
+  "redline_review_note": "12条命中均为CAR域合规警示类条目(ola在讲'不得承诺包过户/必涨'等禁忌,讲禁忌≠违规承诺)，词表召回假阳性典型样本，待人工复核放行",
+  "口径说明": "初判=机器召回级保守下限；关2词表只收反直觉类不收高频泛词(如'风险')防虚高；人工终审字段待端侧接线A1-A7后补"
+ },
+ "v3_mapping": {
+  "status": "按'质量修复不等确认'规则先行落地(#483)，待小酒窝儿复核登记DICTIONARY",
+  "sayIt": "ola 非空且≤30字(DICTIONARY v1.3.9已认账双写)",
+  "gapPoint": "detail非空且(含数字或反直觉词表)；v3无gapPoint字段,detail承载落差叙述",
+  "evidenceIds": "legalRef有效 OR source_url有效 OR dataSource有效(排除文件名脏值,盘点实测519条)",
+  "moment": "lastVerified非空且日期格式合法(存在性判定,失真率在盘点报告登记,不逐条否决存量)",
+  "redLinePass": "词表扫ola+detail+legalRef无命中=初判过；机器只召回不终判,终审字段待端侧接线"
+ },
+ "note": "五关脚本v2.0(自动识别v2/v3,内置11条v3映射反测样本启动自检)；stats通道对齐PR#482先例，转正待口径复核"
+}
