@@ -4,7 +4,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>风声聚匠星云 · 循证居住服务工具箱</title>
+    <meta name="description" content="居住服务者的能力标准与现场工具箱：测评、核心课、场景练习、岗位考核、能力画像、人岗匹配，帮服务者变强、管理者找对人、消费者找对服务，每句话都能点开看依据。">
     <link rel="canonical" href="https://fengsheng.tech/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="风声聚匠星云">
+    <meta property="og:locale" content="zh_CN">
+    <meta property="og:title" content="风声聚匠星云 · 循证居住服务工具箱">
+    <meta property="og:description" content="居住服务者的能力标准与现场工具箱：测评、核心课、场景练习、岗位考核、能力画像、人岗匹配，帮服务者变强、管理者找对人、消费者找对服务，每句话都能点开看依据。">
+    <meta property="og:url" content="https://fengsheng.tech/">
+    <meta property="og:image" content="https://fengsheng.tech/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="风声聚匠星云 · 帮服务者配得上被客户好好对待">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="风声聚匠星云 · 循证居住服务工具箱">
+    <meta name="twitter:description" content="居住服务者的能力标准与现场工具箱：测评、核心课、场景练习、岗位考核、能力画像、人岗匹配，帮服务者变强、管理者找对人、消费者找对服务，每句话都能点开看依据。">
+    <meta name="twitter:image" content="https://fengsheng.tech/og-image.png">
     <style id="theme-vars">
 /* 风声聚匠星云 VI 视觉系统 — Design Tokens */
 /* brandPrefix: fs (fengsheng) */
@@ -927,6 +942,39 @@ html.light {
     }
   }
 
+  /**
+   * 自测题库口径（页面唯一题量口径，与 care-test 测评页同源）：
+   *   交易 / 特殊居住 → quiz.json；家装 → quiz_decor.json。
+   * 只认这两个自测题库文件的实际题量，不用题库文件合计（含高阶、多岗位生成题），
+   * 也不用考核备选池 cap（那是单次组卷上限，不是可测题量）。
+   */
+  var SELF_TEST_FILE_BY_DOMAIN = {
+    TRANSACTION: 'quiz.json',
+    SPECIAL: 'quiz.json',
+    DECOR: 'quiz_decor.json'
+  };
+
+  function selfTestCountForDomain(truth, domain) {
+    var file = SELF_TEST_FILE_BY_DOMAIN[domain] || SELF_TEST_FILE_BY_DOMAIN.TRANSACTION;
+    var item = truth && truth.quiz && truth.quiz.files && truth.quiz.files[file];
+    var n = item && item.total;
+    return typeof n === 'number' ? n : undefined;
+  }
+
+  /** 写入数值，保留 <small>道</small> 这类单位节点（只替换首个文本节点） */
+  function writeNumberToElement(el, val, fmt) {
+    var formatted = formatValue(val, fmt);
+    var unitNode = el.querySelector('small');
+    if (unitNode && unitNode.previousSibling &&
+        unitNode.previousSibling.nodeType === 3) {
+      unitNode.previousSibling.nodeValue = formatted;
+    } else if (unitNode) {
+      el.insertBefore(document.createTextNode(formatted), unitNode);
+    } else {
+      el.textContent = formatted;
+    }
+  }
+
   /** 兼容 legacy id 模式（knowledge/academy 已有的 id="dictStatNum" 等） */
   function applyLegacyIds(truth) {
     if (!truth) return;
@@ -944,23 +992,15 @@ html.light {
       'kbStructuralBreadth':  'summary.entries_total',
       'guideEntryCount':      'summary.entries_total',
       'guideDomainCount':     'summary.domains_count',
-      'academyQuizCount':     'summary.exam_transaction_max_questions',
-      'academyQuizCount2':    'summary.exam_transaction_max_questions',
-      'academyQuizBig':       'summary.exam_transaction_max_questions',
-      'academyQuizTotal':     'summary.exam_transaction_max_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
 
-    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+    // 学习中心题量：按当前域取自测题库文件题量（交易/特殊 180、家装 35），
+    // 与 care-test 测评页同一口径；不再写死 240/120，也不用题库文件合计。
     var academyDomain = window.CURRENT_DOMAIN
       || new URLSearchParams(window.location.search).get('domain')
       || 'TRANSACTION';
-    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
-      ? 'summary.exam_decor_questions'
-      : 'summary.exam_transaction_max_questions';
-    ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
-      LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
-    });
+    var academyQuizVal = selfTestCountForDomain(truth, academyDomain);
 
     var legacyCount = 0;
     Object.keys(LEGACY_MAP).forEach(function (id) {
@@ -976,29 +1016,26 @@ html.light {
         var INTEGER_IDS = [
           'dictStatNum', 'dictDomainStatNum', 'quizStatNum', 'quizStatModules',
           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
-          'guideEntryCount', 'guideDomainCount',
-          'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
-          'academyQuizTotal', 'kbEntryCountLabel'
+          'guideEntryCount', 'guideDomainCount', 'kbEntryCountLabel'
         ];
         if (INTEGER_IDS.indexOf(id) !== -1) {
-          var fmt = el.getAttribute('data-truth-format') || 'int';
-          var formatted = formatValue(val, fmt);
-          // 保留 <small>道</small> 这类单位节点：只替换首个文本节点，
-          // 避免 textContent 把单位一起抹掉。
-          var unitNode = el.querySelector('small');
-          if (unitNode && unitNode.previousSibling &&
-              unitNode.previousSibling.nodeType === 3) {
-            unitNode.previousSibling.nodeValue = formatted;
-          } else if (unitNode) {
-            el.insertBefore(document.createTextNode(formatted), unitNode);
-          } else {
-            el.textContent = formatted;
-          }
+          writeNumberToElement(el, val, el.getAttribute('data-truth-format') || 'int');
           legacyCount++;
         }
         // kbTrustSub / kbStructuralBreadth 这类拼接文案留给页面内联脚本处理
       }
     });
+
+    // 学习中心四个题量 id 同值：只由本脚本写入（页面脚本不再兜底写死数字）
+    if (academyQuizVal !== undefined) {
+      ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal']
+        .forEach(function (id) {
+          var el = document.getElementById(id);
+          if (!el || el.getAttribute('data-truth-resolved') === '1') return;
+          writeNumberToElement(el, academyQuizVal, el.getAttribute('data-truth-format') || 'int');
+          legacyCount++;
+        });
+    }
 
     if (legacyCount > 0) {
       console.log('📚 truth-loader: legacy id 模式校正 ' + legacyCount + ' 处');

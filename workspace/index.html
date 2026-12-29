@@ -1974,7 +1974,7 @@ window.FSJson = (function () {
     <!-- ===== 🆕 价值引导区（经纪人打开 5 秒看懂） ===== -->
     <div class="value-intro" id="value-intro">
       <h1 class="vi-title">这个站就干一件事：<span class="vi-highlight">你陪客户到哪一步了？点一下，我告诉你下一步该干啥</span></h1>
-      <p class="vi-sub">不用背话术，不用瞎摸索。选阶段 → 看 3 个引导问题 → 模拟客户练一把 → 5 分钟小测（当前岗位题库 <span id="ws-quiz-count">—</span> 道，含通用题；本次抽 5 道）</p>
+      <p class="vi-sub">不用背话术，不用瞎摸索。选阶段 → 看 3 个引导问题 → 模拟客户练一把 → 5 分钟小测（当前岗位可测 <span id="ws-quiz-count">—</span> 道；本次抽 5 道）</p>
       <div class="vi-actions">
         <a class="vi-btn vi-btn-primary" href="/care-test/">🎯 5 分钟出你的「丢单预警」</a>
         <span class="vi-or">或</span>
@@ -3112,10 +3112,10 @@ window.FSJson = (function () {
       })
       .catch(function(){});
 
-    // 🆕 2.6 动态题库加载（基础 + 高阶，按岗位自动选文件）
+    // 🆕 2.6 动态题库加载（基础 + 高阶，按岗位自动选文件；仅作抽题数据源，不代表对用户展示的题量）
     var quizCache = {}; // { role: { base: quizData, highorder: quizData } }
     var ROLE_QUIZ_MAP = {
-      // 基础题库（quiz_generated 11,474 题是通用生成题全集；其他岗位基础文件均为其子集）
+      // 抽题数据源（基础 + 高阶全量文件）；页面展示的题量走下方自测题库口径
       "BROKER":     { base: "quiz_generated.json",   high: "quiz_highorder_broker.json" },
       "LEASE":      { base: "quiz_lease.json",       high: "quiz_highorder_lease.json" },
       "ELDER":      { base: "quiz_elder.json",       high: "quiz_highorder_elder.json" },
@@ -3136,21 +3136,25 @@ window.FSJson = (function () {
         .catch(function(){ return null; });
     }
     function quizCount(d) { return d && Array.isArray(d.questions) ? d.questions.length : 0; }
-    // 岗位题量摘要：来自 data/quiz_loadable.json（约 8KB，构建期生成的真实题量）。
-    // 首屏只读这份摘要，"当前岗位题库 X 题"不必为此拉 12.5MB 全量题库。
-    var quizCounts = {};          // role -> 题量（基础 + 高阶）
+    // 岗位可测题量：与 care-test 测评页同一自测题库口径，读 truth.json 的 quiz.files：
+    //   交易/特殊居住 → quiz.json；家装 → quiz_decor.json。
+    // 不再累加「基础 + 高阶题库文件」（那是题库文件合计，不是当前岗位可练题量）。
+    var SELF_TEST_FILE_BY_DOMAIN = { TRANSACTION: "quiz.json", SPECIAL: "quiz.json", DECOR: "quiz_decor.json" };
+    var quizCounts = {};          // role -> 自测题量
     var quizCountsPromise = null;
     function loadQuizCounts() {
       if(quizCountsPromise) return quizCountsPromise;
-      quizCountsPromise = fetch("/data/quiz_loadable.json", { cache: "no-cache" })
-        .then(function(r){ return r.ok ? r.json() : null; })
-        .then(function(d){
-          var files = (d && d.files) || {};
+      var truthJob = (window.FSJson && typeof window.FSJson.get === "function")
+        ? window.FSJson.get("/data/truth.json")
+        : fetch("/data/truth.json", { cache: "no-cache" }).then(function(r){ return r.ok ? r.json() : null; });
+      quizCountsPromise = truthJob
+        .then(function(t){
+          var files = (t && t.quiz && t.quiz.files) || {};
           Object.keys(ROLE_QUIZ_MAP).forEach(function(role){
-            var map = ROLE_QUIZ_MAP[role];
-            var base = files[map.base], high = files[map.high];
-            if(base && high && typeof base.questions === "number" && typeof high.questions === "number"){
-              quizCounts[role] = base.questions + high.questions;
+            var domain = ROLE_DOMAIN_MAP[role] || (role === "DESIGNER" ? "DECOR" : "TRANSACTION");
+            var item = files[SELF_TEST_FILE_BY_DOMAIN[domain] || "quiz.json"];
+            if(item && typeof item.total === "number"){
+              quizCounts[role] = item.total;
             }
           });
           return quizCounts;
@@ -3158,10 +3162,9 @@ window.FSJson = (function () {
         .catch(function(){ return quizCounts; });
       return quizCountsPromise;
     }
-    // 刷新「当前岗位题库 X 题」：题库就绪/岗位切换后都走这里，避免只写一次
+    // 刷新「当前岗位可测 X 道」：题库就绪/岗位切换后都走这里，避免只写一次
     function refreshPositionQuizCount(role){
-      var q = quizCache[role];
-      var n = q ? (quizCount(q.base) + quizCount(q.high)) : quizCounts[role];
+      var n = quizCounts[role];
       var el = document.getElementById("ws-quiz-count");
       if(n && el) el.textContent = Number(n).toLocaleString();
       if(typeof initGrowthBar === "function") initGrowthBar();
@@ -4154,13 +4157,13 @@ window.FSJson = (function () {
           if(t && t.summary && t.summary.entries_total){
             var lbl = document.getElementById("kbEntryCountLabel");
             if(lbl) lbl.textContent = t.summary.entries_total.toLocaleString() + "条专业词条";
-            // B 口径：只显示「当前岗位题库 X 题」（运行时按岗位题库算），不出现全局题库总量。
-            // 题量读 quiz_loadable.json 摘要即可；首屏不为此拉全量题库（12.5MB）
+            // B 口径：只显示「当前岗位可测 X 道」（自测题库口径，与测评页一致），不出现题库文件合计。
+            // 题量读 truth.json 的 quiz.files；首屏不为此拉全量题库（12.5MB）
             var quizJob = (typeof loadQuizCounts === "function")
               ? loadQuizCounts()
               : Promise.resolve(null);
             return quizJob.then(function(){
-              // 题量摘要到位后：刷新「当前岗位题库 X 题」与成长条文案
+              // 题量到位后：刷新「当前岗位可测 X 道」与成长条文案
               refreshPositionQuizCount(role);
             });
           } else {
@@ -4343,7 +4346,7 @@ window.FSJson = (function () {
       currentPosition = pid;  // ← 同步全局，Evidence 区能取到正确岗位
       // 页内切岗位后「练」入口必须跟着换（此前只在 renderDomain 里回填，切岗位会停在旧值）
       if(typeof syncPracticeEntry === "function") syncPracticeEntry(pid);
-      // 岗位切换后按新岗位题量摘要刷新「当前岗位题库 X 题」（不触发全量题库下载）
+      // 岗位切换后按新岗位可测题量刷新「当前岗位可测 X 道」（不触发全量题库下载）
       if(typeof loadQuizCounts === "function"){
         loadQuizCounts().then(function(){ refreshPositionQuizCount(pid); }).catch(function(){});
       }
@@ -5886,16 +5889,13 @@ window.FSJson = (function () {
 
     // 渲染路径（哪些步骤完成了）
     const pathEl = document.getElementById('gb-path');
-    // B 口径：微测步骤只显示「当前岗位题库 X 题」，运行时按当前岗位题库计算
-    const positionQuiz = quizCache[currentPosition] || quizCache['BROKER'];
-    const positionQuizTotal = positionQuiz
-      ? (quizCount(positionQuiz.base) + quizCount(positionQuiz.high))
-      : (quizCounts[currentPosition] || quizCounts['BROKER'] || 0);
+    // B 口径：微测步骤只显示「当前岗位可测 X 道」，与测评页同一自测题库口径
+    const positionQuizTotal = quizCounts[currentPosition] || quizCounts['BROKER'] || 0;
     const steps = [
       { done: hasTest,              label: '✅ 测评',           next: !hasTest,            link: '/care-test/', sub: '完成能力测评知道短板' },
       { done: sceneCount > 0,       label: '🤖 练场景',         next: hasTest && sceneCount === 0, link: '/ai-advisor/', sub: '模拟客户练 SOP' },
       { done: courseCount > 0,      label: '📖 学知识',         next: hasTest && sceneCount > 0 && courseCount === 0, link: '/knowledge/', sub: '按阶段补知识底座' },
-      { done: examCount > 0,        label: '🎯 过微测',         next: false,               link: '/knowledge/quiz/', sub: positionQuizTotal ? ('当前岗位题库 ' + positionQuizTotal.toLocaleString() + ' 道（含通用题）') : '每阶段 5 分钟小测' },
+      { done: examCount > 0,        label: '🎯 过微测',         next: false,               link: '/knowledge/quiz/', sub: positionQuizTotal ? ('当前岗位可测 ' + positionQuizTotal.toLocaleString() + ' 道') : '每阶段 5 分钟小测' },
     ];
     let pathHTML = '';
     steps.forEach((s, i) => {
@@ -6285,6 +6285,11 @@ window.FSJson = (function () {
   }, 800);
   </script>
 
+  <!-- 岗位入口（P2）：租赁线学员从工作台直达沃土实训，不改导航 IA -->
+  <div style="max-width:720px;margin:28px auto 0;padding:14px 18px;border:1px solid #e8e4da;border-radius:12px;background:#f7f5f0;text-align:center;font-size:14px;color:#4f5b53;line-height:1.7;">
+    还没独立接过租赁单？<a href="/wotu/?job=lease" style="color:#1a3d24;font-weight:700;text-decoration:underline;">30 天租赁管家实训 →</a>
+  </div>
+
   <div class="footer-note">
     
     © 2026 fengsheng.tech
@@ -6453,6 +6458,39 @@ window.FSJson = (function () {
     }
   }
 
+  /**
+   * 自测题库口径（页面唯一题量口径，与 care-test 测评页同源）：
+   *   交易 / 特殊居住 → quiz.json；家装 → quiz_decor.json。
+   * 只认这两个自测题库文件的实际题量，不用题库文件合计（含高阶、多岗位生成题），
+   * 也不用考核备选池 cap（那是单次组卷上限，不是可测题量）。
+   */
+  var SELF_TEST_FILE_BY_DOMAIN = {
+    TRANSACTION: 'quiz.json',
+    SPECIAL: 'quiz.json',
+    DECOR: 'quiz_decor.json'
+  };
+
+  function selfTestCountForDomain(truth, domain) {
+    var file = SELF_TEST_FILE_BY_DOMAIN[domain] || SELF_TEST_FILE_BY_DOMAIN.TRANSACTION;
+    var item = truth && truth.quiz && truth.quiz.files && truth.quiz.files[file];
+    var n = item && item.total;
+    return typeof n === 'number' ? n : undefined;
+  }
+
+  /** 写入数值，保留 <small>道</small> 这类单位节点（只替换首个文本节点） */
+  function writeNumberToElement(el, val, fmt) {
+    var formatted = formatValue(val, fmt);
+    var unitNode = el.querySelector('small');
+    if (unitNode && unitNode.previousSibling &&
+        unitNode.previousSibling.nodeType === 3) {
+      unitNode.previousSibling.nodeValue = formatted;
+    } else if (unitNode) {
+      el.insertBefore(document.createTextNode(formatted), unitNode);
+    } else {
+      el.textContent = formatted;
+    }
+  }
+
   /** 兼容 legacy id 模式（knowledge/academy 已有的 id="dictStatNum" 等） */
   function applyLegacyIds(truth) {
     if (!truth) return;
@@ -6470,23 +6508,15 @@ window.FSJson = (function () {
       'kbStructuralBreadth':  'summary.entries_total',
       'guideEntryCount':      'summary.entries_total',
       'guideDomainCount':     'summary.domains_count',
-      'academyQuizCount':     'summary.exam_transaction_max_questions',
-      'academyQuizCount2':    'summary.exam_transaction_max_questions',
-      'academyQuizBig':       'summary.exam_transaction_max_questions',
-      'academyQuizTotal':     'summary.exam_transaction_max_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
 
-    // 学习中心题量：考试备选池。家装取家装池；其余领域（含特殊居住）统一走通用交易池。
+    // 学习中心题量：按当前域取自测题库文件题量（交易/特殊 180、家装 35），
+    // 与 care-test 测评页同一口径；不再写死 240/120，也不用题库文件合计。
     var academyDomain = window.CURRENT_DOMAIN
       || new URLSearchParams(window.location.search).get('domain')
       || 'TRANSACTION';
-    LEGACY_MAP.academyQuizCount = academyDomain === 'DECOR'
-      ? 'summary.exam_decor_questions'
-      : 'summary.exam_transaction_max_questions';
-    ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
-      LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
-    });
+    var academyQuizVal = selfTestCountForDomain(truth, academyDomain);
 
     var legacyCount = 0;
     Object.keys(LEGACY_MAP).forEach(function (id) {
@@ -6502,29 +6532,26 @@ window.FSJson = (function () {
         var INTEGER_IDS = [
           'dictStatNum', 'dictDomainStatNum', 'quizStatNum', 'quizStatModules',
           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
-          'guideEntryCount', 'guideDomainCount',
-          'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
-          'academyQuizTotal', 'kbEntryCountLabel'
+          'guideEntryCount', 'guideDomainCount', 'kbEntryCountLabel'
         ];
         if (INTEGER_IDS.indexOf(id) !== -1) {
-          var fmt = el.getAttribute('data-truth-format') || 'int';
-          var formatted = formatValue(val, fmt);
-          // 保留 <small>道</small> 这类单位节点：只替换首个文本节点，
-          // 避免 textContent 把单位一起抹掉。
-          var unitNode = el.querySelector('small');
-          if (unitNode && unitNode.previousSibling &&
-              unitNode.previousSibling.nodeType === 3) {
-            unitNode.previousSibling.nodeValue = formatted;
-          } else if (unitNode) {
-            el.insertBefore(document.createTextNode(formatted), unitNode);
-          } else {
-            el.textContent = formatted;
-          }
+          writeNumberToElement(el, val, el.getAttribute('data-truth-format') || 'int');
           legacyCount++;
         }
         // kbTrustSub / kbStructuralBreadth 这类拼接文案留给页面内联脚本处理
       }
     });
+
+    // 学习中心四个题量 id 同值：只由本脚本写入（页面脚本不再兜底写死数字）
+    if (academyQuizVal !== undefined) {
+      ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal']
+        .forEach(function (id) {
+          var el = document.getElementById(id);
+          if (!el || el.getAttribute('data-truth-resolved') === '1') return;
+          writeNumberToElement(el, academyQuizVal, el.getAttribute('data-truth-format') || 'int');
+          legacyCount++;
+        });
+    }
 
     if (legacyCount > 0) {
       console.log('📚 truth-loader: legacy id 模式校正 ' + legacyCount + ' 处');
