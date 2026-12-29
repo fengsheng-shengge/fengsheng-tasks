@@ -6531,9 +6531,20 @@ $1    <!-- 风声分隔装饰 -->`
   // 插入到主内容区末尾（找 main 或 .main-content，否则 body 末尾）
   var target = document.querySelector('main') || document.querySelector('.main-content') || document.querySelector('.content') || document.body;
   target.appendChild(block);
-  // 同时替换原有的"暂无课程资料"空状态文本（如果存在）
+  // 删除原有的"暂无课程资料"空状态区块（我们已在底部注入完整网格）
   var emptyEls = Array.from(document.querySelectorAll('*')).filter(function(el){ return el.children.length === 0 && el.textContent && el.textContent.trim() === '暂无课程资料'; });
-  emptyEls.forEach(function(el){ el.textContent = '已挂载 24 份资料，请点击下方课程包下载'; el.style.color = '#1a3d24'; el.style.fontWeight = '600'; });
+  emptyEls.forEach(function(el){
+    // 向上找 2-3 层父容器，找到卡片级容器（带 padding/background/border 的），整个删除
+    var toRemove = el;
+    for (var i = 0; i < 3; i++) {
+      if (toRemove.parentElement && toRemove.parentElement.style && (toRemove.parentElement.style.padding || toRemove.parentElement.style.background || toRemove.parentElement.style.border)) {
+        toRemove = toRemove.parentElement;
+      } else {
+        break;
+      }
+    }
+    if (toRemove && toRemove.parentNode) toRemove.parentNode.removeChild(toRemove);
+  });
 })();
 </script>`;
             html = html.replace('</body>', materialsInjectJS + '</body>');
@@ -6625,7 +6636,11 @@ table tbody tr:last-child td{border-bottom:none !important}
 .card-padded,.card{padding:20px 24px !important;}
 /* 网格布局（修复 grid-2 未生效） */
 .grid-2{display:grid !important;grid-template-columns:1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;}
-.grid-3{display:grid !important;grid-template-columns:1fr 1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;}
+.grid-3{display:grid !important;grid-template-columns:1fr 1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;align-items:flex-start !important;}
+/* /study 页 DAY 卡片统一最小高度 + 引用条/分割线金色→深绿 */
+#wt-materials-block + *, .day-card, [class*="day-card"]{min-height:260px !important;display:flex !important;flex-direction:column !important;}
+blockquote, .quote-block{border-left-color:#1a3d24 !important;}
+hr, .divider{border-color:#1a3d24 !important;}
 @media(max-width:768px){.grid-2,.grid-3{grid-template-columns:1fr !important;}}
 </style>`;
           if (path.startsWith('/wotu-sys')) {
