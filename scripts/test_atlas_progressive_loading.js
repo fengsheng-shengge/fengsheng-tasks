@@ -10,6 +10,9 @@ const BASE = path.resolve(__dirname, '..');
 const PAGE_PATH = path.join(BASE, 'knowledge', 'atlas', 'index.html');
 const TRUTH_PATH = path.join(BASE, 'data', 'truth.json');
 const truth = JSON.parse(fs.readFileSync(TRUTH_PATH, 'utf8'));
+// 页面徽章/统计由 truth-loader 按 data-truth 渲染，int 格式为 en-US 千分位；
+// 断言期望值统一从同一权威源派生，避免数据更新后测试再次红。
+const formatCount = value => Number(value).toLocaleString('en-US');
 const pageHtml = fs.readFileSync(PAGE_PATH, 'utf8');
 const inlineScripts = Array.from(pageHtml.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))
   .map(match => match[1])
@@ -196,13 +199,15 @@ test('truth 到达后立即渲染全部域，不等待全量词条接口', async
   try {
     await harness.api.loadEntriesData();
     await flush();
-    assert.equal(harness.document.querySelectorAll('#domainsList .di-domain').length, 37);
-    assert.equal(harness.document.querySelector('.di-domain[data-entry="DOMAIN-业主"] .di-domain-count').textContent, '344');
+    assert.equal(harness.document.querySelectorAll('#domainsList .di-domain').length, truth.summary.domains_count);
+    assert.equal(harness.document.querySelector('.di-domain[data-entry="DOMAIN-业主"] .di-domain-count').textContent,
+      formatCount(truth.summary.domain_counts['业主']));
     assert.equal(harness.document.querySelector('.di-domain[data-entry="DOMAIN-业主"] .di-words'), null,
-      '示例词未返回时不得显示误导性的 +344');
+      `示例词未返回时不得显示误导性的 +${truth.summary.domain_counts['业主']}`);
     assert.equal(harness.fullEntryRequests().length, 0, '首屏不得请求 limit=10000 全量词条');
     assert.equal(harness.requests.some(r => r.pathname.endsWith('/data/entries.json')), false);
-    assert.ok(harness.document.querySelector('#dictVerifyBadge').textContent.includes('6,413'));
+    assert.ok(harness.document.querySelector('#dictVerifyBadge').textContent.includes(formatCount(truth.summary.entries_total)),
+      `徽章词条数应与 truth.json summary.entries_total 一致（${formatCount(truth.summary.entries_total)}）`);
   } finally {
     await harness.close();
   }

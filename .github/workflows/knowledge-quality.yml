@@ -1,0 +1,68 @@
+name: 知识底座质量六条（warn）
+
+# warn 级巡检：只告警，不设 required、不拦合并。
+# 口径：知识底座数量与质量口径对齐 v1.0（2026-12-16），分母 6413。
+# 回归基线写在 scripts/quality_report.py 头部注释里。
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'data/entries.json'
+      - 'data/v3/question_map.json'
+      - 'scripts/quality_report.py'
+      - '.github/workflows/knowledge-quality.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality-report:
+    name: 质量六条机检（warn，不拦合并）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # 脚本只读 data/，退出码恒为 0；continue-on-error 再加一道保险，
+      # 即使脚本自身异常也不会把 PR 判红。
+      - name: 运行质量六条（只读）
+        id: report
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          python3 scripts/quality_report.py --github-annotations 2>&1 | tee /tmp/quality-report.txt
+
+      - name: 写入 Job Summary
+        if: always()
+        run: |
+          {
+            echo "## 知识底座质量六条（warn 级，不设 required、不拦合并）"
+            echo ""
+            echo "> 口径：知识底座数量与质量口径对齐 v1.0；分母 6413。"
+            echo "> 基线：\`scripts/quality_report.py\` 头部注释。"
+            echo ""
+            echo '```'
+            if [ -f /tmp/quality-report.txt ]; then
+              head -60 /tmp/quality-report.txt
+            else
+              echo "报告生成失败（脚本未产出输出）"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上传完整报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: knowledge-quality-report
+          path: /tmp/quality-report.txt
+          if-no-files-found: warn
+          retention-days: 7

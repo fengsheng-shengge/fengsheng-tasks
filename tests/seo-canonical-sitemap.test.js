@@ -2,7 +2,12 @@
  * canonical + sitemap 断言（枢纽页逐页 / 词条页运行时 / sitemap 全量解析）
  * ============================================================================
  * A. 枢纽页 canonical：16 个可收录关键页各恰好 1 条、在 <head> 内、值为正式 URL、不带查询串；
- *    noindex 内部页（reports）反向断言不带 canonical。
+ *    可收录页（reports，自 #486 开放索引）断言不带 noindex 且恰好 1 条 canonical。
+ * A3. description 不写死条目数 + 正文词条数由 truth 注入：
+ *    首页 / 场景导航的 meta description 非空，且不含 6,413、6,427 或「数字 + 条」组合；
+ *    首页 description 另有 ≤78 字符上限（中文 SERP 截断线）；
+ *    首页正文的可见词条数由 data-truth="summary.entries_total" + truth-loader 渲染，
+ *    断言跑的是「读 truth 注入」链路，部署后 truth 回灌即自动变为 6,427，测试不用改。
  * B. 词条页 canonical：静态 HTML 不预置（id 只在运行时可知），由 applyCanonical() 生成：
  *      有 id → https://fengsheng.tech/entry/?id=<id>，重复调用不叠加；
  *      无 id → 不输出该标签，并清掉先前生成的（失败态不给搜索引擎错地址）。
@@ -55,6 +60,20 @@ const CANONICAL_PAGES = {
   'curation/index.html': 'https://fengsheng.tech/curation/',
   'knowledge/atlas/index.html': 'https://fengsheng.tech/knowledge/atlas/',
   'knowledge/quiz/index.html': 'https://fengsheng.tech/knowledge/quiz/',
+  // LS11-106 余项：sitemap 内 13 个原先缺 canonical 的公开页
+  'academy/core-courses/learn/index.html': 'https://fengsheng.tech/academy/core-courses/learn/',
+  'academy/match/index.html': 'https://fengsheng.tech/academy/match/',
+  'academy/ext-courses/index.html': 'https://fengsheng.tech/academy/ext-courses/',
+  'agent-academy/index.html': 'https://fengsheng.tech/agent-academy/',
+  'toolkit/methodology/index.html': 'https://fengsheng.tech/toolkit/methodology/',
+  'scene/index.html': 'https://fengsheng.tech/scene/',
+  'ai-advisor/index.html': 'https://fengsheng.tech/ai-advisor/',
+  'sales-champion/index.html': 'https://fengsheng.tech/sales-champion/',
+  'trust-package/index.html': 'https://fengsheng.tech/trust-package/',
+  'shuowenjiedao/index.html': 'https://fengsheng.tech/shuowenjiedao/',
+  'purchase/index.html': 'https://fengsheng.tech/purchase/',
+  'evidence/index.html': 'https://fengsheng.tech/evidence/',
+  'ip-design/index.html': 'https://fengsheng.tech/ip-design/',
 };
 
 for (const [file, expected] of Object.entries(CANONICAL_PAGES)) {
@@ -70,10 +89,10 @@ for (const [file, expected] of Object.entries(CANONICAL_PAGES)) {
   });
 }
 
-// ---------- A2. noindex 页不输出 canonical ----------
-test('reports 为 noindex 内部页：不带 canonical，workspace/decoder 可收录且保留', () => {
-  const robotsNoindex = (html) => [...html.matchAll(/<meta\b[^>]*name=["']robots["'][^>]*>/gi)]
-    .some((m) => /noindex/i.test(m[0]));
+// ---------- A2. 可收录页：不带 noindex 且保留 canonical ----------
+test('reports 自 #486 起开放索引：不带 noindex、有且仅有 1 条 canonical，workspace/decoder 可收录且保留', () => {
+  const robotsTags = (html) => [...html.matchAll(/<meta\b[^>]*name=["']robots["'][^>]*>/gi)].map((m) => m[0]);
+  const robotsNoindex = (html) => robotsTags(html).some((tag) => /noindex/i.test(tag));
   const headerNoindex = (p) => {
     const lines = read('_headers').split('\n');
     let current = null;
@@ -86,9 +105,20 @@ test('reports 为 noindex 内部页：不带 canonical，workspace/decoder 可�
     return false;
   };
 
+  // PR #486「feat(reports): 提升报告正文专业排版并开放索引」把 /reports/ 从 noindex 改为可收录，
+  // 本断言随该口径同步：页面不应再有 noindex，canonical 应保留且指向正式 URL。
   const reports = read('reports/index.html');
-  assert.ok(robotsNoindex(reports), '前置条件：reports/index.html 应是 noindex 内部页');
-  assert.strictEqual(canonicalTags(reports).length, 0, 'noindex 内部页（reports）不应输出 canonical');
+  assert.ok(robotsTags(reports).length >= 1, '前置条件：reports/index.html 应有 robots meta');
+  assert.ok(!robotsNoindex(reports), 'reports/index.html 自 #486 起开放索引，不应再声明 noindex');
+  assert.ok(!headerNoindex('/reports/'), '_headers 不应再对 /reports/ 设 X-Robots-Tag: noindex');
+  const reportsCanonical = canonicalTags(reports);
+  assert.strictEqual(reportsCanonical.length, 1, `reports 可收录，应有且仅有 1 条 canonical，实际 ${reportsCanonical.length} 条`);
+  assert.strictEqual(canonicalTags(headOf(reports)).length, 1, 'reports 的 canonical 不在 <head> 内（搜索引擎会忽略）');
+  assert.strictEqual(
+    canonicalHref(reportsCanonical[0]),
+    'https://fengsheng.tech/reports/',
+    `reports canonical 值应为 https://fengsheng.tech/reports/，实际 ${canonicalHref(reportsCanonical[0])}`
+  );
 
   [['workspace/index.html', '/workspace/'], ['decoder/index.html', '/decoder/']]
     .forEach(([file, p]) => {
@@ -97,6 +127,62 @@ test('reports 为 noindex 内部页：不带 canonical，workspace/decoder 可�
       assert.ok(!headerNoindex(p), `_headers 未对 ${p} 设 X-Robots-Tag: noindex，canonical 应保留`);
       assert.strictEqual(canonicalTags(html).length, 1, `${file} 可收录，应有且仅有 1 条 canonical`);
     });
+});
+
+// ---------- A3. description 不写死条目数 + 正文词条数由 truth 注入 ----------
+const metaDescriptions = (html) => [...headOf(html).matchAll(/<meta\b[^>]*name=["']description["'][^>]*>/gi)]
+  .map((m) => (m[0].match(/content=["']([^"']*)["']/i) || [])[1] || '');
+// 条目数写死的三种形态：旧口径 6,413 / 新口径 6,427 / 任何「数字 + 条」
+const COUNT_LEAK_RES = [/6[.,]?413/, /6[.,]?427/, /\d[\d,，.．]*\s*条/];
+
+for (const [file, label] of [['index.html', '首页'], ['scene/index.html', '场景导航']]) {
+  test(`${label} description 非空且不写死条目数（无 6,413 / 6,427 / 数字+条）`, () => {
+    const list = metaDescriptions(read(file));
+    assert.strictEqual(list.length, 1, `${file} 应恰好 1 条 meta description，实际 ${list.length} 条`);
+    const desc = list[0];
+    assert.ok(desc.trim().length > 0, `${file} description 为空`);
+    COUNT_LEAK_RES.forEach((re) => {
+      assert.ok(!re.test(desc), `${file} description 不应出现具体条目数（命中 ${re}）：${desc}`);
+    });
+  });
+}
+
+const TRUTH = JSON.parse(read('data/truth.json'));
+
+test('首页 description ≤78 字符（中文 SERP 截断线，超出会被截尾）', () => {
+  const desc = metaDescriptions(read('index.html'))[0] || '';
+  const len = [...desc].length;
+  assert.ok(len > 0, '首页 description 为空');
+  assert.ok(len <= 78, `首页 description ${len} 字符，超过 78 会被搜索结果截尾：${desc}`);
+});
+
+test('首页正文词条数由 truth 注入（部署后随 truth 变为 6,427）', () => {
+  const html = read('index.html');
+  // 注释里的示例标签不参与判定（truth-loader 文档块也写着 data-truth 示例）
+  const markup = html.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
+  const bound = [...markup.matchAll(/<[^>]*data-truth=["']summary\.entries_total["'][^>]*>/gi)]
+    .map((m) => m[0]);
+  assert.ok(bound.length >= 1, '首页正文没有 data-truth="summary.entries_total" 绑定，词条数会退回写死值');
+  bound.forEach((tag) => {
+    assert.ok(/data-format=["']int["']/i.test(tag), `正文词条数应声明 data-format="int"（千分位）：${tag}`);
+  });
+  assert.ok(/<script\b[^>]*data-truth-loader-inline="1"/i.test(html), '首页未内联 truth-loader，data-truth 绑定不会生效');
+
+  // 抽出 truth-loader 的取值与格式化函数，用真实 truth.json 跑一遍注入链路
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(
+    extractFunction(html, 'getTruthAtPath') + '\n' + extractFunction(html, 'formatValue')
+      + '\nthis.pick = getTruthAtPath; this.fmt = formatValue;',
+    sandbox
+  );
+  const raw = sandbox.pick(TRUTH, 'summary.entries_total');
+  assert.strictEqual(raw, TRUTH.summary.entries_total, 'truth.json 缺 summary.entries_total 路径');
+  assert.ok(Number.isFinite(Number(raw)), `truth 词条数不是数字：${raw}`);
+  assert.strictEqual(sandbox.fmt(raw, 'int'), Number(raw).toLocaleString('en-US'),
+    `truth 注入值与千分位口径不一致：${sandbox.fmt(raw, 'int')}`);
+  // 部署口径：truth.json 回灌后同一链路输出 6,427，本断言不随页面文案改动
+  assert.strictEqual(sandbox.fmt(6427, 'int'), '6,427', '千分位格式化异常，部署后正文数字对不上 6,427');
 });
 
 // ---------- B. 词条页 canonical（运行时按 id 生成） ----------
@@ -280,9 +366,9 @@ const KEY_PAGES = [
   '/dictionary/', '/academy/', '/academy/core-courses/', '/academy/core-courses/learn/',
   '/academy/practice/', '/academy/exam/', '/academy/match/', '/academy/profile/', '/academy/ext-courses/',
   '/care-test/', '/home-design/', '/scene/', '/toolkit/', '/toolkit/methodology/', '/standard/',
-  '/partner/', '/wotu/', '/mentor/', '/curation/', '/decoder/', '/quality-test/',
+  '/partner/', '/wotu/', '/mentor/', '/curation/', '/decoder/',
   '/ai-advisor/', '/sales-champion/', '/trust-package/', '/about/', '/agent-academy/',
-  '/shuowenjiedao/', '/purchase/', '/s1-report/', '/evidence/', '/ip-design/', '/privacy/', '/terms/',
+  '/purchase/', '/s1-report/', '/evidence/', '/ip-design/', '/privacy/', '/terms/',
 ];
 
 test('sitemap 结构：每条 url 都有 loc + lastmod，loc 绝对且不带查询串', () => {

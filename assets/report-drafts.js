@@ -4,10 +4,10 @@
  * UMD：浏览器挂到 window.ReportDrafts，Node 可直接 require。
  */
 (function (root, factory) {
-  const api = factory();
+  const api = factory(root && root.ReportDrafts);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.ReportDrafts = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (previousApi) {
   'use strict';
 
   const SCHEMA_VERSION = 1;
@@ -145,6 +145,7 @@
           description: '候选编号仅用于区分记录，不表示优先级、评分或推荐名次。',
           fields: [
             field(prefix + 'Name', '候选 ' + index + ' · 项目 / 小区名称', {
+              full: true,
               placeholder: '填写项目或小区名称；未确定可留空'
             }),
             field(prefix + 'Match', '候选 ' + index + ' · 需求匹配记录', {
@@ -477,6 +478,73 @@
     'decor_briefing', 'decor_hidden', 'decor_rectification',
     'generic'
   ];
+
+  /* Section 视觉角色映射：按 section id 渲染不同的视觉卡变体。
+   *  — role 是 CSS class 后缀，icon 是内嵌 SVG 字符串，intro 是 hero 简短描述。
+   *  — 所有 SVG 都是 24×24，currentColor 上色，print 里全部 display:none。
+   */
+  const SECTION_ROLE_META = {
+    basic: { role: 'basic',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="3.5"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>',
+      intro: '客户画像与服务场景确认' },
+    districtComparison: { role: 'comparison',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 3h8v18H3zM13 3h8v18h-8z"/><path d="M11 12h2"/></svg>',
+      intro: '板块 A / B 并列对照（不代表推荐顺序）' },
+    propertyCandidate: { role: 'candidate',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-5h6v5"/><path d="M4 20h16"/></svg>',
+      intro: '候选项目（编号不代表优先级）' },
+    showingContext: { role: 'showing',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>',
+      intro: '本次带看基本信息' },
+    sixDimensions: { role: 'sixdim',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 2l3 5h6l-5 4 2 6-6-4-6 4 2-6-5-4h6z"/></svg>',
+      intro: '六维现场观察（只记录、不打分）' },
+    briefingBasics: { role: 'basics',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h5"/></svg>',
+      intro: '交底项目与参与方' },
+    briefingPoints: { role: 'points',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h16v16H4z"/><circle cx="9" cy="10" r="1.3" fill="currentColor"/><circle cx="15" cy="10" r="1.3" fill="currentColor"/><circle cx="9" cy="16" r="1.3" fill="currentColor"/><circle cx="15" cy="16" r="1.3" fill="currentColor"/><path d="M4 7h16M4 13h16"/></svg>',
+      intro: '图纸、工艺与点位核对' },
+    briefingSite: { role: 'site',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="7" width="18" height="13" rx="1.5"/><path d="M8 7l1.5-3h5L16 7"/><circle cx="12" cy="13" r="3"/></svg>',
+      intro: '房屋原状、影像与后续分工' },
+    hiddenBasics: { role: 'basics',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 9h18M9 9v12"/></svg>',
+      intro: '检查范围与在场人员' },
+    hiddenRecords: { role: 'records',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="13" r="7"/><path d="M12 8v5l3 3M4 13h2M18 13h2M12 4V2"/></svg>',
+      intro: '分项原始记录（抄录读数与观察）' },
+    hiddenFollowup: { role: 'followup',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l9 16H3z"/><path d="M12 10v5M12 18v.01"/></svg>',
+      intro: '偏差、异议与复核安排' },
+    rectificationBasics: { role: 'basics',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4"/></svg>',
+      intro: '复核项目与问题来源' },
+    rectificationItems: { role: 'rectify',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>',
+      intro: '问题、整改证据与逐项复核' },
+    facts: { role: 'facts',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+      intro: '事实记录（已填写内容，不推断）' },
+    sources: { role: 'sources',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h12a4 4 0 014 4v12H8a4 4 0 01-4-4z"/><path d="M4 16a4 4 0 014-4h12"/></svg>',
+      intro: '来源 / 核验说明' },
+    risks: { role: 'risks',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l9 16H3z"/><path d="M12 10v5M12 18v.01"/></svg>',
+      intro: '风险与待核事项' },
+    nextActions: { role: 'actions',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12l4 4L19 6"/></svg>',
+      intro: '下一步行动安排' }
+  };
+
+  function getSectionRoleMeta(sectionId) {
+    if (SECTION_ROLE_META[sectionId]) return SECTION_ROLE_META[sectionId];
+    if (/^propertyCandidate\d+$/.test(sectionId)) return SECTION_ROLE_META.propertyCandidate;
+    return { role: 'generic',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+      intro: '' };
+  }
+
   const REPORT_TYPES = TYPE_ORDER.map(function (type) {
     const config = TYPE_CONFIGS[type];
     return {
@@ -584,6 +652,7 @@
       sections.push({
         id: group.id,
         title: group.title,
+        description: group.description || '',
         fields: group.fields
       });
     });
@@ -701,10 +770,135 @@
     })
   };
 
-  function getDemoDraft(type) {
-    if (!Object.prototype.hasOwnProperty.call(DEMO_DRAFTS, type)) return null;
-    return normalizeDraft(DEMO_DRAFTS[type]);
+  const demoCaseRegistry = [
+    {
+      id: 'decor-briefing-kitchen', type: 'decor_briefing',
+      title: '示例家园：厨房改造与图纸 V3 交底',
+      summary: '对照图纸、设备尺寸、水电点位与待确认变更，展示三方交底如何保留分歧。',
+      draft: DEMO_DRAFTS.decor_briefing
+    },
+    {
+      id: 'decor-hidden-pressure', type: 'decor_hidden',
+      title: '示例家园：给水打压与线管固定复查',
+      summary: '抄录虚构仪表读数和影像编号，保留未测项目、可见异常与复测安排。',
+      draft: DEMO_DRAFTS.decor_hidden
+    },
+    {
+      id: 'decor-rectification-finish', type: 'decor_rectification',
+      title: '示例家园：收口、柜门与墙面复核批次',
+      summary: '按问题编号记录整改前后证据、人工复核与遗留分歧，不自动关闭问题。',
+      draft: DEMO_DRAFTS.decor_rectification
+    }
+  ];
+
+  // 阶段入口可能再次执行同一 UMD；继承已经注册的扩展案例，避免全局 API 被覆盖后丢案例。
+  if (previousApi && typeof previousApi.getDemoCases === 'function') {
+    previousApi.getDemoCases().forEach(function (item) {
+      if (demoCaseRegistry.some(function (existing) { return existing.id === item.id; })) return;
+      demoCaseRegistry.push({
+        id: item.id,
+        type: item.type,
+        title: item.title,
+        summary: item.summary,
+        draft: item.draft,
+        sequence: demoCaseRegistry.length
+      });
+      if (!DEMO_DRAFTS[item.type]) DEMO_DRAFTS[item.type] = item.draft;
+    });
   }
+
+  function getDemoCase(type, caseId) {
+    const normalizedType = normalizeType(type);
+    const matches = demoCaseRegistry.filter(function (item) { return item.type === normalizedType; });
+    const found = caseId
+      ? matches.find(function (item) { return item.id === caseId; })
+      : matches[0];
+    if (!found) return null;
+    return {
+      id: found.id,
+      type: found.type,
+      title: found.title,
+      summary: found.summary,
+      draft: normalizeDraft(found.draft)
+    };
+  }
+
+  function getDemoCases(type) {
+    const typeOrder = TYPE_ORDER;
+    return demoCaseRegistry
+      .filter(function (item) { return !type || item.type === normalizeType(type); })
+      .slice()
+      .sort(function (a, b) {
+        const typeDiff = typeOrder.indexOf(a.type) - typeOrder.indexOf(b.type);
+        return typeDiff || (a.sequence || 0) - (b.sequence || 0);
+      })
+      .map(function (item) {
+        return {
+          id: item.id,
+          type: item.type,
+          title: item.title,
+          summary: item.summary,
+          draft: normalizeDraft(item.draft)
+        };
+      });
+  }
+
+  function getDemoDraft(type, caseId) {
+    const item = getDemoCase(type, caseId);
+    return item ? item.draft : null;
+  }
+
+  function registerDemoCase(definition) {
+    const source = definition && typeof definition === 'object' ? definition : {};
+    const type = normalizeType(source.type);
+    if (!isValidType(source.type) || !isValidDraftId(source.id)) {
+      throw new Error('演示案例缺少有效 type 或 id。');
+    }
+    if (!source.title || !source.summary) throw new Error('演示案例缺少标题或简介：' + source.id);
+    const draft = normalizeDraft({ type: type, isDemo: true, data: source.data });
+    getFieldNames(type).forEach(function (name) {
+      if (draft.data[name].trim().length < 4) {
+        throw new Error('演示案例 ' + source.id + '.' + name + ' 缺少完整内容。');
+      }
+    });
+    const existingIndex = demoCaseRegistry.findIndex(function (item) { return item.id === source.id; });
+    const record = {
+      id: source.id,
+      type: type,
+      title: String(source.title),
+      summary: String(source.summary),
+      draft: draft,
+      sequence: existingIndex >= 0 ? demoCaseRegistry[existingIndex].sequence : demoCaseRegistry.length
+    };
+    if (existingIndex >= 0) demoCaseRegistry[existingIndex] = record;
+    else demoCaseRegistry.push(record);
+    if (!DEMO_DRAFTS[type]) DEMO_DRAFTS[type] = draft;
+    const eventDocument = typeof globalThis !== 'undefined' ? globalThis.document : null;
+    if (eventDocument && typeof CustomEvent === 'function') {
+      eventDocument.dispatchEvent(new CustomEvent('report-demo-case-registered', {
+        detail: { id: source.id, type: type }
+      }));
+    }
+    return getDemoCase(type, source.id);
+  }
+
+  const preloadedDemoCases = typeof globalThis !== 'undefined' && Array.isArray(globalThis.ReportDemoCases)
+    ? globalThis.ReportDemoCases
+    : [];
+  preloadedDemoCases.forEach(function (item) {
+    if (!item || demoCaseRegistry.some(function (existing) { return existing.id === item.id; })) return;
+    const normalizedType = normalizeType(item.type);
+    const draft = normalizeDraft({ type: normalizedType, isDemo: true, data: item.data });
+    demoCaseRegistry.push({
+      id: item.id,
+      type: normalizedType,
+      title: item.title,
+      summary: item.summary,
+      draft: draft,
+      sequence: demoCaseRegistry.length
+    });
+    if (!DEMO_DRAFTS[normalizedType]) DEMO_DRAFTS[normalizedType] = draft;
+  });
 
   function isValidDraftId(id) {
     return typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id);
@@ -781,9 +975,13 @@
   function displayValue(raw, empty) {
     const text = cleanString(raw);
     if (text.trim() === '') {
-      return { value: empty || EMPTY, pending: true };
+      return {
+        value: empty || EMPTY,
+        pending: true,
+        pendingState: empty === VERIFY ? 'unverified' : 'missing'
+      };
     }
-    return { value: text, pending: false };
+    return { value: text, pending: false, pendingState: '' };
   }
 
   function buildReportViewModel(input, options) {
@@ -793,6 +991,7 @@
       return {
         id: section.id,
         title: section.title,
+        description: section.description || '',
         fields: section.fields.map(function (item) {
           const shown = displayValue(draft.data[item.name], item.empty);
           return {
@@ -800,6 +999,9 @@
             label: item.label,
             value: shown.value,
             pending: shown.pending,
+            pendingState: shown.pendingState,
+            kind: item.kind,
+            full: item.full === true,
             raw: draft.data[item.name]
           };
         })
@@ -841,19 +1043,52 @@
     }
   }
 
-  function renderFieldHTML(item) {
+  function fieldDisplayLabel(item, section) {
+    let label = item.label;
+    if (section.id === 'districtComparison') {
+      label = label.replace(/^板块\s*[AB]\s*名称$/, '板块名称');
+      label = label.replace(/^[AB]\s*[·•]\s*/, '');
+    }
+    if (/^propertyCandidate\d+$/.test(section.id)) {
+      label = label.replace(/^候选\s*\d+\s*[·•]\s*/, '');
+    }
+    return label;
+  }
+
+  function renderFieldHTML(item, pairSide, options) {
+    const opts = options || {};
+    const pendingClass = item.pendingState ? ' is-' + item.pendingState : '';
     const value = item.pending
-      ? '<span class="report-pending">' + escapeHTML(item.value) + '</span>'
+      ? '<span class="report-pending' + pendingClass + '">' + escapeHTML(item.value) + '</span>'
       : '<span class="report-value">' + multilineHTML(item.value) + '</span>';
-    const className = item.name === 'clientName' || item.name === 'city' ||
-      item.name === 'storeName' || item.name === 'serviceScene' ||
-      item.name === 'districtA' || item.name === 'districtB' ||
-      /property\dName$/.test(item.name) || item.name === 'showingProperty' ||
-      item.name === 'viewingAt' || item.name === 'decorProjectName' || /At$/.test(item.name)
-      ? ' report-field-compact'
-      : ' report-field-wide';
-    return '<div class="report-field' + className + '" data-field="' + escapeHTML(item.name) + '">' +
-      '<dt>' + escapeHTML(item.label) + '</dt>' +
+    let layout = 'report-field-wide';
+    if (item.kind !== 'textarea') {
+      layout = 'report-field-compact' + (item.full ? ' report-field-wide' : '');
+    } else if (!item.full) {
+      // A/B 对照、候选记录与六维观察天然成对，并排更便于阅读；客户需求等待长文本保持整行。
+      layout = 'report-field-pair';
+    }
+    if (pairSide === 'right') layout += ' report-field-col-right';
+    if (pairSide === 'left') layout += ' report-field-col-left';
+    if (opts.column) layout += ' report-field-' + opts.column.toLowerCase();
+    const state = item.pending ? ' is-pending is-pending-' + item.pendingState : '';
+    const labelClass = opts.hideLabel ? ' report-field-label-hidden' : '';
+    const dtClass = opts.hideLabel ? ' class="report-field-label-sr"' : '';
+    let labelHTML = escapeHTML(opts.displayLabel || item.label);
+    if (opts.column) {
+      labelHTML = '<span class="report-col-badge" aria-label="板块 ' + escapeHTML(opts.column) + '">' +
+        escapeHTML(opts.column) + '</span>' +
+        '<span class="report-field-label-text">' + labelHTML + '</span>';
+    }
+    if (opts.dimension) {
+      const parts = labelHTML.split(' · ');
+      if (parts.length === 2) {
+        labelHTML = '<span class="report-dimension-marker">' + parts[0] + '</span>' +
+          '<span class="report-dimension-rest"> · ' + parts[1] + '</span>';
+      }
+    }
+    return '<div class="report-field ' + layout + state + labelClass + '" data-field="' + escapeHTML(item.name) + '">' +
+      '<dt' + dtClass + '>' + labelHTML + '</dt>' +
       '<dd>' + value + '</dd>' +
       '</div>';
   }
@@ -870,10 +1105,84 @@
     }
 
     const model = buildReportViewModel(input, options);
-    const sectionsHTML = model.sections.map(function (section) {
-      return '<section class="report-section" data-section="' + escapeHTML(section.id) + '">' +
-        '<h2>' + escapeHTML(section.title) + '</h2>' +
-        '<dl class="report-grid">' + section.fields.map(renderFieldHTML).join('') + '</dl>' +
+    const counts = model.sections.reduce(function (total, section) {
+      section.fields.forEach(function (field) {
+        total.all += 1;
+        if (field.pending) {
+          if (field.pendingState === 'unverified') total.unverified += 1;
+          else total.missing += 1;
+        } else {
+          total.filled += 1;
+        }
+      });
+      return total;
+    }, { all: 0, filled: 0, unverified: 0, missing: 0 });
+
+    const tocItems = model.sections.map(function (section, index) {
+      const number = String(index + 1).padStart(2, '0');
+      const candidate = section.id.match(/^propertyCandidate(\d+)$/);
+      const title = candidate
+        ? '候选 ' + String(candidate[1]).padStart(2, '0')
+        : section.title;
+      return '<a href="#report-section-' + escapeHTML(section.id) + '">' +
+        '<span class="report-toc-index">' + number + '</span>' +
+        '<span class="report-toc-title">' + escapeHTML(title) + '</span>' +
+        '</a>';
+    }).join('');
+    const toc = '<nav class="report-toc" aria-label="报告章节">' +
+      '<div class="report-toc-head"><span>报告目录</span><span class="report-toc-en">CONTENTS</span></div>' +
+      '<div class="report-toc-grid">' + tocItems + '</div>' +
+      '<div class="report-counts" aria-label="字段空项统计，不代表核验结论">' +
+        '<span><strong>' + counts.filled + '</strong> / ' + counts.all + ' 项已填写</span>' +
+        '<span class="count-unverified"><strong>' + counts.unverified + '</strong> 项待核验空项</span>' +
+        '<span class="count-missing"><strong>' + counts.missing + '</strong> 项待补充空项</span>' +
+        '<span class="report-counts-note">仅统计空项，不代表内容已核验</span>' +
+      '</div>' +
+      '</nav>';
+
+    const sectionsHTML = model.sections.map(function (section, sectionIndex) {
+      const isCandidate = /^propertyCandidate(\d+)$/.test(section.id);
+      const candidateMatch = section.id.match(/^propertyCandidate(\d+)$/);
+      const sectionTitle = candidateMatch
+        ? '候选 ' + String(candidateMatch[1]).padStart(2, '0')
+        : section.title;
+      const note = section.description && (!isCandidate || candidateMatch[1] === '1')
+        ? '<p class="report-section-note">' + escapeHTML(section.description) + '</p>'
+        : '';
+      const comparisonHead = section.id === 'districtComparison'
+        ? '<div class="report-comparison-head" aria-hidden="true"><span class="report-comparison-axis report-field-label-sr">记录项</span><span>板块 A</span><span>板块 B</span></div>'
+        : '';
+      let halfIndex = 0;
+      const hideSingleLabel = section.fields.length === 1 &&
+        section.fields[0].label === section.title;
+      const fieldsHTML = section.fields.map(function (item) {
+        // 连续的半宽字段左右配对；遇到整行字段后重新从左栏开始。
+        const half = item.full !== true;
+        const side = half ? (halfIndex % 2 === 0 ? 'left' : 'right') : '';
+        if (half) halfIndex += 1;
+        else halfIndex = 0;
+        const column = /[AB]$/.test(item.name) ? item.name.slice(-1) : '';
+        return renderFieldHTML(item, side, {
+          hideLabel: hideSingleLabel,
+          displayLabel: fieldDisplayLabel(item, section),
+          column: column,
+          dimension: section.id === 'sixDimensions'
+        });
+      }).join('');
+      const roleMeta = getSectionRoleMeta(section.id);
+      const hero = roleMeta.intro
+        ? '<div class="report-section-hero" role="note" aria-label="章节说明">' +
+          '<span class="report-section-hero-icon" aria-hidden="true">' + roleMeta.icon + '</span>' +
+          '<span class="report-section-hero-intro">' + escapeHTML(roleMeta.intro) + '</span>' +
+          '</div>'
+        : '';
+      return '<section class="report-section report-section-role-' + escapeHTML(roleMeta.role) + '" id="report-section-' + escapeHTML(section.id) +
+        '" data-section="' + escapeHTML(section.id) + '" data-section-role="' + escapeHTML(roleMeta.role) + '">' +
+        '<h2><span class="report-section-index" aria-hidden="true">' +
+          String(sectionIndex + 1).padStart(2, '0') + '</span>' +
+          '<span class="report-section-title">' + escapeHTML(sectionTitle) + '</span></h2>' +
+        note + hero + comparisonHead +
+        '<dl class="report-grid">' + fieldsHTML + '</dl>' +
         '</section>';
     }).join('');
 
@@ -887,17 +1196,29 @@
       '<div class="report-print-fixed" aria-hidden="true">内部草稿·未经身份核验/独立核验/门店授权发布，不得作为正式客户报告。待补充、待核验事项须另行核实。</div>' +
       '<header class="report-masthead">' +
         '<div class="report-brand"><span class="report-brand-mark">风</span><span>风声聚匠星云 · 场景交付记录</span></div>' +
-        '<span class="report-draft-badge">内部草稿</span>' +
-        '<h1>' + escapeHTML(model.typeTitle) + '</h1>' +
-        '<p>只记录已填写事实与待核事项，不生成评分、排名、预测或正式结论。</p>' +
+        '<div class="report-title-row">' +
+          '<div class="report-heading">' +
+            '<span class="report-draft-badge">内部草稿</span>' +
+            '<h1>' + escapeHTML(model.typeTitle) + '</h1>' +
+            '<p class="report-subtitle">只记录已填写事实与待核事项，不生成评分、排名、预测或正式结论。</p>' +
+          '</div>' +
+          '<span class="report-doc-code" aria-hidden="true">DELIVERY<br>RECORD</span>' +
+        '</div>' +
       '</header>' +
       demoBanner +
       '<div class="report-boundary report-boundary-top" role="note">' + escapeHTML(BOUNDARY) + '</div>' +
-      '<div class="report-meta">' +
-        '<span>报告编号：<strong>' + escapeHTML(model.id || '保存后生成') + '</strong></span>' +
-        '<span>场景类型：<strong>' + escapeHTML(model.typeLabel) + '</strong></span>' +
-        '<span>保存状态：<strong>' + escapeHTML(model.unsavedChanges ? '含未保存修改' : formatTimestamp(model.updatedAt)) + '</strong></span>' +
+      '<dl class="report-meta">' +
+        '<div class="report-meta-item"><dt>报告编号</dt><dd>' + escapeHTML(model.id || '保存后生成') + '</dd></div>' +
+        '<div class="report-meta-item"><dt>场景类型</dt><dd>' + escapeHTML(model.typeLabel) + '</dd></div>' +
+        '<div class="report-meta-item"><dt>保存状态</dt><dd>' + escapeHTML(model.unsavedChanges ? '含未保存修改' : formatTimestamp(model.updatedAt)) + '</dd></div>' +
+      '</dl>' +
+      '<div class="report-stats" role="region" aria-label="填写进度概览">' +
+        '<div class="report-stat report-stat-filled"><strong>' + counts.filled + '</strong><span>已填写</span></div>' +
+        '<div class="report-stat report-stat-unverified"><strong>' + counts.unverified + '</strong><span>待核验</span></div>' +
+        '<div class="report-stat report-stat-missing"><strong>' + counts.missing + '</strong><span>待补充</span></div>' +
+        '<div class="report-stat-note">仅统计空项，不代表内容已核验或准确</div>' +
       '</div>' +
+      toc +
       sectionsHTML +
       '<footer class="report-footer">' +
         '<div class="report-boundary" role="note">' + escapeHTML(BOUNDARY) + '</div>' +
@@ -1115,6 +1436,18 @@
       previewView: doc.getElementById('preview-view'),
       preview: doc.getElementById('report-preview'),
       demoPreviewNotice: doc.getElementById('demo-preview-notice'),
+      openDemoLibrary: doc.getElementById('open-demo-library'),
+      demoLibrary: doc.getElementById('demo-library'),
+      demoLibraryGroups: doc.getElementById('demo-library-groups'),
+      closeDemoLibrary: doc.getElementById('close-demo-library'),
+      demoCaseTitle: doc.getElementById('demo-case-title'),
+      demoCaseSwitcher: doc.getElementById('demo-case-switcher'),
+      previousDemoCase: doc.getElementById('previous-demo-case'),
+      nextDemoCase: doc.getElementById('next-demo-case'),
+      demoLibraryBack: doc.getElementById('demo-library-back'),
+      exitDemoPreview: doc.getElementById('exit-demo-preview'),
+      previewTitle: doc.getElementById('preview-title'),
+      previewDescription: doc.getElementById('preview-description'),
       loadDemoButton: doc.getElementById('load-demo-draft'),
       pageTitle: doc.getElementById('page-title'),
       pageDescription: doc.getElementById('type-description'),
@@ -1136,25 +1469,32 @@
     let explicitType = false;
     let decorStagePrefill = null;
     let demoPreviewRequested = false;
+    let requestedCaseId = null;
     try {
       const params = new URLSearchParams(window.location.search);
       hasDraftParam = params.has('draft');
       explicitType = params.has('type');
+      requestedCaseId = params.get('case');
       // 阶段训练预填：只接受与本页报告类型一致的预填数据，且不视为显式类型入口。
       decorStagePrefill = window.__fsDecorStagePrefill && window.__fsDecorStagePrefill.type === requestedType
         ? normalizeDraft({ type: requestedType, data: window.__fsDecorStagePrefill.data })
         : null;
       if (decorStagePrefill) explicitType = false;
-      demoPreviewRequested = !hasDraftParam && params.get('demo') === '1' && params.has('type') &&
-        !!getDemoDraft(requestedType);
+      // 扩展案例可能由后续脚本注册；这里只识别明确的 demo 入口，数据在初始化时再解析。
+      demoPreviewRequested = !hasDraftParam && params.get('demo') === '1' && params.has('type');
     } catch (error) {
       explicitType = false;
       decorStagePrefill = null;
       demoPreviewRequested = false;
     }
-    let current = demoPreviewRequested
-      ? getDemoDraft(requestedType)
-      : createEmptyDraft(requestedType);
+    let current = (demoPreviewRequested
+      ? (getDemoDraft(requestedType, requestedCaseId) || getDemoDraft(requestedType))
+      : null) || createEmptyDraft(requestedType);
+    let activeDemoCase = demoPreviewRequested
+      ? (getDemoCase(requestedType, requestedCaseId) || getDemoCase(requestedType))
+      : null;
+    let demoReturnState = null;
+    let libraryTrigger = null;
     let persisted = false;
     let dirty = false;
     let saveTimer = null;
@@ -1238,6 +1578,173 @@
       if (className) node.className = className;
       if (text != null) node.textContent = text;
       return node;
+    }
+
+    function renderDemoLibrary() {
+      if (!elements.demoLibraryGroups) return;
+      elements.demoLibraryGroups.replaceChildren();
+      // type → role 映射（与 SECTION_ROLE_META 一致）
+      const TYPE_ROLE = {
+        district: 'comparison', property: 'candidate', showing: 'sixdim',
+        decor_briefing: 'points', decor_hidden: 'records',
+        decor_rectification: 'rectify', generic: 'basics'
+      };
+      REPORT_TYPES.forEach(function (config) {
+        const cases = getDemoCases(config.type);
+        const role = TYPE_ROLE[config.type] || 'generic';
+        const roleMeta = getSectionRoleMeta(
+          config.type === 'property' ? 'propertyCandidate1' :
+          config.type === 'showing' ? 'sixDimensions' :
+          config.type + (config.type === 'decor_briefing' ? 'Points' :
+                         config.type === 'decor_hidden' ? 'Records' :
+                         config.type === 'decor_rectification' ? 'Items' :
+                         config.type === 'district' ? 'Comparison' : 'Basic')
+        );
+        const group = createElement('section', 'demo-type-group');
+        group.dataset.demoGroup = config.type;
+        group.dataset.demoRole = role;
+        const heading = createElement('h3', 'demo-type-heading');
+        heading.appendChild(createElement('span', 'demo-type-icon', roleMeta.icon));
+        heading.appendChild(createElement('strong', '', config.label));
+        heading.appendChild(createElement('span', '', cases.length + ' 个虚构案例'));
+        group.appendChild(heading);
+        const grid = createElement('div', 'demo-case-grid');
+        cases.forEach(function (item) {
+          const itemRole = TYPE_ROLE[item.type] || 'generic';
+          const itemRoleMeta = getSectionRoleMeta(
+            item.type === 'property' ? 'propertyCandidate1' :
+            item.type === 'showing' ? 'sixDimensions' :
+            item.type + (item.type === 'decor_briefing' ? 'Points' :
+                         item.type === 'decor_hidden' ? 'Records' :
+                         item.type === 'decor_rectification' ? 'Items' :
+                         item.type === 'district' ? 'Comparison' : 'Basic')
+          );
+          const card = createElement('button', 'demo-case-card demo-case-role-' + itemRole);
+          card.type = 'button';
+          card.dataset.demoCase = item.id;
+          card.dataset.demoType = item.type;
+          card.dataset.demoRole = itemRole;
+          const topRow = createElement('div', 'demo-card-top');
+          topRow.appendChild(createElement('span', 'demo-card-icon', itemRoleMeta.icon));
+          topRow.appendChild(createElement('span', 'demo-case-card-title', item.title));
+          card.appendChild(topRow);
+          card.appendChild(createElement('span', 'demo-case-card-summary', item.summary));
+          card.appendChild(createElement('span', 'demo-case-card-action', '查看完整报告 →'));
+          card.addEventListener('click', function () { presentDemoCase(item.id); });
+          grid.appendChild(card);
+        });
+        group.appendChild(grid);
+        elements.demoLibraryGroups.appendChild(group);
+      });
+    }
+
+    function openDemoLibrary(trigger) {
+      if (!elements.demoLibrary) return;
+      libraryTrigger = trigger || doc.activeElement;
+      renderDemoLibrary();
+      elements.demoLibrary.hidden = false;
+      doc.body.style.overflow = 'hidden';
+      const selected = elements.demoLibrary.querySelector('[data-demo-case="' +
+        (activeDemoCase ? activeDemoCase.id : requestedCaseId || '') + '"]');
+      (selected || elements.closeDemoLibrary).focus();
+    }
+
+    function closeDemoLibrary(restoreFocus) {
+      if (!elements.demoLibrary || elements.demoLibrary.hidden) return;
+      elements.demoLibrary.hidden = true;
+      doc.body.style.overflow = '';
+      if (restoreFocus !== false && libraryTrigger && typeof libraryTrigger.focus === 'function') {
+        libraryTrigger.focus({ preventScroll: true });
+      }
+      libraryTrigger = null;
+    }
+
+    function updateDemoUrl(item) {
+      try {
+        const url = new URL(window.location.href);
+        url.search = '';
+        url.searchParams.set('type', item.type);
+        url.searchParams.set('demo', '1');
+        url.searchParams.set('case', item.id);
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch (error) {
+        // 本地 file 预览等环境不允许改写地址时，不影响案例浏览。
+      }
+    }
+
+    function rememberEditorForDemo() {
+      if (demoReturnState || elements.editView.hidden) return;
+      demoReturnState = {
+        draft: workingDraft(),
+        persisted: persisted,
+        dirty: dirty,
+        hadPendingSave: !!saveTimer
+      };
+      if (saveTimer) window.clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+
+    function presentDemoCase(caseId) {
+      const item = getDemoCase(current.type, caseId) || getDemoCase(requestedType, caseId) ||
+        getDemoCases().find(function (candidate) { return candidate.id === caseId; });
+      if (!item) return;
+      if (!activeDemoCase) {
+        if (!confirmDiscard()) return;
+        rememberEditorForDemo();
+      }
+      closeDemoLibrary(false);
+      activeDemoCase = item;
+      current = item.draft;
+      persisted = false;
+      dirty = false;
+      renderForm();
+      updateDraftList();
+      updateDemoUrl(item);
+      showPreview({ demoLanding: true });
+      setStatus('正在浏览虚构案例，尚未写入本机；点击“使用此案例并编辑”后才保存。', 'neutral');
+    }
+
+    function switchDemoCase(offset) {
+      if (!activeDemoCase) return;
+      const cases = getDemoCases(activeDemoCase.type);
+      const index = cases.findIndex(function (item) { return item.id === activeDemoCase.id; });
+      const next = cases[(index + offset + cases.length) % cases.length];
+      if (next) presentDemoCase(next.id);
+    }
+
+    function restoreEditorAfterDemo() {
+      closeDemoLibrary(false);
+      if (demoReturnState) {
+        current = demoReturnState.draft;
+        persisted = demoReturnState.persisted;
+        dirty = demoReturnState.dirty;
+        const shouldSchedule = demoReturnState.hadPendingSave && dirty;
+        demoReturnState = null;
+        activeDemoCase = null;
+        renderForm();
+        updateDraftList();
+        if (shouldSchedule) scheduleSave();
+        setStatus('已返回进入案例前的草稿；案例浏览没有替换或保存它。', 'neutral');
+      } else {
+        activeDemoCase = null;
+        current = createEmptyDraft(current.type);
+        persisted = false;
+        dirty = false;
+        renderForm();
+        updateDraftList();
+        setStatus('已退出虚构案例；可新建空白草稿，或从本机草稿列表继续。', 'neutral');
+      }
+      demoPreviewRequested = false;
+      backToEdit();
+      try {
+        const url = new URL(window.location.href);
+        url.search = '';
+        if (current.id) url.searchParams.set('draft', current.id);
+        else url.searchParams.set('type', current.type);
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch (error) {
+        // 地址不可写不影响返回编辑。
+      }
     }
 
     function renderForm() {
@@ -1499,6 +2006,17 @@
       setStatus('新草稿仅保存在当前浏览器；填写后会自动保存。', 'neutral');
     }
 
+    function clearDraftUrlAfterDelete() {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('draft');
+        url.hash = '';
+        window.history.replaceState(null, '', url.pathname + url.search);
+      } catch (error) {
+        // file:// 或受限 WebView 不允许改地址时，不影响本机删除结果。
+      }
+    }
+
     function deleteDraft(id) {
       if (!store || !id) return;
       let draft = null;
@@ -1521,6 +2039,7 @@
           elements.editView.hidden = false;
           elements.previewButton.setAttribute('aria-pressed', 'false');
           elements.preview.replaceChildren();
+          clearDraftUrlAfterDelete();
           renderForm();
         }
         updateDraftList();
@@ -1531,17 +2050,31 @@
     }
 
     function setPreviewLanding(isDemoLanding) {
+      const isCase = !!isDemoLanding && !!activeDemoCase;
       if (elements.loadDemoButton) elements.loadDemoButton.hidden = !isDemoLanding;
+      if (elements.exitDemoPreview) elements.exitDemoPreview.hidden = !isCase;
+      if (elements.demoCaseTitle) {
+        elements.demoCaseTitle.hidden = !isCase;
+        elements.demoCaseTitle.textContent = isCase ? activeDemoCase.title : '';
+      }
+      if (elements.demoCaseSwitcher) elements.demoCaseSwitcher.hidden = !isCase;
+      if (elements.previewTitle) elements.previewTitle.textContent = isCase ? '模拟案例完整预览' : '草稿预览';
+      if (elements.previewDescription) {
+        elements.previewDescription.textContent = isCase
+          ? '虚构内容仅用于学习填写方式；可切换案例，或使用此案例生成独立的可编辑演示草稿。'
+          : '请逐项核对。浏览器打印目标可选择“另存为 PDF”。';
+      }
       if (elements.draftManager) elements.draftManager.hidden = !!isDemoLanding;
       elements.backEditButton.hidden = !!isDemoLanding;
-      elements.printPreviewButton.hidden = !!isDemoLanding;
+      elements.printPreviewButton.hidden = false;
       const workspace = elements.previewView.closest('.workspace');
       if (workspace) workspace.classList.toggle('is-demo-landing', !!isDemoLanding);
     }
 
     function showPreview(options) {
       const demoLanding = !!(options && options.demoLanding);
-      const draft = workingDraft();
+      // 案例浏览时编辑表单处于隐藏状态，不能从空字段重新收集并覆盖当前案例。
+      const draft = activeDemoCase ? current : workingDraft();
       elements.preview.innerHTML = renderReportHTML(draft, { unsavedChanges: dirty });
       elements.editView.hidden = true;
       elements.previewView.hidden = false;
@@ -1554,6 +2087,9 @@
       if (!current.isDemo) return;
       const saved = saveCurrent();
       if (!saved) return;
+      activeDemoCase = null;
+      demoReturnState = null;
+      demoPreviewRequested = false;
       setPreviewLanding(false);
       backToEdit();
       setStatus('已载入可编辑演示草稿；内容仍为虚构，保存和打印均保留演示标记。', 'unsaved');
@@ -1577,8 +2113,8 @@
     }
 
     function printDraft() {
-      if (store && (dirty || !persisted)) saveCurrent({ auto: true });
-      showPreview();
+      if (!activeDemoCase && store && (dirty || !persisted)) saveCurrent({ auto: true });
+      showPreview({ demoLanding: !!activeDemoCase });
       window.setTimeout(function () {
         window.print();
       }, 60);
@@ -1625,7 +2161,54 @@
       if (target.dataset.deleteId) deleteDraft(target.dataset.deleteId);
     });
 
-    elements.previewButton.addEventListener('click', showPreview);
+    elements.previewButton.addEventListener('click', function () { showPreview(); });
+    if (elements.openDemoLibrary) elements.openDemoLibrary.addEventListener('click', function () { openDemoLibrary(this); });
+    if (elements.closeDemoLibrary) elements.closeDemoLibrary.addEventListener('click', function () { closeDemoLibrary(); });
+    if (elements.demoLibraryBack) elements.demoLibraryBack.addEventListener('click', function () { openDemoLibrary(elements.demoLibraryBack); });
+    if (elements.previousDemoCase) elements.previousDemoCase.addEventListener('click', function () { switchDemoCase(-1); });
+    if (elements.nextDemoCase) elements.nextDemoCase.addEventListener('click', function () { switchDemoCase(1); });
+    if (elements.exitDemoPreview) elements.exitDemoPreview.addEventListener('click', restoreEditorAfterDemo);
+    if (elements.demoLibrary) {
+      elements.demoLibrary.addEventListener('click', function (event) {
+        if (event.target === elements.demoLibrary) closeDemoLibrary();
+      });
+      elements.demoLibrary.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeDemoLibrary();
+          return;
+        }
+        if (event.key !== 'Tab') return;
+        const focusable = Array.from(elements.demoLibrary.querySelectorAll('button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+          .filter(function (node) { return node.offsetParent !== null || node === doc.activeElement; });
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && doc.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && doc.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      });
+    }
+    doc.addEventListener('report-demo-case-registered', function (event) {
+      const detail = event.detail || {};
+      if (!demoPreviewRequested || demoReturnState) return;
+      if (detail.type && detail.type !== requestedType) return;
+      const matched = getDemoCase(requestedType, requestedCaseId) || getDemoCase(requestedType);
+      if (!matched) return;
+      if (activeDemoCase && activeDemoCase.id === matched.id && !elements.previewView.hidden) return;
+      activeDemoCase = matched;
+      current = matched.draft;
+      persisted = false;
+      dirty = false;
+      renderForm();
+      updateDraftList();
+      showPreview({ demoLanding: true });
+      setStatus('当前为演示样例预览，尚未保存；点击“使用此案例并编辑”后才写入本机。', 'neutral');
+    });
     if (elements.loadDemoButton) elements.loadDemoButton.addEventListener('click', loadDemoDraft);
     elements.backEditButton.addEventListener('click', backToEdit);
     elements.printButton.addEventListener('click', printDraft);
@@ -1697,14 +2280,14 @@
       } else if (decorStagePrefill) {
         // 预填已在上面完成渲染，这里只同步草稿列表，不回落到 active 草稿。
         updateDraftList();
-      } else if (demoPreviewRequested) {
+      } else if (demoPreviewRequested && activeDemoCase) {
         // 只渲染未保存的 normalize 样例；不读 active、不写 storage、不进入编辑。
         persisted = false;
         dirty = false;
         renderForm();
         updateDraftList();
         showPreview({ demoLanding: true });
-        setStatus('当前为演示样例预览，尚未保存；点击“载入为可编辑演示草稿”后才写入本机。', 'neutral');
+        setStatus('当前为演示样例预览，尚未保存；点击“使用此案例并编辑”后才写入本机。', 'neutral');
       } else {
         const activeId = safeActiveId();
         if (activeId) {
@@ -1787,6 +2370,9 @@
     DEMO_NOTICE: DEMO_NOTICE,
     DEMO_DRAFTS: DEMO_DRAFTS,
     getDemoDraft: getDemoDraft,
+    getDemoCases: getDemoCases,
+    getDemoCase: getDemoCase,
+    registerDemoCase: registerDemoCase,
     getFormGroups: getFormGroups,
     getReportSections: getReportSections,
     getFieldNames: getFieldNames,

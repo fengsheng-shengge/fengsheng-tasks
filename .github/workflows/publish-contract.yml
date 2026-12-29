@@ -1,0 +1,35 @@
+name: 发布库一致性（只读闸门）
+
+# 只做比对，不改发布库：发布库可能触发对外发布，同步必须生哥单独点头。
+# 判定口径：FAIL 只留给「发布库有、主库没有」和「同 id 两侧都是终态值且互不可归约」；
+# 主库领先（新增条目、补字段、pending_cap 这类待补标记、重复前缀修订）降为 WARN，
+# 只提示不拦合并。当前数据为 0 FAIL / 481 WARN，所以本 workflow 绿着但不设 required；
+# 发布库回写对齐后，可再把本 job 加进分支保护升级为拦合并闸门。
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'data/entries.json'
+      - 'data/domains/**'
+      - '知识底座生产/**'
+      - 'scripts/check_publish_master_contract.py'
+      - '.github/workflows/publish-contract.yml'
+  schedule:
+    # 发布库漂移多为自动同步写出，不经过 PR，所以每天扫一次
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish-contract:
+    name: 发布库 vs 主库（只读）
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: 发布库 ↔ 主库 字段级比对
+        run: python3 scripts/check_publish_master_contract.py
