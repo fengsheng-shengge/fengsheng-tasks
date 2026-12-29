@@ -7196,6 +7196,7 @@ nav.grad,nav.topbar,[class*="topbar"],.grad{display:none !important}
         '/academy/profile', '/academy/profile/',
         '/academy/match', '/academy/match/',
         '/academy/ext-courses', '/academy/ext-courses/',
+        '/academy/role-courses', '/academy/role-courses/',
         '/academy/dimensions', '/academy/dimensions/',
         '/academy/pack', '/academy/pack/',
         '/design-prototype', '/design-prototype/',

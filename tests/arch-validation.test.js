@@ -345,7 +345,7 @@ const IN_SCOPE_PAGES = [
   'index.html', 'about/index.html',
   'academy/index.html', 'academy/core-courses/index.html', 'academy/core-courses/learn/index.html',
   'academy/exam/index.html', 'academy/ext-courses/index.html', 'academy/match/index.html',
-  'academy/practice/index.html', 'academy/profile/index.html',
+  'academy/practice/index.html', 'academy/profile/index.html', 'academy/role-courses/index.html',
   'agent-academy/index.html', 'agent-assessment/index.html', 'ai-advisor/index.html',
   'assessment/index.html', 'breeder/index.html', 'care-test/index.html', 'clients/index.html',
   'curation/index.html', 'decoder/index.html', 'dictionary/index.html', 'entry/index.html',
@@ -562,8 +562,8 @@ if (process.argv.includes('--print-legalref')) {
 const emitError = (file, line, code, msg) => console.log(`::error file=${file},line=${line}::[${code}] ${msg}`);
 const ALLOW = new Map(BASELINE.count_allowlist.map(x => [`${x.file}|${x.snippet}`, x]));
 
-test('扫描清单完整性：48 个产品页必须全部存在', () => {
-  assert.strictEqual(IN_SCOPE_PAGES.length, 48, `扫描清单应为 48 个产品页，实际 ${IN_SCOPE_PAGES.length}（新增页面属显式决策，需同步基线）`);
+test('扫描清单完整性：49 个产品页必须全部存在', () => {
+  assert.strictEqual(IN_SCOPE_PAGES.length, 49, `扫描清单应为 49 个产品页，实际 ${IN_SCOPE_PAGES.length}（新增页面属显式决策，需同步基线）`);
   const missing = IN_SCOPE_PAGES.filter(p => !fs.existsSync(path.join(ROOT, p)));
   missing.forEach(p => emitError(p, 1, 'PAGE_MISSING', '扫描清单中的页面不存在'));
   assert.strictEqual(missing.length, 0, `扫描清单页面缺失：${missing.join(', ')}`);

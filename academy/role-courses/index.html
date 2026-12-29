@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>风声聚匠星云 · 岗位任务课</title>
+<meta name="description" content="岗位任务课 · 按岗位六阶段任务线组织课程 · 课程名与能力项来自字典 v1.4.3 · 课件只在上线学习包后开放，未上线标待补">
+<link rel="icon" href="/favicon.png" type="image/png">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#f7f5f0;color:#2b2b2b;line-height:1.6}
+a{text-decoration:none;color:inherit}
+.fs-top-nav{position:sticky;top:0;z-index:100;background:#f7f5f0;border-bottom:1px solid #e8e4da;padding:10px 32px;display:flex;align-items:center;gap:20px}
+.fs-top-logo{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.fs-top-mark{width:30px;height:30px;background:#1a3d24;color:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.fs-top-name{font-size:14px;font-weight:700;color:#1a3d24;white-space:nowrap}
+.fs-top-links{display:flex;gap:14px;font-size:13px;flex-wrap:wrap;flex:1;justify-content:center}
+.fs-top-links a{color:#555;white-space:nowrap}
+.fs-top-links a:hover,.fs-top-links a.active{color:#1a3d24;font-weight:600}
+.fs-top-actions{display:flex;gap:10px;align-items:center;font-size:13px;flex-shrink:0}
+@media(max-width:960px){.fs-top-links,.fs-top-actions{display:none}}
+.loop-strip{max-width:880px;margin:24px auto 0;background:#fff;border:1px solid #e8e4da;border-radius:14px;display:flex;overflow:hidden}
+.loop-strip a{flex:1;padding:12px 4px;text-align:center;font-size:12px;color:#666;border-right:1px dashed #e8e4da}
+.loop-strip a:last-child{border-right:none}
+.loop-strip a .ls-name{display:block;font-weight:700;font-size:14px;margin-bottom:2px}
+.loop-strip a.hl{background:linear-gradient(135deg,#fdf9ef,#fffbf3);color:#8a7040}
+.pg{max-width:880px;margin:24px auto;padding:0 24px}
+.pg-h{font-size:26px;font-weight:800;color:#1a3d24;margin-bottom:6px}
+.pg-sub{font-size:14px;color:#6b6b6b;margin-bottom:18px}
+.track-bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.track-bar a{font-size:12.5px;padding:8px 14px;border:1px solid #e8e4da;border-radius:999px;background:#fff;color:#555}
+.track-bar a.hl{background:#1a3d24;border-color:#1a3d24;color:#fff;font-weight:700}
+.rt-toolbar{background:#fff;border:1px solid #e8e4da;border-radius:10px;padding:14px 16px;margin-bottom:18px}
+.rt-toolbar .rt-label{font-size:12px;color:#8a8577;margin-bottom:8px}
+.chip-row{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:12.5px;padding:7px 13px;border:1px solid #e8e4da;border-radius:999px;background:#faf8f3;color:#555;cursor:pointer}
+.chip.active{background:#1a3d24;border-color:#1a3d24;color:#fff;font-weight:700}
+.rt-summary{font-size:12.5px;color:#6b6b6b;background:#f2f0e9;border-radius:8px;padding:10px 14px;margin-bottom:16px}
+.stage{background:#fff;border:1px solid #e8e4da;border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.stage-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:4px}
+.stage-no{font-size:11px;font-weight:700;color:#fff;background:#1a3d24;border-radius:6px;padding:2px 8px}
+.stage-name{font-size:16px;font-weight:800;color:#1a3d24}
+.stage-gate{font-size:12px;color:#8a8577;line-height:1.8;margin:2px 0 12px}
+.stage-gate b{color:#c46a3a}
+.course{border:1px solid #eee9dd;border-radius:10px;padding:13px 14px;margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.course.ready{border-left:4px solid #1a3d24}
+.course.pending{border-left:4px solid #cfc9ba;background:#fbfaf6}
+.course-top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.course-name{font-size:14.5px;font-weight:700;color:#1a3d24}
+.course-tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:11px;background:#f0ece2;color:#6b5330;border-radius:6px;padding:2px 7px}
+.course-meta{font-size:12px;color:#6b6b6b}
+.course-meta b{color:#1a3d24}
+.course-status{font-size:12px;font-weight:600}
+.course.ready .course-status{color:#1a3d24}
+.course.pending .course-status{color:#8a8577}
+.course-cta{align-self:flex-start;font-size:12.5px;font-weight:700;color:#fff;background:#1a3d24;border-radius:8px;padding:7px 14px}
+.course-cta.secondary{color:#555;background:#f7f4ef;border:1px solid #e8e4da}
+.deleg-card{background:#fff;border:1px solid #e8e4da;border-left:4px solid #1a3d24;border-radius:10px;padding:18px 20px;margin-bottom:16px}
+.deleg-card h3{font-size:15px;color:#1a3d24;margin-bottom:8px}
+.deleg-card p{font-size:12.5px;color:#6b6b6b;line-height:1.9;margin-bottom:12px}
+.deleg-links{display:flex;gap:8px;flex-wrap:wrap}
+.deleg-links a{font-size:12.5px;padding:7px 13px;border:1px solid #1a3d24;border-radius:999px;color:#1a3d24;font-weight:600}
+.formula{background:#fff;border:1px solid #e8e4da;border-radius:10px;padding:16px 18px;margin-top:20px;font-size:12.5px;color:#555;line-height:1.95}
+.formula b{color:#1a3d24}
+.footer-note{max-width:880px;margin:36px auto 0;padding:20px 24px 34px;border-top:1px solid #e8e4da;font-size:12px;color:#999;text-align:center;line-height:1.9}
+</style>
+</head>
+<body>
+
+<noscript>
+  <div style="max-width:880px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
+    <b>岗位任务课需要 JavaScript 才能按岗位加载。</b>启用前可先返回 <a href="/academy/" style="color:#1a3d24;font-weight:600">学习成长中心首页</a>，或去看 <a href="/academy/core-courses/" style="color:#1a3d24;font-weight:600">通用核心课</a>。
+  </div>
+</noscript>
+
+<nav class="fs-top-nav">
+  <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声</span></a>
+  <div class="fs-top-links">
+    <a href="/">首页</a><a href="/workspace/">工作台</a><a href="/knowledge/">知识底座</a>
+    <a href="/curation/">策展引擎</a><a href="/decoder/">话术解码</a>
+    <a href="/care-test/">能力测评</a><a class="active" href="/academy/">学习成长</a>
+  </div>
+  <div class="fs-top-actions"><span class="fs-top-avatar">👤</span></div>
+</nav>
+
+<div class="loop-strip">
+  <a href="/care-test/">📋<span class="ls-name">测</span>测评</a>
+  <a class="hl" href="/academy/core-courses/">📖<span class="ls-name">学</span>核心课</a>
+  <a href="/academy/practice/">🎭<span class="ls-name">练</span>场景</a>
+  <a href="/academy/exam/">📝<span class="ls-name">考</span>考核</a>
+  <a href="/academy/profile/">📊<span class="ls-name">评</span>画像</a>
+  <a href="/academy/match/">🎯<span class="ls-name">配</span>岗位</a>
+</div>
+
+<div class="pg">
+  <h2 class="pg-h">🧭 岗位任务课</h2>
+  <p class="pg-sub">按岗位的任务线组织课程：一门课对应岗位上真实要做的一件事。<b>课件只在上线后开放，没上线的一律标「待补」，不拿通用内容冒充岗位专属课。</b></p>
+
+  <div class="track-bar">
+    <a href="/academy/core-courses/">通用核心课</a>
+    <a class="hl" href="/academy/role-courses/">岗位任务课</a>
+    <a href="/academy/ext-courses/">外部推荐课</a>
+  </div>
+
+  <div class="rt-toolbar">
+    <div class="rt-label">选择岗位（课程与阶段随岗位切换）</div>
+    <div class="chip-row" id="rt-roles"><span style="font-size:12px;color:#999">岗位加载中…</span></div>
+  </div>
+
+  <div class="rt-summary" id="rt-summary" aria-live="polite">正在读取岗位课程…</div>
+
+  <div id="rt-root"></div>
+
+  <div class="formula">
+    <b>这一轨怎么算：</b>课程名、阶段与能力项来自 <b>字典 v1.4.3</b>（岗位体系唯一口径）；课程是否可学，只看有没有登记学习包。
+    <br><b>进度怎么算：</b>学习包内的 micro 小节标记完成即计入本节数；考核成绩按学习包单独记录，<b>不把通用考核算作本课通过</b>。
+    <br><b>待补不是空壳：</b>课件未上线的课程仍会列出（这样你知道这条路还有什么），但入口关闭，正文与题目一律不虚构。
+  </div>
+</div>
+
+<div class="footer-note">© 2026 fengsheng.tech · 学习成长中心</div>
+
+<script src="/tracker.js" defer></script>
+<script src="/academy/context-links.js"></script>
+<script src="/js/academy-ledger.js"></script>
+<script src="/academy/decor-catalog.js"></script>
+<script type="module">
+import { DATASET_PATH, DOMAIN_CODES, legacyPositionCode, getDomainPositions } from '/academy/dimension-model.mjs';
+import { CONTENT_PACKS } from '/academy/pack-registry.mjs';
+import {
+  buildRoleTaskView, packIdByCourse, packMicroProgress, packExamStatus,
+  isDecorDelegated, DECOR_TASK_PATH, MICRO_KEY_PREFIX, LEDGER_KEY,
+} from '/academy/role-tasks.mjs';
+
+const DOMAIN_LABELS = { TRANSACTION: '交易服务', ASSET: '资产运营', DECOR: '家装服务', AFTER: '后市场服务', SPECIAL: '特殊居住' };
+const rolesEl = document.getElementById('rt-roles');
+const summaryEl = document.getElementById('rt-summary');
+const rootEl = document.getElementById('rt-root');
+const params = new URLSearchParams(location.search);
+
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+function track(name, data) {
+  try { if (typeof window.fsTrack === 'function') window.fsTrack(name, data || {}); } catch (e) {}
+}
+function readRaw(key) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+
+let domain = String(params.get('domain') || 'TRANSACTION').toUpperCase();
+if (!DOMAIN_CODES.includes(domain)) domain = 'TRANSACTION';
+const packMap = packIdByCourse(CONTENT_PACKS);
+const packCache = new Map();
+
+async function loadPack(packId) {
+  if (packCache.has(packId)) return packCache.get(packId);
+  const meta = CONTENT_PACKS[packId];
+  const pending = fetch(meta.path, { cache: 'no-cache' })
+    .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+    .catch(() => null);
+  packCache.set(packId, pending);
+  return pending;
+}
+
+function renderDecorDelegate() {
+  const catalog = window.DecorCatalog;
+  rolesEl.innerHTML = '';
+  if (!catalog) {
+    summaryEl.textContent = '家装岗位课程目录未加载，请刷新重试。';
+    rootEl.innerHTML = '';
+    return;
+  }
+  const roles = catalog.DECOR_ROLES;
+  summaryEl.textContent = '家装岗位任务课按九类学习身份独立成课，已在本站课程专区上线。';
+  rootEl.innerHTML = '<div class="deleg-card">' +
+    '<h3>家装岗位任务课已上线</h3>' +
+    '<p>家装的岗位任务课由知识底座词条组成（一门课对应一组真实词条），共 <b data-decor-total>' + catalog.DECOR_COURSES.length + '</b> 门，按九类学习身份分开。<b>这里的课程不并到通用核心课</b>，也不与交易课混用正文。选一个身份进入：</p>' +
+    '<div class="deleg-links">' + roles.map((role) =>
+      '<a href="' + esc(DECOR_TASK_PATH + '&learnRole=' + encodeURIComponent(role.id)) + '" data-decor-role="' + esc(role.id) + '">' + esc(role.name) + '</a>'
+    ).join('') + '</div>' +
+    '<p style="margin-top:12px;margin-bottom:0">进度按「岗位 + 课程 + 词条」记在本机；通用考核不等于本课程通过。</p>' +
+    '</div>';
+  rootEl.querySelectorAll('[data-decor-role]').forEach((link) => {
+    link.addEventListener('click', () => track('role_task_decor_entry', { role: link.getAttribute('data-decor-role') }));
+  });
+}
+
+function courseHtml(course, progressText, href) {
+  const tags = course.dimensions.map((dim) => '<span class="tag">' + esc(dim) + '</span>').join('');
+  const head = '<div class="course-top"><span class="course-name">' + esc(course.name) + '</span><span class="course-tags">' + tags + '</span></div>';
+  const meta = '<div class="course-meta">覆盖能力项 <b>' + course.competencyCount + '</b> 条 · 题型 ' + esc(course.assessments.join(' / ') || '待定') + '</div>';
+  if (course.status === 'ready') {
+    return '<div class="course ready" data-course="' + esc(course.courseId) + '">' + head + meta +
+      '<div class="course-status">' + esc(progressText) + '</div>' +
+      '<a class="course-cta" href="' + esc(href) + '" data-pack="' + esc(course.packId) + '">进入学习包 →</a>' +
+      '</div>';
+  }
+  return '<div class="course pending" data-course="' + esc(course.courseId) + '">' + head + meta +
+    '<div class="course-status">课件待补 · ' + esc(progressText) + '</div>' +
+    '<span class="course-cta secondary">暂未开放（内容待补，不虚构正文）</span>' +
+    '</div>';
+}
+
+function stagesHtml(view, progressByCourse) {
+  return view.stages.map((stage, index) => {
+    const courses = stage.courses.map((course) => {
+      const info = progressByCourse[course.courseId] || { text: '', href: '' };
+      return courseHtml(course, info.text, info.href);
+    }).join('');
+    return '<div class="stage">' +
+      '<div class="stage-head"><span class="stage-no">' + String(index + 1).padStart(2, '0') + '</span>' +
+      '<span class="stage-name">' + esc(stage.name) + '</span></div>' +
+      (stage.gate ? '<div class="stage-gate">阶段验收：<b>' + esc(stage.gate) + '</b></div>' : '') +
+      courses + '</div>';
+  }).join('');
+}
+
+async function renderPosition(dataset, positionCode) {
+  const view = buildRoleTaskView(dataset, { domainCode: domain, positionCode, packMap });
+  if (!view.position) {
+    summaryEl.textContent = '这个领域暂无对应的岗位课程。';
+    rootEl.innerHTML = '';
+    return;
+  }
+  const progressByCourse = {};
+  const ledgerRaw = readRaw(LEDGER_KEY);
+  await Promise.all(view.stages.flatMap((stage) => stage.courses).map(async (course) => {
+    if (course.status !== 'ready') {
+      progressByCourse[course.courseId] = { text: '字典已定义课程与能力项，学习包尚未登记', href: '' };
+      return;
+    }
+    const pack = await loadPack(course.packId);
+    const micro = packMicroProgress(readRaw(MICRO_KEY_PREFIX + course.packId), pack);
+    const exam = packExamStatus(ledgerRaw, domain, course.packId);
+    const learnPart = micro.total == null
+      ? '学习进度读取失败，可直接进入学习包'
+      : '已学 ' + micro.done + '/' + micro.total + ' 节' + (micro.completed ? '（已学完）' : '');
+    const examPart = exam.taken ? '考核最近 ' + exam.last + ' 分' + (exam.best != null && exam.best !== exam.last ? ' · 最好 ' + exam.best + ' 分' : '') : '还没考过';
+    progressByCourse[course.courseId] = {
+      text: learnPart + ' · ' + examPart,
+      href: '/academy/pack/?pack=' + encodeURIComponent(course.packId) + '&domain=' + encodeURIComponent(domain) + '&position=' + encodeURIComponent(view.positionCode),
+    };
+  }));
+
+  summaryEl.textContent = view.position.name + ' · 本岗位 ' + view.totals.courseCount + ' 门任务课（已上线 ' + view.totals.readyCount + ' 门 · 课件待补 ' + view.totals.pendingCount + ' 门）· ' + view.totals.stageCount + ' 个阶段';
+  rootEl.innerHTML = stagesHtml(view, progressByCourse);
+  if (window.AcademyContext) window.AcademyContext.syncLinks(document, { domain, position: view.positionCode });
+  rootEl.querySelectorAll('[data-pack]').forEach((link) => {
+    link.addEventListener('click', () => track('role_task_pack_enter', { pack: link.getAttribute('data-pack'), domain, position: view.positionCode }));
+  });
+}
+
+function renderRoles(dataset) {
+  const dictPositions = getDomainPositions(dataset, domain);
+  const requested = params.get('position') || params.get('role') || readRaw('fs_care_position_' + domain) || '';
+  const direct = dictPositions.find((p) => p.code === String(requested).toUpperCase());
+  const aliased = legacyPositionCode(domain, requested);
+  const selected = direct ? direct.code : (aliased && dictPositions.some((p) => p.code === aliased) ? aliased : (dictPositions[0] || {}).code);
+  rolesEl.innerHTML = dictPositions.map((p) =>
+    '<button type="button" class="chip' + (p.code === selected ? ' active' : '') + '" data-role="' + esc(p.code) + '" aria-pressed="' + (p.code === selected) + '">' + esc(p.name) + '</button>'
+  ).join('');
+  rolesEl.querySelectorAll('[data-role]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const code = btn.getAttribute('data-role');
+      try { localStorage.setItem('fs_care_position_' + domain, code); } catch (e) {}
+      const url = new URL(location.href);
+      url.searchParams.set('domain', domain);
+      url.searchParams.set('position', code);
+      history.replaceState({}, '', url.pathname + url.search);
+      renderRoles(dataset);
+      renderPosition(dataset, code);
+      track('role_task_position_select', { domain, position: code });
+    });
+  });
+  return selected;
+}
+
+async function init() {
+  if (isDecorDelegated(domain)) {
+    renderDecorDelegate();
+    return;
+  }
+  let dataset = null;
+  try {
+    const res = await fetch(DATASET_PATH, { cache: 'no-cache' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    dataset = await res.json();
+  } catch (e) {
+    summaryEl.textContent = '岗位课程字典加载失败（' + DOMAIN_LABELS[domain] + '），请刷新重试；通用核心课不受影响。';
+    rolesEl.innerHTML = '';
+    rootEl.innerHTML = '<div style="font-size:13px;color:#6b6b6b">可先去 <a href="/academy/core-courses/?domain=' + encodeURIComponent(domain) + '" style="color:#1a3d24;font-weight:700">通用核心课</a>。</div>';
+    return;
+  }
+  const selected = renderRoles(dataset);
+  await renderPosition(dataset, selected);
+}
+
+init();
+</script>
+</body>
+</html>
