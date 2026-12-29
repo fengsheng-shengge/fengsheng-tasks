@@ -1,5 +1,11 @@
 const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
 const BASE = 'http://127.0.0.1:8899/';
+// 域数/条数随权威源数据包动态取，避免出包后断言假阳（12-24 37域→36域）
+const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'src/data/kb/manifest.json'), 'utf8'));
+const DOMAIN_COUNT = Object.keys(manifest.domains || {}).length;
+const TOTAL_COUNT = manifest.count;
 
 (async () => {
   const browser = await chromium.launch({ headless: true });
@@ -23,13 +29,14 @@ const BASE = 'http://127.0.0.1:8899/';
   await page.goto(BASE + '#/pages/knowledge/index', { waitUntil: 'networkidle' });
   await page.waitForTimeout(1200);
 
-  // 1. 知识页真实域计数（应为 37 域 / 6427 条）
+  // 1. 知识页真实域计数（随 manifest 动态）
   const header = await page.locator('.section-more').first().textContent().catch(() => '');
-  check('知识页真实计数', /37\s*域\s*6427\s*条/.test(header || ''), 'got=' + header);
+  const expectHeader = new RegExp(DOMAIN_COUNT + '\\s*域\\s*' + TOTAL_COUNT + '\\s*条');
+  check('知识页真实计数', expectHeader.test(header || ''), 'got=' + header + ' expect=' + DOMAIN_COUNT + '域' + TOTAL_COUNT + '条');
 
-  // 2. 域卡数量 = 37
+  // 2. 域卡数量 = manifest 域数
   const cards = await page.locator('.dict-card').count();
-  check('域卡数=37', cards === 37, 'got=' + cards);
+  check('域卡数=manifest域数', cards === DOMAIN_COUNT, 'got=' + cards + ' expect=' + DOMAIN_COUNT);
 
   // 3. 点第一个域卡 → 列表页
   await page.locator('.dict-card').first().click();
