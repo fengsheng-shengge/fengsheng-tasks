@@ -256,7 +256,10 @@ async function renderPosition(dataset, positionCode) {
 
 function renderRoles(dataset) {
   const dictPositions = getDomainPositions(dataset, domain);
-  const requested = params.get('position') || params.get('role') || readRaw('fs_care_position_' + domain) || '';
+  // 每次重渲染都读当前 URL：params 是首屏快照，切岗位时 replaceState 只改地址栏，
+  // 复用首屏 params 会把「选中态」钉在旧岗位（内容换了、高亮没换）。
+  const live = new URLSearchParams(location.search);
+  const requested = live.get('position') || live.get('role') || readRaw('fs_care_position_' + domain) || '';
   const direct = dictPositions.find((p) => p.code === String(requested).toUpperCase());
   const aliased = legacyPositionCode(domain, requested);
   const selected = direct ? direct.code : (aliased && dictPositions.some((p) => p.code === aliased) ? aliased : (dictPositions[0] || {}).code);
