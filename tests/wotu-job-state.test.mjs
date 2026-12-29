@@ -214,7 +214,7 @@ test('D. 报名表单岗位下拉默认值 = URL 岗位（lease）', async (t) =
     document.querySelectorAll('.job-tab')[0];
     const btn = document.getElementById('signup-toggle');
     const wrap = document.getElementById('signup-form-wrap');
-    if (wrap.style.display === 'none') btn.click();
+    if (!wrap.classList.contains('open')) btn.click();
     const sel = document.querySelector('#signup-form select[name="job"]');
     return {
       hasForm: !!document.getElementById('signup-form'),
@@ -236,7 +236,7 @@ test('E. 手选 broker 后提交：落库 job=broker（不被 currentJobId 覆�
   const s = await evaluate(client, `
     const btn = document.getElementById('signup-toggle');
     const wrap = document.getElementById('signup-form-wrap');
-    if (wrap.style.display === 'none') btn.click();
+    if (!wrap.classList.contains('open')) btn.click();
     const form = document.getElementById('signup-form');
     form.querySelector('[name="name"]').value = '回归测试';
     form.querySelector('[name="phone"]').value = '13800001111';
