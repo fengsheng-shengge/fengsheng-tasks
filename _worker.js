@@ -6510,6 +6510,8 @@ $1    <!-- 风声分隔装饰 -->`
 (function(){
   // 避免重复注入
   if (document.getElementById('wt-materials-block')) return;
+  // 等 DOM 完全渲染后再执行
+  function init() {
   var block = document.createElement('div');
   block.id = 'wt-materials-block';
   block.style.cssText = 'background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);padding:24px;margin:20px 0;';
@@ -6566,6 +6568,13 @@ $1    <!-- 风声分隔装饰 -->`
       card.style.flexDirection = 'column';
     }
   });
+  } // end init()
+  // DOM 渲染完成后执行
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 })();
 </script>`;
             if (html.indexOf('</body>') !== -1) {
