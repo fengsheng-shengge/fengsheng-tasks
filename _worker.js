@@ -6577,16 +6577,13 @@ $1    <!-- 风声分隔装饰 -->`
           + '</a>';
       }).join('')
     + '</div>';
-  // 删除原有的空"课程资料"卡片（先删除，再注入新块）
+  // 删除原有的空"课程资料"卡片（直接删除，不判断 body 是否为空）
   var emptyCards = Array.from(document.querySelectorAll('.card.mt-4'));
   emptyCards.forEach(function(card){
-    // 确认是"课程资料"卡片（任意子元素文本含"课程资料"）
-    if (card.textContent.indexOf('课程资料') !== -1) {
-      var body = card.querySelector('.card-body');
-      var isEmpty = !body || body.innerHTML.replace(/<[^>]*>/g, '').trim() === '';
-      if (isEmpty) {
-        card.parentNode.removeChild(card);
-      }
+    // 确认是"课程资料"卡片（标题含"课程资料"）
+    var titleEl = card.querySelector('.card-title');
+    if (titleEl && titleEl.textContent.indexOf('课程资料') !== -1) {
+      card.remove();
     }
   });
   // 插入到主内容区末尾（找 main 或 .main-content，否则 body 末尾）
