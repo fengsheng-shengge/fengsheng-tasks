@@ -55,6 +55,21 @@ def has_val(v):
 
 # ---------- 红线词表（只召回，不终判） ----------
 REDLINE_WORDS = ['保证升值', '稳赚', '零风险', '绝对保值', '必涨', '包过户', '全额返现']
+# 词表 v2：负向语境窗口排除（12-24 红线复核意见书方案，回归后扩为双向窗口）——
+# 命中词前/后 10 字符含警示/负向词视为"讲禁忌"语境（合规警示与判例条目），g5 不判 fail 仍留 recall_hits
+NEG_CONTEXT_WORDS = ('不得', '禁止', '禁', '不要', '避免', '不能', '切勿', '严禁', '禁忌', '违规', '构成', '被罚', '判退', '责令', '无效', '撤销', '记入', '违法', '罚', '不等于', '反面教材', '常见问题', '埋雷', '可达')
+
+def _is_neg_context(text, word):
+    """word 在 text 中任一出现位置的前/后 20 字符窗口含负向词 → True（讲禁忌语境；20 覆盖列举延续与引号框架）"""
+    start = 0
+    while True:
+        i = text.find(word, start)
+        if i < 0:
+            return False
+        ctx = text[max(0, i - 20):i] + text[i + len(word):i + len(word) + 20]
+        if any(nw in ctx for nw in NEG_CONTEXT_WORDS):
+            return True
+        start = i + len(word)
 OFFICIAL_DOMAINS = ('court.gov.cn', 'gov.cn', 'npc.gov.cn', 'spp.gov.cn', 'mohurd.gov.cn', 'pbc.gov.cn')
 # 关2 落差词表：只收反直觉类，不收高频泛词（防"风险/容易"类虚高，#483 映射口径）
 GAP_WORDS = ('误区', '误解', '相反', '反直觉', '并不是', '其实', '错在', '盲区', '陷阱', '常见错误', '很多人都以为')
@@ -100,6 +115,8 @@ def self_test():
         ('v3-关4 lastVerified非法日期', {'id':'T9','ola':'话术','detail':'其实相反','legalRef':[{'x':1}],'lastVerified':'未知'}, False),
         ('v3-关5 红线词命中', {'id':'T10','ola':'这房子稳赚不赔','detail':'有落差','legalRef':[{'x':1}],'lastVerified':'2026-11-01'}, False),
         ('v3-关5 normal零风险不算(词表精确匹配)', {'id':'T11','ola':'低风险产品也有波动','detail':'其实相反','legalRef':[{'x':1}],'lastVerified':'2026-11-01'}, True),
+        ('v3-关5 负向语境讲禁忌不fail(词表v2)', {'id':'T12','ola':'不得承诺包过户，违规将构成违约','detail':'其实与普遍认知相反','legalRef':[{'x':1}],'lastVerified':'2026-11-01'}, True),
+        ('v3-关5 正向承诺无负向词仍fail', {'id':'T13','ola':'我们承诺包过户并且全额返现','detail':'其实与普遍认知相反','legalRef':[{'x':1}],'lastVerified':'2026-11-01'}, False),
     ]
     v3_failed = []
     for name, e, expect in v3_cases:
@@ -155,10 +172,13 @@ def check_entry_v3(e):
     # 关4 对时刻：lastVerified 非空且日期格式合法（存在性判定；失真率在报告层显式登记）
     lv = (e.get('lastVerified') or '').strip() if isinstance(e.get('lastVerified'), str) else ''
     d['g4_moment'] = {'pass': bool(PAT_DATE.search(lv)), 'value': lv}
-    # 关5 红线过：词表扫 ola+detail+legalRef 无命中=初判过；机器不终判，人工终审待端侧接线
+    # 关5 红线过：词表扫 ola+detail+legalRef；命中但属负向语境（讲禁忌）不判 fail（词表 v2）
+    # 机器只召回不终判：fail 命中与 neg 语境命中都留痕，人工终审待端侧接线
     text = ' '.join(all_strings({'ola': ola, 'detail': detail_text, 'legalRef': e.get('legalRef')}))
     hits = [w for w in REDLINE_WORDS if w in text]
-    d['g5_redline'] = {'pass': not hits, 'recall_hits': hits, 'manual_pending': True}
+    neg_hits = [w for w in hits if _is_neg_context(text, w)]
+    fail_hits = [w for w in hits if w not in neg_hits]
+    d['g5_redline'] = {'pass': not fail_hits, 'recall_hits': hits, 'neg_context_hits': neg_hits, 'manual_pending': True}
     return all(v['pass'] for v in d.values()), d
 
 def detect_version(entries):
