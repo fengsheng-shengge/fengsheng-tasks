@@ -82,61 +82,20 @@ jobs:
           # 反例测试里要回放 a5451a8 的真实漂移，需要完整历史
           fetch-depth: 0
           persist-credentials: false
-          # workflow_dispatch 时取 PR head，避免在 main 上校验错误代码
-          ref: ${{ needs.meta.outputs.checkout_ref || github.sha }}
-          # 反例测试里要回放 a5451a8 的真实漂移，需要完整历史
-          fetch-depth: 0
-          persist-credentials: false
-          python3 -m unittest scripts.test_remediation_report -v
-          python3 -m unittest scripts.test_pr_changed_entries -v
+
+      - name: 数据契约校验
+        run: |
+          python3 scripts/check_data_contract.py
+          python3 scripts/test_domain_field_contract.py
+
+      - name: 漂移反例自测（有漂移必失败 / 干净必通过）
+        run: python3 scripts/test_data_contract_drift.py
+
+      - name: 采集字典 v1 与入库质量闸回归
+        run: |
+          python3 -m unittest scripts.test_intake_dictionaries -v
+          python3 -m unittest scripts.test_sync_intake_gate -v
           python3 -m unittest scripts.test_intake_pure_delete -v
-
-      - name: PR 实际新增/业务变更条目硬校验
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-        run: |
-          set -euo pipefail
-          # checkout 已取完整历史；不要再对单个 SHA 使用 --depth=1，
-          # 否则会制造浅边界并让 merge-base 在无共同祖先时失败。
-          if ! MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA" 2>/dev/null); then
-            if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
-              git fetch --unshallow origin --no-tags
-            else
-              git fetch origin "$BASE_SHA" "$HEAD_SHA" --no-tags
-            fi
-            MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
-          fi
-          if git diff --quiet "$MERGE_BASE" "$HEAD_SHA" -- data/entries.json; then
-            if git diff --name-only "$MERGE_BASE" "$HEAD_SHA" | grep -qE '^(data/domains/|data/v3/split/|data/truth\.json|fs-mini-program/src/data/kb/)'; then
-              echo "::error::派生产物发生变化但主库未变化；请从同一主库重建并同批提交"
-              exit 1
-            fi
-            echo "主库及内容派生产物均未变化，跳过条目硬校验"
-            exit 0
-          fi
-          git show "$MERGE_BASE:data/entries.json" > /tmp/pr-base-entries.json
-          ALLOW_DATE=""
-          if printf ',%s,' "$PR_LABELS" | grep -q ',review-approved,'; then
-            ALLOW_DATE="--allow-verified-fields"
-          elif python3 scripts/pr_changed_entries.py \
-            --old /tmp/pr-base-entries.json --new data/entries.json \
-            --output /tmp/pr-date-check.json --include-verified-fields; then
-            if [ "$(python3 -c "import json;print(json.load(open('/tmp/pr-date-check.json'))['verified_field_changes'])" )" != "0" ]; then
-              echo "::error::lastVerified/verified_at 变更必须随 review-approved 提交，并由审核人确认真实核验日期"
-              exit 1
-            fi
-          fi
-          python3 scripts/pr_changed_entries.py \
-            --old /tmp/pr-base-entries.json \
-            --new data/entries.json \
-            --output /tmp/pr-changed-entries.json \
-            $ALLOW_DATE
-          python3 scripts/validate_intake.py \
-            --changed-file /tmp/pr-changed-entries.json \
-            --all-supplied
           python3 -m unittest scripts.test_remediation_report -v
           python3 -m unittest scripts.test_pr_changed_entries -v
 
@@ -186,11 +145,7 @@ jobs:
           python3 scripts/validate_intake.py \
             --changed-file /tmp/pr-changed-entries.json \
             --all-supplied
-          # 全量强制：任何 PR 都必须带 review-approved，缺标签直接 fail。
-          # 不再按路径跳过，避免非受管路径 PR 的 required check 仍显示 success（#518）。
-          if ! printf '%s' "$LABELS" | grep -q '"review-approved"'; then
-            echo "::error::所有 PR 必须带 review-approved 标签（审核通过后由审核人添加）。"
-            exit 1
+
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -264,3 +219,49 @@ jobs:
           CHANGED=$(git -c core.quotepath=false diff --name-only "origin/$BASE...HEAD")
           echo "变更文件："
           printf '%s\n' "$CHANGED"
+          # 全量强制：任何 PR 都必须带 review-approved，缺标签直接 fail。
+          # 不再按路径跳过，避免非受管路径 PR 的 required check 仍显示 success（#518）。
+          if ! printf '%s' "$LABELS" | grep -q '"review-approved"'; then
+            echo "::error::所有 PR 必须带 review-approved 标签（审核通过后由审核人添加）。"
+            exit 1
+          fi
+          echo "✅ 已带 review-approved 标签"
+
+      - name: 待审批次不得与主库同 PR 合并
+        env:
+          BASE: ${{ needs.meta.outputs.base }}
+        run: python3 scripts/check_intake_status.py --base "origin/$BASE"
+
+      - name: 补录 Commit Status（供 Repository Ruleset 核验）
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ needs.meta.outputs.head_sha }}
+          JOB_CONTEXT: "审核状态闸门"
+          CONCLUSION: ${{ job.status }}
+        run: |
+          python3 - <<'PYINNER'
+          import json, os, urllib.request
+          sha = os.environ["HEAD_SHA"]
+          context = os.environ["JOB_CONTEXT"]
+          conclusion = os.environ["CONCLUSION"]
+          token = os.environ["GH_TOKEN"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          state_map = {"success": "success", "failure": "failure", "cancelled": "failure", "skipped": "failure"}
+          state = state_map.get(conclusion, "pending")
+          url = f"https://api.github.com/repos/{repo}/statuses/{sha}"
+          data = json.dumps({"state": state, "context": context, "description": f"content-intake review-gate: {conclusion}"}).encode()
+          req = urllib.request.Request(url, data=data, method="POST", headers={
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          })
+          try:
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  body = json.loads(resp.read())
+                  print(f"  ✓ commit status posted: state={body.get('state')}, context={body.get('context')}, sha={body.get('sha')}, id={body.get('id')}")
+          except urllib.error.HTTPError as e:
+              print(f"  ✗ commit status POST HTTP {e.code}: {e.read().decode()}")
+          except Exception as e:
+              print(f"  ✗ commit status POST 异常: {e}")
+          PYINNER
