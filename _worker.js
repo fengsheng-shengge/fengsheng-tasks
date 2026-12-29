@@ -6528,23 +6528,21 @@ $1    <!-- 风声分隔装饰 -->`
           + '</a>';
       }).join('')
     + '</div>';
-  // 插入到主内容区末尾（找 main 或 .main-content，否则 body 末尾）
-  var target = document.querySelector('main') || document.querySelector('.main-content') || document.querySelector('.content') || document.body;
-  target.appendChild(block);
-  // 删除原有的空"课程资料"卡片（.card.mt-4 且 .card-body 为空）
+  // 删除原有的空"课程资料"卡片（先删除，再注入新块）
   var emptyCards = Array.from(document.querySelectorAll('.card.mt-4'));
   emptyCards.forEach(function(card){
-    // 确认是"课程资料"标题的卡片
-    var title = card.querySelector('.card-title');
-    if (title && title.textContent.indexOf('课程资料') !== -1) {
+    // 确认是"课程资料"卡片（任意子元素文本含"课程资料"）
+    if (card.textContent.indexOf('课程资料') !== -1) {
       var body = card.querySelector('.card-body');
-      // 检查 body 是否真的为空（innerHTML 去标签后只剩空白）
       var isEmpty = !body || body.innerHTML.replace(/<[^>]*>/g, '').trim() === '';
       if (isEmpty) {
         card.parentNode.removeChild(card);
       }
     }
   });
+  // 插入到主内容区末尾（找 main 或 .main-content，否则 body 末尾）
+  var target = document.querySelector('main') || document.querySelector('.main-content') || document.querySelector('.content') || document.body;
+  target.appendChild(block);
   // 兜底：找"暂无课程资料"文本元素
   var emptyEls = Array.from(document.querySelectorAll('*')).filter(function(el){ return el.children.length === 0 && el.textContent && el.textContent.trim() === '暂无课程资料'; });
   emptyEls.forEach(function(el){
