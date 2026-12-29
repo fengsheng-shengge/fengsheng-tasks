@@ -830,6 +830,39 @@ function recordD1Success() {
   }
 }
 
+// D1 免费额度（每日 rows read）耗尽不是瞬时故障：D1 会拒绝所有查询直到 UTC 零点，
+// 客户端拿到 503 只会退避重试，无法自愈。埋点是 best-effort 链路，不能让它把
+// 一次普通首访变成 5xx（2026-12-29 场景练习页首访 /api/event 503 即此链路）。
+// 命中后 isolate 内冷却 5 分钟再试探，避免每个事件都去打一次必然失败的 D1 查询。
+let _d1QuotaExhaustedUntil = 0;
+const D1_QUOTA_RETRY_MS = 5 * 60_000;
+
+function isD1QuotaError(err) {
+  const message = String(err && err.message || err || '');
+  return /exceeded D1's free tier|daily row read limit/i.test(message);
+}
+
+function markD1QuotaExhausted(err) {
+  _d1QuotaExhaustedUntil = Date.now() + D1_QUOTA_RETRY_MS;
+  recordD1Failure();
+  console.error('D1 QUOTA EXHAUSTED: tracking writes fail-soft for 5min;', String(err && err.message || err || '').slice(0, 120));
+}
+
+function isD1QuotaExhausted() {
+  return _d1QuotaExhaustedUntil > Date.now();
+}
+
+function d1QuotaDroppedResponse(dropped, extra = {}) {
+  return jsonResponse({
+    ok: false,
+    stored: 0,
+    dropped,
+    reason: 'd1_quota_exhausted',
+    retry_at: 'next UTC midnight',
+    ...extra,
+  });
+}
+
 async function safeD1Query(db, query, bindings = [], fallback = null) {
   if (!db) return fallback;
   if (_d1CircuitOpen) {
@@ -1949,6 +1982,11 @@ async function handleEvent(request, env) {
       }
     }
     if (trackingEvents.length && env.DB) {
+      // 额度已耗尽时直接软失败：不再打 D1，也不回 503（首访页面不该看到 5xx）。
+      if (isD1QuotaExhausted()) {
+        console.warn(`events: D1 quota exhausted, dropped ${trackingEvents.length} tracking event(s)`);
+        return d1QuotaDroppedResponse(trackingEvents.length);
+      }
       const stmt = env.DB.prepare(
         'INSERT OR IGNORE INTO events (uid, event_type, url, page, product, title, referrer, utm_source, utm_medium, utm_campaign, ref, source, ua, screen, vp, locale, data, ts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       );
@@ -2004,9 +2042,12 @@ async function handleEvent(request, env) {
         // 2026-11-05：写入失败原来被 catch 吞掉只回 {ok:true}，
         // 调用方以为写成功了 —— 埋点在 D1 出问题时就是这样悄悄丢掉的。
         // 2026-12-17 v4：内部错误串只进日志/告警，响应体只给通用文案 + 错误码。
-        // 旧实现把 "D1_ERROR: ... daily row read limit / SELECT ..." 原样回显给公网，
-        // 等于把额度状态、SQL 片段、表名一起泄露。
+        // 2026-12-29：额度耗尽属于「今天一定写不进」的上游状态，明确丢弃并回固定枚举（不泄露内部串）。
         console.error('events: DB write failed', (e && e.message) || e);
+        if (isD1QuotaError(e)) {
+          markD1QuotaExhausted(e);
+          return d1QuotaDroppedResponse(accepted.length, { skipped, page_cleared: clearedPage });
+        }
         return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY' }, 503, { 'Retry-After': '30' });
       }
       // 2026-12-17 去重口径：只有 meta.changes > 0 的事件才真正落库。
@@ -2045,8 +2086,13 @@ async function handleEvent(request, env) {
       console.log(`events: received ${trackingEvents.length} event(s) (no DB, not persisted)`);
     }
   } catch (e) {
-    // 2026-12-17 v4：同 DB 写入分支 —— 内部原因只进日志，对外只给通用码。
+    // 2026-12-17 v4：内部原因只进日志，对外只给通用码。
+    // 2026-12-29：额度耗尽明确丢弃，回固定枚举。
     console.error('events: write failed', (e && e.message) || e);
+    if (isD1QuotaError(e)) {
+      markD1QuotaExhausted(e);
+      return d1QuotaDroppedResponse(0);
+    }
     return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY' }, 503, { 'Retry-After': '30' });
   }
   return jsonResponse({ ok: true });
@@ -3024,6 +3070,7 @@ async function handleStatsHealth(request, env) {
     circuit_breaker: _d1CircuitOpen ? 'open' : 'closed',
     degraded_mode: _degradedMode,
     error_count: _errorCount,
+    d1_quota_exhausted: isD1QuotaExhausted(),
     updated: now,
     version: 'v20261120-prod',
   };
@@ -6510,6 +6557,8 @@ $1    <!-- 风声分隔装饰 -->`
 (function(){
   // 避免重复注入
   if (document.getElementById('wt-materials-block')) return;
+  // 等 DOM 完全渲染后再执行
+  function init() {
   var block = document.createElement('div');
   block.id = 'wt-materials-block';
   block.style.cssText = 'background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);padding:24px;margin:20px 0;';
@@ -6528,15 +6577,58 @@ $1    <!-- 风声分隔装饰 -->`
           + '</a>';
       }).join('')
     + '</div>';
+  // 删除原有的空"课程资料"卡片（先删除，再注入新块）
+  var emptyCards = Array.from(document.querySelectorAll('.card.mt-4'));
+  emptyCards.forEach(function(card){
+    // 确认是"课程资料"卡片（任意子元素文本含"课程资料"）
+    if (card.textContent.indexOf('课程资料') !== -1) {
+      var body = card.querySelector('.card-body');
+      var isEmpty = !body || body.innerHTML.replace(/<[^>]*>/g, '').trim() === '';
+      if (isEmpty) {
+        card.parentNode.removeChild(card);
+      }
+    }
+  });
   // 插入到主内容区末尾（找 main 或 .main-content，否则 body 末尾）
   var target = document.querySelector('main') || document.querySelector('.main-content') || document.querySelector('.content') || document.body;
   target.appendChild(block);
-  // 同时替换原有的"暂无课程资料"空状态文本（如果存在）
+  // 兜底：找"暂无课程资料"文本元素
   var emptyEls = Array.from(document.querySelectorAll('*')).filter(function(el){ return el.children.length === 0 && el.textContent && el.textContent.trim() === '暂无课程资料'; });
-  emptyEls.forEach(function(el){ el.textContent = '已挂载 24 份资料，请点击下方课程包下载'; el.style.color = '#1a3d24'; el.style.fontWeight = '600'; });
+  emptyEls.forEach(function(el){
+    var toRemove = el;
+    for (var i = 0; i < 3; i++) {
+      if (toRemove.parentElement && toRemove.parentElement.style && (toRemove.parentElement.style.padding || toRemove.parentElement.style.background || toRemove.parentElement.style.border)) {
+        toRemove = toRemove.parentElement;
+      } else {
+        break;
+      }
+    }
+    if (toRemove && toRemove.parentNode) toRemove.parentNode.removeChild(toRemove);
+  });
+  // /study 页：DAY 卡片等高（找含 "DAY " 标题的 .card.card-padded）
+  var dayCards = Array.from(document.querySelectorAll('.card.card-padded'));
+  dayCards.forEach(function(card){
+    var title = card.querySelector('.card-title, .flex.items-center');
+    if (title && title.textContent.indexOf('DAY ') !== -1) {
+      card.style.minHeight = '260px';
+      card.style.display = 'flex';
+      card.style.flexDirection = 'column';
+    }
+  });
+  } // end init()
+  // DOM 渲染完成后执行
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 })();
 </script>`;
-            html = html.replace('</body>', materialsInjectJS + '</body>');
+            if (html.indexOf('</body>') !== -1) {
+              html = html.replace('</body>', materialsInjectJS + '</body>');
+            } else {
+              html = html + materialsInjectJS;
+            }
           }
           // V5: 全站统一微软雅黑 + 排版优化（所有 wotu-sys 页面）
           const globalTypeCSS = `<style>
@@ -6625,7 +6717,17 @@ table tbody tr:last-child td{border-bottom:none !important}
 .card-padded,.card{padding:20px 24px !important;}
 /* 网格布局（修复 grid-2 未生效） */
 .grid-2{display:grid !important;grid-template-columns:1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;}
-.grid-3{display:grid !important;grid-template-columns:1fr 1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;}
+.grid-3{display:grid !important;grid-template-columns:1fr 1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;align-items:flex-start !important;}
+/* 学员工作台：外层+内层 .grid-2.mb-4 都按内容高度对齐（不再等高撑高） */
+.grid-2.mb-4{align-items:start !important;}
+/* /study 页：DAY 卡片统一最小高度（.card.card-padded 是全局类，用页面路径限定） */
+body:has([data-page="study"]) .card.card-padded,
+body:has(.card-title:contains("DAY 1")) .card.card-padded{min-height:260px !important;display:flex !important;flex-direction:column !important;}
+/* 空课程资料块删除（.card.mt-4 且 .card-body 为空） */
+.card.mt-4:has(.card-body:empty){display:none !important;}
+/* 引用条/分割线金色→深绿 */
+blockquote, .quote-block{border-left-color:#1a3d24 !important;}
+hr, .divider{border-color:#1a3d24 !important;}
 @media(max-width:768px){.grid-2,.grid-3{grid-template-columns:1fr !important;}}
 </style>`;
           if (path.startsWith('/wotu-sys')) {
