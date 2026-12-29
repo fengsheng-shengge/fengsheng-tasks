@@ -21,7 +21,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -206,6 +206,32 @@ for (const width of [360, 390, 480, 500]) {
     );
   });
 }
+
+// ===== 2026-12-29 增量：岗位数据资产路径静态断言 =====
+// 回归背景：wotu/job-page.js 曾请求 /data/v3/packs.json（线上 404、仓库无此文件），
+// 导致 /wotu/broker/、/wotu/lease/ hero 显示「岗位信息加载失败 HTTP 404」、
+// 不渲染 .hero-cta-small，arch-validation 打红并阻断部署。
+// 本断言不依赖 Chrome：校验脚本内站内资产地址在仓库中真实存在，且指向唯一资产 /wotu/packs.json。
+test('job-page.js 岗位数据资产路径必须是仓库内真实文件（防 404 回归）', () => {
+  const js = readFileSync(path.join(ROOT, 'wotu/job-page.js'), 'utf8');
+  const targets = [...js.matchAll(/fetch\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+  const assets = targets.filter((u) => u.startsWith('/') && !u.startsWith('/api/'));
+
+  assert.ok(
+    assets.length > 0,
+    `job-page.js 未找到站内资产 fetch 地址，实际：${JSON.stringify(targets)}`
+  );
+  assert.ok(
+    assets.includes('/wotu/packs.json'),
+    `岗位数据应读取唯一资产 /wotu/packs.json，实际：${JSON.stringify(assets)}（/data/v3/packs.json 线上 404）`
+  );
+  for (const url of assets) {
+    assert.ok(
+      existsSync(path.join(ROOT, url)),
+      `${url} 在仓库中不存在，线上必然 404（岗位页 hero 会退化为加载失败）`
+    );
+  }
+});
 
 // ===== 2026-12-19 增量：≤480 断点岗位 CTA 触达高度 ≥44px & 四页 360px 无横向溢出 =====
 // 四个页面共用两套样式：/wotu/ 与 /wotu/PRE-BROKER/ 用 wotu/index.html 内联 <style>，

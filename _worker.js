@@ -6531,12 +6531,50 @@ $1    <!-- 风声分隔装饰 -->`
   // 插入到主内容区末尾（找 main 或 .main-content，否则 body 末尾）
   var target = document.querySelector('main') || document.querySelector('.main-content') || document.querySelector('.content') || document.body;
   target.appendChild(block);
-  // 同时替换原有的"暂无课程资料"空状态文本（如果存在）
+  // 删除原有的空"课程资料"卡片（.card.mt-4 且 .card-body 为空）
+  var emptyCards = Array.from(document.querySelectorAll('.card.mt-4'));
+  emptyCards.forEach(function(card){
+    // 确认是"课程资料"标题的卡片
+    var title = card.querySelector('.card-title');
+    if (title && title.textContent.indexOf('课程资料') !== -1) {
+      var body = card.querySelector('.card-body');
+      // 检查 body 是否真的为空（innerHTML 去标签后只剩空白）
+      var isEmpty = !body || body.innerHTML.replace(/<[^>]*>/g, '').trim() === '';
+      if (isEmpty) {
+        card.parentNode.removeChild(card);
+      }
+    }
+  });
+  // 兜底：找"暂无课程资料"文本元素
   var emptyEls = Array.from(document.querySelectorAll('*')).filter(function(el){ return el.children.length === 0 && el.textContent && el.textContent.trim() === '暂无课程资料'; });
-  emptyEls.forEach(function(el){ el.textContent = '已挂载 24 份资料，请点击下方课程包下载'; el.style.color = '#1a3d24'; el.style.fontWeight = '600'; });
+  emptyEls.forEach(function(el){
+    var toRemove = el;
+    for (var i = 0; i < 3; i++) {
+      if (toRemove.parentElement && toRemove.parentElement.style && (toRemove.parentElement.style.padding || toRemove.parentElement.style.background || toRemove.parentElement.style.border)) {
+        toRemove = toRemove.parentElement;
+      } else {
+        break;
+      }
+    }
+    if (toRemove && toRemove.parentNode) toRemove.parentNode.removeChild(toRemove);
+  });
+  // /study 页：DAY 卡片等高（找含 "DAY " 标题的 .card.card-padded）
+  var dayCards = Array.from(document.querySelectorAll('.card.card-padded'));
+  dayCards.forEach(function(card){
+    var title = card.querySelector('.card-title, .flex.items-center');
+    if (title && title.textContent.indexOf('DAY ') !== -1) {
+      card.style.minHeight = '260px';
+      card.style.display = 'flex';
+      card.style.flexDirection = 'column';
+    }
+  });
 })();
 </script>`;
-            html = html.replace('</body>', materialsInjectJS + '</body>');
+            if (html.indexOf('</body>') !== -1) {
+              html = html.replace('</body>', materialsInjectJS + '</body>');
+            } else {
+              html = html + materialsInjectJS;
+            }
           }
           // V5: 全站统一微软雅黑 + 排版优化（所有 wotu-sys 页面）
           const globalTypeCSS = `<style>
@@ -6625,7 +6663,17 @@ table tbody tr:last-child td{border-bottom:none !important}
 .card-padded,.card{padding:20px 24px !important;}
 /* 网格布局（修复 grid-2 未生效） */
 .grid-2{display:grid !important;grid-template-columns:1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;}
-.grid-3{display:grid !important;grid-template-columns:1fr 1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;}
+.grid-3{display:grid !important;grid-template-columns:1fr 1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;align-items:flex-start !important;}
+/* 学员工作台：外层+内层 .grid-2.mb-4 都按内容高度对齐（不再等高撑高） */
+.grid-2.mb-4{align-items:start !important;}
+/* /study 页：DAY 卡片统一最小高度（.card.card-padded 是全局类，用页面路径限定） */
+body:has([data-page="study"]) .card.card-padded,
+body:has(.card-title:contains("DAY 1")) .card.card-padded{min-height:260px !important;display:flex !important;flex-direction:column !important;}
+/* 空课程资料块删除（.card.mt-4 且 .card-body 为空） */
+.card.mt-4:has(.card-body:empty){display:none !important;}
+/* 引用条/分割线金色→深绿 */
+blockquote, .quote-block{border-left-color:#1a3d24 !important;}
+hr, .divider{border-color:#1a3d24 !important;}
 @media(max-width:768px){.grid-2,.grid-3{grid-template-columns:1fr !important;}}
 </style>`;
           if (path.startsWith('/wotu-sys')) {
