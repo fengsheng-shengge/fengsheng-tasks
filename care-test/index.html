@@ -392,6 +392,11 @@ window.FSJson = (function () {
         ⏱ <span data-intro-footer-time>题库加载后显示实际题量 · 答题进度仅在本次页面内保留，刷新或退出后需重新开始</span>
       </div>
     </div>
+
+    <!-- 岗位入口（P2）：测完想直接上手 → 租赁管家实训，不改导航 IA -->
+    <div style="margin-top:12px;padding:12px 14px;border:1px solid #e8e4da;border-radius:10px;background:#f7f5f0;text-align:center;font-size:13px;color:#555;line-height:1.7;">
+      测完想马上上手接单？<a href="/wotu/?job=lease" style="color:#1a3d24;font-weight:700;">30 天租赁管家实训 →</a>
+    </div>
   </div>
 </div>
 
@@ -2497,9 +2502,9 @@ window.addEventListener('beforeunload', function() {
  * 批量更新页面中标记的硬编码数字，彻底消除"词条数/题库数/域数"漂移风险。
  *
  * 使用方式（两步）：
- *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+ *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，用 — 占位，运行时由 truth 注入：
  *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
- *        <span data-truth="summary.domains_count">37</span> 个知识域
+ *        <span data-truth="summary.domains_count">—</span> 个知识域
  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
@@ -2517,7 +2522,7 @@ window.addEventListener('beforeunload', function() {
  *
  * 数据源优先级：
  *   ① /data/truth.json（单一事实源，默认）
- *   ② 失败则保留硬编码 fallback，不白屏
+ *   ② 失败则保留占位符，不白屏
  * ======================================================================== */
 
 (function () {
