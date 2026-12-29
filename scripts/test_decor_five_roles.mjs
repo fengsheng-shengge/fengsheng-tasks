@@ -415,5 +415,5 @@ test('meta description 数字与计数事实源一致（防文案漂移）', () 
   assert.ok(coreMeta.includes(`硬技能 ${counts.hard_dims} 维`), 'core-courses meta 硬技能维数漂移');
   assert.ok(coreMeta.includes(`软技能 ${counts.soft_dims} 维`), 'core-courses meta 软技能维数漂移');
   const extMeta = read('academy/ext-courses/index.html').match(/<meta name="description" content="([^"]+)"/)[1];
-  assert.ok(extMeta.includes(`已上架 ${counts.ext_courses} 门`), `ext meta 应为已上架 ${counts.ext_courses} 门`);
+  assert.ok(extMeta.includes(`已上架 ${counts.ext_courses} 条`), `ext meta 应为已上架 ${counts.ext_courses} 条`);
 });
