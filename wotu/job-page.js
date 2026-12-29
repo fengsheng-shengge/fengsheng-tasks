@@ -11,7 +11,7 @@
   var currentJobId = (document.body.getAttribute('data-job') || '').trim();
   var packsData = null;
 
-  fetch('/data/v3/packs.json')
+  fetch('/wotu/packs.json')
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(function (data) {
       packsData = data;
