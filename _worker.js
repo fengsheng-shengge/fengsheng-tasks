@@ -6570,7 +6570,11 @@ $1    <!-- 风声分隔装饰 -->`
   });
 })();
 </script>`;
-            html = html.replace('</body>', materialsInjectJS + '</body>');
+            if (html.indexOf('</body>') !== -1) {
+              html = html.replace('</body>', materialsInjectJS + '</body>');
+            } else {
+              html = html + materialsInjectJS;
+            }
           }
           // V5: 全站统一微软雅黑 + 排版优化（所有 wotu-sys 页面）
           const globalTypeCSS = `<style>
