@@ -89,6 +89,12 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
+  /* 页面级语义标题：只给读屏和抓取用，不参与视觉层级（目录/条目视图的可见标题仍是 h1） */
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+  }
+
   /* ===== 目录视图（无 id 时降级） ===== */
   .dir-header { margin-bottom: 20px; }
   .dir-header h1 { font-size: 20px; font-weight: 700; margin: 0 0 6px; }
@@ -426,6 +432,7 @@
 <div class="container" id="main">
   <!-- Loading state -->
   <div class="loading" id="loading">
+    <h1 class="sr-only">循证依据 · 风声聚匠星云</h1>
     <div class="spinner"></div>
     <p>正在加载循证依据…</p>
   </div>
@@ -474,7 +481,7 @@
         });
         loadDomainEvidence('');
       })
-      .catch(() => { main.innerHTML = '<div class="error-box"><h3>⚠️ 加载失败</h3><p>请稍后重试。</p><p style="margin-top:12px;"><a href="/workspace/">← 回到工作台</a></p></div>'; });
+      .catch(() => { main.innerHTML = '<div class="error-box"><h1 class="sr-only">循证依据 · 风声聚匠星云</h1><h3>⚠️ 加载失败</h3><p>请稍后重试。</p><p style="margin-top:12px;"><a href="/workspace/">← 回到工作台</a></p></div>'; });
 
     function loadDomainEvidence(domain){
       var list = document.getElementById('dir-list');
@@ -512,6 +519,7 @@
       if(!data || !data.id){
         main.innerHTML = `
           <div class="error-box" id="evidenceEmptyState">
+            <h1 class="sr-only">循证依据 · 风声聚匠星云</h1>
             <h3>❌ 未找到该依据</h3>
             <p>ID <code>${id}</code> 在知识底座中不存在。</p>
             <p style="margin-top:12px;"><a href="/workspace/">← 回到工作台</a></p>
@@ -526,6 +534,7 @@
       loading.remove();
       main.innerHTML = `
         <div class="error-box">
+          <h1 class="sr-only">循证依据 · 风声聚匠星云</h1>
           <h3>⚠️ 加载失败</h3>
           <p>${err.message || '网络异常，请稍后重试'}</p>
           <p style="margin-top:12px;"><a href="javascript:location.reload()">🔄 刷新</a> · <a href="/workspace/">← 工作台</a></p>
