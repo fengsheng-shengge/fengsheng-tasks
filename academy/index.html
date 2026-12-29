@@ -880,9 +880,9 @@ window.FSJson = (function () {
  * 批量更新页面中标记的硬编码数字，彻底消除"词条数/题库数/域数"漂移风险。
  *
  * 使用方式（两步）：
- *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
+ *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，用 — 占位，运行时由 truth 注入：
  *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
- *        <span data-truth="summary.domains_count">37</span> 个知识域
+ *        <span data-truth="summary.domains_count">—</span> 个知识域
  *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
@@ -900,7 +900,7 @@ window.FSJson = (function () {
  *
  * 数据源优先级：
  *   ① /data/truth.json（单一事实源，默认）
- *   ② 失败则保留硬编码 fallback，不白屏
+ *   ② 失败则保留占位符，不白屏
  * ======================================================================== */
 
 (function () {
