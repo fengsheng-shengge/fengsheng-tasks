@@ -9,9 +9,8 @@
 //   默认对全部包硬闸；仅 R11_EXEMPT_PACKS 内五个在产包豁免——findings 仍可由 auditPackSources / onR11Findings 读取，不并入 errs。
 //   存量债 93 处见 #672（生哥 2026-12-24 拍板，各包下一轮复审时随包清）。
 //   独立体检模式：node academy/pack-config-validator.mjs --r5 <pack.json...>
-import fs from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+// 注意：本文件同时被浏览器（academy/pack/index.html ← content-pack.mjs）静态导入，
+//       node 内置模块只能在 Node 运行分支里动态加载，禁止顶层 import 'node:*'。
 
 const FORBIDDEN_TERMS = ['权重','内容量','权重占比','重要度排序','赋能','抓手','闭环','生态','壁垒','助力'];
 
@@ -257,28 +256,38 @@ export function auditPackSources(pack){
   return auditPackSourceFindings(pack).map(f=>f.message);
 }
 
-// 独立体检模式：node academy/pack-config-validator.mjs --r5 <pack.content.json ...>
-function runR11Cli(files){
-  if(!files.length){
-    console.error('用法: node academy/pack-config-validator.mjs --r5 <pack.content.json ...>');
-    process.exit(2);
-  }
-  let total=0; const byCode={};
-  for(const f of files){
-    const pack=JSON.parse(fs.readFileSync(path.resolve(f),'utf8'));
-    const findings=auditPackSourceFindings(pack);
-    console.log(`\n== ${pack.packId||path.basename(f)} (${f}) R11 命中 ${findings.length}`);
-    for(const x of findings){ console.log('  · '+x.message); byCode[x.code]=(byCode[x.code]||0)+1; }
-    total+=findings.length;
-  }
-  console.log(`\n合计 ${files.length} 包 / R11 命中 ${total}`+(total?' / 分类 '+JSON.stringify(byCode):''));
-  process.exit(total?1:0);
-}
-
-const isMain=process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url;
-if(isMain){
-  const args=process.argv.slice(2);
-  if(args.includes('--r5')) runR11Cli(args.filter(a=>a!=='--r5'));
-  else console.error('用法: node academy/pack-config-validator.mjs --r5 <pack.content.json ...>');
+// 独立体检模式（仅 Node）：node academy/pack-config-validator.mjs --r5 <pack.content.json ...>
+// 浏览器侧只取 validatePack 等纯函数，不触发下面的 Node 分支，也不加载任何 node 内置模块。
+const isNodeRuntime = typeof process !== 'undefined' && !!(process.versions && process.versions.node);
+if (isNodeRuntime) {
+  void (async () => {
+    const [{ default: fs }, { default: path }, { pathToFileURL }] = await Promise.all([
+      import('node:fs'),
+      import('node:path'),
+      import('node:url'),
+    ]);
+    const runR11Cli = (files) => {
+      if (!files.length) {
+        console.error('用法: node academy/pack-config-validator.mjs --r5 <pack.content.json ...>');
+        process.exit(2);
+      }
+      let total = 0; const byCode = {};
+      for (const f of files) {
+        const pack = JSON.parse(fs.readFileSync(path.resolve(f), 'utf8'));
+        const findings = auditPackSourceFindings(pack);
+        console.log(`\n== ${pack.packId || path.basename(f)} (${f}) R11 命中 ${findings.length}`);
+        for (const x of findings) { console.log('  · ' + x.message); byCode[x.code] = (byCode[x.code] || 0) + 1; }
+        total += findings.length;
+      }
+      console.log(`\n合计 ${files.length} 包 / R11 命中 ${total}` + (total ? ' / 分类 ' + JSON.stringify(byCode) : ''));
+      process.exit(total ? 1 : 0);
+    };
+    const isMain = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+    if (isMain) {
+      const args = process.argv.slice(2);
+      if (args.includes('--r5')) runR11Cli(args.filter(a => a !== '--r5'));
+      else console.error('用法: node academy/pack-config-validator.mjs --r5 <pack.content.json ...>');
+    }
+  })();
 }
 export default validatePack;

@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>岗位能力维度 · v1.4.2 | 风声聚匠星云</title>
-<meta name="description" content="风声学习成长中心 · v1.4.2 分域维度：按 domain 查四套维度词汇表，按岗位只画有做法的维度。">
+<title>岗位能力维度 | 风声聚匠星云</title>
+<meta name="description" content="风声学习成长中心 · 分域维度：按 domain 查四套维度词汇表，按岗位只画有做法的维度。">
 <link rel="stylesheet" href="/assets/fs-vi.css">
 <style>
 .notice{background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid var(--red);border-radius:8px;padding:12px 16px;margin:12px 0;font-size:13px;color:#7a4a22;line-height:1.8}
@@ -54,7 +54,7 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
 </noscript>
 
 <div class="wrap">
-  <div class="top"><a href="/academy/">← 学习成长中心</a><span id="ds-version">v1.4.2</span></div>
+  <div class="top"><a href="/academy/">← 学习成长中心</a><span id="ds-version">—</span></div>
   <h1>岗位能力维度</h1>
   <p class="lead">按域查维度词汇表，按岗位只画有做法的维度。排序只看做法条数，条数不等于重要度。</p>
   <div class="notice" id="context-notice" hidden></div>
@@ -100,6 +100,13 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
   }
 
   function render() {
+    // 版本号只从字典 version 派生，页面不再写死；标题/描述/标签同步同一口径。
+    const versionLabel = "v" + dataset.version;
+    document.title = "岗位能力维度 · " + versionLabel + " | 风声聚匠星云";
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) {
+      metaDesc.setAttribute("content", "风声学习成长中心 · " + versionLabel + " 分域维度：按 domain 查四套维度词汇表，按岗位只画有做法的维度。");
+    }
     // 缺 domain/position 参数或未知域/未知岗位：一律给明确默认提示，不留空白页或空卡片。
     const domainCtx = resolveDomainContext({
       domainParam: params.get("domain"),
@@ -176,7 +183,7 @@ h1{font-size:30px;line-height:1.25;margin:0 0 8px;color:var(--green)}
     ).join("");
     $("soft-note").textContent = `素养维度只画 drawable=true 的 ${soft.drawable.length} 个；pending 只显示“待补”，不画 0 分。`;
     $("domain-view").hidden = false;
-    $("ds-version").textContent = "v" + dataset.version;
+    $("ds-version").textContent = versionLabel;
   }
 
   fetch(DATASET_PATH, { cache: "no-cache" })
