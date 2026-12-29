@@ -1,5 +1,5 @@
 /* 沃土计划 · 独立岗位页渲染脚本
- * 页面通过 <body data-job="broker"> 固定岗位，数据全部读取 /data/v3/packs.json。
+ * 页面通过 <body data-job="broker"> 固定岗位，数据全部读取 /wotu/packs.json。
  */
 (function () {
   'use strict';
@@ -11,7 +11,7 @@
   var currentJobId = (document.body.getAttribute('data-job') || '').trim();
   var packsData = null;
 
-  fetch('/data/v3/packs.json')
+  fetch('/wotu/packs.json')
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(function (data) {
       packsData = data;
