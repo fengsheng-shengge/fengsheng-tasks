@@ -12,7 +12,7 @@ data/quiz_loadable.json — 题库五条可加载判定明细（T11 阶段 0）�
   quiz_files_total  40,491  内部，题库文件行数合计（PR-4′ 不变式 I-1）
   quiz_unique_total 15,176  内部，唯一题干（与 audit_quiz_duplicates.py 同源）
   self_test_total      215  外部，页面自测（care-test 实际消费的题库）
-  exam_cap             240  外部，页面考核（academy/exam 单次组卷上限）
+  exam_cap             240  外部，页面考核备选池（academy/exam 可抽题总量，非单次组卷）
 页面/meta/og/JSON-LD 只允许出现 215 / 240。
 
 由 scripts/build_truth.py 自动生成。
@@ -369,6 +369,17 @@ def build_exam_metrics(base=BASE):
     transaction_dims = _extract_js_object_literal(html, 'EXAM_DB') or {}
     decor_dims = _extract_js_object_literal(html, 'EXAM_DB_DECOR') or {}
     core = sum(transaction_dims.values())
+    # 单次组卷题数（不是题库量）：默认每维 10 题；DECOR 分支把它改为 5 题。
+    q_per_dim = 10
+    m = re.search(r'var\s+EXAM_Q_PER_DIM\s*=\s*(\d+)', html)
+    if m:
+        q_per_dim = int(m.group(1))
+    decor_q_per_dim = 5
+    m = re.search(r"EXAM_Q_PER_DIM\s*=\s*(\d+);\s*//\s*DECOR", html)
+    if m:
+        decor_q_per_dim = int(m.group(1))
+    transaction_per_paper = len(transaction_dims) * q_per_dim
+    decor_per_paper = len(decor_dims) * decor_q_per_dim
     # getMergedExamDB(capPerDim=20)：每维硬编码 10 + 最多 10 道 qbank 扩充。
     # 用真实自测 qbank 各维可用题数计算理论上限，避免再次写死。
     qbank_path = os.path.join(base, 'data', 'v3', 'quiz.json')
@@ -387,11 +398,13 @@ def build_exam_metrics(base=BASE):
     return {
         'transaction_core_questions': core,
         'transaction_max_questions': max_total,
+        'transaction_per_paper_questions': transaction_per_paper,
         'decor_questions': sum(decor_dims.values()),
+        'decor_per_paper_questions': decor_per_paper,
         'cap': max_total,
         'transaction_dimensions': transaction_dims,
         'decor_dimensions': decor_dims,
-        'note': 'core=页面内嵌精选；max=cap=合并 qbank 后理论上限（按题干去重后可能略低）',
+        'note': 'max=cap=考核备选池（每维硬编码 + 最多 10 道 qbank 扩充，去重后可能略低）；*_per_paper_questions=单次组卷题数',
     }
 
 
@@ -551,7 +564,9 @@ def build_truth_with_loadable(probe_url=None, attempts=QUIZ_PROBE_ATTEMPTS):
         'knowledge_quiz_unique': truth['quiz']['knowledge_quiz_unique'],
         'exam_transaction_core_questions': truth['exam']['transaction_core_questions'],
         'exam_transaction_max_questions': truth['exam']['transaction_max_questions'],
+        'exam_transaction_per_paper_questions': truth['exam']['transaction_per_paper_questions'],
         'exam_decor_questions': truth['exam']['decor_questions'],
+        'exam_decor_per_paper_questions': truth['exam']['decor_per_paper_questions'],
         'scene_cards_total': truth['scene_cards']['total'],
         'word_count_estimate': truth['entries']['word_count_estimate'],
         'per_entry_avg_chars': truth['entries']['word_count_estimate'] // max(len(entries), 1),
@@ -653,6 +668,8 @@ def main(argv=None):
             'exam': {
                 'cap': truth['exam']['cap'],
                 'transaction_max_questions': truth['exam']['transaction_max_questions'],
+                'transaction_per_paper_questions': truth['exam']['transaction_per_paper_questions'],
+                'decor_per_paper_questions': truth['exam']['decor_per_paper_questions'],
             },
         }, ensure_ascii=False))
         for warning in loadable['summary']['warnings']:

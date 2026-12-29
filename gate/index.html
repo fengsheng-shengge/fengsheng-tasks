@@ -132,11 +132,11 @@ button:disabled{opacity:.6;cursor:not-allowed}
   <div class="badge">内部页面</div>
   <h1>内部访问</h1>
   <p class="sub">此页面仅供内部使用，请输入访问口令。</p>
-  <form id="gateForm">
-    <input id="pass" type="password" placeholder="访问口令" autocomplete="current-password" required>
+  <form id="gateForm" novalidate>
+    <input id="pass" type="password" placeholder="访问口令" autocomplete="current-password" aria-required="true" aria-describedby="msg" required>
     <button type="submit" id="submitBtn">进入</button>
   </form>
-  <div class="msg" id="msg"></div>
+  <div class="msg" id="msg" role="alert" aria-live="assertive"></div>
   <a class="back" href="/">← 返回首页</a>
 </main>
 <script>
@@ -151,11 +151,20 @@ button:disabled{opacity:.6;cursor:not-allowed}
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     msg.textContent = '';
+    var pass = (input.value || '').trim();
+    // 空提交不再静默：给出可见 + 读屏可感知的提示，并把焦点送回输入框
+    if (!pass) {
+      input.setAttribute('aria-invalid', 'true');
+      msg.textContent = '请输入访问口令后再点「进入」';
+      input.focus();
+      return;
+    }
+    input.removeAttribute('aria-invalid');
     btn.disabled = true;
     fetch('/api/internal-gate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pass: input.value })
+      body: JSON.stringify({ pass: pass })
     }).then(function (r) {
       return r.json().then(function (j) { return { status: r.status, body: j }; });
     }).then(function (res) {
@@ -163,12 +172,17 @@ button:disabled{opacity:.6;cursor:not-allowed}
       if (res.status === 200 && res.body && res.body.ok) {
         location.href = next;
       } else {
+        input.setAttribute('aria-invalid', 'true');
         msg.textContent = (res.body && res.body.error) || '口令不正确';
       }
     }).catch(function () {
       btn.disabled = false;
       msg.textContent = '网络异常，请稍后重试';
     });
+  });
+  input.addEventListener('input', function () {
+    if (msg.textContent) msg.textContent = '';
+    input.removeAttribute('aria-invalid');
   });
 })();
 </script>

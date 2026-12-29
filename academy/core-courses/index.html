@@ -80,6 +80,9 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 .card .c-desc{font-size:12.5px;color:var(--fs-muted);line-height:1.7;margin-bottom:10px}
 .card .c-meta{display:flex;gap:10px;font-size:11px;color:var(--fs-muted);flex-wrap:wrap}
 .card .c-meta span{background:var(--fs-line);padding:2px 8px;border-radius:8px}
+/* LS11-103：家装旧维度课标记；与 c-dim 同一行，窄屏自动换行，不改卡片高度与栅格 */
+.card.card-legacy{border-left:3px solid var(--fs-clay)}
+.card .c-legacy-flag{display:inline-block;margin-left:6px;margin-bottom:8px;padding:2px 8px;border-radius:8px;background:#fdf3e8;border:1px solid #e8c9a8;color:#8a4b1f;font-size:10px;font-weight:700;line-height:1.6;vertical-align:1px}
 .card .c-cta{margin-top:12px;font-size:12px;font-weight:600;color:var(--fs-green)}
 
 /* empty / skeleton */
@@ -89,7 +92,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 
 .footer-note{max-width:880px;margin:40px auto 0;padding:22px 24px 34px;border-top:1px solid var(--fs-line);font-size:12px;color:var(--fs-muted);text-align:center;line-height:1.9}
 .footer-note a{color:var(--fs-green);font-weight:600}
-@media(max-width:600px){.course-domain-select{margin-left:0;width:100%}.pg{padding:0 16px}}
+@media(max-width:600px){.course-domain-select{margin-left:0;width:100%;min-height:44px}.pg{padding:0 16px}}
 
 /* ext resources */
 .ext-section{max-width:880px;margin:36px auto 0;padding:0 24px}
@@ -235,16 +238,25 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(
 </style>
 
 <style>
-/* 390px 移动端：顶部导航不横向溢出 */
+/* 390px 移动端：顶部导航不横向溢出；375 下领域切换条整行均分，
+   每个 tab 至少 44×44（原切换条 #ds-special 右边界 454，79px 不可达） */
 @media (max-width: 640px) {
-  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:12px; overflow-x:clip; }
+  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:8px; row-gap:6px; flex-wrap:wrap; overflow-x:clip; }
   .fs-top-links { display:none !important; }
-  .fs-top-actions { margin-left:auto; min-width:0; flex:1 1 0%; overflow-x:auto; scrollbar-width:none; }
+  .fs-top-actions { margin-left:0; min-width:0; flex:1 1 100%; overflow-x:visible; }
+  .domain-switcher { width:100%; margin-right:0; }
+  .ds-tab { flex:1 1 0; min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding:0 4px; }
   .fs-top-logo { flex:0 0 auto; }
+  .fs-top-city, .fs-top-avatar, .ds-label { display:none; }
 }
 </style>
 </head>
 <body>
+<noscript>
+  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
+    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
+  </div>
+</noscript>
 
 <nav class="fs-top-nav">
   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>
@@ -761,6 +773,12 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
       if (nameEl) nameEl.textContent = content.name;
       if (descEl) descEl.textContent = content.desc;
     });
+    // LS11-103：旧维度课标记只属于 DECOR；切到其他领域先清理，避免残留串域
+    hardCards.forEach(({ card }) => {
+      card.classList.remove('card-legacy');
+      const staleFlag = card.querySelector('.c-legacy-flag');
+      if (staleFlag && staleFlag.parentNode) staleFlag.parentNode.removeChild(staleFlag);
+    });
     if (domain !== 'DECOR') {
       // SPECIAL / ASSET / AFTER 当前复用交易课：逐卡标注“通用课”，避免被当成岗位专属课表
       if (domain !== 'TRANSACTION') {
@@ -780,6 +798,16 @@ import { ACADEMY_DOMAINS, buildRolePaths } from '/academy/role-paths.mjs';
       if (dimEl) dimEl.textContent = dim + ' ' + decorNames[index];
       if (nameEl) nameEl.textContent = decorNames[index];
       if (descEl && decorDescs[index]) descEl.textContent = decorDescs[index];
+      // 7 门家装硬技能课正文仍是交易 DIM-1~7 旧维度内容：可见标注 + 读屏可读
+      card.classList.add('card-legacy');
+      if (dimEl && !card.querySelector('.c-legacy-flag')) {
+        const flag = document.createElement('span');
+        flag.className = 'c-legacy-flag';
+        flag.setAttribute('role', 'note');
+        flag.setAttribute('aria-label', '旧维度课，待重写：本课正文仍为交易服务旧维度内容，仅作过渡学习');
+        flag.textContent = '旧维度课 · 待重写';
+        dimEl.insertAdjacentElement('afterend', flag);
+      }
     });
   }
 
