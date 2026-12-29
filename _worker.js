@@ -6637,8 +6637,14 @@ table tbody tr:last-child td{border-bottom:none !important}
 /* 网格布局（修复 grid-2 未生效） */
 .grid-2{display:grid !important;grid-template-columns:1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;}
 .grid-3{display:grid !important;grid-template-columns:1fr 1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;align-items:flex-start !important;}
-/* /study 页 DAY 卡片统一最小高度 + 引用条/分割线金色→深绿 */
-#wt-materials-block + *, .day-card, [class*="day-card"]{min-height:260px !important;display:flex !important;flex-direction:column !important;}
+/* 学员工作台：外层+内层 .grid-2.mb-4 都按内容高度对齐（不再等高撑高） */
+.grid-2.mb-4{align-items:start !important;}
+/* /study 页：DAY 卡片统一最小高度（.card.card-padded 是全局类，用页面路径限定） */
+body:has([data-page="study"]) .card.card-padded,
+body:has(.card-title:contains("DAY 1")) .card.card-padded{min-height:260px !important;display:flex !important;flex-direction:column !important;}
+/* 空课程资料块删除（.card.mt-4 且 .card-body 为空） */
+.card.mt-4:has(.card-body:empty){display:none !important;}
+/* 引用条/分割线金色→深绿 */
 blockquote, .quote-block{border-left-color:#1a3d24 !important;}
 hr, .divider{border-color:#1a3d24 !important;}
 @media(max-width:768px){.grid-2,.grid-3{grid-template-columns:1fr !important;}}
