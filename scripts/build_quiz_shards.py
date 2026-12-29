@@ -5,13 +5,14 @@ build_quiz_shards.py — 题库按域分片 + manifest 索引（quiz 首屏性�
 
 做什么
   把 data/v3/quiz*.json（16 个源题库）按每条题目的 entry_domain 物理切分，
-  输出 34 个分片 + 1 个 manifest：
+  输出 33 个分片 + 1 个 manifest：
 
     data/v3/qbank/manifest.json      索引（域 → 分片文件 / 题量 / 难度分母）
-    data/v3/qbank/d01.json … d33.json 33 个业务域分片
+    data/v3/qbank/d01.json … d32.json 32 个业务域分片
     data/v3/qbank/undomained.json     30 条未标注 entry_domain 的题（单独一片）
 
-  「34 片」= 33 个业务域 + 1 个未标注域，合计行数必须逐字等于 40,491。
+  「33 片」= 32 个业务域 + 1 个未标注域，合计行数必须逐字等于 40,491。
+  （#641：代码域 OWN 收编进「资产持有与运营」后，业务域由 33 降为 32。）
 
 为什么放 data/v3/qbank/ 而不是 data/v3/quiz_shards/
   scripts/build_truth.py 的 list_published_quiz_files() 用
@@ -26,7 +27,7 @@ build_quiz_shards.py — 题库按域分片 + manifest 索引（quiz 首屏性�
   1. 源文件行数合计 = 40,491（quiz_files_total）
   2. 源题库唯一题干 = 15,176（quiz_unique_total，与 audit_quiz_duplicates.py 同源归一）
   3. 分片行数合计 = 40,491；有域 40,461 + 未标注 30
-  4. 分片数 = 34
+  4. 分片数 = 33
   5. 每条题对象逐字一致（canonical JSON 多重集比对）：不改字段、不改答案键、
      不去重、不重排选项
 
@@ -56,7 +57,7 @@ SHARD_DIR = os.path.join(BASE, 'data', 'v3', 'qbank')
 SHARD_DIR_REL = 'data/v3/qbank'
 MANIFEST_NAME = 'manifest.json'
 UNDOMAINED_FILE = 'undomained.json'
-QUIZ_SHARD_COUNT_EXPECTED = 34
+QUIZ_SHARD_COUNT_EXPECTED = 33
 UNDOMAINED_KEY = ''
 
 

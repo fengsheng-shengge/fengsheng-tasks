@@ -278,8 +278,28 @@ a:focus-visible,button:focus-visible,[tabindex]:focus-visible{outline:2px solid 
   /* === 7. 禁止用户缩放的 viewport 自动补充（如果页面有 user-scalable=no 就去掉）=== */
 </style>
 
+<style>
+/* 375 移动端：顶部行业切换条不裁切（原 .fs-top-nav scrollWidth 494 vs 375，
+   #ds-special 右边界 395 被 overflow:hidden 裁掉 20px，点不到） */
+@media (max-width: 640px) {
+  .fs-top-nav { width:100%; max-width:100vw; padding-left:16px !important; padding-right:16px !important; gap:8px; row-gap:6px; flex-wrap:wrap; overflow-x:clip; }
+  .fs-top-links { display:none !important; }
+  .fs-top-actions { margin-left:0; min-width:0; flex:1 1 100%; overflow-x:visible; }
+  .domain-switcher { width:100%; margin-right:0; }
+  .ds-tab { flex:1 1 0; min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding:0 4px; }
+  .fs-top-logo { flex:0 0 auto; }
+  .fs-top-city, .fs-top-avatar { display:none; }
+  /* 空态里独立成行的动作链接（🗺️ 回到学习中心）触摸盒 18→44px */
+  .empty-state a { display:inline-flex; align-items:center; min-height:44px; }
+}
+</style>
 </head>
 <body>
+<noscript>
+  <div style="max-width:1040px;margin:16px auto;padding:14px 18px;background:#fdf3e8;border:1px solid #e8c9a8;border-left:4px solid #c46a3a;border-radius:8px;font-size:13px;line-height:1.8;color:#7a4a22">
+    <b>本页的岗位、课程与学习记录需要 JavaScript 才能加载。</b>请在浏览器设置里启用 JavaScript 后刷新本页；启用前可先返回 <a href="/academy/" style="color:#3d5a3e;font-weight:600">学习成长中心首页</a>，或到 <a href="/" style="color:#3d5a3e;font-weight:600">站内首页</a> 浏览其他内容。
+  </div>
+</noscript>
 
 <nav class="fs-top-nav">
   <a class="fs-top-logo" href="/"><span class="fs-top-mark">风</span><span class="fs-top-name">风声聚匠星云</span></a>

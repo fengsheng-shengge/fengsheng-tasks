@@ -267,20 +267,22 @@ test('atlas 支柱区无硬编码域计数', () => {
   });
 });
 
-// 产品口径：8 张支柱卡 = 16 个域槽位（15 个唯一域，「签约中」在卡 2/卡 3 各出现一次，属预期）。
+// 产品口径：8 张支柱卡 = 15 个域槽位（14 个唯一域，「签约中」在卡 2/卡 3 各出现一次，属预期）。
 // 旧断言只查「集合包含」，缺槽/顺序错/重复绑定都能过；这里改为逐卡有序比对。
+// #641：代码域 OWN 已收编进「资产持有与运营」，卡 5「买房避坑」不再单列 OWN 槽位，
+// 该 174 条已并入卡 4 的「资产持有与运营」计数，故槽位 16→15、唯一域 15→14。
 const PILLAR_SLOTS = [
   ['签约前', '带看服务'],
   ['签约中', '谈判斡旋'],
   ['签约中', '签约后'],
   ['居住中', '资产持有与运营'],
-  ['购房', 'OWN', '退租出售'],
+  ['购房', '退租出售'],
   ['租住', '租房', '房东出租'],
   ['家装服务'],
   ['特殊居住'],
 ];
 
-test('atlas 8 张支柱卡 × 16 个域槽位逐个有序比对', () => {
+test('atlas 8 张支柱卡 × 15 个域槽位逐个有序比对', () => {
   const blocks = [...atlasHtml.matchAll(/<div class="kb-pillar-data">([\s\S]*?)<\/div>/g)];
   assert.strictEqual(blocks.length, 8, `支柱数据行应为 8，实际 ${blocks.length}`);
   let slotTotal = 0;
@@ -296,12 +298,12 @@ test('atlas 8 张支柱卡 × 16 个域槽位逐个有序比对', () => {
     });
     slotTotal += slots.length;
   });
-  assert.strictEqual(slotTotal, 16, `域槽位应为 16 个，实际 ${slotTotal}`);
+  assert.strictEqual(slotTotal, 15, `域槽位应为 15 个，实际 ${slotTotal}`);
 
   // 反向：所有绑定键必须存在于 truth.domain_counts（防英文别名/拼写错误）
   const all = [...atlasHtml.matchAll(/data-truth="summary\.domain_counts\.([^"]+)"/g)].map(m => m[1]);
   all.forEach(d => assert.ok(d in TRUTH.summary.domain_counts, `truth 里没有域名「${d}」`));
-  assert.strictEqual(new Set(all).size, 15, `唯一域应为 15 个，实际 ${new Set(all).size}`);
+  assert.strictEqual(new Set(all).size, 14, `唯一域应为 14 个，实际 ${new Set(all).size}`);
 });
 
 test('atlas 全量词条数字绑定 truth.summary.entries_total', () => {
@@ -310,12 +312,20 @@ test('atlas 全量词条数字绑定 truth.summary.entries_total', () => {
     assert(re.test(atlasHtml), `${id} 未绑定 truth.summary.entries_total`);
   });
   // 注释示例不算展示：HTML 注释全局剥离；块注释只在 <script>/<style> 片段内剥离，
-  // 避免正文里可见的 /* 6,413 */ 被一并吞掉而漏检。
+  // 避免正文里可见的 /* 当前条数 */ 被一并吞掉而漏检。
   const atlasVisible = atlasHtml
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/(<(script|style)\b[^>]*>)([\s\S]*?)(<\/\2\s*>)/gi,
       (m, open, tag, body, close) => open + body.replace(/\/\*[\s\S]*?\*\//g, '') + close);
-  assert(!atlasVisible.includes('6,413'), 'atlas 仍有旧硬编码词条数 6,413');
+  // 反断言：可见正文不得出现「当前 truth 条数」的任何格式化写法。
+  // 期望值从 truth.json 派生 —— 写死某个历史值（旧版写死 6,413）在 truth 增长后恒为绿，
+  // 等于保护失效；这里改成锁定当前条数，写死即红，扩容后旧值也不会被当成合法文案。
+  const total = TRUTH.summary.entries_total;
+  [String(total), total.toLocaleString('en-US')].forEach(form => {
+    const re = new RegExp(`(?<![\\d,.])${form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d])`);
+    assert(!re.test(atlasVisible),
+      `atlas 可见正文把当前条数写死为「${form}」，应改用 data-truth="summary.entries_total"`);
+  });
 });
 
 test('atlas 搜索命中数使用后端 total 并标注前 50 条内命中', () => {
