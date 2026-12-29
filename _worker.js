@@ -6531,10 +6531,21 @@ $1    <!-- 风声分隔装饰 -->`
   // 插入到主内容区末尾（找 main 或 .main-content，否则 body 末尾）
   var target = document.querySelector('main') || document.querySelector('.main-content') || document.querySelector('.content') || document.body;
   target.appendChild(block);
-  // 删除原有的"暂无课程资料"空状态区块（我们已在底部注入完整网格）
+  // 删除原有的空"课程资料"卡片（.card.mt-4 且 .card-body 为空）
+  var emptyCards = Array.from(document.querySelectorAll('.card.mt-4'));
+  emptyCards.forEach(function(card){
+    var body = card.querySelector('.card-body');
+    if (body && body.textContent.trim() === '') {
+      // 确认是"课程资料"标题的卡片
+      var title = card.querySelector('.card-title');
+      if (title && title.textContent.indexOf('课程资料') !== -1) {
+        card.parentNode.removeChild(card);
+      }
+    }
+  });
+  // 兜底：找"暂无课程资料"文本元素
   var emptyEls = Array.from(document.querySelectorAll('*')).filter(function(el){ return el.children.length === 0 && el.textContent && el.textContent.trim() === '暂无课程资料'; });
   emptyEls.forEach(function(el){
-    // 向上找 2-3 层父容器，找到卡片级容器（带 padding/background/border 的），整个删除
     var toRemove = el;
     for (var i = 0; i < 3; i++) {
       if (toRemove.parentElement && toRemove.parentElement.style && (toRemove.parentElement.style.padding || toRemove.parentElement.style.background || toRemove.parentElement.style.border)) {
@@ -6544,6 +6555,16 @@ $1    <!-- 风声分隔装饰 -->`
       }
     }
     if (toRemove && toRemove.parentNode) toRemove.parentNode.removeChild(toRemove);
+  });
+  // /study 页：DAY 卡片等高（找含 "DAY " 标题的 .card.card-padded）
+  var dayCards = Array.from(document.querySelectorAll('.card.card-padded'));
+  dayCards.forEach(function(card){
+    var title = card.querySelector('.card-title, .flex.items-center');
+    if (title && title.textContent.indexOf('DAY ') !== -1) {
+      card.style.minHeight = '260px';
+      card.style.display = 'flex';
+      card.style.flexDirection = 'column';
+    }
   });
 })();
 </script>`;
