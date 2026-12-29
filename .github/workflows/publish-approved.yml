@@ -92,8 +92,8 @@ jobs:
           echo "### 已创建发布 PR" >> "$GITHUB_STEP_SUMMARY"
           echo "- $PR_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "- 分支：\`$BRANCH\`" >> "$GITHUB_STEP_SUMMARY"
-          # GITHUB_TOKEN 创建的 PR 不会触发 pull_request workflow，这里显式补跑检查
-          gh workflow run content-intake.yml --ref "$BRANCH" -f pr_number="$PR_NUMBER"
+          # GITHUB_TOKEN 创建的 PR 不触发普通 pull_request 检查，统一显式补跑。
+          bash scripts/dispatch_content_intake.sh "$PR_NUMBER" "$BRANCH"
 
       - name: 无变更
         if: steps.build.outputs.changed != 'true'

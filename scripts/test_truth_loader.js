@@ -131,7 +131,7 @@ const LEGACY_MAP_FROM_SOURCE = {
   'dictDomainStatNum':    'summary.domains_count',
   'quizStatNum':          'summary.quiz_total_questions',
   'quizStatModules':      'quiz.files_count',
-  'quizHowNum':           'summary.quiz_total_questions',
+  'quizHowNum':           'summary.self_test_total',
   'heroEntryCount':       'summary.entries_total',
   'heroDomainCount':      'summary.domains_count',
   'kbMetricEntries':      'summary.entries_total',
@@ -139,13 +139,20 @@ const LEGACY_MAP_FROM_SOURCE = {
   'kbStructuralBreadth':  'summary.entries_total',
   'guideEntryCount':      'summary.entries_total',
   'guideDomainCount':     'summary.domains_count',
-  'academyQuizCount':     'summary.exam_transaction_max_questions',
-  'academyQuizCount2':    'summary.exam_transaction_max_questions',
-  'academyQuizBig':       'summary.exam_transaction_max_questions',
-  'academyQuizTotal':     'summary.exam_transaction_max_questions',
-  'qeTotal':              'summary.quiz_total_questions',
   'kbEntryCountLabel':    'summary.entries_total',
 };
+
+// 学习中心题量：按域取自测题库文件（交易/特殊 → quiz.json，家装 → quiz_decor.json）
+const SELF_TEST_FILE_BY_DOMAIN = {
+  TRANSACTION: 'quiz.json',
+  SPECIAL: 'quiz.json',
+  DECOR: 'quiz_decor.json',
+};
+function selfTestCountForDomain(t, domain) {
+  const file = SELF_TEST_FILE_BY_DOMAIN[domain] || SELF_TEST_FILE_BY_DOMAIN.TRANSACTION;
+  const item = t && t.quiz && t.quiz.files && t.quiz.files[file];
+  return item && typeof item.total === 'number' ? item.total : undefined;
+}
 
 console.log('\n[L2] LEGACY_MAP 覆盖度');
 test('LEGACY_MAP 所有 path 在 truth.json 可访问', () => {
@@ -159,9 +166,22 @@ test('源码 LEGACY_MAP 条目数与本地定义一致', () => {
   const m = loaderCode.match(/LEGACY_MAP\s*=\s*{([\s\S]*?)\n\s*\};/);
   assertTruthy(m, '源码中找不到 LEGACY_MAP 块');
   const itemsInSource = [...m[1].matchAll(/'([a-zA-Z0-9_]+)'\s*:\s*'([^']+)'/g)].length;
-  // 本地定义也是 18 条，两者必须一致
+  // 本地定义也是 13 条，两者必须一致
   assertEq(itemsInSource, Object.keys(LEGACY_MAP_FROM_SOURCE).length);
   console.log(`     源码 ${itemsInSource} 条 = 本地 ${Object.keys(LEGACY_MAP_FROM_SOURCE).length} 条`);
+});
+test('学习中心题量派生自 quiz.files 自测题库（交易 180 / 家装 35）', () => {
+  assertEq(selfTestCountForDomain(truth, 'TRANSACTION'), 180);
+  assertEq(selfTestCountForDomain(truth, 'SPECIAL'), 180);
+  assertEq(selfTestCountForDomain(truth, 'DECOR'), 35);
+  assertEq(
+    selfTestCountForDomain(truth, 'TRANSACTION') + selfTestCountForDomain(truth, 'DECOR'),
+    truth.summary.self_test_total,
+    '交易 + 家装自测题必须等于 self_test_total'
+  );
+  assertTruthy(loaderCode.includes('SELF_TEST_FILE_BY_DOMAIN'), 'loader 缺少自测题库按域映射');
+  assertTruthy(!loaderCode.includes("'academyQuizCount':     'summary.exam_transaction_max_questions'"),
+    'loader 不得再把学习中心题量映射到考核备选池');
 });
 
 // ──────────────────────────────────────────────────────
@@ -193,8 +213,7 @@ function applyLegacyIds(testWindow, t) {
     'dictStatNum', 'dictDomainStatNum', 'quizStatNum', 'quizStatModules',
     'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
     'guideEntryCount', 'guideDomainCount',
-    'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
-    'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
+    'qeTotal', 'kbEntryCountLabel'
   ]);
   Object.entries(LEGACY_MAP_FROM_SOURCE).forEach(([id, path]) => {
     const el = testWindow.document.getElementById(id);
@@ -207,6 +226,16 @@ function applyLegacyIds(testWindow, t) {
       el.textContent = formatValue(val, fmt);
     }
   });
+  // 学习中心四个题量 id：同一自测口径（默认 TRANSACTION）
+  const academyVal = selfTestCountForDomain(t, 'TRANSACTION');
+  if (academyVal !== undefined) {
+    ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal']
+      .forEach((id) => {
+        const el = testWindow.document.getElementById(id);
+        if (!el || el.getAttribute('data-truth-resolved') === '1') return;
+        el.textContent = formatValue(academyVal, el.getAttribute('data-truth-format') || 'int');
+      });
+  }
 }
 
 function applyFreshnessBadge(testWindow, t) {
@@ -228,7 +257,7 @@ applyTruthToDOM(dom1.window, truth);
 
 test('data-truth 词条数被更新', () => {
   const el = dom1.window.document.querySelector('[data-truth="summary.entries_total"]');
-  assertEq(el.textContent, '6,368');
+  assertEq(el.textContent, truth.summary.entries_total.toLocaleString('en-US'));
   assertEq(el.getAttribute('data-truth-resolved'), '1');
 });
 test('data-truth 题库数被更新', () => {
@@ -242,7 +271,7 @@ test('data-truth wan 格式转换', () => {
 });
 test('data-truth 默认 int 格式', () => {
   const el = dom1.window.document.querySelector('[data-truth="summary.domains_count"]');
-  assertEq(el.textContent, '37');
+  assertEq(el.textContent, String(truth.summary.domains_count));
 });
 test('data-truth 路径不存在时保留 fallback', () => {
   const dom = makeDom(`<span data-truth="summary.nonexistent">fallback</span>`);
@@ -263,21 +292,28 @@ const dom2 = makeDom(
 applyLegacyIds(dom2.window, truth);
 
 test('legacy dictStatNum 更新为 entries_total', () => {
-  assertEq(dom2.window.document.getElementById('dictStatNum').textContent, '6,368');
+  assertEq(dom2.window.document.getElementById('dictStatNum').textContent, truth.summary.entries_total.toLocaleString('en-US'));
 });
 test('legacy quizStatNum 更新为已部署自测题总数', () => {
   const expected = truth.summary.quiz_total_questions.toLocaleString('en-US');
+  const publishedTotal = Object.values(truth.quiz.files)
+    .reduce((sum, file) => sum + file.total, 0);
   assertEq(dom2.window.document.getElementById('quizStatNum').textContent, expected);
-  assertEq(expected, '215', '当前已部署自测题库应为 180+35');
+  assertEq(truth.summary.quiz_total_questions, publishedTotal,
+    '汇总题数应等于所有已部署题库文件的实际题数之和');
 });
-test('legacy academyQuizCount 更新为岗位考试最大题量（与自测题分开）', () => {
-  const expected = truth.summary.exam_transaction_max_questions.toLocaleString('en-US');
+test('legacy academyQuizCount 更新为当前域自测题库题量（与测评页同源）', () => {
+  const txSelf = selfTestCountForDomain(truth, 'TRANSACTION');
+  const expected = txSelf.toLocaleString('en-US');
   assertEq(dom2.window.document.getElementById('academyQuizCount').textContent, expected);
-  assertNe(expected, truth.summary.quiz_total_questions.toLocaleString('en-US'),
-    '学院考试题不得复用自测题口径');
+  assertEq(txSelf, truth.summary.self_test_total - selfTestCountForDomain(truth, 'DECOR'),
+    '交易自测题 = 215 − 家装 35');
+  assertNe(String(txSelf), String(truth.summary.exam_cap),
+    '学习中心不得再用考核备选池 cap');
 });
 test('legacy dictDomainStatNum 更新为 domains_count', () => {
-  assertEq(dom2.window.document.getElementById('dictDomainStatNum').textContent, '37');
+  assertEq(dom2.window.document.getElementById('dictDomainStatNum').textContent,
+    String(truth.summary.domains_count));
 });
 test('INTEGER_IDS 外的 kbTrustSub 不被覆盖', () => {
   const dom = makeDom(`<span id="kbTrustSub">should_stay</span>`);

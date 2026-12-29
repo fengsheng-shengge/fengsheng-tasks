@@ -4,13 +4,13 @@
  * ============================================================================
  * 背景（本次事故）:
  *   Trae 预览代理会屏蔽外部 <script src="/assets/truth-loader.js">，因此把
- *   loader 源码内联进 13 个产品页面。第一次内联时，源码 JSDoc 注释里的
+ *   loader 源码内联进 14 个产品页面。第一次内联时，源码 JSDoc 注释里的
  *   "</script>" 被 HTML 解析器当作脚本结束标签，导致 IIFE 被截断、后半段
  *   JS 以裸文本渲染。旧的 test_e2e_hard_refresh.js 会先删除全部 <script>
  *   再 eval 外部源码，恰好绕过了真实 HTML 里的内联代码，无法发现该问题。
  *
  * 本测试专门覆盖"内联产物本身"：
- *   L0 环境前置：node / jsdom / truth.json / loader 源码 / 13 页存在
+ *   L0 环境前置：node / jsdom / truth.json / loader 源码 / 14 页存在
  *   L1 源码安全：loader 源码不含未转义的 </script>（HTML script 闭合陷阱）
  *   L2 页面契约：每页恰有一个内联块、与源文件逐字一致、无外部引用残留、
  *                badge 存在、内联块是 HTML 解析器眼中最后一个完整 script
@@ -52,6 +52,7 @@ const PAGES = [
   'toolkit/index.html',
   'knowledge/index.html',
   'knowledge/quiz/index.html',
+  'knowledge/atlas/index.html',
   'academy/index.html',
   'academy/exam/index.html',
   'agent-academy/index.html',
@@ -213,7 +214,7 @@ test('IIFE 完整：以 (function 开头、})(); 结尾', () => {
 // ============================================================================
 // L2 每个页面的内联产物契约
 // ============================================================================
-suite('L2 页面内联块契约（13 页）');
+suite('L2 页面内联块契约（14 页）');
 
 const pageHtmlCache = new Map();
 
@@ -295,6 +296,14 @@ for (const rel of PAGES) {
 // ============================================================================
 suite('L3 内联代码在真实 DOM 中执行');
 
+function captureUnhandledRejections(window, errors) {
+  window.addEventListener('unhandledrejection', event => {
+    if (event && typeof event.preventDefault === 'function') event.preventDefault();
+    const reason = event && event.reason;
+    errors.push(reason && reason.message ? reason.message : String(reason));
+  });
+}
+
 function makeFetchPolyfill() {
   // 直接读磁盘模拟 HTTP，避免依赖端口/缓存；只服务 truth.json
   return function fakeFetch(url) {
@@ -327,6 +336,7 @@ for (const rel of PAGES) {
       url: `http://inline-test.local/${rel}`,
     });
     const { window } = dom;
+    captureUnhandledRejections(window, errors);
     window.fetch = makeFetchPolyfill();
 
     const scriptEl = window.document.querySelector(`script[${MARKER}]`);
@@ -366,14 +376,19 @@ for (const rel of PAGES) {
       assert(resolved > 0, `${declaredTruth} 个 data-truth 元素无一被校正`);
     }
     if (legacyEl) {
-      // 不同 id 对应不同口径：词条 / 自测题 / 学院考试题，不能混为一个总数。
+      // 不同 id 对应不同口径：词条 / 自测题 / 学习中心自测题，不能混为一个总数。
       const examIds = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
         'academyQuizTotal'];
+      // 学习中心题量 = 当前域自测题库（交易/特殊 → quiz.json，家装 → quiz_decor.json）
+      const pageDomain = new URLSearchParams(window.location.search).get('domain') || 'TRANSACTION';
+      const selfTestFile = pageDomain === 'DECOR' ? 'quiz_decor.json' : 'quiz.json';
       const expected = examIds.includes(legacyEl.id)
-        ? Number(truth.summary.exam_transaction_max_questions).toLocaleString('en-US')
-        : (legacyEl.id === 'quizStatNum' || legacyEl.id === 'quizHowNum'
+        ? Number(truth.quiz.files[selfTestFile].total).toLocaleString('en-US')
+        : (legacyEl.id === 'quizStatNum'
           ? Number(truth.summary.quiz_total_questions).toLocaleString('en-US')
-          : expectedEntries);
+          : (legacyEl.id === 'quizHowNum'
+            ? Number(truth.summary.self_test_total).toLocaleString('en-US')
+            : expectedEntries));
       const txt = legacyEl.textContent.trim();
       assert(txt.startsWith(expected),
         `legacy #${legacyEl.id} 应为 ${expected} 开头（实际 "${txt}"）`);
@@ -382,6 +397,22 @@ for (const rel of PAGES) {
       const big = window.document.getElementById('academyQuizBig');
       assert(big && big.querySelector('small'),
         'academyQuizBig 的「道」单位节点必须保留，不能被 textContent 覆盖');
+      const pool = Number(truth.quiz.files['quiz.json'].total).toLocaleString('en-US');
+      assert(big.textContent.trim().startsWith(pool),
+        `academyQuizBig 应显示交易自测题库 ${pool}（实际 "${big.textContent.trim()}"）`);
+      const planText = (window.document.querySelector('.plan-grid') || {}).textContent || '';
+      assert(!/40,491|78,262/.test(planText),
+        `学习中心不得展示题库文件合计/角色题次（实际 "${planText.slice(0, 120)}"）`);
+      assert(!window.document.getElementById('quizExplorer'),
+        '题库全景面板必须已下线');
+    }
+
+    if (rel === 'knowledge/atlas/index.html') {
+      const how = window.document.getElementById('quizHowNum');
+      const selfTest = Number(truth.summary.self_test_total).toLocaleString('en-US');
+      assert(how, 'atlas 缺少 #quizHowNum');
+      assert(how.textContent.trim() === selfTest,
+        `atlas #quizHowNum 应为 care-test 自测 ${selfTest}（实际 "${how.textContent.trim()}"）`);
     }
 
     // 对首页额外断言关键数值
@@ -389,6 +420,15 @@ for (const rel of PAGES) {
       const el = window.document.querySelector('[data-truth="summary.entries_total"]');
       assert(el, '首页缺少 entries_total 标记元素');
       assertEq(el.textContent.trim(), expectedEntries, '首页词条数未被动态校正');
+
+      const evidenceCount = window.document.getElementById('homeEntriesCount');
+      assert(evidenceCount, '首页依据区缺少 #homeEntriesCount');
+      assertEq(evidenceCount.getAttribute('data-truth'), 'summary.entries_total',
+        '首页依据区词条数必须绑定 summary.entries_total');
+      assertEq(evidenceCount.textContent.trim(), expectedEntries,
+        `首页依据区词条数应为 ${expectedEntries}（实际 "${evidenceCount.textContent.trim()}"）`);
+      assert(evidenceCount.nextSibling && evidenceCount.nextSibling.textContent.includes('+'),
+        '首页依据区的“+”应位于动态数值节点之外');
     }
 
     assertEq(errors.length, 0, `jsdom 报告错误: ${errors.join('; ')}`);
@@ -500,6 +540,37 @@ window.TruthLoader = { ok: true };
 test('extractInlineBlock 对缺失标记返回 null（防止"零断言通过"）', () => {
   assertEq(extractInlineBlock('<html><body>no loader</body></html>'), null, '缺失标记应返回 null');
 });
+const TRANSACTION_POOL = Number(truth.quiz.files['quiz.json'].total).toLocaleString('en-US');
+const DECOR_POOL = Number(truth.quiz.files['quiz_decor.json'].total).toLocaleString('en-US');
+for (const testCase of [
+  { domain: 'TRANSACTION', expected: TRANSACTION_POOL },
+  { domain: 'DECOR', expected: DECOR_POOL },
+  { domain: 'SPECIAL', expected: TRANSACTION_POOL },
+]) {
+  await testAsync(`学院 loader 在无全局领域变量时正确处理 ${testCase.domain}`, async () => {
+    const html = fs.readFileSync(path.join(BASE, 'academy/index.html'), 'utf-8');
+    const code = extractInlineBlock(html).content;
+    const dom = new JSDOM(html, {
+      runScripts: 'outside-only',
+      url: `http://inline-test.local/academy/?domain=${testCase.domain}`,
+    });
+    const { window } = dom;
+    const errors = [];
+    captureUnhandledRejections(window, errors);
+    window.fetch = makeFetchPolyfill();
+    const initialCount = window.document.getElementById('academyQuizCount');
+    assert(initialCount, '缺少 academyQuizCount 元素');
+    window.eval(code);
+    await new Promise(resolve => setTimeout(resolve, 120));
+    const count = window.document.getElementById('academyQuizCount');
+    assert(count, '缺少 academyQuizCount 元素');
+    assert(count.textContent.trim().startsWith(testCase.expected),
+      `${testCase.domain} 题量应为 ${testCase.expected}，实际 "${count.textContent}"；错误: ${errors.join('; ')}`);
+    assertEq(errors.length, 0, `${testCase.domain} loader 异常: ${errors.join('; ')}`);
+    window.close();
+  });
+}
+
 } // end runAsyncSuites
 
 // ============================================================================

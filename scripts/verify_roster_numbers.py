@@ -46,7 +46,7 @@ LIVE_ASSERTIONS = [
     ('/api/stats/events', 500, '事件明细：D1 额度超限'),
     ('/api/stats/summary', 200, '汇总：已可用'),
     ('/api/stats/health', 200, '健康检查：已可用'),
-    ('/api/feedback-external', 500, 'GET 空 body 触发 500'),
+    ('/api/feedback-external', 405, 'GET 应 405 + Allow: POST（只写端点）'),
 ]
 
 # ⚠️ 关键判据：stats 接口族走 handleStatsCached，命中旧缓存时返回 200 + X-Stats-Cache: HIT，
@@ -170,7 +170,8 @@ def main():
                   ' 全端点请显式用 --live-all')
 
         for path, code_expected, desc in targets:
-            actual, body, hdrs = http_probe(path, want_headers=path.startswith(CACHE_SENSITIVE))
+            want_headers = path.startswith(CACHE_SENSITIVE) or path == '/api/feedback-external'
+            actual, body, hdrs = http_probe(path, want_headers=want_headers)
             stale = path.startswith(CACHE_SENSITIVE) and cache_state_is_stale(hdrs)
             if stale and path == '/api/stats/events':
                 # 旧缓存态：HTTP 200 但底账未验真 —— 不判失败，只标注待 08:00 后复核
@@ -206,7 +207,11 @@ def main():
                     print('       └ ⚠️ 根因与名册描述不一致，请核对')
                     FAILED.append('stats/events 根因')
             if path == '/api/feedback-external':
-                print('       └ GET 空 body 返回:', body[:80])
+                # 2026-12-15：该端点收口为只接受 POST，GET/HEAD 返回 405 + Allow。
+                allow = header_value(hdrs, 'allow') or ''
+                print('       └ GET 返回 %s，Allow=%s，body=%s'
+                      % (actual, allow or '(空)', body[:60]))
+                chk('  feedback-external Allow 含 POST', 'POST' in allow.upper(), True)
 
         # POST 合法 body 应 200（feedback-external 不读 events 表，行读取代价低，但仍只在全端点模式下打）
         if '--live-all' in sys.argv:

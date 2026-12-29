@@ -126,63 +126,112 @@ jobs:
                     (SELECT value FROM stats_meta WHERE key='rollup_ready') AS ready;"
 
       - name: 线上接口自检 + 与库内物化值对账（最终验收闸门）
-        continue-on-error: true
+        # 2026-12-17 修复：对账目标改为生产域名 fengsheng.tech，并携带同源 Origin。
+        #   /api/stats* 有同源鉴权（Origin=https://fengsheng.tech 或 Sec-Fetch-Site=same-origin），
+        #   裸 curl 打 pages.dev 会 401 → 旧步骤取不到读数，又因 continue-on-error 一直静默通过。
+        #   现在这是硬闸门：读数缺失、口径不一致一律 exit 1；请求带时间戳绕开 15 分钟共享缓存。
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DB_NAME: ${{ steps.db.outputs.db_name }}
         run: |
-          set +e
+          BASE="https://fengsheng.tech"
+          ORIGIN="https://fengsheng.tech"
           for EP in /api/stats /api/stats/summary /api/chats /api/mp-stats; do
             printf '  %-22s ' "$EP"
-            curl -4 -s --max-time 20 "https://fengsheng-ee9.pages.dev$EP" | head -c 260
+            rm -f /tmp/stats_probe.json
+            CODE=$(curl -4 -sS --max-time 20 -o /tmp/stats_probe.json -w '%{http_code}' \
+              -H "Origin: $ORIGIN" "$BASE$EP") || CODE=000
+            printf 'HTTP %s  ' "$CODE"
+            head -c 200 /tmp/stats_probe.json 2>/dev/null || true
             echo ""
           done
           echo ""
           python3 - <<'PY'
-          import json, os, subprocess, sys, urllib.request
-          db = os.environ.get("DB_NAME", "fengsheng-events")
+          import json, os, subprocess, sys, time, urllib.error, urllib.request
+
+          BASE = "https://fengsheng.tech"
+          ORIGIN = "https://fengsheng.tech"
+          db = os.environ.get("DB_NAME", "").strip()
+          if not db:
+              print("  ✗ 未取到生产 D1 库名，无法对账")
+              sys.exit(1)
+
           def d1(sql):
-              out = subprocess.run(
+              p = subprocess.run(
                   ["wrangler", "d1", "execute", db, "--remote", "--command", sql],
-                  capture_output=True, text=True, timeout=180).stdout
-              if "free tier daily row read limit" in out or "7500" in out:
+                  capture_output=True, text=True, timeout=180)
+              out = (p.stdout or "") + (p.stderr or "")
+              if p.returncode != 0:
+                  print("  ✗ D1 查询失败（额度锁或权限异常）：\n" + out[-1200:])
+                  return None
+              # wrangler 输出前可能有告警横幅，从 "results" 后的数组开始解析
+              i = out.find('"results"')
+              j = out.find("[", i) if i >= 0 else -1
+              if j < 0:
+                  print("  ✗ D1 输出无法解析：\n" + out[-1200:])
                   return None
               try:
-                  i = out.find('"results"')
-                  j = out.find("{", i)
-                  k = out.find("}", j)
-                  return json.loads(out[j:k+1])
+                  data, _ = json.JSONDecoder().raw_decode(out[j:])
+                  return data[0]
               except Exception:
+                  print("  ✗ D1 输出无法解析：\n" + out[-1200:])
                   return None
+
           def api(path):
+              # 带 Origin 才走同源放行；reconcile 时间戳绕开 15 分钟共享缓存，确保比的是回源读数
+              req = urllib.request.Request(
+                  f"{BASE}{path}?reconcile={int(time.time())}",
+                  headers={"Origin": ORIGIN, "Accept": "application/json",
+                           "User-Agent": "fengsheng-stats-reconcile"})
               try:
-                  with urllib.request.urlopen("https://fengsheng-ee9.pages.dev" + path, timeout=30) as r:
+                  with urllib.request.urlopen(req, timeout=30) as r:
                       return json.loads(r.read().decode())
+              except urllib.error.HTTPError as e:
+                  print(f"  ✗ {path} HTTP {e.code}：{e.read().decode()[:300]}")
               except Exception as e:
-                  return {"__err": str(e)}
+                  print(f"  ✗ {path} 请求失败：{e}")
+              return None
+
           row = d1("SELECT (SELECT pv FROM stats_totals WHERE id=1) AS pv,"
                    " (SELECT chats FROM stats_totals WHERE id=1) AS chats,"
                    " (SELECT feedback FROM stats_totals WHERE id=1) AS feedback,"
-                   " (SELECT SUM(pv) FROM stats_uid) AS uv;"
-                   )
+                   " (SELECT SUM(pv) FROM stats_uid) AS uv,"
+                   " (SELECT COUNT(*) FROM stats_uid) AS total_users;")
           s = api("/api/stats")
-          if row is None:
-              print("  ↳ D1 额度锁中（UTC 00:00 恢复），跳过接口对账；物化层硬校验已在上一步通过")
-              sys.exit(0)
-          if not isinstance(s, dict) or "error" in s:
-              print(f"  ↳ 接口仍不可用（额度锁或异常）：{str(s)[:180]}")
-              sys.exit(0)
-          bad = []
-          for k_db, k_api in (("pv","pv"), ("chats","chats"), ("feedback","feedback_count"), ("uv","uv")):
-              if int(row.get(k_db, -1)) != int(s.get(k_api, -2)):
-                  bad.append(f"{k_api}: 库 {row.get(k_db)} vs 接口 {s.get(k_api)}")
-          if bad:
-              print("  ✗ 接口读数与库内物化值不一致：" + "; ".join(bad))
+          sm = api("/api/stats/summary")
+          if row is None or s is None or sm is None:
+              print("  ✗ 对账所需的库内值或接口读数缺失，闸门不通过")
               sys.exit(1)
-          print(f"  ✓ 接口读数与库内物化值一致：uv={row['uv']} pv={row['pv']} chats={row['chats']} feedback={row['feedback']}")
+          for name, payload in (("/api/stats", s), ("/api/stats/summary", sm)):
+              if not isinstance(payload, dict) or "error" in payload or payload.get("degraded"):
+                  print(f"  ✗ {name} 未返回有效读数：{str(payload)[:300]}")
+                  sys.exit(1)
+
+          checks = (
+              ("/api/stats pv", "stats_totals.pv", row.get("pv"), s.get("pv")),
+              ("/api/stats uv", "SUM(stats_uid.pv)", row.get("uv"), s.get("uv")),
+              ("/api/stats chats", "stats_totals.chats", row.get("chats"), s.get("chats")),
+              ("/api/stats feedback", "stats_totals.feedback", row.get("feedback"), s.get("feedback_count")),
+              ("/api/stats/summary total_users", "COUNT(stats_uid)", row.get("total_users"), sm.get("total_users")),
+          )
+          bad = []
+          for label, src, db_val, api_val in checks:
+              try:
+                  same = int(db_val) == int(api_val)
+              except (TypeError, ValueError):
+                  same = False
+              print(f"  {'✓' if same else '✗'} {label:<32} 库 {src}={db_val}  接口={api_val}")
+              if not same:
+                  bad.append(f"{label}：库 {db_val} vs 接口 {api_val}")
+          if bad:
+              print("\n  ✗ 接口读数与库内物化值不一致，对账失败（exit 1）：")
+              for item in bad:
+                  print("    - " + item)
+              sys.exit(1)
+          print(f"\n  ✓ 对账通过：pv={row['pv']} uv={row['uv']} chats={row['chats']} "
+                f"feedback={row['feedback']} total_users={row['total_users']}")
           PY
-          exit 0
 
       - name: D1 预算闸门与执行计划巡检
         continue-on-error: true
