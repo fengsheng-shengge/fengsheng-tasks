@@ -830,6 +830,39 @@ function recordD1Success() {
   }
 }
 
+// D1 免费额度（每日 rows read）耗尽不是瞬时故障：D1 会拒绝所有查询直到 UTC 零点，
+// 客户端拿到 503 只会退避重试，无法自愈。埋点是 best-effort 链路，不能让它把
+// 一次普通首访变成 5xx（2026-12-29 场景练习页首访 /api/event 503 即此链路）。
+// 命中后 isolate 内冷却 5 分钟再试探，避免每个事件都去打一次必然失败的 D1 查询。
+let _d1QuotaExhaustedUntil = 0;
+const D1_QUOTA_RETRY_MS = 5 * 60_000;
+
+function isD1QuotaError(err) {
+  const message = String(err && err.message || err || '');
+  return /exceeded D1's free tier|daily row read limit/i.test(message);
+}
+
+function markD1QuotaExhausted(err) {
+  _d1QuotaExhaustedUntil = Date.now() + D1_QUOTA_RETRY_MS;
+  recordD1Failure();
+  console.error('D1 QUOTA EXHAUSTED: tracking writes fail-soft for 5min;', String(err && err.message || err || '').slice(0, 120));
+}
+
+function isD1QuotaExhausted() {
+  return _d1QuotaExhaustedUntil > Date.now();
+}
+
+function d1QuotaDroppedResponse(dropped, extra = {}) {
+  return jsonResponse({
+    ok: false,
+    stored: 0,
+    dropped,
+    reason: 'd1_quota_exhausted',
+    retry_at: 'next UTC midnight',
+    ...extra,
+  });
+}
+
 async function safeD1Query(db, query, bindings = [], fallback = null) {
   if (!db) return fallback;
   if (_d1CircuitOpen) {
@@ -1949,6 +1982,11 @@ async function handleEvent(request, env) {
       }
     }
     if (trackingEvents.length && env.DB) {
+      // 额度已耗尽时直接软失败：不再打 D1，也不回 503（首访页面不该看到 5xx）。
+      if (isD1QuotaExhausted()) {
+        console.warn(`events: D1 quota exhausted, dropped ${trackingEvents.length} tracking event(s)`);
+        return d1QuotaDroppedResponse(trackingEvents.length);
+      }
       const stmt = env.DB.prepare(
         'INSERT OR IGNORE INTO events (uid, event_type, url, page, product, title, referrer, utm_source, utm_medium, utm_campaign, ref, source, ua, screen, vp, locale, data, ts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       );
@@ -2004,9 +2042,12 @@ async function handleEvent(request, env) {
         // 2026-11-05：写入失败原来被 catch 吞掉只回 {ok:true}，
         // 调用方以为写成功了 —— 埋点在 D1 出问题时就是这样悄悄丢掉的。
         // 2026-12-17 v4：内部错误串只进日志/告警，响应体只给通用文案 + 错误码。
-        // 旧实现把 "D1_ERROR: ... daily row read limit / SELECT ..." 原样回显给公网，
-        // 等于把额度状态、SQL 片段、表名一起泄露。
+        // 2026-12-29：额度耗尽属于「今天一定写不进」的上游状态，明确丢弃并回固定枚举（不泄露内部串）。
         console.error('events: DB write failed', (e && e.message) || e);
+        if (isD1QuotaError(e)) {
+          markD1QuotaExhausted(e);
+          return d1QuotaDroppedResponse(accepted.length, { skipped, page_cleared: clearedPage });
+        }
         return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY' }, 503, { 'Retry-After': '30' });
       }
       // 2026-12-17 去重口径：只有 meta.changes > 0 的事件才真正落库。
@@ -2045,8 +2086,13 @@ async function handleEvent(request, env) {
       console.log(`events: received ${trackingEvents.length} event(s) (no DB, not persisted)`);
     }
   } catch (e) {
-    // 2026-12-17 v4：同 DB 写入分支 —— 内部原因只进日志，对外只给通用码。
+    // 2026-12-17 v4：内部原因只进日志，对外只给通用码。
+    // 2026-12-29：额度耗尽明确丢弃，回固定枚举。
     console.error('events: write failed', (e && e.message) || e);
+    if (isD1QuotaError(e)) {
+      markD1QuotaExhausted(e);
+      return d1QuotaDroppedResponse(0);
+    }
     return jsonResponse({ ok: false, code: 'UPSTREAM_BUSY' }, 503, { 'Retry-After': '30' });
   }
   return jsonResponse({ ok: true });
@@ -3024,6 +3070,7 @@ async function handleStatsHealth(request, env) {
     circuit_breaker: _d1CircuitOpen ? 'open' : 'closed',
     degraded_mode: _degradedMode,
     error_count: _errorCount,
+    d1_quota_exhausted: isD1QuotaExhausted(),
     updated: now,
     version: 'v20261120-prod',
   };

@@ -184,6 +184,77 @@ check(
 const legacyWotu = await call('/wotu/?job=broker');
 check('GET /wotu/?job=broker 保持可用', legacyWotu.status === 200, `HTTP ${legacyWotu.status}`);
 
+// 2026-12-29：场景练习页首访 503 回归 —— 页面本身必须 200，503 只在埋点链路出现过。
+const practicePage = await call('/academy/practice/');
+check(
+  'GET /academy/practice/',
+  practicePage.status === 200 && practicePage.text.includes('场景练习'),
+  `HTTP ${practicePage.status}, bytes=${practicePage.text.length}`
+);
+
+async function postEvent(payload, envOverride) {
+  const req = new Request('https://fengsheng.tech/api/event', {
+    method: 'POST',
+    headers: {
+      Host: 'fengsheng.tech',
+      Origin: 'https://fengsheng.tech',
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0',
+    },
+    body: JSON.stringify(payload),
+  });
+  const resp = await worker.fetch(req, envOverride, ctx);
+  const text = await resp.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { json = null; }
+  return { status: resp.status, json, text };
+}
+
+const eventPayload = {
+  type: 'pageview',
+  url: 'https://fengsheng.tech/academy/practice/',
+  page: '/academy/practice/',
+  product: 'academy-practice',
+  title: '场景练习',
+  uid: 'smoke-user',
+  ts: 1767000000000,
+  data: {},
+};
+
+const healthyDb = {
+  prepare: () => ({ bind: () => ({}) }),
+  batch: async statements => statements.map(() => ({ meta: { changes: 1 } })),
+};
+const storedEvent = await postEvent(eventPayload, { ...env, DB: healthyDb });
+check(
+  'POST /api/event 正常落库',
+  storedEvent.status === 200 && storedEvent.json && storedEvent.json.ok === true && storedEvent.json.stored === 1,
+  `HTTP ${storedEvent.status}, stored=${storedEvent.json && storedEvent.json.stored}`
+);
+
+let quotaBatchCalls = 0;
+const quotaDb = {
+  prepare: () => ({ bind: () => ({}) }),
+  batch: async () => {
+    quotaBatchCalls += 1;
+    throw new Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.");
+  },
+};
+const quotaEvent = await postEvent({ ...eventPayload, ts: 1767000000001 }, { ...env, DB: quotaDb });
+check(
+  'POST /api/event D1 额度耗尽不返回 5xx',
+  quotaEvent.status === 200 && quotaEvent.json && quotaEvent.json.ok === false
+    && quotaEvent.json.reason === 'd1_quota_exhausted' && quotaEvent.json.dropped === 1,
+  `HTTP ${quotaEvent.status}, reason=${quotaEvent.json && quotaEvent.json.reason}, dropped=${quotaEvent.json && quotaEvent.json.dropped}`
+);
+const quotaEventAgain = await postEvent({ ...eventPayload, ts: 1767000000002 }, { ...env, DB: quotaDb });
+check(
+  'POST /api/event 额度耗尽后短路不再打 D1',
+  quotaEventAgain.status === 200 && quotaEventAgain.json && quotaEventAgain.json.reason === 'd1_quota_exhausted'
+    && quotaBatchCalls === 1,
+  `HTTP ${quotaEventAgain.status}, batchCalls=${quotaBatchCalls}`
+);
+
 for (const gonePath of [
   '/quality-test/', '/survey/', '/shuowenjiedao/',
   '/quality-test.html', '/survey.html', '/shuowenjiedao.html',
