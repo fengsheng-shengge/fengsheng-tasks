@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const crypto = require('node:crypto');
 const { JSDOM } = require('jsdom');
 const ReportDrafts = require('../assets/report-drafts.js');
 require('../assets/report-demo-cases.js').forEach(function (item) {
@@ -17,6 +16,60 @@ const tests = [];
 
 function test(name, fn) {
   tests.push({ name, fn });
+}
+
+/* 报告只记录、不打分，因此禁止图表型可视化。
+ * 判定按结构特征而非具体图标路径：
+ *  — <canvas> 一律禁止；
+ *  — svg 内出现文本、数据区域/折线、data-* 数据属性或图表/评分语义命名，即视为图表；
+ *  — 其余 svg 只能作为装饰性图标：自身或祖先 aria-hidden="true"。
+ */
+const SVG_CHART_SEMANTIC = /(chart|radar|spider|score|rating|series|dataset|axis|legend|plot|metric|dimension|percent)/i;
+
+function svgChartSignals(svg) {
+  const signals = new Set();
+  const nodes = [svg].concat(Array.from(svg.querySelectorAll('*')));
+  nodes.forEach(function (node) {
+    const tag = (node.localName || node.tagName || '').toLowerCase();
+    if (tag === 'text' || tag === 'tspan') {
+      signals.add('<' + tag + '> 图表文本/数值');
+    } else if (tag === 'polygon' || tag === 'polyline') {
+      signals.add('<' + tag + '> 数据区域/折线系列');
+    } else if (tag === 'line' || tag === 'use' || tag === 'image' || tag === 'foreignobject') {
+      signals.add('<' + tag + '> 坐标轴/外部图表引用');
+    }
+    Array.from(node.attributes || []).forEach(function (attr) {
+      const name = attr.name.toLowerCase();
+      if (name.indexOf('data-') === 0) {
+        signals.add(name + ' 数据属性');
+      } else if ((name === 'class' || name === 'id' || name === 'role' || name === 'aria-label') &&
+        SVG_CHART_SEMANTIC.test(attr.value)) {
+        signals.add(name + ' 含图表/评分语义');
+      }
+    });
+  });
+  return Array.from(signals);
+}
+
+function isAriaHidden(node) {
+  for (let current = node; current && current.getAttribute; current = current.parentElement) {
+    if (current.getAttribute('aria-hidden') === 'true') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function assertNoChartVisual(html, label) {
+  assert.ok(!/<canvas/i.test(html), label + '：报告不得用 <canvas> 渲染图表（六维只记录、不打分）');
+  const doc = new JSDOM(html).window.document;
+  Array.from(doc.querySelectorAll('svg')).forEach(function (svg) {
+    const signals = svgChartSignals(svg);
+    assert.deepEqual(signals, [],
+      label + '：报告不得渲染图表型/带评分数值的 SVG（命中：' + signals.join('；') + '）');
+    assert.ok(isAriaHidden(svg),
+      label + '：SVG 只能是 aria-hidden 装饰性图标，避免读屏播报无意义图形');
+  });
 }
 
 function memoryStorage(initialData) {
@@ -111,8 +164,36 @@ test('空字段显示待补充或待核验，不生成事实、评分、排名�
     assert.deepEqual(model.generatedConclusions, []);
     assert.equal(model.formalPublished, false);
     assert.ok(!/综合得分|匹配度\s*[:：]?\s*\d|排名第|建议买入|保证入学|保证升值|必涨/.test(html));
-    assert.ok(!/<svg|<canvas/i.test(html), '六维不得渲染雷达图或伪造评分');
+    assertNoChartVisual(html, type);
   });
+});
+
+test('图表视觉闸拦截雷达图与 canvas，放行 #534 装饰性章节图标', function () {
+  const iconHtml = ReportDrafts.renderReportHTML(ReportDrafts.createEmptyDraft('showing'));
+  assertNoChartVisual(iconHtml, '装饰图标');
+
+  // 真·雷达图：带数值 <text> 与数据区域 polygon、坐标线。
+  const radar = '<svg viewBox="0 0 240 240" role="img" aria-label="六维雷达图">' +
+    '<polygon points="120,20 200,80 170,180 70,180 40,80" fill="currentColor" opacity=".3"/>' +
+    '<polygon points="120,50 175,95 155,165 85,165 65,95" fill="none" stroke="currentColor"/>' +
+    '<line x1="120" y1="120" x2="120" y2="20"/><text x="120" y="14">通勤 9</text><text x="210" y="80">采光 8</text></svg>';
+  assert.throws(function () {
+    assertNoChartVisual(iconHtml.replace('</section>', radar + '</section>'), '雷达图自证');
+  }, function (error) {
+    return /命中：.*<text> 图表文本\/数值/.test(error.message) &&
+      /<polygon> 数据区域\/折线系列/.test(error.message);
+  }, '雷达图应红，且报错须指出命中的结构特征');
+
+  // 只有 data-score 数据属性的 svg 也应被识别为伪造评分。
+  const scored = '<svg viewBox="0 0 100 20" aria-hidden="true"><rect width="100" height="20" data-score="8"/></svg>';
+  assert.throws(function () {
+    assertNoChartVisual(iconHtml.replace('</section>', scored + '</section>'), '评分属性自证');
+  }, /命中：data-score 数据属性/);
+
+  // canvas 是图表渲染的典型载体，无条件禁止。
+  assert.throws(function () {
+    assertNoChartVisual(iconHtml.replace('</section>', '<canvas id="six-dim-radar"></canvas></section>'), 'canvas 自证');
+  }, /不得用 <canvas> 渲染图表/);
 });
 
 test('报告正文使用连续章节编号、档案元信息与按内容疏密分级的字段布局', function () {
@@ -603,14 +684,14 @@ function assertNoExternalAssets(html, label) {
 }
 
 // Cloudflare Insights 需要放行 beacon 脚本与其上报端点。
-// 四张报表页共用同一套规则，但期望集合按页给（index 额外放行 JSON-LD 哈希，样张是 'unsafe-inline'）。
+// 四张报表页共用同一套规则，期望集合按页给。
 const CSP_HOST_SCRIPT = 'https://static.cloudflareinsights.com';
 const CSP_HOST_CONNECT = 'https://cloudflareinsights.com';
-// reports/index.html 的 application/ld+json 内容哈希（结构化数据变更时必须同步）。
-const REPORT_LD_JSON_HASH = "'sha256-FNfxGiMpoHebSyeDuwrTHA4uUoZtPZGjIFmokDRSZRQ='";
+// reports/index.html 与三张样张收敛为同一套 script-src：放行 Cloudflare 边缘注入的内联脚本，
+// 否则每次加载都会触发一条 CSP 拦截（页面级哈希策略与注入脚本必然对不上）。
 const REPORT_CSP_EXPECTED = {
   'reports/index.html': {
-    'script-src': ["'self'", CSP_HOST_SCRIPT, REPORT_LD_JSON_HASH],
+    'script-src': ["'self'", "'unsafe-inline'", CSP_HOST_SCRIPT],
     'style-src': ["'unsafe-inline'", "'self'"],
     'connect-src': ["'self'", CSP_HOST_CONNECT]
   },
@@ -681,7 +762,7 @@ test('页面与资源满足 CSP 无外部依赖、移动响应式、打印水印
   const baseCsp = cspContent(html, 'reports/index.html');
   const expectedIndex = REPORT_CSP_EXPECTED['reports/index.html'];
   [
-    ["script-src 通配符", baseCsp.replace("script-src 'self' " + CSP_HOST_SCRIPT, "script-src 'self' *")],
+    ["script-src 通配符", baseCsp.replace("script-src 'self' 'unsafe-inline' " + CSP_HOST_SCRIPT, "script-src 'self' *")],
     ["connect-src 裸协议", baseCsp.replace("connect-src 'self' " + CSP_HOST_CONNECT, 'connect-src https:')],
     ["script-src 后缀伪装", baseCsp.replace(CSP_HOST_SCRIPT, CSP_HOST_SCRIPT + '.evil.test')],
     ["connect-src 前缀伪装", baseCsp.replace(CSP_HOST_CONNECT, 'https://evil-cloudflareinsights.com')]
@@ -1257,15 +1338,16 @@ test('报告公开落地页具备可收录元数据、合法结构化数据与 s
   const org = nodes.find(function (node) { return node['@type'] === 'Organization'; });
   assert.ok(org && org.name === '风声聚匠星云', '缺少 Organization 品牌节点');
 
-  // 严格 CSP 下，JSON-LD 不会执行，但 script-src 仍会对内联数据块做哈希校验；
-  // 这里把哈希固化进 CSP，防止后续改了结构化数据却忘记同步。
+  // 本页 script-src 走 'unsafe-inline'（与三张样张一致，放行 Cloudflare 边缘注入脚本）。
+  // 注意：CSP 里一旦同时存在哈希，浏览器会忽略 'unsafe-inline'，注入脚本又会被拦，
+  // 所以这里断言的是「内联放行由 'unsafe-inline' 提供，且没有残留哈希」。
   const csp = cspContent(html, 'reports/index.html');
   const scriptTokens = cspTokens(csp, 'script-src', 'reports/index.html');
+  assert.ok(scriptTokens.includes("'unsafe-inline'"), 'script-src 需保留 \'unsafe-inline\' 以放行边缘注入脚本');
+  assert.ok(!scriptTokens.some(function (token) { return /^'sha256-/.test(token); }),
+    'script-src 不得残留 sha256 哈希：哈希会让浏览器忽略 \'unsafe-inline\'，重新拦截注入脚本');
   blocks.forEach(function (block) {
     assert.ok(!/\bsrc=/.test(block[1]), 'JSON-LD 不得引用外部脚本');
-    const digest = crypto.createHash('sha256').update(block[2], 'utf8').digest('base64');
-    assert.ok(scriptTokens.includes("'sha256-" + digest + "'"),
-      'JSON-LD 内容哈希未加入 script-src；修改结构化数据后需同步 CSP 哈希');
   });
 
   const sitemap = fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8');

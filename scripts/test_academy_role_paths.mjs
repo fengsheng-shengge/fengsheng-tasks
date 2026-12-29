@@ -331,6 +331,10 @@ test('方案 C 下一步：已学优先练岗位 TOP 维度，已练未考则优
     } });
   assert.equal(weak.kind, 'review');
   assert.equal(weak.dim, 'DIM-3');
+  // 学补缺必须直达真实课程页（learn 页带 id），不能只跳课程列表页。
+  assert.equal(weak.cta, '去补这门课');
+  assert.match(weak.href, /^\/academy\/core-courses\/learn\/\?id=3/);
+  assert.match(weak.href, /dim=DIM-3/);
 });
 
 test('学院首页采用方案 C：首屏继续学习与推荐卡，不再重复长篇六步说明', () => {

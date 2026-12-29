@@ -127,12 +127,12 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     const cards = [
       {
         kind: 'course', mark: '学', english: 'COURSE', tag: '岗位重点课',
-        title: focusDim ? `${topDims[0].name} · 先学核心方法` : '按岗位权重学重点',
+        title: focusDim ? `${topDims[0].name} · 先学核心方法` : '按岗位维度学重点',
         description: course
           ? (course.completed ? '该维度章节已完成，可复习或继续提升其他维度。' : `已完成 ${course.chaptersDone}/${course.totalChapters} 章，从下一章继续。`)
           : (window.FS_ACADEMY_COUNTS
-            ? window.FS_ACADEMY_COUNTS.core_courses + ' 门通用核心课、' + window.FS_ACADEMY_COUNTS.core_chapters + ' 章；岗位权重只用于排序，不代表岗位专属课程。'
-            : '通用核心课按岗位权重排序，不代表岗位专属课程。'),
+            ? window.FS_ACADEMY_COUNTS.core_courses + ' 门通用核心课、' + window.FS_ACADEMY_COUNTS.core_chapters + ' 章；岗位做法条数用于排序，不代表岗位专属课程。'
+            : '通用核心课按岗位做法条数排序，不代表岗位专属课程。'),
         meta: course ? `${course.chaptersDone}/${course.totalChapters} 章已完成` : '章节进度保存在本机',
         href: course && !course.completed && course.chaptersDone > 0 ? courseHref + '&chapter=' + course.chaptersDone : courseHref,
         cta: course && !course.completed && course.chaptersDone > 0 ? '继续学习' : '去学习',
@@ -147,7 +147,7 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
       {
         kind: 'exam', mark: '考', english: 'EXAM', tag: '单维检验 / 岗位综合卷',
         title: focusDim ? `检验「${topDims[0].name}」` : '用考核检验学习成果',
-        description: exam && exam.pct != null ? `当前维度最佳/最近记录 ${exam.pct} 分；可重考刷新。` : '按岗位权重抽题，真实成绩回写当前领域画像。',
+        description: exam && exam.pct != null ? `当前维度最佳/最近记录 ${exam.pct} 分；可重考刷新。` : '按岗位维度抽题，真实成绩回写当前领域画像。',
         meta: `本域已有 ${state.summary.hardExamCount || 0}/7 个硬技能维度成绩`,
         href: examHref, cta: exam && exam.pct != null ? '再次考核' : '去考核',
       },
@@ -194,7 +194,7 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     recommendationGrid.innerHTML = [
       { kind: 'course', mark: '学', english: 'COURSE', tag: '本岗位任务课', title: nextCourse.title, description: nextCourse.summary, meta: `已完成 ${progress.completedEntries}/${progress.totalEntries} 节`, href: nextHref, cta: '继续学习' },
       { kind: 'practice', mark: '练', english: 'PRACTICE', tag: '家装通用练习', title: '在真实家装场景中练判断', description: '练习场景按现有内容提供，不等同于本任务课的专属练习。', meta: `当前领域已练 ${stateCount()} 个场景`, href: buildAcademyHref('/academy/practice/', domain, selected), cta: '去练习' },
-      { kind: 'exam', mark: '考', english: 'EXAM', tag: '通用家装考核', title: '检验七维通用能力', description: '使用现有家装题库和岗位权重；本任务课暂无一一对应的专属试卷。', meta: '课程学习不会自动视为考试通过', href: buildAcademyHref('/academy/exam/', domain, selected), cta: '去考核' },
+      { kind: 'exam', mark: '考', english: 'EXAM', tag: '通用家装考核', title: '检验七维通用能力', description: '使用现有家装题库和岗位维度；本任务课暂无一一对应的专属试卷。', meta: '课程学习不会自动视为考试通过', href: buildAcademyHref('/academy/exam/', domain, selected), cta: '去考核' },
     ].map((card) =>
       '<a class="learning-card" data-learning-kind="' + card.kind + '" href="' + esc(card.href) + '">' +
         '<div class="learning-card-cover ' + card.kind + '"><span>' + card.mark + '</span><small>' + card.english + '</small></div>' +
@@ -213,7 +213,7 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
 
     if (allCourses) allCourses.setAttribute('href', '/academy/core-courses/?domain=DECOR&learnRole=' + encodeURIComponent(roleId));
     nameEl.textContent = role.name;
-    hint.textContent = '这里是岗位任务学习路径；下方七维权重仅用于原有测评、考核与匹配，不代表九类学习身份已有各自权威权重。';
+    hint.textContent = '这里是岗位任务学习路径；下方维度仅用于原有测评、考核与匹配，不代表九类学习身份已有各自权威维度。';
     topsEl.innerHTML = '';
     coverage.textContent = `本路径 ${courses.length} 门任务课，引用真实家装知识条目；未建专属题库的课程不生成“课程已通过”承诺。`;
     actions.innerHTML = '<a href="' + esc(nextHref) + '" class="tc-go" style="text-decoration:none">继续任务课 →</a>' +
@@ -252,7 +252,7 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     });
     if (!p) {
       nameEl.textContent = '未选择';
-      hint.textContent = '选择你的服务岗位，按岗位能力权重优先学重点、练对应场景、考岗位综合卷。';
+      hint.textContent = '选择你的服务岗位，按岗位维度优先学重点、练对应场景、考岗位综合卷。';
       topsEl.innerHTML = '';
       coverage.textContent = '';
       actions.innerHTML = '<a href="' + esc(buildAcademyHref('/care-test/', domain, '')) + '" class="tc-go" style="text-decoration:none">先做岗位测评 →</a>';
@@ -261,18 +261,18 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     }
 
     nameEl.textContent = p.position_name;
-    hint.textContent = '以下为该岗位权重最高的 3 个能力维度；学习建议不是正式职级或人社定级条件。';
+    hint.textContent = '以下为该岗位的 3 个能力维度；学习建议不是正式职级或人社定级条件。';
     topsEl.innerHTML = p.dimensions.slice(0, 3).map((dim) => {
       const weight = Math.round(dim.weight * 100);
       return '<div class="role-dim">' +
         '<div class="role-dim-name">' + esc(dim.name) + '</div>' +
         '<div class="role-dim-track" aria-hidden="true"><div class="role-dim-bar" style="width:' + weight + '%"></div></div>' +
-        '<div class="role-dim-weight">岗位权重 ' + weight + '% · 优先学习</div></div>';
+        '<div class="role-dim-weight">优先学习</div></div>';
     }).join('');
 
     coverage.textContent = p.hasLocalExamBank && p.hasLocalPractice
-      ? '课程与场景为本领域共享内容，按岗位权重推荐；不将通用内容标记为岗位专属。'
-      : '本页尚未接入当前领域的专属课程、场景和题库；学练考暂用通用交易内容，并按本岗位权重组织，非岗位专属。';
+      ? '课程与场景为本领域共享内容，按岗位做法条数推荐；不将通用内容标记为岗位专属。'
+      : '本页尚未接入当前领域的专属课程、场景和题库；学练考暂用通用交易内容，并按本岗位维度组织，非岗位专属。';
 
     const links = [
       { label: '学 · 岗位重点课', href: p.courseHref, primary: true },
@@ -334,7 +334,7 @@ import { buildRolePaths, buildNextLearningAction, courseIdForDim } from '/academ
     .catch(() => {
       root.style.display = 'block';
       nameEl.textContent = '暂不可用';
-      hint.textContent = '岗位权重加载失败；下方通用学习闭环与全部课程仍可正常使用。';
+      hint.textContent = '岗位维度加载失败；下方通用学习闭环与全部课程仍可正常使用。';
       buttons.innerHTML = '';
       topsEl.innerHTML = '';
       coverage.textContent = '';
