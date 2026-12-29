@@ -24,7 +24,11 @@ truth 数字源都算「数据生产区变更」。此前只看 data/entries.jso
         交接区文件）→ 通过
      c. 纯删除豁免（窄口）：本次 PR 对 data/ 的改动全部是删除，删除目标只落在
         data/v3/ 下，且没有任何 data/ 内新增或修改 → 视为下线作废，通过
-     d. data/v3/ 真变更、或主库/分片变更找不到来源批次 → 失败
+     d. 题库域别名收编派生豁免（窄口，先例=#673 OWN →「资产持有与运营」37→36）：
+        题库源题目顺序与 id 不变、除 entry_domain 外逐字段不变，映射全局一致且
+        已在域字典 legacy_aliases 声明（旧域无分片、新域有分片）→ 视为域收编的
+        派生重排，通过；qbank 分片内容完整性由 ci.yml 的 build_quiz_shards --check 兜底
+     e. data/v3/ 真变更、或主库/分片变更找不到来源批次 → 失败
 """
 import argparse
 import json
@@ -45,7 +49,11 @@ V3_PATH = "data/v3/"
 TRUTH_PATH = "data/truth.json"
 # 特批豁免允许的 v3 子树：仅 entryType 分片与双 manifest（题库 qbank 等派生物不在此列）
 SPLIT_V3_OK = "data/v3/split/"
+QBANK_V3 = "data/v3/qbank/"
+DOMAIN_DICT = "data/dictionaries/domains.v1.json"
 BATCH_DIR = "小马丫交接区/"
+# 题库源文件单文件可达 12 MB，批次判定用的 MAX_TEXT 截断会把 JSON 截坏，读题库要放宽上限。
+MAX_QUIZ_TEXT = 64 * 1024 * 1024
 
 APPROVED_MARKERS = ("approved", "已通过", "审核通过", "审核已通过")
 PENDING_MARKERS = ("待审", "未通过", "驳回", "rejected", "未落库")
@@ -126,6 +134,24 @@ def git_show(base, path):
             ["git", "-c", "core.quotepath=false", "show", f"{base}:{path}"],
             stderr=subprocess.DEVNULL,
         ).decode("utf-8", "ignore")[:MAX_TEXT]
+    except Exception:
+        return ""
+
+
+def read_text_full(path, limit=MAX_QUIZ_TEXT):
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            return fh.read(limit)
+    except Exception:
+        return ""
+
+
+def git_show_full(base, path, limit=MAX_QUIZ_TEXT):
+    try:
+        return subprocess.check_output(
+            ["git", "-c", "core.quotepath=false", "show", f"{base}:{path}"],
+            stderr=subprocess.DEVNULL,
+        ).decode("utf-8", "ignore")[:limit]
     except Exception:
         return ""
 
@@ -341,6 +367,78 @@ def base_batch_ids(base):
     return ids, stats
 
 
+def quiz_questions(text):
+    """解析题库源文件为题目数组；不是 dict+questions 结构返回 None。"""
+    if not text.strip():
+        return None
+    try:
+        d = json.loads(text)
+    except Exception:
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("questions"), list):
+        return None
+    return d["questions"]
+
+
+def domain_alias_rewrite(base, quiz_files):
+    """题库源是否只发生了「域别名收编」；是则返回 {旧域: 新域}，否则 None。
+
+    条件（任一不满足即 None）：
+      · 题目顺序与 id 不变（顺序视作内容，重排不在豁免范围）；
+      · 除 entry_domain 外，每个字段逐字相同；
+      · entry_domain 的旧值→新值全局一致，且不接受置空（删域）。
+    """
+    mapping = {}
+    for f in quiz_files:
+        bq = quiz_questions(git_show_full(base, f))
+        hq = quiz_questions(read_text_full(f))
+        if bq is None or hq is None or len(bq) != len(hq):
+            return None
+        for b, h in zip(bq, hq):
+            if not isinstance(b, dict) or not isinstance(h, dict):
+                return None
+            if b.get("id") != h.get("id") or set(b) != set(h):
+                return None
+            for field, bv in b.items():
+                if field == "entry_domain":
+                    continue
+                if bv != h.get(field):
+                    return None
+            old, new = b.get("entry_domain"), h.get("entry_domain")
+            if old == new:
+                continue
+            if not old or not new:
+                return None
+            if mapping.setdefault(str(old), str(new)) != str(new):
+                return None
+    return mapping
+
+
+def alias_migration_declared(mapping):
+    """旧域→新域映射是否已按域收编落地：旧域无分片、新域有分片、字典 legacy_aliases 已声明。"""
+    if not mapping:
+        return False
+    try:
+        names = {
+            os.path.splitext(x)[0]
+            for x in os.listdir("data/domains")
+            if x.endswith(".json") and not x.startswith("_")
+        }
+    except Exception:
+        return False
+    for old, new in mapping.items():
+        if old in names or new not in names:
+            return False
+    try:
+        d = json.loads(read_text(DOMAIN_DICT))
+    except Exception:
+        return False
+    aliases = d.get("legacy_aliases") if isinstance(d, dict) else None
+    if not isinstance(aliases, dict):
+        return False
+    return all(aliases.get(old) == new for old, new in mapping.items())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default=os.environ.get("BASE_REF", "origin/main"))
@@ -437,6 +535,38 @@ def main():
         print("✅ rebuild 四链派生物变更（entries.json / domains/ / v3/split/ / truth.json），")
         print("   不要求交接区批次（仍受 review-approved 标签约束）")
         return 0
+
+    # 3c-域收编. 题库域别名收编派生豁免（窄口，先例=#673 OWN →「资产持有与运营」37→36）。
+    # 条件（全部满足才豁免，任一不满足落回 3c 照常失败）：
+    #   1) 变更里有 data/entries.json（域收编必然动主库），且 data/ 改动只落在
+    #      主库 / 域分片 / v3 split / truth / 题库源 / qbank 六类；
+    #   2) 每个题库源文件题目顺序与 id 不变，除 entry_domain 外逐字段不变；
+    #   3) 旧域→新域映射全局一致，旧域在 head 已无分片、新域有分片，
+    #      且映射在 data/dictionaries/domains.v1.json 的 legacy_aliases 里声明；
+    #   4) qbank 只随题库源同批出现（单独改分片不豁免）；分片内容完整性由 ci.yml
+    #      的 build_quiz_shards.py --check（每个 PR 必跑）兜底。
+    # 豁免的只是「来源批次追溯」要求；review-approved 标签闸门仍完整生效。
+    quiz_files = [
+        f for f in data_files
+        if f.startswith(V3_PATH) and not f.startswith(QBANK_V3) and not f.startswith(SPLIT_V3_OK)
+    ]
+    if quiz_files and has_entries_json:
+        allowed_v3 = all(
+            f.startswith("data/entries.json")
+            or f.startswith("data/domains/")
+            or f.startswith(SPLIT_V3_OK)
+            or f == TRUTH_PATH
+            or f.startswith(QBANK_V3)
+            or f in quiz_files
+            for f in data_files
+        )
+        mapping = domain_alias_rewrite(args.base, quiz_files) if allowed_v3 else None
+        if mapping and alias_migration_declared(mapping):
+            pairs = "、".join(f"{old}→{new}" for old, new in sorted(mapping.items()))
+            print(f"✅ 题库域别名收编派生豁免（{pairs}）：")
+            print(f"   {len(quiz_files)} 个题库源仅 entry_domain 改写，qbank 随源重排；")
+            print("   域字典 legacy_aliases 已声明、旧域分片已下线；仍受 review-approved 标签闸门约束")
+            return 0
 
     # 3c. v3 真变更且无批次：直接失败
     # 豁免 rebuild 派生物：data/v3/split/（entryType 分片 + manifest）和 data/domains/（域分片）

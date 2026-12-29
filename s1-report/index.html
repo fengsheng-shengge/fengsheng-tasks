@@ -232,14 +232,16 @@ textarea{resize:vertical;min-height:64px}
 .btn-upgrade:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(196,154,46,.45)}
 .btn-secondary{display:inline-flex;align-items:center;gap:6px;background:transparent;color:var(--sec);border:2px solid var(--sec);padding:12px 28px;border-radius:50px;font-size:14px;font-weight:700;cursor:pointer;transition:all .25s;margin-top:10px;width:100%;justify-content:center}
 
-/* ═══════ L3: 成就弹窗 ═════════ */
-.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+/* ═══════ L3: 成就弹窗（改为非阻断式悬浮卡：不铺满全屏、不拦点击） ═════════ */
+.modal-overlay{display:none;position:fixed;left:12px;right:12px;top:64px;bottom:auto;z-index:150;align-items:flex-start;justify-content:center;background:transparent;pointer-events:none}
 .modal-overlay.show{display:flex}
-.achievement-modal{background:var(--card-bg);border-radius:20px;padding:36px 28px;text-align:center;max-width:320px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.2);animation:popIn .4s cubic-bezier(.175,.885,.32,1.275) both}
+.achievement-modal{pointer-events:auto;position:relative;background:var(--card-bg);border-radius:16px;padding:18px 20px;text-align:center;max-width:340px;width:100%;max-height:calc(100dvh - 96px);overflow-y:auto;box-shadow:0 16px 44px rgba(0,0,0,.22),0 0 0 1px rgba(26,48,16,.06);animation:popIn .4s cubic-bezier(.175,.885,.32,1.275) both}
+.am-close{position:absolute;top:2px;right:4px;width:32px;height:32px;padding:0;border:none;background:transparent;color:#9a9a92;font-size:20px;line-height:1;border-radius:50%;cursor:pointer}
+.am-close:hover{background:#f1f3ee;color:#43523f}
 @keyframes popIn{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}
-.am-icon{font-size:56px;margin-bottom:12px}
-.am-title{font-size:22px;font-weight:900;color:var(--pri);margin-bottom:6px}
-.am-desc{font-size:14px;color:#777;margin-bottom:20px}
+.am-icon{font-size:44px;margin-bottom:8px}
+.am-title{font-size:18px;font-weight:900;color:var(--pri);margin-bottom:4px}
+.am-desc{font-size:13px;color:#777;margin-bottom:14px}
 .am-btn{background:var(--grad);color:#fff;border:none;padding:12px 36px;border-radius:50px;font-size:15px;font-weight:700;cursor:pointer}
 
 /* ═══════ L3: 每日签到面板 ═════════ */
@@ -256,7 +258,8 @@ textarea{resize:vertical;min-height:64px}
 .daily-close{background:#eef2ef;border:none;color:#777;padding:10px 28px;border-radius:50px;font-size:14px;font-weight:600;cursor:pointer}
 
 /* ═══════ L3: 连击系统提示 ═════════ */
-.combo-toast{position:fixed;top:60px;left:50%;transform:translateX(-50%) translateY(-100px);background:linear-gradient(135deg,#ff6b35,#f7931e);color:#fff;padding:10px 24px;border-radius:50px;font-size:14px;font-weight:800;z-index:300;opacity:0;transition:all .4s cubic-bezier(.175,.885,.32,1.275);white-space:nowrap;pointer-events:none;box-shadow:0 4px 16px rgba(255,107,53,.4)}
+/* 停靠底部安全区，且层级低于成就卡片：避免在 360px/桌面遮住报告「下一步行动建议」 */
+.combo-toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(16px);background:linear-gradient(135deg,#ff6b35,#f7931e);color:#fff;padding:10px 24px;border-radius:50px;font-size:14px;font-weight:800;z-index:140;opacity:0;transition:all .4s cubic-bezier(.175,.885,.32,1.275);white-space:normal;text-align:center;max-width:calc(100vw - 32px);box-sizing:border-box;pointer-events:none;box-shadow:0 4px 16px rgba(255,107,53,.4)}
 .combo-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 /* ═══════ L4: Toast系统（增强版） ═════════ */
@@ -426,13 +429,13 @@ textarea{resize:vertical;min-height:64px}
 <canvas id="confettiCanvas"></canvas>
 
 <!-- ══ L3: 连击Toast ══ -->
-<div class="combo-toast" id="comboToast">🔥 连击 x2！</div>
+<div class="combo-toast" id="comboToast" role="status" aria-live="polite">🔥 连击 x2！</div>
 
 <!-- ══ L4: Toast ══ -->
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- ══ L3: 成就弹窗 ═════════ -->
-<div class="modal-overlay" id="achievementModal"><div class="achievement-modal"><div class="am-icon" id="amIcon">🏆</div><div class="am-title" id="amTitle">成就解锁！</div><div class="am-desc" id="amDesc">描述</div><button class="am-btn" onclick="closeAchievement()">太棒了</button></div></div>
+<div class="modal-overlay" id="achievementModal" aria-live="polite"><div class="achievement-modal" role="dialog" aria-modal="false" aria-labelledby="amTitle" aria-describedby="amDesc"><button class="am-close" type="button" aria-label="关闭成就提示" onclick="closeAchievement()">×</button><div class="am-icon" id="amIcon">🏆</div><div class="am-title" id="amTitle">成就解锁！</div><div class="am-desc" id="amDesc">描述</div><button class="am-btn" onclick="closeAchievement()">太棒了</button></div></div>
 
 <!-- ══ L3: 每日签到 ═════════ -->
 <div class="daily-panel" id="dailyPanel"><div class="daily-box"><div class="daily-title">☀️ 每日签到</div><div class="daily-sub">连续签到获得额外积分奖励</div><div class="days-grid" id="daysGrid"></div><div class="daily-reward" id="dailyReward"></div><button class="daily-close" onclick="closeDaily()">关闭</button></div></div>
@@ -1975,9 +1978,29 @@ function unlockAchievement(id){
   document.getElementById('amTitle').textContent=ach.title;
   document.getElementById('amDesc').textContent=ach.desc;
   document.getElementById('achievementModal').classList.add('show');
+  // 打开弹窗的这一次点击，冒泡到 document 时不能把它立刻关掉
+  window._achSkipDocClick=true;
+  setTimeout(function(){window._achSkipDocClick=false;},0);
+  // 自动收起：成就卡不再铺满全屏，超时自行关闭，不阻塞报告阅读与「下一步行动建议」
+  if(window._achTimer)clearTimeout(window._achTimer);
+  window._achTimer=setTimeout(()=>closeAchievement(),6000);
 }
 
-function closeAchievement(){document.getElementById('achievementModal').classList.remove('show');}
+function closeAchievement(){
+  document.getElementById('achievementModal').classList.remove('show');
+  if(window._achTimer){clearTimeout(window._achTimer);window._achTimer=null;}
+}
+
+// Esc 关闭 + 点击卡片以外任意位置关闭（document 级，覆盖全屏空白与卡片外侧）
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape')closeAchievement();
+});
+document.addEventListener('click',function(e){
+  if(!document.getElementById('achievementModal').classList.contains('show'))return;
+  if(window._achSkipDocClick){window._achSkipDocClick=false;return;}
+  if(e.target && e.target.closest && e.target.closest('.achievement-modal'))return;
+  closeAchievement();
+});
 
 function checkAchievements(){
   // Count-based

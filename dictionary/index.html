@@ -310,7 +310,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
 <main>
   <div class="hero">
     <h1 id="dictHeading">全量词典</h1>
-    <p class="hero-sub">全量 <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条 · 按业务场景分类 · 多维度筛选定位</p>
+    <p class="hero-sub">全量 <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条 · 按业务场景分类 · 多维度筛选定位</p>
   </div>
 
   <!-- 业务场景 Tabs -->
@@ -498,8 +498,8 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     '法规政策': '法规政策', '学区教育': '学区教育',
     '带看服务': '带看服务', '交房售后': '交房售后',
     '购房': '购房', '房东出租': '房东出租', '租住': '租住',
-    // 英文代码 → 中文
-    'CAR': '资产域', 'OWN': '业主域', 'SNG': '场景域',
+    // 英文代码 → 中文（历史代码域展示映射；OWN 已于 #641 收编进「资产持有与运营」，不再保留）
+    'CAR': '资产域', 'SNG': '场景域',
     'trade': '交易域', 'CRO': '客关域',
     // 岗位代码 → 中文（A类=交易线，B类=租赁/家装，C类=家政线，G类=适老，H类=...）
     'A1': '房产经纪人', 'A2': '居住服务顾问', 'A3': 'A3岗', 'A4': 'A4岗',
@@ -509,10 +509,11 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     'H1': 'H1岗', 'H2': 'H2岗', 'H3': 'H3岗', 'H4': 'H4岗'
   };
   // 知识域分组（按类别组织，便于用户理解）
+  // 「代码域」分组已于 #641 删除：OWN 收编进「资产持有与运营」后，36 个规范中文域里
+  // 不再有任何 CAR/OWN/SNG/trade 代码域词条，该组恒为空渲染（renderFilters 会跳过空组）。
   var domainGroups = [
     { key: 'lifecycle', label: '客户生命周期', items: ['签约前', '签约中', '签约后', '居住中', '退租出售'] },
     { key: 'business',  label: '业务职能域', items: ['业主服务', '资产持有与运营', '职业成长', '跨域通用'] },
-    { key: 'code',      label: '代码域', items: ['资产域', '业主域', '场景域', '交易域'] },
     { key: 'post',      label: '岗位域', items: ['房产经纪人', '居住服务顾问', '租赁管家', '整装设计师', '家装监理', '家政服务员', '收纳整理师', 'A3岗', 'A4岗', 'B4岗', 'C3岗', 'G1岗', 'G2岗', 'G3岗', 'G4岗', 'H1岗', 'H2岗', 'H3岗', 'H4岗'] },
   ];
   // 业务线使用显式域名集合；客户角色与知识域仍是独立筛选维度。
@@ -520,9 +521,12 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   var sceneAliases = { all: '', rental: 'lease', trading: 'purchase', purchase: 'purchase', lease: 'lease', decor: 'decor', owner: 'owner', career: 'career', cross: 'cross' };
   var sceneLabels = { purchase: '购房服务', lease: '租赁服务', decor: '家装服务', owner: '业主服务', career: '职业成长', cross: '跨域通用' };
   // 🆕 D-01 域字典迁移：新旧域名双认（career/cross）
+  // 🆕 #641：代码域 OWN 收编进「资产持有与运营」，旧链接 /dictionary/?domain=OWN 落回中文域
+  //   （服务端 _worker.js 的 DOMAIN_ALIASES 同源；这里作为接口返回 0 条时的客户端兜底）
   var domainAliases = {
     '职业成长': 'professional', 'professional': '职业成长',
-    '跨域通用': 'cross_domain', 'cross_domain': '跨域通用'
+    '跨域通用': 'cross_domain', 'cross_domain': '跨域通用',
+    'OWN': '资产持有与运营'
   };
 
   function init() {
@@ -1219,7 +1223,7 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
   </div>
   <div class="fs-guide-body">
     <h4>这是什么</h4>
-    <p>全量专业词典，把知识底座里的 <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条按「道·法·术·器」完整列出，支持多维度筛选。</p>
+    <p>全量专业词典，把知识底座里的 <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条按「道·法·术·器」完整列出，支持多维度筛选。</p>
     <h4>能帮你解决什么</h4>
     <p>想成体系地刷某一类术语、补齐某块知识时，用词典最顺。</p>
     <h4>怎么用（4 步）</h4>
@@ -1256,21 +1260,21 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
  *
  * 使用方式（两步）：
  *   ① 在 HTML 中给需要动态化的元素加 data-truth 属性，保留硬编码作为 fallback：
- *        <span data-truth="summary.entries_total" data-format="int">6,413</span> 条词条
+ *        <span data-truth="summary.entries_total" data-format="int">6,427</span> 条词条
  *        <span data-truth="summary.domains_count">37</span> 个知识域
- *        <span data-truth="summary.quiz_files_total" data-format="int">40,491</span> 题（题库文件合计）
+ *        <span data-truth="summary.self_test_total" data-format="int">215</span> 题（care-test 自测）
  *        <span data-truth="summary.word_count_estimate" data-format="wan">307.3</span> 万字
  *
  *   ② 在 </body> 前引用一次本脚本：
  *        <script src="/assets/truth-loader.js"><\/script>
  *
  * data-format 说明：
- *   - "int"（或不写，默认）：千分位整数，如 6413 → "6,413"
+ *   - "int"（或不写，默认）：千分位整数，如 6427 → "6,427"
  *   - "wan"：转"万"单位，如 3072683 → "307.3"（配合万字文案使用）
  *   - "none" / 任意非空值：不格式化，原样输出（适合纯描述性文案拼接）
  *
  * 高级用法 — 按 id 直接更新（knowledge/academy 已有此模式）：
- *   <div id="dictStatNum">6413</div>
+ *   <div id="dictStatNum">6427</div>
  *   仍可被自动更新，本脚本会同时处理 id="xxx" 且 truth.json 有对应路径的元素
  *
  * 数据源优先级：
@@ -1366,6 +1370,39 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
     }
   }
 
+  /**
+   * 自测题库口径（页面唯一题量口径，与 care-test 测评页同源）：
+   *   交易 / 特殊居住 → quiz.json；家装 → quiz_decor.json。
+   * 只认这两个自测题库文件的实际题量，不用题库文件合计（含高阶、多岗位生成题），
+   * 也不用考核备选池 cap（那是单次组卷上限，不是可测题量）。
+   */
+  var SELF_TEST_FILE_BY_DOMAIN = {
+    TRANSACTION: 'quiz.json',
+    SPECIAL: 'quiz.json',
+    DECOR: 'quiz_decor.json'
+  };
+
+  function selfTestCountForDomain(truth, domain) {
+    var file = SELF_TEST_FILE_BY_DOMAIN[domain] || SELF_TEST_FILE_BY_DOMAIN.TRANSACTION;
+    var item = truth && truth.quiz && truth.quiz.files && truth.quiz.files[file];
+    var n = item && item.total;
+    return typeof n === 'number' ? n : undefined;
+  }
+
+  /** 写入数值，保留 <small>道</small> 这类单位节点（只替换首个文本节点） */
+  function writeNumberToElement(el, val, fmt) {
+    var formatted = formatValue(val, fmt);
+    var unitNode = el.querySelector('small');
+    if (unitNode && unitNode.previousSibling &&
+        unitNode.previousSibling.nodeType === 3) {
+      unitNode.previousSibling.nodeValue = formatted;
+    } else if (unitNode) {
+      el.insertBefore(document.createTextNode(formatted), unitNode);
+    } else {
+      el.textContent = formatted;
+    }
+  }
+
   /** 兼容 legacy id 模式（knowledge/academy 已有的 id="dictStatNum" 等） */
   function applyLegacyIds(truth) {
     if (!truth) return;
@@ -1374,7 +1411,8 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
       'dictDomainStatNum':    'summary.domains_count',
       'quizStatNum':          'summary.quiz_total_questions',
       'quizStatModules':      'quiz.files_count',
-      'quizHowNum':           'summary.quiz_total_questions',
+      // care-test 自测口径：215（交易 180 / 家装 35），不是题库文件合计
+      'quizHowNum':           'summary.self_test_total',
       'heroEntryCount':       'summary.entries_total',
       'heroDomainCount':      'summary.domains_count',
       'kbMetricEntries':      'summary.entries_total',
@@ -1382,25 +1420,15 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
       'kbStructuralBreadth':  'summary.entries_total',
       'guideEntryCount':      'summary.entries_total',
       'guideDomainCount':     'summary.domains_count',
-      'academyQuizCount':     'summary.exam_transaction_max_questions',
-      'academyQuizCount2':    'summary.exam_transaction_max_questions',
-      'academyQuizBig':       'summary.exam_transaction_max_questions',
-      'academyQuizTotal':     'summary.exam_transaction_max_questions',
-      'qeTotal':              'summary.quiz_total_questions',
       'kbEntryCountLabel':    'summary.entries_total',
     };
 
+    // 学习中心题量：按当前域取自测题库文件题量（交易/特殊 180、家装 35），
+    // 与 care-test 测评页同一口径；不再写死 240/120，也不用题库文件合计。
     var academyDomain = window.CURRENT_DOMAIN
       || new URLSearchParams(window.location.search).get('domain')
       || 'TRANSACTION';
-    LEGACY_MAP.academyQuizCount = academyDomain === 'SPECIAL'
-      ? 'summary.exam_special_questions'
-      : academyDomain === 'DECOR'
-        ? 'summary.exam_decor_questions'
-        : 'summary.exam_transaction_max_questions';
-    ['academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].forEach(function (id) {
-      LEGACY_MAP[id] = LEGACY_MAP.academyQuizCount;
-    });
+    var academyQuizVal = selfTestCountForDomain(truth, academyDomain);
 
     var legacyCount = 0;
     Object.keys(LEGACY_MAP).forEach(function (id) {
@@ -1411,36 +1439,31 @@ footer{background:var(--cream-deep);padding:30px 32px 20px;color:var(--ink-soft)
 
       var path = LEGACY_MAP[id];
       var val = getTruthAtPath(truth, path);
-      var isAcademyExamCount = ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal'].indexOf(id) !== -1;
-      if (val === undefined && isAcademyExamCount && academyDomain === 'SPECIAL') return;
       if (val !== undefined) {
         // 特殊拼接型文案需要外部脚本自行处理，这里只更新纯数值 id
         var INTEGER_IDS = [
           'dictStatNum', 'dictDomainStatNum', 'quizStatNum', 'quizStatModules',
           'quizHowNum', 'heroEntryCount', 'heroDomainCount', 'kbMetricEntries',
-          'guideEntryCount', 'guideDomainCount',
-          'academyQuizCount', 'academyQuizCount2', 'academyQuizBig',
-          'academyQuizTotal', 'qeTotal', 'kbEntryCountLabel'
+          'guideEntryCount', 'guideDomainCount', 'kbEntryCountLabel'
         ];
         if (INTEGER_IDS.indexOf(id) !== -1) {
-          var fmt = el.getAttribute('data-truth-format') || 'int';
-          var formatted = formatValue(val, fmt);
-          // 保留 <small>道</small> 这类单位节点：只替换首个文本节点，
-          // 避免 textContent 把单位一起抹掉。
-          var unitNode = el.querySelector('small');
-          if (unitNode && unitNode.previousSibling &&
-              unitNode.previousSibling.nodeType === 3) {
-            unitNode.previousSibling.nodeValue = formatted;
-          } else if (unitNode) {
-            el.insertBefore(document.createTextNode(formatted), unitNode);
-          } else {
-            el.textContent = formatted;
-          }
+          writeNumberToElement(el, val, el.getAttribute('data-truth-format') || 'int');
           legacyCount++;
         }
         // kbTrustSub / kbStructuralBreadth 这类拼接文案留给页面内联脚本处理
       }
     });
+
+    // 学习中心四个题量 id 同值：只由本脚本写入（页面脚本不再兜底写死数字）
+    if (academyQuizVal !== undefined) {
+      ['academyQuizCount', 'academyQuizCount2', 'academyQuizBig', 'academyQuizTotal']
+        .forEach(function (id) {
+          var el = document.getElementById(id);
+          if (!el || el.getAttribute('data-truth-resolved') === '1') return;
+          writeNumberToElement(el, academyQuizVal, el.getAttribute('data-truth-format') || 'int');
+          legacyCount++;
+        });
+    }
 
     if (legacyCount > 0) {
       console.log('📚 truth-loader: legacy id 模式校正 ' + legacyCount + ' 处');
