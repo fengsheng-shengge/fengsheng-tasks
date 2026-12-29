@@ -6210,15 +6210,15 @@ export default {
 
         // 课程学习页：6 周课程卡片网格（B4 客户经理专业课）
         if (flaskPath === '/dashboard/courses') {
-          var matColorMap = { '课件':'#1a3d24', '大纲':'#b8860b', '实训':'#8b2c2c', 'SOP':'#2d6a8f' };
-          // 每周主题渐变插画（纯 CSS，不依赖外部图片）
+          var matColorMap = { '课件':'#1a3d24', '大纲':'#b8860b', '实训':'#245233', 'SOP':'#2d6a4f' };
+          // 每周主题渐变插画（纯 CSS，统一风声深绿色系，明度递进）
           var weekGradients = [
             'linear-gradient(135deg,#1a3d24 0%,#2d6a4f 100%)',
             'linear-gradient(135deg,#245233 0%,#3a7d5c 100%)',
-            'linear-gradient(135deg,#1a3d24 0%,#8b6f3a 100%)',
-            'linear-gradient(135deg,#2d6a4f 0%,#c9a962 100%)',
-            'linear-gradient(135deg,#163a5c 0%,#2d6a8f 100%)',
-            'linear-gradient(135deg,#6b4a8b 0%,#c9a962 100%)'
+            'linear-gradient(135deg,#1a3d24 0%,#2d5a3e 100%)',
+            'linear-gradient(135deg,#2d6a4f 0%,#4a8b6a 100%)',
+            'linear-gradient(135deg,#1a3d24 0%,#3a6d4f 100%)',
+            'linear-gradient(135deg,#245233 0%,#4a7d5c 100%)'
           ];
           // SVG icon（避免 emoji 豆腐块）
           var svgDoc = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
