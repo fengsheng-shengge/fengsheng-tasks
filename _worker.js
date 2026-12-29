@@ -6534,11 +6534,13 @@ $1    <!-- 风声分隔装饰 -->`
   // 删除原有的空"课程资料"卡片（.card.mt-4 且 .card-body 为空）
   var emptyCards = Array.from(document.querySelectorAll('.card.mt-4'));
   emptyCards.forEach(function(card){
-    var body = card.querySelector('.card-body');
-    if (body && body.textContent.trim() === '') {
-      // 确认是"课程资料"标题的卡片
-      var title = card.querySelector('.card-title');
-      if (title && title.textContent.indexOf('课程资料') !== -1) {
+    // 确认是"课程资料"标题的卡片
+    var title = card.querySelector('.card-title');
+    if (title && title.textContent.indexOf('课程资料') !== -1) {
+      var body = card.querySelector('.card-body');
+      // 检查 body 是否真的为空（innerHTML 去标签后只剩空白）
+      var isEmpty = !body || body.innerHTML.replace(/<[^>]*>/g, '').trim() === '';
+      if (isEmpty) {
         card.parentNode.removeChild(card);
       }
     }
