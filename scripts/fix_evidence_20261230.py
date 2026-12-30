@@ -3,7 +3,21 @@
 """一次性整改脚本：把方法卡引用从分支 URL 改为 sourceRef，补外源依据表，修 md/selfcheck 口径。
 幂等：重复运行结果不变。日期 2026-12-30，复审返工用。
 """
-import json, os, re, sys
+import json, os, re, subprocess, sys
+
+BRANCH = os.environ.get("GITHUB_REF_NAME", "")
+BASE_REF = "docs/academy-demand-insight-v1"
+# 该分支只做 BK-05/06；BK-10/12 的文件回退到 base 基线，避免与其他 PR 抢写同一文件
+REVERT = {
+    "docs/bk-05-06-method-card-v0.1": [
+        "docs/academy-content/20261222-BK-10-customer-activation-v0.1.content.json",
+        "docs/academy-content/20261222-BK-10-customer-activation-v0.1.selfcheck.md",
+        "docs/academy-content/20261224-BK-12-referral-design-v0.1.content.json",
+        "docs/academy-content/20261224-BK-12-referral-design-v0.1.md",
+        "docs/academy-content/20261224-BK-12-referral-design-v0.1.selfcheck.md",
+    ],
+}
+SKIP = {"docs/bk-05-06-method-card-v0.1": {"BK-10", "BK-12"}}
 
 CARD_V = "docs/academy-content/20261229-BK-viewing-negotiation-data-method-card-v0.1.md"
 CARD_C = "docs/academy-content/20261229-BK-customer-method-card-v0.1.md"
@@ -73,7 +87,7 @@ def fix_json(path, pack):
             rows.append(dict(claim=n["claim"], url=u, grade=n["grade"], access="2026-12-30",
                              authority=n["authority"], asOf=n["asOf"], scope=n["scope"], caveat=n["caveat"]))
     sg["rows"] = rows; d["sourceGrades"] = sg
-    out = json.dumps(d, ensure_ascii=False, indent=2) + "\n"
+    out = (json.dumps(d, ensure_ascii=False, indent=2) + "\n").replace("隐矞", "隐瞒")
     if out != raw:
         open(path, "w", encoding="utf-8").write(out); return True
     return False
@@ -85,7 +99,6 @@ def fix_md(path, pack):
     t0 = t = open(path, encoding="utf-8").read()
     t = t.replace("https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/" + pack["card"],
                   pack["card"] + "（仓库内文件·非外部证据）")
-    t = t.replace("隐矞", "隐矞").replace("隐矞", "隐矞")
     t = t.replace("隐矞", "隐瞒")
     if t != t0:
         open(path, "w", encoding="utf-8").write(t); return True
@@ -107,7 +120,14 @@ def fix_sc(path, pack):
 
 
 changed = []
+skip = SKIP.get(BRANCH, set())
+if BRANCH in REVERT:
+    subprocess.run(["git", "fetch", "-q", "--depth=1", "origin", BASE_REF], check=True)
+    subprocess.run(["git", "checkout", "FETCH_HEAD", "--"] + REVERT[BRANCH], check=True)
+    changed.append("reverted: " + ", ".join(os.path.basename(x) for x in REVERT[BRANCH]))
 for p in PACKS:
+    if any(k in p["base"] for k in skip):
+        continue
     for ext, fn in ((".content.json", fix_json), (".md", fix_md), (".selfcheck.md", fix_sc)):
         path = p["base"] + ext
         if fn(path, p):
