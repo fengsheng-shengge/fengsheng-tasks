@@ -6044,7 +6044,7 @@ export default {
             { type: '实训', name: '实训任务_二出招租五步法实操.docx', size: '20 KB' , content: '<b>任务目标</b>：掌握客户退租后快速完成二次出租的方法。<br><b>实操步骤</b>：<br>1. 提前预警：到期前30天主动问续租意向<br>2. 精准匹配：到期前20天基于老客特点推荐房源<br>3. 快速带看：到期前10天安排紧凑带看，2-3天锁定意向<br>4. 高效签约：到期前3天准备合同快速成交<br>5. 交接过渡：到期当天顺利交房，客户无缝衔接<br><b>交付物</b>：二出运营方案 + 话术库'},
             { type: 'SOP', name: '老客运营SOP_含AI提醒系统.docx', size: '38 KB' , content: '<b>老客分层标准</b>：<br>高价值：续租意向高+消费能力强→续租升级方案<br>潜力：有续租意向但有顾虑→需求预判+超值服务<br>沉睡：3个月未联系→定期触达激活<br>流失预警：到期前30天未表态→紧急挽留方案<br><b>AI提醒系统</b>：<br>到期前30天：主动问续租意向<br>到期前20天：精准匹配推荐房源<br>到期前10天：安排紧凑带看计划'},
           ] },
-        { week: '第4周', theme: '团队带教与人才储备', ability: '带教辅导力', method: '人员培养四象限 · 人店盘匹配逻辑 · 稳定去化能力奇妙等式', product: 'Agent培养师', deliverable: '带教手册（含AI辅助带教流程）', status: '未开始',
+        { week: '第4周', theme: '团队带教与人才储备', ability: '带教辅导力', method: '人员培养四象限 · 人店盘匹配逻辑 · 稳定去化能力奇妙等式 · 带教三步法', product: 'Agent培养师', deliverable: '带教手册（含AI辅助带教流程）', status: '未开始',
           outline: {
             intro: '带人不是"教技术"，是"帮人想明白"。教会做事最多让他会做一件事，帮人想明白才能复制。',
             methods: [
@@ -6146,7 +6146,7 @@ export default {
               + '</div>'
               + '<div id="' + contentId + '" style="padding:1rem 1.5rem;background:#f8f9f5;border-top:1px solid #eee;">'
               + '<div style="font-size:.9rem;color:#333;line-height:1.8;">' + m.content + '</div>'
-              + (downloadUrl ? '<div style="margin-top:.8rem;"><a href="' + downloadUrl + '" download style="color:#1a3d24;font-size:.82rem;text-decoration:none;">' + svgDownload + '下载原始文件：' + downloadFile + '</a></div>' : '')
+              + (downloadUrl ? '<div style="margin-top:.8rem;"><a href="' + downloadUrl + '" download style="color:#1a3d24;font-size:.75rem;font-family:\'Courier New\',monospace;text-decoration:none;">' + svgDownload + '下载原始文件：' + downloadFile + '</a></div>' : '')
               + '</div>'
               + '</div>';
           }).join('');
@@ -6607,7 +6607,7 @@ $1    <!-- 风声分隔装饰 -->`
   dayCards.forEach(function(card){
     var title = card.querySelector('.card-title, .flex.items-center');
     if (title && title.textContent.indexOf('DAY ') !== -1) {
-      card.style.minHeight = '260px';
+      card.style.minHeight = '200px';
       card.style.display = 'flex';
       card.style.flexDirection = 'column';
     }
