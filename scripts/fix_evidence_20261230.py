@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""一次性整改脚本：把方法卡引用从分支 URL 改为 sourceRef，补外源依据表，修 md/selfcheck 口径。
+幂等：重复运行结果不变。日期 2026-12-30，复审返工用。
+"""
+import json, os, re, sys
+
+CARD_V = "docs/academy-content/20261229-BK-viewing-negotiation-data-method-card-v0.1.md"
+CARD_C = "docs/academy-content/20261229-BK-customer-method-card-v0.1.md"
+
+NEW_ROWS = {
+    "https://www.gov.cn/gongbao/2023/issue_10566/202307/content_6890781.html": dict(
+        claim="关于规范房地产经纪服务的意见（建房规〔2023〕2号）", grade="T0",
+        authority="住房城乡建设部、市场监管总局", asOf="2023-05-08", scope="全国", caveat="现行有效"),
+    "https://www.gov.cn/gongbao/content/2011/content_1939188.htm": dict(
+        claim="商品房销售明码标价规定", grade="T0", authority="国家发展改革委",
+        asOf="2011-03-16", scope="全国", caveat="现行有效（二手房参照执行）"),
+}
+
+PACKS = [
+    dict(base="docs/academy-content/20261229-BK-05-viewing-v0.1", card=CARD_V,
+         internal=["ITEM-03", "ITEM-04", "ITEM-07"],
+         override={"ITEM-01": ("《关于规范房地产经纪服务的意见》（建房规〔2023〕2号）第二条·基本服务含带客户看房、第四条·严格实行明码标价",
+                               "https://www.gov.cn/gongbao/2023/issue_10566/202307/content_6890781.html")},
+         counts=("外源 7 题（5 个不同外源 URL）+ 内部方法卡 3 题", "8 条 T0/T1", "外源 7 题 / 5 个不同外源 URL + 方法卡 3 题 sourceRef")),
+    dict(base="docs/academy-content/20261229-BK-06-negotiation-v0.1", card=CARD_V,
+         internal=["ITEM-01", "ITEM-05", "ITEM-06"],
+         override={"ITEM-07": ("《商品房销售明码标价规定》第二条（中介服务机构销售二手房参照执行）、第七条（标价内容真实明确）",
+                               "https://www.gov.cn/gongbao/content/2011/content_1939188.htm")},
+         counts=("外源 7 题（5 个不同外源 URL）+ 内部方法卡 3 题", "8 条 T0/T1", "外源 7 题 / 5 个不同外源 URL + 方法卡 3 题 sourceRef")),
+    dict(base="docs/academy-content/20261222-BK-10-customer-activation-v0.1", card=CARD_C,
+         internal=["ITEM-01", "ITEM-09"],
+         override={"ITEM-10": ("《关于规范房地产经纪服务的意见》（建房规〔2023〕2号）开篇·整治“滥用客户个人信息”",
+                               "https://www.gov.cn/gongbao/2023/issue_10566/202307/content_6890781.html")},
+         counts=("外源 8 题（5 个不同外源 URL）+ 内部方法卡 2 题", "6 条 T0/T1", "外源 8 题 / 5 个不同外源 URL + 方法卡 2 题 sourceRef")),
+    dict(base="docs/academy-content/20261224-BK-12-referral-design-v0.1", card=CARD_C,
+         internal=["ITEM-01", "ITEM-05"], override={},
+         counts=("外源 8 题（6 个不同外源 URL）+ 内部方法卡 2 题", "7 条 T0/T1", "外源 8 题 / 6 个不同外源 URL + 方法卡 2 题 sourceRef")),
+]
+
+ORDER = ["id", "assessmentType", "objectiveId", "competencyId", "prompt", "options", "answer", "feedback",
+         "source", "sourceType", "sourceUrl", "sourceRef", "anchors", "region", "accessDate"]
+
+
+def fix_json(path, pack):
+    if not os.path.exists(path):
+        return False
+    raw = open(path, encoding="utf-8").read()
+    d = json.loads(raw)
+    for it in d["items"]:
+        i = it["id"]
+        if i in pack["internal"]:
+            it["sourceUrl"] = ""; it["sourceRef"] = pack["card"]; it["sourceType"] = "internal-method-card"
+        elif i in pack["override"]:
+            src, url = pack["override"][i]
+            it["source"] = src; it["sourceUrl"] = url
+            it["sourceType"] = "external-authoritative"; it["sourceRef"] = ""
+        else:
+            it.setdefault("sourceType", "external-authoritative"); it.setdefault("sourceRef", "")
+        for k in ORDER:
+            if k in it:
+                it[k] = it.pop(k)
+    sg = d.get("sourceGrades") or {}
+    rows = sg.get("rows") or []
+    for r in rows:
+        if "github.com" in (r.get("url") or ""):
+            r["url"] = pack["card"]
+    used = {i["sourceUrl"] for i in d["items"] if i.get("sourceType") == "external-authoritative"}
+    have = {r.get("url") for r in rows}
+    for u in sorted(used - have):
+        if u in NEW_ROWS:
+            n = NEW_ROWS[u]
+            rows.append(dict(claim=n["claim"], url=u, grade=n["grade"], access="2026-12-30",
+                             authority=n["authority"], asOf=n["asOf"], scope=n["scope"], caveat=n["caveat"]))
+    sg["rows"] = rows; d["sourceGrades"] = sg
+    out = json.dumps(d, ensure_ascii=False, indent=2) + "\n"
+    if out != raw:
+        open(path, "w", encoding="utf-8").write(out); return True
+    return False
+
+
+def fix_md(path, pack):
+    if not os.path.exists(path):
+        return False
+    t0 = t = open(path, encoding="utf-8").read()
+    t = t.replace("https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/" + pack["card"],
+                  pack["card"] + "（仓库内文件·非外部证据）")
+    t = t.replace("隐矞", "隐矞").replace("隐矞", "隐矞")
+    t = t.replace("隐矞", "隐瞒")
+    if t != t0:
+        open(path, "w", encoding="utf-8").write(t); return True
+    return False
+
+
+def fix_sc(path, pack):
+    if not os.path.exists(path):
+        return False
+    t0 = t = open(path, encoding="utf-8").read()
+    cnt, t0rows, cnt2 = pack["counts"]
+    t = re.sub(r"\| 带源率 \|[^\n|]*\|", "| 带源率 | 10/10 题有来源：" + cnt + "（sourceRef，非外部证据） |", t, count=1)
+    t = re.sub(r"\| 来源 \| §8 [^\n|]*\| R5 外部可核 / 一题一源 \| 已返工[^\n|]*\|",
+               "| 来源 | §8 " + cnt2 + " | R5 外部可核 / 一题一源 | 已返工 12-30 |", t, count=1)
+    t = t.replace("隐矞", "隐瞒")
+    if t != t0:
+        open(path, "w", encoding="utf-8").write(t); return True
+    return False
+
+
+changed = []
+for p in PACKS:
+    for ext, fn in ((".content.json", fix_json), (".md", fix_md), (".selfcheck.md", fix_sc)):
+        path = p["base"] + ext
+        if fn(path, p):
+            changed.append(path)
+print("changed:", len(changed))
+for c in changed:
+    print(" ", c)
+sys.exit(0)
