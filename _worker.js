@@ -6116,9 +6116,9 @@ export default {
               + '<div style="font-size:.9rem;color:#555;line-height:1.7;">' + m.steps + '</div>'
               + '</div>';
           }).join('');
-          var outlineHTML = '<div style="background:#fff;padding:2rem;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:1.5rem;">'
+          var outlineHTML = '<div style="background:#fff;padding:2rem;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:1.5rem;border-top:4px solid #1a3d24;">'
             + '<div style="font-size:1.1rem;font-weight:600;color:#2c3e50;margin-bottom:1rem;">' + svgBook + '课程大纲正文</div>'
-            + '<div style="background:#f8f9f5;padding:1rem;border-radius:6px;font-size:.9rem;color:#555;line-height:1.7;margin-bottom:1.5rem;border-left:3px solid #c9a962;">' + svgBulb + wk.outline.intro + '</div>'
+            + '<div style="background:#f8f9f5;padding:1rem;border-radius:6px;font-size:.9rem;color:#555;line-height:1.7;margin-bottom:1.5rem;border-left:3px solid #1a3d24;">' + svgBulb + wk.outline.intro + '</div>'
             + methodHTML
             + '<div style="padding:1rem 0;border-bottom:1px solid #f0f0f0;"><div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">' + svgTarget + '实操演练</div><div style="font-size:.9rem;color:#555;line-height:1.7;">' + wk.outline.exercise + '</div></div>'
             + '<div style="padding:1rem 0;"><div style="font-weight:600;color:#1a3d24;margin-bottom:.3rem;">' + svgCheck + '验收标准（L1-L4）</div><div style="font-size:.85rem;color:#555;line-height:1.8;">' + wk.outline.standard + '</div></div>'
@@ -6133,7 +6133,7 @@ export default {
           };
           var svgDownload = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
           var matHTML = wk.materials.map(function (m, mi) {
-            var typeColor = m.type === '课件' ? '#1a3d24' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
+            var typeColor = m.type === '课件' ? '#1a3d24' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#245233' : '#2d6a4f';
             var contentId = 'mat-content-' + wkIdx + '-' + mi;
             var downloadFile = (downloadMap[mi] && downloadMap[mi][wkIdx]) || '';
             var downloadUrl = downloadFile ? '/materials/' + downloadFile : '';
@@ -6151,7 +6151,7 @@ export default {
               + '</div>';
           }).join('');
           var svgClip = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2c3e50" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px;"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>';
-          var weekHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + wk.week + ' ' + wk.theme + ' · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1a3d24;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.meta{background:#fff;padding:1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.mat-title{padding:1rem 1.5rem;background:#f8f9f5;font-weight:600;color:#2c3e50;border-bottom:2px solid #c9a962;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard/courses" class="back">← 返回课程列表</a><h1 class="h1">' + wk.week + ' · ' + wk.theme + '</h1><div class="meta"><div><b>核心能力：</b>' + wk.ability + '</div><div><b>行业方法论：</b>' + wk.method + '</div><div><b>产品衔接：</b>' + wk.product + '</div><div><b>交付物：</b>' + wk.deliverable + '</div></div>' + outlineHTML + '<div class="card"><div class="mat-title">' + svgClip + '可下载资料（' + wk.materials.length + ' 个文件）</div>' + matHTML + '</div></div></body></html>';
+          var weekHTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + wk.week + ' ' + wk.theme + ' · 校园实训</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f6f5f1;margin:0;padding:2rem;}.wrap{max-width:900px;margin:0 auto;}.back{color:#1a3d24;text-decoration:none;font-size:.9rem;}.h1{color:#2c3e50;font-size:1.6rem;margin:1rem 0 .5rem;}.meta{background:#fff;padding:1.5rem;border-radius:8px;margin:1rem 0;font-size:.9rem;line-height:1.8;color:#555;}.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;}.mat-title{padding:1rem 1.5rem;background:#f8f9f5;font-weight:600;color:#2c3e50;border-bottom:2px solid #1a3d24;}</style></head><body><div class="wrap"><a href="/wotu-sys/dashboard/courses" class="back">← 返回课程列表</a><h1 class="h1">' + wk.week + ' · ' + wk.theme + '</h1><div class="meta"><div><b>核心能力：</b>' + wk.ability + '</div><div><b>行业方法论：</b>' + wk.method + '</div><div><b>产品衔接：</b>' + wk.product + '</div><div><b>交付物：</b>' + wk.deliverable + '</div></div>' + outlineHTML + '<div class="card"><div class="mat-title">' + svgClip + '可下载资料（' + wk.materials.length + ' 个文件）</div>' + matHTML + '</div></div></body></html>';
           return new Response(weekHTML, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         }
       }
@@ -6182,12 +6182,12 @@ export default {
           + '.hero-stat .num{font-size:22px;font-weight:700;color:#fff;line-height:1.1;}'
           + '.hero-stat .lbl{font-size:12px;color:rgba(255,255,255,.85);margin-top:2px;}'
           // 内容卡片
-          + '.card{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);padding:28px 32px;margin-top:20px;}'
+          + '.card{background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(15,38,24,.06);padding:28px 32px;margin-top:20px;}'
           + '.card-title{font-size:17px;font-weight:600;color:#0f2618;margin:0 0 16px;display:flex;align-items:center;gap:8px;}'
           + '.muted{color:#4a5a52;font-size:13px;}'
           // 周卡片网格
           + '.week-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;margin-top:24px;}'
-          + '.week-card{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);overflow:hidden;transition:transform .2s,box-shadow .2s;display:flex;flex-direction:column;}'
+          + '.week-card{background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(15,38,24,.06);overflow:hidden;transition:transform .2s,box-shadow .2s;display:flex;flex-direction:column;}'
           + '.week-card:hover{transform:translateY(-3px);box-shadow:0 8px 22px rgba(15,38,24,.12);}'
           + '.week-head{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid #f0f0ec;}'
           + '.week-badge{background:linear-gradient(135deg,#c9a962,#d4b976);color:#fff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:6px;letter-spacing:.5px;white-space:nowrap;box-shadow:0 2px 6px rgba(201,168,76,.3);}'
@@ -6577,16 +6577,13 @@ $1    <!-- 风声分隔装饰 -->`
           + '</a>';
       }).join('')
     + '</div>';
-  // 删除原有的空"课程资料"卡片（先删除，再注入新块）
+  // 删除原有的空"课程资料"卡片（直接删除，不判断 body 是否为空）
   var emptyCards = Array.from(document.querySelectorAll('.card.mt-4'));
   emptyCards.forEach(function(card){
-    // 确认是"课程资料"卡片（任意子元素文本含"课程资料"）
-    if (card.textContent.indexOf('课程资料') !== -1) {
-      var body = card.querySelector('.card-body');
-      var isEmpty = !body || body.innerHTML.replace(/<[^>]*>/g, '').trim() === '';
-      if (isEmpty) {
-        card.parentNode.removeChild(card);
-      }
+    // 确认是"课程资料"卡片（标题含"课程资料"）
+    var titleEl = card.querySelector('.card-title');
+    if (titleEl && titleEl.textContent.indexOf('课程资料') !== -1) {
+      card.remove();
     }
   });
   // 插入到主内容区末尾（找 main 或 .main-content，否则 body 末尾）
@@ -6675,6 +6672,15 @@ body{font-size:14.5px !important;line-height:1.7 !important;color:#1e2e24 !impor
 p,li,td,th,label,span,div{line-height:1.65 !important}
 small,.small,.muted,footer{font-size:12.5px !important;color:#4a5a52 !important}
 strong,b,.font-bold{font-size:inherit !important;font-weight:600 !important;color:#0f2618 !important}
+/* P1：学员工作台顶部横幅间距 + 按钮风格统一 */
+.grid-2.mb-4 > .card{margin-bottom:24px !important}
+.grid-2.mb-4 > .card .btn, .grid-2.mb-4 > .card button{border-radius:8px !important;font-weight:600 !important;padding:8px 16px !important}
+/* P1：详情页元信息行距 */
+.meta-row{line-height:2.0 !important}
+/* P2：雷达图说明文字 + 页脚边距 + 下载链接字号 */
+.radar-legend, .radar-desc, [class*="radar"] p{font-size:12px !important;line-height:1.6 !important}
+footer, .footer{padding-left:24px !important;padding-right:24px !important}
+.mat-download-link, .mat-file-name{font-size:12px !important;font-family:"Courier New",monospace !important}
 /* 链接 */
 a{color:#1a3d24 !important;text-decoration:none !important;transition:color .15s}
 a:hover{color:#c9a962 !important;text-decoration:none !important}
