@@ -6146,7 +6146,7 @@ export default {
               + '</div>'
               + '<div id="' + contentId + '" style="padding:1rem 1.5rem;background:#f8f9f5;border-top:1px solid #eee;">'
               + '<div style="font-size:.9rem;color:#333;line-height:1.8;">' + m.content + '</div>'
-              + (downloadUrl ? '<div style="margin-top:.8rem;"><a href="' + downloadUrl + '" download style="color:#1a3d24;font-size:.82rem;text-decoration:none;">' + svgDownload + '下载原始文件：' + downloadFile + '</a></div>' : '')
+              + (downloadUrl ? '<div style="margin-top:.8rem;"><a href="' + downloadUrl + '" download style="color:#1a3d24;font-size:.75rem;font-family:\'Courier New\',monospace;text-decoration:none;">' + svgDownload + '下载原始文件：' + downloadFile + '</a></div>' : '')
               + '</div>'
               + '</div>';
           }).join('');
