@@ -345,7 +345,7 @@ const IN_SCOPE_PAGES = [
   'index.html', 'about/index.html',
   'academy/index.html', 'academy/core-courses/index.html', 'academy/core-courses/learn/index.html',
   'academy/exam/index.html', 'academy/ext-courses/index.html', 'academy/match/index.html',
-  'academy/practice/index.html', 'academy/profile/index.html',
+  'academy/practice/index.html', 'academy/profile/index.html', 'academy/role-courses/index.html',
   'agent-academy/index.html', 'agent-assessment/index.html', 'ai-advisor/index.html',
   'assessment/index.html', 'breeder/index.html', 'care-test/index.html', 'clients/index.html',
   'curation/index.html', 'decoder/index.html', 'dictionary/index.html', 'entry/index.html',
@@ -562,8 +562,8 @@ if (process.argv.includes('--print-legalref')) {
 const emitError = (file, line, code, msg) => console.log(`::error file=${file},line=${line}::[${code}] ${msg}`);
 const ALLOW = new Map(BASELINE.count_allowlist.map(x => [`${x.file}|${x.snippet}`, x]));
 
-test('扫描清单完整性：48 个产品页必须全部存在', () => {
-  assert.strictEqual(IN_SCOPE_PAGES.length, 48, `扫描清单应为 48 个产品页，实际 ${IN_SCOPE_PAGES.length}（新增页面属显式决策，需同步基线）`);
+test('扫描清单完整性：49 个产品页必须全部存在', () => {
+  assert.strictEqual(IN_SCOPE_PAGES.length, 49, `扫描清单应为 49 个产品页，实际 ${IN_SCOPE_PAGES.length}（新增页面属显式决策，需同步基线）`);
   const missing = IN_SCOPE_PAGES.filter(p => !fs.existsSync(path.join(ROOT, p)));
   missing.forEach(p => emitError(p, 1, 'PAGE_MISSING', '扫描清单中的页面不存在'));
   assert.strictEqual(missing.length, 0, `扫描清单页面缺失：${missing.join(', ')}`);
@@ -749,6 +749,85 @@ test('dictionary 筛选态 h1 不显示「全量词典」', () => {
   if (sandbox.headingFor(false) !== '全量词典') dictFail(text, 'DICT_H1_DEFAULT', '无筛选时 h1 应为「全量词典」');
   if (sandbox.headingFor(true) !== '筛选结果') dictFail(text, 'DICT_H1_FILTERED', '筛选态 h1 应为「筛选结果」');
   if (sandbox.headingFor(true).includes('全量词典')) dictFail(text, 'DICT_H1_FILTERED', '筛选态 h1 仍含「全量词典」');
+});
+
+// ====== 周检 P1/P2 回归（2026-12-29）======
+console.log('\n========== 周检 P1/P2 回归 ==========');
+
+const STRIP_VISIBLE = (html) => html
+  .replace(/<!--[\s\S]*?-->/g, '')
+  .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+  .replace(/<style\b[\s\S]*?<\/style\s*>/gi, '');
+
+test('考核页备选池只有一套口径：交易 20 抽 10 / 家装 10 抽 5', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'academy/exam/index.html'), 'utf8');
+  assert(html.includes('交易每维备选约 20 道、抽 10 道；家装每维备选 10 道、抽 5 道'),
+    '考核页未写成与题库/组卷配置一致的单一备选池口径');
+  assert(!html.includes('交易每维 20 道备选；家装每维 10 道备选'), '旧的第二套备选池口径仍残留');
+  assert(!html.includes('（交易每维 10 道、家装每维 5 道）'), '旧的「抽题数当备选池」写法仍残留');
+  // 组卷配置：默认每维抽 10，家装抽 5；交易/通用域合并池 20、家装池 10。
+  assert(/var EXAM_Q_PER_DIM = 10;/.test(html), '默认每维抽题数应为 10');
+  assert(/EXAM_Q_PER_DIM = 5;/.test(html), '家装每维抽题数应为 5');
+  assert(/getMergedExamDB\(20\)/.test(html), '通用/交易域备选池应为 20');
+});
+
+test('维度页版本跟随字典派生，静态 HTML 不再写死 v1.4.2', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'academy/dimensions/index.html'), 'utf8');
+  assert(!html.includes('v1.4.2'), '维度页仍在静态写死 v1.4.2');
+  assert(html.includes('const versionLabel = "v" + dataset.version;'), '版本标签未从字典 version 派生');
+  assert(html.includes('document.title = "岗位能力维度 · " + versionLabel'), '标题未跟随字典版本');
+  assert(html.includes('metaDesc.setAttribute("content"'), 'meta description 未跟随字典版本');
+  assert(html.includes('$("ds-version").textContent = versionLabel;'), '页面版本标签未写回派生值');
+  const model = fs.readFileSync(path.join(ROOT, 'academy/dimension-model.mjs'), 'utf8');
+  assert(model.includes("DATASET_PATH = '/data/academy-v1.4.3.json'"), '维度页数据源未指向当前字典 v1.4.3');
+});
+
+test('首页学习闭环文案无「学补门」错字', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert(!html.includes('学补门'), '首页仍有「学补门」错字');
+  assert(html.includes('测短板 · 学补缺 · 练场景 · 考过线 · 评画像'), '首页学习闭环文案未修正为「学补缺」');
+});
+
+test('域数不写死 37：静态兜底用占位符，可见正文无 37 个知识域', () => {
+  const aboutHtml = fs.readFileSync(path.join(ROOT, 'about/index.html'), 'utf8');
+  const m = aboutHtml.match(/<span data-truth="summary\.domains_count">([^<]*)<\/span>/);
+  assert(m, 'about 页缺少 data-truth="summary.domains_count" 绑定');
+  assert(!/\d/.test(m[1]), `about 页域数兜底仍写死数字：${m[1]}`);
+  assert.strictEqual(TRUTH.summary.domains_count, TRUTH.domains.files_count,
+    'truth.summary.domains_count 与 domains.files_count 口径不一致');
+  assert.strictEqual(TRUTH.summary.domains_count, TRUTH.domains.manifest.domains,
+    'truth.summary.domains_count 与 domains.manifest.domains 口径不一致');
+  assert.notStrictEqual(TRUTH.summary.domains_count, 37, '域数口径不应再回到旧的 37');
+  for (const page of IN_SCOPE_PAGES) {
+    const filePath = path.join(ROOT, page);
+    if (!fs.existsSync(filePath)) continue;
+    const visible = STRIP_VISIBLE(fs.readFileSync(filePath, 'utf8'));
+    assert(!/37\s*(?:个)?(?:知识)?域/.test(visible), `${page} 可见正文仍写死「37 域」`);
+  }
+  const atlasVisible = STRIP_VISIBLE(fs.readFileSync(path.join(ROOT, 'knowledge/atlas/index.html'), 'utf8'));
+  assert(!/37\s*业务域/.test(atlasVisible), 'atlas 描述仍写死「37 业务域」');
+  const loader = fs.readFileSync(path.join(ROOT, 'assets/truth-loader.js'), 'utf8');
+  assert(!loader.includes('summary.domains_count">37</span>'), 'truth-loader 示例仍以 37 作硬编码兜底');
+});
+
+test('浏览器包不依赖 node 内置模块（pack-config-validator 顶层无 node: 静态导入）', () => {
+  const validator = fs.readFileSync(path.join(ROOT, 'academy/pack-config-validator.mjs'), 'utf8');
+  assert(!/^\s*import[^\n]*from\s+['"]node:/m.test(validator),
+    'pack-config-validator.mjs 顶层仍静态 import node:*，会被打进浏览器模块图');
+  assert(validator.includes("typeof process !== 'undefined'"), 'CLI 分支缺少 Node 运行时守卫');
+  assert(/import\('node:fs'\)/.test(validator), 'Node CLI 应改为动态 import node:fs');
+  const contentPack = fs.readFileSync(path.join(ROOT, 'academy/content-pack.mjs'), 'utf8');
+  assert(!/^\s*import[^\n]*from\s+['"]node:/m.test(contentPack), 'content-pack.mjs 顶层静态引入了 node 内置模块');
+});
+
+test('首页覆盖领域文案按实际状态收口，不再宣称三个领域已跑通', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert(!html.includes('三个领域已经跑通'), '首页仍在宣称「三个领域已经跑通」');
+  assert(html.includes('交易服务已跑通，家装与特殊居住开放部分能力，资产运营与后市场在规划中'),
+    '首页覆盖领域文案未按实际上线状态收口');
+  assert(html.includes('>已跑通</span>'), '交易服务状态标签未改为「已跑通」');
+  assert.strictEqual((html.match(/>部分开放<\/span>/g) || []).length, 2,
+    '家装/特殊居住应各有一个「部分开放」状态标签');
 });
 
 // ====== 汇总 ======

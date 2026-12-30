@@ -393,14 +393,21 @@ def validate_changed_entry(entry, dicts):
 # 业务字段对比时忽略元数据；与 sync_batch.entries_differ 的意图保持一致，
 # 但这里不能因为 metadata 变化就绕过字典硬校验。
 DEFAULT_IGNORE_FIELDS = {
-    'lastVerified', 'weight', 'relatedEntries', 'updated_at', 'updatedAt',
+    'weight', 'relatedEntries', 'updated_at', 'updatedAt',
     'reviewed_at', 'created_at',
 }
 
+# 非核验批次不得顺带改写这些日期；如确需更新，批次必须在 allowed_fields
+# 中显式声明，并由审核人提供真实核验日期。
+PROTECTED_VERIFICATION_FIELDS = {'lastVerified', 'verified_at'}
 
-def changed_entries(new_entries, old_entries=None):
+
+def changed_entries(new_entries, old_entries=None, allowed_fields=None):
     if old_entries is None:
         return list(new_entries), 'all_supplied_entries'
+    ignored = DEFAULT_IGNORE_FIELDS | (
+        PROTECTED_VERIFICATION_FIELDS - set(allowed_fields or ())
+    )
     old_by_id = {e.get('id'): e for e in old_entries if e.get('id')}
     changed = []
     for new in new_entries:
@@ -408,7 +415,7 @@ def changed_entries(new_entries, old_entries=None):
         if old is None:
             changed.append(new)
             continue
-        keys = (set(old) | set(new)) - DEFAULT_IGNORE_FIELDS
+        keys = (set(old) | set(new)) - ignored
         if any(old.get(k) != new.get(k) for k in keys):
             changed.append(new)
     return changed, 'added_or_business_changed'
