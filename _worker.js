@@ -6727,8 +6727,7 @@ table tbody tr:last-child td{border-bottom:none !important}
 /* 网格布局（修复 grid-2 未生效） */
 .grid-2{display:grid !important;grid-template-columns:1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;}
 .grid-3{display:grid !important;grid-template-columns:1fr 1fr 1fr !important;gap:20px !important;margin-bottom:20px !important;align-items:flex-start !important;}
-/* 学员工作台：外层+内层 .grid-2.mb-4 都按内容高度对齐（不再等高撑高） */
-.grid-2.mb-4{align-items:start !important;}
+/* 学员工作台：.grid-2.mb-4 按内容底部基线对齐（旧版 start 已废弃，由 L6679 stretch 接管） */
 /* /study 页：DAY 卡片统一最小高度（.card.card-padded 是全局类，用页面路径限定） */
 body:has([data-page="study"]) .card.card-padded,
 body:has(.card-title:contains("DAY 1")) .card.card-padded{min-height:260px !important;display:flex !important;flex-direction:column !important;}
