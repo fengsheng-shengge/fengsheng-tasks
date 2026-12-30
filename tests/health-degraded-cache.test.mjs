@@ -25,14 +25,15 @@ fs.copyFileSync(path.join(ROOT, '_worker.js'), workerPath);
 const worker = (await import(pathToFileURL(workerPath).href)).default;
 
 // 只让「最近一条事件」的查询失败：每次 health 请求累计 1 次失败，远达不到熔断阈值（5）
-function makeEnv({ failLastEvent }) {
+// 2026-12-30：failLastEvent 改成可传错误串 —— 「额度耗尽」与「DB 真坏」现在要报不同的枚举。
+function makeEnv({ failLastEvent, failMessage = 'D1_ERROR: internal error while executing statement' }) {
   const stmt = (sql) => ({
     sql,
     bind() { return stmt(sql); },
     async run() { return { success: true, meta: { changes: 0 } }; },
     async first() {
       if (failLastEvent && /ORDER BY ts DESC LIMIT 1/i.test(sql)) {
-        throw new Error('D1_ERROR: Exceeded D1 free tier daily row read limit (SELECT * FROM events)');
+        throw new Error(failMessage);
       }
       return null;
     },
@@ -45,9 +46,9 @@ function makeEnv({ failLastEvent }) {
 }
 
 let ipSeq = 0;
-function healthRequest() {
+function healthRequest(suffix = '') {
   ipSeq += 1;
-  return new Request('https://fengsheng.tech/api/health', {
+  return new Request(`https://fengsheng.tech/api/health${suffix}`, {
     method: 'GET',
     headers: {
       'Origin': 'https://fengsheng.tech',
@@ -73,6 +74,7 @@ test('D1 报错但熔断未打开 → /api/health 判降级且不进缓存（cal
   assert.equal(body1.error, 'd1_query_failed', '对外只给稳定枚举，不回显内部错误串');
   assert.equal(res1.headers.get('X-Stats-Cache'), 'BYPASS', 'call1 不得写入缓存');
   assert.doesNotMatch(text1, /D1_ERROR|daily row read limit|SELECT/i, '不得回显内部错误串');
+  assert.equal(body1.d1_quota_exhausted, false, '非额度类失败不得冒领额度耗尽');
 
   const res2 = await worker.fetch(healthRequest(), broken, ctx);
   const body2 = await res2.json();
@@ -88,6 +90,25 @@ test('DB 恢复后同一个 isolate 立即返回 ok（证明没有被缓存的�
   assert.equal(body.status, 'ok');
   assert.equal(body.db, 'connected');
   assert.equal(body.db_connected, true);
+});
+
+test('额度耗尽 → 报 d1_quota_exhausted（而不是笼统的 d1_query_failed）', async () => {
+  // 2026-12-30 20:00 线上 P1：D1 免费额度 rows read 耗尽，health 只报
+  // d1_quota_exhausted:false + error:d1_query_failed，排查直接跑偏。
+  const env = makeEnv({
+    failLastEvent: true,
+    failMessage: "D1_ERROR: Your account has exceeded D1's free tier daily row read limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.",
+  });
+  // 换一个 cache key，避免命中上一个用例写进 isolate memo 的 ok 响应
+  const res = await worker.fetch(healthRequest('?case=quota'), env, ctx);
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.status, 'degraded');
+  assert.equal(body.db, 'quota_exhausted');
+  assert.equal(body.d1_quota_exhausted, true, '额度耗尽必须如实标记');
+  assert.equal(body.error, 'd1_quota_exhausted');
+  assert.equal(body.retry_at, 'next UTC midnight');
+  assert.equal(res.headers.get('X-Stats-Cache'), 'BYPASS', '额度态同样不得进缓存');
 });
 
 test('cleanup', () => {
