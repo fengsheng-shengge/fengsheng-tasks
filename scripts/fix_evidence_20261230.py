@@ -54,11 +54,10 @@ PACKS = [
                                "https://www.gov.cn/gongbao/2023/issue_10566/202307/content_6890781.html")}),
     dict(base="docs/academy-content/20261224-BK-12-referral-design-v0.1", card=CARD_C,
          internal=["ITEM-01", "ITEM-05"], override={}),
-    # 以下两包来源本身合格（全外源、无分支链接），只补齐 sourceType 字段，不动 md/selfcheck
     dict(base="docs/academy-content/20261222-BK-08-fulfillment-v0.1", card="",
-         internal=[], override={}, schema_only=True),
+         internal=[], override={}),
     dict(base="docs/academy-content/20261222-BK-11-content-acquisition-v0.1", card="",
-         internal=[], override={}, schema_only=True),
+         internal=[], override={}),
 ]
 
 ORDER = ["id", "assessmentType", "objectiveId", "competencyId", "prompt", "options", "answer", "feedback",
@@ -125,14 +124,20 @@ def fix_sc(path, pack):
     n, k, m = len(ext), len({i["sourceUrl"] for i in ext}), len(d["items"]) - len(ext)
     rows = len(d["sourceGrades"]["rows"])
     t0 = raw = open(path, encoding="utf-8").read()
+    tail = ("+ 内部方法卡 %d 题（sourceRef，非外部证据）" % m) if m else ""
+    tail2 = (" + 方法卡 %d 题 sourceRef" % m) if m else ""
+    t0n = sum(1 for r in d["sourceGrades"]["rows"] if str(r.get("grade", "")).startswith("T0"))
+    t1n = rows - t0n
     out = []
     for ln in raw.split("\n"):
         if ln.startswith("| 带源率 |"):
-            ln = ("| 带源率 | 10/10 题有来源：外源 %d 题（%d 个不同外源 URL）+ 内部方法卡 %d 题（sourceRef，非外部证据）；依据表 %d 条 T0/T1 |"
-                  % (n, k, m, rows))
+            ln = ("| 带源率 | 10/10 题有来源：外源 %d 题（%d 个不同外源 URL）%s；依据表 %d 条 T0/T1 |"
+                  % (n, k, tail, rows))
         elif ln.startswith("| 来源 | §8 ") and "R5 外部可核" in ln:
-            ln = ("| 来源 | §8 外源 %d 题 / %d 个不同外源 URL + 方法卡 %d 题 sourceRef | R5 外部可核 / 一题一源 | 已返工 12-30 |"
-                  % (n, k, m))
+            ln = ("| 来源 | §8 外源 %d 题 / %d 个不同外源 URL%s | R5 外部可核 / 一题一源 | 已返工 12-30 |"
+                  % (n, k, tail2))
+        elif ln.startswith("| T 分级 |"):
+            ln = ("| T 分级 | T0 %d 行，T1/其他 %d 行，依据表共 %d 条 |" % (t0n, t1n, rows))
         elif ln.startswith("| 来源 | §8 "):
             ln = ("| 来源 | §8 依据表 %d 条 T0/T1；一题一源；内部方法卡标注“非规定”并以 sourceRef 指向仓库内文件 |" % rows)
         out.append(ln.replace("隐矞", "隐瞒"))
@@ -150,11 +155,6 @@ if BRANCH in REVERT:
     changed.append("reverted: " + ", ".join(os.path.basename(x) for x in REVERT[BRANCH]))
 for p in PACKS:
     if any(x in p["base"] for x in skip):
-        continue
-    if p.get("schema_only"):
-        path = p["base"] + ".content.json"
-        if fix_json(path, p):
-            changed.append(path)
         continue
     for ext, fn in ((".content.json", fix_json), (".md", fix_md), (".selfcheck.md", fix_sc)):
         path = p["base"] + ext
