@@ -16,7 +16,10 @@ REVERT = {
         "docs/academy-content/20261224-BK-12-referral-design-v0.1.selfcheck.md",
     ],
 }
-SKIP = {"docs/bk-05-06-method-card-v0.1": {"BK-10", "BK-12"}}
+SKIP = {
+    "docs/bk-05-06-method-card-v0.1": {"BK-08", "BK-10", "BK-11", "BK-12"},
+    "fix/bk-12-source-ref-20261230": {"BK-08", "BK-10", "BK-11"},
+}
 
 CARD_V = "docs/academy-content/20261229-BK-viewing-negotiation-data-method-card-v0.1.md"
 CARD_C = "docs/academy-content/20261229-BK-customer-method-card-v0.1.md"
@@ -45,6 +48,11 @@ PACKS = [
                                "https://www.gov.cn/gongbao/2023/issue_10566/202307/content_6890781.html")}),
     dict(base="docs/academy-content/20261224-BK-12-referral-design-v0.1", card=CARD_C,
          internal=["ITEM-01", "ITEM-05"], override={}),
+    # 以下两包来源本身合格（全外源、无分支链接），只补齐 sourceType 字段，不动 md/selfcheck
+    dict(base="docs/academy-content/20261222-BK-08-fulfillment-v0.1", card="",
+         internal=[], override={}, schema_only=True),
+    dict(base="docs/academy-content/20261222-BK-11-content-acquisition-v0.1", card="",
+         internal=[], override={}, schema_only=True),
 ]
 
 ORDER = ["id", "assessmentType", "objectiveId", "competencyId", "prompt", "options", "answer", "feedback",
@@ -136,6 +144,11 @@ if BRANCH in REVERT:
     changed.append("reverted: " + ", ".join(os.path.basename(x) for x in REVERT[BRANCH]))
 for p in PACKS:
     if any(x in p["base"] for x in skip):
+        continue
+    if p.get("schema_only"):
+        path = p["base"] + ".content.json"
+        if fix_json(path, p):
+            changed.append(path)
         continue
     for ext, fn in ((".content.json", fix_json), (".md", fix_md), (".selfcheck.md", fix_sc)):
         path = p["base"] + ext
