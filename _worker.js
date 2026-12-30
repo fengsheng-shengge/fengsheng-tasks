@@ -6673,8 +6673,11 @@ p,li,td,th,label,span,div{line-height:1.65 !important}
 small,.small,.muted,footer{font-size:12.5px !important;color:#4a5a52 !important}
 strong,b,.font-bold{font-size:inherit !important;font-weight:600 !important;color:#0f2618 !important}
 /* P1：学员工作台顶部横幅间距 + 按钮风格统一 */
-.grid-2.mb-4 > .card{margin-bottom:24px !important}
+.grid-2.mb-4 > .card{margin-bottom:28px !important}
 .grid-2.mb-4 > .card .btn, .grid-2.mb-4 > .card button{border-radius:8px !important;font-weight:600 !important;padding:8px 16px !important}
+/* P1：学员工作台成绩卡片与倒计时卡片基线对齐 */
+.grid-3, .row.row-cols-1.row-cols-md-3{display:grid !important;grid-template-columns:1fr 1fr 1fr !important;align-items:stretch !important}
+.grid-3 > .card, .row.row-cols-1.row-cols-md-3 > [class*="col-"]{display:flex !important;flex-direction:column !important;justify-content:flex-end !important}
 /* P1：详情页元信息行距 */
 .meta-row{line-height:2.0 !important}
 /* P2：雷达图说明文字 + 页脚边距 + 下载链接字号 */
