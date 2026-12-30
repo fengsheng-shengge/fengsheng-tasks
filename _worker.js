@@ -6116,7 +6116,7 @@ export default {
               + '<div style="font-size:.9rem;color:#555;line-height:1.7;">' + m.steps + '</div>'
               + '</div>';
           }).join('');
-          var outlineHTML = '<div style="background:#fff;padding:2rem;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:1.5rem;">'
+          var outlineHTML = '<div style="background:#fff;padding:2rem;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:1.5rem;border-top:4px solid #1a3d24;">'
             + '<div style="font-size:1.1rem;font-weight:600;color:#2c3e50;margin-bottom:1rem;">' + svgBook + '课程大纲正文</div>'
             + '<div style="background:#f8f9f5;padding:1rem;border-radius:6px;font-size:.9rem;color:#555;line-height:1.7;margin-bottom:1.5rem;border-left:3px solid #1a3d24;">' + svgBulb + wk.outline.intro + '</div>'
             + methodHTML
@@ -6677,6 +6677,10 @@ strong,b,.font-bold{font-size:inherit !important;font-weight:600 !important;colo
 .grid-2.mb-4 > .card .btn, .grid-2.mb-4 > .card button{border-radius:8px !important;font-weight:600 !important;padding:8px 16px !important}
 /* P1：详情页元信息行距 */
 .meta-row{line-height:2.0 !important}
+/* P2：雷达图说明文字 + 页脚边距 + 下载链接字号 */
+.radar-legend, .radar-desc, [class*="radar"] p{font-size:12px !important;line-height:1.6 !important}
+footer, .footer{padding-left:24px !important;padding-right:24px !important}
+.mat-download-link, .mat-file-name{font-size:12px !important;font-family:"Courier New",monospace !important}
 /* 链接 */
 a{color:#1a3d24 !important;text-decoration:none !important;transition:color .15s}
 a:hover{color:#c9a962 !important;text-decoration:none !important}
