@@ -681,35 +681,35 @@ window.FSJson = (function () {
   var DEFAULT_DOMAIN = 'TRANSACTION';
   var DOMAIN_LABELS = {
     ASSET: {
-      label: '资产运营', dims: 7, scenes: 18, exam_single: '单次 10–120 题', role: '资管经理·租赁管家',
+      label: '资产运营', dims: 7, scenes: 18, role: '资管经理·租赁管家',
       timeline_sub: '资管经理与租赁管家按岗位维度，从需求、方案、履约等短板切入',
       courses_desc: '暂用通用交易课程，按资产运营岗位维度排序；本页尚未接入资产运营专属课程。',
       scene_desc: '暂用通用交易场景做沟通与判断练习，非资产运营岗位专属场景。',
       exam_desc: '暂用通用交易题库，按资产运营岗位维度组卷；非岗位专属题库。'
     },
     AFTER: {
-      label: '后市场服务', dims: 7, scenes: 18, exam_single: '单次 10–120 题', role: '维修师傅·家政保洁',
+      label: '后市场服务', dims: 7, scenes: 18, role: '维修师傅·家政保洁',
       timeline_sub: '维修师傅与家政保洁按岗位维度，从履约、方案与服务维度切入',
       courses_desc: '暂用通用交易课程，按后市场岗位维度排序；本页尚未接入维修、保洁专属课程。',
       scene_desc: '暂用通用交易场景做服务沟通练习，非维修或保洁岗位专属场景。',
       exam_desc: '暂用通用交易题库，按后市场岗位维度组卷；非岗位专属题库。'
     },
     TRANSACTION: {
-      label: '交易服务', dims: 7, scenes: 18, exam_single: '单次 10–120 题', role: '经纪人',
+      label: '交易服务', dims: 7, scenes: 18, role: '经纪人',
       timeline_sub: '新经纪人按下方顺序走一遍，老经纪人从任意步切入均可',
       courses_desc: '获客触达 / 需求洞察 / 专业方案 / 带看谈判 / 交易履约 / 售后复购 / 数字化协同。测出短板补哪门。',
       scene_desc: '模拟交易场景的真实对话——买家压价怎么回、独家委托怎么签、异议怎么拆。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     },
     DECOR: {
-      label: '家装服务', dims: 7, scenes: 6, exam_single: '单次 60 题', role: '设计师·工长·项目经理',
+      label: '家装服务', dims: 7, scenes: 6, role: '设计师·工长·项目经理',
       timeline_sub: '设计师/工长/项目经理按下方顺序走一遍，从短板维度切入',
       courses_desc: '品牌获客 / 住户画像 / 全案设计 / 方案呈现 / 施工交底 / 交付兑现 / 数字化工具。测出短板补哪门。',
       scene_desc: '模拟家装场景的真实对话——报价比隔壁贵 2 万怎么回、承重墙能不能砸怎么说、软装硬装先后怎么排。练完给评分和话术复盘。',
       exam_desc: '学完练完再考——从题库中按岗位/维度动态抽取，过线进阶，不过回炉。分数计入能力画像。'
     },
     SPECIAL: {
-      label: '特殊居住', dims: 7, scenes: 4, exam_single: '单次 10–120 题', role: '适老顾问·旅居顾问·商业地产',
+      label: '特殊居住', dims: 7, scenes: 4, role: '适老顾问·旅居顾问·商业地产',
       timeline_sub: '适老顾问/旅居顾问按下方顺序走一遍，从短板维度切入',
       courses_desc: '获客触达 / 需求洞察（老人身体评估/旅居动机识别） / 专业方案（适老化改造/旅居目的地匹配） / 带看谈判 / 交易履约（合规风控） / 售后复购 / 数字化协同。测出短板补哪门。',
       scene_desc: '模拟特殊居住场景的真实对话——老人身体评估有哪些维度怎么聊、家属意见不一致怎么协调、适老化改造方案怎么报价。练完给评分和话术复盘。',
@@ -749,9 +749,10 @@ window.FSJson = (function () {
     var h1 = document.querySelector('.academy-hero h1');
     if(h1) h1.innerHTML = '持续学习，<br>把服务做专业。';
     var _ = function(id, fn){ var el = document.getElementById(id); if(el) fn(el); };
-    // 题量口径：自测题库（交易/特殊 180、家装 35），由 truth-loader 从 truth.json 单点写入；
-    // 本页不再写死兜底数字，也不把考核备选池当可测题量。
-    _('academyQuizSingle', function(e){ e.textContent = info.exam_single; });
+    // 题量口径（两个对象，各带主语，互不混读）：
+    //   自测题库 X 道 —— quiz.files 自测题库实际题量（交易/特殊 180、家装 35）；
+    //   考核单次组卷 Y 题 —— truth.exam.*_per_paper_questions（交易/特殊 120、家装 60）。
+    // 两处数字都由 truth-loader 从 truth.json 单点写入，本页脚本不写死、也不兜底数字。
     // timeline & plans：domain 相关的硬编码动态替换
     _('tcSub',          function(e){ e.textContent = info.timeline_sub; });
     _('tcSceneCount',   function(e){ e.textContent = info.scenes; });
@@ -790,7 +791,7 @@ window.FSJson = (function () {
       <div class="pc-icon">ASSESSMENT</div>
       <div class="pc-count" id="academyQuizBig">—<small>道自测</small></div>
       <div class="pc-name">考核题库</div>
-      <div class="pc-desc">学完练完再考——自测题库 <span id="academyQuizTotal">—</span> 道 · <span id="academyQuizSingle">单次 10–120 题</span>，按岗位/维度抽题，过线进阶，不过回炉。分数计入能力画像。</div>
+      <div class="pc-desc">学完练完再考——自测题库 <span id="academyQuizTotal">—</span> 道 · <span id="academyExamSingle">考核单次组卷 <b id="academyExamSingleNum">—</b> 题</span>，按岗位/维度抽题，过线进阶，不过回炉。分数计入能力画像。</div>
       <span class="pc-tag">开放中</span>
     </a>
     <a class="plan-card" href="/academy/role-courses/">
@@ -1018,6 +1019,26 @@ window.FSJson = (function () {
     return typeof n === 'number' ? n : undefined;
   }
 
+  /**
+   * 考核组卷口径：与上面的「自测题库题量」是两个对象，文案必须各带主语：
+   *   自测题库 X 道（能测多少）· 考核单次组卷 Y 题（一次考卷抽多少）。
+   *   Y 取 truth.exam.*_per_paper_questions（交易/特殊 120、家装 60），
+   *   既不是自测题库题量，也不是考核备选池 cap（240）。
+   */
+  var EXAM_PAPER_KEY_BY_DOMAIN = {
+    TRANSACTION: 'transaction_per_paper_questions',
+    ASSET: 'transaction_per_paper_questions',
+    AFTER: 'transaction_per_paper_questions',
+    SPECIAL: 'transaction_per_paper_questions',
+    DECOR: 'decor_per_paper_questions'
+  };
+
+  function examPaperCountForDomain(truth, domain) {
+    var key = EXAM_PAPER_KEY_BY_DOMAIN[domain] || EXAM_PAPER_KEY_BY_DOMAIN.TRANSACTION;
+    var n = truth && truth.exam && truth.exam[key];
+    return typeof n === 'number' ? n : undefined;
+  }
+
   /** 写入数值，保留 <small>道</small> 这类单位节点（只替换首个文本节点） */
   function writeNumberToElement(el, val, fmt) {
     var formatted = formatValue(val, fmt);
@@ -1092,6 +1113,17 @@ window.FSJson = (function () {
           writeNumberToElement(el, academyQuizVal, el.getAttribute('data-truth-format') || 'int');
           legacyCount++;
         });
+    }
+
+    // 学习中心考核组卷题数：与自测题库题量分属两个对象，只填「考核单次组卷 X 题」里的数字，
+    // 主语（考核单次组卷）写在页面静态文案里，避免两个对象混读。
+    var examPaperVal = examPaperCountForDomain(truth, academyDomain);
+    if (examPaperVal !== undefined) {
+      var examNumEl = document.getElementById('academyExamSingleNum');
+      if (examNumEl) {
+        examNumEl.textContent = String(examPaperVal);
+        legacyCount++;
+      }
     }
 
     if (legacyCount > 0) {

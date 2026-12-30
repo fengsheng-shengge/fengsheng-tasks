@@ -607,6 +607,54 @@ test('care-test 自测题库数从 truth.self_test_total 读值断言（不许�
   assert.ok(!whitelisted, `${va.file} 的 ${expect} 不得进 count_allowlist 白名单`);
 });
 
+test('学习中心：自测题库与考核组卷各带主语（防两对象混读回退）', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'academy/index.html'), 'utf8');
+  // 同一张卡片里两个口径各带主语：自测题库 X 道 · 考核单次组卷 Y 题，数字只留 — 由 truth 写入
+  assert.ok(/自测题库 <span id="academyQuizTotal">—<\/span> 道/.test(html),
+    '缺「自测题库 X 道」主语，或题量占位被写死');
+  assert.ok(/<span id="academyExamSingle">考核单次组卷 <b id="academyExamSingleNum">—<\/b> 题<\/span>/.test(html),
+    '考核组卷题数必须标「考核单次组卷」口径，数字只留 — 由 truth.exam 写入');
+  // 全站产品页不得再出现未标口径的裸「单次 X 题」（旧写法：单次 60 题 / 单次 10–120 题）
+  const bareRe = /(?<!考核)单次\s*\d{1,3}(?:\s*[–-]\s*\d{1,3})?\s*题/g;
+  const hits = [];
+  for (const page of IN_SCOPE_PAGES) {
+    const pagePath = path.join(ROOT, page);
+    if (!fs.existsSync(pagePath)) continue;
+    for (const m of fs.readFileSync(pagePath, 'utf8').matchAll(bareRe)) hits.push(`${page} → ${m[0]}`);
+  }
+  hits.forEach(h => emitError(h.split(' → ')[0], 1, 'QUIZ_COPY_MIXED', `未标口径的「单次 X 题」：${h}`));
+  assert.deepStrictEqual(hits, [], `存在未标口径的「单次 X 题」：\n     ${hits.join('\n     ')}`);
+  // 组卷题数单点来源：truth.exam.*_per_paper_questions（不是自测题库、也不是备选池 cap）
+  const loader = fs.readFileSync(path.join(ROOT, 'assets/truth-loader.js'), 'utf8');
+  assert.ok(loader.includes('EXAM_PAPER_KEY_BY_DOMAIN'), 'truth-loader 缺考核组卷按域映射');
+  assert.ok(loader.includes('examPaperCountForDomain'), 'truth-loader 缺组卷题数读取函数');
+  assert.ok(loader.includes("'decor_per_paper_questions'"), '组卷题数必须读 truth.exam.decor_per_paper_questions');
+  assert.ok(loader.includes('academyExamSingleNum'), '组卷题数必须有唯一写入口');
+});
+
+test('工作台 compact 模式题量可见（小条承接，不改原 compact 布局）', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'workspace/index.html'), 'utf8');
+  assert.ok(html.includes('id="ws-quiz-count-compact"'), '缺 compact 模式的题量落点');
+  // 默认隐藏（非 compact 不受影响）→ compact 时显示；value-intro 整块仍保持隐藏
+  assert.ok(/\.compact-quiz-chip \{ display: none; \}/.test(html),
+    'compact 题量小条默认必须隐藏，避免改动非 compact 布局');
+  assert.ok(/\.main\.compact > \.compact-quiz-chip \{[\s\S]*?display: inline-flex;/.test(html),
+    'compact 模式必须显示题量小条，否则用户看不到题量');
+  assert.ok(/\.main\.compact > \.compact-quiz-chip \{[\s\S]*?max-width: 100%;/.test(html),
+    'compact 题量小条必须 max-width:100%，防止 375 宽溢出');
+  assert.ok(/\.main\.compact > #value-intro[\s\S]{0,300}?display: none !important;/.test(html),
+    'compact 模式仍应隐藏 value-intro 整块（只放开题量数字）');
+  // 小条是 .main 直接子元素：位于 value-intro 之后、growth-bar 之前，不在被隐藏容器内
+  const iChip = html.indexOf('id="compact-quiz-chip"');
+  const iIntro = html.indexOf('id="value-intro"');
+  const iGrowth = html.indexOf('id="growth-bar"');
+  assert.ok(iChip > iIntro && iChip < iGrowth,
+    'compact 题量小条应位于 value-intro 之后、growth-bar 之前（.main 直接子元素）');
+  // 两处题量必须同源写入，避免只写 value-intro 一处
+  assert.ok(/\[['"]ws-quiz-count['"],\s*['"]ws-quiz-count-compact['"]\]/.test(html),
+    '题量必须同时写入 ws-quiz-count 与 ws-quiz-count-compact');
+});
+
 test('atlas 家装支柱卡子项加总与已知缺陷基线一致（只登记不修业务）', () => {
   const known = BASELINE.known_baseline.find(x => x.kind === 'atlas_subitems');
   assert.ok(known, '缺 atlas-pillar7-subitems 基线');

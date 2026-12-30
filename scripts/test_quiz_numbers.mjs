@@ -42,11 +42,17 @@ test('自测口径按域拆分：交易 180 + 家装 35 = 215（全站唯一题�
     '自测题库合计必须等于 summary.self_test_total（215）');
 });
 
-test('学习中心：题量来自 truth 自测口径，240/120 硬编码兜底已下线', () => {
+test('学习中心：自测题库与考核组卷各带主语，题量不写死（两对象不混读）', () => {
   const html = read('academy/index.html');
   assert.match(html, /id="academyQuizBig"/);
   assert.match(html, /自测题库/);
-  assert.match(html, /单次 10–120 题/);
+  // 考核组卷题数必须自带「考核」主语，不得与自测题库题量并列成裸「单次 X 题」
+  assert.match(html, /id="academyExamSingle">考核单次组卷/);
+  assert.match(html, /id="academyExamSingleNum">—</,
+    '考核单次组卷数字只留 — 占位，由 truth-loader 从 truth.exam 写入');
+  assert.doesNotMatch(html, /(?<!考核)单次\s*\d{1,3}(?:\s*[–-]\s*\d{1,3})?\s*题/,
+    '不得再出现未标口径的「单次 X 题」');
+  assert.doesNotMatch(html, /exam_single/, 'DOMAIN_LABELS 不得再按域写死单次题量文案');
   // 静态占位只留 —，不允许写死题量
   assert.doesNotMatch(html, /id="academyQuiz(?:Count|Big|Total)">\s*\d/);
   assert.doesNotMatch(html, /exam_pool\s*:\s*\d+/, 'DOMAIN_LABELS 不得再写死考核池题量');
@@ -56,6 +62,11 @@ test('学习中心：题量来自 truth 自测口径，240/120 硬编码兜底�
   assert.match(loader, /SELF_TEST_FILE_BY_DOMAIN/);
   assert.match(loader, /quiz_decor\.json/);
   assert.match(loader, /selfTestCountForDomain/);
+  // 考核组卷题数同样单点写入，来源是 truth.exam.*_per_paper_questions
+  assert.match(loader, /EXAM_PAPER_KEY_BY_DOMAIN/);
+  assert.match(loader, /examPaperCountForDomain/);
+  assert.match(loader, /decor_per_paper_questions/);
+  assert.match(loader, /academyExamSingleNum/);
   assert.doesNotMatch(loader, /'academyQuizCount':\s*'summary\.exam_transaction_max_questions'/,
     '学习中心题量不得再映射考核备选池 cap');
   assert.doesNotMatch(html, /quizExplorer|题库全景|角色题次|道考试题库/);
