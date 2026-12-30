@@ -852,6 +852,22 @@ function isD1QuotaExhausted() {
   return _d1QuotaExhaustedUntil > Date.now();
 }
 
+// 2026-12-30：额度上限同样会打断「读」链路（/api/health 探针即典型）。
+// 之前只有写路径 handleEvent 会 markD1QuotaExhausted，读路径的额度错误一律被
+// safeD1* 吞成兜底值、只在 health 里显示 error:"d1_query_failed" +
+// d1_quota_exhausted:false —— 这条假阴性把 P1 排查带偏（12-30 20:00 事故）。
+// 读路径单独记一个冷却截止时间，只用于对外报因，不改变熔断/写入口径。
+let _d1ReadQuotaExhaustedUntil = 0;
+
+function markD1ReadQuotaExhausted(err) {
+  _d1ReadQuotaExhaustedUntil = Date.now() + D1_QUOTA_RETRY_MS;
+  console.error('D1 READ QUOTA EXHAUSTED: read endpoints will fail until UTC midnight;', String(err && err.message || err || '').slice(0, 120));
+}
+
+function isD1ReadQuotaExhausted() {
+  return _d1ReadQuotaExhaustedUntil > Date.now();
+}
+
 function d1QuotaDroppedResponse(dropped, extra = {}) {
   return jsonResponse({
     ok: false,
@@ -877,6 +893,7 @@ async function safeD1Query(db, query, bindings = [], fallback = null) {
   } catch (e) {
     console.error('D1 query failed:', e.message, query.slice(0, 80));
     _d1CaughtError = String(e && e.message || e);
+    if (isD1QuotaError(e)) markD1ReadQuotaExhausted(e);
     recordD1Failure();
     return fallback;
   }
@@ -896,6 +913,7 @@ async function safeD1First(db, query, bindings = [], fallback = null) {
   } catch (e) {
     console.error('D1 first failed:', e.message, query.slice(0, 80));
     _d1CaughtError = String(e && e.message || e);
+    if (isD1QuotaError(e)) markD1ReadQuotaExhausted(e);
     recordD1Failure();
     return fallback;
   }
@@ -3070,7 +3088,7 @@ async function handleStatsHealth(request, env) {
     circuit_breaker: _d1CircuitOpen ? 'open' : 'closed',
     degraded_mode: _degradedMode,
     error_count: _errorCount,
-    d1_quota_exhausted: isD1QuotaExhausted(),
+    d1_quota_exhausted: isD1QuotaExhausted() || isD1ReadQuotaExhausted(),
     updated: now,
     version: 'v20261120-prod',
   };
@@ -3082,8 +3100,26 @@ async function handleStatsHealth(request, env) {
   }
   // 本次请求内的探针结果以本次为准：先清掉上一次请求残留的异常标记。
   _d1CaughtError = null;
+  // 探针失败时的对外报因：只给稳定枚举，不回显 D1 内部错误串。
+  // 2026-12-30：额度耗尽与「DB 真坏」必须分开 —— 前者改不了代码、只等 UTC 零点，
+  // 后者才需要人介入；两者都叫 d1_query_failed 时 P1 排查方向会被带偏。
+  const probeFailed = () => {
+    const quota = isD1ReadQuotaExhausted();
+    return jsonResponse({
+      ...base,
+      status: 'degraded',
+      db: quota ? 'quota_exhausted' : 'error',
+      db_connected: false,
+      d1_quota_exhausted: quota || base.d1_quota_exhausted,
+      error: quota ? 'd1_quota_exhausted' : 'd1_query_failed',
+      ...(quota ? { retry_at: 'next UTC midnight' } : {}),
+    });
+  };
   try {
     const lastEvent = await safeD1First(env.DB, "SELECT ts, event_type, product FROM events ORDER BY ts DESC LIMIT 1");
+    // 第一条探针就失败时立刻收手：额度耗尽 / DB 不可达时后面 3 条必然也失败，
+    // 继续打只会把 rows read 与错误日志再放大 3 倍（12-30 20:00 P1 实测）。
+    if (_d1CaughtError) return probeFailed();
     const count24h = await safeD1First(env.DB, "SELECT COUNT(*) as cnt FROM events WHERE created_at >= unixepoch('now', '-1 days')", [], { cnt: 0 });
     let totalEvents, feedbackCount;
     if (await isRollupReady(env)) {
@@ -3100,16 +3136,7 @@ async function handleStatsHealth(request, env) {
     // 2026-12-17：safeD1First 会把异常吞成兜底值，兜底值看起来和「空数据」一样，
     // 熔断要连续 5 次失败才打开，所以这里必须显式检查本次是否捕获过异常，
     // 否则 DB 已在报错、health 仍报 status:ok / db:connected（且会进 120s 缓存）。
-    if (_d1CaughtError) {
-      return jsonResponse({
-        ...base,
-        status: 'degraded',
-        db: 'error',
-        db_connected: false,
-        // 对外只给稳定枚举，不回显 D1 内部错误串（原始信息已进 console.error）
-        error: 'd1_query_failed',
-      });
-    }
+    if (_d1CaughtError) return probeFailed();
     return jsonResponse({
       ...base,
       status: _degradedMode ? 'degraded' : 'ok',
