@@ -2632,6 +2632,26 @@ window.addEventListener('beforeunload', function() {
     return typeof n === 'number' ? n : undefined;
   }
 
+  /**
+   * 考核组卷口径：与上面的「自测题库题量」是两个对象，文案必须各带主语：
+   *   自测题库 X 道（能测多少）· 考核单次组卷 Y 题（一次考卷抽多少）。
+   *   Y 取 truth.exam.*_per_paper_questions（交易/特殊 120、家装 60），
+   *   既不是自测题库题量，也不是考核备选池 cap（240）。
+   */
+  var EXAM_PAPER_KEY_BY_DOMAIN = {
+    TRANSACTION: 'transaction_per_paper_questions',
+    ASSET: 'transaction_per_paper_questions',
+    AFTER: 'transaction_per_paper_questions',
+    SPECIAL: 'transaction_per_paper_questions',
+    DECOR: 'decor_per_paper_questions'
+  };
+
+  function examPaperCountForDomain(truth, domain) {
+    var key = EXAM_PAPER_KEY_BY_DOMAIN[domain] || EXAM_PAPER_KEY_BY_DOMAIN.TRANSACTION;
+    var n = truth && truth.exam && truth.exam[key];
+    return typeof n === 'number' ? n : undefined;
+  }
+
   /** 写入数值，保留 <small>道</small> 这类单位节点（只替换首个文本节点） */
   function writeNumberToElement(el, val, fmt) {
     var formatted = formatValue(val, fmt);
@@ -2706,6 +2726,17 @@ window.addEventListener('beforeunload', function() {
           writeNumberToElement(el, academyQuizVal, el.getAttribute('data-truth-format') || 'int');
           legacyCount++;
         });
+    }
+
+    // 学习中心考核组卷题数：与自测题库题量分属两个对象，只填「考核单次组卷 X 题」里的数字，
+    // 主语（考核单次组卷）写在页面静态文案里，避免两个对象混读。
+    var examPaperVal = examPaperCountForDomain(truth, academyDomain);
+    if (examPaperVal !== undefined) {
+      var examNumEl = document.getElementById('academyExamSingleNum');
+      if (examNumEl) {
+        examNumEl.textContent = String(examPaperVal);
+        legacyCount++;
+      }
     }
 
     if (legacyCount > 0) {

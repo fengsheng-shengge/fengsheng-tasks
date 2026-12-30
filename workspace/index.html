@@ -414,6 +414,26 @@
   .main.compact > .tools-section,
   .main.compact > .advance-section { display: none !important; }
 
+  /* compact 模式下 value-intro 整块隐藏，但「当前岗位可测 X 道」属功能性信息：
+     用一行小条承接，保证题量数字在 compact 模式可见，且不改变原 compact 布局 */
+  .compact-quiz-chip { display: none; }
+  .main.compact > .compact-quiz-chip {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 100%;
+    margin: 0 0 12px;
+    padding: 7px 12px;
+    border: 1px solid rgba(201, 169, 98, 0.5);
+    border-radius: 999px;
+    background: #faf7ef;
+    color: #5c5233;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .main.compact > .compact-quiz-chip b { color: #1a3d24; font-size: 13.5px; }
+
   /* 🔽 展开/收起高级区切换按钮 */
   .jt-toggle-advanced {
     display: none;
@@ -1982,6 +2002,9 @@ window.FSJson = (function () {
       </div>
     </div>
 
+    <!-- compact 模式下 value-intro 隐藏，题量数字由这条小条承接（数字与 value-intro 同源写入） -->
+    <div class="compact-quiz-chip" id="compact-quiz-chip">题量 · 当前岗位可测 <b id="ws-quiz-count-compact">—</b> 道</div>
+
     <!-- 🆕 v3.4：成长进度总览条（页面最顶部，用户第一眼看到） -->
     <div class="growth-bar" id="growth-bar">
       <div class="gb-left">
@@ -2018,7 +2041,7 @@ window.FSJson = (function () {
     <div id="welcome-back-bar" style="display:none;margin-bottom:18px;padding:16px 20px;background:linear-gradient(135deg,#e8f0e9,#faf5ea);border:1px solid rgba(201,169,98,0.3);border-radius:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
         <div style="font-size:14px;font-weight:700;color:#1a3d24;" id="wb-title">👋 欢迎回来，师傅</div>
-        <a href="/care-test/" style="font-size:11px;color:#1a3d24;text-decoration:none;font-weight:500;">去做完整 60 题 →</a>
+        <a href="/care-test/" style="font-size:11px;color:#1a3d24;text-decoration:none;font-weight:500;">去做完整自测 →</a>
       </div>
       <div id="wb-summary" style="font-size:12px;color:#555;line-height:1.6;"></div>
     </div>
@@ -3168,11 +3191,17 @@ window.FSJson = (function () {
         .catch(function(){ return quizCounts; });
       return quizCountsPromise;
     }
-    // 刷新「当前岗位可测 X 道」：题库就绪/岗位切换后都走这里，避免只写一次
+    // 刷新「当前岗位可测 X 道」：题库就绪/岗位切换后都走这里，避免只写一次。
+    // 两个落点同源写入：value-intro 里一处 + compact 模式可见的小条一处。
     function refreshPositionQuizCount(role){
       var n = quizCounts[role];
-      var el = document.getElementById("ws-quiz-count");
-      if(n && el) el.textContent = Number(n).toLocaleString();
+      if(n){
+        var txt = Number(n).toLocaleString();
+        ['ws-quiz-count', 'ws-quiz-count-compact'].forEach(function(id){
+          var el = document.getElementById(id);
+          if(el) el.textContent = txt;
+        });
+      }
       if(typeof initGrowthBar === "function") initGrowthBar();
     }
     var quizPending = {};   // 同一岗位的并发入口共用同一请求（否则首屏会并发多次全量题库）
@@ -6509,6 +6538,26 @@ window.FSJson = (function () {
     return typeof n === 'number' ? n : undefined;
   }
 
+  /**
+   * 考核组卷口径：与上面的「自测题库题量」是两个对象，文案必须各带主语：
+   *   自测题库 X 道（能测多少）· 考核单次组卷 Y 题（一次考卷抽多少）。
+   *   Y 取 truth.exam.*_per_paper_questions（交易/特殊 120、家装 60），
+   *   既不是自测题库题量，也不是考核备选池 cap（240）。
+   */
+  var EXAM_PAPER_KEY_BY_DOMAIN = {
+    TRANSACTION: 'transaction_per_paper_questions',
+    ASSET: 'transaction_per_paper_questions',
+    AFTER: 'transaction_per_paper_questions',
+    SPECIAL: 'transaction_per_paper_questions',
+    DECOR: 'decor_per_paper_questions'
+  };
+
+  function examPaperCountForDomain(truth, domain) {
+    var key = EXAM_PAPER_KEY_BY_DOMAIN[domain] || EXAM_PAPER_KEY_BY_DOMAIN.TRANSACTION;
+    var n = truth && truth.exam && truth.exam[key];
+    return typeof n === 'number' ? n : undefined;
+  }
+
   /** 写入数值，保留 <small>道</small> 这类单位节点（只替换首个文本节点） */
   function writeNumberToElement(el, val, fmt) {
     var formatted = formatValue(val, fmt);
@@ -6583,6 +6632,17 @@ window.FSJson = (function () {
           writeNumberToElement(el, academyQuizVal, el.getAttribute('data-truth-format') || 'int');
           legacyCount++;
         });
+    }
+
+    // 学习中心考核组卷题数：与自测题库题量分属两个对象，只填「考核单次组卷 X 题」里的数字，
+    // 主语（考核单次组卷）写在页面静态文案里，避免两个对象混读。
+    var examPaperVal = examPaperCountForDomain(truth, academyDomain);
+    if (examPaperVal !== undefined) {
+      var examNumEl = document.getElementById('academyExamSingleNum');
+      if (examNumEl) {
+        examNumEl.textContent = String(examPaperVal);
+        legacyCount++;
+      }
     }
 
     if (legacyCount > 0) {
