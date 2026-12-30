@@ -105,7 +105,7 @@ B. 分别确认两侧的底线区间，问清谁的话能代表本人
 C. 先替客户答应 410 万
 D. 说「这个价太低，不用谈了」
 **答案：B。** 反馈：分别确认两侧底线区间，不把原话直接转发；问清谁有决策权。
-来源：《BK 带看·议价·数据论证方法卡（非规定）》｜https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/docs/academy-content/20261229-BK-viewing-negotiation-data-method-card-v0.1.md
+来源：《BK 带看·议价·数据论证方法卡（非规定）》｜docs/academy-content/20261229-BK-viewing-negotiation-data-method-card-v0.1.md（仓库内文件·非外部证据）
 
 ### ITEM-02 · 判断题 · G1 · BK-S4-1
 未经业主同意，可以把业主的底价原话直接发给客户。
@@ -137,14 +137,14 @@ B. 确认可调空间，设定期限；给客户至少 1 个备选，不硬撮�
 C. 直接放弃，不再回复
 D. 夸片区会涨逼客户签
 **答案：B。** 反馈：差距大时如实说，给备选，不硬撮合。
-来源：《BK 带看·议价·数据论证方法卡（非规定）》｜https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/docs/academy-content/20261229-BK-viewing-negotiation-data-method-card-v0.1.md
+来源：《BK 带看·议价·数据论证方法卡（非规定）》｜docs/academy-content/20261229-BK-viewing-negotiation-data-method-card-v0.1.md（仓库内文件·非外部证据）
 
 ### ITEM-06 · 判断题 · G3 · BK-S4-3
 谈不成就得继续磨，不能给备选。
 A. 对
 B. 错
 **答案：B。** 反馈：错。谈不成给备选，不硬撮合。
-来源：《BK 带看·议价·数据论证方法卡（非规定）》｜https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/docs/academy-content/20261229-BK-viewing-negotiation-data-method-card-v0.1.md
+来源：《BK 带看·议价·数据论证方法卡（非规定）》｜docs/academy-content/20261229-BK-viewing-negotiation-data-method-card-v0.1.md（仓库内文件·非外部证据）
 
 ### ITEM-07 · 判断题 · G3 · BK-S4-3
 把业主的真实底价写高一点，差价自己赚，是常见的做法。
@@ -257,7 +257,7 @@ D. 用手势比划
 
 | 来源 | 原文 | 级别 | authority | asOf | 属地 | caveat | 访问日期 | 3 次点击 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| BK 带看·议价·数据论证方法卡（非规定） | [原文](https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/docs/academy-content/20261229-BK-viewing-negotiation-data-method-card-v0.1.md) | T1（方法卡，非规定） | 小迪子 | 2026-12-29 | 方法卡 | 非法规、非行业标准 | 2026-12-29 | 是（1 次） |
+| BK 带看·议价·数据论证方法卡（非规定） | [原文](docs/academy-content/20261229-BK-viewing-negotiation-data-method-card-v0.1.md（仓库内文件·非外部证据）) | T1（方法卡，非规定） | 小迪子 | 2026-12-29 | 方法卡 | 非法规、非行业标准 | 2026-12-29 | 是（1 次） |
 | 房地产经纪管理办法第25条 | [原文](https://www.gov.cn/zhengce/2022-01/25/content_5711966.htm) | T0 | 住房城乡建设部等 | 2022-01-25 | 全国 | 现行有效 | 2026-12-29 | 是（1 次） |
 | 2026年11月份70个大中城市商品住宅销售价格变动情况 | [原文](https://www.stats.gov.cn/sj/zxfbhjd/202612/t20261215_1966077.html) | T0 | 国家统计局 | 2026-12-15 | 全国 | 官方统计 | 2026-12-29 | 是（1 次） |
 | 房地产估价规范 GB/T 50291-2015 | [原文](http://www.sdicpv.org.cn/upload/default/20221215/82487817576634b14ef6cc2516b6e76d.pdf) | T1 | 国家标准 | 2015 | 全国 | 方法参考 | 2026-12-29 | 是（1 次） |

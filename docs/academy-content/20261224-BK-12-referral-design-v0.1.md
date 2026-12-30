@@ -103,7 +103,7 @@ B. 群发 + 红包 + 催单
 C. 价格 + 广告 + 话术
 D. 送米面油
 **答案：A。** 反馈：机制三要素：触发点、激励规则、台账；不靠群发催单。
-来源：《BK 客户经营方法卡（非规定）》｜https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/docs/academy-content/20261229-BK-customer-method-card-v0.1.md
+来源：《BK 客户经营方法卡（非规定）》｜docs/academy-content/20261229-BK-customer-method-card-v0.1.md（仓库内文件·非外部证据）
 
 ### ITEM-02 · 判断题 · G1 · BK-S0-3
 转介绍机制最有效的做法是每天给客户群发「帮我介绍客户」。
@@ -135,7 +135,7 @@ B. 随便给个红包，事后再说
 C. 先答应客户很多好处
 D. 看心情给不给
 **答案：A。** 反馈：规则公开，条件与时间写清，按规则兑现。
-来源：《BK 客户经营方法卡（非规定）》｜https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/docs/academy-content/20261229-BK-customer-method-card-v0.1.md
+来源：《BK 客户经营方法卡（非规定）》｜docs/academy-content/20261229-BK-customer-method-card-v0.1.md（仓库内文件·非外部证据）
 
 ### ITEM-06 · 判断题 · G1 · BK-S0-3
 为了激励转介绍，可以承诺「包卖」「包买」「保证涨价」。
@@ -242,7 +242,7 @@ D. 一直拖着
 
 | 来源 | 原文 | 级别 | authority | asOf | 属地 | caveat | 访问日期 | 3 次点击 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| BK 客户经营方法卡（非规定） | [原文](https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/docs/academy-content/20261229-BK-customer-method-card-v0.1.md) | T1（方法卡，非规定） | 小迪子 | 2026-12-29 | 方法卡 | 非法规、非行业标准 | 2026-12-29 | 是（1 次） |
+| BK 客户经营方法卡（非规定） | [原文](docs/academy-content/20261229-BK-customer-method-card-v0.1.md（仓库内文件·非外部证据）) | T1（方法卡，非规定） | 小迪子 | 2026-12-29 | 方法卡 | 非法规、非行业标准 | 2026-12-29 | 是（1 次） |
 | 广告法第四十三条 | [原文](https://www.gov.cn/guoqing/2021-10/29/content_5647620.htm) | T0 | 全国人大常委会 | 2021-10-29 | 全国 | 现行有效 | 2026-12-29 | 是（1 次） |
 | 个人信息保护法 | [原文](http://www.npc.gov.cn/npc/c30834/202108/a8c4e3672c74491a80b53a172bb753fe.shtml) | T0 | 全国人大常委会 | 2021-11-01（施行） | 全国 | 现行有效 | 2026-12-29 | 是（1 次） |
 | 消费者权益保护法 | [原文](https://www.gov.cn/ldhd/2013-10/25/content_2515324.htm) | T0 | 全国人大常委会 | 2013-10-25 | 全国 | 现行有效 | 2026-12-29 | 是（1 次） |
