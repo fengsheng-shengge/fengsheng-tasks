@@ -6133,7 +6133,7 @@ export default {
           };
           var svgDownload = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
           var matHTML = wk.materials.map(function (m, mi) {
-            var typeColor = m.type === '课件' ? '#1a3d24' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#8b2c2c' : '#2d6a8f';
+            var typeColor = m.type === '课件' ? '#1a3d24' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#245233' : '#2d6a4f';
             var contentId = 'mat-content-' + wkIdx + '-' + mi;
             var downloadFile = (downloadMap[mi] && downloadMap[mi][wkIdx]) || '';
             var downloadUrl = downloadFile ? '/materials/' + downloadFile : '';
@@ -6182,12 +6182,12 @@ export default {
           + '.hero-stat .num{font-size:22px;font-weight:700;color:#fff;line-height:1.1;}'
           + '.hero-stat .lbl{font-size:12px;color:rgba(255,255,255,.85);margin-top:2px;}'
           // 内容卡片
-          + '.card{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);padding:28px 32px;margin-top:20px;}'
+          + '.card{background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(15,38,24,.06);padding:28px 32px;margin-top:20px;}'
           + '.card-title{font-size:17px;font-weight:600;color:#0f2618;margin:0 0 16px;display:flex;align-items:center;gap:8px;}'
           + '.muted{color:#4a5a52;font-size:13px;}'
           // 周卡片网格
           + '.week-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;margin-top:24px;}'
-          + '.week-card{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,38,24,.06);overflow:hidden;transition:transform .2s,box-shadow .2s;display:flex;flex-direction:column;}'
+          + '.week-card{background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(15,38,24,.06);overflow:hidden;transition:transform .2s,box-shadow .2s;display:flex;flex-direction:column;}'
           + '.week-card:hover{transform:translateY(-3px);box-shadow:0 8px 22px rgba(15,38,24,.12);}'
           + '.week-head{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid #f0f0ec;}'
           + '.week-badge{background:linear-gradient(135deg,#c9a962,#d4b976);color:#fff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:6px;letter-spacing:.5px;white-space:nowrap;box-shadow:0 2px 6px rgba(201,168,76,.3);}'
@@ -6672,6 +6672,11 @@ body{font-size:14.5px !important;line-height:1.7 !important;color:#1e2e24 !impor
 p,li,td,th,label,span,div{line-height:1.65 !important}
 small,.small,.muted,footer{font-size:12.5px !important;color:#4a5a52 !important}
 strong,b,.font-bold{font-size:inherit !important;font-weight:600 !important;color:#0f2618 !important}
+/* P1：学员工作台顶部横幅间距 + 按钮风格统一 */
+.grid-2.mb-4 > .card{margin-bottom:24px !important}
+.grid-2.mb-4 > .card .btn, .grid-2.mb-4 > .card button{border-radius:8px !important;font-weight:600 !important;padding:8px 16px !important}
+/* P1：详情页元信息行距 */
+.meta-row{line-height:2.0 !important}
 /* 链接 */
 a{color:#1a3d24 !important;text-decoration:none !important;transition:color .15s}
 a:hover{color:#c9a962 !important;text-decoration:none !important}
