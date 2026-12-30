@@ -56,7 +56,7 @@
       <view class="product-card" @tap="go('knowledge')">
         <view class="product-icon brown">📖</view>
         <view class="product-name">知识字典</view>
-        <view class="product-desc">7 域 104 条行业词条，随时查阅</view>
+        <view class="product-desc">{{ kbDesc }}</view>
         <text class="product-tag free">免费</text>
       </view>
       <view class="product-card" @tap="go('assess')">
@@ -100,6 +100,7 @@
 
 <script>
 import { methods } from '../../utils/v4data.js'
+import { getDomains, getMeta } from '../../utils/kb.js'
 import { useUserStore } from '../../store/user'
 import hero1 from '@/static/hero1.png'
 import hero2 from '@/static/hero2.png'
@@ -120,6 +121,10 @@ export default {
     }
   },
   computed: {
+    // 词条计数随权威源数据包动态取，杜绝写死 7 域 104 条（数据诚实）
+    kbDesc() {
+      return `${getDomains().length} 域 ${getMeta().count} 条行业词条，随时查阅`
+    },
     // 信任积分来自真实服务动作累计（登录礼包/策展/建档/测评/分享等），不送假数据
     points() { return this.userStore.points || 0 },
     // 真实服务动作数：由用户真实产品路径累计（seed 示例客户不计入，登录不计入服务次数）
