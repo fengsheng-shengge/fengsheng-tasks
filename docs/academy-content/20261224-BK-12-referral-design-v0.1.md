@@ -103,7 +103,7 @@ B. 群发 + 红包 + 催单
 C. 价格 + 广告 + 话术
 D. 送米面油
 **答案：A。** 反馈：机制三要素：触发点、激励规则、台账；不靠群发催单。
-来源：《BK 客户经营方法卡（非规定）》｜https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/docs/academy-content/20261229-BK-customer-method-card-v0.1.md
+来源：《Referral Programs and Customer Value》（Schmitt、Skiera、Van den Bulte，Journal of Marketing，2011）｜https://doi.org/10.1509/jm.75.1.46
 
 ### ITEM-02 · 判断题 · G1 · BK-S0-3
 转介绍机制最有效的做法是每天给客户群发「帮我介绍客户」。
@@ -135,7 +135,7 @@ B. 随便给个红包，事后再说
 C. 先答应客户很多好处
 D. 看心情给不给
 **答案：A。** 反馈：规则公开，条件与时间写清，按规则兑现。
-来源：《BK 客户经营方法卡（非规定）》｜https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/docs/academy-content/20261229-BK-customer-method-card-v0.1.md
+来源：《中华人民共和国消费者权益保护法》第二十条（真实、全面信息，不得作虚假或者引人误解的宣传）｜https://www.gov.cn/ldhd/2013-10/25/content_2515324.htm
 
 ### ITEM-06 · 判断题 · G1 · BK-S0-3
 为了激励转介绍，可以承诺「包卖」「包买」「保证涨价」。
@@ -238,20 +238,21 @@ D. 一直拖着
 
 - 本包 softProbes：`[]`（不新增）。
 
-## 8. 来源表（R5 · 外源；访问日期 2026-12-29）
+## 8. 来源表（R5 · 外源；访问日期 2026-12-30）
 
 | 来源 | 原文 | 级别 | authority | asOf | 属地 | caveat | 访问日期 | 3 次点击 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| BK 客户经营方法卡（非规定） | [原文](https://github.com/fengsheng-shengge/fengsheng-tasks/blob/docs/academy-demand-insight-v1/docs/academy-content/20261229-BK-customer-method-card-v0.1.md) | T1（方法卡，非规定） | 小迪子 | 2026-12-29 | 方法卡 | 非法规、非行业标准 | 2026-12-29 | 是（1 次） |
 | 广告法第四十三条 | [原文](https://www.gov.cn/guoqing/2021-10/29/content_5647620.htm) | T0 | 全国人大常委会 | 2021-10-29 | 全国 | 现行有效 | 2026-12-29 | 是（1 次） |
 | 个人信息保护法 | [原文](http://www.npc.gov.cn/npc/c30834/202108/a8c4e3672c74491a80b53a172bb753fe.shtml) | T0 | 全国人大常委会 | 2021-11-01（施行） | 全国 | 现行有效 | 2026-12-29 | 是（1 次） |
 | 消费者权益保护法 | [原文](https://www.gov.cn/ldhd/2013-10/25/content_2515324.htm) | T0 | 全国人大常委会 | 2013-10-25 | 全国 | 现行有效 | 2026-12-29 | 是（1 次） |
 | 房地产广告发布规定第四条 | [原文](https://www.samr.gov.cn/zw/zfxxgk/fdzdgknr/fgs/art/2023/art_96c053d40a4f40d083f5c8e423a72012.html) | T0 | 国家市场监督管理总局 | 2021-04-02（修正） | 全国 | 现行有效 | 2026-12-29 | 是（1 次） |
 | 房地产经纪管理办法第25条 | [原文](https://www.gov.cn/zhengce/2022-01/25/content_5711966.htm) | T0 | 住房城乡建设部等 | 2022-01-25 | 全国 | 现行有效 | 2026-12-29 | 是（1 次） |
 | 中华人民共和国民法典第五百零九条 | [原文](https://flk.npc.gov.cn/detail?title=%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E6%B0%91%E6%B3%95%E5%85%B8&id=ff808081729d1efe01729d50b5c500bf) | T0 | 全国人大 · 国家法律法规数据库 | 2021-01-01（现行） | 全国 | 现行有效 | 2026-12-29 | 是（1 次） |
+| Referral Programs and Customer Value（Journal of Marketing, 2011） | [原文](https://doi.org/10.1509/jm.75.1.46) | T1 | Journal of Marketing（SAGE） | 2011 | 学术研究（方法参考） | T1 学术方法参考，非法规 | 2026-12-30 | 是（1 次） |
 
-> 来源分级：T0=法律/法规/政府主管部门原文；T1=行业/学术/方法卡（非规定）；T2=媒体。
-> R5 返工：10/10 题 source 改外部可核；7 个不同 URL；一题一源；方法类题标「方法卡（非规定）」。
+T 分级：T0 = 法律/法规/政府主管部门原文；T1 = 行业协会/学术/标准/征求意见稿；T2 = 媒体/自媒体（不进依据位）。
+
+R5 返工：10/10 题 source 指向外部可核文件，一题一源；7 个不同外源 URL；流程类题均带 region/accessDate；内部方法卡仅作 sourceRef 延伸参考，不作为外部依据；无 GitHub 分支链接。
 
 ## 9. 底座命中 / 补搜
 
@@ -259,7 +260,7 @@ D. 一直拖着
 | --- | --- | --- |
 | 能力项 | 1/1：BK-S0-3 | 0 条 |
 | 素养 | 0/0：BK-12 无挂载红线 | 0 条 |
-| 来源 | 2 条 T0 | 0 条未回流资料 |
+| 来源 | 7 条 T0/T1（T0 6、T1 1） | 0 条未回流资料 |
 
 ## 10. 复现命令与结果
 
@@ -278,12 +279,12 @@ node -e "const p=require('./docs/academy-content/20261224-BK-12-referral-design-
 | 素养门 | 0 条 | literacyCount=0，无挂载红线 | 与基线一致 |
 | 维度 | DIM-1 | 同 | 与基线一致 |
 | 主版本 blob | data/academy-v1.4.3.json | 356e37a4eac6ee11bd72fc72326ef46b477de74d | 一致 |
-| 来源 | §8 7 个外源 URL | R5 外部可核 / 一题一源 | 已返工 |
+| 来源 | §8 7 个外源 URL（无 GitHub 分支链接） | R5 外部可核 / 一题一源 | 已返工 12-30 |
 
 ## 13. R6 表 B · 场景承载表
 
 | 场景 | 承载能力项 | 情绪点 | 依据 |
 | --- | --- | --- | --- |
-| SC-BK12-MAIN 转介绍机制设计 | BK-S0-3 | 想推转介绍但怕尴尬、怕客户反感 | 方法卡（非规定）；《个人信息保护法》 |
-| SC-BK12-A 客户朋友没成交 | BK-S0-3 | 没成交，怕联系显得尴尬 | 《房地产经纪管理办法》25条；方法卡 |
+| SC-BK12-MAIN 转介绍机制设计 | BK-S0-3 | 想推转介绍但怕尴尬、怕客户反感 | 《Referral Programs and Customer Value》；《个人信息保护法》 |
+| SC-BK12-A 客户朋友没成交 | BK-S0-3 | 没成交，怕联系显得尴尬 | 《房地产经纪管理办法》25条；《消费者权益保护法》第二十条 |
 | SC-BK12-B 想每天群发索要转介绍 | BK-S0-3 | 想走捷径、想群发 | 《广告法》43条；《个人信息保护法》 |
