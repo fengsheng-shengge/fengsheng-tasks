@@ -8,6 +8,11 @@ import json, os, re, subprocess, sys
 BRANCH = os.environ.get("GITHUB_REF_NAME", "")
 BASE_REF = "docs/academy-demand-insight-v1"
 REVERT = {
+    "docs/r5-rework-b081011-v0.1": [
+        "docs/academy-content/20261224-BK-12-referral-design-v0.1.content.json",
+        "docs/academy-content/20261224-BK-12-referral-design-v0.1.md",
+        "docs/academy-content/20261224-BK-12-referral-design-v0.1.selfcheck.md",
+    ],
     "docs/bk-05-06-method-card-v0.1": [
         "docs/academy-content/20261222-BK-10-customer-activation-v0.1.content.json",
         "docs/academy-content/20261222-BK-10-customer-activation-v0.1.selfcheck.md",
@@ -18,6 +23,7 @@ REVERT = {
 }
 SKIP = {
     "docs/bk-05-06-method-card-v0.1": {"BK-08", "BK-10", "BK-11", "BK-12"},
+    "docs/r5-rework-b081011-v0.1": {"BK-12"},
     "fix/bk-12-source-ref-20261230": {"BK-08", "BK-10", "BK-11"},
 }
 
