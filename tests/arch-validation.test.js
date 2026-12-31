@@ -655,6 +655,42 @@ test('工作台 compact 模式题量可见（小条承接，不改原 compact �
     '题量必须同时写入 ws-quiz-count 与 ws-quiz-count-compact');
 });
 
+test('工作台二次访问欢迎条：compact 不得整块隐藏，无测评记录仍不显示（P2-5）', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'workspace/index.html'), 'utf8');
+
+  // 1) compact 只隐藏引导性区块。欢迎条若回到 compact 隐藏名单，等于把「有测评记录才显示」
+  //    的数据兜底盖掉——compact 在 renderPosition 里恒开，有记录用户也将永远看不到「去做完整自测」。
+  const compactRules = [...html.matchAll(/\.main\.compact[^{}]*\{[^}]*\}/g)].map(m => m[0]).join('\n');
+  assert.ok(compactRules.length > 0, '未找到 .main.compact 规则，选择器可能被改动');
+  assert.ok(!compactRules.includes('#welcome-back-bar'),
+    'compact 规则里不得再隐藏 #welcome-back-bar（会盖掉数据兜底，二次访问用户看不到欢迎条）');
+  assert.ok(/\.main\.compact > #value-intro,[\s\S]{0,200}?display: none !important;/.test(html),
+    'compact 模式仍必须隐藏 value-intro 等引导性区块，不能为了露出欢迎条放弃 compact');
+
+  // 2) 空数据兜底保留：初始 inline display:none，无 fs_care_profile 直接 return
+  assert.ok(/id="welcome-back-bar" style="display:none;/.test(html),
+    '欢迎条初始必须 display:none（首次访问 / 无测评记录不显示）');
+  assert.ok(/localStorage\.getItem\('fs_care_profile'\)/.test(html),
+    '欢迎条必须仍以 fs_care_profile 作为显示前提');
+  assert.ok(/bar\.style\.display = 'block';/.test(html),
+    '有测评记录时必须显式显示欢迎条');
+
+  // 3) 「去做完整自测」必须在欢迎条容器内，且欢迎条是 .main 直接子元素
+  assert.ok(/id="welcome-back-bar"[\s\S]{0,900}?去做完整自测 →/.test(html),
+    '「去做完整自测 →」必须仍在欢迎条内，防止入口与容器脱钩');
+  const iMain = html.indexOf('<div class="main">');
+  const iBar = html.indexOf('id="welcome-back-bar"');
+  const iEvidence = html.indexOf('id="evidence-section"');
+  assert.ok(iMain > -1 && iBar > iMain && iEvidence > iBar,
+    '欢迎条应位于 .main 内、循证区之前（.main 直接子元素）');
+
+  // 4) 375 宽兜底不能回退：移动端 padding 收窄 + 首行可换行
+  assert.ok(/#welcome-back-bar \{ padding: 14px !important; \}/.test(html),
+    '375 宽下欢迎条必须收窄内边距，防止横向溢出');
+  assert.ok(/#welcome-back-bar > div:first-child \{ flex-wrap: wrap; gap: 6px; \}/.test(html),
+    '375 宽下欢迎条首行必须允许换行（标题 + 去做完整自测不挤压）');
+});
+
 test('atlas 家装支柱卡子项加总与已知缺陷基线一致（只登记不修业务）', () => {
   const known = BASELINE.known_baseline.find(x => x.kind === 'atlas_subitems');
   assert.ok(known, '缺 atlas-pillar7-subitems 基线');
