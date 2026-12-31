@@ -6758,6 +6758,12 @@ table tbody tr:last-child td{border-bottom:none !important}
 /* /study 页：DAY 卡片统一最小高度（.card.card-padded 是全局类，用页面路径限定） */
 body:has([data-page="study"]) .card.card-padded,
 body:has(.card-title:contains("DAY 1")) .card.card-padded{min-height:260px !important;display:flex !important;flex-direction:column !important;}
+/* /study 页：DAY 卡片内长段落多行截断（4行 ellipsis），统一卡片视觉高度 */
+body:has([data-page="study"]) .card.card-padded > p.mt-2,
+body:has([data-page="study"]) .card.card-padded p.mt-2{
+  display:-webkit-box !important;-webkit-line-clamp:4 !important;-webkit-box-orient:vertical !important;
+  overflow:hidden !important;text-overflow:ellipsis !important;max-height:96px !important;line-height:24px !important;
+}
 /* 空课程资料块删除（.card.mt-4 且 .card-body 为空） */
 .card.mt-4:has(.card-body:empty){display:none !important;}
 /* 引用条/分割线金色→深绿 */
