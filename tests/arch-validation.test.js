@@ -691,6 +691,90 @@ test('工作台二次访问欢迎条：compact 不得整块隐藏，无测评记
     '375 宽下欢迎条首行必须允许换行（标题 + 去做完整自测不挤压）');
 });
 
+test('工作台 compact 偏好持久化：刷新后 =0 仍展开、未设置才默认紧凑', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'workspace/index.html'), 'utf8');
+
+  // 1) 静态：偏好读取必须同时识别 "1" / "0"；任何路径都不得再无条件下发 compact
+  assert.ok(!/applyCompactMode\(\s*true\s*\)/.test(html),
+    '不得再无条件 applyCompactMode(true)，否则刷新会把用户「展开高级区」的选择盖掉');
+  assert.ok(/raw === "1"/.test(html) && /raw === "0"/.test(html),
+    '偏好读取必须同时处理 "1"（紧凑）与 "0"（展开）');
+  assert.ok(/setTimeout\(applyCompactPreference, 0\)/.test(html),
+    'init 的偏好恢复必须走 applyCompactPreference，不能只认 =1');
+  assert.ok(/applyCompactMode\(readCompactPreference\(\) !== false\)/.test(html),
+    '未设置偏好时必须默认紧凑（只有明确 "0" 才展开）');
+  assert.ok(/applyCompactMode\(enable\);[\s\S]{0,200}?localStorage\.setItem\("fs_compact_mode", enable \? "1" : "0"\)/.test(html),
+    '只有用户点 toggle 才写偏好，渲染路径不得覆盖');
+
+  // 2) 行为：抽出三个函数，用假 document/localStorage 真跑一遍；
+  //    「刷新」= 重新按 localStorage 应用一次偏好（renderPosition 与 init 都是这个入口）
+  function extractFn(name){
+    const start = html.indexOf(`function ${name}(`);
+    assert.ok(start > -1, `workspace/index.html 缺 ${name}()`);
+    const braceStart = html.indexOf('{', start);
+    let depth = 0;
+    for (let i = braceStart; i < html.length; i++){
+      if (html[i] === '{') depth++;
+      else if (html[i] === '}' && --depth === 0) return html.slice(start, i + 1);
+    }
+    throw new Error(`${name}() 花括号不闭合`);
+  }
+  function bootWorkspace(store){
+    const classes = new Set();
+    const classList = {
+      add: c => classes.add(c),
+      remove: c => classes.delete(c),
+      contains: c => classes.has(c)
+    };
+    const toggle = { textContent: '' };
+    const sandbox = {
+      console,
+      document: {
+        querySelector: sel => (sel === '.main' ? { classList } : null),
+        getElementById: id => (id === 'jt-toggle-advanced' ? toggle : (id === 'journey-timeline' ? { classList } : null))
+      },
+      localStorage: {
+        getItem: k => Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null,
+        setItem: (k, v) => { store[k] = String(v); }
+      }
+    };
+    vm.createContext(sandbox);
+    ['readCompactPreference', 'applyCompactPreference', 'applyCompactMode'].forEach(n => {
+      vm.runInContext(extractFn(n), sandbox, { filename: `workspace/index.html#${n}` });
+    });
+    return { sandbox, classes, toggle };
+  }
+
+  // 用户点过「展开高级区」→ 刷新仍展开（连刷两次也不回 compact）
+  const expanded = bootWorkspace({ fs_compact_mode: '0' });
+  vm.runInContext('applyCompactPreference(); applyCompactPreference();', expanded.sandbox);
+  assert.ok(!expanded.classes.has('compact'),
+    'fs_compact_mode=0 刷新后必须保持展开，不能再被 renderPosition 拉回 compact');
+  assert.ok(expanded.toggle.textContent.includes('展开高级区'),
+    '展开态按钮文案必须仍是「展开高级区」');
+
+  // 用户选过紧凑 → 刷新仍紧凑
+  const compacted = bootWorkspace({ fs_compact_mode: '1' });
+  vm.runInContext('applyCompactPreference();', compacted.sandbox);
+  assert.ok(compacted.classes.has('compact'), 'fs_compact_mode=1 必须恢复紧凑');
+  assert.ok(compacted.toggle.textContent.includes('收起高级区'), '紧凑态按钮文案必须提示「收起高级区」');
+
+  // 首次访问（未设置）→ 默认紧凑，行为与改动前一致
+  const fresh = bootWorkspace({});
+  assert.strictEqual(vm.runInContext('readCompactPreference()', fresh.sandbox), null,
+    '未设置偏好时读取应为 null，由调用方默认紧凑');
+  vm.runInContext('applyCompactPreference();', fresh.sandbox);
+  assert.ok(fresh.classes.has('compact'), '未设置偏好必须默认紧凑，不能改动首次访问体验');
+
+  // 3) compact 隐藏规则不回归：value-intro 整块仍隐藏，只收紧上内边距（375 宽不受影响）
+  assert.ok(/\.main\.compact > #value-intro,[\s\S]{0,160}?display: none !important;/.test(html),
+    'compact 必须仍隐藏 #value-intro 等引导区，修偏好不得改隐藏名单');
+  assert.ok(/\.main\.compact \{ padding-top: 8px; \}/.test(html),
+    'compact 只收紧上内边距，375 宽布局保持原样');
+  assert.ok(/\.journey-timeline\.has-position \.jt-toggle-advanced \{ display: inline-block; \}/.test(html),
+    '展开态也必须显示「展开/收起高级区」入口，否则用户无法收回紧凑');
+});
+
 test('atlas 家装支柱卡子项加总与已知缺陷基线一致（只登记不修业务）', () => {
   const known = BASELINE.known_baseline.find(x => x.kind === 'atlas_subitems');
   assert.ok(known, '缺 atlas-pillar7-subitems 基线');
