@@ -6637,6 +6637,17 @@ $1    <!-- 风声分隔装饰 -->`
       card.style.minHeight = '200px';
       card.style.display = 'flex';
       card.style.flexDirection = 'column';
+      // 长段落 p.mt-2 多行截断（4行 ellipsis），inline 优先级最高
+      var longP = card.querySelector('p.mt-2');
+      if (longP && longP.innerText.length > 100) {
+        longP.style.display = '-webkit-box';
+        longP.style.webkitLineClamp = '4';
+        longP.style.webkitBoxOrient = 'vertical';
+        longP.style.overflow = 'hidden';
+        longP.style.textOverflow = 'ellipsis';
+        longP.style.maxHeight = '96px';
+        longP.style.lineHeight = '24px';
+      }
     }
   });
   } // end init()
@@ -6758,12 +6769,7 @@ table tbody tr:last-child td{border-bottom:none !important}
 /* /study 页：DAY 卡片统一最小高度（.card.card-padded 是全局类，用页面路径限定） */
 body:has([data-page="study"]) .card.card-padded,
 body:has(.card-title:contains("DAY 1")) .card.card-padded{min-height:260px !important;display:flex !important;flex-direction:column !important;}
-/* /study 页：DAY 卡片内长段落多行截断（4行 ellipsis），统一卡片视觉高度 */
-body:has([data-page="study"]) .card.card-padded > p.mt-2,
-body:has([data-page="study"]) .card.card-padded p.mt-2{
-  display:-webkit-box !important;-webkit-line-clamp:4 !important;-webkit-box-orient:vertical !important;
-  overflow:hidden !important;text-overflow:ellipsis !important;max-height:96px !important;line-height:24px !important;
-}
+/* 注：/study 页 DAY 卡片长段落截断由上面注入的 JS 直接 inline 实现，不依赖 body[data-page] 选择器（body 上没有该属性） */
 /* 空课程资料块删除（.card.mt-4 且 .card-body 为空） */
 .card.mt-4:has(.card-body:empty){display:none !important;}
 /* 引用条/分割线金色→深绿 */
