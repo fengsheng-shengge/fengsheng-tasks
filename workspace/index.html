@@ -5455,10 +5455,8 @@ window.FSJson = (function () {
       // 用精确的 targetPosId 渲染（不再让 renderDomain 瞎读 localStorage）
       renderDomain(mod, role);
 
-      // compact 偏好恢复
-      if(localStorage.getItem("fs_compact_mode") === "1"){
-        setTimeout(function(){ applyCompactMode(true); }, 0);
-      }
+      // compact 偏好恢复：'1' → 紧凑，'0' → 展开，两者都要处理；未设置时才默认紧凑
+      setTimeout(applyCompactPreference, 0);
     }
 
     function renderDomain(domainId, targetPosId){
@@ -5583,14 +5581,30 @@ window.FSJson = (function () {
       // 🆕 岗位身份 Banner
       renderRoleBanner(domainId, position);
 
-      // 🆕 岗位选中后自动进入 compact 模式：隐藏中间引导块，Timeline 紧贴解决方案
-      applyCompactMode(true);
+      // 🆕 岗位选中后应用 compact：未设置偏好时默认紧凑（隐藏中间引导块，Timeline 紧贴解决方案），
+      // 用户点过「展开高级区」（fs_compact_mode='0'）则刷新后保持展开
+      applyCompactPreference();
 
       highlightAbilityForStage(); // 切岗位后也重新联动
     }
 
+    // 读取 compact 偏好：'1' → 紧凑，'0' → 展开，未设置（或非法值）→ null
+    function readCompactPreference(){
+      var raw = localStorage.getItem("fs_compact_mode");
+      if(raw === "1") return true;
+      if(raw === "0") return false;
+      return null;
+    }
+
+    // 应用 compact 偏好的唯一入口：只有明确 '0' 才展开，未设置时默认紧凑
+    function applyCompactPreference(){
+      applyCompactMode(readCompactPreference() !== false);
+    }
+
     // 🆕 compact 模式切换：岗位选中 → 隐藏 value-intro/growth-bar/search-section，
     // 让 Timeline 直接紧贴 layered-section，避免上下大滑动
+    // 注意：只切 .main.compact，不碰 has-position（has-position 表示「有岗位，toggle 可用」，
+    // 展开态下也要保留，否则用户点开后再也没有入口收回 compact）
     function applyCompactMode(enable){
       var main = document.querySelector(".main");
       var timeline = document.getElementById("journey-timeline");
@@ -5598,17 +5612,10 @@ window.FSJson = (function () {
       if(!main || !timeline) return;
       if(enable){
         main.classList.add("compact");
-        timeline.classList.add("has-position");
         if(toggle) toggle.textContent = "🔼 收起高级区";
       } else {
         main.classList.remove("compact");
-        timeline.classList.remove("has-position");
         if(toggle) toggle.textContent = "🔽 展开高级区";
-      }
-      // 持久化偏好：用户明确 toggle 过就记住
-      if(typeof enable === "boolean" && arguments.length > 1){
-        // 外部调用 toggle 时第二个参数为 true 表示"用户主动改"
-        if(arguments[1]) localStorage.setItem("fs_compact_mode", enable ? "1" : "0");
       }
     }
 
@@ -5617,7 +5624,8 @@ window.FSJson = (function () {
       var main = document.querySelector(".main");
       if(!main) return;
       var enable = !main.classList.contains("compact");
-      applyCompactMode(enable, true);
+      applyCompactMode(enable);
+      // 只有用户主动 toggle 才写偏好，普通渲染不覆盖
       localStorage.setItem("fs_compact_mode", enable ? "1" : "0");
     };
 
@@ -5691,10 +5699,12 @@ window.FSJson = (function () {
       var wrap = document.getElementById("jt-stages");
       var timeline = document.getElementById("journey-timeline");
       if(!wrap || !STAGES.length){
-        if(timeline) timeline.classList.remove("visible");
+        if(timeline){ timeline.classList.remove("visible"); timeline.classList.remove("has-position"); }
         return;
       }
-      if(timeline) timeline.classList.add("visible");
+      // visible = 显示 Timeline；has-position = 有岗位（同时显示「展开/收起高级区」入口）。
+      // has-position 与 compact 解耦：展开态下同样保留，用户才能再收回紧凑。
+      if(timeline){ timeline.classList.add("visible"); timeline.classList.add("has-position"); }
 
       // 生成 timeline DOM（每两个 step 之间加箭头）
       var html = "";
