@@ -45,7 +45,8 @@ const TOTAL_COUNT = manifest.count;
       const domainName = (await cards.nth(idx).locator('.dict-name').textContent().catch(() => '')).trim();
       await cards.nth(idx).click();
       await page.waitForTimeout(1200);
-      const onList = page.url().includes('pages/knowledge/list');
+      // 12-31 分包改造：词条列表/详情在数据分包 package-kbN（正文不入主包）
+      const onList = /package-kb\d+\/pages\/list/.test(page.url());
       check(round, `域[${domainName}]进入列表`, onList, 'url=' + page.url().split('#')[1]);
       const itemCount = await page.locator('.ls-item').count();
       check(round, `域[${domainName}]列表有词条`, itemCount > 0, 'got=' + itemCount);
@@ -65,7 +66,7 @@ const TOTAL_COUNT = manifest.count;
         // --- 4. 进详情：真实字段 + 无示意占位 + 空值降级不编造 ---
         await page.locator('.ls-item').first().click();
         await page.waitForTimeout(1200);
-        const onDetail = page.url().includes('pages/knowledge/detail');
+        const onDetail = /package-kb\d+\/pages\/detail/.test(page.url());
         check(round, `域[${domainName}]进入详情`, onDetail, 'id=' + (page.url().split('id=')[1] || ''));
         const body = await page.locator('.page').textContent().catch(() => '');
         check(round, `域[${domainName}]详情无示意占位`, !/示意占位|待接网站|待生成|示意·待口径/.test(body || ''), 'len=' + (body || '').length);
@@ -78,7 +79,7 @@ const TOTAL_COUNT = manifest.count;
         // --- 5. 浏览器返回 → 回列表 → 回知识页 ---
         await page.goBack({ waitUntil: 'domcontentloaded' }).catch(() => {});
         await page.waitForTimeout(600);
-        const backToList = page.url().includes('pages/knowledge/list');
+        const backToList = /package-kb\d+\/pages\/list/.test(page.url());
         check(round, `域[${domainName}]返回到列表`, backToList, 'url=' + page.url().split('#')[1]);
       }
       // 回知识页准备下一域（冷启动，避免二级页 tabbar 隐藏问题）

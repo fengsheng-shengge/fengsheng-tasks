@@ -42,7 +42,8 @@ const TOTAL_COUNT = manifest.count;
   await page.locator('.dict-card').first().click();
   await page.waitForTimeout(1500);
   const listUrl = page.url();
-  check('进入列表页', listUrl.includes('pages/knowledge/list'), 'url=' + listUrl);
+  // 12-31 分包改造：词条列表/详情在数据分包 package-kbN（正文不入主包）
+  check('进入列表页', /package-kb\d+\/pages\/list/.test(listUrl), 'url=' + listUrl);
 
   // 4. 列表有真实词条
   const items = await page.locator('.ls-item').count();
@@ -55,7 +56,7 @@ const TOTAL_COUNT = manifest.count;
   await page.locator('.ls-item').first().click();
   await page.waitForTimeout(1500);
   const detailUrl = page.url();
-  check('进入详情页', detailUrl.includes('pages/knowledge/detail'), 'url=' + detailUrl);
+  check('进入详情页', /package-kb\d+\/pages\/detail/.test(detailUrl), 'url=' + detailUrl);
   const detailTitle = await page.locator('.kd-title').textContent().catch(() => '');
   const detailBody = await page.locator('.page').textContent().catch(() => '');
   check('详情标题非空', detailTitle && !detailTitle.includes('加载中'), 'title=' + detailTitle);
