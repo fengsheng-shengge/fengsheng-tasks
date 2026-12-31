@@ -6134,7 +6134,7 @@ export default {
           // 大纲正文
           var svgMethod = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1a3d24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px;"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
           var svgBook = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2c3e50" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
-          var svgBulb = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#b8860b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>';
+          var svgBulb = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#c9a962" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>';
           var svgTarget = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1a3d24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>';
           var svgCheck = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1a3d24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
           var methodHTML = wk.outline.methods.map(function (m) {
@@ -6160,7 +6160,7 @@ export default {
           };
           var svgDownload = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
           var matHTML = wk.materials.map(function (m, mi) {
-            var typeColor = m.type === '课件' ? '#1a3d24' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#245233' : '#2d6a4f';
+            var typeColor = m.type === '课件' ? '#1a3d24' : m.type === '大纲' ? '#c9a962' : m.type === '实训' ? '#245233' : '#2d6a4f';
             var contentId = 'mat-content-' + wkIdx + '-' + mi;
             var downloadFile = (downloadMap[mi] && downloadMap[mi][wkIdx]) || '';
             var downloadUrl = downloadFile ? '/materials/' + downloadFile : '';
@@ -6228,7 +6228,7 @@ export default {
           + '.week-hero-count{position:relative;z-index:1;margin-top:8px;font-size:12px;opacity:.9;}'
           + '.week-body{padding:16px 20px 18px;flex:1;display:flex;flex-direction:column;gap:10px;}'
           + '.ability-tag{display:inline-block;background:#e8f3ef;color:#1a3d24;font-size:12px;font-weight:600;padding:4px 12px;border-radius:20px;align-self:flex-start;}'
-          + '.method-line{font-size:12.5px;color:#4a5a52;line-height:1.6;}'
+          + '.method-line{font-size:12.5px;color:#4a5a52;line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-height:40px;}'
           + '.mat-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}'
           + '.mat-tag{display:inline-block;padding:3px 10px;border-radius:4px;font-size:11px;color:#fff;letter-spacing:.3px;}'
           + '.week-foot{padding:14px 20px;border-top:1px solid #f5f4ee;background:#fafaf6;}'
@@ -6284,7 +6284,7 @@ export default {
 
         // 课程学习页：6 周课程卡片网格（B4 客户经理专业课）
         if (flaskPath === '/dashboard/courses') {
-          var matColorMap = { '课件':'#1a3d24', '大纲':'#b8860b', '实训':'#245233', 'SOP':'#2d6a4f' };
+          var matColorMap = { '课件':'#1a3d24', '大纲':'#c9a962', '实训':'#245233', 'SOP':'#2d6a4f' };
           // 每周主题渐变插画（纯 CSS，统一风声深绿色系，明度递进）
           var weekGradients = [
             'linear-gradient(135deg,#1a3d24 0%,#2d6a4f 100%)',
