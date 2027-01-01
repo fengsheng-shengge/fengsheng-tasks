@@ -66,7 +66,7 @@
 
 <script>
 import { casesData } from '../../utils/v4data.js'
-import { getDomains, getMeta } from '../../utils/kb.js'
+import { getDomains, getMeta, listPageUrl } from '../../utils/kb.js'
 import { useUserStore } from '../../store/user'
 export default {
   data() {
@@ -86,8 +86,8 @@ export default {
   methods: {
     setMod(m) { this.mod = m },
     toast(m) { uni.showToast({ title: m, icon: 'none' }) },
-    // 词条接真：域卡 → 该域词条列表（列表项再进详情）
-    goList(domain) { uni.navigateTo({ url: '/pages/knowledge/list?domain=' + encodeURIComponent(domain) }) },
+    // 词条接真：域卡 → 该域词条列表（正文在数据分包 package-kbN，按域路由，不落主包）
+    goList(domain) { uni.navigateTo({ url: listPageUrl(domain) }) },
     goAssess() { uni.navigateTo({ url: '/pages/assess/index' }) },
     goCases() { uni.navigateTo({ url: '/pages/cases/index' }) },
     toggleCase(c) { c._open = !c._open }

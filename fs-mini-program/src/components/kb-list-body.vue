@@ -9,8 +9,7 @@
       </view>
     </view>
 
-    <view v-if="loading" class="ls-tip">加载中…</view>
-    <view v-else-if="filtered.length === 0" class="ls-tip">无匹配词条</view>
+    <view v-if="filtered.length === 0" class="ls-tip">无匹配词条</view>
 
     <view v-else class="ls-list">
       <view class="ls-item" v-for="e in filtered" :key="e.id" @tap="goDetail(e.id)">
@@ -31,13 +30,17 @@
 </template>
 
 <script>
-import { getDomainEntries, getMeta, AUTHORITY_MAP, isStale } from '../../utils/kb.js'
+// 词条列表主体（主包共享组件）：数据由分包壳页在本分包内取好传 props，组件自身不 import 分片
+import { AUTHORITY_MAP, isStale } from '../utils/kb.js'
 export default {
+  props: {
+    domain: { type: String, default: '' },
+    entries: { type: Array, default: () => [] },
+    meta: { type: Object, default: () => ({ md5: '', count: 0 }) },
+    detailPath: { type: String, required: true }
+  },
   data() {
-    return {
-      domain: '', kw: '', entries: [], loading: true,
-      meta: getMeta()
-    }
+    return { kw: '' }
   },
   computed: {
     filtered() {
@@ -53,13 +56,7 @@ export default {
   methods: {
     au(a) { return AUTHORITY_MAP[a] || AUTHORITY_MAP[''] },
     stale(v) { return isStale(v) },
-    goDetail(id) { uni.navigateTo({ url: '/pages/knowledge/detail?id=' + encodeURIComponent(id) }) }
-  },
-  async onLoad(opt) {
-    this.domain = decodeURIComponent(opt.domain || '')
-    uni.setNavigationBarTitle({ title: this.domain || '词条列表' })
-    this.entries = await getDomainEntries(this.domain)
-    this.loading = false
+    goDetail(id) { uni.navigateTo({ url: this.detailPath + '?id=' + encodeURIComponent(id) }) }
   }
 }
 </script>
