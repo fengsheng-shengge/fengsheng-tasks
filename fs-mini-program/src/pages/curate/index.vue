@@ -6,9 +6,9 @@
       <button class="btn-cta" @tap="openPrep()">进入见面参谋 →</button>
     </view>
     <view class="featured-cta" style="background:#f3f0ea;color:#3d5a3e">
-      <view style="font-size:16px;font-weight:700">＋ 新建一次策展（旧版）</view>
-      <view style="font-size:12px;opacity:.8;line-height:1.5;margin:4px 0 12px">输入接触背景与性格，生成「说 / 带 / 问 + 见后跟进」。</view>
-      <button class="btn-cta" style="background:#3d5a3e" @tap="showForm = true">开始策展 →</button>
+      <view style="font-size:16px;font-weight:700">＋ 新建一次策展（流程示意）</view>
+      <view style="font-size:12px;opacity:.8;line-height:1.5;margin:4px 0 12px">演示沟通频道、提问结构与见后跟进；可对外依据请走上方「见面参谋」按真实字典生成。</view>
+      <button class="btn-cta" style="background:#3d5a3e" @tap="showForm = true">体验示意流程 →</button>
     </view>
 
     <view class="section-header"><text class="section-title">方法论文献</text><text class="section-more">6 方法论 · 7 工具箱</text></view>
@@ -92,23 +92,23 @@
       </view>
       <scroll-view class="ovcontent" scroll-y="true">
         <view class="channel">{{ channelText }}</view>
-        <view class="score"><view class="num">86</view><view class="tx">本次策展信心分</view><view class="tx-sub">命中 <text style="font-weight:700">记忆点 ×2</text> · 赢面较裸聊 +37%</view></view>
+        <view class="score"><view class="num">示意</view><view class="tx">流程示意 · 不产出对外依据</view><view class="tx-sub">本页演示沟通频道、提问结构与见后跟进；政策 / 房源依据请用「见面参谋」按真实字典生成</view></view>
 
         <view class="sec"><view class="h"><text class="em">🎯</text>① 仪式感设计<text class="mtd">准备</text></view>
-          <view class="sec-list"><view class="sec-li">提前 <text class="hl">10 分钟</text>到场，门口迎接并称呼「林先生 / 李小姐」</view><view class="sec-li">备好鞋套、饮水、户型图册，体现专业准备</view><view class="sec-li">开场 30 秒说明今日看房动线，给掌控感</view></view>
+          <view class="sec-list"><view class="sec-li">提前到场迎接，按客户实际称呼问候</view><view class="sec-li">备好鞋套、饮水、户型图册，体现专业准备</view><view class="sec-li">开场说明今日看房动线，给掌控感</view></view>
         </view>
         <view class="sec"><view class="h"><text class="em">📄</text>② 专业依据（书面化先行法）<text class="mtd">方法②</text></view>
-          <view class="sec-list"><view class="sec-li">学区划片以每年 4 月公示为准，本房对应 XX 小学，近三年无调整</view><view class="sec-li">首套公积金贷款额度与利率，按当前政策测算月供</view></view>
-          <view class="ref">依据：XX 区教育局 2025 入学政策 · 公积金管理中心现行利率表</view>
+          <view class="sec-list"><view class="sec-li">本页不代填学区划片、贷款额度、利率等数值</view><view class="sec-li">可核验依据请从「知识字典」或「见面参谋」取真实词条，并保留出处</view></view>
+          <view class="ref">数据诚实：未核实的政策 / 房源参数一律不填入对外方案</view>
         </view>
         <view class="sec"><view class="h"><text class="em">❓</text>③ 需求三板斧话术（客制化沟通法）<text class="mtd">方法④</text></view>
           <view class="sec-list"><view class="sec-li" v-for="(q, i) in resultQ" :key="i">{{ q }}</view></view>
         </view>
         <view class="sec"><view class="h"><text class="em">🏠</text>④ 房源亮点卡<text class="mtd">工具④</text></view>
-          <view class="sec-list"><view class="sec-li"><text style="font-weight:700">匹配点 1（学区）</text>：对应核心诉求 A——落户即入读，近三年划片稳定</view><view class="sec-li"><text style="font-weight:700">匹配点 2（通勤）</text>：对应核心诉求 B——地铁 8 分钟，直达 CBD</view><view class="sec-li"><text style="font-weight:700">匹配点 3（户型）</text>：对应核心诉求 C——南向三开间，婚房改儿童房便利</view></view>
+          <view class="sec-list"><view class="sec-li">本页不代填房源参数；请按实际房源与已核实依据逐项填写</view><view class="sec-li">每条匹配点须对应客户已确认需求并标注来源</view></view>
         </view>
         <view class="sec"><view class="h"><text class="em">🛡</text>⑤ 异议预案 + 难题顶上<text class="mtd">方法⑤</text></view>
-          <view class="sec-list"><view class="sec-li">「单价偏高」→ 用<text class="hl">总价＝单价×得房率</text>拆解，对比同小区近 3 月成交</view><view class="sec-li"><text style="font-weight:700">难题顶上</text>：遇产权/贷款卡关，识别→拉法务/代书，明确说「我找专家一起帮你确认」</view></view>
+          <view class="sec-list"><view class="sec-li">「单价偏高」→ 用<text class="hl">总价＝单价×得房率</text>拆解，成交对比以真实公示为准，本页不代填</view><view class="sec-li"><text style="font-weight:700">难题顶上</text>：遇产权/贷款卡关，识别→拉法务/代书，明确说「我找专家一起帮你确认」</view></view>
         </view>
         <view class="sec"><view class="h"><text class="em">💌</text>⑥ 见后跟进（售后飞轮法 · 按客户阶段生成）<text class="mtd">方法⑥</text></view>
           <view class="sec-list">
@@ -129,7 +129,7 @@
           </view>
           <view class="ltrust-prog"><text>{{ ltCount }}</text><view class="bar"><view class="bar-fill" :style="{ width: ltFill }"></view></view></view>
         </view>
-        <view class="sec"><view class="h"><text class="em">⭐</text>本次信任度（决定 +信任积分）</view>
+        <view class="sec"><view class="h"><text class="em">⭐</text>本次信任度（仅记录，不重复计分）</view>
           <view class="trust-stars"><text class="ts" :class="{ on: i < trustScore }" v-for="(s, i) in 5" :key="i" @tap="setTrust(i + 1)">★</text></view>
           <view class="trust-rate-cap">信任度 {{ trustScore }}/5 · 存档案将记录本次信任度</view>
         </view>
