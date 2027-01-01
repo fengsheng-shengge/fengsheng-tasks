@@ -655,6 +655,126 @@ test('工作台 compact 模式题量可见（小条承接，不改原 compact �
     '题量必须同时写入 ws-quiz-count 与 ws-quiz-count-compact');
 });
 
+test('工作台二次访问欢迎条：compact 不得整块隐藏，无测评记录仍不显示（P2-5）', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'workspace/index.html'), 'utf8');
+
+  // 1) compact 只隐藏引导性区块。欢迎条若回到 compact 隐藏名单，等于把「有测评记录才显示」
+  //    的数据兜底盖掉——compact 在 renderPosition 里恒开，有记录用户也将永远看不到「去做完整自测」。
+  const compactRules = [...html.matchAll(/\.main\.compact[^{}]*\{[^}]*\}/g)].map(m => m[0]).join('\n');
+  assert.ok(compactRules.length > 0, '未找到 .main.compact 规则，选择器可能被改动');
+  assert.ok(!compactRules.includes('#welcome-back-bar'),
+    'compact 规则里不得再隐藏 #welcome-back-bar（会盖掉数据兜底，二次访问用户看不到欢迎条）');
+  assert.ok(/\.main\.compact > #value-intro,[\s\S]{0,200}?display: none !important;/.test(html),
+    'compact 模式仍必须隐藏 value-intro 等引导性区块，不能为了露出欢迎条放弃 compact');
+
+  // 2) 空数据兜底保留：初始 inline display:none，无 fs_care_profile 直接 return
+  assert.ok(/id="welcome-back-bar" style="display:none;/.test(html),
+    '欢迎条初始必须 display:none（首次访问 / 无测评记录不显示）');
+  assert.ok(/localStorage\.getItem\('fs_care_profile'\)/.test(html),
+    '欢迎条必须仍以 fs_care_profile 作为显示前提');
+  assert.ok(/bar\.style\.display = 'block';/.test(html),
+    '有测评记录时必须显式显示欢迎条');
+
+  // 3) 「去做完整自测」必须在欢迎条容器内，且欢迎条是 .main 直接子元素
+  assert.ok(/id="welcome-back-bar"[\s\S]{0,900}?去做完整自测 →/.test(html),
+    '「去做完整自测 →」必须仍在欢迎条内，防止入口与容器脱钩');
+  const iMain = html.indexOf('<div class="main">');
+  const iBar = html.indexOf('id="welcome-back-bar"');
+  const iEvidence = html.indexOf('id="evidence-section"');
+  assert.ok(iMain > -1 && iBar > iMain && iEvidence > iBar,
+    '欢迎条应位于 .main 内、循证区之前（.main 直接子元素）');
+
+  // 4) 375 宽兜底不能回退：移动端 padding 收窄 + 首行可换行
+  assert.ok(/#welcome-back-bar \{ padding: 14px !important; \}/.test(html),
+    '375 宽下欢迎条必须收窄内边距，防止横向溢出');
+  assert.ok(/#welcome-back-bar > div:first-child \{ flex-wrap: wrap; gap: 6px; \}/.test(html),
+    '375 宽下欢迎条首行必须允许换行（标题 + 去做完整自测不挤压）');
+});
+
+test('工作台 compact 偏好持久化：刷新后 =0 仍展开、未设置才默认紧凑', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'workspace/index.html'), 'utf8');
+
+  // 1) 静态：偏好读取必须同时识别 "1" / "0"；任何路径都不得再无条件下发 compact
+  assert.ok(!/applyCompactMode\(\s*true\s*\)/.test(html),
+    '不得再无条件 applyCompactMode(true)，否则刷新会把用户「展开高级区」的选择盖掉');
+  assert.ok(/raw === "1"/.test(html) && /raw === "0"/.test(html),
+    '偏好读取必须同时处理 "1"（紧凑）与 "0"（展开）');
+  assert.ok(/setTimeout\(applyCompactPreference, 0\)/.test(html),
+    'init 的偏好恢复必须走 applyCompactPreference，不能只认 =1');
+  assert.ok(/applyCompactMode\(readCompactPreference\(\) !== false\)/.test(html),
+    '未设置偏好时必须默认紧凑（只有明确 "0" 才展开）');
+  assert.ok(/applyCompactMode\(enable\);[\s\S]{0,200}?localStorage\.setItem\("fs_compact_mode", enable \? "1" : "0"\)/.test(html),
+    '只有用户点 toggle 才写偏好，渲染路径不得覆盖');
+
+  // 2) 行为：抽出三个函数，用假 document/localStorage 真跑一遍；
+  //    「刷新」= 重新按 localStorage 应用一次偏好（renderPosition 与 init 都是这个入口）
+  function extractFn(name){
+    const start = html.indexOf(`function ${name}(`);
+    assert.ok(start > -1, `workspace/index.html 缺 ${name}()`);
+    const braceStart = html.indexOf('{', start);
+    let depth = 0;
+    for (let i = braceStart; i < html.length; i++){
+      if (html[i] === '{') depth++;
+      else if (html[i] === '}' && --depth === 0) return html.slice(start, i + 1);
+    }
+    throw new Error(`${name}() 花括号不闭合`);
+  }
+  function bootWorkspace(store){
+    const classes = new Set();
+    const classList = {
+      add: c => classes.add(c),
+      remove: c => classes.delete(c),
+      contains: c => classes.has(c)
+    };
+    const toggle = { textContent: '' };
+    const sandbox = {
+      console,
+      document: {
+        querySelector: sel => (sel === '.main' ? { classList } : null),
+        getElementById: id => (id === 'jt-toggle-advanced' ? toggle : (id === 'journey-timeline' ? { classList } : null))
+      },
+      localStorage: {
+        getItem: k => Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null,
+        setItem: (k, v) => { store[k] = String(v); }
+      }
+    };
+    vm.createContext(sandbox);
+    ['readCompactPreference', 'applyCompactPreference', 'applyCompactMode'].forEach(n => {
+      vm.runInContext(extractFn(n), sandbox, { filename: `workspace/index.html#${n}` });
+    });
+    return { sandbox, classes, toggle };
+  }
+
+  // 用户点过「展开高级区」→ 刷新仍展开（连刷两次也不回 compact）
+  const expanded = bootWorkspace({ fs_compact_mode: '0' });
+  vm.runInContext('applyCompactPreference(); applyCompactPreference();', expanded.sandbox);
+  assert.ok(!expanded.classes.has('compact'),
+    'fs_compact_mode=0 刷新后必须保持展开，不能再被 renderPosition 拉回 compact');
+  assert.ok(expanded.toggle.textContent.includes('展开高级区'),
+    '展开态按钮文案必须仍是「展开高级区」');
+
+  // 用户选过紧凑 → 刷新仍紧凑
+  const compacted = bootWorkspace({ fs_compact_mode: '1' });
+  vm.runInContext('applyCompactPreference();', compacted.sandbox);
+  assert.ok(compacted.classes.has('compact'), 'fs_compact_mode=1 必须恢复紧凑');
+  assert.ok(compacted.toggle.textContent.includes('收起高级区'), '紧凑态按钮文案必须提示「收起高级区」');
+
+  // 首次访问（未设置）→ 默认紧凑，行为与改动前一致
+  const fresh = bootWorkspace({});
+  assert.strictEqual(vm.runInContext('readCompactPreference()', fresh.sandbox), null,
+    '未设置偏好时读取应为 null，由调用方默认紧凑');
+  vm.runInContext('applyCompactPreference();', fresh.sandbox);
+  assert.ok(fresh.classes.has('compact'), '未设置偏好必须默认紧凑，不能改动首次访问体验');
+
+  // 3) compact 隐藏规则不回归：value-intro 整块仍隐藏，只收紧上内边距（375 宽不受影响）
+  assert.ok(/\.main\.compact > #value-intro,[\s\S]{0,160}?display: none !important;/.test(html),
+    'compact 必须仍隐藏 #value-intro 等引导区，修偏好不得改隐藏名单');
+  assert.ok(/\.main\.compact \{ padding-top: 8px; \}/.test(html),
+    'compact 只收紧上内边距，375 宽布局保持原样');
+  assert.ok(/\.journey-timeline\.has-position \.jt-toggle-advanced \{ display: inline-block; \}/.test(html),
+    '展开态也必须显示「展开/收起高级区」入口，否则用户无法收回紧凑');
+});
+
 test('atlas 家装支柱卡子项加总与已知缺陷基线一致（只登记不修业务）', () => {
   const known = BASELINE.known_baseline.find(x => x.kind === 'atlas_subitems');
   assert.ok(known, '缺 atlas-pillar7-subitems 基线');
