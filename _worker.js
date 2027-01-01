@@ -6134,7 +6134,7 @@ export default {
           // 大纲正文
           var svgMethod = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1a3d24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px;"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
           var svgBook = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2c3e50" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
-          var svgBulb = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#b8860b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>';
+          var svgBulb = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#c9a962" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>';
           var svgTarget = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1a3d24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>';
           var svgCheck = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1a3d24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
           var methodHTML = wk.outline.methods.map(function (m) {
@@ -6160,7 +6160,7 @@ export default {
           };
           var svgDownload = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
           var matHTML = wk.materials.map(function (m, mi) {
-            var typeColor = m.type === '课件' ? '#1a3d24' : m.type === '大纲' ? '#b8860b' : m.type === '实训' ? '#245233' : '#2d6a4f';
+            var typeColor = m.type === '课件' ? '#1a3d24' : m.type === '大纲' ? '#c9a962' : m.type === '实训' ? '#245233' : '#2d6a4f';
             var contentId = 'mat-content-' + wkIdx + '-' + mi;
             var downloadFile = (downloadMap[mi] && downloadMap[mi][wkIdx]) || '';
             var downloadUrl = downloadFile ? '/materials/' + downloadFile : '';
@@ -6214,7 +6214,7 @@ export default {
           + '.muted{color:#4a5a52;font-size:13px;}'
           // 周卡片网格
           + '.week-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;margin-top:24px;}'
-          + '.week-card{background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(15,38,24,.06);overflow:hidden;transition:transform .2s,box-shadow .2s;display:flex;flex-direction:column;}'
+          + '.week-card{background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(15,38,24,.06);overflow:hidden;transition:transform .2s,box-shadow .2s;display:flex;flex-direction:column;min-height:366px;}'
           + '.week-card:hover{transform:translateY(-3px);box-shadow:0 8px 22px rgba(15,38,24,.12);}'
           + '.week-head{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid #f0f0ec;}'
           + '.week-badge{background:linear-gradient(135deg,#c9a962,#d4b976);color:#fff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:6px;letter-spacing:.5px;white-space:nowrap;box-shadow:0 2px 6px rgba(201,168,76,.3);}'
@@ -6228,7 +6228,7 @@ export default {
           + '.week-hero-count{position:relative;z-index:1;margin-top:8px;font-size:12px;opacity:.9;}'
           + '.week-body{padding:16px 20px 18px;flex:1;display:flex;flex-direction:column;gap:10px;}'
           + '.ability-tag{display:inline-block;background:#e8f3ef;color:#1a3d24;font-size:12px;font-weight:600;padding:4px 12px;border-radius:20px;align-self:flex-start;}'
-          + '.method-line{font-size:12.5px;color:#4a5a52;line-height:1.6;}'
+          + '.method-line{font-size:12.5px;color:#4a5a52;line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-height:40px;}'
           + '.mat-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}'
           + '.mat-tag{display:inline-block;padding:3px 10px;border-radius:4px;font-size:11px;color:#fff;letter-spacing:.3px;}'
           + '.week-foot{padding:14px 20px;border-top:1px solid #f5f4ee;background:#fafaf6;}'
@@ -6284,7 +6284,7 @@ export default {
 
         // 课程学习页：6 周课程卡片网格（B4 客户经理专业课）
         if (flaskPath === '/dashboard/courses') {
-          var matColorMap = { '课件':'#1a3d24', '大纲':'#b8860b', '实训':'#245233', 'SOP':'#2d6a4f' };
+          var matColorMap = { '课件':'#1a3d24', '大纲':'#c9a962', '实训':'#245233', 'SOP':'#2d6a4f' };
           // 每周主题渐变插画（纯 CSS，统一风声深绿色系，明度递进）
           var weekGradients = [
             'linear-gradient(135deg,#1a3d24 0%,#2d6a4f 100%)',
@@ -6637,6 +6637,17 @@ $1    <!-- 风声分隔装饰 -->`
       card.style.minHeight = '200px';
       card.style.display = 'flex';
       card.style.flexDirection = 'column';
+      // 长段落 p.mt-2 多行截断（4行 ellipsis），inline 优先级最高
+      var longP = card.querySelector('p.mt-2');
+      if (longP && longP.innerText.length > 100) {
+        longP.style.display = '-webkit-box';
+        longP.style.webkitLineClamp = '4';
+        longP.style.webkitBoxOrient = 'vertical';
+        longP.style.overflow = 'hidden';
+        longP.style.textOverflow = 'ellipsis';
+        longP.style.maxHeight = '96px';
+        longP.style.lineHeight = '24px';
+      }
     }
   });
   } // end init()
@@ -6758,6 +6769,7 @@ table tbody tr:last-child td{border-bottom:none !important}
 /* /study 页：DAY 卡片统一最小高度（.card.card-padded 是全局类，用页面路径限定） */
 body:has([data-page="study"]) .card.card-padded,
 body:has(.card-title:contains("DAY 1")) .card.card-padded{min-height:260px !important;display:flex !important;flex-direction:column !important;}
+/* 注：/study 页 DAY 卡片长段落截断由上面注入的 JS 直接 inline 实现，不依赖 body[data-page] 选择器（body 上没有该属性） */
 /* 空课程资料块删除（.card.mt-4 且 .card-body 为空） */
 .card.mt-4:has(.card-body:empty){display:none !important;}
 /* 引用条/分割线金色→深绿 */
