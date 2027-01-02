@@ -8,7 +8,8 @@
  * 分片：主包只放索引 + 高频核心域，其余按域分片供按需加载
  *
  * 用法：
- *   node kb_sync.js --check   仅检测权威源是否变化（不产出，供定时巡检）
+ *   node kb_sync.js --check   仅检测权威源是否变化（不产出，供定时巡检与入库闸门）
+ *                             退出码即结论：0=与主库同源（可放行），1=不同源（须重跑 --sync）
  *   node kb_sync.js --sync    检测变化→产出数据包+基线（无变化则幂等跳过）
  *   node kb_sync.js --force   忽略基线强制产出
  */
@@ -121,7 +122,9 @@ function sync(force) {
 }
 
 const cmd = process.argv[2] || '--check';
-if (cmd === '--check') check();
+// --check 的退出码即「同源」判定结果：主库相对基线有变化 → exit 1，供需重跑 --sync 的闸门直接红灯。
+// 纯检测模式不产出、不写 baseline/sync.log，可安全用于 CI 只读校验。
+if (cmd === '--check') { if (check().changed) process.exit(1); }
 else if (cmd === '--sync') sync(false);
 else if (cmd === '--force') sync(true);
 else { console.error('用法: --check | --sync | --force'); process.exit(1); }
