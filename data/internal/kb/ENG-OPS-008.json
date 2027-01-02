@@ -1,0 +1,61 @@
+{
+ "entryType": "SOP",
+ "domain": "工程运维",
+ "sceneDomain": "工程运维",
+ "toolType": "排障卡",
+ "priority": "P1",
+ "severity": "high",
+ "trust_level": 0.8,
+ "authority": "derived",
+ "authority_note": "derived｜内部归档工单实战结论，非法规依据",
+ "tags": {
+  "clientType": [
+   "agent"
+  ],
+  "stage": [
+   "post"
+  ],
+  "layer": [
+   "术"
+  ]
+ },
+ "legalRef": [],
+ "cap_skills": [],
+ "stage_tags": [
+  "d1",
+  "d2"
+ ],
+ "consumer_tags": [],
+ "module_tags": [
+  "SUPPORT"
+ ],
+ "lastVerified": "2026-12-24",
+ "relatedEntries": [
+  "ENG-OPS-007"
+ ],
+ "id": "ENG-OPS-008",
+ "name": "机器人开的 PR 不触发 pull_request，闸门永远不跑",
+ "alias": [
+  "bot PR 不触发",
+  "required check 为 0",
+  "405 无法 merge",
+  "pull_request_target"
+ ],
+ "subScene": "排障·CI 触发",
+ "ola": "bot 创建 PR 要改用 pull_request_target 并 checkout head",
+ "oneLineAnswer": "bot 的 PR 不触发 pull_request，需改 pull_request_target 且 checkout 显式指向 PR head。",
+ "detail": "自动化脚本/bot 创建的 PR，required check 一直为 0、merge 按钮灰着（405）时的处理：\n① 触发器改为 pull_request_target，保留 types: opened/synchronize/reopened/labeled。\n② 两个 job 的 checkout 都加 ref: ${{ github.event.pull_request.head.sha }}，否则校验的是 base 代码，等于没校验改动。\n③ 验收：对旧 PR 推空 commit，闸门出现并全绿。\n边界：\n- pull_request_target 在 base 上下文执行且可拿到 secrets，公开仓库慎用；只改触发器不 checkout head 是最常见的半截修法。\n- 紧急积压可用 admin merge 临时放行，但必须把修复单继续推完，否则下次照样卡。",
+ "consumerQ": "",
+ "ownerQ": "自动化提的 PR 一直 merge 不了，什么原因？",
+ "consumerBenefit": "",
+ "ownerBenefit": "恢复自动化流水线，不再卡死线。",
+ "source": "fengsheng-tasks #343",
+ "source_url": "https://github.com/fengsheng-shengge/fengsheng-tasks/issues/343",
+ "source_note": "单源：#343 正文含三处改法与验收标准；PR 侧留痕见各 PR 评论区审核记录。",
+ "dataSource": "fengsheng-tasks #343（固化 PR 闸门结构性缺陷，2026-12-12 建单，2026-12-14 关闭）",
+ "dataRef": "三条固化 PR（#342/#334/#307）required check-runs=0，#307 卡 3 天（截至 2026-12-12，源 #343）",
+ "caseRef": [
+  "#343：github-actions[bot] 创建的 PR 不触发 pull_request（GitHub 防循环机制）"
+ ],
+ "kb_scope": "internal-ops"
+}

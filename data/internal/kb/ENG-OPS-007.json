@@ -1,0 +1,62 @@
+{
+ "entryType": "KNOWLEDGE",
+ "domain": "工程运维",
+ "sceneDomain": "工程运维",
+ "toolType": "口径卡",
+ "priority": "P1",
+ "severity": "high",
+ "trust_level": 0.8,
+ "authority": "derived",
+ "authority_note": "derived｜内部归档工单实战结论，非法规依据",
+ "tags": {
+  "clientType": [
+   "agent"
+  ],
+  "stage": [
+   "post"
+  ],
+  "layer": [
+   "术"
+  ]
+ },
+ "legalRef": [],
+ "cap_skills": [],
+ "stage_tags": [
+  "d1",
+  "d2"
+ ],
+ "consumer_tags": [],
+ "module_tags": [
+  "SUPPORT"
+ ],
+ "lastVerified": "2026-12-24",
+ "relatedEntries": [
+  "ENG-OPS-008"
+ ],
+ "id": "ENG-OPS-007",
+ "name": "闸门变绿不等于过审：看没命中路径时它报什么",
+ "alias": [
+  "闸门造假",
+  "审核状态闸门",
+  "required check 全绿",
+  "路径判断失效",
+  "review-approved"
+ ],
+ "subScene": "口径·CI 闸门",
+ "ola": "闸门是否可信，只看没命中路径时它报什么状态",
+ "oneLineAnswer": "跳过路径时仍报 success 的闸门等于没有闸门；要么全量强制，要么显式 skip。",
+ "detail": "判断一个「条件校验型」CI 闸门是否可信，只问一句：没命中条件时它报什么状态。\n① 报 success → 失效。绿色同时代表「已校验」和「根本没校验」。\n② 修法：去掉路径判断全量强制（本仓库已按此修，PR #662），而不是加人工确认。\n③ 事后审计看 check 记录能否还原「这个 PR 到底过没过审」。\n边界：\n- 「加 PR 模板让人自查」只能回答「有没有人声称过审」，回答不了「到底过没过」。\n- 补打标签不能补证据：该单四条 PR 的标签是事后 06:27 统一人工补打的，闸门从未读取。",
+ "consumerQ": "",
+ "ownerQ": "required check 全绿，是不是就一定过了审核？",
+ "consumerBenefit": "",
+ "ownerBenefit": "避免把「绿灯」误当合规证据。",
+ "source": "fengsheng-tasks #518（PR #662 修复）",
+ "source_url": "https://github.com/fengsheng-shengge/fengsheng-tasks/issues/518",
+ "source_note": "单源：#518 正文含四条实例 PR、ruleset 绑定证据与三方案对比；修复 PR #662 已合并。",
+ "dataSource": "fengsheng-tasks #518（闸门盲区，2026-12-19 建单，2026-12-24 关闭）",
+ "dataRef": "4 条非受管路径 PR（#507/#508/#509/#510）的「审核状态闸门」全部 success（2026-12-19，源 #518）",
+ "caseRef": [
+  "#518：a5451a8 直推 main 无闸门记录，属同类「看起来过闸」问题"
+ ],
+ "kb_scope": "internal-ops"
+}

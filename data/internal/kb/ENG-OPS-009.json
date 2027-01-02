@@ -1,0 +1,62 @@
+{
+ "entryType": "KNOWLEDGE",
+ "domain": "工程运维",
+ "sceneDomain": "工程运维",
+ "toolType": "口径卡",
+ "priority": "P1",
+ "severity": "medium",
+ "trust_level": 0.8,
+ "authority": "derived",
+ "authority_note": "derived｜内部归档工单实战结论，非法规依据",
+ "tags": {
+  "clientType": [
+   "agent"
+  ],
+  "stage": [
+   "post"
+  ],
+  "layer": [
+   "术"
+  ]
+ },
+ "legalRef": [],
+ "cap_skills": [],
+ "stage_tags": [
+  "d1",
+  "d2"
+ ],
+ "consumer_tags": [],
+ "module_tags": [
+  "SUPPORT"
+ ],
+ "lastVerified": "2026-12-24",
+ "relatedEntries": [
+  "ENG-OPS-010"
+ ],
+ "id": "ENG-OPS-009",
+ "name": "有自动化连点时，clicks 不能当主指标",
+ "alias": [
+  "clicks 虚高",
+  "连点污染",
+  "主指标口径",
+  "UV 分列",
+  "人均点击数"
+ ],
+ "subScene": "口径·指标污染",
+ "ola": "clicks 大于 PV 就是连点，主指标换成去重设备+深度",
+ "oneLineAnswer": "先查 clicks/PV 比值，大于 1 即污染；主指标用去重设备数与深度指标，分端展示。",
+ "detail": "汇报互动量、活跃度类指标前必做的一次污染自检：\n① 看单日 clicks 与 PV 比值，clicks 大于 PV 即自动化连点实锤。\n② 该指标立即降级为「仅供参考」，主指标换成去重设备数（uid）+ 深度指标（如 scroll_depth）。\n③ 总量与分端（web / 小程序）分列，混合 UV 不对外。\n边界：\n- 「人均 25.6 次」不是活跃度亮点，是污染特征。\n- 机制层做了防刷（localStorage 判重、bot UA 过滤、WAF）只防新增，洗不掉历史污染。",
+ "consumerQ": "",
+ "ownerQ": "看板的点击量能直接对外报吗？",
+ "consumerBenefit": "",
+ "ownerBenefit": "避免拿被污染的指标做决策和对外表述。",
+ "source": "fengsheng-tasks #470",
+ "source_url": "https://github.com/fengsheng-shengge/fengsheng-tasks/issues/470",
+ "source_note": "单源：#470 正文列出三个统计短板与主指标调整口径，生哥 12-17 拍板。",
+ "dataSource": "fengsheng-tasks #470（来源结构维度上线 + 主指标口径调整）",
+ "dataRef": "care-test 90 天 clicks 3562（人均 25.6 次）；11-22 PV 158 / clicks 1279，11-23 PV 76 / clicks 1207（源 #470）",
+ "caseRef": [
+  "#470：UV 2146 含小程序 291（14%），未分列即对外口径混合"
+ ],
+ "kb_scope": "internal-ops"
+}

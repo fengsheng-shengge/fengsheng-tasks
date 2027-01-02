@@ -1,0 +1,60 @@
+{
+ "entryType": "KNOWLEDGE",
+ "domain": "工程运维",
+ "sceneDomain": "工程运维",
+ "toolType": "反例卡",
+ "priority": "P1",
+ "severity": "high",
+ "trust_level": 0.6,
+ "authority": "derived",
+ "authority_note": "derived｜内部归档工单实战结论，非法规依据",
+ "tags": {
+  "clientType": [
+   "agent"
+  ],
+  "stage": [
+   "post"
+  ],
+  "layer": [
+   "术"
+  ]
+ },
+ "legalRef": [],
+ "cap_skills": [],
+ "stage_tags": [
+  "d1",
+  "d2"
+ ],
+ "consumer_tags": [],
+ "module_tags": [
+  "SUPPORT"
+ ],
+ "lastVerified": "2026-12-24",
+ "relatedEntries": [],
+ "id": "ENG-OPS-010",
+ "name": "入口加了防护不等于数据干净，存量脏数据要单独清",
+ "alias": [
+  "脏数据清洗",
+  "jndi 记录",
+  "统计被污染",
+  "not planned 关闭",
+  "清洗留证"
+ ],
+ "subScene": "反例·数据清洗",
+ "ola": "拦新增与清存量是两件事，清洗要记前后条数",
+ "oneLineAnswer": "WAF 加固只挡新增；存量清洗单独开单，应记录清洗前后条数以证明效果。",
+ "detail": "被扫描器/攻击 payload 污染过的统计库，或任何「攻击已拦住」的结论之后：\n① 把「拦新增」和「清存量」拆成两张单，分别验收。\n② 清洗单的验收标准宜写「接口返回中无任何 <payload 特征> 记录」，而非「WAF 已加固」。\n③ 清洗操作应记录前后条数以便证明效果；无记录的，事后只能按「未验证」处理。\n边界：\n- 本库的反例：#228 加固与写入过滤都做了，存量仍在污染 UV/PV，工单最终以 not planned 关闭，清洗是否完成没有留证。\n- 以 not planned 关闭的清洗类工单，重启前必须复测，不能按「已关闭=已解决」处理。",
+ "consumerQ": "",
+ "ownerQ": "攻击被 WAF 拦住了，统计数据就干净了吗？",
+ "consumerBenefit": "",
+ "ownerBenefit": "避免用被污染的统计做对外口径。",
+ "source": "fengsheng-tasks #228",
+ "source_url": "https://github.com/fengsheng-shengge/fengsheng-tasks/issues/228",
+ "source_note": "单源：#228 正文记录存量未清事实；工单以 not planned 关闭，无清洗结果留痕，故 trust_level 取 0.6，结论只到「当时未留证据」。",
+ "dataSource": "fengsheng-tasks #228（Log4Shell 脏数据存量清洗，2026-08-26 建单，2026-12-08 关闭）",
+ "dataRef": "8.26 09:23 实测 /api/stats/summary 仍含 3 条 jndi 产品记录（源 #228）",
+ "caseRef": [
+  "#228：WAF 加固+写入过滤已上线，但存量未清；工单以 not planned 关闭，无清理条数留证"
+ ],
+ "kb_scope": "internal-ops"
+}
