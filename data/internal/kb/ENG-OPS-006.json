@@ -1,0 +1,59 @@
+{
+ "entryType": "SOP",
+ "domain": "工程运维",
+ "sceneDomain": "工程运维",
+ "toolType": "流程卡",
+ "priority": "P1",
+ "severity": "medium",
+ "trust_level": 0.7,
+ "authority": "derived",
+ "authority_note": "derived｜内部归档工单实战结论，非法规依据",
+ "tags": {
+  "clientType": [
+   "agent"
+  ],
+  "stage": [
+   "post"
+  ],
+  "layer": [
+   "术"
+  ]
+ },
+ "legalRef": [],
+ "cap_skills": [],
+ "stage_tags": [
+  "d1",
+  "d2"
+ ],
+ "consumer_tags": [],
+ "module_tags": [
+  "SUPPORT"
+ ],
+ "lastVerified": "2026-12-24",
+ "relatedEntries": [],
+ "id": "ENG-OPS-006",
+ "name": "大文件推不上去：走 patch 进 PR 再本地 apply",
+ "alias": [
+  "patch 应用",
+  "git apply",
+  "大文件推送失败",
+  "推送被截断"
+ ],
+ "subScene": "流程·大文件改动",
+ "ola": "大文件改动入 PR 传 patch，本地 git apply 落地",
+ "oneLineAnswer": "超出可编辑上限的文件，生成 patch 推仓库，再本地 pull+apply+commit。",
+ "detail": "需要改动的文件超出 API/网页端可编辑上限时的固定通道：\n① 将改动生成为 .patch 推到仓库（如 patches/xxx.patch）。\n② 本地 git pull origin main。\n③ git apply <patch>，失败即停，逐文件看冲突，不强行覆盖。\n④ git add 写具体文件名（不用 -A），commit 后 push。\n边界：\n- 不要用「复制粘贴整段内容」绕过限制，历史上出现过 .gitignore 被砍薄（25 行→60 行那次正是在补这个）。\n- apply 成功不等于生效，落库后要有验核清单（状态码、版本号、资源引用）。",
+ "consumerQ": "",
+ "ownerQ": "大改动推不上去，怎么把改动落进主干？",
+ "consumerBenefit": "改动能落库，不被工具限制卡住。",
+ "ownerBenefit": "流程可复现，避免手工粘贴造成的文件损坏。",
+ "source": "fengsheng-tasks #256",
+ "source_url": "https://github.com/fengsheng-shengge/fengsheng-tasks/issues/256",
+ "source_note": "单源：#256 正文给出完整 apply 命令序列与 patch 路径，并记录 .gitignore 被砍薄的修复项。",
+ "dataSource": "fengsheng-tasks #256（安全修复 patch 应用通道，2026-11-21）",
+ "dataRef": "",
+ "caseRef": [
+  "#256：patches/security-fixes-20261121.patch 已推 main，需本地 apply 三个文件"
+ ],
+ "kb_scope": "internal-ops"
+}

@@ -1,0 +1,62 @@
+{
+ "entryType": "SOP",
+ "domain": "工程运维",
+ "sceneDomain": "工程运维",
+ "toolType": "排障卡",
+ "priority": "P1",
+ "severity": "medium",
+ "trust_level": 0.7,
+ "authority": "derived",
+ "authority_note": "derived｜内部归档工单实战结论，非法规依据",
+ "tags": {
+  "clientType": [
+   "agent"
+  ],
+  "stage": [
+   "post"
+  ],
+  "layer": [
+   "术"
+  ]
+ },
+ "legalRef": [],
+ "cap_skills": [],
+ "stage_tags": [
+  "d1",
+  "d2"
+ ],
+ "consumer_tags": [],
+ "module_tags": [
+  "SUPPORT"
+ ],
+ "lastVerified": "2026-12-24",
+ "relatedEntries": [
+  "ENG-OPS-005"
+ ],
+ "id": "ENG-OPS-004",
+ "name": "线上 404：优先排查路由白名单，再怀疑部署",
+ "alias": [
+  "线上 404",
+  "页面打不开",
+  "KNOWN_ROUTES",
+  "路由白名单",
+  "部署成功但 404"
+ ],
+ "subScene": "排障·路由",
+ "ola": "部署成功仍 404，优先查 Worker 路由白名单",
+ "oneLineAnswer": "部署日志正常但路径 404，优先排查 KNOWN_ROUTES 是否登记该路由，再怀疑部署。",
+ "detail": "新页面/新目录线上返回 404，而构建产物与部署流水线都正常时的判断顺序：\n① 打开 Worker/网关的路由白名单（KNOWN_ROUTES），确认目标路径是否登记。\n② 没登记 → 补一行路由，不要重新部署。\n③ 补完用 curl 实测状态码验收，不看构建日志。\n边界：\n- 路由白名单是常见排查方向之一，不是唯一解释；命中不了再查部署与缓存。\n- 「重新部署一次试试」会掩盖真实原因，下次加页面照样 404。\n- 同名路由若被口令门保护，验收标准是 302 到 gate 页面，不是 200。",
+ "consumerQ": "新做的页面线上打不开，是不是没部署成功？",
+ "ownerQ": "部署显示成功但页面 404，从哪查？",
+ "consumerBenefit": "故障更快恢复。",
+ "ownerBenefit": "避免无效重部署和误判。",
+ "source": "fengsheng-tasks #256",
+ "source_url": "https://github.com/fengsheng-shengge/fengsheng-tasks/issues/256",
+ "source_note": "单源：#256 正文「背景」段，明确 404 根因为路由漏登记而非 Pages 部署落后。",
+ "dataSource": "fengsheng-tasks #256（安全修复 R1-R6 巡检单，2026-11-21 建单，2026-12-24 归档）",
+ "dataRef": "",
+ "caseRef": [
+  "#256：/evidence-package/ 404 根因是 KNOWN_ROUTES 漏登记，非 Pages 部署落后"
+ ],
+ "kb_scope": "internal-ops"
+}

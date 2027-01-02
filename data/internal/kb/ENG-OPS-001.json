@@ -1,0 +1,62 @@
+{
+ "entryType": "SOP",
+ "domain": "工程运维",
+ "sceneDomain": "工程运维",
+ "toolType": "排障卡",
+ "priority": "P1",
+ "severity": "medium",
+ "trust_level": 0.7,
+ "authority": "derived",
+ "authority_note": "derived｜内部归档工单实战结论，非法规依据",
+ "tags": {
+  "clientType": [
+   "agent"
+  ],
+  "stage": [
+   "post"
+  ],
+  "layer": [
+   "术"
+  ]
+ },
+ "legalRef": [],
+ "cap_skills": [],
+ "stage_tags": [
+  "d1",
+  "d2"
+ ],
+ "consumer_tags": [],
+ "module_tags": [
+  "SUPPORT"
+ ],
+ "lastVerified": "2026-12-24",
+ "relatedEntries": [
+  "ENG-OPS-002"
+ ],
+ "id": "ENG-OPS-001",
+ "name": "页面区块恒空：先量字段填充率，再判是否渲染 bug",
+ "alias": [
+  "数据看板为空",
+  "案例区显示不出来",
+  "区块恒空怎么查",
+  "字段填充率 0%",
+  "本地有线上空"
+ ],
+ "subScene": "排障·前后端空态",
+ "ola": "区块恒空先测字段填充率，0% 就改数据侧",
+ "oneLineAnswer": "先测目标字段的有效填充率；为 0% 就是数据侧问题，别改前端。",
+ "detail": "客户页/看板某区块（数据区、案例区、图表区）持续为空时的三步定性法：\n① 拉真源数据，统计目标字段的有效填充率。有效=非空且非「待补充/待核」占位，占位算 0。\n② 填充率 0% → 问题在数据侧，停止改前端。填充率正常但页面空 → 才进入渲染/链路排查。\n③ 数据侧再分一层：本地样本与后端真源各测一次。本地有线上空=链路没透出字段；两侧都空=真源缺料，走补数据单。\n边界：\n- 不要用「本地 5067 条里有内容」当结论，必须逐字段量，本地样本同样可能全空。\n- 兜底字段不是妥协：主字段空时读 CASE.def 这类兜底可以当天出内容，属于上线条件。\n- 缺料期禁止透出「待补充/待核」占位文案。",
+ "consumerQ": "客户页数据看板一直是空的，是前端渲染坏了吗？",
+ "ownerQ": "区块为空，怎么判断是数据缺料还是渲染 bug？",
+ "consumerBenefit": "先定性再动手，避免改错方向白跑一轮。",
+ "ownerBenefit": "排障第一步有固定动作，减少误判导致的返工。",
+ "source": "fengsheng-tasks #222",
+ "source_url": "https://github.com/fengsheng-shengge/fengsheng-tasks/issues/222",
+ "source_note": "单源：#222 正文「根因/影响」段 + 2026-08-24 评论「输入契约」段；原单 2026-12-24 归档。未做第二来源交叉验证，故 trust_level 取 0.7。",
+ "dataSource": "fengsheng-tasks #222（V3.3 简报数据/案例区为空根因，2026-08-24 建单，2026-12-24 归档）",
+ "dataRef": "本地 5067 条词条 dataRef/caseRef 有效填充率 0%（截至 2026-08-24，源 #222；5067 为当时本地样本条数，原文未定义是否含 deleted）",
+ "caseRef": [
+  "#222：客户页「数据看板/真实案例」区恒空，简报退化纯文字"
+ ],
+ "kb_scope": "internal-ops"
+}
